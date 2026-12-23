@@ -299,6 +299,7 @@ jobs:
     environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
     timeout-minutes: 15
     outputs:
+      agents: ${{ steps.choose.outputs.agents }}
       binary: ${{ steps.choose.outputs.binary }}
       kernel: ${{ steps.choose.outputs.kernel }}
     steps:
@@ -316,7 +317,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh binary kernel
+        run: bash .github/choose-jobs.sh agents binary kernel
 
   binary:
     name: afakt (${{ matrix.os }})
@@ -501,10 +502,46 @@ jobs:
           timeout -k 30s 13m .github/release/with-btf-tools.sh amd64
           test --nocache_test_results --test_output=all --test_env=PATH //images/kernel:virtio-amd64_boot_test
 
+  # Tests the image with the coding agents. Their licenses don't let us publish
+  # their programs, so they must not leave the runner: no artifact, no remote or
+  # GitHub cache, no push, and no secret. test_workflow_bases.py holds this job
+  # to that.
+  agent-image:
+    name: Test the agents' image (${{ matrix.runner }})
+    needs: choose
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'push' ||
+      needs.choose.outputs.agents != 'false') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            test: //images/workload-alpine:version_amd64_test
+          - runner: ubuntu-26.04-arm
+            test: //images/workload-alpine:version_arm64_v8_test
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+        with:
+          cache-save: false
+      - name: Test the image
+        env:
+          TEST: ${{ matrix.test }}
+        run: bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"
+
   conclusion:
     name: conclusion
     if: always()
-    needs: [choose, checks, files, vet, binary, kernel-boot]
+    needs: [choose, checks, files, vet, binary, kernel-boot, agent-image]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -520,5 +557,6 @@ jobs:
           # a successful choice ruled out.
           skippable: >-
             ${{ github.event_name == 'push' && 'choose' ||
-            format('vet {0} {1}', needs.choose.outputs.binary == 'false' && 'binary' || '',
-            needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '') }}
+            format('vet {0} {1} {2}', needs.choose.outputs.binary == 'false' && 'binary' || '',
+            needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
+            needs.choose.outputs.agents == 'false' && 'agent-image' || '') }}

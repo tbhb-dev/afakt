@@ -1,0 +1,97 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mount",
+    srcs = [
+        "fuse_linux.go",
+        "fuse_unsupported.go",
+        "lookup_unix.go",
+        "lookup_unsupported.go",
+        "losetup_linux.go",
+        "mount.go",
+        "mount_darwin.go",
+        "mount_freebsd.go",
+        "mount_idmapped_linux.go",
+        "mount_idmapped_utils_linux.go",
+        "mount_idmapped_utils_linux_go122.go",
+        "mount_linux.go",
+        "mount_unix.go",
+        "mount_unsupported.go",
+        "mount_windows.go",
+        "mountinfo.go",
+        "temp.go",
+        "temp_unix.go",
+        "temp_unsupported.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/mount",
+    importpath = "github.com/containerd/containerd/v2/core/mount",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/continuity/fs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/moby/sys/mountinfo",
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/containerd/v2/internal/randutil",
+            "//vendor/github.com/containerd/containerd/v2/pkg/kernelversion",
+            "//vendor/github.com/containerd/containerd/v2/pkg/sys",
+            "//vendor/github.com/moby/sys/userns",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/containerd/errdefs",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/containerd/errdefs",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:js": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/containerd/v2/internal/randutil",
+            "//vendor/github.com/containerd/containerd/v2/pkg/kernelversion",
+            "//vendor/github.com/containerd/containerd/v2/pkg/sys",
+            "//vendor/github.com/moby/sys/userns",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/github.com/containerd/errdefs",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/bindfilter",
+            "//vendor/github.com/Microsoft/hcsshim",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

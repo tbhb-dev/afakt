@@ -8,6 +8,7 @@ package vmprovider
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -26,6 +28,9 @@ const (
 	imageFile   = "image"
 	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
+	// imageSettings, in the workload directory, names the image's disk and what
+	// the image says to run.
+	imageSettings = "image.json"
 )
 
 type boot struct {
@@ -38,6 +43,8 @@ type boot struct {
 	Key     []byte
 	//exhaustruct:optional
 	Client *Client `json:"client,omitempty"`
+	//exhaustruct:optional
+	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
 }
 
 // Client says what a supervisor owes the command that started it and waits for
@@ -55,6 +62,15 @@ func (plan boot) stageImages() (boot, error) {
 	}
 
 	plan, err = plan.finished(".")
+	if err != nil {
+		return plan, err
+	}
+
+	data, err := os.ReadFile(imageSettings)
+	if err == nil {
+		err = errors.Join(json.Unmarshal(data, &plan.Image))
+	}
+
 	if err != nil || !plan.Managed {
 		return plan, err
 	}

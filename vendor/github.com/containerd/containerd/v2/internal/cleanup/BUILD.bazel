@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cleanup",
+    srcs = ["context.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cleanup",
+    importpath = "github.com/containerd/containerd/v2/internal/cleanup",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+)

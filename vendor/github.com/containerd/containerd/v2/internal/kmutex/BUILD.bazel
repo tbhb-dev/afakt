@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "kmutex",
+    srcs = [
+        "kmutex.go",
+        "noop.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/kmutex",
+    importpath = "github.com/containerd/containerd/v2/internal/kmutex",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = ["//vendor/golang.org/x/sync/semaphore"],
+)

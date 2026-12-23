@@ -4,6 +4,7 @@
 package runtime
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,58 +15,204 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/pkg/cio"
+	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/creack/pty"
+	"github.com/opencontainers/runtime-spec/specs-go"
+	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-const mirror = "127.0.0.1:29174/"
+// Root is the folder that the workload's container starts on. It has to hold the
+// image before [Execute] runs the container.
+const Root = "/var/lib/image/rootfs"
 
 const (
-	socketPoll = 50 * time.Millisecond
-	eventPoll  = 10 * time.Millisecond
-	startPoll  = 50 * time.Millisecond
-	private    = 0o600
+	socket       = "/run/containerd/containerd.sock"
+	namespace    = "default" // The one that ctr uses, which exec still runs.
+	job          = "job"
+	startLimit   = 15 * time.Second
+	eventPoll    = 10 * time.Millisecond
+	startPoll    = 50 * time.Millisecond
+	private      = 0o600
+	user, rootID = 1000, 0
 )
 
 var errID = errors.New("invalid exec ID")
 
-// Ensure pulls an image through the local mirror bridge.
-func Ensure(image string) error {
-	for range 300 {
-		_, err := os.Stat("/run/containerd/containerd.sock")
-		if err == nil {
-			break
-		}
-
-		time.Sleep(socketPoll)
+func connect() (*client.Client, error) {
+	daemon, err := client.New(socket, client.WithDefaultNamespace(namespace))
+	if err != nil {
+		return nil, fmt.Errorf("connect to containerd: %w", err)
 	}
 
-	return ctr("images", "pull", "--local", "--plain-http", mirror+image)
+	return daemon, nil
 }
 
-func ctr(args ...string) error {
-	//nolint:gosec // The command and all subcommands are fixed by the guest.
-	cmd := exec.CommandContext(context.Background(), "ctr", args...)
+// Ready waits for containerd to listen.
+func Ready() error {
+	for deadline := time.Now().Add(startLimit); ; time.Sleep(startPoll) {
+		_, err := os.Stat(socket)
+		if err == nil || time.Now().After(deadline) {
+			return errors.Join(err)
+		}
+	}
+}
 
-	b, err := cmd.CombinedOutput()
+// Signal targets the main task or a single named exec.
+func Signal(req rpc.Request) error {
+	number := unix.SignalNum("SIG" + string(req.Signal))
+	if number == 0 {
+		return fmt.Errorf("signal %q: %w", req.Signal, syscall.EINVAL)
+	}
+
+	daemon, err := connect()
 	if err != nil {
-		return fmt.Errorf("ctr: %.2048s: %w", b, err)
+		return err
+	}
+	defer func() { _ = daemon.Close() }()
+
+	ctx := context.Background()
+
+	container, err := daemon.LoadContainer(ctx, job)
+	if err != nil {
+		return fmt.Errorf("signal: %w", err)
+	}
+
+	task, err := container.Task(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("signal: %w", err)
+	}
+
+	var target []client.KillOpts
+	if req.ID != "" {
+		target = append(target, client.WithKillExecID(req.ID))
+	}
+
+	err = task.Kill(ctx, number, target...)
+	if err != nil {
+		return fmt.Errorf("signal: %w", err)
 	}
 
 	return nil
 }
 
-// Signal targets the main task or a single named exec.
-func Signal(req rpc.Request) error {
-	args := []string{"tasks", "kill", "--signal", "SIG" + string(req.Signal)}
-	if req.ID != "" {
-		args = append(args, "--exec-id", req.ID)
+// jobSpec describes the main container, whose process 1 is the request's command.
+// The request's environment and folder are the image's.
+func jobSpec(req rpc.Request) []oci.SpecOpts {
+	bind := func(source, dest string) specs.Mount {
+		return specs.Mount{
+			Source: source, Destination: dest, Type: "bind", Options: []string{"rbind", "rw"},
+			UIDMappings: nil, GIDMappings: nil,
+		}
 	}
 
-	return ctr(append(args, "job")...)
+	mounts := []specs.Mount{
+		bind("/work/workspace", "/workspace"),
+		bind("/work/result", "/result"),
+	}
+	if req.Docker {
+		mounts = append(mounts, bind("/run/docker.sock", "/var/run/docker.sock"))
+	}
+
+	account := uint32(user)
+	if req.Root {
+		account = rootID
+	}
+
+	host, _ := os.Hostname()
+
+	return []oci.SpecOpts{
+		oci.WithDefaultSpec(), oci.WithDefaultUnixDevices, oci.WithRootFSPath(Root),
+		oci.WithDefaultPathEnv, // For an image that sets no PATH.
+		oci.WithEnv(append([]string{"HOSTNAME=" + host}, req.Command.Env...)),
+		oci.WithProcessArgs(req.Command.Args...),
+		oci.WithProcessCwd(cmp.Or(req.Command.Dir, "/")),
+		oci.WithUIDGID(account, account),
+		oci.WithAdditionalGIDs(fmt.Sprintf("%d:%d", account, account)),
+		oci.WithHostNamespace(specs.NetworkNamespace),
+		oci.WithHostHostsFile, oci.WithHostResolvconf, oci.WithMounts(mounts),
+	}
+}
+
+// endInput tells containerd that the input has ended, because its shim holds the
+// pipe to the process open.
+type endInput struct {
+	io.Reader
+
+	end func()
+}
+
+func (input endInput) Read(data []byte) (int, error) {
+	count, err := input.Reader.Read(data)
+	if errors.Is(err, io.EOF) {
+		input.end()
+	}
+
+	return count, err //nolint:wrapcheck // The copier looks for io.EOF.
+}
+
+// runJob starts the container and logs its events. done closes once it has ended.
+//
+//nolint:wrapcheck // Execute's caller names the call, and each error says what failed.
+func runJob(
+	req rpc.Request, logbook *events, done chan<- struct{},
+) (_ io.WriteCloser, err error) {
+	daemon, err := connect()
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		if err != nil {
+			_ = daemon.Close()
+		}
+	}()
+
+	ctx := context.Background()
+
+	container, err := daemon.NewContainer(ctx, job, client.WithNewSpec(jobSpec(req)...))
+	if err != nil {
+		return nil, err
+	}
+
+	var task client.Task
+
+	reader, writer := io.Pipe()
+	input := endInput{reader, func() { _ = task.CloseIO(ctx, client.WithStdinCloser) }}
+
+	task, err = container.NewTask(ctx, cio.NewCreator(
+		cio.WithStreams(input, output{logbook, "stdout"}, output{logbook, "stderr"}),
+	))
+	if err != nil {
+		return nil, err
+	}
+
+	exited, err := task.Wait(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = task.Start(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	go func() {
+		defer func() { _ = daemon.Close() }()
+
+		status := <-exited
+
+		task.IO().Wait() // The output precedes the status.
+		logExit(int(status.ExitCode()), logbook, done)
+	}()
+
+	return writer, nil
 }
 
 type events struct {
@@ -93,32 +240,15 @@ func (w output) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func command(req rpc.Request, run bool) *exec.Cmd {
+func command(req rpc.Request) *exec.Cmd {
 	args := []string{"tasks", "exec", "--exec-id", req.ID}
-	if run {
-		args = []string{
-			"run",
-			"--net-host",
-			"--mount",
-			"type=bind,src=/work/workspace,dst=/workspace,options=rbind:rw",
-			"--mount",
-			"type=bind,src=/work/result,dst=/result,options=rbind:rw",
-		}
-		if req.Docker {
-			args = append(
-				args,
-				"--mount",
-				"type=bind,src=/run/docker.sock,dst=/var/run/docker.sock,options=bind:rw",
-			)
-		}
-	}
 
-	user := "1000:1000"
+	account := "1000:1000"
 	if req.Root {
-		user = "0:0"
+		account = "0:0"
 	}
 
-	args = append(args, "--user", user)
+	args = append(args, "--user", account)
 	if req.TTY {
 		args = append(args, "--tty")
 	}
@@ -131,11 +261,7 @@ func command(req rpc.Request, run bool) *exec.Cmd {
 		args = append(args, "--env", v)
 	}
 
-	if run {
-		args = append(args, mirror+req.Image)
-	}
-
-	args = append(args, "job")
+	args = append(args, job)
 
 	return exec.CommandContext( //nolint:gosec // Workload argv follows the job ID.
 		context.Background(),
@@ -189,10 +315,14 @@ func start(
 }
 
 func finish(cmd *exec.Cmd, logbook *events, done chan<- struct{}) {
+	_ = cmd.Wait()
+	logExit(cmd.ProcessState.ExitCode(), logbook, done)
+}
+
+func logExit(code int, logbook *events, done chan<- struct{}) {
 	defer close(done)
 
-	_ = cmd.Wait()
-	_, _ = output{logbook, "exit"}.Write([]byte(strconv.Itoa(cmd.ProcessState.ExitCode())))
+	_, _ = output{logbook, "exit"}.Write([]byte(strconv.Itoa(code)))
 	_ = logbook.file.Close()
 }
 
@@ -200,13 +330,12 @@ func finish(cmd *exec.Cmd, logbook *events, done chan<- struct{}) {
 // drops an end that arrives earlier. CONT does nothing to a running command,
 // and ctr can deliver it only once the command exists. done closes if ctr ends
 // first.
-func closeInput(input io.Closer, req rpc.Request, run bool, done <-chan struct{}) {
+func closeInput(
+	input io.Closer, signal func(rpc.Request) error, req rpc.Request, done <-chan struct{},
+) {
 	req.Signal = "CONT"
-	if run {
-		req.ID = "" // The main task has no exec ID.
-	}
 
-	for Signal(req) != nil {
+	for signal(req) != nil {
 		select {
 		case <-done:
 			_ = input.Close()
@@ -217,6 +346,32 @@ func closeInput(input io.Closer, req rpc.Request, run bool, done <-chan struct{}
 	}
 
 	_ = input.Close()
+}
+
+// begin starts the main container, or a command beside it.
+func begin(
+	req rpc.Request, run bool, logbook *events, done chan<- struct{},
+) (io.WriteCloser, error) {
+	if run {
+		return runJob(req, logbook, done)
+	}
+
+	return start(command(req), req, logbook, done)
+}
+
+// feed copies the caller's input to a task, and ends it after that.
+func feed(
+	conn net.Conn, input io.WriteCloser, req rpc.Request, run bool, done <-chan struct{},
+) {
+	rpc.Input(conn, input)
+
+	switch {
+	case req.TTY:
+	case run:
+		_ = input.Close() // The container has started, so it can't miss the end.
+	default:
+		closeInput(input, Signal, req, done)
+	}
 }
 
 // Execute starts a task once and replays its log from the requested offset.
@@ -239,7 +394,7 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 		log.file = file
 		done := make(chan struct{})
 
-		input, startErr := start(command(req, run), req, &log, done)
+		input, startErr := begin(req, run, &log, done)
 		if startErr != nil {
 			_ = file.Close()
 			_ = os.Remove(path)
@@ -247,13 +402,7 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 			return startErr
 		}
 
-		go func() {
-			rpc.Input(conn, input)
-
-			if !req.TTY {
-				closeInput(input, req, run, done)
-			}
-		}()
+		go feed(conn, input, req, run, done)
 	case !errors.Is(err, os.ErrExist):
 		return fmt.Errorf("create task log: %w", err)
 	}

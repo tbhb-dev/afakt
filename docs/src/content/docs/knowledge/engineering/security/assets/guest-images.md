@@ -6,7 +6,7 @@ sidebar:
 description: "The guest's kernel, system disk, and container image."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsxfm6t9errhah4ejzt
 x-afakt-label: AF5
 x-afakt-asset-class: internal
@@ -27,7 +27,7 @@ The guest's kernel, system disk, and container image.
 
 ## Location
 
-The registry, the image cache, and the workload's folder. A changed image changes what the guest runs, so nobody else should be able to alter it.
+The registry, the image cache, and the workload's folder. The cache also holds each container image as a read-only disk, which the guest mounts without another check. A changed image changes what the guest runs, so nobody else should be able to alter it.
 
 ## When it's destroyed
 

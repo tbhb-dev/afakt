@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugin",
+    srcs = [
+        "context.go",
+        "plugin.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/plugin",
+    importpath = "github.com/containerd/plugin",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go"],
+)
