@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -33,10 +34,13 @@ func read(raw string) (httphead.Head, string, error) {
 
 	head, err := httphead.Read(from)
 	if err != nil {
-		return head, "", err
+		return head, "", fmt.Errorf("head: %w", err)
 	}
 
 	rest, err := io.ReadAll(from)
+	if err != nil {
+		err = fmt.Errorf("rest: %w", err)
+	}
 
 	return head, string(rest), err
 }
@@ -44,7 +48,9 @@ func read(raw string) (httphead.Head, string, error) {
 func TestKeepsLines(t *testing.T) {
 	t.Parallel()
 
-	lines := []string{"hOsT:llm.example", "x-b: \t two  words \t", "X-A: 1", "x-a: \xff", "content-LENGTH: 2"}
+	lines := []string{
+		"hOsT:llm.example", "x-b: \t two  words \t", "X-A: 1", "x-a: \xff", "content-LENGTH: 2",
+	}
 
 	head, rest, err := read(start + strings.Join(lines, "\r\n") + "\r\n\r\nhi")
 	if err != nil {
@@ -56,12 +62,15 @@ func TestKeepsLines(t *testing.T) {
 		kept = append(kept, field.Line)
 	}
 
-	if !slices.Equal(kept, lines) || head.Fields[1].Name != "x-b" || head.Fields[1].Value != "two  words" {
-		t.Errorf("fields %q", head.Fields)
+	if !slices.Equal(kept, lines) {
+		t.Errorf("lines %q", kept)
 	}
 
-	if head.Method != "POST" || head.Target != "/v1/messages?beta=true" || head.Host != "llm.example" {
-		t.Errorf("head %+v", head)
+	got := []string{head.Method, head.Target, head.Host, head.Fields[1].Name, head.Fields[1].Value}
+	want := []string{"POST", "/v1/messages?beta=true", "llm.example", "x-b", "two  words"}
+
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 
 	if head.Length != 2 || rest != "hi" {
@@ -74,7 +83,7 @@ func TestReadsLengths(t *testing.T) {
 
 	for fields, want := range map[string]int64{
 		"":                               0,
-		"Content-Length: 05\r\n":          5,
+		"Content-Length: 05\r\n":         5,
 		"transfer-encoding: Chunked\r\n": httphead.Chunked,
 	} {
 		head, _, err := read(post + fields + "\r\n")
@@ -84,21 +93,9 @@ func TestReadsLengths(t *testing.T) {
 	}
 }
 
-// Each case is a way to make two servers disagree about where a request ends.
-func TestRefuses(t *testing.T) {
-	t.Parallel()
-
-	cut := io.ErrUnexpectedEOF
-	cases := map[string]struct {
-		raw  string
-		want error
-	}{
-		"nothing": {"", io.EOF},
-		"cut":     {post, cut},
-		"cut line": {"POST / HT", cut},
-	}
-
-	for name, raw := range map[string]string{
+// ambiguous returns heads that two servers could read in different ways.
+func ambiguous() map[string]string {
+	return map[string]string{
 		"empty first line":   "\r\n" + post + "\r\n",
 		"bare LF":            post + "X: 1\n\r\n",
 		"bare CR":            post + "X: 1\rContent-Length: 5\r\n\r\n",
@@ -132,7 +129,23 @@ func TestRefuses(t *testing.T) {
 		"HTTP/1.0":           "GET / HTTP/1.0\r\n" + host + "\r\n",
 		"method":             "G@T / HTTP/1.1\r\n" + host + "\r\n",
 		"CONNECT":            "CONNECT / HTTP/1.1\r\n" + host + "\r\n",
-	} {
+	}
+}
+
+func TestRefuses(t *testing.T) {
+	t.Parallel()
+
+	cut := io.ErrUnexpectedEOF
+	cases := map[string]struct {
+		raw  string
+		want error
+	}{
+		"nothing":  {"", io.EOF},
+		"cut":      {post, cut},
+		"cut line": {"POST / HT", cut},
+	}
+
+	for name, raw := range ambiguous() {
 		cases[name] = struct {
 			raw  string
 			want error
@@ -200,7 +213,8 @@ func FuzzRead(f *testing.F) {
 		rest, restErr := io.ReadAll(ours)
 		after, afterErr := io.ReadAll(theirs)
 
-		if err = errors.Join(restErr, afterErr); err != nil || !bytes.Equal(rest, after) {
+		err = errors.Join(restErr, afterErr)
+		if err != nil || !bytes.Equal(rest, after) {
 			t.Fatalf("then %q, net/http %q: %v", rest, after, err)
 		}
 	})

@@ -27,7 +27,7 @@ const (
 	crlf   = "\r\n"
 	spaces = " \t"
 	// The characters of a token in RFC 9110.
-	tokens = "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	tchar = "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 )
 
 var (
@@ -53,21 +53,23 @@ type Head struct {
 	Length int64 // The bytes of the body, or [Chunked].
 }
 
-// Read reads one head from from and leaves the body there. It returns [io.EOF]
-// when from ends before the first byte.
-func Read(from *bufio.Reader) (Head, error) {
-	line, err := readLine(from, Limit)
+// Read reads one head from source and leaves the body there. It returns [io.EOF]
+// when source ends before the first byte.
+func Read(source *bufio.Reader) (Head, error) {
+	line, err := readLine(source, Limit)
 	if err != nil {
 		return Head{}, err
 	}
 
-	head, err := requestLine(line)
+	var head Head
+
+	err = head.requestLine(line)
 	if err != nil {
 		return Head{}, err
 	}
 
 	for room := Limit - len(line) - len(crlf); ; room -= len(line) + len(crlf) {
-		line, err = readLine(from, room)
+		line, err = readLine(source, room)
 		if err != nil {
 			return Head{}, unexpected(err)
 		}
@@ -94,11 +96,11 @@ func Read(from *bufio.Reader) (Head, error) {
 
 // readLine returns the next line without its CRLF, if both take at most room
 // bytes. It returns a bare [io.EOF] only when there's nothing left to read.
-func readLine(from *bufio.Reader, room int) (string, error) {
+func readLine(source *bufio.Reader, room int) (string, error) {
 	var line []byte
 
 	for {
-		part, err := from.ReadSlice('\n')
+		part, err := source.ReadSlice('\n')
 		line = append(line, part...)
 
 		switch {
@@ -121,21 +123,23 @@ func readLine(from *bufio.Reader, room int) (string, error) {
 	}
 }
 
-func requestLine(line string) (Head, error) {
+func (h *Head) requestLine(line string) error {
 	method, rest, _ := strings.Cut(line, " ")
 	target, version, _ := strings.Cut(rest, " ")
 
 	switch {
 	// CONNECT would turn what follows the head into a tunnel.
 	case !isToken(method) || method == "CONNECT":
-		return Head{}, invalid("the method")
+		return invalid("the method")
 	case version != "HTTP/1.1":
-		return Head{}, invalid("the version")
+		return invalid("the version")
 	case !isOriginForm(target):
-		return Head{}, invalid("the target")
+		return invalid("the target")
 	}
 
-	return Head{Method: method, Target: target}, nil
+	h.Method, h.Target = method, target
+
+	return nil
 }
 
 func isOriginForm(target string) bool {
@@ -149,7 +153,7 @@ func isOriginForm(target string) bool {
 	return err == nil
 }
 
-func isToken(text string) bool { return text != "" && strings.Trim(text, tokens) == "" }
+func isToken(text string) bool { return text != "" && strings.Trim(text, tchar) == "" }
 
 func parseField(line string) (Field, error) {
 	// A folded line and a space before the colon both leave no token as name.
@@ -164,26 +168,29 @@ func parseField(line string) (Field, error) {
 	return Field{Line: line, Name: name, Value: value}, nil
 }
 
-// frame sets the host and the length from the fields.
-func (h *Head) frame() error {
-	var hosts, lengths, codings []string
+// values returns the value of each field called name, in any case.
+func (h *Head) values(name string) []string {
+	var values []string
 
 	for _, field := range h.Fields {
-		switch strings.ToLower(field.Name) {
-		case "host":
-			hosts = append(hosts, field.Value)
-		case "content-length":
-			lengths = append(lengths, field.Value)
-		case "transfer-encoding":
-			codings = append(codings, field.Value)
-		case "trailer":
-			return invalid("trailers")
+		if strings.EqualFold(field.Name, name) {
+			values = append(values, field.Value)
 		}
 	}
+
+	return values
+}
+
+// frame sets the host and the length from the fields.
+func (h *Head) frame() error {
+	hosts, lengths := h.values("Host"), h.values("Content-Length")
+	codings := h.values("Transfer-Encoding")
 
 	switch {
 	case len(hosts) != 1:
 		return invalid("not one Host field")
+	case len(h.values("Trailer")) > 0:
+		return invalid("trailers")
 	case len(lengths)+len(codings) > 1:
 		return invalid("more than one length or coding")
 	case len(codings) == 1:
