@@ -15,6 +15,7 @@ go_library(
         "modelprovider.go",
         "outbox.go",
         "secretaudit.go",
+        "secretauditreader.go",
         "secrets.go",
         "secretstore.go",
         "vmdriver.go",
