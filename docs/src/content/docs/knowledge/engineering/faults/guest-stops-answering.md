@@ -1,12 +1,12 @@
 ---
 type: Fault
 title: A workload's guest stops answering
-description: The supervisor turns the virtual machine off because its guest hangs or pauses for a few seconds.
+description: The supervisor turns the virtual machine off because its guest hangs or pauses.
 x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:02Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
@@ -31,11 +31,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Stop | 4 | 2 | 8, critical | Reproduced | No |
 
-A workload's supervisor keeps one connection to its guest and checks it every 5 seconds. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
+A workload's supervisor keeps one connection to its guest and the session checks it every 5 seconds. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
 
 ## Effect
 
-Everything running in the workload ends, and so does anything not yet written to its disk. The files stay. Severity is 4 because people lose running work.
+Everything running in the workload ends, and so does anything not yet written to its disk. The files usually stay. A supervisor that exits normally for `run --rm` deletes the files too. Severity is 4 because people lose running work.
 
 ## Cause
 
@@ -49,7 +49,7 @@ None.
 
 ## Detection
 
-A connected command ends with `read length: EOF`. The next command reports the workload as `lost`, and so does `list`, but not why.
+A connected command can end with `read length: EOF`. `run` returns 125 if its next call fails. This comes from reading the code. The next command reports the workload as `lost`, and so does `list`, but not why.
 
 ## Handling
 
