@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+read: Read-only disks {
+  grid-rows: 1
+  base: Base
+  addons: Add-ons
+  images: Container images
+  wsimage: Workspace image
+}
+
+guest: Virtual machine
+
+write: Writable disks {
+  grid-rows: 1
+  temp: Deleted by a park {
+    grid-rows: 1
+    system: "System\n(the guest)"
+    scratch: "Scratch\n(containers)"
+  }
+  kept: Kept by a park {
+    grid-rows: 1
+    workspace: Workspace
+    home: Home
+  }
+}
+
+read -> guest
+guest <-> write
