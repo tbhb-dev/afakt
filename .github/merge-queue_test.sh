@@ -55,6 +55,9 @@ busy() {
 busy no
 JOB=$skipped busy no
 JOB='queued null afakt (macos-latest)' busy yes
+JOB=$'queued null afakt (ubuntu-26.04)\nqueued null afakt (macos-latest)' busy yes
+# A matrix without macOS wants no runner.
+JOB=$'queued null afakt (ubuntu-26.04)\nqueued null afakt (windows-latest)' busy no
 JOB='in_progress null Choose jobs' busy yes
 FAIL_GH=1 busy no
 # due WANT: whether the Mac cache may build, after a build that started at JOB.
