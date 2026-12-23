@@ -6,13 +6,13 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:35:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:35:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 1}
 ---
@@ -41,7 +41,7 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 ## Find the workload
 
-Each workload has a folder in `~/Library/Application Support/dev.afakt/state/`. The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. If `AFAKT_VM_ASSETS` or the configuration names another folder, the workloads are in its `local/`. A workload's folder has these files, among others:
+Each workload has a folder in the [state directory](../../../../reference/commands/afakt/afakt-workload.1.md#files). The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
 
 | File | Contents |
 | --- | --- |
@@ -49,14 +49,11 @@ Each workload has a folder in `~/Library/Application Support/dev.afakt/state/`. 
 | `spec` | The launch record as JSON, with the workload's key. Only the user can read it |
 | `exited` | The exit status of the main process, once it has ended |
 
-Two more things have the same name as the folder, in other places:
+On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use either folder (`afakt` or `ID`) if it's a symbolic link, belongs to another user, or has a mode other than `0700`.
 
-| Path | Contents |
-| --- | --- |
-| `afakt/NAME/control`, in the user's temporary folder, which `getconf DARWIN_USER_TEMP_DIR` prints | The supervisor's Unix socket |
-| `~/Library/Logs/dev.afakt/NAME.log` | The supervisor's own log. With `AFAKT_VM_ASSETS`, it's `supervisor.log` in the workload's folder |
+The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. With `AFAKT_VM_ASSETS`, it's `supervisor.log` in the workload's folder.
 
-`enter` looks only at the folder of the ID that it got, and refuses the command in four cases:
+`enter` refuses the command in four cases:
 
 1. **No such workload.** The folder doesn't exist, or its record has another ID. A workload that a worker manages gets an error of its own.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone.
@@ -150,7 +147,7 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 
 ## Trust
 
-- **On the Mac,** the folder's permissions protect the key and the socket. Another process of the same user can read both.
+- **On the Mac,** the key and the socket each have a private folder. Another process of the same user can read the key and connect to the socket.
 - **From the guest,** `afakt` and the supervisor read frames that an attacker could have written. `rpc.Read` checks the length before it allocates memory, and refuses unknown fields.
 - **In the guest,** `exec` and `shell` always run their command as user 1000. The supervisor itself runs one command as root at each boot, with the field `root` in `Request`. That command sets the owner of `/workspace`.
 
