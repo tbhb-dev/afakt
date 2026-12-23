@@ -193,7 +193,7 @@ deps:
   systems_test: {mayDependOn: [systems_test]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
-  app: {mayDependOn: [domain, app, s_httphead]}
+  app: {mayDependOn: [domain, app, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
