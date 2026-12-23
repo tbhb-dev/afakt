@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import test from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
-const site = '../docs/src/content/docs/development/design/components'
+const site = '../docs/src/content/docs/knowledge/design/components'
 const pages = section => readdirSync(`docs/${section}`)
   .filter(file => file.endsWith('.mdx') && file !== 'README.mdx')
   .map(file => `docs/${section}/${file}`)

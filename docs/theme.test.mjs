@@ -217,7 +217,7 @@ try {
   await select.selectOption("auto")
   await page.locator('html[data-mode="light"]').waitFor()
 
-  const button = "/development/design/components/actions/button/"
+  const button = "/knowledge/design/components/actions/button/"
   await page.goto(new URL(button + "code/", base).href)
   assert.equal(await items.last().textContent(), "›Button")
   const tabs = sections.locator("ul > li > a")
