@@ -9,6 +9,11 @@ mkdir list/metadata
 [!windows] stderr 'standard output is a terminal'
 ! exists list/metadata/1.root.json
 
+# A root whose keys can't be written is removed.
+[!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json 1</dev/null'
+[!windows] stderr 'write keys: '
+! exists list/metadata/1.root.json
+
 # create writes the root, and the two keys to standard output alone.
 release-root create --root list/metadata/1.root.json
 cp stdout keys.json
