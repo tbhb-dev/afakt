@@ -674,3 +674,35 @@ func TestPublishPutsTheTimestampInPlaceByARename(t *testing.T) {
 		t.Fatal("timestamp.json isn't the file that was written beside it")
 	}
 }
+
+func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now().UTC().Truncate(time.Second)
+	dir := t.TempDir()
+	check(t, releaselist.CreateRoot(dir+"/1.root.json", list.rootKey, list.key, now.Add(-500*day)))
+	check(t, releaselist.RenewRoot(dir+"/1.root.json", list.rootKey, now))
+
+	root, err := metadata.Root().FromFile(dir + "/2.root.json")
+	if err != nil || root == nil || root.Signed.Version != 2 ||
+		!root.Signed.Expires.Equal(now.Add(400*day)) {
+		t.Fatal("unexpected root:", err)
+
+		return
+	}
+
+	if releaselist.CreateRoot(dir+"/shared.root.json", list.key, list.key, now) == nil {
+		t.Fatal("made a root whose key is the online key")
+	}
+
+	// The snapshot role of this root has a second key, which a publish lacks.
+	public, err := metadata.KeyFromPublicKey(list.rootKey.Public())
+	check(t, errors.Join(err, root.Signed.AddKey(public, metadata.SNAPSHOT)))
+	list.sign(root)
+	check(t, os.WriteFile(dir+"/odd.json", list.root, 0o600))
+
+	err = releaselist.RenewRoot(dir+"/odd.json", list.rootKey, now)
+	if err == nil || !strings.Contains(err.Error(), "the online roles need one key") {
+		t.Fatal("renewed a root that release-list can't use:", err)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"embed"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"io/fs"
@@ -39,7 +40,15 @@ func TestPublish(t *testing.T) {
 
 	binary := os.Getenv("RELEASE_LIST_TEST_BINARY")
 	params, _ := testkit.CommandScripts(t, "release-list", binary, scripts)
-	params.Setup = setup
+	other := os.Getenv("RELEASE_ROOT_TEST_BINARY")
+	rootParams, rootBinary := testkit.CommandScripts(t, "release-root", other, scripts)
+	params.Setup = func(env *testscript.Env) error {
+		env.Setenv("ROOT_BINARY", rootBinary)
+
+		return setup(env)
+	}
+	params.Cmds["release-root"] = rootParams.Cmds["release-root"]
+	params.Cmds["keys"] = keys
 	params.Cmds["edit"], params.Cmds["tree"], params.Cmds["client"] = edit, tree, client
 	testscript.Run(t, params)
 }
@@ -75,6 +84,16 @@ func setup(env *testscript.Env) error {
 
 	return errors.Join(failed, signerErr, signErr, dataErr,
 		os.WriteFile(env.WorkDir+"/root.json", data, 0o600))
+}
+
+// keys sets ROOT_KEY and ONLINE_KEY from the output of release-root: keys FILE.
+func keys(script *testscript.TestScript, _ bool, args []string) {
+	var found map[string]string
+	script.Check(json.Unmarshal([]byte(script.ReadFile(args[0])), &found))
+
+	for name, key := range found {
+		script.Setenv(strings.ToUpper(name)+"_KEY", key)
+	}
 }
 
 // edit copies a file with every old text replaced: edit FROM TO OLD NEW.
