@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The fields of a need that hold prose. tests/need.yaml has a word to find in each.
+---
+engine: dasel
+scopes:
+  - name: title
+    expr: title
+    type: md
+  - name: needs-to
+    expr: x-afakt-need.needs-to
+    type: md
