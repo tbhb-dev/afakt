@@ -37,7 +37,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, th
 
 ## Effect
 
-No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_VM_ASSETS`. No afakt command stores anything there yet. Severity is 2.
+No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_STORAGE_ASSETS`. No afakt command stores anything there yet. Severity is 2.
 
 ## Cause
 

@@ -200,7 +200,7 @@ func checkHealth(
 		script.Fatalf("listen address: %v", err)
 	}
 
-	script.Setenv("AFAKT_PORT", port)
+	script.Setenv("AFAKT_SERVER_PORT", port)
 
 	req, err := http.NewRequestWithContext(
 		ctx,
