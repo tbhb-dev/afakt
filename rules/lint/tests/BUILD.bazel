@@ -535,6 +535,13 @@ gitleaks_history_test(
     ]
 ]
 
+# `bazel run` with the range set, as preflight calls it.
+gitleaks_history_scenario_test(
+    name = "history_run_range_test",
+    scenario = "test_old_secret",
+    subject = ":history_subject",
+)
+
 # A successful tool that scans nothing must still fail on added text or
 # binary content, and when Git cannot read the selected range.
 gitleaks_history(

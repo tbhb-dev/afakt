@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package llmproxy is the model proxy, which takes an agent's model requests in
+// the supervisor. It holds the certificate authority for their TLS.
+package llmproxy

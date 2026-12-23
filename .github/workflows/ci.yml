@@ -157,6 +157,16 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" ${COVER:+"$COVER"} --nocache_test_results --test_output=all \
             --test_arg=-test.v //internal/adapter/outbound/vmsandbox/hostile:hostile_test
 
+      - name: Report the 20 slowest tests
+        if: success() && steps.affected.outputs.count != '0'
+        run: |
+          {
+            echo '### Slowest test targets (ms)'
+            jq -r 'select(.testSummary.totalRunDurationMillis and (.testSummary.totalNumCached // 0) == 0) |
+              "    \(.testSummary.totalRunDurationMillis) \(.id.testSummary.label)"' "$RUNNER_TEMP/tests.json" |
+              sort -nr | sed -n '1,20p'
+          } >>"$GITHUB_STEP_SUMMARY"
+
       # The tests above wrote go.cover files into their outputs.
       - name: Check coverage of the changed lines
         if: github.event_name != 'push' && env.COVER != ''
