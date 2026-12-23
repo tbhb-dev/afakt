@@ -67,7 +67,8 @@ func TestRenewReplacesTheOnlineKey(t *testing.T) {
 
 	id, err := public.ID()
 	for name, role := range root.Signed.Roles {
-		if name != metadata.ROOT && (err != nil || role == nil || !slices.Equal(role.KeyIDs, []string{id})) {
+		wrong := role == nil || !slices.Equal(role.KeyIDs, []string{id})
+		if name != metadata.ROOT && (err != nil || wrong) {
 			t.Fatal("the new key isn't the one key of", name, err)
 		}
 	}
