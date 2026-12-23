@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:22:08Z"
+    at: "2026-12-23T02:59:07Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -40,7 +40,7 @@ afakt secret delete NAME
 
 ## Description
 
-A secret is a credential that afakt uses for its own calls to a service, such as a Claude sign-in or an API key. afakt keeps the value in a secret store, which is the system's keychain unless the server's configuration names another. Agents never see a secret, and their command, `af`, can't manage one.
+A secret is a credential that afakt uses for its own calls to a service, such as a Claude sign-in, an API key, or the key of a GitHub App. afakt keeps the value in a secret store, which is the system's keychain unless the server's configuration names another. Agents never see a secret, and their command, `af`, can't manage one.
 
 These commands talk to `afakt server`, which has to be running. Without other settings, they use the socket of the server on this computer. `AFAKT_SERVER` gives the address of another server.
 
@@ -52,26 +52,30 @@ To replace the value and keep everything else, use `rotate`. Use `update` to cha
 
 ## Commands
 
+### The value
+
 [`afakt secret create`](afakt-secret-create.1.md)
 : Create a secret with a provider.
-
-[`afakt secret decrypt`](afakt-secret-decrypt.1.md)
-: Show the value of a secret.
-
-[`afakt secret delete`](afakt-secret-delete.1.md)
-: Delete a secret and its value.
-
-[`afakt secret list`](afakt-secret-list.1.md)
-: List secrets.
 
 [`afakt secret rotate`](afakt-secret-rotate.1.md)
 : Replace the value of a secret.
 
-[`afakt secret update`](afakt-secret-update.1.md)
-: Change the description or the expiry date.
+[`afakt secret decrypt`](afakt-secret-decrypt.1.md)
+: Print the value of a secret.
+
+[`afakt secret delete`](afakt-secret-delete.1.md)
+: Delete a secret and its value.
+
+### The record
+
+[`afakt secret list`](afakt-secret-list.1.md)
+: List secrets.
 
 [`afakt secret view`](afakt-secret-view.1.md)
-: Show a secret without its value.
+: Print everything about a secret except its value.
+
+[`afakt secret update`](afakt-secret-update.1.md)
+: Change the description or the expiry date.
 
 ## Exit status
 

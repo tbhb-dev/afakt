@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:22:08Z"
+    at: "2026-12-23T02:59:07Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -45,7 +45,7 @@ In a terminal, the value appears on a separate screen until you press a key, and
 
 The server records each call in its audit log before it sends the value, and it records refused calls too.
 
-The command is for people. It refuses to run for an agent, and an administrator can turn it off with `secrets.decrypt = false` in the server's configuration. It never shows a secret of the type `ssh-signing-key`.
+The command is for people, and it refuses to run for an agent. It never shows a secret of the type `github-app-key` or `ssh-signing-key`. For a GitHub App, generate another key at GitHub instead.
 
 **Be careful with `codex-login` and `agy-login`.** These sign-ins change each time a program refreshes them. If you use the copy elsewhere, afakt's own sign-in can stop working.
 
@@ -101,20 +101,6 @@ Pass the value to another program without showing it:
 afakt secret decrypt anthropic-ci --output - | wl-copy
 ```
 
-For a server without a desktop, the command prints a link:
-
-```console
-$ afakt secret decrypt openai-ci --output openai.key
-This writes the value of openai-ci (openai-api-key) to openai.key.
-Anyone who gets it can use your OpenAI account. The server records this call.
-Type the name of the secret to go on: openai-ci
-Open this link and confirm with your passkey:
-
-  https://afakt.example.com/confirm/example
-
-Wrote openai.key. Only you can read it.
-```
-
 ## Failures
 
 `presence-refused`
@@ -124,7 +110,7 @@ Wrote openai.key. Only you can read it.
 : The server has no way to confirm that you're there. Set up a passkey in the web UI.
 
 `not-allowed`
-: The administrator turned this command off, the type doesn't allow it, or the call came from an agent.
+: The type doesn't allow it, or the call came from an agent.
 
 `no-terminal`
 : The command needs a terminal for its question, or the output isn't a terminal. For a pipe, add `--output -`.

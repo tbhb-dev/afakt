@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3wf30bn1p60gzk19ae
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:19:25Z"
+  at: "2026-12-23T02:59:07Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:19:25Z"
+      at: "2026-12-23T02:59:07Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Failures, order: 8}
 ---
@@ -49,7 +49,6 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 | --- | --- | --- |
 | Vendor's tool isn't there | `provider-tool-missing` | `The server needs codex 0.52 for this sign-in, and it isn't installed.` |
 | Provider isn't there | `provider-missing` | `afakt-secret-codex-login isn't in the folder of afakt. Install afakt again.` |
-| Provider from another release | `provider-mismatch` | `afakt-secret-codex-login belongs to release 0.3.0, and the server is 0.4.0. Install afakt again.` |
 | Version isn't tested | `provider-tool-untested` | `The server has codex 0.61. This release of afakt works with 0.50 to 0.52.` |
 | The person refuses, or the vendor does | `sign-in-refused` | `OpenAI didn't approve the sign-in.` |
 | The provider hangs, or the person is away | `provider-timeout` | `The sign-in wasn't finished after 15 minutes.` |
@@ -69,10 +68,13 @@ If the vendor had already granted access, one more line follows: `OpenAI may sti
 | No such name | `secret-not-found` | `There's no secret named codex-primry.` Then the closest names |
 | Record without a value | `secret-missing` | `The store has no value for codex-primary.` Then `afakt secret rotate codex-primary` |
 | Expired or revoked | `secret-needs-rotation` | `OpenAI no longer accepts codex-primary.` Then `afakt secret rotate codex-primary` |
+| The App can't read the image | `token-refused` | `The GitHub App example-images can't read ghcr.io/example/agents.` Then the page where the App gets access |
 | Still in use | `secret-in-use` | `The profile codex:primary uses this secret.` |
 | Audit log doesn't work | `audit-unavailable` | `The server can't record this call, so it refused it.` |
 
 ## Command and server
+
+`afakt workload create --local` needs the server only for a private image that isn't in the cache. Without it, the command fails with `server-unreachable`.
 
 | Failure | Code | The person sees |
 | --- | --- | --- |
@@ -106,8 +108,8 @@ For a secret like that, the server also pauses the launch and tells the person. 
 | The command | The run ends after 2 minutes, unless the person connects again |
 | The provider | `provider-failed`. The server deletes the folder |
 | The server, during a sign-in | The provider ends, and the person starts again. The next start deletes the folder |
-| The server, after a sign-in but before the record exists | The next start [deletes the value](rotation.md#after-a-crash). The person starts again |
-| The server, during a refresh | Another instance or the next start [recovers](rotation.md#after-a-crash) |
+
+[Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
 
 ## Open questions
 

@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:19:25Z"
+  at: "2026-12-23T02:59:07Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:19:25Z"
+      at: "2026-12-23T02:59:07Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Exposure, order: 9}
 ---
@@ -35,6 +35,7 @@ This page follows a value through each place where it exists, even for a moment,
 | The store | Until afakt deletes the version | See [the adapters](stores.md#adapters) |
 | Memory of the server | While a grant lasts, and for some time after | The administrator, and whoever takes over the server |
 | Connection from the gateway to the vendor | Each request | The vendor |
+| Memory of the worker, or of `afakt` with `--local`: only a [token](access.md#tokens-from-a-github-app), never the App's key | Until the pull ends. The token ends after an hour at most | The administrator, and whoever takes over the worker |
 | The output of `decrypt` | Up to the person | Whoever sees the screen or the file |
 
 ## Effects of a break-in
@@ -42,11 +43,11 @@ This page follows a value through each place where it exists, even for a moment,
 | Someone controls | They get | They don't get |
 | --- | --- | --- |
 | A workload or its agent | Model requests through the gateway, until the launch ends | Any value, or a list of secrets |
-| A worker | The same, for each workload on it | Any value |
+| A worker | The same, for each workload on it. Also tokens that read private images and its workloads' repositories, for an hour each | Any value, or a token that can write |
 | The database, read-only | Names, types, accounts, and the audit log | Any value |
 | The database, with writes | Also the power to point a profile at another secret of the right type | Any value |
 | A backup of the database | The same as with read access | Any value |
-| Another program of the server's user | On Linux and Windows, everything in the store. On macOS, a prompt appears first | |
+| Another program of the server's user | On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, tokens that read private images | |
 | The server process | Every value that it can read from the store | Values of other deployments |
 | The machine's administrator | Everything | |
 
@@ -63,12 +64,9 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 
 ## Limits
 
-- **The administrator of the machine gets everything,** and so does someone who controls the server's process.
-- **An agent on the person's own computer runs as that person.** Until the API has authentication, it can manage secrets through the server's socket, though it can't see one.
 - **On Linux and Windows, the keychain doesn't stop a program of the same user.** Run the server as a user of its own if that matters. The [encrypted file store](stores.md#linux-server) works that way.
 - **Go can't reliably erase memory.** Copies of a value can remain until the program ends. Go has [an experiment](https://pkg.go.dev/runtime/secret) for that. It can come later without changing the design.
 - **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. The list of tested versions and the short environment make that less likely.
-- **A deleted file can leave traces on a disk.** That affects the sign-in folder on macOS and Windows.
 - **The vendor knows the secret.** A break-in there is beyond afakt's control.
 
 ## After a suspected leak
@@ -81,4 +79,3 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 ## Open questions
 
 1. **Does the server on a personal computer run as a user of its own?** Then other programs of the person couldn't read its store or its memory. Recommendation: no, at first. The login keychain and the prompts for `decrypt` belong to the person's session, and a second user has neither.
-2. **Does afakt turn on Go's experiment for erasing memory?** Recommendation: not until Go supports it without an experiment flag.

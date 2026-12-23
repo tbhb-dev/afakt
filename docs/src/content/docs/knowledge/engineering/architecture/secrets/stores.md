@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3demwv5h1v96a1q3h7
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:14Z"
+  at: "2026-12-23T02:59:07Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:14Z"
+      at: "2026-12-23T02:59:07Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
 ---
@@ -84,7 +84,7 @@ The adapter uses the `SecItem` functions and the user's login keychain. Each ite
 
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
 - **Sign development builds too.** The list recognizes `afakt` by its code signature, and after each unsigned build macOS asks again.
-- **Apple recommends the newer data protection keychain.** It has no prompts and limits access by entitlement. It needs a signed program in an app bundle with a provisioning profile, which a plain command-line program doesn't have. Once afakt installs the server in an app bundle, that keychain replaces the login keychain (proposed).
+- **Apple's newer keychain lost.** Apple recommends it, the one with data protection, because it has no prompts and limits access by entitlement. But it needs an app bundle with a provisioning profile. The login keychain works for a server in a login session without either.
 - **A locked keychain** gives `locked`. That happens after a restart until the user logs in, and in an SSH session.
 
 ### Linux desktop
@@ -139,15 +139,11 @@ When the two disagree:
 | Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Sets the state to `missing`. `rotate` repairs it |
 | An item for a deleted secret | An interrupted deletion | Deletes the item |
 | An item whose secret has a lease but no record | A crash during `create` | Deletes the item and the lease |
-| An item with an unknown secret ID and no lease | An older database came back from a backup | Keeps it, and warns. It never deletes a value that it can't explain |
+| An item with an unknown secret ID and no lease | Someone started with a new database, or a backup came back | Keeps it, and warns. It never deletes a value that it can't explain |
 | An item of another deployment | Another server uses the same store | Ignores it |
 
 The server runs this comparison at start and once a day, under the secret's [lease](rotation.md#one-writer-at-a-time). A `locked` or `unavailable` store never counts as a missing item.
 
-**An older database backup is dangerous for a sign-in that changes in use.** It may say version 7 when the store has 12. The server takes the highest item, so it doesn't use a spent refresh token.
-
 ## Open questions
 
-1. **Does afakt install the macOS server as an app bundle?** Recommendation: yes, before other people install it, because that opens the data protection keychain. Until then, the login keychain works.
-2. **How large can an item in 1Password Connect be?** The documentation doesn't say. Recommendation: measure it before building the adapter, and split values as on Windows if needed.
-3. **Can more than one instance share an encrypted file store?** Recommendation: no. Use 1Password Connect, or add an adapter for the platform's own secret service when a deployment needs it.
+1. **How large can an item in 1Password Connect be?** The documentation doesn't say. Recommendation: measure it before building the adapter, and split values as on Windows if needed.

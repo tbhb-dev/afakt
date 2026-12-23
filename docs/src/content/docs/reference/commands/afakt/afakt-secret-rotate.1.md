@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:22:08Z"
+    at: "2026-12-23T02:59:07Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -39,7 +39,7 @@ Runs the provider of the secret again, with the same links and questions as [`af
 
 Until the server has checked and stored the new value, it uses the old one. If any step fails, nothing changes.
 
-A sign-in has to be for the same account as before. For another account, create a second secret.
+A sign-in has to be for the same account as before, and a key for the same GitHub App. For another one, create a second secret.
 
 afakt can't revoke the old value at the service. The command prints where you can do that. After a theft, revoke the value there before you run this command.
 
@@ -51,7 +51,7 @@ You don't need this command for the usual refresh of a Codex or Antigravity sign
 : The day when the new value ends. Without this option, afakt forgets the old date.
 
 `--stdin`
-: Read a key from standard input without a prompt. A sign-in can't use this option.
+: Read a key from standard input without a prompt. A sign-in can't use this option, and `github-app-key` needs it.
 
 `--no-browser`
 : Print the link without opening it.

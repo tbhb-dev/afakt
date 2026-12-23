@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3rf47a4p84qrmzx8pr
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:19:25Z"
+  at: "2026-12-23T02:59:07Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:19:25Z"
+      at: "2026-12-23T02:59:07Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Deployment, order: 7}
 ---
@@ -40,19 +40,11 @@ The command talks to the server through a Unix socket that only the person's use
 
 ## Two machines
 
-Say the command runs on a laptop and the server on a machine in a data center:
+Say the command runs on a laptop and the server on another machine. On the laptop, a person sees the link and the code, and the browser opens there. The provider, the vendor's tool, and the store are on the server.
 
-| Step | Laptop | Server |
-| --- | --- | --- |
-| `afakt secret create codex-login codex-primary` | Sends the request | Starts the provider and `codex` |
-| The sign-in | Shows the link and the code, and opens the browser | Waits for the vendor |
-| The result | Shows the record | Has the value, and puts it in its own store |
-
-**A sign-in never exists on the laptop.** The person approves in a browser on the laptop, but the vendor gives the token to the tool on the server.
+**A sign-in never exists on the laptop.** The person approves in a browser on the laptop, but the vendor gives the token to the tool on the server. [Providers](providers.md#location) says why.
 
 An API key is different, because the person has it in the clipboard. It travels once, in the body of an encrypted request, from the terminal to the server. The laptop writes it to no file.
-
-Another way was to sign in on the laptop and to copy the result to the server. That puts a finished sign-in on the network and on a second disk, and the laptop would need every vendor's tool. [Providers](providers.md#location) has the other reasons.
 
 ### Until the API has authentication
 
@@ -77,15 +69,10 @@ All instances share one database and one store. Only a store with the capability
 
 ## Workers
 
-A worker runs workloads on another machine. It doesn't get secrets. Model requests from its workloads go to the gateway in the server, and the server adds the credential there.
+A worker runs workloads, often on another machine. It never gets the value of a secret:
 
-## Platforms
-
-| | macOS | Linux with a desktop | Linux server | Windows |
-| --- | --- | --- | --- | --- |
-| Store | Login keychain | Secret Service | Encrypted files, or 1Password Connect | Credential Manager |
-| Sign-in folder | On disk | In memory | In memory | On disk |
-| Proof for `decrypt` | Touch ID or password | Password | Passkey | Windows Hello |
+- **Model requests** from its workloads go to the gateway in the server, and the server adds the credential there.
+- **For a private image or a repository,** the worker gets a [token](access.md#tokens-from-a-github-app) that ends within an hour. It asks over its link to the server. The rule about the Unix socket doesn't cover that link, because both of its sides have a certificate.
 
 ## Backup and moving
 
@@ -95,5 +82,4 @@ The design accepts that. If two servers had a copy of one Codex sign-in, the fir
 
 ## Open questions
 
-1. **Does a value need its own encryption between the laptop and the server, inside the encrypted connection?** Recommendation: not until a deployment has a proxy there that its owner doesn't trust.
-2. **Does the Unix socket check which user connects, besides the permissions of the file?** Recommendation: yes, and the audit entry records that user.
+1. **Does the Unix socket check which user connects, besides the permissions of the file?** Recommendation: yes, and the audit entry records that user.

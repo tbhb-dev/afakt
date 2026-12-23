@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:14Z"
+  at: "2026-12-23T02:59:07Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:14Z"
+      at: "2026-12-23T02:59:07Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
 ---
@@ -96,18 +96,16 @@ A restart of the machine clears a folder in memory. If the power fails in the se
 
 `afakt secret rotate NAME` runs the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
 
-- **The old value works until the new one passes its check.** If the vendor refuses the new value, nothing changes.
 - **The account has to match.** A `codex-login` for another account fails with `account-mismatch`. Create a second secret for that.
 - **afakt can't revoke the old value at the vendor.** After the switch, the command prints where to do that. Until a person does that or the old token expires, the vendor still accepts it.
-- **After a leak,** revoke at the vendor first and rotate second. Revoking stops the thief, and rotating only moves afakt to a new value.
-
-`rotate` replaces the value, and [`update`](../../../../reference/commands/afakt/afakt-secret-update.1.md) changes what afakt says about the secret. `update` has no option for a value, so a mistyped option can never overwrite one.
+- **A GitHub App can have more than one key.** Create the new one at GitHub, rotate, and delete the old one there. Image pulls and pushes go on in the meantime.
+- **After a leak,** [revoke first](exposure.md#after-a-suspected-leak) and rotate second.
 
 ## Expiry
 
 The server compares `expires_at` with the clock once an hour. It warns 30 days, 7 days, and 1 day ahead. `afakt secret list` and the web UI show the warning, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate.
 
-A renewal needs a person for each of the first six types. For `claude-code-oauth-token` that's once a year.
+A renewal always needs a person. For `claude-code-oauth-token` that's once a year. A `github-app-key` has no end date.
 
 ## Deletion
 
@@ -122,4 +120,3 @@ If step 2 fails, a job repeats it until it succeeds, and the command says so.
 ## Open questions
 
 1. **Does `agy` replace its refresh token at each use?** Google's documentation doesn't say. Recommendation: treat it like Codex, which is safe in either case.
-2. **How does a person repair a refresh that a crash interrupted, if nobody is there?** Recommendation: nothing automatic. The state `needs-rotation` and a notification are enough, because only a person can sign in.

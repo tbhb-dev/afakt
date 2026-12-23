@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: Secret providers
-description: The program that creates one kind of secret, the messages it exchanges with afakt server, and what the first six providers do.
+description: The program that creates one kind of secret, the messages it exchanges with afakt server, and what each provider does.
 x-afakt-id: 01magajv3afama3k7xnp04ze2k
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:14:10Z"
+  at: "2026-12-23T02:59:07Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:14:10Z"
+      at: "2026-12-23T02:59:07Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Providers, order: 3}
 ---
@@ -43,10 +43,9 @@ In return, nobody can sign in through a server that lacks the vendor's tool. An 
 
 - **Name:** `afakt-secret-TYPE`, such as `afakt-secret-codex-login`.
 - **Place:** the folder that holds the `afakt` program, and no other. The server never searches `PATH`, and no setting names another folder.
-- **Version:** a provider belongs to one afakt release. Server and provider compare their releases in the first message, and the server stops the run when they differ.
-- **Trust:** a provider comes in the same signed release as `afakt`. Someone who can replace a provider in that folder can replace `afakt` too, so a separate check wouldn't help.
+- **Trust:** a provider comes in the same signed release as `afakt`, so neither one checks the other's version. Someone who can replace a provider in that folder can replace `afakt` too, and a separate check wouldn't help.
 
-**Only afakt adds providers (proposed).** A new one is a change to this repository, together with its type. A secret of a kind that nobody foresaw uses the type `generic`. Third-party providers would each see a secret in the clear, and would bring types that no part of the server knows how to use.
+**A new provider is a change to this repository,** together with its type (proposed). A secret of a kind that nobody foresaw uses the type `generic`.
 
 ## The contract
 
@@ -54,8 +53,7 @@ The server starts one process for each run (proposed). Each message is one JSON 
 
 | Message | From | Fields | Meaning |
 | --- | --- | --- | --- |
-| `start` | Server | `release`, `operation`, `secret_type`, `name`, `home`, `options`, `value` | Begin. `operation` is `create` or `refresh`. `value` is there only for `refresh` |
-| `ready` | Provider | `release` | The provider can begin |
+| `start` | Server | `operation`, `secret_type`, `name`, `home`, `options`, `value` | Begin. `operation` is `create` or `refresh`. `value` is there only for `refresh` |
 | `say` | Provider | `text` | Show one line of progress |
 | `open` | Provider | `url`, `code` | The person opens this link. `code` is there when the person has to type one in |
 | `ask` | Provider | `id`, `prompt`, `hidden`, `choices` | Ask the person. `hidden` turns the echo off |
@@ -67,8 +65,7 @@ The server starts one process for each run (proposed). Each message is one JSON 
 A Codex sign-in looks like this, with the value cut out:
 
 ```json
-{"type":"start","release":"0.4.0","operation":"create","secret_type":"codex-login","name":"codex-primary","home":"/run/afakt/run-8c1f"}
-{"type":"ready","release":"0.4.0"}
+{"type":"start","operation":"create","secret_type":"codex-login","name":"codex-primary","home":"/run/afakt/run-8c1f"}
 {"type":"open","url":"https://auth.openai.com/codex/device","code":"EXAMPLE-CODE"}
 {"type":"done","value":"(the value)","account":{"email":"robin@example.com","plan":"pro","suffix":"7c41"},"access_expires_at":"2026-12-23T04:10:00Z"}
 ```
@@ -88,7 +85,7 @@ Rules for both sides:
 | --- | --- | --- |
 | [Docker's credential helpers](https://github.com/docker/docker-credential-helpers) | One process for each call. It exchanges JSON on standard input and output | One question and one answer. There's no way to show a link and wait |
 | [Git's credential helpers](https://git-scm.com/docs/gitcredentials) | One process for each call, with `key=value` lines. A helper may write to the terminal itself | A value can't contain a line break, and the web UI has no terminal |
-| [Terraform's plugins](https://developer.hashicorp.com/terraform/plugin/terraform-plugin-protocol) | A process that serves gRPC. The protocol has versions, and plugins come from a registry | It's built for plugins from any author. The providers of afakt come from one release |
+| [Terraform's plugins](https://developer.hashicorp.com/terraform/plugin/terraform-plugin-protocol) | A process that serves gRPC. The protocol has versions, and plugins come from a registry | It's built for plugins from any author, and needs those versions. The providers of afakt come from one release |
 
 afakt's form is Docker's, with more than one message in each direction. A sign-in that takes minutes needs that.
 
@@ -104,9 +101,9 @@ Vendors' tools keep a sign-in in files, and for `codex` and `agy` nobody can avo
 4. For a refresh, the tool can connect only to the vendor's hosts that a refresh needs, through a proxy on the same machine.
 5. After the run, the server deletes the folder, but not before the store has the value. At its start, it also deletes the folders that a crash left, except one that a [refresh](rotation.md#after-a-crash) can still use.
 
-On a disk, deleting a file doesn't guarantee that nobody can read its bytes again. Disk encryption covers that case.
+On a disk, deleting a file doesn't guarantee that nobody can read its bytes again. Disk encryption covers that case. On macOS, a disk in memory lost because it needs extra system tools and shows up as a volume.
 
-## The first six providers
+## Each provider
 
 | Provider | What it runs | What the person does | What it returns |
 | --- | --- | --- | --- |
@@ -116,6 +113,7 @@ On a disk, deleting a file doesn't guarantee that nobody can read its bytes agai
 | `anthropic-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 | `openai-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 | `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
+| `github-app-key` | Nothing | Downloads the App's key from GitHub, and passes the file on standard input with the client ID as an option | The key, and the client ID for the account |
 
 - **Tested versions only.** Each sign-in provider lists the versions of the vendor's tool that its tests cover, and refuses others. It has to recognize links, prompts, and tokens in the output, and those change between versions.
 - **A provider doesn't guess.** At output that it doesn't recognize, it ends the run with `provider-failed`. The person never sees that output, because it could contain a token.
@@ -143,23 +141,9 @@ A run is a resource, so a terminal and a browser use it in the same way:
 - **To cancel,** the server sends `cancel` and waits 5 seconds. Then it ends the provider and everything that the provider started.
 - **When `issued` is true,** the vendor has granted access that afakt then threw away. The person sees where to revoke it.
 
-| Code | Cause |
-| --- | --- |
-| `provider-missing` | The binary isn't in the folder of `afakt` |
-| `provider-mismatch` | The binary comes from another release |
-| `provider-tool-missing` | The server's machine lacks the vendor's tool |
-| `provider-tool-untested` | The vendor's tool has a version that the provider doesn't know |
-| `provider-failed` | The provider or the vendor's tool ended with an error, or said something unexpected |
-| `provider-timeout` | The time limit passed |
-| `sign-in-refused` | The vendor refused the sign-in, or the person declined it |
-| `value-invalid` | The value isn't what its type expects |
-| `cancelled` | The person cancelled |
-
-After the provider ends, the server checks the value and can still fail with `value-refused`. [Failures](failures.md) has the text that a person sees for each code.
+[Failures](failures.md#provider) lists the error codes. After the provider ends, the server checks the value and can still fail with `value-refused`.
 
 ## Open questions
 
 1. **Does Codex sign in through `codex login --device-auth` or through its app server?** Recommendation: the app server, after a test shows that it writes the same `auth.json`.
 2. **Does `claude setup-token` work with a pasted code when it can't open a browser on the server?** The [documentation](https://code.claude.com/docs/en/authentication) describes a pasted code, but doesn't mention this command. Recommendation: test it on macOS and Linux before building the provider.
-3. **Is a folder on an encrypted disk good enough on macOS?** Recommendation: yes. A disk in memory needs extra system tools and shows up as a volume.
-4. **Can someone outside afakt add a provider?** Recommendation: no, until a secret turns up that `generic` can't serve.

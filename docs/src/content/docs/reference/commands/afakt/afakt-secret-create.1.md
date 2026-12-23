@@ -4,7 +4,7 @@ title: afakt-secret-create(1)
 sidebar:
   label: afakt secret create
   order: 7.1
-description: Create a secret by signing in to a service or pasting a key.
+description: Create a secret by signing in to a service or giving afakt a key.
 tags: [afakt, cli, secrets]
 status: draft
 updated: "2026-12-23"
@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:22:08Z"
+    at: "2026-12-23T02:59:07Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -24,13 +24,13 @@ This page is a draft. Nobody has built this command yet.
 
 ## Name
 
-afakt-secret-create - create a secret by signing in to a service or pasting a key
+afakt-secret-create - create a secret by signing in to a service or giving afakt a key
 
 ## Synopsis
 
 ```text
 afakt secret create PROVIDER NAME [--description TEXT] [--expires DATE]
-                    [--stdin] [--no-browser] [--no-check]
+                    [--client-id ID] [--stdin] [--no-browser] [--no-check]
                     [--timeout DURATION] [--dry-run] [--json]
 ```
 
@@ -52,10 +52,11 @@ The provider runs on the server's machine. Your terminal shows its links and que
 | `anthropic-api-key` | The Anthropic API | You paste a key | `--stdin` |
 | `openai-api-key` | The OpenAI API | You paste a key | `--stdin` |
 | `gemini-api-key` | The Gemini API | You paste a key | `--stdin` |
+| `github-app-key` | Private images and repositories on GitHub | You pass the file with the App's private key | `--client-id` and `--stdin`, both required |
 
 The other options work with every provider. The server's machine needs the service's own tool for a sign-in or a check: `claude`, `codex`, or `agy`.
 
-Use a subscription sign-in only for your own work. For a server that other people use too, create an API key.
+The key of a GitHub App stays in the server. For each image or repository, the server makes a token from it that ends within an hour.
 
 ## Options
 
@@ -65,8 +66,11 @@ Use a subscription sign-in only for your own work. For a server that other peopl
 `--expires DATE`
 : The day when the value ends, such as `2027-06-30`. afakt warns 30 days, 7 days, and 1 day before. For `claude-code-oauth-token` the default is one year from now.
 
+`--client-id ID`
+: The client ID of the GitHub App. Its settings page on GitHub shows it, and it isn't secret.
+
 `--stdin`
-: Read the key from standard input without a prompt. One line break at the end doesn't count.
+: Read the key from standard input without a prompt. One line break at the end doesn't count. For `github-app-key` there's no prompt, because its key has more than one line.
 
 `--no-browser`
 : Print the link without opening it.
@@ -137,19 +141,6 @@ Created claude-primary (claude-code-oauth-token, version 1).
 It expires around 2027-12-23.
 ```
 
-### Antigravity
-
-```console
-$ afakt secret create agy-login agy-primary --no-browser
-Open this link and approve the sign-in:
-
-  https://accounts.google.com/o/oauth2/auth?example
-
-Paste the code from the browser:
-Signed in as robin@example.com.
-Created agy-primary (agy-login, version 1).
-```
-
 ### API key
 
 `openai-api-key` and `gemini-api-key` work like this too:
@@ -168,6 +159,17 @@ Read the key from another program, so that it's never on the screen or in the sh
 op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --stdin
 ```
 
+### Key of a GitHub App
+
+Generate a private key on the settings page of the App, and pass the file that GitHub gives you:
+
+```console
+$ afakt secret create github-app-key images-app --client-id EXAMPLE-ID --stdin < images-app.pem
+Asking GitHub which App this key belongs to.
+Created images-app (github-app-key, version 1) for the App example-images.
+Delete the file with the key. If you need another one, GitHub makes it.
+```
+
 ## Failures
 
 `secret-exists`
@@ -180,7 +182,7 @@ op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --st
 : Run the command again. If the message has an address, look there for a sign-in that the service may still list, and remove it.
 
 `value-invalid`, `value-refused`
-: Check that you copied the whole key, and that it's for this service. If the service itself is down, use `--no-check`.
+: Check that you copied the whole key, and that it's for this service. The key of a GitHub App has to fit its client ID. If the service itself is down, use `--no-check`.
 
 `secret-store-locked`
 : Someone has to open the server's keychain. On a Mac, run `security unlock-keychain` on the server's machine.
@@ -193,6 +195,9 @@ op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --st
 
 `no-terminal`
 : The command needs a terminal for its question. Use `--stdin` for a key.
+
+`usage`
+: For `github-app-key`, give both `--client-id` and `--stdin`.
 
 ## See also
 

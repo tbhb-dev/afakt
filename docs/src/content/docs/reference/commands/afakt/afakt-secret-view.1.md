@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:22:08Z"
+    at: "2026-12-23T02:59:07Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -67,7 +67,7 @@ One object with `schema_version`, which is `v1`, and `secret`, which has these f
 | `state`, `state_reason` | The state, and an error code or `null` |
 | `version` | The number of the current value |
 | `revision` | A number that grows with each change to the record |
-| `account` | `email`, `plan`, and `suffix`, or `null` for a type without this information |
+| `account` | `email`, `plan`, and `suffix` for a sign-in, `client_id` and `app` for a GitHub App, or `null` for a type without this information |
 | `expires_at`, `expiry` | A time or `null`, and `exact`, `estimated`, `unknown`, or `none` |
 | `created_at`, `rotated_at`, `last_used_at`, `last_decrypted_at` | Times, such as `2026-12-22T18:40:11Z`, or `null` |
 | `used_by` | The gateway profiles and settings that refer to the secret |
