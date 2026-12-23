@@ -43,7 +43,7 @@ Suppose that you run `afakt workload exec --local ID -- ls`. The first three ste
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
 4. The output and the exit status come back the same way. `afakt` prints the output and exits with that status.
 
-Between commands, the container stays up. Its main process only sleeps, and a process that you leave in the background keeps running after `exec` returns.
+Between commands, the container stays up. Its main process only sleeps, unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) a command. A process that you leave in the background keeps running after `exec` returns.
 
 ## Why there's a supervisor for each workload
 
@@ -56,7 +56,7 @@ Each workload has its own supervisor. If one crashes, only its workload stops.
 - **The virtual machine protects your Mac.** The guest has its own kernel, and there's no shared folder or network interface between the two. To get at your files, a command has to break out of the virtual machine.
 - **The container gives your commands a place of their own.** They see Alpine Linux and `/workspace`. The guest's own system, with containerd and the guest init, stays outside.
 
-afakt treats everything in the virtual machine as untrusted, even its root user. The [threat model](../../development/security/threat-model/index.md) describes what an attacker could try there, and the [controls](../../development/security/controls/index.md) describe what stops them.
+afakt treats everything in the virtual machine as untrusted, even its root user. The [threat model](../../knowledge/engineering/security/threat-model/index.md) describes what an attacker could try there, and the [controls](../../knowledge/engineering/security/controls/index.md) describe what stops them.
 
 ## Where it runs
 

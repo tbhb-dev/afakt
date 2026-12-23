@@ -12,21 +12,35 @@ go_library(
         "cache.go",
         "clone_darwin.go",
         "clone_linux.go",
+        "failure.go",
+        "progress.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmimage",
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
             "//vendor/golang.org/x/sys/unix",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:darwin": [
             "//vendor/golang.org/x/sys/unix",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:ios": [
             "//vendor/golang.org/x/sys/unix",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:linux": [
             "//vendor/golang.org/x/sys/unix",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "//conditions:default": [],
     }),
@@ -34,20 +48,32 @@ go_library(
 
 go_test(
     name = "vmimage_test",
-    srcs = ["cache_test.go"],
+    srcs = [
+        "cache_test.go",
+        "failure_test.go",
+    ],
+    embed = [":vmimage"],
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            ":vmimage",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:darwin": [
-            ":vmimage",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:ios": [
-            ":vmimage",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:linux": [
-            ":vmimage",
+            "//vendor/oras.land/oras-go/v2/content",
+            "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "//conditions:default": [],
     }),
