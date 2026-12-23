@@ -1,0 +1,57 @@
+---
+description: The people and systems afakt talks to, and over which interfaces.
+generated:
+  - role: generated
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T16:14:34Z"
+status: draft
+updated: "2026-12-23"
+tags: [afakt, architecture]
+title: Context and scope
+type: Architecture Overview
+sidebar: {order: 3}
+---
+
+# 3. Context and scope
+
+## Business context
+
+The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people and systems around it.
+
+![System context](diagrams/structurizr-context.svg)
+
+| Partner | Exchange with afakt |
+| --- | --- |
+| Operator | Signs in model accounts and starts agent work. Steers it, and attaches to sessions. Answers tool approvals and alarms. Can see and stop everything. |
+| Caller | A person, an agent, or an automation. Sends agent launch requests and reads results, drafts, and transcripts. |
+| Model providers | Receive the model requests the LLM gateway forwards for the harnesses, and answer the usage reports afakt reconciles spend against. afakt never starts provider traffic of its own beyond those reports. |
+| Forge | Hosts the repositories. Sends push webhooks and serves fetches, without write access, through the forge broker. It also receives a run's signed commit, from the proposed Committer. |
+| Model Context Protocol (MCP) upstreams | Remote MCP servers. The MCP gateway calls their tools for agents, with credentials the guest never sees. |
+| Image registry | Serves afakt's releases and its signed guest images and workload images. |
+| Telemetry stack | Receives afakt's OpenTelemetry data in hosted mode. Embedded mode keeps telemetry in afakt's own store. |
+| Internet | Package indexes and other sites a workload may connect to. The supervisor in the workload checks each connection against the egress floor and policy. |
+
+## Technical context
+
+| Interface | Transport |
+| --- | --- |
+| Public API | REST and JSON under `/api/v1`, written OpenAPI first, on the ingress gateway, and on a local socket. |
+| Event watch and logs | Server-sent events. |
+| Session attach, exec, and port forwarding | One WebSocket per stream, from the command-line tool or the browser to the server. |
+| Forge webhooks | HTTPS `POST` to the server. The proposal is to verify each one by a per-repository signature. |
+| Worker link | gRPC over mutual Transport Layer Security (TLS), dialed by the worker. |
+| Supervisor link | HTTP/2 over mutual TLS, dialed by `afakt-workload`: a JSON-RPC 2.0 control stream, one stream per tunnel, and the gateway requests. |
+| Hop | TLS 1.3 and HTTP/2 over the VM socket, dialed by the guest: egress as `CONNECT` and DNS over HTTPS. A control stream and tunnels also run over it. |
+| Model and tool traffic | HTTPS from the server's gateways to providers and MCP upstreams. |
+| Telemetry | OpenTelemetry Protocol (OTLP), from harnesses to the worker's telemetry endpoint and from the server to the telemetry stack. |
+| Health | `GET /api/v1/health` on the API. |
+
+A guest has no network device and no listener. It dials its own supervisor, and nothing dials into it. Inside a guest, the reserved names `llm.afakt.internal` and `mcp.afakt.internal` reach the gateways through the workload proxy's doors, and `dns.afakt.internal` answers locally.
+
+## Out of scope
+
+External systems host repositories, run CI, hold the model provider accounts, and run the image registry. Workflows on top of the execution layer, such as issues, pull requests and reviews, use afakt's API like any other caller.

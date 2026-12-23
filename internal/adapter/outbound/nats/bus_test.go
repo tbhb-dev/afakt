@@ -4,46 +4,33 @@
 package nats_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 )
 
-func TestRoundTrip(t *testing.T) {
+func TestConnectAndStop(t *testing.T) {
 	t.Parallel()
 
-	const (
-		subject = "hello"
-		message = "world"
-		timeout = 5 * time.Second
-	)
-
-	bus, err := nats.Start()
+	bus, err := nats.Connect("", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(bus.Stop)
 
-	received := make(chan string, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 
-	err = bus.Subscribe(subject, func(data []byte) { received <- string(data) })
-	if err != nil {
-		t.Fatal(err)
+	if !bus.Connected(ctx) {
+		t.Fatal("not connected")
 	}
 
-	err = bus.Publish(subject, []byte(message))
-	if err != nil {
-		t.Fatal(err)
-	}
+	bus.Stop()
 
-	select {
-	case got := <-received:
-		if got != message {
-			t.Fatalf("received %q, want %q", got, message)
-		}
-	case <-time.After(timeout):
-		t.Fatal("timed out waiting for message")
+	if bus.Connected(ctx) {
+		t.Fatal("still connected after stop")
 	}
 }

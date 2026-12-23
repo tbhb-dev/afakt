@@ -207,6 +207,9 @@ sh_test(
     data = [
         "//:preset.bazelrc",
         "@@//:.bazelrc",
+        "@@//:MODULE.bazel",
+        "@@//:third_party/zig-downloader.cfg",
+        "@@//:workspace_configs",
     ],
     env = {
         "BAZELRC_RLOCATIONPATH": "$(rlocationpath @@//:.bazelrc)",

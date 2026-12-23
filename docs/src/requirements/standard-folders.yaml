@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zrera85wyqtcq15mw9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a person hasn't chosen another folder
+  system: afakt
+  shall: keep each kind of file in the folder that the operating system sets aside for the kind
+x-afakt-reason: Backups, cleanup tools, and people look in those folders.
+x-afakt-relations:
+  derived-from:
+    - "../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  each-kind:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: Configuration, workloads, caches and logs are each in the folder that the system's maker documents.
+  xdg-on-macos:
+    method: test
+    level: part
+    platforms:
+      - macOS
+    shows: On macOS, the `XDG_*` variables don't have an effect.

@@ -1,7 +1,7 @@
 ---
 type: System
 title: afakt
-description: Runs AI agents in small virtual machines.
+description: A software factory. Agents turn what people ask for into software that's built, released, and running.
 x-afakt-id: 01mafy08pkefabrqdhhhns89j8
 x-afakt-system-status: draft
 x-afakt-model: afakt

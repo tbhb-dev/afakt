@@ -24,6 +24,10 @@ const (
 	// answerSlack is what the host waits past a method's own time limit, so that
 	// the guest can say that its time ran out.
 	answerSlack = time.Second
+	// maxAbandoned is how many calls that nobody waits for are remembered, so
+	// that their late answers are accepted. An answer to an older one ends the
+	// session.
+	maxAbandoned = 64
 )
 
 // Each error of Call that isn't a GuestError matches ErrNotSent or ErrNoAnswer.
@@ -52,9 +56,23 @@ type method struct {
 	check func(*wirecheck.Checker, []byte) error
 }
 
+// The time limits of the methods, which are the guest's defaults.
+const (
+	quick = time.Second
+	start = 10 * time.Second
+	long  = 10 * time.Minute
+)
+
 var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
-	"health":    {time.Second, result[guestv1.HealthResult]("HealthResult")},
-	"syncClock": {time.Second, result[guestv1.SyncClockResult]("SyncClockResult")},
+	"health":           {quick, result[guestv1.HealthResult]("HealthResult")},
+	"syncClock":        {quick, result[guestv1.SyncClockResult]("SyncClockResult")},
+	"container.create": {long, result[guestv1.ContainerCreateResult]("ContainerCreateResult")},
+	"container.start":  {start, result[guestv1.ContainerStartResult]("ContainerStartResult")},
+	"exec":             {start, result[guestv1.ExecResult]("ExecResult")},
+	"attach":           {quick, result[guestv1.AttachResult]("AttachResult")},
+	"signal":           {quick, result[guestv1.SignalResult]("SignalResult")},
+	// Its grace period comes on top.
+	"shutdown": {start, result[guestv1.ShutdownResult]("ShutdownResult")},
 }
 
 func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
@@ -67,8 +85,8 @@ func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
 
 // Call runs one method in the guest, and decodes the answer into result, which
 // may be nil. params is the method's generated type. The method's time limit,
-// or ctx, ends the wait. At most 16 calls run at once, and the next one waits
-// within its time limit.
+// or ctx, ends the wait, and the guest is then told to cancel the call. At most
+// 16 calls run at once, and the next one waits within its time limit.
 //
 //nolint:cyclop // one branch for each way that a call can end
 func (c *Control) Call(ctx context.Context, name string, params, result any) error {
@@ -77,7 +95,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 		return fmt.Errorf("%w: unknown method %q", ErrNotSent, name)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, known.limit+answerSlack)
+	ctx, cancel := context.WithTimeout(ctx, known.wait(params))
 	defer cancel()
 
 	// A ULID is what a TypeID has after its prefix, in upper case.
@@ -97,15 +115,13 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
 	}
 
-	waiting := &call{method: known, answer: make(chan answer, 1)}
-
-	c.mu.Lock()
-	c.pending[callID] = waiting
-	c.mu.Unlock()
+	waiting := c.expect(callID, name, known)
 
 	select {
 	case c.outbox <- request:
 	case <-ctx.Done():
+		c.forget(callID)
+
 		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
 	case <-c.done:
 		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
@@ -115,6 +131,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	case got := <-waiting.answer:
 		return got.into(result)
 	case <-ctx.Done():
+		c.abandon(callID)
 	case <-c.done:
 	}
 
@@ -125,6 +142,68 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	default:
 		return fmt.Errorf("%w: %w", ErrNoAnswer, cmp.Or(ctx.Err(), ErrSessionEnded))
 	}
+}
+
+// wait is how long the host waits for the answer to a call with params.
+func (m method) wait(params any) time.Duration {
+	limit := m.limit + answerSlack
+	if shutdown, ok := params.(guestv1.ShutdownParams); ok && shutdown.GraceMs != nil {
+		limit += time.Duration(*shutdown.GraceMs) * time.Millisecond
+	}
+
+	return limit
+}
+
+// expect makes the place for the answer, before the request leaves.
+func (c *Control) expect(callID, name string, known method) *call {
+	waiting := &call{method: known, answer: make(chan answer, 1)}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.pending[callID] = waiting
+	if name == "container.start" {
+		c.starts[callID] = true
+	}
+
+	return waiting
+}
+
+// forget drops a call that the guest never got.
+func (c *Control) forget(callID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	delete(c.pending, callID)
+	delete(c.starts, callID)
+}
+
+// abandon tells the guest to cancel a call that nobody waits for anymore,
+// unless its answer is here already.
+func (c *Control) abandon(callID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if _, open := c.pending[callID]; !open {
+		return
+	}
+
+	c.abandoned = append(c.abandoned, callID)
+	if len(c.abandoned) > maxAbandoned {
+		delete(c.pending, c.abandoned[0]) // gone already, if it was answered
+		c.abandoned = c.abandoned[1:]
+	}
+
+	// Beside the caller, who mustn't wait for a guest that's slow to read. The
+	// id is the host's own, so it needs no escaping.
+	notice := `{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"` + callID + `"}}`
+
+	go func() {
+		select {
+		case c.outbox <- []byte(notice):
+		case <-c.done:
+		}
+	}()
 }
 
 func (a answer) into(result any) error {

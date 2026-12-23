@@ -53,6 +53,9 @@ export HERMETIC_CC_TOOLCHAIN_CACHE_PREFIX="$work/zig-cache"
 
 mkdir "$work/tree"
 cp -RL "$mirror/rules" "$work/tree/rules"
+if [[ -d $mirror/third_party ]]; then
+  cp -RL "$mirror/third_party" "$work/tree/third_party"
+fi
 # The mirror renames BUILD files, which would make packages of its directories.
 find "$work/tree" -name 'BUILD*.mirror' -print0 | while IFS= read -r -d '' file; do
   mv "$file" "${file%.mirror}"

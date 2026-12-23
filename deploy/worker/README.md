@@ -19,22 +19,11 @@ The worker fetches the VM and base images from public GHCR packages itself, so i
 
 Each new managed VM pulls `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest` on Apple silicon. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. The worker resolves the platform digest before boot. Running guests keep their own files. Custom digest references use the local `oci/` layout.
 
-## Configure the connection
+## Configure the worker
 
-Create `~/.config/afakt/worker.env` on Linux or `~/Library/Application Support/dev.afakt/worker.env` on macOS with mode 600, or `$env:ProgramData\afakt\worker.env` on Windows after the preparation step below. Use UTF-8 with LF endings, one literal `NAME=value` per line, without quotes, shell expansion or `export`. Get values from the deployment inventory for this environment. Set `AFAKT_LINK_ADDRESS` to the address where the server accepts secure links in `host:port` form. The link also requires three absolute paths to PEM files readable by the service account. Set `AFAKT_LINK_CERT` to the client certificate, `AFAKT_LINK_KEY` to its private key and `AFAKT_LINK_CA` to the CA bundle that verifies the server. Protect the private key. These four link settings come only from the environment.
+Create `~/.config/afakt/worker.env` on Linux or `~/Library/Application Support/dev.afakt/worker.env` on macOS with mode 600, or `$env:ProgramData\afakt\worker.env` on Windows after the preparation step below. The service definitions read this file, so it must exist. Use UTF-8 with LF endings, one literal `NAME=value` per line, without quotes, shell expansion or `export`.
 
-Set the Temporal endpoint and namespace to poll the compute queue. PostgreSQL and NATS are optional. Explicit flags after `afakt worker` override environment variables, which override TOML settings.
-
-| Variable | Flag | Value |
-| --- | --- | --- |
-| `AFAKT_TEMPORAL_ADDRESS` | `--temporal-address` | Temporal host and port |
-| `AFAKT_TEMPORAL_NAMESPACE` | `--temporal-namespace` | Namespace |
-| `AFAKT_POSTGRES_URL` | `--postgres-url` | PostgreSQL URL |
-| `AFAKT_NATS_URL` | `--nats-url` | Message bus URL |
-
-With PostgreSQL, start or update the server first. Only the server migrates the database, and a worker that needs a newer version waits one minute, then exits.
-
-Keep credentials out of URLs and arguments. Use `AFAKT_POSTGRES_PASSWORD_FILE` and `AFAKT_NATS_CREDENTIALS_FILE` for absolute paths to protected files. Restart after changing settings.
+The worker serves its health probes and runs no work yet, so it needs no connection settings and the file can be empty.
 
 ## Linux and WSL2
 
@@ -55,7 +44,7 @@ Stop with `systemctl --user stop afakt-worker` and start with `systemctl --user 
 
 ## macOS
 
-A LaunchAgent starts at the agent's GUI login after boot and ends at logout. Unattended startup requires automatic login. FileVault disables automatic login, so a user must log in after each reboot when FileVault is on. For virtualization, sign the workload helper on the Mac with `../../cmd/afakt-workload/sign.sh "$HOME/Library/Application Support/dev.afakt/bin/afakt-workload" --sign-only`. Install from the agent's GUI session. Use absolute paths for `launchd` logs.
+A LaunchAgent starts at the agent's GUI login after boot and ends at logout. Unattended startup requires automatic login. FileVault disables automatic login, so a user must log in after each reboot when FileVault is on. A release's workload helper has its Developer ID signature, with the virtualization entitlement. Sign only a helper that you built yourself, with `../../cmd/afakt-workload/sign.sh "$HOME/Library/Application Support/dev.afakt/bin/afakt-workload" --sign-only`. Install from the agent's GUI session. Use absolute paths for `launchd` logs.
 
 ```sh
 support="$HOME/Library/Application Support/dev.afakt"
@@ -114,4 +103,4 @@ loki.source.file "worker" {
 }
 ```
 
-The file patterns include `worker.update.log` and `afakt-worker.update.log` respectively. The updater rotates each at 1 MiB and keeps three archives. Test with an empty pin and confirm that Loki shows the failure. Check the `environment` and `host` labels in Loki and confirm the worker appears on the intended server.
+The file patterns include `worker.update.log` and `afakt-worker.update.log` respectively. The updater rotates each at 1 MiB and keeps three archives. Test with an empty pin and confirm that Loki shows the failure. Check the `environment` and `host` labels in Loki.

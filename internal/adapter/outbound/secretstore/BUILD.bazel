@@ -11,7 +11,7 @@ go_library(
     srcs = [
         "doc.go",
         "keychain_darwin.go",
-        "unsupported.go",
+        "keychain_other.go",
     ],
     cgo = True,
     clinkopts = select({
@@ -33,7 +33,7 @@ go_test(
     name = "secretstore_test",
     srcs = [
         "keychain_darwin_test.go",
-        "unsupported_test.go",
+        "keychain_other_test.go",
     ],
     embed = [":secretstore"],
     visibility = ["//:__pkg__"],

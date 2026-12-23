@@ -99,7 +99,7 @@ def test_build_runs_at_once_without_secrets() -> None:
 
 def affected(main_file: str, branch_file: str, event: str = "pull_request") -> str:
     """Run the affected step for a branch after main has moved on."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=os.environ["TEST_TMPDIR"]) as tmp:
         repo, temp = pathlib.Path(tmp, "repo"), pathlib.Path(tmp, "temp")
         repo.mkdir()
         temp.mkdir()
@@ -385,9 +385,3 @@ def test_only_comment_jobs_write_pull_requests() -> None:
         assert f"needs: [resolve, {dependency}]" in comment
         assert "group: previews-comment-${{ matrix.number }}" in comment
         assert "cancel-in-progress: false" in comment
-
-
-if __name__ == "__main__":
-    for name, test in list(globals().items()):
-        if name.startswith("test_"):
-            test()

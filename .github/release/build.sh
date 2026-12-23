@@ -24,7 +24,11 @@ build_targets() {
     install -m 755 ".bazel-bin/cmd/$name/${binary}_/$binary$suffix" "$file"
     if [[ $platform == darwin_arm64 ]]; then
       sh cmd/afakt-workload/sign.sh "$file" --sign-only
-      codesign --verify "$file"
+      codesign --verify --strict "$file"
+      # Verification alone also passes for what only Apple's linker signed.
+      enabled=$(codesign --display --entitlements - --xml "$file" |
+        plutil -extract 'com\.apple\.security\.virtualization' raw -expect bool -)
+      [[ $enabled == true ]]
       actual=$("$file" --version)
       [[ $actual == "$version" ]]
     fi

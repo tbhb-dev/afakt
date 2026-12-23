@@ -1,0 +1,21 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# EARS parts and the sentence they make. Every program that builds the sentence is tested against these.
+- parts: {"system": "workload", "shall": "have no network access"}
+  sentence: "The workload shall have no network access."
+- parts: {"system": "afakt", "shall": "keep the files of a workload closed to other accounts"}
+  sentence: "afakt shall keep the files of a workload closed to other accounts."
+- parts: {"where": "the computer runs macOS", "system": "supervisor", "shall": "create the control socket at a path of 103 bytes or fewer"}
+  sentence: "Where the computer runs macOS, the supervisor shall create the control socket at a path of 103 bytes or fewer."
+- parts: {"while": ["a command runs"], "system": "exec command", "shall": "pass input and output without a time limit"}
+  sentence: "While a command runs, the exec command shall pass input and output without a time limit."
+- parts: {"while": ["a command runs", "the terminal is closed"], "system": "supervisor", "shall": "keep the output"}
+  sentence: "While a command runs and the terminal is closed, the supervisor shall keep the output."
+- parts: {"when": "`exec` prints to a terminal", "system": "exec command", "shall": "show each control sequence as visible text"}
+  sentence: "When `exec` prints to a terminal, the exec command shall show each control sequence as visible text."
+- parts: {"if": "a workload ends without a request to delete the workload", "system": "afakt", "shall": "keep the files of the workload"}
+  sentence: "If a workload ends without a request to delete the workload, then afakt shall keep the files of the workload."
+- parts: {"where": "the computer runs Linux", "while": ["a workload runs"], "if": "a disk is full", "system": "supervisor", "shall": "keep the workload running"}
+  sentence: "Where the computer runs Linux, while a workload runs, if a disk is full, then the supervisor shall keep the workload running."

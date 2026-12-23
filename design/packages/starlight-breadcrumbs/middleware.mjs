@@ -11,20 +11,38 @@ function landing(entries) {
   }
 }
 
-function trail(entries) {
+function trail(entries, found) {
   for (const item of entries) {
     if (item.type === "link") {
-      if (item.isCurrent) return [{ label: item.label, href: item.href }]
+      if (found(item)) return [{ label: item.label, href: item.href }]
     } else {
-      const children = trail(item.entries)
+      const children = trail(item.entries, found)
       if (children) return [{ label: item.label, href: landing(item.entries) }, ...children]
     }
   }
 }
 
+// A page that isn't in the sidebar goes below the nearest page above it that is, such as a record below its list.
+// That link becomes the current one, so that the sidebar stays open there.
+function below(entries, path) {
+  const rest = []
+  for (let at = path; ; ) {
+    const up = at.replace(/[^/]+\/?$/, "")
+    if (up === "/" || up === at) return
+    rest.unshift({ label: at.slice(up.length).replace(/\/$/, ""), href: at })
+    const crumbs = trail(entries, item => {
+      if (item.href !== up) return false
+      item.isCurrent = true
+      return true
+    })
+    if (crumbs) return [...crumbs, ...rest]
+    at = up
+  }
+}
+
 export function onRequest({ locals, url }) {
   const route = locals.starlightRoute
-  const crumbs = trail(route.sidebar) ?? [{ label: route.entry.data.title, href: url.pathname }]
+  const crumbs = trail(route.sidebar, item => item.isCurrent) ?? below(route.sidebar, url.pathname) ?? [{ label: route.entry.data.title, href: url.pathname }]
   if (route.topic) {
     const { label, href, landingPage } = route.topic
     crumbs.unshift({ label, href: href ?? landingPage })

@@ -7,7 +7,7 @@ package afakt.guest.v1;
 // One yamux stream per call. Each Frame has a big-endian uint32 length.
 // First kind is v1/<operation>. Subsequent kinds are stdin, eof, stdout,
 // stderr, exit, listening, closed, archive, error and done.
-// Reverse calls Mirror, Relay, Fetch and Push switch to raw bytes after
+// Reverse calls Mirror, Fetch and Push switch to raw bytes after
 // their first frame. Opening data is the JSON encoding of rpc.Request.
 // Worker calls are Health, SyncClock, PrepareWorkspace, EnsureImage,
 // RunContainer, Exec, Signal, ExtractChanges, DialPort, WatchPorts and Shutdown.

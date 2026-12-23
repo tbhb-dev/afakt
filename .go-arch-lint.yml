@@ -36,6 +36,7 @@ components:
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
   bundle_e2e: {in: test/e2e/bundle}
+  systems_test: {in: test/systems}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
@@ -76,7 +77,6 @@ components:
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
-  in_otlp: {in: internal/adapter/inbound/otlp/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
@@ -86,9 +86,7 @@ components:
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
   out_nats: {in: internal/adapter/outbound/nats/**}
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
-  out_oci: {in: internal/adapter/outbound/oci/**}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
-  out_egress: {in: internal/adapter/outbound/egress/**}
   out_imagedisk: {in: internal/adapter/outbound/imagedisk/**}
   out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
@@ -106,10 +104,12 @@ components:
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
+  out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
   s_errs: {in: internal/support/errs}
+  s_safego: {in: internal/support/safego}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
   s_httphead: {in: internal/support/httphead}
@@ -117,7 +117,6 @@ components:
   s_wire: {in: internal/support/wire}
   s_wirecheck: {in: internal/support/wirecheck}
   s_guestrules: {in: internal/support/wire/guestrules}
-  s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
   # guest
   guest: {in: internal/guest/**}
@@ -152,10 +151,8 @@ vendors:
     in:
       - oras.land/oras-go/v2
       - oras.land/oras-go/v2/**
-      - github.com/distribution/distribution/v3/**
       - github.com/opencontainers/image-spec/**
       - github.com/opencontainers/go-digest
-      - github.com/sirupsen/logrus
   containerd: {in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**]}
   erofs: {in: github.com/erofs/go-erofs}
   compress: {in: github.com/klauspost/compress/**}
@@ -182,6 +179,7 @@ deps:
       - release_list_renew
       - cmdutil
       - out_releaselist
+      - release_list
   release_list_root:
     mayDependOn: [release_list_factory, release_list_publish, release_list_renew, cmdutil]
     canUse: [cobra]
@@ -198,6 +196,8 @@ deps:
       - release_root_renew
       - cmdutil
       - out_releaselist
+      - release_root
+    canUse: [tuf]
   release_root_root:
     mayDependOn: [release_root_factory, release_root_create, release_root_renew, cmdutil]
     canUse: [cobra]
@@ -205,7 +205,9 @@ deps:
   release_root_create: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   release_root_renew: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
-  af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
+  af_root:
+    mayDependOn: [af_factory, af_kb, af_pr, af_version, boot_kb, domain, cmdutil, af_root, cmdutiltest]
+    canUse: [cobra]
   af_factory: {mayDependOn: [af_factory]}
   af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
   af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
@@ -216,9 +218,10 @@ deps:
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  systems_test: {mayDependOn: [systems_test]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
-  app: {mayDependOn: [domain, app, s_httphead, out_secretstoretest]}
+  app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
@@ -229,25 +232,23 @@ deps:
   in_httpapi: {mayDependOn: [s_errs, domain]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
-  in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
   out_sqlite:
-    mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
+    mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files]
     canUse: [sqlite, migrate]
   out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx, migrate]}
   out_records: {mayDependOn: [domain], canUse: [migrate]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
-  out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
-  out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
@@ -256,8 +257,7 @@ deps:
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain,
-                  s_muxconn, guest]
+    mayDependOn: [out_vmprovider, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain, guest]
     canUse: [oci_registry, winio, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
@@ -272,6 +272,7 @@ deps:
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
+  s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
   s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
@@ -279,11 +280,10 @@ deps:
   s_guestrules: {mayDependOn: [api, s_wire, s_guestrules]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
-  s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
 
   guest:
-    mayDependOn: [s_errs, domain, guest, s_muxconn, api, s_guestconn, s_wire, s_guestrules]
+    mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
@@ -330,8 +330,8 @@ deps:
   boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
   boot_server:
     anyProjectDeps: false
-    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp, out_vmprovider,
-                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
+    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, out_vmprovider,
+                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats]
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
@@ -339,6 +339,5 @@ deps:
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
-    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_oci,
-                  out_postgres, out_nats, s_muxconn]
-    canUse: [temporal_sdk]
+    mayDependOn: [s_errs, domain, app, config, in_httpapi, out_vmprovider, out_vmprovidertest,
+                  out_postgres, out_nats]

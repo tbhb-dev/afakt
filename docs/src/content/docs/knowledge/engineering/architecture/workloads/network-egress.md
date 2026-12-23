@@ -313,8 +313,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-- **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../explanation/workloads/index.md) describes the rest.
-- **The guest has an interface `tun0` that nothing uses.** `afakt-guest-init` creates it at boot and turns it on. There are no routes, no capture rules, and no name server, and no program reads from the interface.
+- **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
 The first step (planned):
 

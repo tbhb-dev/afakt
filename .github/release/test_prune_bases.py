@@ -4,11 +4,15 @@
 """Exercise workload image retention without registry access."""
 
 import json
+import os
 import re
+import runpy
 import sys
+lazy from pathlib import Path
 
 import prune_bases
 from prune_bases import expired
+lazy import pytest
 
 
 def test_only_old_unshared_indexes_expire() -> None:
@@ -87,8 +91,13 @@ def check_main(image: str) -> None:
     ]
 
 
-if __name__ == "__main__":
-    test_only_old_unshared_indexes_expire()
-    test_signatures_outlive_their_image()
-    test_pinned_images_never_expire()
-    test_main_lists_pages_and_deletes_expired()
+def test_the_script_runs_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\necho '[]'\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    real_argv, sys.argv = sys.argv, ["prune_bases.py", "base-alpine"]
+    try:
+        runpy.run_path(prune_bases.__file__, run_name="__main__")
+    finally:
+        sys.argv = real_argv

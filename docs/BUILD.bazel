@@ -4,6 +4,8 @@
 # gazelle:ignore
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
+# gazelle:exclude src/pages
+# gazelle:exclude src/records
 # gazelle:exclude src/terms
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
@@ -25,8 +27,9 @@ genrule(
 )
 
 SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
-    "//docs/src/content/docs/development/architecture:sidebar_configs",
-    "//docs/src/content/docs/development/standards:sidebar_configs",
+    "//docs/src/content/docs/knowledge/engineering/architecture:sidebar_configs",
+    "//docs/src/content/docs/knowledge/design/rules:sidebar_configs",
+    "//docs/src/content/docs/knowledge/engineering/rules:sidebar_configs",
     "//docs/src/content/docs/knowledge/design:sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
 ]
@@ -40,8 +43,9 @@ SITE = glob(
     "public/favicon.svg",
     "tsconfig.json",
     ":schema",
-    "//docs/src/content/docs/development/architecture:pages",
-    "//docs/src/content/docs/development/standards:pages",
+    "//docs/src/content/docs/knowledge/engineering/architecture:pages",
+    "//docs/src/content/docs/knowledge/design/rules:pages",
+    "//docs/src/content/docs/knowledge/engineering/rules:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
@@ -77,7 +81,7 @@ js_test(
 
 filegroup(
     name = "command_pages",
-    srcs = glob(["src/content/docs/reference/commands/afakt/*.md"]),
+    srcs = glob(["src/content/docs/manual/reference/commands/afakt/*.md"]),
     visibility = ["//internal/cmd/afakt/root:__pkg__"],
 )
 
@@ -88,17 +92,18 @@ PAGES = glob(
     ],
     allow_empty = True,
 ) + [
-    "//docs/src/content/docs/development/architecture:pages",
+    "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
-    "//docs/src/content/docs/development/standards:pages",
+    "//docs/src/content/docs/knowledge/design/rules:pages",
+    "//docs/src/content/docs/knowledge/engineering/rules:pages",
 ]
 
 RECORDS = glob(
     [
         "src/constraints/*",
         "src/needs/*",
-        "src/requirements/*",
+        "src/requirements/**",
         "src/systems/*",
     ],
     allow_empty = True,
@@ -133,11 +138,41 @@ js_test(
     size = "small",
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
         ":node_modules/yaml",
-        "//docs/src/content/docs/development/architecture:model",
+        "//docs/src/content/docs/knowledge/engineering/architecture:model",
         "@afakt_rules//pins:cue",
     ],
     entry_point = "records.test.ts",
     env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
+)
+
+js_test(
+    name = "requirements_test",
+    size = "small",
+    data = glob(["src/records/*"]) + [
+        ":node_modules/@afakt/starlight-links",
+        ":node_modules/yaml",
+    ],
+    entry_point = "requirements.test.ts",
+)
+
+js_test(
+    name = "requirements_page_test",
+    size = "large",
+    chdir = "docs",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
+    ],
+    entry_point = "requirements-page.test.mjs",
+    env = {
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    },
+    patch_node_fs = False,
 )
 
 js_test(

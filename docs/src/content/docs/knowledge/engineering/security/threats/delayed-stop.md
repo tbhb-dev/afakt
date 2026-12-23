@@ -15,7 +15,7 @@ x-afakt-threat-risk: low
 x-afakt-layers: [L4]
 x-afakt-asi: [T4]
 x-afakt-relations:
-  actors:
+  carried-out-by:
     - ../actors/hostile-guest-code.md
 ---
 
