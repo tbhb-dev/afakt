@@ -17,6 +17,11 @@ base-images.yml:
   Read the staged version: Publishing.
   Attach and verify the signed modules: Signing; refuses to publish a bad signature.
   Publish and sign the VM image: Publishing and signing.
+cancel-closed.yml:
+  Report cancellation of the older CI run: Reports cancellation requested by the concurrency group.
+  Report cancellation of the older preview pull request run: Reports cancellation requested by the concurrency group.
+  Report cancellation of the older preview push run: Reports cancellation requested by the concurrency group.
+  Report cancellation of the older vz run: Reports cancellation requested by the concurrency group.
 ci.yml:
   Turn on Go coverage: Prepares the machine.
   Build and test affected targets: Runs bazel test on the selection and passes it the packages to lint.
