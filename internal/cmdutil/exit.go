@@ -110,6 +110,10 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 		return 0
 	}
 
+	if read, ok := errors.AsType[*ModeError](err); ok {
+		mode = read.Mode
+	}
+
 	exitCode, code := classify(err)
 	if _, ok := errors.AsType[*ToolError](err); ok {
 		exitCode = exitTool

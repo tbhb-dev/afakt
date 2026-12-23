@@ -49,7 +49,7 @@ The command is the first process in its container, so it ignores a signal that i
 
 A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the virtual machine boots stops `run`, which then deletes the workload, with or without `--rm`. A `run` under `nohup` ignores `SIGHUP`.
 
-If `run` is gone before the command ends, the command is stopped. That happens when you close the terminal, when `afakt` is killed, or when the connection to it is lost. If the command hasn't started yet, the workload is deleted, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later. With `--rm`, the workload is then deleted. Without it, the workload stays with its files. This differs from `docker run`, which leaves the container running.
+If `run` is gone before the command ends, the command is stopped. That happens when you close the terminal, when `afakt` is killed, or when the connection to it is lost. If the command hasn't started yet, the workload is deleted, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later. With `--rm`, the workload is then deleted. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
 
 ## Arguments
 
@@ -103,4 +103,4 @@ afakt workload run --local -- sh -c 'echo done > /workspace/result'
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-list(1)](afakt-workload-list.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
