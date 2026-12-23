@@ -59,6 +59,12 @@ components:
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
+  cmd_afaktup: {in: cmd/afaktup}
+  afaktup: {in: internal/cmd/afaktup/afaktup}
+  afaktup_root: {in: internal/cmd/afaktup/root}
+  afaktup_factory: {in: internal/cmd/afaktup/factory}
+  afaktup_version: {in: internal/cmd/afaktup/version}
+  afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
@@ -330,6 +336,15 @@ deps:
   afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
+  cmd_afaktup: {mayDependOn: [afaktup]}
+  afaktup:
+    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]
+  afaktup_root:
+    mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
+    canUse: [cobra]
+  afaktup_factory: {mayDependOn: [afaktup_factory]}
+  afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
 
   boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
   boot_server:
