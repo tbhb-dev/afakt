@@ -12,6 +12,7 @@ repo_files()
 LOGIC_PACKAGES = [
     "kb",
     "kblint",
+    "secret",
     "typeid",
     "workload",
 ]
