@@ -44,6 +44,11 @@ var _ error = syscall.Errno(0)
 var errStart = errors.New("cloud-hypervisor didn't start")
 
 // Driver starts one VM at a time in its own folder.
+//
+// If this process is killed, the VM ends, but its sockets and links stay in the
+// folder's ro, disks and run, and Start fails on them. Start can't tell them
+// from those of a running VM, so whoever owns the folder removes the three once
+// this process has died, before the next Start there.
 type Driver struct{ program, launcher, dir string }
 
 // New returns a driver for one VM. program is the absolute path of a static
@@ -75,7 +80,11 @@ func (d *Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, 
 
 	err = running.awaitAPI(ctx)
 	if err != nil {
-		return nil, errors.Join(err, running.Destroy(context.WithoutCancel(ctx)))
+		// A process that left the group can hold the console open for good.
+		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), startLimit)
+		defer cancel()
+
+		return nil, errors.Join(err, running.Destroy(end))
 	}
 
 	return running, nil
@@ -160,8 +169,8 @@ func (v *vm) Destroy(ctx context.Context) error {
 	default:
 		v.destroyed.Store(true)
 		_ = v.hold() // Without it, only the pipe shows that the VM has ended.
-		// It fails only if the group ended just now.
-		_ = syscall.Kill(-v.command.Process.Pid, syscall.SIGKILL)
+		// It fails only if the launcher ended just now. run kills its group.
+		_ = v.command.Process.Kill()
 	}
 
 	select {
@@ -186,8 +195,18 @@ func (v *vm) run(started chan<- error) {
 		return
 	}
 
-	// Returns once the launcher, which has become bubblewrap, has exited and no
-	// process holds the console pipe. The process state says how it ended.
+	// The launcher, which has become bubblewrap, keeps its number until Wait
+	// collects it. So kill what's left of its group first: after Wait, another
+	// process could have the number.
+	pid := v.command.Process.Pid
+	for errors.Is(unix.Waitid(unix.P_PID, pid, nil, unix.WEXITED|unix.WNOWAIT, nil), unix.EINTR) {
+		continue
+	}
+
+	_ = syscall.Kill(-pid, syscall.SIGKILL)
+
+	// Returns once no process holds the console pipe. The process state says how
+	// the launcher ended.
 	_ = v.command.Wait()
 
 	// A process closes the pipe before its exit is complete.
@@ -226,6 +245,13 @@ func (v *vm) hold() error {
 		return fmt.Errorf("open the VM's process: %w", err)
 	}
 
+	// The list was the launcher's only if the launcher still has its number.
+	if v.command.Process.Signal(syscall.Signal(0)) != nil {
+		_ = unix.Close(pidfd)
+
+		return nil
+	}
+
 	v.init.Store(os.NewFile(uintptr(pidfd), "pidfd"))
 
 	return nil
@@ -258,12 +284,13 @@ func (v *vm) finish() {
 	}
 
 	reason := workload.VMFailed
-	if v.status == 0 {
-		reason = workload.VMStopped
-	}
-
 	if v.destroyed.Load() {
 		reason = workload.VMDestroyed
+	}
+
+	// A launcher that exited with 0 stopped by itself, even if Destroy came next.
+	if v.status == 0 {
+		reason = workload.VMStopped
 	}
 
 	err := v.listener.Close()
