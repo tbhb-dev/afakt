@@ -32,12 +32,12 @@ Each design page shows its status at the top:
 
 | Page | Covers |
 | --- | --- |
-| [Workload model](model.md) | What a workload is, and how its containers, disks, and network fit together |
-| [Workload lifecycle](lifecycle.md) | The states of a workload, and what moves it from one to the next |
-| [Supervision](supervision.md) | The host processes that run a workload, and what happens when one of them stops |
-| [Workload identity](identity.md) | How a workload gets its ID, and how its parts prove which workload they belong to |
-| [Containment](containment.md) | The limits on a workload that misbehaves, and how afakt cuts it off |
-| [Add-ons](add-ons.md) | Containers and services that afakt can add beside the main container of a workload |
+| [Workload model](model.md) | What a workload is, what its spec says, and how its containers, volumes, and network fit together |
+| [Workload lifecycle](lifecycle.md) | The states of a workload, what moves it between them, its lease, and how parking keeps its files |
+| [Supervision](supervision.md) | The host processes behind a workload, and what happens when one of them or the guest stops |
+| [Workload identity](identity.md) | The ID and the keys of a workload, how its parts authenticate, and who may use it |
+| [Containment](containment.md) | The limits on a workload, how quarantine cuts it off, and what happens afterwards |
+| [Add-ons](add-ons.md) | Extras for the virtual machine that a container can't bring along, such as Docker |
 
 ### VM
 

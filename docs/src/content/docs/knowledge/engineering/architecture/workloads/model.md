@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrped3v7j98jabr98qy
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:28:45Z"
+  at: "2026-12-23T02:39:14Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:28:45Z"
+      at: "2026-12-23T02:39:14Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -98,7 +98,7 @@ containers:
 | `security` | The confinement of every container. See [Security presets](security-presets.md) | The type decides |
 | `addons` | Names of [add-ons](add-ons.md), up to 16 | None |
 | `restart_policy` | `never`, `on-failure`, or `always` | The type decides |
-| `termination_grace` | Time between `TERM` and `KILL` at a stop | `10s` |
+| `termination_grace` | Time between `TERM` and `KILL` at a stop, up to 60 seconds (proposed) | `10s` |
 | `active_deadline` | The longest time that the workload may run after its start | Only the lease ends it |
 | `default_container` | The container that `exec`, `shell`, and `logs` use when nobody names one | The first main container |
 | `volumes` | Named storage, up to 128 entries | None |
@@ -120,12 +120,13 @@ containers:
 | `restart_policy` | Replaces the policy of the workload. On an init container, `always` makes a sidecar |
 | `startup_probe`, `readiness_probe` | See [Probes](#probes) |
 | `resources` | `vcpus` and `memory` limits inside the virtual machine |
-| `security`, `addons` | Replace the workload's settings for this container. afakt doesn't merge the two |
+| `security` | Replaces the workload's setting for this container. afakt doesn't merge the two |
+| `addons` | The add-ons that this container may use. Once a container lists one, only the containers that list it can use it (proposed). See [Add-ons](add-ons.md#grants) |
 
 ### Rules
 
 - **afakt refuses unknown fields.** A field appears in the schema together with the code that obeys it. Accepting a `security` setting that nothing applies would be worse than an error.
-- **Units are part of the value,** as in `4h`, `1h30m`, or `8GiB`. Numbers are whole: `1536MiB` works and `1.5GiB` doesn't. A duration can be up to 365 days, and a memory size up to 1 TiB.
+- **Units are part of the value,** as in `4h`, `1h30m`, or `8GiB`. Numbers are whole: `1536MiB` works and `1.5GiB` doesn't. Unless a field has a lower limit, a duration can be up to 365 days. A memory size can be up to 1 TiB.
 - **An empty `command` differs from a missing one.** Empty removes the command of the image, and missing keeps it.
 - **A path starts with `/` or `~/`,** and has no `..` part. `~/` stands for the home folder of the container's user.
 - **A mount refers to an entry in `volumes`.** Paths are unique among the mounts of a container, and names are unique among the volumes.
@@ -285,4 +286,6 @@ The first iteration runs [local workloads](../../../../explanation/workloads/ind
 - **A workload has one container.** It runs Alpine Linux, and a spec file isn't available yet.
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
 - **Network access, repositories, home disks, and add-ons come later.** `/workspace` starts empty.
-- **`afakt-guest-init` is the first process in the guest.** It replaces both s6 and the guest agent, and the container runs without `afakt-container-init`.
+- **`afakt-guest-init` takes the place of s6 and the guest agent.** A small boot script runs before it, and uses s6 for a moment to load kernel modules. After mounting the disks, the script hands over to `afakt-guest-init`, which is then the first process.
+- **The container runs without `afakt-container-init`.**
+- **Network access comes next,** inside `afakt-guest-init`. After that, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.

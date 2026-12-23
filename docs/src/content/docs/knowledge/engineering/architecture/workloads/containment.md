@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:41:43Z"
+  at: "2026-12-23T02:39:14Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:41:43Z"
+      at: "2026-12-23T02:39:14Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -35,7 +35,7 @@ A workload can go wrong by accident, like a build that fills the memory or a loo
 | Throttle | A rate over its limit | New traffic waits | When the rate drops |
 | Breaker | A destination that keeps failing | New connections to it fail at once | After a pause and one successful try |
 | Egress block | Policy, an operator, or a repeated trip | The network is off. Commands still work | When an operator lifts it |
-| Quarantine | An operator, policy, or a guest that breaks the protocol three times in 10 minutes | All connections end, in both directions | Never. The workload ends |
+| Quarantine | An operator, policy, or a guest that breaks the protocol three times in 10 minutes | All connections end, in both directions | With the workload, or when an operator releases it in place |
 
 Each trip, block, and quarantine makes an audit record with the workload and the launch.
 
@@ -100,9 +100,9 @@ Model requests stop too (proposed), and a launch then fails with an error that s
 
 ## Quarantine
 
-Quarantine assumes the worst: an attacker controls the guest, root included. It's final for the workload.
+Quarantine assumes the worst: an attacker controls the guest, root included. The workload's state is then `quarantined` (proposed), so no launch or command can get in. [Workload lifecycle](lifecycle.md#states) has the states around it.
 
-![The server tells the worker to quarantine a workload, and the worker tells the supervisor. The supervisor writes the latch and pauses the virtual machine. It refuses connections and closes all streams, while the server revokes the launch. After closing the session with the proxy, it saves memory and disks. At the end, it destroys the virtual machine.](./containment.d2)
+![The server tells the worker to quarantine a workload, and the worker tells the supervisor. The supervisor writes the latch and pauses the virtual machine. It refuses connections and closes all streams, while the server revokes the launch. After closing the session with the proxy, it saves memory and disks. At the end, it destroys the virtual machine or keeps it paused.](./containment.d2)
 
 1. **Latch.** The supervisor writes to its folder that the workload is in quarantine, and the server writes it to the record. This comes before everything else, so a crash can't undo it.
 2. **Pause** the virtual machine through the hypervisor. A guest can't refuse that. The supervisor waits for 500 milliseconds (proposed). After that it skips the save and destroys the machine.
@@ -110,12 +110,14 @@ Quarantine assumes the worst: an attacker controls the guest, root included. It'
 4. **Close all streams** to the network and to the server. The server revokes the launch, which ends its model requests.
 5. **Close the session** with the guest, without a goodbye message. Open calls fail with the reason `quarantined`.
 6. **Save memory and disks** for the investigation. The guest has no part in it.
-7. **Destroy** the virtual machine.
+7. **Destroy** the virtual machine, or hold it. After a destroy, the workload is `lost`, with the reason `quarantined`.
 
 - **It never waits for a record.** Each step writes an audit record by itself. If the disk is full, the step still happens.
 - **It never uses `shutdown`,** because that asks the guest.
 - **It works without the server.** The supervisor can start it, and tells the server afterwards.
-- **An operator can keep the machine paused** instead of destroying it. It then uses its memory until somebody ends it.
+- **An operator or a policy can choose to hold the machine,** so that it's only paused. Without that choice, step 7 destroys it (proposed).
+- **A held machine uses its memory until somebody ends it with `delete`,** or its `ttl` runs out. At that point, the supervisor destroys it without asking the guest, but keeps the evidence (proposed).
+- **The idle timeout stands still** during a quarantine (proposed).
 
 ### Latch
 
@@ -131,7 +133,7 @@ If the proxy crashes while a quarantine starts, a lock in the supervisor puts th
 | --- | --- |
 | Memory of the guest | On the host, in a folder that only the operator can read (proposed) |
 | All disks | The same |
-| The journal of calls, frozen at step 4 | The same |
+| The journal of calls, frozen at step 5. afakt doesn't have one yet, and [Supervision](supervision.md) proposes it | The same |
 | Logs and audit records | At their usual place |
 
 The memory can contain secrets of the workload. Nobody should mount the disks on a host, because a hostile file system can attack the kernel that reads it. Look at them in another virtual machine.
@@ -140,9 +142,23 @@ If the save fails, the destroy happens anyway, and the record says why.
 
 ### Afterwards
 
-**A quarantined workload doesn't come back.** Its successor is a new workload, with a new ID and new keys, from the last parked copy of the workspace that an operator considers good. What the attacker wrote before that copy is still in it, so somebody has to choose.
+**After a destroy, the workload doesn't come back.** Its workspace is `lost` too. If there's a parked copy, an operator can restore it as a new workspace (proposed), and a new workload with a new ID and new keys continues there. afakt never does that by itself, because the attacker may have written to that copy too.
 
-After a false alarm, an operator may want to go on in place. afakt can't do that yet, because the guest needs a new token for the hop, and everything that could deliver one is inside the suspect guest or closed. Until there's an answer, afakt has no command for it.
+The evidence stays until an operator deletes the `lost` workload.
+
+### Release in place
+
+After a false alarm, an operator can release a held workload in place, and accepts the risk that an attacker is still inside. There's no other way back.
+
+1. The server checks the policy and writes an audit record. Then it clears the quarantine in the workload's record.
+2. Through the worker, the request gets to the supervisor, which clears the latch and accepts connections from this machine again.
+3. The virtual machine runs on. Because its connection has closed, the guest agent dials again, and the proxy accepts it with the token of this boot.
+4. After that, the server restores the state from before the quarantine. A `busy` workload becomes `idle`, because its launch has ended.
+
+- **The guest uses the token that it already has** (proposed). A new one wouldn't add safety, because an attacker in the guest could read that too. It still only works here, during this boot.
+- **The proxy has to be alive** (proposed). If it crashed during the quarantine, destroying the machine is the only way out.
+- **A crash halfway through leaves the workload in quarantine,** because the file and the record then differ.
+- **If the guest doesn't come back within 30 seconds,** the workload is `lost`, as after any broken session.
 
 ## When containment itself fails
 
@@ -151,7 +167,7 @@ After a false alarm, an operator may want to go on in place. afakt can't do that
 | The supervisor doesn't answer within 1 second | The worker kills it, and the virtual machine ends with it. There's no copy of the memory then |
 | The worker is down | The server's request waits. The supervisor's own triggers and time limits still work |
 | The pause fails | Destroy, and a record of the reason |
-| The supervisor crashes between two steps | The virtual machine ends with it. The next worker finds the latch, and doesn't start anything from this folder |
+| The supervisor crashes between two steps | The virtual machine ends with it. The next worker finds the latch and reports the workload as `lost`, with the reason `quarantined`. It changes nothing in the folder |
 | On Windows, a pause drops the guest's connection | The supervisor knows that it paused, and doesn't treat this as a crash |
 
 ## What it doesn't stop
@@ -170,6 +186,6 @@ After a false alarm, an operator may want to go on in place. afakt can't do that
 ## Open questions
 
 - **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after a few weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
-- **Can an operator release a workload from quarantine in place?** Recommendation: no, until a safe way to deliver new keys exists. Start a new workload from a good copy.
+- **Does a guest need a new token for a release in place?** Recommendation: no. Nobody has found a safe way to deliver one, and the old one gives an attacker nothing new. The operator accepts the risk with the release.
 - **How long does afakt keep the evidence?** Recommendation: until an operator deletes it, with a warning when it takes up much space.
 - **Can Hyper-V save the memory of a machine?** [An interface for it](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcssavecomputesystem) exists. One test failed with an access error, and a later one with other rights worked. Recommendation: test it with the service that manages virtual machines, before Windows workers run code that nobody trusts.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs5eqs8qjmr431dcc4t
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:35:07Z"
+  at: "2026-12-23T02:39:14Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:35:07Z"
+      at: "2026-12-23T02:39:14Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -118,10 +118,10 @@ Kernel modules are never on this disk. They come with the kernel of the guest im
 | --- | --- | --- |
 | 1 | Build | Add the add-ons from `requires`. A missing name or a circle fails the build, and so do two disks with the same file |
 | 2 | `create` | Check conflicts, the level, and policy. Find a worker that has the add-on |
-| 3 | Boot | Attach the disks and mount them |
+| 3 | Boot | The supervisor attaches the disks, and the guest mounts them |
 | 4 | Boot | s6 starts the services, after those of the base system and in the order of `after` |
-| 5 | Boot | Wait until each check for readiness passes |
-| 6 | `create` | Create the containers, with their grants |
+| 5 | Boot | The proxy waits until each check for readiness passes |
+| 6 | `create` | The guest agent creates the containers, with their grants |
 
 If a check doesn't pass within its timeout, the workload fails with `addon-not-ready` and the name of the add-on. A workload gets every add-on in its list or doesn't start.
 
@@ -143,7 +143,7 @@ A grant is what a container gets from an add-on. These are all the types, and ad
 | `device` | One device | `privileged` |
 | `procfs` | Rights for nested sandboxes, as one fixed set | `privileged`, until somebody has measured what's enough |
 
-**The default container gets the grants,** unless another one lists the add-on:
+**The default container gets the grants,** unless a container lists the add-on. Then only the containers that list it get them (proposed):
 
 ```yaml
 addons: [docker]
@@ -152,7 +152,7 @@ containers:
   - {name: builder, image: "ghcr.io/example/builder:1", addons: [docker]}
 ```
 
-Here, only `builder` can use Docker. Init containers and sidecars never get a grant without asking. A container that lists an add-on which the workload doesn't have makes the spec invalid. The editor and debug containers can't get grants.
+Here, only `builder` can use Docker. For `main` to use it too, `main` has to list it as well. Init containers and sidecars never get a grant without asking. A container that lists an add-on which the workload doesn't have makes the spec invalid. The editor and debug containers can't get grants.
 
 Grants from two add-ons add up. If both want the same path, that's a conflict.
 
@@ -170,7 +170,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 | Part | Value |
 | --- | --- |
 | Contents | Docker Engine with `buildx` and Compose |
-| Disk | 93.7 MB on arm64, 100.7 MB on amd64 |
+| Disk | 93.7 MB on arm64 and 100.7 MB on amd64, in a test build |
 | Service | `dockerd`, after containerd |
 | Data | `/var/lib/docker` on the scratch disk. A park doesn't save it |
 | Grant | `/var/run/docker.sock`, for the group of the run user |
@@ -193,7 +193,9 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 
 ## In the first iteration
 
-Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The guest images already have a disk with Docker, and `internal/domain/workload/workload.go` has a switch for it, `Resources.Docker`. The `addons` list replaces the switch.
+Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have the kernel modules that Docker needs, and `internal/domain/workload/workload.go` has a switch for it, `Resources.Docker`. The `addons` list replaces the switch.
+
+Add-ons come after network access and after s6, which runs their services.
 
 ## Open questions
 

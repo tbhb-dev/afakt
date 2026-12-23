@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:41:53Z"
+  at: "2026-12-23T02:39:14Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:41:53Z"
+      at: "2026-12-23T02:39:14Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -81,11 +81,11 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor link |
 | Launch token | Server | Supervisor's memory | About 5 minutes | Requests of one launch |
 | Certificate authority of the workload | Supervisor | Its memory | The workload | Certificates for internal names. See [Network credentials](network-credentials.md) |
-| Disk key | Server | Server, encrypted | The workspace | Parked disks. See [Virtual machine disks](vm-disks.md) |
+| Disk key | Server | Server, encrypted. A worker gets it for one park or resume | The workspace | Parked disks. See [Virtual machine disks](vm-disks.md) |
 
 - **None of them is in an argument, the environment, or a log.**
 - **The hypervisor process can't read any of them** except the hop material, which is in the boot files of its own guest.
-- **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. [Network credentials](network-credentials.md) has their place.
+- **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
 
 ## From the guest to the host
 
@@ -159,5 +159,5 @@ After a wrong key, the supervisor closes the connection. A caller has 1 second t
 
 - **How does the supervisor of a local workload authenticate to the server?** It needs the server for the model requests of an agent, and there's no worker to vouch for it. Recommendation: start with a Unix socket that only the same user can open. The server then treats the supervisor as that user's, and certificates come with the worker.
 - **Where does the hop token stay after the boot?** When the guest agent crashes and starts again, it needs the token. Recommendation: in a folder in memory that only root can open. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't prove anything, but nobody can steal the token either.
-- **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. Never after a quarantine.
+- **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. After a quarantine, there's no safe way to deliver one. A guest that an operator releases in place keeps the token of its boot. See [Containment](containment.md#release-in-place).
 - **Which process adds the token of a forge to a Git request?** [Network credentials](network-credentials.md) covers this. Recommendation: the server, so that no process on the host has the token.
