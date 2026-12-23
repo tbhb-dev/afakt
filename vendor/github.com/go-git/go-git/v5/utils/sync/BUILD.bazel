@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sync",
+    srcs = [
+        "bufio.go",
+        "bytes.go",
+        "zlib.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/utils/sync",
+    importpath = "github.com/go-git/go-git/v5/utils/sync",
+    visibility = ["//visibility:public"],
+)

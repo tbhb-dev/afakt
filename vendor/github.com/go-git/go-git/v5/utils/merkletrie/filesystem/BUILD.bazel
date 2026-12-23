@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "filesystem",
+    srcs = ["node.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/utils/merkletrie/filesystem",
+    importpath = "github.com/go-git/go-git/v5/utils/merkletrie/filesystem",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/go-billy/v5:go-billy",
+        "//vendor/github.com/go-git/go-git/v5/plumbing",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/filemode",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/format/index",
+        "//vendor/github.com/go-git/go-git/v5/utils/merkletrie/noder",
+    ],
+)

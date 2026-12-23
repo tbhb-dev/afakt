@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "levenshtein",
+    srcs = ["levenshtein.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/agnivade/levenshtein",
+    importpath = "github.com/agnivade/levenshtein",
+    visibility = ["//visibility:public"],
+)

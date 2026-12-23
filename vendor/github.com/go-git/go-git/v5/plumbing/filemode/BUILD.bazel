@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "filemode",
+    srcs = ["filemode.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/plumbing/filemode",
+    importpath = "github.com/go-git/go-git/v5/plumbing/filemode",
+    visibility = ["//visibility:public"],
+)

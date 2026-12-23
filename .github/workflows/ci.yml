@@ -56,16 +56,16 @@ jobs:
         run: bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off //... --jobs=32
       - name: Check Go BUILD files
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
-      # No runner here is arm64, so vet that architecture from this one. Go
-      # leaves testdata out of ./..., so name the probe.
-      - name: Vet linux/arm64
+      # No runner here is arm64, and Windows runs only the tests that the binary
+      # job names, so vet both from this one. Go leaves testdata out of ./...,
+      # so name the probe. It exists only for Linux.
+      - name: Vet the systems that this runner isn't
         env:
           CGO_ENABLED: "0"
-          GOOS: linux
-          GOARCH: arm64
-        run: >-
-          bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet ./...
-          ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
+        run: |
+          vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
+          vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
+          vet windows amd64 ./...
       - name: Check JS BUILD files
         if: hashFiles('design/BUILD.bazel') != ''
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
@@ -111,8 +111,14 @@ jobs:
             exit 0
           fi
 
+          if ! command -v pgbouncer >/dev/null && [[ ! -x /usr/sbin/pgbouncer ]]; then
+            sudo apt-get update
+            sudo apt-get install --yes pgbouncer
+          fi
+
+          # The image preloads Apache AGE, as the hosted servers do.
           db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
-            postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1)
+            apache/age:release_PG18_1.8.0@sha256:47a0b054c3663a3e64a25fc0c5a982f1b58348019274b326a691cdf77f78eb58)
           trap 'docker stop "$db"' EXIT
           for _ in {1..30}; do
             if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres; then
@@ -121,9 +127,25 @@ jobs:
             sleep 1
           done
           port=$(docker port "$db" 5432/tcp)
-          export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=${port##*:} user=postgres sslmode=disable"
+          port=${port##*:}
+          # The image creates the extension in its default database, which hides
+          # what a database without it does.
+          docker exec "$db" createdb -h 127.0.0.1 -U postgres --template=template0 afakt_test
+
+          pooler=$(mktemp -d)
+          echo '"postgres" ""' >"$pooler/users"
+          printf '%s\n' '[databases]' "* = host=127.0.0.1 port=$port" '[pgbouncer]' \
+            'listen_addr = 127.0.0.1' 'listen_port = 6543' 'unix_socket_dir =' 'auth_type = trust' \
+            'auth_user = postgres' 'auth_dbname = postgres' "auth_file = $pooler/users" \
+            'pool_mode = transaction' 'default_pool_size = 4' \
+            "pidfile = $pooler/pid" "logfile = $pooler/log" >"$pooler/ini"
+          PATH="$PATH:/usr/sbin" pgbouncer --daemon "$pooler/ini"
+          trap 'kill "$(<"$pooler/pid")"; docker stop "$db"' EXIT
+
+          export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=afakt_test sslmode=disable"
+          export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=6543 sslmode=disable"
           bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
-            --nocache_test_results --test_arg=-test.v --test_output=all "$target"
+            --test_env=AFAKT_TEST_PGBOUNCER --nocache_test_results --test_arg=-test.v --test_output=all "$target"
 
       # The hostile program needs what the launcher needs on a real host. Its
       # test fails when anything is missing, so it never passes by skipping.
@@ -285,6 +307,8 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/adapter/outbound/cow:cow_test
+          //internal/support/process:process_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -296,6 +320,8 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/adapter/outbound/cow:cow_test
+          //internal/support/process:process_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt

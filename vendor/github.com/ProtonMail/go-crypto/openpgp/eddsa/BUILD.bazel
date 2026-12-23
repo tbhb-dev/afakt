@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "eddsa",
+    srcs = ["eddsa.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/eddsa",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/eddsa",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/ProtonMail/go-crypto/openpgp/internal/ecc"],
+)

@@ -1,0 +1,9 @@
+---
+type: System
+title: create command
+description: Makes a workload and starts it.
+x-afakt-id: 01mafy08pmfm38vkxev3s70v1m
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - workload-commands.yaml
