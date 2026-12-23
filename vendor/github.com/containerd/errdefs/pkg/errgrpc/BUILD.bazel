@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errgrpc",
+    srcs = ["grpc.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/errdefs/pkg/errgrpc",
+    importpath = "github.com/containerd/errdefs/pkg/errgrpc",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/internal/cause",
+        "//vendor/github.com/containerd/errdefs/pkg/internal/types",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/google.golang.org/genproto/googleapis/rpc/status",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/protoadapt",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)
