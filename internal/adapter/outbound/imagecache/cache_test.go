@@ -150,5 +150,4 @@ func TestUseAndWritersHoldOff(t *testing.T) {
 	clean(t, dir, imagecache.Limit)
 	check(t, dir, false, "partial/broken")
 	check(t, dir, true, "partial/written", "images/disk")
-
 }
