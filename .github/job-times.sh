@@ -6,9 +6,11 @@
 # entry's size. It reads GitHub twice, or three times without a run id.
 #
 # Usage: job-times.sh <workflow file> <push|pull_request|merge_group> [run id]
+#        job-times.sh log <job id>    prints that job's log with one read
 set -euo pipefail
 
 repo=repos/tbhb-dev/afakt
+[[ $1 != log ]] || exec gh api "$repo/actions/jobs/$2/logs"
 run=${3:-$(gh api "$repo/actions/workflows/$1/runs?event=$2&status=success&per_page=1" \
   --jq '.workflow_runs[0].id')}
 echo "run $run of $1 ($2)"
