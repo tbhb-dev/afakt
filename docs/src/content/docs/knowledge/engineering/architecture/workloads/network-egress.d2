@@ -25,6 +25,6 @@ host: Host {
 internet: Internet
 server: afakt server
 
-guest.agent -> host.proxy: guest link
+guest.agent -> host.proxy: guest connection
 host.supervisor -> internet: all other names
 host.supervisor -> server: internal names

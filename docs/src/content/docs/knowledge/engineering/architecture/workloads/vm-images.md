@@ -187,7 +187,7 @@ Some files are different for each workload, or belong to the installed version o
 | --- | --- |
 | `afakt-guest-agent` | It has to fit the program on the host that it talks to |
 | `afakt-container-init` | It has to fit the guest agent |
-| The token and the certificate for the guest link. See [VM control API](vm-control-api.md) | They're secrets of one workload |
+| The token and the certificate for the guest connection. See [VM control API](vm-control-api.md) | They're secrets of one workload |
 | The certificate and key for `dns.afakt.internal` (proposed) | The guest agent answers encrypted name lookups with it |
 | The certificate of the workload's own [certificate authority](identity.md) | Each workload has another one |
 

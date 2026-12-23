@@ -31,9 +31,9 @@ Three ideas shape it:
 - **The guest dials, and never listens.** The host opens nothing in the guest, so nothing in the guest waits for an attacker.
 - **The connection can break at any time,** and work in the guest goes on. Each side can find out what happened and continue.
 
-[Workload model](model.md) defines the terms. The *guest link* is this connection, a *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
+[Workload model](model.md) defines the terms. The *guest connection* is what this page describes, a *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
 
-![The guest agent opens one HTTP/2 connection to the workload proxy, the guest link. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
+![The guest agent opens one HTTP/2 connection to the workload proxy, the guest connection. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
 
 ## Connection
 
@@ -45,7 +45,7 @@ Three ideas shape it:
 | Calls | [JSON-RPC 2.0](https://www.jsonrpc.org/specification) on one long `POST` | Requests in both directions, with a small and well-known format |
 | Bytes | One long `POST` for each tunnel | A slow reader only stops its own stream |
 
-**Every long stream is a plain `POST`** whose request and response bodies are open at the same time. Go's `net/http` can do that on both ends. It refuses the `:protocol` header that WebSocket over HTTP/2 needs, so afakt uses neither WebSocket nor another library here. The supervisor's link to the server works the same way.
+**Every long stream is a plain `POST`** whose request and response bodies are open at the same time. Go's `net/http` can do that on both ends. It refuses the `:protocol` header that WebSocket over HTTP/2 needs, so afakt uses neither WebSocket nor another library here. The supervisor's connection to the server works the same way.
 
 ### Setup
 
@@ -57,11 +57,11 @@ Three ideas shape it:
 | 4 | The host answers `200`. The guest opens `POST /v1/control`, the control stream. Once the host has accepted it, the guest stops its [watchdog](supervision.md#unresponsive-guest), a timer of 30 s | |
 | 5 | The host sends `syncClock` as its first call, then all others | 1 s |
 
-- **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest link has it, and that the host refuses a guest without it.
+- **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest connection has it, and that the host refuses a guest without it.
 - **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
-- **The guest trusts one certificate,** the one of its workload, for the fixed name `guest-link.afakt.internal` (proposed). It has no certificate of its own. The host knows the virtual machine from its socket, and the guest agent from the HMAC.
+- **The guest trusts one certificate,** the one of its workload, for the fixed name `guestconn.afakt.internal` (proposed). It has no certificate of its own. The host knows the virtual machine from its socket, and the guest agent from the HMAC.
 - **Without the right HMAC, nothing gets to the HTTP/2 parser.** A wrong or slow one closes this socket and has no effect on others.
-- **`Authorization` headers have no effect** on the guest link.
+- **`Authorization` headers have no effect** on the guest connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything.
 - **No stream may come before the hello.**
 - **The control stream is one `POST`.** A second one, or another HTTP method on that path, ends the session.
@@ -201,7 +201,7 @@ The host calls, and the guest answers. *Repeat* says whether the host may send t
 | `fs.write`, `fs.replace`, `fs.move`, `fs.delete`, `fs.mkdir`, `fs.link` | Change files | By ID | See [Files](#files-and-git) |
 | `fs.watch`, `fs.unwatch` | Report changed files | Yes | See [Files](#files-and-git) |
 | `git.run` | Runs one Git operation | Reading: yes. Else by ID | 10 min, 1 h |
-| `rotateGuestLinkToken` | Gives the guest a new token | Yes | 1 s, 5 s |
+| `rotateGuestConnectionToken` | Gives the guest a new token | Yes | 1 s, 5 s |
 | `shutdown` | Ends everything and saves the disks | Yes | Grace period and 10 s |
 
 The `container.*`, `fs.*`, and `git.*` groups, `top`, and `confirmOutput` are proposed.
@@ -273,7 +273,7 @@ The proxy checks where a request comes from before it passes it on. The guest ca
 
 | Methods | Caller |
 | --- | --- |
-| `syncClock`, `workspace.populate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts`, `rotateGuestLinkToken` | The proxy itself |
+| `syncClock`, `workspace.populate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts`, `rotateGuestConnectionToken` | The proxy itself |
 | `health` | The proxy, and the worker |
 | `writeRunFiles`, `launch.run`, `workspace.suspend` | The worker. For a local workload, the `afakt` command |
 | `workspace.export` | The worker, in a builder only |
@@ -811,9 +811,9 @@ The end of a port's direction can't be the end of the HTTP/2 stream either. When
 
 ### From the guest to the server
 
-For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor link works like the guest link there:
+For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor connection works like the guest connection there:
 
-| Subject | Guest link | Supervisor link |
+| Subject | Guest connection | Supervisor connection |
 | --- | --- | --- |
 | Who connects | The guest agent | The supervisor |
 | Control stream | `POST /v1/control`, opened by the guest agent | `POST /v1/control`, opened by the supervisor |
@@ -821,9 +821,9 @@ For a workload on a server, a command or a port also has to get from the host to
 | Tunnels | One `POST` each, opened by the guest agent | One `POST` each, opened by the supervisor |
 | Hello and schemas | As on this page | The same format, with a hello of its own (proposed) |
 
-- **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets checked messages. The positions stay the same on both links, because the order does.
+- **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets checked messages. The positions stay the same on both connections, because the order does.
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
-- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor link, and not calls.
+- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
@@ -935,6 +935,9 @@ The source of all messages is [JSON Schema](https://json-schema.org/draft/2020-1
 | `api/guest/v1/envelope.json` | Request, notification, answer, and error |
 | `api/guest/v1/schema.go` | Puts the schemas into the binary |
 | `api/guest/v1/types.gen.go` | The Go types, generated by `internal/apigen` with `oapi-codegen`. They aren't in Git |
+| `internal/support/guestconn/` | The handshake and the frames of the guest connection, for both sides |
+| `internal/adapter/inbound/guestconn/` | The host's end of the guest connection |
+| `internal/guest/hostconn/` | The guest's end of the guest connection |
 | `internal/support/wire/` | Scan and strict decoding, for both sides |
 | `internal/support/wire/guestrules/` | The rules in Go, for both sides |
 | `internal/support/wirecheck/` | The schema check with [`google/jsonschema-go`](https://github.com/google/jsonschema-go), for the host only |
@@ -949,7 +952,7 @@ The paths are proposed, and so is the base of each `$id`, `https://schemas.afakt
 - **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
-- **Not tried yet:** the same schemas on the supervisor link.
+- **Not tried yet:** the same schemas on the supervisor connection.
 
 **The generator only knows these keywords:**
 
@@ -1120,13 +1123,13 @@ The new protocol replaces the old one in one step, before networking, because ne
 
 ## Open questions
 
-- **Do main processes need streams of their own?** Their output goes over the guest link too, and the table in [Streams](#streams) counts none for them. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
+- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
 - **How does a guest agent keep its token when it restarts?** Until that's decided, a crash of the guest agent ends the workload. [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
-- **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestLinkToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
+- **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestConnectionToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends many `WINDOW_UPDATE` frames, which count. A flood of dropped messages also slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed. A burst below 200 would end it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a few milliseconds.
 - **Do all methods get a group in their names?** `workspace.suspend` and `launch.run` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
 - **Which tunnels need two streams for data in both directions?** Recommendation: none at first. The pair for a port would count as one of its 32. Decide when somebody measures a port or a task that stops because of it.
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
 - **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3, because the log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.
 - **How does the server learn which input reached an agent's program before a break?** This page doesn't answer that, and sending input twice could repeat a request. Recommendation: answer it together with the events, before the first agent session.
-- **Which schemas and hello does the supervisor link use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.
+- **Which schemas and hello does the supervisor connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.

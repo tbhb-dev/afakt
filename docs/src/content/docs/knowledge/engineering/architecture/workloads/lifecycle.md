@@ -106,9 +106,9 @@ With a server, a command takes one of these paths:
 | Commands | Path from the server | Reason |
 | --- | --- | --- |
 | `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them, and each leaves a record of the change |
-| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor link | They only read, or send data back and forth |
-| `kill`, `pause`, `unpause` | The supervisor link, after the audit record (proposed) | They work at once and don't change the spec |
-| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor link, and a guest could control the proxy |
+| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor connection | They only read, or send data back and forth |
+| `kill`, `pause`, `unpause` | The supervisor connection, after the audit record (proposed) | They work at once and don't change the spec |
+| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
 | `view`, `list` | The server's own records | They work without the workload |
 
 `run` is a `create`, a `start`, and an `attach` or a launch (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
@@ -205,7 +205,7 @@ The guest mounts the workspace and home disks. It fetches the commit, checks it 
 - **`kill -s` takes** `INT`, `TERM`, `KILL`, `HUP`, and `WINCH`. With `--exec ID`, the signal goes to a command and not to a container.
 - **`KILL` ends the whole container** through [`cgroup.kill`](https://docs.kernel.org/admin-guide/cgroup-v2.html), commands from `exec` included. A process can't escape it with a fork.
 - **`pause` uses the [freezer](https://docs.kernel.org/admin-guide/cgroup-v2.html) of cgroups,** as Docker does. It also freezes commands and launches in the container, and a new `exec` there fails with `container-paused`.
-- **A paused workload still costs memory.** The virtual machine, the guest agent, the guest link, and the clocks of the lease go on. The `idle_timeout` counts too.
+- **A paused workload still costs memory.** The virtual machine, the guest agent, the guest connection, and the clocks of the lease go on. The `idle_timeout` counts too.
 
 Three actions sound alike, and differ in what's left:
 
@@ -215,7 +215,7 @@ Three actions sound alike, and differ in what's left:
 | Pausing the virtual machine | Everything in it, the guest agent included | Only [quarantine](containment.md) |
 | Suspending the workspace | Nothing. The virtual machine is gone, and the files are saved | afakt. See [Suspend](#suspend) |
 
-`pause` can't stop the virtual machine instead. The guest agent would stand still as well, and both ends of the guest link would treat the session as broken. See [Supervision](supervision.md#unresponsive-guest).
+`pause` can't stop the virtual machine instead. The guest agent would stand still as well, and both ends of the guest connection would treat the session as broken. See [Supervision](supervision.md#unresponsive-guest).
 
 All these commands go through the guest, and a hostile guest can ignore them. `delete` works without the guest's help.
 
@@ -455,7 +455,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 [Local workloads](../../../../explanation/workloads/index.md) have a shorter life:
 
-- **The commands are** `create`, `exec`, `shell`, `list`, and `delete`. `run` and `view` are next. `start`, `stop`, and `logs` wait for the new guest link.
+- **The commands are** `create`, `exec`, `shell`, `list`, and `delete`. `run` and `view` are next. `start`, `stop`, and `logs` wait for the new guest connection.
 - **`create` also starts the container.** A command after `--` becomes its main process, and when that ends, the workload is `exited`.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A workload runs until a `delete` or a restart of the computer.

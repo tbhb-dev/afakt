@@ -27,7 +27,7 @@ A unit like this exists because afakt runs code that nobody has read. Containers
 
 Each virtual machine serves one workload. afakt deletes it afterwards, and never gives it to another one.
 
-![On the host, the supervisor afakt-workload boots the virtual machine and shares a pipe with its child afakt-workload-proxy. In the virtual machine, s6 runs the guest agent, containerd, and the services of add-ons. The guest agent opens the guest link to the proxy. It has containerd create, start, and stop the containers: init containers, sidecars, main containers, and afakt's own editor and debug containers. The containers mount volumes.](./model.d2)
+![On the host, the supervisor afakt-workload boots the virtual machine and shares a pipe with its child afakt-workload-proxy. In the virtual machine, s6 runs the guest agent, containerd, and the services of add-ons. The guest agent opens the guest connection to the proxy. It has containerd create, start, and stop the containers: init containers, sidecars, main containers, and afakt's own editor and debug containers. The containers mount volumes.](./model.d2)
 
 ## Terms
 
@@ -65,9 +65,9 @@ All workload pages use these words in this sense.
 | **Guest** | Everything inside the virtual machine. afakt trusts none of it |
 | **Guest agent** | `afakt-guest-agent`, the program in the guest that carries out the host's requests |
 | **`af`** | The command for agents, inside a container. People use `afakt` |
-| **Guest link** | The HTTP/2 connection from the guest agent to the proxy. Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
-| **Control stream** | The stream on the guest link for requests to the guest agent. Unrelated to the control socket |
-| **Supervisor link** | The connection from the supervisor to the server |
+| **Guest connection** | The HTTP/2 connection from the guest agent to the proxy. Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
+| **Control stream** | The stream on the guest connection for requests to the guest agent. Unrelated to the control socket |
+| **Supervisor connection** | The connection from the supervisor to the server |
 | **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker and the `afakt` command use it |
 | **Control key** | The secret that a caller of the control socket has to present. See [Workload identity](identity.md) |
 | **Forge** | A service that hosts Git repositories, such as GitHub |
@@ -334,7 +334,7 @@ Limits on a container are different: the guest's own kernel applies them. They p
 ## Network
 
 - **All containers share one network.** They reach each other on `localhost`, so two of them can't listen on the same port. `main` reaches a database in `db` at `127.0.0.1:5432`.
-- **The virtual machine has no network card,** and the workload has no IP address. Traffic in both directions goes over the guest link. See [Network egress](network-egress.md) and [Network ingress](network-ingress.md).
+- **The virtual machine has no network card,** and the workload has no IP address. Traffic in both directions goes over the guest connection. See [Network egress](network-egress.md) and [Network ingress](network-ingress.md).
 - **They share the hostname too,** and memory segments for communication between processes. [Workload identity](identity.md) describes the hostname.
 - **Each container has its own process IDs.** Only a debug container joins those of another.
 - **Containers that somebody starts through Docker** have Docker's own networks inside the virtual machine. They aren't containers of the workload.
@@ -444,7 +444,7 @@ The first iteration runs [local workloads](../../../../explanation/workloads/ind
 - **Network access, repositories, home disks, and add-ons come later.** `/workspace` starts empty.
 - **`afakt-guest-init` takes the place of s6 and the guest agent.** A small boot script runs before it, and uses s6 for a moment to load kernel modules. After mounting the disks, the script hands over to `afakt-guest-init`, which is then the first process.
 - **The container runs without `afakt-container-init`.**
-- **The guest link and network access come next,** inside `afakt-guest-init`. After that, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
+- **The guest connection and network access come next,** inside `afakt-guest-init`. After that, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
 - **Suspending a workspace and running an agent** come later too.
 
 ## Open questions

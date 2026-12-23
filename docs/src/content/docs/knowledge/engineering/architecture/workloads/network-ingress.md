@@ -27,11 +27,11 @@ An agent has started a web server in its workload, and a person wants to look at
 
 **A port opens only through a published port.** That's a record on the server with one port of one workload, and the people who may use it. What the guest reports about its ports never opens anything.
 
-**Most of this page is proposed.** Decisions have settled the guest link and the supervisor link with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
+**Most of this page is proposed.** Decisions have settled the guest connection and the supervisor connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
 
 [Workload model](model.md) defines the terms. For traffic in the other direction, see [Network egress](network-egress.md).
 
-![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends openPort to afakt-workload-proxy. The proxy asks afakt-workload whether the published port and its generation are valid, and gets the permission. It sends openPort on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest link, and the proxy opens one to the server on the supervisor link. From then on, bytes flow between the person and the program.](./network-ingress.d2)
+![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends openPort to afakt-workload-proxy. The proxy asks afakt-workload whether the published port and its generation are valid, and gets the permission. It sends openPort on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest connection, and the proxy opens one to the server on the supervisor connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
 
 ## Finding ports
 
@@ -146,14 +146,14 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 | Step | What happens | Who |
 | --- | --- | --- |
 | 1 | Check that this person may open the published port | Server |
-| 2 | Send `openPort` over the supervisor link, with an ID for the tunnel, the published port, and the generation | Server |
+| 2 | Send `openPort` over the supervisor connection, with an ID for the tunnel, the published port, and the generation | Server |
 | 3 | Ask the supervisor for its [check](#check-on-the-host) (proposed) | Proxy |
 | 4 | Send `openPort` to the guest | Proxy |
 | 5 | Connect to the program within 1 second, and answer | Guest agent |
-| 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest link, within 1 second | Guest agent |
-| 7 | Open the same on the supervisor link, and copy the messages between the two without a change | Proxy |
+| 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest connection, within 1 second | Guest agent |
+| 7 | Open the same on the supervisor connection, and copy the messages between the two without a change | Proxy |
 
-**The guest opens the tunnel, although the host wants the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest link. The proxy is the client on the supervisor link. Both links work the same way: the other side asks on the control stream, and the client opens the tunnel.
+**The guest opens the tunnel, although the host wants the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest connection. The proxy is the client on the supervisor connection. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
 
 **The worker isn't on this path.** It can restart while a person uses a preview.
 
@@ -167,12 +167,12 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 
 **The server decides, and step 3 only guards against mistakes.** The supervisor doesn't run a rule, and no rule can loosen its check:
 
-- The request came over the supervisor link.
+- The request came over the supervisor connection.
 - Its copy of the data has the published port, and the port is `live`.
 - The generation fits.
 - The [limits](#limits) allow one more connection.
 
-The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. **If it hasn't had news for 5 minutes, it refuses new connections and closes open ones.** Without news, it can't know that somebody unpublished a port. When the link is down, the server can't ask for a connection anyway. The rule is for a link that only works in part.
+The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. **If it hasn't had news for 5 minutes, it refuses new connections and closes open ones.** Without news, it can't know that somebody unpublished a port. When the supervisor connection is down, the server can't ask for a connection anyway. The rule is for a connection that only works in part.
 
 ### Connection in the guest
 
@@ -314,7 +314,7 @@ When there's nothing to show from the program, the server answers with a page of
 | Page | When | Behavior |
 | --- | --- | --- |
 | Not listening | The state is `waiting` | Tries again every 2 seconds |
-| Reconnecting | The supervisor link is down | Tries again |
+| Reconnecting | The supervisor connection is down | Tries again |
 | Disabled | Another program has the port | Asks the owner to confirm it |
 | Quarantined | The workload is in quarantine | `503`, and doesn't try again |
 | Ended | The published port or the workload is gone | `410`, forever |
@@ -438,9 +438,9 @@ The calls count as the launch's. The server finds out which launch it is, and th
 **Another workload can't connect,** as [Workload identity](identity.md) says. Later, tests in one workload could use an API server in another one (proposed):
 
 1. Workload B connects to `NAME.port.afakt.internal`. That's an internal name, so it gets a virtual IP address and never a real one.
-2. B's supervisor checks its rule `connect`, and the stream goes over B's supervisor link.
+2. B's supervisor checks its rule `connect`, and the stream goes over B's supervisor connection.
 3. The server checks the rule `open`, with B's launch as the one who asks, and `via` set to `service`.
-4. The server connects the stream to a tunnel on A's supervisor link. From there, it's a connection like any other.
+4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
 
 Both sides have a say that way: B's rules can forbid the connection, and A's published port has to allow B. Each leaves an audit record.
 
@@ -505,9 +505,9 @@ These numbers are a proposal:
 | Upload in one request | 1 GiB. A setting | `413` |
 | Bandwidth | A limit for each workload that nothing else shares. No number yet | It gets slower |
 
-**They have their own part of the guest link's streams.** A browser opens up to 6 connections for a page, one more for live reload, and the server keeps some unused ones. If they shared the streams of commands, a few tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole link: 144 streams, and a window of 9 MiB for the connection.
+**They have their own part of the guest connection's streams.** A browser opens up to 6 connections for a page, one more for live reload, and the server keeps some unused ones. If they shared the streams of commands, a few tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest connection: 144 streams, and a window of 9 MiB for the connection.
 
-**On the supervisor link, the windows for flow control grow with the distance.** With the 64 KiB of the guest link, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a maximum, and the bandwidth limit covers the total.
+**On the supervisor connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a maximum, and the bandwidth limit covers the total.
 
 ## When something fails
 
@@ -517,8 +517,8 @@ These numbers are a proposal:
 | Another program takes the port | Close | The published port is `disabled` |
 | The worker restarts | Go on | Nothing |
 | The server restarts | Close | The browser connects again. Published ports, shares, and sessions are in the database, so cookies stay valid |
-| The supervisor link breaks | Close. New ones fail at once | A page that tries again |
-| The guest link breaks | Close | The same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
+| The supervisor connection breaks | Close. New ones fail at once | A page that tries again |
+| The guest connection breaks | Close | The same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
 | The supervisor or the proxy crashes | Close | The workload is `lost`, and the preview returns `410` |
 | The workload terminates | Close | `410`, forever. A new workload has new published ports |
 | Too many connections | Go on | `429` for new ones |
@@ -547,7 +547,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 - **Changes:** a restart of a development server, another program on the same port, and two programs with the same path. `openPort` with an old generation gets `stale_listener`.
 - **Load:** a real browser with development servers, and 48 connections at once. Meanwhile, commands and signals stay fast.
 - **Closing:** unpublish, the end of a share, and a quarantine, each with an open WebSocket, an open event stream, and a port forward. Measure the time until the browser and the program notice. Do it also while a connection is opening, and with a second person whose access stays.
-- **A broken supervisor link:** after 5 minutes without a revision, the supervisor refuses connections.
+- **A broken supervisor connection:** after 5 minutes without a revision, the supervisor refuses connections.
 - **One direction ends:** a client that has finished sending still gets its answer, and the place is free afterwards.
 - **Browser:** a cookie from one preview for the shared domain, a service worker after the end of its preview, and the code in a form with a `Lax` cookie.
 - **Requests between sites:** a form from one preview to another, a preview in a frame, a call from a preview to the API, and a call from a preview to the editor. All get `403`.
@@ -576,7 +576,7 @@ The parts come in this order:
 - **How do language servers in the editor get the workload's tools?** Recommendation: not at first. Tasks and debugging go through `afakt-term`. Nobody has tested debugging between two containers yet.
 - **Can previews of different people share a domain?** They could set cookies for each other. Recommendation: accept that while afakt runs for one person. Before more people use a server, give previews a domain on the Public Suffix List. Renaming the programs' cookies in the proxy would break pages that read them.
 - **Do all browsers open `*.preview.localhost`?** On a Mac, Chromium, Firefox, and Safari did in a test, and sent a `Secure` cookie without HTTPS. Recommendation: use it, and test the `__Host-` cookie, Linux, and Windows before relying on it.
-- **Are 32 connections enough?** In tests with an earlier form of the links, a page used 6 at most, and commands stayed fast with all 32 in use. An idle connection took about 200 KiB of memory. Recommendation: repeat that with the final links, live reload, and a large upload before fixing the numbers.
+- **Are 32 connections enough?** In tests with an earlier form of the two connections, a page used 6 at most, and commands stayed fast with all 32 in use. An idle connection took about 200 KiB of memory. Recommendation: repeat that with the final ones, live reload, and a large upload before fixing the numbers.
 - **What happens with a request without `Sec-Fetch` headers?** Recommendation: refuse it, unless it has an afakt token. Current browsers send the headers, and scripts have a token.
 - **Which tunnel service comes first?** Recommendation: start with Cloudflare Tunnel, after a test in public with WebSockets, paths, and the end of a share.
 - **Do `external` and `public` shares come at all?** Recommendation: yes, but later, and turned off by default.

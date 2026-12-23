@@ -27,7 +27,7 @@ A hostile guest attacks the program that reads its messages first. For that reas
 
 [Workload model](model.md) defines the other terms.
 
-![The afakt server sends jobs to the worker, of which each host has one. The worker connects to afakt-workload through the control socket. For a local workload, the afakt command does that itself. On the host, each workload has three processes: afakt-workload starts afakt-workload-proxy and copies bytes to it, and starts and stops the hypervisor process. That process runs the guest. The guest link comes from the guest agent and goes to afakt-workload as raw bytes. afakt-workload also has a link to the server.](./supervision.d2)
+![The afakt server sends jobs to the worker, of which each host has one. The worker connects to afakt-workload through the control socket. For a local workload, the afakt command does that itself. On the host, each workload has three processes: afakt-workload starts afakt-workload-proxy and copies bytes to it, and starts and stops the hypervisor process. That process runs the guest. The guest connection comes from the guest agent and goes to afakt-workload as raw bytes. afakt-workload also has a connection to the server.](./supervision.d2)
 
 ## Processes
 
@@ -44,10 +44,10 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 
 | Work | Process |
 | --- | --- |
-| Encryption and HTTP/2 on the guest link, control messages, output of commands | Proxy |
+| Encryption and HTTP/2 on the guest connection, control messages, output of commands | Proxy |
 | The model endpoint | Proxy |
 | The reconcile loop: start order, restarts, probes, completion | Proxy |
-| The certificate's key and the token of the guest link | Proxy. They're new for each boot, and useless for any other workload |
+| The certificate's key and the token of the guest connection | Proxy. They're new for each boot, and useless for any other workload |
 | The certificate for the server, and the encrypted connection to it | Supervisor. The proxy exchanges HTTP/2 with it through a pipe |
 | Resolving names, checking the network rules, and connecting | Supervisor |
 | Starting, pausing, and destroying the virtual machine | Supervisor |
@@ -60,7 +60,7 @@ This applies to three kinds of connection:
 
 - **Network connections,** over the Transmission Control Protocol (TCP) and the User Datagram Protocol (UDP). Each UDP packet keeps its boundary.
 - **The connection from the guest.** On macOS, an object of Apple's framework owns the socket, so it's safer in one process.
-- **The [supervisor link](network-egress.md#supervisor-link).** The supervisor has its encryption key anyway.
+- **The [supervisor connection](network-egress.md#supervisor-connection).** The supervisor has its encryption key anyway.
 
 Passing the sockets themselves would be a little faster, but it isn't safe everywhere:
 
@@ -94,10 +94,10 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 | 2 | Write the workload configuration, prepare the disks, and write the boot configuration last | The same |
 | 3 | Start the supervisor so that it doesn't end with its parent | The same |
 | 4 | Take over the lock, and open the control socket | Supervisor |
-| 5 | Make the token and the certificate for the guest link, and write the guest's part into the files that it boots from | Supervisor |
+| 5 | Make the token and the certificate for the guest connection, and write the guest's part into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Give up all rights and tell the supervisor. On macOS and Windows, the proxy tests the result first (proposed) | Proxy |
-| 8 | Get a certificate through the worker, and open the link to the server. [Local workloads](#local-workloads) have no certificate, and need the server for an agent's model requests | Supervisor |
+| 8 | Get a certificate through the worker, and open the supervisor connection. [Local workloads](#local-workloads) have no certificate, and need the server for an agent's model requests | Supervisor |
 | 9 | Give up the rights that the supervisor doesn't need | Supervisor |
 | 10 | Boot the virtual machine | Supervisor |
 | 11 | Accept the guest's connection, and start copying | Supervisor |
@@ -163,13 +163,13 @@ The worker and the `afakt` command talk to the supervisor through the control so
 | Destroy or pause the virtual machine | End or freeze it, without asking the guest |
 | Quarantine, lift the quarantine | See [Containment](containment.md) |
 
-**The format is JSON-RPC 2.0** (proposed), as on the guest link and the supervisor link. A second format, such as gRPC, would only serve this one socket. A request doesn't name a workload, because the socket belongs to one.
+**The format is JSON-RPC 2.0** (proposed), as on the guest connection and the supervisor connection. A second format, such as gRPC, would only serve this one socket. A request doesn't name a workload, because the socket belongs to one.
 
-**Destroying or pausing the virtual machine, quarantine, and lease changes only exist here.** The supervisor's link to the server isn't safe enough for them. The proxy reads what arrives there, and a guest that controls the proxy could drop or forge a request. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
+**Destroying or pausing the virtual machine, quarantine, and lease changes only exist here.** The supervisor's connection to the server isn't safe enough for them. The proxy reads what arrives there, and a guest that controls the proxy could drop or forge a request. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 
-**These aren't the commands with similar names.** `afakt workload kill` and `afakt workload pause` act on containers, through the guest. A hostile guest can ignore them. From the server, they come over the supervisor link (proposed), and `afakt` with `--local` uses the control socket. The calls in the table that destroy or pause the virtual machine don't ask the guest.
+**These aren't the commands with similar names.** `afakt workload kill` and `afakt workload pause` act on containers, through the guest. A hostile guest can ignore them. From the server, they come over the supervisor connection (proposed), and `afakt` with `--local` uses the control socket. The calls in the table that destroy or pause the virtual machine don't ask the guest.
 
 **The control socket has to stay available,** because it's the only way to end a workload from outside. When accepting a connection fails, the supervisor logs the error and opens the socket again. If that fails too, it ends the workload. A prototype once stopped accepting and hid the error. A destroy and a quarantine then didn't get through.
 
@@ -225,7 +225,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | Special case | Result |
 | --- | --- |
 | The boot ID is new | The guest rebooted. The workload is `lost` (proposed) |
-| The guest agent crashed | s6 starts it again after about a second. For the host, that's a broken session. Tasks and their output go on. It can only come back if it still has the token for the guest link. [Workload identity](identity.md) has that question |
+| The guest agent crashed | s6 starts it again after about a second. For the host, that's a broken session. Tasks and their output go on. It can only come back if it still has the token for the guest connection. [Workload identity](identity.md) has that question |
 | The guest agent started three times in 10 minutes | The workload is `lost` (proposed) |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
@@ -329,7 +329,7 @@ The control socket and the supervisor's own log are in other folders. The pages 
 
 - When a worker stops, every supervisor on the host runs on, in 10 of 10 tries on each system. On macOS, that includes a stop by `launchd`.
 - When a supervisor hangs, its virtual machine is gone within 5 seconds after a destroy, in 20 of 20 tries. A destroy during the boot works too.
-- After 100 forced breaks of the guest link, a container's log has each line once.
+- After 100 forced breaks of the guest connection, a container's log has each line once.
 - A guest that opens and closes connections 1,500 times doesn't stop the supervisor on macOS.
 
 ## In the first iteration

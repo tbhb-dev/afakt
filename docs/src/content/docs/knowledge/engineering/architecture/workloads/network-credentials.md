@@ -71,7 +71,7 @@ For the types that change in use, the gateway writes each new version back to th
 
 A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. The harness's vendor documents that setting, so afakt doesn't have to change the harness.
 
-![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor link that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its gateway profile, and replaces the placeholder. The request with the secret goes to the model provider. In the answer, the gateway looks for the secret before it sends the answer to the harness.](./network-credentials.d2)
+![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor connection that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its gateway profile, and replaces the placeholder. The request with the secret goes to the model provider. In the answer, the gateway looks for the secret before it sends the answer to the harness.](./network-credentials.d2)
 
 | Step | What happens | Who |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 2 | Recognize the name, and pass the connection to the proxy's **model endpoint**. No other port works on this name | Supervisor |
 | 3 | End the encrypted session, with a certificate for this name | Proxy |
 | 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
-| 5 | Send one `POST /v1/llm/requests` over the supervisor link, with the harness's request as its body | Proxy |
+| 5 | Send one `POST /v1/llm/requests` over the supervisor connection, with the harness's request as its body | Proxy |
 | 6 | Find the workload, its running launch, and the launch's [gateway profile](#profiles) | Gateway |
 | 7 | Write a record of the request. Without the record, the request fails | Gateway |
 | 8 | Look up the path in the list of allowed routes | Gateway |
@@ -88,11 +88,11 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 11 | Replace the placeholder with the secret, and send the request to the provider | Gateway |
 | 12 | Check each part of the answer for the secret, and pass it on at once | Gateway |
 
-**The harness's request doesn't say who it's from.** Step 6 uses the supervisor link and the server's own records. A copied placeholder or a forged header can't change the gateway profile.
+**The harness's request doesn't say who it's from.** Step 6 uses the supervisor connection and the server's own records. A copied placeholder or a forged header can't change the gateway profile.
 
 **The harness's request is the body of another one,** which keeps their headers apart (proposed):
 
-| | Outer request, on the link | Inner request, in its body |
+| | Outer request, on the connection | Inner request, in its body |
 | --- | --- | --- |
 | Written by | Proxy | Harness |
 | `Authorization` | Launch token | Placeholder |
@@ -103,7 +103,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 
 For other internal names, the proxy removes credentials from the guest's request, as [Workload identity](identity.md) describes. Here, the gateway needs to see the placeholder. It treats it as nothing more than that.
 
-**The launch token** goes from the supervisor to the proxy (proposed), because the proxy writes the HTTP/2 of the link. A proxy under the guest's control could misuse it, but only for the same launch on the same link. Without the token, it could do that anyway.
+**The launch token** goes from the supervisor to the proxy (proposed), because the proxy writes the HTTP/2 of that connection. A proxy under the guest's control could misuse it, but only for the same launch on the same connection. Without the token, it could do that anyway.
 
 ### Profiles
 
@@ -183,7 +183,7 @@ The gateway compares the path as it arrived, without cleaning it up. `//` and `%
 | --- | --- |
 | Connections to the model endpoint | 16 for each workload, and 16 new ones per second. One more closes at once |
 | Model requests at a time | 16 for each launch |
-| New requests on the supervisor link | 32 per second, with bursts of 16 |
+| New requests on the supervisor connection | 32 per second, with bursts of 16 |
 | Encrypted handshake | 10 seconds |
 | Head of a request | 64 KiB, within 10 seconds |
 | Body of a request | 32 MiB. 64 MiB at a time for each launch, and 512 MiB for the server |
@@ -326,7 +326,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 | Failure | Result |
 | --- | --- |
-| The supervisor link breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
+| The supervisor connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
 | The server is down | Model requests fail. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |

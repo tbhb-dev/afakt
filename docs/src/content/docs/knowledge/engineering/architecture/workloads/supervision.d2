@@ -24,6 +24,6 @@ guest: Guest {
 server -> worker: jobs
 worker -> workload.supervisor: control socket
 cli -> workload.supervisor: control socket
-server <-> workload.supervisor: supervisor link
+server <-> workload.supervisor: supervisor connection
 workload.vmm -> guest: runs
-workload.supervisor <- guest.agent: guest link, as raw bytes
+workload.supervisor <- guest.agent: guest connection, as raw bytes

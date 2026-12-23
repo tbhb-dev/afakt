@@ -17,6 +17,6 @@ proxy -> supervisor: published port, generation
 supervisor -> proxy: allowed
 proxy -> agent: openPort
 agent -> app: connect
-agent -> proxy: answer, then tunnel\non the guest link
-proxy -> server: tunnel on the\nsupervisor link
+agent -> proxy: answer, then tunnel\non the guest connection
+proxy -> server: tunnel on the\nsupervisor connection
 person <-> app: bytes

@@ -50,7 +50,7 @@ This page describes which disks a workload has, how the host makes them, how lar
 - **[ext4](https://docs.kernel.org/filesystems/ext4/)** is for everything that a guest writes. It's plain ext4, with no dependency on the version of the VM image.
 - **Command output is on the system disk too,** with a limit for each command and one for all of them (tbhb-dev/afakt#629). Containers produce it, so without the limits they could fill the guest's disk after all. [Command execution](command-execution.md) has the limits.
 - **`/input` and `/context` are on the system disk,** because root writes them before each launch. On a full scratch disk, that would fail.
-- **The guest's `/run` is in memory,** because the keys for the guest link are there. They never get onto a disk.
+- **The guest's `/run` is in memory,** because the keys for the guest connection are there. They never get onto a disk.
 
 **With a claim or at boot?** A warm virtual machine boots before anybody asks for it, so it can't know the sizes or the workspace. Those disks arrive later, and [Attaching](#attaching) explains how. A machine that boots for a certain workload, as with `--local`, gets all its disks at boot.
 
