@@ -43,6 +43,50 @@
       "type": "string",
       "maxLength": 64,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "Path": {
+      "description": "An absolute path in the container.",
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^/"
+    },
+    "EnvVar": {
+      "description": "One environment variable, NAME=value.",
+      "type": "string",
+      "maxLength": 32768,
+      "pattern": "^[^=]+="
+    },
+    "TtySize": {
+      "description": "The size of a terminal. It's also each message on a tunnel's window size channel.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": {"description": "Columns.", "type": "integer", "minimum": 1, "maximum": 65535},
+        "height": {"description": "Rows.", "type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "TunnelId": {
+      "description": "A stream's id: t_, then a ULID. The host picks it.",
+      "type": "string",
+      "maxLength": 28,
+      "pattern": "^t_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "ExecTunnel": {
+      "description": "The two streams that the guest opens for a task. One carries both directions badly, so input has its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "input_id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/TunnelId"},
+        "input_id": {"$ref": "#/$defs/TunnelId"},
+        "offset": {
+          "description": "The position in the log of the first byte of output to send, counted across both outputs. Absent means 0.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
     }
   }
 }
