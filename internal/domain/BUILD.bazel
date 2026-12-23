@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+# The packages with logic, by directory. Every condition of each must be both
+# true and false in its tests (go-testing-008).
+LOGIC_PACKAGES = [
+    "kb",
+    "kblint",
+    "typeid",
+    "workload",
+]
+
+[
+    gobco_test(
+        name = package + "_gobco_test",
+        go_mod = "//:go.mod",
+        tests = ["//internal/domain/{0}:{0}_test".format(package)],
+    )
+    for package in LOGIC_PACKAGES
+]
+
+sh_test(
+    name = "gobco_packages_test",
+    size = "small",
+    srcs = ["gobco_packages_test.sh"],
+    args = LOGIC_PACKAGES,
+    data = [":repo_files"],
+)

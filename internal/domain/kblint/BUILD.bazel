@@ -2,7 +2,6 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_go//:defs.bzl", "gobco_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
@@ -18,16 +17,12 @@ go_library(
 go_test(
     name = "kblint_test",
     srcs = ["rule_test.go"],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
     deps = [
         ":kblint",
         "//internal/domain/kb",
     ],
-)
-
-gobco_test(
-    name = "gobco_test",
-    go_mod = "//:go.mod",
-    go_sum = "//:go.sum",
-    tests = [":kblint_test"],
 )

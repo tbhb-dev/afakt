@@ -42,7 +42,7 @@ The record says `provisioning` or `releasing` forever. If a virtual machine had 
 
 ## Cause
 
-Any restart, update or [crash](server-crash.md) of the server during a create. Reproduced with a stand-in guest and the real built-in Temporal. A create has 10 minutes at most, and how often a restart hits one is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
+Any restart, update or [crash](server-crash.md) of the server during a create. Reproduced with a stand-in guest and the real built-in Temporal. A create has 6 hours at most, and how often a restart hits one is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
 
 ## Prevention
 
