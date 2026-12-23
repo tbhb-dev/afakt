@@ -13,6 +13,7 @@ go_test(
     srcs = ["af_test.go"],
     data = ["//cmd/af"],  # keep: scripts are embedded
     embedsrcs = [
+        "testdata/kb-check.txt",
         "testdata/usage.txt",
         "testdata/version.txt",
         "testdata/pr-size.txt",

@@ -1,0 +1,9 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Text from a record, where backticks are the only markup.
+interface Props { text: string }
+const parts = Astro.props.text.split(/`([^`]+)`/)
+---
+{parts.map((part, i) => (i % 2 ? <code>{part}</code> : part))}

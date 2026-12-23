@@ -76,6 +76,15 @@ try {
   const links = await nav.getByRole("link").evaluateAll(nodes =>
     nodes.map(link => [link.textContent, link.getAttribute("href")]))
   assert.deepEqual(links, [[labels[0], overview], [labels[1], overview], [labels[2], overview]])
+  // The styles of another page, such as a requirement's, don't change the title.
+  const titleFonts = await page.locator(".page-title-band h1").evaluate(title => {
+    const probe = document.body.appendChild(document.createElement("p"))
+    probe.style.font = "var(--afakt-docs-text-h1-wide)"
+    const fonts = [title, probe].map(node => [getComputedStyle(node).fontSize, getComputedStyle(node).fontWeight])
+    probe.remove()
+    return fonts
+  })
+  assert.deepEqual(titleFonts[0], titleFonts[1], "The title has the font of a title")
   // The attributes row sits as far below the title as the breadcrumbs sit above it.
   const [above, below] = await page.evaluate(() => {
     const box = selector => document.querySelector(selector).getBoundingClientRect()

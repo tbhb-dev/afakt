@@ -62,7 +62,7 @@ func listenerConfig(host, socket string) config.Config {
 
 		Port: 0, Source: "test",
 		Server: config.Server{
-			API: host, Socket: socket, Gateway: "", Preview: "",
+			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 		},
 	}

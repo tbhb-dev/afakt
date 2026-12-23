@@ -11,7 +11,6 @@ go_library(
     srcs = [
         "create.go",
         "doc.go",
-        "echo.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/workflow/activities",
     visibility = ["//:__subpackages__"],

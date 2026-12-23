@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/opencontainers/go-digest"
 
@@ -123,6 +124,9 @@ func (c Cache) Image(
 	if err != nil {
 		return Image{}, fmt.Errorf("image disk %s: %w", image.Disk, err)
 	}
+
+	// The cache's cleanup takes the oldest first. A failure only makes the disk go sooner.
+	_ = os.Chtimes(image.Disk, time.Time{}, time.Now())
 
 	return image, nil
 }

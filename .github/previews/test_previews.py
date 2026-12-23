@@ -56,17 +56,24 @@ def test_workflows_use_allowed_sites_and_preview_calls() -> None:
             assert PREVIEW_CALL.match(call), (path, call)
 
 
-def test_only_main_reaches_the_latest_docs_worker() -> None:
-    config = json.loads((PREVIEWS / "docs" / "wrangler.latest.json").read_text())
-    assert config["name"] == "afakt-latest-docs"
-    assert not {"routes", "route", "triggers"} & config.keys()
-    text = (ROOT / ".github" / "workflows" / "docs-latest.yml").read_text()
-    triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-    assert triggers.split() == ["push:", "branches:", "[main]"]
-    build, deploy = text.split("\n  deploy:\n", 1)
-    assert "CLOUDFLARE" not in build
-    calls = re.findall(r"bin/wrangler\s+([^\n]+)", deploy)
-    assert calls == ["deploy --config wrangler.latest.json"]
+def test_only_main_reaches_the_latest_workers() -> None:
+    for site in ("docs", "storybook"):
+        config = json.loads((PREVIEWS / site / "wrangler.latest.json").read_text())
+        assert config["name"] == f"afakt-latest-{site}", site
+        assert not {"routes", "route", "triggers"} & config.keys(), site
+        text = (ROOT / ".github" / "workflows" / f"{site}-latest.yml").read_text()
+        triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        assert triggers.split() == ["push:", "branches:", "[main]"], site
+        build, deploy = text.split("\n  deploy:\n", 1)
+        assert "CLOUDFLARE" not in build, site
+        calls = re.findall(r"bin/wrangler\s+([^\n]+)", deploy)
+        assert calls == ["deploy --config wrangler.latest.json"], site
+        secrets = sorted(set(re.findall(r"secrets\.(\w+)", deploy)))
+        assert secrets == [
+            "CLOUDFLARE_ACCOUNT_ID",
+            f"CLOUDFLARE_API_TOKEN_{site.upper()}_LATEST",
+        ], site
+        assert "git ls-remote origin refs/heads/main" in deploy, site
     for path in WORKFLOWS:
         assert "latest" not in path.read_text().replace(":latest", ""), path
 
@@ -99,7 +106,7 @@ def test_build_runs_at_once_without_secrets() -> None:
 
 def affected(main_file: str, branch_file: str, event: str = "pull_request") -> str:
     """Run the affected step for a branch after main has moved on."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=os.environ["TEST_TMPDIR"]) as tmp:
         repo, temp = pathlib.Path(tmp, "repo"), pathlib.Path(tmp, "temp")
         repo.mkdir()
         temp.mkdir()
@@ -279,9 +286,3 @@ def test_an_artifact_cannot_name_another_pull_request() -> None:
                 "check", env | {"PR": pr, "SITE": "docs", "HEAD_SHA": "a"}, api
             )
         assert out.read().split() == ["deploy=true", "deploy=false"]
-
-
-if __name__ == "__main__":
-    for name, test in list(globals().items()):
-        if name.startswith("test_"):
-            test()

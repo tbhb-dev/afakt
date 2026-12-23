@@ -6,7 +6,7 @@ sidebar:
 description: "The key that opens a workload's control socket."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsxe0x8md5n4cw2jt5z
 x-afakt-label: AF2
 x-afakt-asset-class: confidential
@@ -31,7 +31,7 @@ The workload's folder, and the supervisor's memory.
 
 ## When it's destroyed
 
-With the workload. After a crash, the copy in the folder stays until the user runs `delete`.
+With the workload. After a crash, the copy in the folder stays until the user runs `delete`, or until a waiting `run --rm` deletes it.
 
 ## Controls
 

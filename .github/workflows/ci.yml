@@ -236,9 +236,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the file checks
         id: choose
-        run: >-
-          bash .github/choose-jobs.sh vendor gazelle gazelle_js jobs_test select_test images_test
-          prune_test previews_test
+        run: bash .github/choose-jobs.sh vendor gazelle gazelle_js
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         run: >-
@@ -262,23 +260,6 @@ jobs:
       - name: Check JS BUILD files
         if: steps.choose.outputs.gazelle_js == 'true' && hashFiles('design/BUILD.bazel') != ''
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
-      - name: Test the choice of jobs
-        if: steps.choose.outputs.jobs_test == 'true'
-        run: |
-          bash .github/choose-jobs_test.sh
-          bash .github/merge-queue_test.sh
-      - name: Test affected target selection
-        if: steps.choose.outputs.select_test == 'true'
-        run: bash .github/actions/affected-targets/select_test.sh
-      - name: Test workload image selection and verification
-        if: steps.choose.outputs.images_test == 'true'
-        run: bash .github/release/images_test.sh
-      - name: Test workload image pruning
-        if: steps.choose.outputs.prune_test == 'true'
-        run: python3 -B .github/release/test_prune_bases.py
-      - name: Test that previews touch only the preview Workers
-        if: steps.choose.outputs.previews_test == 'true'
-        run: python3 -B .github/previews/test_previews.py
 
   # No runner here is arm64, and Windows runs only the tests that the binary
   # job names, so vet both from this one. Nobody waits for it on main.
@@ -413,6 +394,10 @@ jobs:
             # Automatic platform configs expand before its build options.
             ${{ runner.os == 'Windows' && 'build --workspace_status_command=' || '' }}
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+            # Most jobs wait for the remote cache, so make more lookups at once.
+            # Bazel still runs no more local actions than CPU and memory allow.
+            build:macos --jobs=32
+            build:windows --jobs=32
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
@@ -457,22 +442,15 @@ jobs:
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
+          ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
         if: runner.os != 'Windows'
-        env:
-          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: >-
           bazel test --config=ci --nozip_undeclared_test_outputs
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          --test_env=APPLE_CERTIFICATE --test_env=APPLE_CERTIFICATE_PASSWORD
-          --test_env=APPLE_ID --test_env=APPLE_PASSWORD --test_env=APPLE_TEAM_ID
           //:signature_test
       # Fit both attempts and diagnostics within the existing ten-minute limit.
       - name: Build, sign and verify afakt

@@ -30,12 +30,13 @@ try {
   write("flat/_sidebar.yaml", "flatten: true\n")
   page("flat/page.md", "sidebar: {order: 4}\n")
   page("flat/0001-workload-storage/index.md")
+  write("group/made-from-data/_sidebar.yaml", "link: true\n")
   page("z-last.md")
   page("z-last-child.md")
   const want = [
     { slug: "index", label: "Overview" },
     { slug: "first", label: "First" },
-    group("Renamed", [{ slug: "group" }]),
+    group("Renamed", [{ slug: "group" }, { label: "Made from data", link: "/group/made-from-data/" }]),
     { slug: "second" },
     { slug: "flat/page" },
     group("0001 Workload storage", [{ slug: "flat/0001-workload-storage" }]),

@@ -1,0 +1,8 @@
+---
+type: Need
+title: Desktop and commodity compute
+x-afakt-id: 01mafxg407e4qsyhajkjdq837y
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: run the factory on desktop and commodity compute, alongside whatever else runs there

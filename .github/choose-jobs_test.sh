@@ -5,7 +5,7 @@
 # Checks which jobs choose-jobs.sh picks for a diff of each kind.
 set -euo pipefail
 script=$PWD/.github/choose-jobs.sh
-scratch=$(mktemp -d)
+scratch=$(mktemp -d "${TEST_TMPDIR:?}/choose.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export RUNNER_TEMP=$scratch GITHUB_OUTPUT=$scratch/output GITHUB_EVENT_NAME=pull_request
 export PATH="$scratch:$PATH" BASE_SHA
@@ -28,8 +28,7 @@ esac
 MOCK
 chmod +x "$scratch/bazel"
 
-checks=(binary mac kernel hostile boot agents vz vendor gazelle gazelle_js jobs_test select_test images_test
-  prune_test previews_test)
+checks=(binary mac kernel hostile boot agents vz vendor gazelle gazelle_js)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
 git config user.name Test
@@ -70,7 +69,7 @@ change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change MODULE.bazel binary mac kernel hostile boot agents vz gazelle gazelle_js
 change design/a.tsx gazelle_js
-change .github/release/prune.py binary vz images_test prune_test
+change .github/release/prune.py binary vz
 # What vz.yml's jobs build and run.
 change cmd/afakt-workload/main.go binary vz gazelle
 change internal/bootstrap/localworkload/local.go vz gazelle
@@ -132,6 +131,9 @@ git commit -qm delete
 chosen mac gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac vz
+change .github/release/macos-sign.sh binary mac vz
+change .github/release/macos-sign_test.sh binary mac vz
+change .github/release/bundle.py binary vz
 change cmd/afakt/BUILD.bazel binary mac gazelle gazelle_js
 # In the root BUILD.bazel, only the rule that signs counts.
 printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >BUILD.bazel
@@ -152,7 +154,7 @@ change rules/docs/schemas/frontmatter.schema.json
 change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.json
 change rules/go/BUILD.bazel binary mac agents vz gazelle gazelle_js
 change rules/go/defs.bzl binary mac agents vz gazelle gazelle_js
-change .github/workflows/previews-deploy.yml binary mac previews_test
+change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
 GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
 GITHUB_EVENT_NAME=merge_group change internal/app/app.go binary gazelle

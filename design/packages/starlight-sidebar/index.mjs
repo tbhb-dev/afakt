@@ -22,13 +22,16 @@ export function buildSidebar(root) {
         const file = join(path, "_sidebar.yaml")
         const settings = existsSync(file) ? parse(readFileSync(file, "utf8")) : {}
         if (settings.hidden) return []
+        const label = settings.label ?? folderLabel(entry.name)
+        const order = settings.order ?? Infinity
+        if (settings.link) return [{ name: entry.name, order, item: { label, link: `/${relative(root, path)}/` } }]
         const children = entries(path)
         if (!children.length) return []
         if (settings.flatten) return children
         return [{
           name: entry.name,
-          order: settings.order ?? Infinity,
-          item: { label: settings.label ?? folderLabel(entry.name), collapsed: true, items: sorted(children) },
+          order,
+          item: { label, collapsed: true, items: sorted(children) },
         }]
       }
       if (!page.test(entry.name)) return []

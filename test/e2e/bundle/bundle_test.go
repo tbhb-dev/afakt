@@ -63,7 +63,7 @@ func TestRoundTrip(t *testing.T) {
 
 // stage lays out one platform's binaries as the build jobs upload them, with no
 // mode bits, and returns what its bundle must hold. On macOS the macOS programs
-// are copies of this test, signed as releases are.
+// are copies of this test, signed as the release's build signs them.
 func stage(t *testing.T, source, platform string) map[string]string {
 	t.Helper()
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -17,7 +18,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
-const excerptLimit = 200
+const (
+	excerptLimit = 200
+	reportLimit  = 8000
+)
 
 type position struct {
 	Line   int `json:"line,omitempty"`
@@ -58,6 +62,8 @@ type summary struct {
 	Errors        int            `json:"errors"`
 	Advice        int            `json:"advice"`
 	Shown         int            `json:"findings_shown"`
+	Total         int            `json:"findings_total"`
+	Hint          string         `json:"hint,omitempty"`
 	Skipped       []kblint.Scope `json:"skipped_scopes"`
 	Findings      []finding      `json:"findings"`
 	pages         int
@@ -139,7 +145,8 @@ func summarize(report kblint.Report, now, base *kb.Corpus, rules *kblint.Set) su
 		SchemaVersion: "v1", PagesChecked: report.Pages,
 		Skipped:  append([]kblint.Scope{}, report.Skipped...),
 		Findings: make([]finding, 0, len(report.Findings)),
-		Errors:   0, Advice: 0, Shown: len(report.Findings), pages: 0,
+		Errors:   0, Advice: 0, Shown: len(report.Findings),
+		Total: len(report.Findings), Hint: "", pages: 0,
 	}
 
 	pages := make(map[string]bool)
@@ -160,26 +167,69 @@ func summarize(report kblint.Report, now, base *kb.Corpus, rules *kblint.Set) su
 }
 
 //nolint:wrapcheck // The command wraps write errors.
-func (s summary) write(out io.Writer, format string) error {
-	if format == cmdutil.ModeJSON {
-		return json.NewEncoder(out).Encode(s)
+func (s summary) write(out io.Writer, format string, all bool) error {
+	data, err := s.encode(format)
+	if err != nil {
+		return err
 	}
 
-	_, err := out.Write(s.text())
+	if !all && len(data) > reportLimit {
+		s.Hint = "Use --all to show every finding."
+		findings := s.Findings
+		shown := sort.Search(len(findings), func(index int) bool {
+			s.Findings, s.Shown = findings[:index+1], index+1
+			data, err = s.encode(format)
+
+			return err != nil || len(data) > reportLimit
+		})
+
+		if err != nil {
+			return err
+		}
+
+		s.Findings, s.Shown = findings[:shown], shown
+
+		data, err = s.encode(format)
+		if err != nil {
+			return err
+		}
+	}
+
+	_, err = out.Write(data)
 
 	return err
+}
+
+func (s summary) encode(format string) ([]byte, error) {
+	if format == cmdutil.ModeJSON {
+		var out bytes.Buffer
+
+		err := json.NewEncoder(&out).Encode(s)
+
+		return out.Bytes(), err
+	}
+
+	return s.text(), nil
+}
+
+func plural(count int, word string) string {
+	if count == 1 {
+		return word
+	}
+
+	return word + "s"
 }
 
 func (s summary) text() []byte {
 	var out bytes.Buffer
 
-	pageWord := "pages"
-	if s.pages == 1 {
-		pageWord = "page"
-	}
+	fmt.Fprintf(&out, "%d %s and %d advice on %d %s. Checked %d %s.",
+		s.Errors, plural(s.Errors, "error"), s.Advice, s.pages, plural(s.pages, "page"),
+		s.PagesChecked, plural(s.PagesChecked, "page"))
 
-	fmt.Fprintf(&out, "%d errors and %d advice on %d %s. Checked %d pages.",
-		s.Errors, s.Advice, s.pages, pageWord, s.PagesChecked)
+	if s.Hint != "" {
+		fmt.Fprintf(&out, " Showing %d of %d findings. %s", s.Shown, s.Total, s.Hint)
+	}
 
 	for _, scope := range s.Skipped {
 		fmt.Fprintf(&out, " Skipped %s checks.", scope)
