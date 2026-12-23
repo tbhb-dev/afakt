@@ -26,7 +26,7 @@ Use this standard to build the command tree of every Go binary the same way, so 
 
 ## Scope
 
-This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../ux-cli-human.md), [agent command-line experience](../ux-cli-agent.md), and [configuration](../configuration.md) standards set the output, input, exit classes, and settings these commands use.
+This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../../../design/rules/ux-cli-human.md), [agent command-line experience](../../../design/rules/ux-cli-agent.md), and [configuration](../configuration.md) standards set the output, input, exit classes, and settings these commands use.
 
 ## Rules
 
@@ -59,6 +59,6 @@ Reviewers check the changed commands and their tests against each rule. The per-
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
 - [Go testing standard](testing.md)
-- [Human command-line experience](../ux-cli-human.md)
-- [Command-line UX for agents](../ux-cli-agent.md)
+- [Human command-line experience](../../../design/rules/ux-cli-human.md)
+- [Command-line UX for agents](../../../design/rules/ux-cli-agent.md)
 - [Configuration standard](../configuration.md)
