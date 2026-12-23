@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "guestrules",
+    srcs = ["guestrules.go"],
+    importpath = "go.tbhb.dev/afakt/internal/support/wire/guestrules",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/support/wire",
+    ],
+)
+
+go_test(
+    name = "guestrules_test",
+    srcs = ["guestrules_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":guestrules",
+        "//api/guest/v1",
+        "//internal/support/wire",
+    ],
+)
