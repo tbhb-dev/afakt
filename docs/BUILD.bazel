@@ -220,6 +220,13 @@ js_test(
 )
 
 js_test(
+    name = "rfcs_test",
+    size = "small",
+    data = PAGES + [":node_modules/yaml"],
+    entry_point = "rfcs.test.mjs",
+)
+
+js_test(
     name = "updated_test",
     data = [
         "updated.mjs",
@@ -266,6 +273,16 @@ js_test(
     size = "small",
     data = ["src/pagefind-guard.mjs"],
     entry_point = "pagefind-guard.test.mjs",
+)
+
+js_test(
+    name = "pagefind_index_test",
+    size = "small",
+    data = [
+        "src/pagefind-index.mjs",
+        ":node_modules/pagefind",
+    ],
+    entry_point = "pagefind-index.test.mjs",
 )
 
 js_test(

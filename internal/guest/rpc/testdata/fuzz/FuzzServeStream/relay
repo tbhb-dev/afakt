@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x00\x00\x00*\x0a\x08v1/Relay\x12\x1c{\x22relay\x22:\x22example.test:443\x22}\x18\x00")

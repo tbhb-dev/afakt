@@ -27,7 +27,6 @@ import (
 var (
 	errGit            = errors.New("git diff failed")
 	errWorkspaceOwner = errors.New("workspace owner was not set")
-	errCut            = errors.New("the output stream ended early")
 )
 
 const chunkSize = 32768
@@ -101,47 +100,6 @@ func (g *guest) call(ctx context.Context, operation string, req rpc.Request) (*s
 	}
 
 	return channel, nil
-}
-
-//nolint:cyclop // Decode one case per guest event kind.
-func readOutput(conn io.Reader, out, stderr io.Writer, next ...*uint64) (workload.Exit, error) {
-	var exit workload.Exit
-
-	for {
-		frame, err := rpc.Read(conn)
-		if err != nil {
-			return exit, errors.Join(errCut, err)
-		}
-
-		switch frame.Kind {
-		case "exit":
-			exit.Code, err = strconv.Atoi(string(frame.Data))
-
-			return exit, errors.Join(err)
-		case doneFrame:
-			return exit, nil
-		case "error":
-			if string(frame.Data) == workload.ErrArchiveTooLarge.Error() {
-				return exit, workload.ErrArchiveTooLarge
-			}
-
-			return exit, errors.Join(workload.Error(frame.Data))
-		case "stdout", "archive":
-			_, err = out.Write(frame.Data)
-		case "stderr":
-			_, err = stderr.Write(frame.Data)
-		default:
-			return exit, workload.ErrUnsupported
-		}
-
-		if err != nil {
-			return exit, errors.Join(err)
-		}
-
-		for _, offset := range next { // Where a replay goes on from.
-			*offset = frame.Offset + 1
-		}
-	}
 }
 
 func (g *guest) request(
