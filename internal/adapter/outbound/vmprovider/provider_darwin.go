@@ -582,11 +582,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	cmd.ExtraFiles = []*os.File{lock}
-
-	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
-	}
+	cmd.ExtraFiles = p.inherited(lock)
 
 	if handle.owner.Generation == 0 {
 		output, err := handle.openSupervisorLog()
@@ -614,6 +610,16 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	go handle.reap(cmd, dir, lock)
 
 	return nil
+}
+
+// inherited is what a supervisor gets: the owner lock, and then the pipe of a
+// command that waits for it.
+func (p Provider) inherited(lock *os.File) []*os.File {
+	if p.client == nil {
+		return []*os.File{lock}
+	}
+
+	return []*os.File{lock, p.life}
 }
 
 // reset removes a previous boot's files and names a managed guest's first
