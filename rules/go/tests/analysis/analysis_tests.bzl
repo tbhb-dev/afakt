@@ -10,10 +10,9 @@ load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("@rules_testing//lib:util.bzl", "util")
-load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
+load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
-load("//tests/gofix:linters.bzl", "modern_fix_test")
 load("//tests/golangci:linters.bzl", "fixture_lint", "fixture_lint_test")
 load("//tests/siblings:linters.bzl", "app_lint")
 
@@ -379,11 +378,12 @@ def _test_mutation_oses_bad_name(name):
         expect_failure = True,
     )
 
-def _fix_without_sources(name, src):
+def _test_fix_without_go_sources(name):
     util.helper_target(
-        modern_fix_test,
+        go_fix_test,
         name = name + "_subject",
-        srcs = [src],
+        srcs = [FIXTURE + ":repo_files"],
+        go_mod = FIXTURE + ":go.mod",
         tags = ["manual"],
     )
     analysis_test(
@@ -393,11 +393,36 @@ def _fix_without_sources(name, src):
         expect_failure = True,
     )
 
-def _test_fix_without_go_sources(name):
-    _fix_without_sources(name, FIXTURE + ":repo_files")
-
 def _test_fix_source_outside_module(name):
-    _fix_without_sources(name, "//tests/gofix/outdated")
+    util.helper_target(
+        go_fix_test,
+        name = name + "_subject",
+        srcs = ["//tests/gofix/outdated"],
+        go_mod = "//tests/gofix/modern:go.mod",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("tests/gofix/outdated/outdated.go is not in the module directory *tests/gofix/modern/"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_fix_proxy_not_a_proxy(name):
+    util.helper_target(
+        go_fix_test,
+        name = name + "_subject",
+        srcs = ["//tests/gofix/modern"],
+        go_mod = "//tests/gofix/modern:go.mod",
+        proxy = "//tests/gofix/modern:go.mod",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("proxy must be a go_mod_proxy repository's :proxy target"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
 
 def analysis_test_suite(name):
     test_suite(
@@ -407,6 +432,7 @@ def analysis_test_suite(name):
             _test_arch_lint_without_go_sources,
             _test_binary_without_sources,
             _test_deadcode_without_go_targets,
+            _test_fix_proxy_not_a_proxy,
             _test_fix_source_outside_module,
             _test_fix_without_go_sources,
             _test_follows_deps_and_embed,

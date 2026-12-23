@@ -72,7 +72,7 @@ Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_r
 
 List directories without source files, such as `.git`, `.bazel-*` (and the old `bazel-*` links), `.venv`, and tool caches, in `ignore_directories` in `REPO.bazel`, and no glob enters them. `repo_files` takes an `exclude` list for loose files such as `.DS_Store`.
 
-Each call also declares `go_targets`, which gathers the package's Go rules and the `go_targets` of its direct subpackages. Give `//:go_targets` to `golangci_lint_test`, `go_fix_test` (both made by factories, so that each checks as an aspect, one action for each package) or `go_arch_lint_test` in place of a list of packages, and a new Go package needs no entry outside its own directory. Tag a `go_binary` with `go-lint` to lint it under its own `goos` or `pure`, and a rule that the checks can't load with `no-go-lint`. The [`repo_files` docstring](repo/private/repo_files.bzl) says which rules it lists.
+Each call also declares `go_targets`, which gathers the package's Go rules and the `go_targets` of its direct subpackages. Give `//:go_targets` to `golangci_lint_test`, `go_fix_test` or `go_arch_lint_test` in place of a list of packages, and a new Go package needs no entry outside its own directory. Tag a `go_binary` with `go-lint` to lint it under its own `goos` or `pure`, and a rule that the checks can't load with `no-go-lint`. The [`repo_files` docstring](repo/private/repo_files.bzl) says which rules it lists.
 
 ```starlark
 load("@afakt_rules//lint:defs.bzl", "gitleaks_test", "ryl_test")

@@ -6,7 +6,7 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
-load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
@@ -19,7 +19,7 @@ load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
 load(":files.bzl", "stage_rules")
-load(":lint.bzl", "go_fix_test", "golangci_lint_test")
+load(":lint.bzl", "golangci_lint_test")
 
 npm_link_all_packages(name = "node_modules")
 
@@ -112,7 +112,21 @@ filegroup(
 # AFAKT_LINT_PACKAGES; see .github/lint-packages.sh.
 go_fix_test(
     name = "go_fix_test",
+    timeout = "eternal",
     srcs = [":go_targets"],
+    data = [
+        # The files that Go rules embed, and the Go files they generate.
+        ":go_targets",
+        "//vendor:modules.txt",
+        "//vendor/github.com/boyter/scc/v4/processor:embed_files",
+        "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
+        "//vendor/go.temporal.io/server/common/config:embed_files",
+        "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
+        "//vendor/golang.org/x/net/publicsuffix:embed_files",
+        "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
+    ],
+    go_mod = "go.mod",
+    go_sum = "go.sum",
     packages = LINT_PACKAGES,
 )
 
@@ -550,6 +564,18 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
+)
+
+sh_test(
+    name = "lint_packages_test",
+    size = "small",
+    srcs = [".github/lint-packages_test.sh"],
+    args = ["$(rootpath .github/lint-packages.sh)"],
+    data = [".github/lint-packages.sh"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 sh_test(

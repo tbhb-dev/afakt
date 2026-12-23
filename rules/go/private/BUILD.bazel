@@ -70,8 +70,10 @@ bzl_library(
     srcs = ["go_fix.bzl"],
     visibility = ["//:__subpackages__"],
     deps = [
+        ":go_srcs",
+        ":go_unit",
         ":golangci_lint",
-        "@rules_go//go:def",
+        "@bazel_skylib//lib:shell",
     ],
 )
 
