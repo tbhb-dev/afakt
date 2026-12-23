@@ -34,7 +34,7 @@ type Detector interface {
 
 type Result struct {
 	Subject Subject
-	Status  Status // Present, Absent, or Unknown
+	Status  Status // Unknown by default, Present, or Absent
 }
 ```
 

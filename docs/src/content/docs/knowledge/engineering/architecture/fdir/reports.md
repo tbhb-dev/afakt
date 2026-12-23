@@ -27,6 +27,21 @@ type Reporter interface {
 
 `Report` returns no error, because a subsystem couldn't do anything about it. It also never waits for the network or the database, so a report can't slow down the work that it's about.
 
+## The shared code
+
+Subsystems rarely call `Report` themselves. A Go package, `faults` (proposed), does it for them, so that the right way is also the shortest one.
+
+| Name | What it does |
+| --- | --- |
+| `Fault` | One fault of the [catalog](responses.md#the-fault-catalog). The build makes them, and code can't make up another one. |
+| `Wrap` | Adds a fault and its subject to an error |
+| `Retry` | Tries something within the limits of the catalog, and reports each state |
+| `Activity` | Runs a [Temporal activity](workflows.md) with its limits |
+| `Permit` | The fault manager's permission to start new work. With `--local`, there's always one. |
+| `Runner` | Runs the [detectors](detectors.md) |
+
+The [examples](examples.md) show each of them in use.
+
 ## What a report contains
 
 | Field | Meaning | Example |

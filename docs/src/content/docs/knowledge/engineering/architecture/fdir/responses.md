@@ -111,6 +111,7 @@ The fault catalog holds every known fault, with its scores, the faults that it c
 | `x-afakt-fault-time-limit` | How long it may take in all | 1 minute |
 | `x-afakt-fault-restricts` | Functions to restrict | None |
 | `x-afakt-fault-safe-mode` | Whether it starts safe mode | No |
+| `x-afakt-fault-ends-work` | Why its response may end running work | None, so it may not |
 
 ## Tests that have to pass
 

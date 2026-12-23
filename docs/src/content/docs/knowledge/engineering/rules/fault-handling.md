@@ -51,9 +51,33 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 
 ## How it's checked
 
-A reviewer compares each change that handles a failure with this page, and cites the rule in a finding. The review looks at the fault page, the limits, the report, and the test.
+Today, a reviewer compares each change that handles a failure with this page, and cites the rule in a finding. The [examples](../architecture/fdir/examples.md) show a bad and a good way for each place.
 
-Once the `Reporter` interface exists, three rules get automatic checks. For rule 001, the names are constants made from the fault catalog, so another name doesn't compile. For rule 002, a test fails if the catalog names code that never reports the fault. For rule 014, a test fails if a fault that's reported has no test in the catalog.
+Each rule also gets an automatic check (proposed), together with the code that it needs. The best check is the first of these that works:
+
+1. The wrong way doesn't compile.
+2. The [shared code](../architecture/fdir/reports.md#the-shared-code) does it, and a lint rule refuses the ways around it.
+3. A shared test runs against every detector, handler, and activity. The build fails if one isn't in it.
+
+| Rule | Automatic check | What only a reviewer sees |
+| --- | --- | --- |
+| 001 | Another name than those in the catalog doesn't compile. | If it's the right fault |
+| 002 | A test fails if no code uses a fault that the catalog says afakt notices. A lint rule refuses an error that's only logged. | An error that nobody treats as a fault |
+| 003, 004 | `Retry`, `Activity`, and the runner set the limits and the waiting time. Lint rules refuse other retry libraries, and loops that sleep. | A loop without a wait |
+| 005 | `Retry` refuses to run inside another one, or in an activity. | A library that tries again by itself |
+| 006 | The shared test runs each activity and handler twice, and compares the results. | An effect outside afakt |
+| 007, 008, 009 | The shared code does all three, and has tests with a simulated clock. A lint rule refuses `Report` anywhere else. | |
+| 010 | The check of the code's layers refuses a subsystem that imports another one. | An effect through a shared file or service |
+| 011 | A lint rule refuses deleting files outside the code that deletes workloads. The shared test looks for a marker file after each response. | |
+| 012 | Stopping a workload needs a fault, and fails if its page has no reason. | If the reason is good |
+| 013 | Starting work without a permit doesn't compile. | |
+| 014 | A test fails if a fault that afakt notices has no test in the catalog. | If the test shows enough |
+| 015 | A lint rule refuses timers outside the runner. The shared test compares the state before and after a check. | A check that belongs in a detector |
+| 016 | A status that nobody set is unknown. The shared test takes the data away and expects unknown. | |
+| 017 | A test fails if a kind of process has no fault with `level-above`. | |
+| 018 | Only the shared code may run an activity, and it needs all three. | If the numbers fit |
+
+When a check exists, its rule has it in `enforced_by`.
 
 ## Exceptions
 
