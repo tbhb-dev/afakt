@@ -93,6 +93,14 @@ func execute(
 	}
 }
 
+func guestSignal(sig os.Signal) workload.Signal {
+	if sig == syscall.SIGTERM {
+		return workload.Terminate
+	}
+
+	return workload.Interrupt
+}
+
 // await connects without ctx's cancellation, which would stop the workload
 // itself if it arrived during a launch. An interrupt abandons the attempt.
 //
@@ -164,14 +172,9 @@ func feed(proc port.Process, source io.Reader, unreadable chan<- error) {
 func interrupt(
 	proc port.Process, sig os.Signal, done <-chan struct{}, signals <-chan os.Signal,
 ) error {
-	guestSignal := workload.Interrupt
-	if sig == syscall.SIGTERM {
-		guestSignal = workload.Terminate
-	}
-
 	// A failed signal is followed by the kill. The send must not delay a second
 	// interrupt.
-	go func() { _ = proc.Signal(guestSignal) }()
+	go func() { _ = proc.Signal(guestSignal(sig)) }()
 
 	wait := killGrace
 

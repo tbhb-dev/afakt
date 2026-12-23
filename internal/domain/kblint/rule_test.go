@@ -38,6 +38,7 @@ func TestInvalidRules(t *testing.T) {
 		"why":       func(r *kblint.Rule) { r.Why = "" },
 		"fix":       func(r *kblint.Rule) { r.Fix = "" },
 		"duplicate": func(r *kblint.Rule) { r.Name = "page.first" },
+		"alias":     func(r *kblint.Rule) { r.Replaces = []kblint.Name{"invalid"} },
 		"replaced":  func(r *kblint.Rule) { r.Name = oldName },
 	} {
 		first, other := rule("page.first"), rule("page.second")
@@ -55,7 +56,7 @@ func TestInvalidRules(t *testing.T) {
 func TestSet(t *testing.T) {
 	t.Parallel()
 
-	first, last := rule("page.first"), rule("page.last")
+	first, last := rule("fault.score.first"), rule("fault.score.missing")
 	last.Level = kblint.Advice
 	last.Check = kblint.PageCheck(func(*kb.Page, kblint.Emit) {})
 	last.Replaces = []kblint.Name{oldName}
@@ -189,5 +190,26 @@ func TestStamp(t *testing.T) {
 
 	if findings[0].Fingerprint == "" || findings[0].Fingerprint == findings[2].Fingerprint {
 		t.Error("equal problems need distinct fingerprints")
+	}
+}
+
+func TestEvidenceFingerprint(t *testing.T) {
+	t.Parallel()
+
+	original := finding(ruleA, pathA, 0)
+	original.Key, original.Got = "title", "empty"
+	otherKey, otherGot := original, original
+	otherKey.Key, otherGot.Got = "id", "wrong"
+	corpus := &kb.Corpus{Pages: nil}
+	first := []kblint.Finding{original}
+	kblint.Stamp(first, corpus)
+
+	for _, other := range []kblint.Finding{otherKey, otherGot} {
+		candidates := []kblint.Finding{other}
+		kblint.Stamp(candidates, corpus)
+
+		if candidates[0].Fingerprint == first[0].Fingerprint {
+			t.Errorf("changed evidence kept fingerprint: %+v", other)
+		}
 	}
 }
