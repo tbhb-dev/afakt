@@ -54,6 +54,7 @@ components:
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
+  in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
   out_records: {in: internal/adapter/outbound/store/records/**}
@@ -80,6 +81,7 @@ components:
   s_files: {in: internal/support/files}
   s_testkit: {in: internal/support/testkit}
   s_muxconn: {in: internal/support/muxconn}
+  s_guestconn: {in: internal/support/guestconn}
   s_process: {in: internal/support/process}
   # guest
   guest: {in: internal/guest/**}
@@ -150,6 +152,7 @@ deps:
   in_httpapi: {mayDependOn: [s_errs, domain]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
+  in_guestconn: {mayDependOn: [in_guestconn]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs]}
@@ -183,6 +186,7 @@ deps:
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
+  s_guestconn: {mayDependOn: [s_guestconn]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_muxconn]
