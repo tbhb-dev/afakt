@@ -38,7 +38,7 @@ func TestWorkerProcess(t *testing.T) { //nolint:paralleltest // It is the child.
 	var cfg config.Config
 
 	cfg.TemporalAddress, cfg.TemporalNamespace = address, os.Getenv("AFAKT_TEST_NAMESPACE")
-	work := testJobs(first, limit, func() { os.Exit(3) })
+	work := testJobs(first, limit)
 
 	err = run(ctx, slog.New(slog.NewJSONHandler(os.Stderr, nil)), cfg, work)
 	if err != nil {
@@ -120,7 +120,7 @@ func TestProcessEndsWithStuckJob(t *testing.T) {
 	t.Parallel()
 
 	for want, limit := range map[string]time.Duration{
-		"exit status 3": time.Second, "signal: terminated": time.Hour,
+		"exit status 1": time.Second, "signal: terminated": time.Hour,
 	} {
 		t.Run(want, func(t *testing.T) {
 			t.Parallel()

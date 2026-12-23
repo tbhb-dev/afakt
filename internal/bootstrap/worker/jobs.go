@@ -5,6 +5,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -17,16 +18,18 @@ import (
 // never come first. Drain decides instead.
 const sdkWait = 24 * time.Hour
 
+var errStuck = errors.New("a job ignored its cancel; exiting with it running")
+
 // jobs is what a worker runs and how long a stop waits for it.
 type jobs struct {
 	limit, unwind time.Duration // The time to finish, then to end once canceled.
 	register      func(worker.Worker)
-	abandon       func() // Ends the process when a job ignores its cancel.
 }
 
 // start takes jobs from the compute queue until the returned drain is called.
-// Drain returns after the last job has ended and reported its result.
-func (j jobs) start(ctx context.Context, log *slog.Logger, conn client.Client) (func(), error) {
+// Drain returns after the last job has ended and reported its result, or with
+// errStuck when a job ignored its cancel. Ending the process then ends the job.
+func (j jobs) start(ctx context.Context, log *slog.Logger, api client.Client) (func() error, error) {
 	// A stop must not cancel the jobs, which only drain does, after the limit.
 	running, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 
@@ -35,7 +38,7 @@ func (j jobs) start(ctx context.Context, log *slog.Logger, conn client.Client) (
 	options.DisableWorkflowWorker = true
 	options.BackgroundActivityContext = running
 	options.WorkerStopTimeout = sdkWait
-	compute := worker.New(conn, "compute", options)
+	compute := worker.New(api, "compute", options)
 	j.register(compute)
 
 	err := compute.Start()
@@ -45,7 +48,7 @@ func (j jobs) start(ctx context.Context, log *slog.Logger, conn client.Client) (
 		return nil, fmt.Errorf("start compute worker: %w", err)
 	}
 
-	return func() {
+	return func() error {
 		log.Info("stopping: taking no new jobs", "limit", j.limit.String())
 
 		// This cause makes a canceled job a failure, which Temporal retries,
@@ -60,13 +63,13 @@ func (j jobs) start(ctx context.Context, log *slog.Logger, conn client.Client) (
 			close(stopped)
 		}()
 
+		defer cancel(nil)
+
 		select {
 		case <-stopped:
+			return nil
 		case <-time.After(j.limit + j.unwind):
-			log.Error("a job ignored its cancel; exiting with it running")
-			j.abandon()
+			return errStuck
 		}
-
-		cancel(nil)
 	}, nil
 }
