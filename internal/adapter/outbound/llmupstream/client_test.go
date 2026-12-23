@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -88,6 +89,10 @@ func answer(reply string) play {
 	}
 }
 
+func scope() port.ModelScope {
+	return port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1}
+}
+
 func model() port.ModelRequest {
 	//nolint:exhaustruct_v5 // No header and no body.
 	return port.ModelRequest{Method: "POST", Target: "/v1/messages?beta=true"}
@@ -95,9 +100,9 @@ func model() port.ModelRequest {
 
 // fetch sends one request and reads the whole answer.
 func fetch(
-	ctx context.Context, client *llmupstream.Client, request port.ModelRequest,
+	ctx context.Context, client *llmupstream.Client, binding port.ModelScope, request port.ModelRequest,
 ) (port.ModelResponse, string, error) {
-	response, err := client.Send(ctx, request)
+	response, err := client.Send(ctx, binding, request)
 	if err != nil {
 		return response, "", err //nolint:wrapcheck // The test reads it.
 	}
@@ -136,14 +141,14 @@ func TestBytesOnTheWire(t *testing.T) {
 		request.Header = append(request.Header, port.HeaderField{Name: name, Value: value})
 	}
 
-	_, _, err := fetch(t.Context(), client, request)
+	_, _, err := fetch(t.Context(), client, scope(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	request.Header = []port.HeaderField{{Name: "x", Value: "1\r\nHost: elsewhere"}}
 
-	_, err = client.Send(t.Context(), request)
+	_, err = client.Send(t.Context(), scope(), request)
 	if err == nil {
 		t.Error("sent a header value that holds a line break")
 	}
@@ -168,7 +173,7 @@ func TestAnswers(t *testing.T) {
 		"no framing":          {okLine + "\r\nhi", true},
 		"endless head":        {okLine + strings.Repeat("A: b\r\n", 1<<18), true},
 	} {
-		response, body, err := fetch(t.Context(), provider(t, answer(test.reply)), model())
+		response, body, err := fetch(t.Context(), provider(t, answer(test.reply)), scope(), model())
 		if (err != nil) != test.fails || (!test.fails && body != "hi") {
 			t.Errorf("%s: body %q, error %v", name, body, err)
 		}
@@ -195,7 +200,7 @@ func TestSlowPieces(t *testing.T) {
 		_, _ = io.WriteString(conn, "3\r\nyou\r\n0\r\n\r\n")
 	})
 
-	response, err := client.Send(t.Context(), model())
+	response, err := client.Send(t.Context(), scope(), model())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +271,7 @@ func TestBlocked(t *testing.T) {
 				}
 
 				start := time.Now()
-				_, _, err := fetch(ctx, client, model())
+				_, _, err := fetch(ctx, client, scope(), model())
 
 				if took := time.Since(start); err == nil || took < want || took > want+time.Second {
 					t.Errorf("%s, cancelled %v: took %v, error %v", name, cancelled, took, err)
@@ -276,4 +281,64 @@ func TestBlocked(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestConnectionReuse(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var connections atomic.Int32
+		client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
+			connections.Add(1)
+
+			for range 2 {
+				answer(whole)(conn, reader)
+			}
+		})
+
+		first := scope()
+		other := first
+		other.WorkloadID = "other"
+		revised := first
+		revised.SecretVersion++
+		secret := first
+		secret.SecretID = "other"
+		for _, test := range []struct {
+			scope port.ModelScope
+			want  int32
+		}{
+			{first, 1}, {other, 2}, {first, 2}, {first, 3}, {revised, 4}, {secret, 5},
+		} {
+			_, got, err := fetch(t.Context(), client, test.scope, model())
+			synctest.Wait()
+			if err != nil || got != "hi" || connections.Load() != test.want {
+				t.Fatalf("scope %+v: body %q, connections %d, error %v",
+					test.scope, got, connections.Load(), err)
+			}
+		}
+		time.Sleep(time.Minute) // All idle connections expire.
+	})
+}
+
+func TestNoRetryAfterWrite(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var connections atomic.Int32
+		client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
+			connections.Add(1)
+			answer(whole)(conn, reader)
+			_, _ = reader.ReadByte()
+		})
+
+		_, _, err := fetch(t.Context(), client, scope(), model())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, _, err = fetch(t.Context(), client, scope(), model())
+		if err == nil || connections.Load() != 1 {
+			t.Fatalf("connections %d, error %v", connections.Load(), err)
+		}
+	})
 }
