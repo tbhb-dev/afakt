@@ -7,7 +7,7 @@ sidebar:
 description: List the VM images on this machine.
 tags: [afakt, cli, vm-images]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.346
@@ -54,6 +54,8 @@ Prints one JSON object on standard output. Its `schema_version` is `v1`, and `im
 : How many workloads use the image, counting lost workloads whose folders remain. It's `null` when the count can't be known, which is so for every image while any workload folder has no readable record of its image. A workload created by an earlier version of `afakt` has none, and neither does one that's still downloading its image.
 
 A warning on standard error names each file or folder that couldn't be read, and the rest is listed. An image file that's empty, or isn't a regular file, isn't listed.
+
+A failure to list the images is reported as JSON, on standard error.
 
 ## Options
 

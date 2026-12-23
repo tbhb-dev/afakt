@@ -6,7 +6,6 @@ package list
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,7 +30,12 @@ func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 
 	images := deps.VMImages
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
-		return run(command.Context(), images, command.OutOrStdout(), command.ErrOrStderr())
+		err := run(command.Context(), images, command.OutOrStdout(), command.ErrOrStderr())
+		if err != nil {
+			return &cmdutil.ModeError{Err: err, Mode: cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}}
+		}
+
+		return nil
 	}
 
 	return cmd
@@ -46,7 +50,7 @@ func Run(ctx context.Context, images vmimage.Service, out, errOut io.Writer) err
 	}
 
 	for _, problem := range skipped {
-		_, err = fmt.Fprintf(errOut, "warning: %v\n", problem)
+		_, err = fmt.Fprintf(errOut, "warning: %s\n", cmdutil.Escape(problem.Error()))
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -54,5 +58,5 @@ func Run(ctx context.Context, images vmimage.Service, out, errOut io.Writer) err
 
 	result := map[string]any{"schema_version": "v1", "images": found}
 
-	return errors.Join(json.NewEncoder(out).Encode(result))
+	return errors.Join(cmdutil.WriteJSON(out, result))
 }

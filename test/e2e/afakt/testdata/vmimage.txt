@@ -6,6 +6,12 @@ afakt vmimage list
 stdout '^\{"images":\[\],"schema_version":"v1"\}$'
 ! stderr .
 
+# A failure to list is JSON too.
+env AFAKT_VM_ASSETS=$WORK/empty
+! afakt vmimage list
+! stdout .
+stderr '^\{"code":"failure",'
+
 # A stored image with workloads on it, and a download that isn't listed.
 env AFAKT_VM_ASSETS=$WORK/assets
 afakt vmimage list
