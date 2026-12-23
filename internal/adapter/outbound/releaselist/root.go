@@ -60,9 +60,12 @@ func CreateRoot(path string, rootKey, online ed25519.PrivateKey, now time.Time) 
 	return seal(path, root, rootKey, nil, now)
 }
 
-// RenewRoot reads the current root file, which may have expired, and writes
-// the next version beside it, with the same keys.
-func RenewRoot(current string, rootKey ed25519.PrivateKey, now time.Time) error {
+// RenewRoot reads the current root file, which may have expired, writes the
+// next version beside it, and returns that file's path. The next version has
+// the same keys, unless online isn't nil: then that is its only online key.
+func RenewRoot(
+	current string, rootKey, online ed25519.PrivateKey, now time.Time,
+) (string, error) {
 	data, readErr := os.ReadFile(filepath.Clean(current))
 	previous, previousErr := trustedmetadata.New(data)
 	// A second copy to change, since previous has to stay as it is.
@@ -70,14 +73,42 @@ func RenewRoot(current string, rootKey ed25519.PrivateKey, now time.Time) error 
 
 	err := errors.Join(readErr, previousErr, nextErr)
 	if err != nil || next == nil {
-		return fmt.Errorf("verify current root: %w", err)
+		return "", fmt.Errorf("verify current root: %w", err)
+	}
+
+	if online != nil {
+		err = replaceOnline(next, online)
+		if err != nil {
+			return "", err
+		}
 	}
 
 	next.ClearSignatures()
 	next.Signed.Version++
 	path := filepath.Join(filepath.Dir(current), fmt.Sprintf("%d.root.json", next.Signed.Version))
 
-	return seal(path, next, rootKey, previous, now)
+	return path, seal(path, next, rootKey, previous, now)
+}
+
+// replaceOnline makes key the one key of every online role of root.
+func replaceOnline(root *metadata.Metadata[metadata.RootType], key ed25519.PrivateKey) error {
+	public, err := metadata.KeyFromPublicKey(key.Public())
+
+	for _, name := range []string{metadata.TARGETS, metadata.SNAPSHOT, metadata.TIMESTAMP} {
+		if role := root.Signed.Roles[name]; role != nil {
+			for _, id := range slices.Clone(role.KeyIDs) {
+				err = errors.Join(err, root.Signed.RevokeKey(id, name))
+			}
+		}
+
+		err = errors.Join(err, root.Signed.AddKey(public, name))
+	}
+
+	if err != nil {
+		return fmt.Errorf("replace the online key: %w", err)
+	}
+
+	return nil
 }
 
 // seal signs root and writes it to path, which it never replaces, once it

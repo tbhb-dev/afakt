@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zhedsbyezsv3qxdeq9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "`exec` ends before the command without an interrupt"
+  system: supervisor
+  shall: keep the command running
+x-afakt-reason: "`exec` starts work in a place that stays, so a closed terminal shouldn't cost hours of work."
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  closed-terminal:
+    method: test
+    level: whole
+    shows: The command goes on after the terminal closes.
+  killed:
+    method: test
+    level: whole
+    shows: The command goes on after `afakt` is killed.
+  terminate-signal:
+    method: test
+    level: whole
+    shows: The command goes on after `afakt` gets a terminate signal.

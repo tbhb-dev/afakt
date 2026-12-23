@@ -55,7 +55,7 @@ A connected command can end with `read length: EOF`. `run` returns 125 if its ne
 
 ### What afakt does
 
-The supervisor turns the virtual machine off when the guest misses a check, or takes more than 5 seconds to accept a call. It doesn't wait to see if the guest recovers. The files stay.
+The supervisor turns the virtual machine off when the guest misses a check, or takes more than 5 seconds to accept a call. It doesn't wait to see if the guest recovers. The files usually stay, but `run --rm` can delete them.
 
 ### What to do
 

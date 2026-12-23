@@ -5,8 +5,8 @@ description: afakt can't create or prepare the local workload's folders or open 
 x-afakt-id: 01mahxmpxbfgxbdgc1dzh5tjd2
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:02:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T18:18:04Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
@@ -39,7 +39,7 @@ The workload can't start. Severity is 2 because a person needs to correct the lo
 
 ## Cause
 
-A file is in place of a folder, afakt lacks write permission on a folder, or the storage is unavailable. Probability is 2, a guess. Read in code for `run`. The preparation tests check folder locations and permissions with temporary folders.
+A file is in place of a folder, afakt lacks write permission on a folder, or the storage is unavailable. Probability is 2, a guess. Read in code for `run`.
 
 ## Prevention
 

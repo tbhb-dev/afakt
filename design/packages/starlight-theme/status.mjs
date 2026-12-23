@@ -43,12 +43,20 @@ const requirement = {
   retired: { label: "Retired", variant: "danger", meaning: "afakt no longer has to do this. The page stays so that old links work." },
 }
 
+const need = {
+  wip: { label: "In progress", variant: "note", meaning: "This need isn't finished. Something in it is undecided." },
+  draft: { label: "Draft", variant: "caution", meaning: "This need is finished, but nobody has approved it." },
+  approved: { label: "Approved", variant: "success", meaning: "afakt has to meet this need." },
+  retired: { label: "Retired", variant: "danger", meaning: "afakt no longer has to meet this need. It stays so that old links work." },
+}
+
 export const statuses = {
   default: lifecycle,
   Process: process,
   Procedure: process,
   Rules: process,
   Requirement: requirement,
+  Need: need,
   Fault: {
     wip: { label: "In progress", variant: "note", meaning: "This page isn't finished. Parts of it are missing." },
     draft: { label: "Draft", variant: "caution", meaning: "This page is finished, but nobody has approved it. Check a step before you rely on it." },

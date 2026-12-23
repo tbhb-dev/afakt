@@ -4,8 +4,8 @@
 // Checks the YAML records under docs/src: each file against its type, then the links between them.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { dirname, join, normalize } from "node:path"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { basename, dirname, join, normalize } from "node:path"
 import { parse } from "yaml"
 
 const folders = { requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System" }
@@ -70,6 +70,23 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
   for (const [file] of records) {
     if (hasCycle(file, new Set())) found.push(`${file}: is part of itself`)
   }
+  return found.length ? found : misplaced(records)
+}
+
+// Requirements that aren't in the folder of their system. Each system has a folder in its parent's, except the whole.
+function misplaced(records: Map<string, Doc>) {
+  const found: string[] = []
+  const folder = (system: string): string => {
+    const up = records.get(system)!["x-afakt-relations"]?.["part-of"]?.[0]
+    return up ? join(folder(targetPath(system, up)), basename(system, ".yaml")) : "."
+  }
+  const files = [...records.keys()]
+  for (const [file, record] of records) {
+    if (record.type !== "Requirement") continue
+    const system = files.find(other => records.get(other)!.type === "System" && records.get(other)!.title === record["x-afakt-ears"].system)!
+    const want = join(dirname(dirname(system)), "requirements", folder(system))
+    if (dirname(file) !== want) found.push(`${file}: belongs in ${want}`)
+  }
   return found
 }
 
@@ -77,7 +94,9 @@ const records = new Map<string, Doc>()
 for (const [folder, type] of Object.entries(folders)) {
   const root = `docs/src/${folder}`
   if (!existsSync(root)) continue
-  const files = readdirSync(root).map(name => join(root, name))
+  const files = readdirSync(root, { encoding: "utf8", recursive: true })
+    .map(name => join(root, name))
+    .filter(file => !statSync(file).isDirectory())
   for (const file of files) assert.match(file, /\.yaml$/, `${file}: a record is a .yaml file`)
   vet(type, files)
   for (const file of files) records.set(file, parse(readFileSync(file, "utf8")))
@@ -183,13 +202,16 @@ for (const [source, from, to, want] of [
 const whole = { type: "System", title: "afakt", "x-afakt-id": "1" }
 const part = (up: string, title = "tool", key = "2") => ({ type: "System", title, "x-afakt-id": key, "x-afakt-relations": { "part-of": [up] } })
 const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { "derived-from": [link] } })
-const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone", "content/index.md": "RFC" })[file]
+const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone", "content/index.md": "RFC", "requirements/tool/index.md": "RFC" })[file]
 const tree = { "systems/afakt.yaml": whole, "systems/tool.yaml": part("afakt.yaml") }
 for (const [more, want] of [
-  [{ "requirements/a.yaml": about("tool", "../content/threat.md") }, []],
-  [{ "requirements/a.yaml": about("tool", "../content/index.md") }, []],
-  [{ "content/a.yaml": about("tool", ".") }, []],
-  [{ "requirements/a.yaml": about("tool", "https://example.org/spec") }, []],
+  [{ "requirements/tool/a.yaml": about("tool", "../../content/threat.md"), "requirements/b.yaml": about("afakt", "../content/threat.md", "4") }, []],
+  [{ "systems/saw.yaml": part("tool.yaml", "saw", "4"), "requirements/tool/saw/a.yaml": about("saw", "../../../content/threat.md") }, []],
+  [{ "requirements/a.yaml": about("tool", "../content/threat.md") }, [/belongs in requirements\/tool$/]],
+  [{ "requirements/tool/a.yaml": about("afakt", "../../content/threat.md") }, [/belongs in requirements$/]],
+  [{ "requirements/tool/a.yaml": about("tool", "../../content/index.md") }, []],
+  [{ "requirements/tool/a.yaml": about("tool", ".") }, []],
+  [{ "requirements/tool/a.yaml": about("tool", "https://example.org/spec") }, []],
   [{ "requirements/a.yaml": { ...about("tool", "../content/threat.md"), "x-afakt-relations": { "part-of": ["b.yaml", "c.yaml"] } },
      "requirements/b.yaml": { type: "Requirement", "x-afakt-id": "4" },
      "requirements/c.yaml": { type: "Requirement", "x-afakt-id": "5", "x-afakt-relations": { "part-of": ["a.yaml"] } } },
