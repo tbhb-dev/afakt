@@ -54,4 +54,4 @@ This standard has no exceptions.
 
 - [Standard for writing standards](standards.md)
 - [Configuration standard](configuration.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Repository instructions](../../../../../../../AGENTS.md)
