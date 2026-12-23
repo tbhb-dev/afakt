@@ -10,6 +10,7 @@ go_library(
     name = "postgres",
     srcs = [
         "doc.go",
+        "lock.go",
         "migrate.go",
         "migration.go",
         "store.go",
@@ -29,6 +30,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
+        "//internal/domain/port",
         "//vendor/github.com/jackc/pgx/v5:pgx",
         "//vendor/github.com/jackc/pgx/v5/stdlib",
     ],
@@ -45,5 +47,6 @@ go_test(
         ":postgres",
         "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
+        "//internal/domain/port",
     ],
 )

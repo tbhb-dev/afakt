@@ -4,6 +4,7 @@
 package sqlite_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 func TestStore(t *testing.T) {
@@ -24,6 +26,20 @@ func TestStore(t *testing.T) {
 	storetest.Workloads(t, store, openStore(t, path), database, false)
 	storetest.Outbox(t, store, openStore(t, path), database, false)
 	storetest.Secrets(t, store, openStore(t, path), database)
+}
+
+func lockServer(_ context.Context, path string) (port.ServerLock, error) {
+	return sqlite.LockServer(path) //nolint:wrapcheck // The contract looks at the error.
+}
+
+func TestServerLockHolder(t *testing.T) {
+	storetest.HoldServerLock(t, lockServer)
+}
+
+func TestServerLock(t *testing.T) {
+	t.Parallel()
+
+	storetest.ServerLock(t, lockServer, filepath.Join(t.TempDir(), "store.db"))
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {

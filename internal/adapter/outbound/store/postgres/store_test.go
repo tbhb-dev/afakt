@@ -14,6 +14,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // emptySchema creates a schema, which stands for a database, and returns a
@@ -100,6 +101,59 @@ func TestMigrations(t *testing.T) {
 
 		return func() error { return open(t.Context(), path) }, storetest.OpenSQL(t, "pgx", path)
 	})
+}
+
+func lockServer(ctx context.Context, path string) (port.ServerLock, error) {
+	return postgres.LockServer(ctx, path, "") //nolint:wrapcheck // The contract looks at the error.
+}
+
+func TestServerLockHolder(t *testing.T) {
+	storetest.HoldServerLock(t, lockServer)
+}
+
+func TestServerLock(t *testing.T) {
+	t.Parallel()
+
+	storetest.ServerLock(t, lockServer, emptySchema(t))
+}
+
+func TestServerLockLost(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+
+	first, err := postgres.LockServer(t.Context(), path, "")
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	// The role may end its own sessions, and waits here for the end.
+	const end = `SELECT pg_terminate_backend(pid, 5000) FROM pg_locks
+		JOIN pg_stat_activity USING (pid) WHERE locktype = 'advisory' AND usename = current_user`
+
+	_, err = storetest.OpenSQL(t, "pgx", path).ExecContext(t.Context(), end)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	next, err := postgres.LockServer(t.Context(), path, "")
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	err = first.Held(t.Context())
+	if !errors.Is(err, port.ErrServerLockLost) {
+		t.Errorf("the first server: %v", err)
+	}
+
+	err = errors.Join(next.Held(t.Context()), first.Release(), next.Release())
+	if err != nil {
+		t.Error(err)
+	}
 }
 
 func TestConcurrentOpen(t *testing.T) {

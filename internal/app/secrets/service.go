@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,10 @@ var (
 	// ErrAuditUnavailable means that the audit entry couldn't be written, so
 	// nothing else happened.
 	ErrAuditUnavailable = errors.New("audit-unavailable")
+	// ErrEmptyValue means that the value has no bytes.
+	ErrEmptyValue = errors.New("empty-value")
+	// ErrUnknownType means that the secret's type isn't one of afakt's.
+	ErrUnknownType = errors.New("unknown-type")
 	// ErrNotAllowed means that the type doesn't allow this use.
 	ErrNotAllowed = errors.New("not-allowed")
 	// ErrUnusable means that the secret's state rules out its value.
@@ -33,17 +38,19 @@ type Service struct {
 	records    port.SecretStore
 	values     port.SecretValueStore
 	audit      port.SecretAuditLog
+	lock       port.ServerLock
 	log        *slog.Logger
 	deployment string
 	turn       chan struct{}
 }
 
-// New returns the service of the deployment with this ID.
+// New returns the service of the deployment with this ID. The lock is the
+// server's hold on the database, without which the service hands out no value.
 func New(
 	records port.SecretStore, values port.SecretValueStore, audit port.SecretAuditLog,
-	log *slog.Logger, deployment string,
+	lock port.ServerLock, log *slog.Logger, deployment string,
 ) *Service {
-	return &Service{records, values, audit, log, deployment, make(chan struct{}, 1)}
+	return &Service{records, values, audit, lock, log, deployment, make(chan struct{}, 1)}
 }
 
 // Create keeps a new value and then its record, whose project, name, type and
@@ -51,6 +58,13 @@ func New(
 func (s *Service) Create(
 	ctx context.Context, actor string, record secret.Secret, value []byte,
 ) (secret.Secret, error) {
+	switch {
+	case !slices.Contains(secret.Types(), record.Type):
+		return secret.Secret{}, ErrUnknownType
+	case len(value) == 0:
+		return secret.Secret{}, ErrEmptyValue
+	}
+
 	done, err := s.wait(ctx)
 	if err != nil {
 		return secret.Secret{}, err
@@ -74,6 +88,12 @@ func (s *Service) Create(
 	err = s.values.Put(ctx, key, value)
 	if err != nil {
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	// Without the lock, another server's Recover can have taken the value.
+	err = s.lock.Held(ctx)
+	if err != nil {
+		return secret.Secret{}, fmt.Errorf("create secret: %w", errors.Join(err, s.values.Delete(ctx, key)))
 	}
 
 	err = s.records.InsertSecret(ctx, record)
@@ -140,12 +160,18 @@ func (s *Service) GrantModelRequests(
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
 
+	// The last thing before the value leaves, because a prompt can take long.
+	err = s.lock.Held(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
 	return Grant{entry.GrantID, record.ID, record.Version, func() []byte { return value }}, nil
 }
 
 // Recover deletes the values that an interrupted Create left without a record.
-// It's safe only while nothing else writes to the database. A value that the audit
-// log can't explain stays, because an older backup of the database can lack its record.
+// A value that the audit log can't explain stays, because an older backup of the
+// database can lack its record.
 func (s *Service) Recover(ctx context.Context) error {
 	done, err := s.wait(ctx)
 	if err != nil {
@@ -156,6 +182,13 @@ func (s *Service) Recover(ctx context.Context) error {
 	prefix := "afakt/" + s.deployment + "/"
 
 	keys, err := s.values.List(ctx, prefix)
+	if err != nil {
+		return fmt.Errorf("recover secrets: %w", err)
+	}
+
+	// Holding the lock after the list means that no key in it belongs to another
+	// server's unfinished Create.
+	err = s.lock.Held(ctx)
 	if err != nil {
 		return fmt.Errorf("recover secrets: %w", err)
 	}
