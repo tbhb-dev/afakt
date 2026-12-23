@@ -84,8 +84,17 @@ def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
     assert code == 0
     files = sorted(f"afakt-{platform}.tar.gz" for platform in PLATFORMS)
     [push] = [call for call in calls if call.startswith("oras push")]
-    assert "--artifact-type application/vnd.tbhb.afakt.bundle.v1 " in push
-    assert " ghcr.io/tbhb-dev/afakt-bundle:v0.1.0-dev.1_abcdef0 " in push
+    layers = [
+        f"{file}:application/gzip {file}.sigstore.json:application/json"
+        for file in files
+    ]
+    # The whole call, so a lost annotation or a changed media type fails.
+    assert push == (
+        "oras push --artifact-type application/vnd.tbhb.afakt.bundle.v1 "
+        "--annotation "
+        "org.opencontainers.image.source=https://github.com/tbhb-dev/afakt "
+        f"ghcr.io/tbhb-dev/afakt-bundle:v0.1.0-dev.1_abcdef0 {' '.join(layers)}"
+    )
     served = sorted(path.name for path in (tmp_path / "stub/registry").iterdir())
     assert served == sorted(files + [f"{file}.sigstore.json" for file in files])
     signed = calls[: calls.index(push)]
@@ -106,3 +115,17 @@ def test_the_tag_waits_for_the_bundles() -> None:
     assert names.index(STEP) < tag == len(names) - 1
     assert not any({"if", "continue-on-error"} & step.keys() for step in steps())
     assert ["git push" in step.get("run", "") for step in steps()].count(True) == 1
+
+
+def test_the_macos_job_runs_the_bundle_test_that_the_change_reaches() -> None:
+    jobs = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"]
+    [choose] = [s for s in jobs["choose"]["steps"] if s.get("id") == "choose"]
+    assert " bundle " in choose["run"]
+    assert jobs["choose"]["outputs"]["bundle"] == "${{ steps.choose.outputs.bundle }}"
+    runs = [s.get("run", "") for s in jobs["binary"]["steps"]]
+    # A push skips the choice, so its empty output must run the test.
+    assert any(
+        "${{ runner.os == 'macOS' && needs.choose.outputs.bundle != 'false' && "
+        "'//test/e2e/bundle:bundle_test' || '' }}" in run
+        for run in runs
+    )

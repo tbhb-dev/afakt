@@ -14,8 +14,14 @@ export PATH="$scratch:$PATH" BASE_SHA
 cat >"$scratch/bazel" <<'MOCK'
 #!/usr/bin/env bash
 [[ -z ${FAIL_QUERY:-} ]] || exit 1
+bundle=(//:.github/release/bundle.py //cmd/afakt-workload:sign.sh //images/vm-base:vz.plist
+  //test/e2e/bundle:bundle_test.go)
 case "$*" in
-*//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
+*//cmd/afakt\ +*)
+  printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel
+  [[ $* != *bundle_test* ]] || printf '%s\n' "${bundle[@]}"
+  ;;
+*bundle_test*) printf '%s\n' "${bundle[@]}" ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //internal/guest/rpc:rpc.go ;;
 *//images/base-alpine:unlinked_*) echo //cmd/af:main.go ;;
 *hostile_test*) echo //internal/adapter/outbound/vmsandbox:launcher.go ;;
@@ -26,7 +32,7 @@ esac
 MOCK
 chmod +x "$scratch/bazel"
 
-checks=(binary kernel hostile boot agents vendor gazelle gazelle_js jobs_test select_test images_test
+checks=(binary bundle kernel hostile boot agents vendor gazelle gazelle_js jobs_test select_test images_test
   prune_test previews_test)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
@@ -66,9 +72,14 @@ change images/kernel/common.config kernel
 change internal/guest/rpc/rpc.go kernel gazelle
 change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
-change MODULE.bazel binary kernel hostile boot agents gazelle gazelle_js
+change MODULE.bazel binary bundle kernel hostile boot agents gazelle gazelle_js
 change design/a.tsx gazelle_js
 change .github/release/prune.py binary images_test prune_test
+# The bundle's packer, signer, entitlements and test.
+change .github/release/bundle.py binary bundle images_test
+change cmd/afakt-workload/sign.sh binary bundle
+change images/vm-base/vz.plist binary bundle
+change test/e2e/bundle/bundle_test.go binary bundle gazelle
 # The image with the agents, its base, and the program in the base.
 change images/workload-alpine/version_test.sh agents
 change images/base-alpine/rootfs.sh agents
@@ -86,6 +97,6 @@ chosen binary gazelle
 
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go gazelle
-FAIL_QUERY=1 chosen binary kernel hostile boot agents gazelle
+FAIL_QUERY=1 chosen binary bundle kernel hostile boot agents gazelle
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
 echo 'choose-jobs: every choice matched'

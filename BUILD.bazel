@@ -211,6 +211,7 @@ pytest_test(
     name = "release_bundle_test",
     srcs = [
         ".github/release/bundle.py",
+        ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
         "LICENSE",
         "test_release_bundles.py",

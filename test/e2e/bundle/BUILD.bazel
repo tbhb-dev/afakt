@@ -10,7 +10,10 @@ repo_files()
 
 go_test(
     name = "bundle_test",
-    srcs = ["bundle_test.go"],
+    srcs = [
+        "bundle_test.go",
+        "signature_darwin_test.go",
+    ],
     data = [
         "//:bundle",
         "//cmd/afakt-workload:sign.sh",

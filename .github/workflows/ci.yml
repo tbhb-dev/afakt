@@ -285,6 +285,7 @@ jobs:
     outputs:
       agents: ${{ steps.choose.outputs.agents }}
       binary: ${{ steps.choose.outputs.binary }}
+      bundle: ${{ steps.choose.outputs.bundle }}
       kernel: ${{ steps.choose.outputs.kernel }}
     steps:
       - name: Check out the repository
@@ -301,7 +302,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh agents binary kernel
+        run: bash .github/choose-jobs.sh agents binary bundle kernel
 
   binary:
     name: afakt (${{ matrix.os }})
@@ -385,6 +386,8 @@ jobs:
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
+      # A pull request runs the bundle test when its change reaches the test,
+      # and a push always does, since it skips the choice.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 22
@@ -398,6 +401,7 @@ jobs:
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
+          ${{ runner.os == 'macOS' && needs.choose.outputs.bundle != 'false' && '//test/e2e/bundle:bundle_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt

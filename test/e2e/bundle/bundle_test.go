@@ -8,6 +8,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,10 @@ import (
 
 // macOS is the platform whose programs carry a code signature.
 const macOS = "darwin_arm64"
+
+const codesign = "codesign"
+
+var errEntitlement = errors.New("no virtualization entitlement")
 
 // A code signature and its entitlements live in the file, so packing must keep
 // every byte. Only macOS can sign one and ask.
@@ -101,16 +106,44 @@ func verifySignatures(t *testing.T, members map[string]string) {
 	dir := t.TempDir()
 
 	for _, program := range []string{"afakt", "afakt-workload"} {
-		write(t, filepath.Join(dir, program), strings.TrimPrefix(members[program], "755 "))
-		run(t, "codesign", "--verify", "--strict", filepath.Join(dir, program))
+		path := filepath.Join(dir, program)
+		write(t, path, strings.TrimPrefix(members[program], "755 "))
+
+		err := checkSignature(t.Context(), path)
+		if err != nil {
+			t.Errorf("%s after unpacking: %v", program, err)
+		}
+	}
+}
+
+// checkSignature says why a program isn't signed as a release signs both of
+// them. Apple's linker already signs an arm64 program, so a valid signature
+// alone doesn't show that anything signed it. The entitlement does.
+func checkSignature(ctx context.Context, path string) error {
+	//nolint:gosec // codesign, on the test's own files.
+	out, err := exec.CommandContext(ctx, codesign, "--verify", "--strict", path).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("signature: %w: %s", err, out)
 	}
 
-	supervisor := filepath.Join(dir, "afakt-workload")
-	shown := run(t, "codesign", "--display", "--entitlements", "-", supervisor)
-
-	if !strings.Contains(shown, "com.apple.security.virtualization") {
-		t.Errorf("entitlements after unpacking: %s", shown)
+	//nolint:gosec // codesign, on the test's own files.
+	plist, err := exec.CommandContext(ctx, codesign, "--display", "--entitlements", "-", "--xml", path).
+		Output()
+	if err != nil {
+		return fmt.Errorf("entitlements: %w", err)
 	}
+
+	// The dots are part of the key, not a path into the list.
+	key := `com\.apple\.security\.virtualization`
+	extract := exec.CommandContext(ctx, "plutil", "-extract", key, "raw", "-")
+	extract.Stdin = bytes.NewReader(plist)
+
+	value, err := extract.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(value)) != "true" {
+		return fmt.Errorf("%w: %s", errEntitlement, value)
+	}
+
+	return nil
 }
 
 func pack(t *testing.T, source, license string) string {
@@ -158,7 +191,7 @@ func unpack(t *testing.T, archive []byte) map[string]string {
 	}
 }
 
-func run(t *testing.T, name string, args ...string) string {
+func run(t *testing.T, name string, args ...string) {
 	t.Helper()
 
 	//nolint:gosec // The packer, the signer and codesign, on the test's own files.
@@ -166,8 +199,6 @@ func run(t *testing.T, name string, args ...string) string {
 	if err != nil {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 	}
-
-	return string(out)
 }
 
 func read(t *testing.T, path string) []byte {

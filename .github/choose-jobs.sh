@@ -63,8 +63,11 @@ needs() {
       feeds '//cmd/afakt + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
-        //internal/adapter/outbound/hcs:hcs_test'
+        //internal/adapter/outbound/hcs:hcs_test + //test/e2e/bundle:bundle_test'
     ;;
+  # The bundle test, which only the macOS job can run in full. Its targets are
+  # also in the binary check, so that the job starts.
+  bundle) global || feeds //test/e2e/bundle:bundle_test ;;
   # What goes into the guest images, and the Linux hypervisor's driver.
   kernel)
     global || touches .github/release/with-btf-tools.sh ||
