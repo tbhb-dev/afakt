@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+disk: Disk
+chunks: "Chunks of 4 MiB,\ncompressed and encrypted"
+blobs: "Blobs of\n16 chunks"
+manifest: "Manifest, encrypted\nwith the generation"
+store: "Worker's cache and\nserver's registry"
+record: Server's record
+
+disk -> chunks
+chunks -> blobs
+chunks -> manifest: digests
+blobs -> store
+manifest -> store
+manifest -> record: digest and generation

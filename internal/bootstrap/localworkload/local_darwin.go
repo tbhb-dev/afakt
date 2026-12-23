@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"golang.org/x/term"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -40,13 +42,12 @@ func prepare(local vmprovider.Provider) error {
 		return errors.Join(err)
 	}
 
-	folders := []string{local.Assets, local.State}
-	// A folder that AFAKT_VM_ASSETS names has no cache or log folder beside it.
-	if local.Cache != "" {
-		folders = append(folders, local.Cache, local.Logs)
-	}
+	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
+		// An assets folder of the operator's own has no log folder beside it.
+		if folder == "" {
+			continue
+		}
 
-	for _, folder := range folders {
 		// A folder that was already there may be open to others.
 		err = files.MakePrivate(folder)
 		if err != nil {
@@ -74,6 +75,11 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	}
 
 	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
+
+	// Only a person at a terminal sees progress: scripts see nothing new.
+	if term.IsTerminal(int(os.Stderr.Fd())) {
+		local.Progress = os.Stderr
+	}
 
 	return local, nil
 }

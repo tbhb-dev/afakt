@@ -4,8 +4,6 @@
 package records
 
 import (
-	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -37,23 +35,6 @@ func Dirty(version int) error {
 		"check that it left nothing behind, then %s"
 
 	return fmt.Errorf(advice, ErrMigration, version, repair)
-}
-
-// CheckRecorded returns ErrOutdated when query reports the old series' tables
-// without a migration record. Call it before a driver creates the record.
-func CheckRecorded(ctx context.Context, db *sql.DB, query string) error {
-	var outdated bool
-
-	err := db.QueryRowContext(ctx, query).Scan(&outdated)
-	if err != nil {
-		return fmt.Errorf("check migration record: %w", err)
-	}
-
-	if outdated {
-		return ErrOutdated
-	}
-
-	return nil
 }
 
 // Migrate applies the files that the database hasn't recorded. A failed one

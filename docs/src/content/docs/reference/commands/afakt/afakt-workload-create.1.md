@@ -7,7 +7,7 @@ sidebar:
 description: Create a workload and print its ID.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -35,7 +35,9 @@ afakt workload create --local [-- COMMAND [ARG...]]
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-The command gets its images from `ghcr.io`, so it needs network access each time. It keeps the virtual machine image for later workloads. It also needs the `oras` and `jq` programs on your `PATH`.
+The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use, so a later workload downloads only what changed. It doesn't remove old entries. When standard error is a terminal, it shows the progress of each download there.
+
+A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped.
 
 Each time, `create` sets the mode of the workloads folder and of its state folder to `0700`, so other accounts can't open them. Unless `AFAKT_VM_ASSETS` is set, it does the same to the cache and log folders. A folder that `AFAKT_VM_ASSETS` names is included, and the command fails if it can't change a mode.
 

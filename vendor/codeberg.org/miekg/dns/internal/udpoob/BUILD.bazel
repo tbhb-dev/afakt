@@ -1,0 +1,75 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "udpoob",
+    srcs = [
+        "oob.go",
+        "oob_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/internal/udpoob",
+    importpath = "codeberg.org/miekg/dns/internal/udpoob",
+    visibility = ["//vendor/codeberg.org/miekg/dns:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:js": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/net/ipv4",
+            "//vendor/golang.org/x/net/ipv6",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "metadata",
+    srcs = [
+        "errors.go",
+        "keys.go",
+        "logger.go",
+        "marshal.go",
+        "metadata.go",
+        "types.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/theupdateframework/go-tuf/v2/metadata",
+    importpath = "github.com/theupdateframework/go-tuf/v2/metadata",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/cjson",
+        "//vendor/github.com/sigstore/sigstore/pkg/cryptoutils",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+    ],
+)

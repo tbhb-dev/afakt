@@ -46,7 +46,8 @@ func TestFolders(t *testing.T) {
 	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
 	alt, load := provider(t.Context())
 
-	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != mac.Sockets {
+	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != mac.Sockets ||
+		alt.Cache != mac.Cache {
 		t.Fatal(alt, err, load)
 	}
 }

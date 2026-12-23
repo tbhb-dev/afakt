@@ -37,6 +37,12 @@ inputs:
       the step. Match the options of the tests that use the result.
     required: false
     default: --config=ci
+  build:
+    description: >-
+      "true" adds the affected targets that aren't tests and that no other
+      target names, so that building the selection builds them all.
+    required: false
+    default: 'false'
   timeout-minutes:
     description: >-
       Whole minutes the selection tools may run together before falling
@@ -95,6 +101,7 @@ runs:
         TD: ${{ steps.download.outputs.path }}
         QUERY: ${{ inputs.query }}
         BAZEL_OPTS: ${{ inputs.bazel-opts }}
+        BUILD_TARGETS: ${{ inputs.build }}
         TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         # Only tests set it; a job's own value must not shorten the deadline.
         TIMEOUT_SECONDS: ""

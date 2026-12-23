@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dnsnet",
+    srcs = ["dnsnet.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/pkg/dnsnet",
+    importpath = "codeberg.org/miekg/dns/pkg/dnsnet",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/crypto/cryptobyte"],
+)

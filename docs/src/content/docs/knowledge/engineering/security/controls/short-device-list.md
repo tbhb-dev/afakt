@@ -16,8 +16,10 @@ x-afakt-relations:
   mitigates:
     - ../threats/virtual-machine-process-takeover.md
 x-afakt-code:
+  - file: internal/adapter/outbound/vz/configuration.go
+    names: [configuration, attachDevices, storage]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [attachDevices, storage]
+    names: [storage]
 x-afakt-requirements:
   - id: no-other-device
     text: The virtual machine has three disks, a socket device and a source of random numbers, and no other device.
@@ -48,4 +50,4 @@ Each device is code on the Mac that reads what the guest sends. A short list lea
 
 ## Source files
 
-`attachDevices` and `storage` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go).
+`configuration`, `attachDevices` and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go) describe the devices. `storage` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go) lists the three disks.
