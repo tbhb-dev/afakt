@@ -115,7 +115,9 @@ func TestLandlock(t *testing.T) {
 	}
 
 	cmd := exec.CommandContext(t.Context(), launcher(), string(data)) //nolint:gosec // Built here.
-	cmd.Env = []string{probeEnv + "=1"}
+	// Go listens with MPTCP where the kernel has it, and Landlock's port rules
+	// cover TCP only, which is all that the guest's kernel has.
+	cmd.Env = []string{probeEnv + "=1", "GODEBUG=multipathtcp=0"}
 
 	code, stdout, stderr := run(t, cmd)
 	if code != 0 || stdout != strings.Join(want, "\n")+"\n" {
