@@ -126,7 +126,12 @@ AGENT_JOB: dict[str, Any] = {
             "name": "Test the image",
             "env": {"TEST": "${{ matrix.test }}"},
             "run": (
-                'bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"'
+                'bazel test --config=ci "$GO_ACTION_ENV" --test_output=all '
+                '--stamp --embed_label="v0.0.0-test+$GITHUB_SHA" '
+                "${{ matrix.runner == 'ubuntu-26.04-arm' && "
+                "'//images/base-alpine:af_arm64_v8_test "
+                "//images/base-alpine:user_arm64_v8_test "
+                "//images/base-ubuntu:af_arm64_v8_test' || '' }} \"$TEST\""
             ),
         },
     ],
