@@ -24,6 +24,8 @@ const (
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
+	enabled      = "true"
+	disabled     = "false"
 )
 
 func TestLoadFlags(t *testing.T) {
@@ -138,7 +140,7 @@ func TestConfigContentErrorsOmitPath(t *testing.T) {
 			return "", false
 		}
 
-		_, err = config.LoadFlags(map[string]string{noUserConfig: "true"}, lookup, 8080, io.Discard)
+		_, err = config.LoadFlags(map[string]string{noUserConfig: enabled}, lookup, 8080, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), test.want) ||
 			strings.Contains(err.Error(), marker) {
 			t.Errorf("config %q: got %v, want %q without the path", test.body, err, test.want)
@@ -175,10 +177,6 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows ignores XDG configuration paths")
 	}
-	const (
-		enabled  = "true"
-		disabled = "false"
-	)
 
 	root := t.TempDir()
 	t.Chdir(root)
@@ -270,8 +268,14 @@ func TestLoadFlagsAddresses(t *testing.T) {
 
 const macUserDir = "Library/Application Support/dev.afakt"
 
-func hostFiles(t *testing.T, write func(string, string)) []string {
+func hostFiles(t *testing.T, write func(string, string), env map[string]string) []string {
 	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		env["AFAKT_NO_USER_CONFIG"] = enabled
+
+		return nil
+	}
 
 	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
 
@@ -315,13 +319,7 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	files := hostFiles(t, write)
-	if runtime.GOOS == "windows" {
-		env["AFAKT_NO_USER_CONFIG"] = "true"
-		files = nil
-	}
-
-	for index, name := range append(files,
+	for index, name := range append(hostFiles(t, write, env),
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",

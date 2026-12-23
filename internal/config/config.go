@@ -83,17 +83,7 @@ func (c *Config) load(
 	lookup func(string) (string, bool),
 	invalid error,
 ) (Config, error) {
-	skip, err := skipUserConfig(changed, lookup)
-	if err != nil {
-		return Config{}, err
-	}
-
-	err = c.files(lookup, skip)
-	if err != nil {
-		return Config{}, err
-	}
-
-	c.Folders, err = ResolveFolders(lookup, c.Folders.Assets)
+	err := c.loadFolders(changed, lookup)
 	if err != nil {
 		return Config{}, err
 	}
@@ -130,6 +120,22 @@ func (c *Config) load(
 	}
 
 	return *c, nil
+}
+
+func (c *Config) loadFolders(changed map[string]string, lookup func(string) (string, bool)) error {
+	skip, err := skipUserConfig(changed, lookup)
+	if err != nil {
+		return err
+	}
+
+	err = c.files(lookup, skip)
+	if err != nil {
+		return err
+	}
+
+	c.Folders, err = ResolveFolders(lookup, c.Folders.Assets)
+
+	return err
 }
 
 func skipUserConfig(changed map[string]string, lookup func(string) (string, bool)) (bool, error) {

@@ -50,6 +50,7 @@ func TestWindowsFolders(t *testing.T) {
 		State:        filepath.Join(local, "state"),
 		Cache:        filepath.Join(local, "cache"),
 		Logs:         filepath.Join(local, "logs"),
+		Runtime:      "", Store: "", RuntimeFallback: false,
 	}
 	if err != nil || got != want {
 		t.Errorf("folders: got %+v, %v, want %+v", got, err, want)
@@ -127,7 +128,11 @@ func TestLockedServiceDirectory(t *testing.T) {
 
 	var cfg Config
 
-	paths := Folders{SystemConfig: file, UserConfig: filepath.Join(t.TempDir(), "config.toml")}
+	paths := Folders{
+		SystemConfig: file, UserConfig: filepath.Join(t.TempDir(), "config.toml"),
+		ServiceState: "", ServiceLogs: "", Assets: "", State: "", Logs: "", Cache: "",
+		Runtime: "", Store: "", RuntimeFallback: false,
+	}
 	if err := cfg.readHost(paths); err != nil || cfg.Port != 41 {
 		t.Fatalf("system file: port %d, error %v", cfg.Port, err)
 	}
