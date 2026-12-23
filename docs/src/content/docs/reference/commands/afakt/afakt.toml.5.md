@@ -23,11 +23,13 @@ generated:
 
 ## Name
 
-afakt.toml - configuration files for the afakt server and worker
+afakt.toml - configuration files for afakt
 
 ## Synopsis
 
 ```text
+/Library/Application Support/dev.afakt/config.toml
+~/Library/Application Support/dev.afakt/config.toml
 /etc/xdg/afakt/config.toml
 ~/.config/afakt/config.toml
 .afakt/config.toml
@@ -45,11 +47,17 @@ An unknown key is an error, and so is a value of the wrong type.
 
 ## Files
 
+`/Library/Application Support/dev.afakt/config.toml`
+: The system file on macOS.
+
+`~/Library/Application Support/dev.afakt/config.toml`
+: The user file on macOS. Reading this layer requires an absolute `HOME`. On a Mac, afakt ignores all `XDG_*` variables.
+
 `/etc/xdg/afakt/config.toml`
-: The default system file. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`. Other platforms use only the first absolute directory.
+: The default system file outside macOS. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`. Windows uses only the first absolute directory.
 
 `~/.config/afakt/config.toml`
-: The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
+: The user file outside macOS. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
 
 `.afakt/config.toml`
 : The file at the root of the current Git repository, for settings to commit. It can set only `port`. The server and worker refuse to start if this file or its folder is a symbolic link.
@@ -76,8 +84,10 @@ An unknown key is an error, and so is a value of the wrong type.
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
 
-`storage.assets`
-: On Linux, an absolute path for workload data. The server stores its built-in database in `run/server.db` there. `AFAKT_VM_ASSETS` overrides this key. The committed repository file cannot set it.
+## The storage table
+
+`assets`
+: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files).
 
 ## The server table
 

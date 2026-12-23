@@ -37,8 +37,8 @@ const (
 	// A guest that answers no health check for this long is stuck.
 	silenceLimit = 3 * time.Second
 	// At most 7 checks wait at once, under the guest's 16 stream slots.
-	probePeriod  = 500 * time.Millisecond
-	statePoll     = 10 * time.Millisecond
+	probePeriod = 500 * time.Millisecond
+	statePoll   = 10 * time.Millisecond
 )
 
 func (plan boot) machine() (*vz.VirtualMachine, error) {
@@ -118,13 +118,6 @@ func Serve() error {
 	}
 
 	defer func() { _ = os.RemoveAll(bootDir) }()
-	ctx, cancel := context.WithCancel(context.Background())
-	listener, err := new(net.ListenConfig).Listen(ctx, "unix", "control")
-	if err != nil {
-		cancel()
-		return errors.Join(err)
-	}
-	defer func() { cancel(); _ = listener.Close() }()
 
 	ready := make(chan struct{})
 	var session rpc.Session
@@ -132,11 +125,10 @@ func Serve() error {
 	if plan.Managed {
 		fence, err = newAuthority(plan.Spec.Labels["afakt.workload"])
 		if err != nil {
-			cancel()
 			return err
 		}
 	}
-	go control.Accept(ctx, listener, plan.Key, os.Stderr, func(conn net.Conn, opcode byte) {
+	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		var stream rpc.Session
 
 		// Only guest streams wait for boot. A stop is served at any step.
@@ -151,6 +143,11 @@ func Serve() error {
 
 		handleRequest(conn, opcode, stream, stopping.request, fence)
 	})
+
+	if err != nil {
+		return err
+	}
+	defer closeSocket()
 
 	ended := make(chan error, 1)
 	go func() { ended <- plan.run(stopping, &session, ready) }()
