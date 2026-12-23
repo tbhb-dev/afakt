@@ -94,6 +94,8 @@ GO_TARGETS = [
     "//internal/adapter/outbound/cow:cow_test",
     "//internal/adapter/outbound/egress",
     "//internal/adapter/outbound/egress:egress_test",
+    "//internal/adapter/outbound/imagedisk",
+    "//internal/adapter/outbound/imagedisk:imagedisk_test",
     "//internal/adapter/outbound/gitsnapshot:gitsnapshot_test",
     "//internal/adapter/outbound/nats",
     "//internal/adapter/outbound/nats:nats_test",
@@ -545,6 +547,8 @@ golangci_lint_test(
         "@platforms//os:linux": [],
         "//conditions:default": [
             "internal/adapter/outbound/cloudhypervisor/doc.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux_test.go",
             "internal/adapter/outbound/vmsandbox/confine.go",
