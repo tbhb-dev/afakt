@@ -62,6 +62,7 @@ components:
   out_oci: {in: internal/adapter/outbound/oci/**}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_egress: {in: internal/adapter/outbound/egress/**}
+  out_imagedisk: {in: internal/adapter/outbound/imagedisk/**}
   out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
   out_cow: {in: internal/adapter/outbound/cow}
@@ -109,6 +110,7 @@ vendors:
       - github.com/opencontainers/image-spec/**
       - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
+  erofs: {in: github.com/erofs/go-erofs}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
@@ -141,6 +143,7 @@ deps:
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_imagedisk: {canUse: [erofs]}
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
     canUse: [sqlite, migrate]

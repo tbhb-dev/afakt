@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "imagedisk",
+    srcs = [
+        "disk.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk",
+    visibility = ["//:__subpackages__"],
+    deps = ["//vendor/github.com/erofs/go-erofs"],
+)
+
+go_test(
+    name = "imagedisk_test",
+    srcs = [
+        "boot_linux_test.go",
+        "disk_test.go",
+    ],
+    pure = "on",
+    visibility = ["//:__pkg__"],
+    deps = [":imagedisk"],
+)

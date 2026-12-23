@@ -94,6 +94,8 @@ GO_TARGETS = [
     "//internal/adapter/outbound/cow:cow_test",
     "//internal/adapter/outbound/egress",
     "//internal/adapter/outbound/egress:egress_test",
+    "//internal/adapter/outbound/imagedisk",
+    "//internal/adapter/outbound/imagedisk:imagedisk_test",
     "//internal/adapter/outbound/gitsnapshot:gitsnapshot_test",
     "//internal/adapter/outbound/nats",
     "//internal/adapter/outbound/nats:nats_test",
