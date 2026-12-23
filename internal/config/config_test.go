@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	homeEnv      = "HOME"
 	configHome   = "XDG_CONFIG_HOME"
 	configDirs   = "XDG_CONFIG_DIRS"
 	configEnv    = "AFAKT_CONFIG"
@@ -197,7 +198,7 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	env := map[string]string{
 		configHome: root,
 		configDirs: filepath.Join(root, "system"),
-		"HOME":     root,
+		homeEnv:    root,
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
@@ -286,7 +287,7 @@ func TestFileLayers(t *testing.T) {
 	env := map[string]string{
 		configDirs: filepath.Join(root, "system"),
 		configHome: filepath.Join(root, "user"),
-		"HOME":     root,
+		homeEnv:    root,
 	}
 	lookup := func(name string) (string, bool) {
 		value, found := env[name]
