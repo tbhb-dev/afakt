@@ -37,51 +37,52 @@ const (
 func summed() []string { return []string{archFile, rootFSFile, kernelFile, initrdFile} }
 
 // Archive fetches the VM archive that reference names, verifies it for arch and
-// unpacks its files into dir, a private folder of the caller.
-func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) error {
+// unpacks its files into dir, a private folder of the caller. It returns the
+// digest of the archive's manifest.
+func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (string, error) {
 	puller, err := f.open(reference)
 	// Don't name a reference that didn't parse: it may hold a password.
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	defer puller.finish()
 
-	err = puller.archive(ctx, arch, dir)
+	digest, err := puller.archive(ctx, arch, dir)
 	if err != nil {
-		return fmt.Errorf("fetch %s: %w", reference, err)
+		return "", fmt.Errorf("fetch %s: %w", reference, err)
 	}
 
-	return nil
+	return digest, nil
 }
 
-func (p *pull) archive(ctx context.Context, arch, dir string) error {
+func (p *pull) archive(ctx context.Context, arch, dir string) (string, error) {
 	desc, err := p.resolve(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	var manifest ocispec.Manifest
 
 	err = p.document(ctx, desc, filepath.Join(dir, manifestLocal), &manifest)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	err = os.Remove(filepath.Join(dir, manifestLocal))
 	if err != nil {
-		return errors.Join(err)
+		return "", errors.Join(err)
 	}
 
 	if len(manifest.Layers) != 1 || manifest.Layers[0].MediaType != archiveType {
-		return fmt.Errorf("invalid VM archive layer for %s: %w", desc.Digest, os.ErrInvalid)
+		return "", fmt.Errorf("invalid VM archive layer for %s: %w", desc.Digest, os.ErrInvalid)
 	}
 
 	layer := manifest.Layers[0]
 
 	err = check(layer, archiveLimit)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	p.total, p.done = layer.Size, 0
@@ -89,7 +90,7 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 
 	err = p.place(ctx, layer, false, archive)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = os.Remove(archive) }()
 
@@ -98,11 +99,11 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 		// A bad publication stays out of the cache.
 		_ = os.Remove(Cache{Dir: p.Cache}.entry(layer.Digest.String()))
 
-		return fmt.Errorf("VM archive failed verification for %s (layer %s): %w",
+		return "", fmt.Errorf("VM archive failed verification for %s (layer %s): %w",
 			desc.Digest, layer.Digest, err)
 	}
 
-	return nil
+	return desc.Digest.String(), nil
 }
 
 // unpack writes the named files of the archive into dir and verifies them

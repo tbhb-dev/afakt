@@ -11,7 +11,7 @@ import (
 )
 
 // provision readies dir for a new supervisor. The caller holds the owner lock.
-func provision(ctx context.Context, dir string, plan boot) error {
+func provision(ctx context.Context, dir string, plan boot, from source) error {
 	// A caller that died while fetching leaves its partial folder behind.
 	partial, err := filepath.Glob(filepath.Join(dir, bootDir+"-*"))
 	if err != nil {
@@ -25,7 +25,7 @@ func provision(ctx context.Context, dir string, plan boot) error {
 		}
 	}
 
-	err = prepareAssets(ctx, dir, plan, imagesScript)
+	err = prepareAssets(ctx, dir, plan, from)
 	if err != nil {
 		return err
 	}

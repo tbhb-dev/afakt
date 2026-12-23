@@ -55,7 +55,7 @@ It shows these fields:
 : The name of the container image, with its digest.
 
 `VM image`
-: The image of the virtual machine, with its digest. It's `unknown` for a workload that an older version of `afakt` created, or one whose images you prepared yourself.
+: The image of the virtual machine, with its digest. It's `unknown` for a workload whose images you prepared yourself.
 
 `Command`
 : `none` when you gave `create` no command. A command may hold something private, such as a password, so it's hidden unless you add `--show-command`.
