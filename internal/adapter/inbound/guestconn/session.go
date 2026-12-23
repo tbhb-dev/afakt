@@ -5,10 +5,13 @@ package guestconn
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -39,6 +42,13 @@ type session struct {
 	close  sync.Once
 
 	greeted atomic.Bool // a hello arrived
+	adopted atomic.Bool // and was accepted
+	why     atomic.Pointer[error]
+	lost    atomic.Pointer[error] // of the first read that failed
+
+	mu      sync.Mutex
+	over    bool // no more streams start
+	streams sync.WaitGroup
 	settle  func()      // frees the slot of an unready connection
 }
 
@@ -47,6 +57,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	secured, err := s.host.Accept(ctx, conn)
 	if err != nil {
 		<-s.unready
+		s.config.Ended(err)
 
 		return
 	}
@@ -54,7 +65,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	current := &session{ //nolint:exhaustruct_v5 // the rest starts at zero
 		Guard: NewGuard(secured), server: s, raw: secured.NetConn(), closed: make(chan struct{}),
 	}
-	deadline := time.AfterFunc(helloTimeout, current.end)
+	deadline := time.AfterFunc(helloTimeout, func() { current.end(ErrNoHello) })
 	current.settle = sync.OnceFunc(func() {
 		deadline.Stop()
 		<-s.unready
@@ -62,7 +73,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 
 	defer current.settle()
 
-	stop := context.AfterFunc(ctx, current.end)
+	stop := context.AfterFunc(ctx, func() { current.end(ErrStopped) })
 	defer stop()
 
 	// Guard isn't a TLS connection to net/http, so this is HTTP/2 as it is
@@ -90,6 +101,41 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	}
 	// Serve ends once the connection is closed.
 	_ = server.Serve(&single{session: current}) //nolint:exhaustruct_v5 // not yet accepted
+
+	current.mu.Lock()
+	current.over = true
+	current.mu.Unlock()
+	current.streams.Wait()
+	s.config.Ended(current.reason())
+}
+
+// reason is why the connection closed. A limit comes first, then what the host
+// ended it for.
+func (s *session) reason() error {
+	if err := s.Err(); err != nil {
+		return err
+	}
+
+	if why := s.why.Load(); why != nil {
+		return *why
+	}
+
+	if lost := s.lost.Load(); lost != nil {
+		return fmt.Errorf("%w: %w", ErrLost, *lost)
+	}
+
+	return ErrLost
+}
+
+// Read keeps the first error, to say how a connection got lost.
+func (s *session) Read(buf []byte) (int, error) {
+	n, err := s.Guard.Read(buf)
+	// net/http's own deadlines aren't the guest's doing.
+	if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+		s.lost.CompareAndSwap(nil, &err)
+	}
+
+	return n, err //nolint:wrapcheck // a Conn passes its errors through unchanged
 }
 
 // Close closes the connection under TLS, so that it never waits for the guest.
@@ -99,17 +145,38 @@ func (s *session) Close() error {
 	return s.raw.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
 }
 
-// ServeHTTP serves one stream. Every stream but hello ends the session.
+// ServeHTTP serves one stream: hello, and after it a CONNECT. Any other one
+// ends the session.
 func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	if request.Method != http.MethodPost || request.URL.Path != "/v1/hello" {
-		s.end()
+	s.mu.Lock()
+	over := s.over
+	if !over {
+		s.streams.Add(1)
+	}
+	s.mu.Unlock()
+
+	if over {
 		panic(http.ErrAbortHandler)
 	}
 
-	s.hello(writer, request)
+	defer s.streams.Done()
+
+	switch {
+	case request.Method == http.MethodConnect && s.adopted.Load():
+		s.connect(writer, request)
+	case request.Method == http.MethodPost && request.URL.Path == "/v1/hello":
+		s.hello(writer, request)
+	default:
+		s.end(ErrStream)
+		panic(http.ErrAbortHandler)
+	}
 }
 
-func (s *session) end() { _ = s.Close() }
+// end closes the connection. The first reason stays.
+func (s *session) end(why error) {
+	s.why.CompareAndSwap(nil, &why)
+	_ = s.Close()
+}
 
 // hello accepts the first hello of a connection. After a bad one, the
 // connection runs into its deadline.
@@ -137,10 +204,11 @@ func (s *session) hello(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	if !s.server.adopt(s, params.SessionSeq) {
-		s.end()
+		s.end(ErrSuperseded)
 		panic(http.ErrAbortHandler)
 	}
 
+	s.adopted.Store(true)
 	s.settle()
 
 	writer.Header().Set("Content-Type", "application/json")

@@ -93,6 +93,12 @@ func serve(t *testing.T, handler http.HandlerFunc) *host {
 		t.Fatal(err)
 	}
 
+	return serveOn(t, l, handler)
+}
+
+func serveOn(t *testing.T, l net.Listener, handler http.HandlerFunc) *host {
+	t.Helper()
+
 	served := &host{Listener: l} //nolint:exhaustruct_v5 // no guard yet
 
 	//nolint:exhaustruct_v5 // the fields that matter
@@ -151,32 +157,44 @@ func TestRawGuests(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			served := serve(t, stall)
-
-			conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", served.Addr().String())
-			if err != nil || conn == nil {
-				panic(err) // nilaway doesn't see that t.Fatal ends the test
-			}
-
-			defer func() { _ = conn.Close() }()
-
-			// The read below reports a failure.
-			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-			// The host can close before it has read everything.
-			go func() { _, _ = conn.Write(slices.Concat([]byte(preface), frame(settings, 0, 0, nil), raw.send)) }()
-
-			_, err = io.Copy(io.Discard, conn)
-
-			var timeout net.Error
-			if errors.As(err, &timeout) && timeout.Timeout() {
-				t.Fatal("the connection stayed open")
-			}
-
-			got := served.err()
-			if !errors.Is(got, guestconn.ErrLimit) || !strings.Contains(got.Error(), raw.want) {
-				t.Fatalf("Err() = %v, want a limit about %q", got, raw.want)
-			}
+			// The clock stands still while frames arrive, however loaded the
+			// machine is, so they all fall in one window of the limits.
+			synctest.Test(t, func(t *testing.T) {
+				trips(t, slices.Concat([]byte(preface), frame(settings, 0, 0, nil), raw.send), raw.want)
+			})
 		})
+	}
+}
+
+// trips sends raw to a guarded server, which has to close the connection over
+// the limit that want names.
+func trips(t *testing.T, raw []byte, want string) {
+	t.Helper()
+
+	// In memory, because macOS can leave the client of a loopback TCP
+	// connection open after the host has closed it.
+	listener := newMemory()
+	served := serveOn(t, listener, stall)
+	conn, accepted := net.Pipe()
+	listener.conns <- accepted
+
+	defer func() { _ = conn.Close() }()
+
+	// The read below reports a failure.
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	// The host can close before it has read everything.
+	go func() { _, _ = conn.Write(raw) }()
+
+	_, err := io.Copy(io.Discard, conn)
+
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		t.Fatal("the connection stayed open")
+	}
+
+	got := served.err()
+	if got == nil || !errors.Is(got, guestconn.ErrLimit) || !strings.Contains(got.Error(), want) {
+		t.Fatalf("Err() = %v, want a limit about %q", got, want)
 	}
 }
 
@@ -197,22 +215,25 @@ func (buffer) Close() error                 { return nil }
 func TestWindowUpdatesFollowWhatTheHostSent(t *testing.T) {
 	t.Parallel()
 
-	update := frame(windowUpdate, 0, 0, []byte{0, 0, 0, 1})
-	for sent, paid := range map[int]int{2047: 0, 1 << 20: 512, 64 << 20: 4608} {
-		updates := append([]byte(preface), repeat(5000+paid, update)...)
-		//nolint:exhaustruct_v5 // a fake
-		conn := buffer{r: iotest.OneByteReader(bytes.NewReader(updates))}
-		guard := guestconn.NewGuard(conn)
+	// The clock stands still, so the frames all fall in one window.
+	synctest.Test(t, func(t *testing.T) {
+		update := frame(windowUpdate, 0, 0, []byte{0, 0, 0, 1})
+		for sent, paid := range map[int]int{2047: 0, 1 << 20: 512, 64 << 20: 4608} {
+			updates := append([]byte(preface), repeat(5000+paid, update)...)
+			//nolint:exhaustruct_v5 // a fake
+			conn := buffer{r: iotest.OneByteReader(bytes.NewReader(updates))}
+			guard := guestconn.NewGuard(conn)
 
-		_, _ = guard.Write(make([]byte, sent)) // the fake takes everything
+			_, _ = guard.Write(make([]byte, sent)) // the fake takes everything
 
-		got, err := io.ReadAll(guard)
+			got, err := io.ReadAll(guard)
 
-		n := (len(got) - len(preface)) / len(update)
-		if !errors.Is(err, guestconn.ErrLimit) || n != 4096+paid {
-			t.Errorf("after %d bytes sent: %d updates passed, %v; want %d", sent, n, err, 4096+paid)
+			n := (len(got) - len(preface)) / len(update)
+			if !errors.Is(err, guestconn.ErrLimit) || n != 4096+paid {
+				t.Errorf("after %d bytes sent: %d updates passed, %v; want %d", sent, n, err, 4096+paid)
+			}
 		}
-	}
+	})
 }
 
 func TestLimitsArePerSecond(t *testing.T) {
