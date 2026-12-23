@@ -27,6 +27,13 @@ import (
 func Parse(name string, src []byte) *kb.Page {
 	page := new(kb.Page)
 	page.Path, page.Source = name, src
+
+	if path.Ext(name) == ".yaml" {
+		frontmatter(page, src, 0)
+
+		return page
+	}
+
 	header, rest, _ := bytes.Cut(src, []byte("\n"))
 
 	if string(bytes.TrimSuffix(header, []byte("\r"))) != "---" {
@@ -66,6 +73,11 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 	var doc yaml.Node
 
 	err := yaml.Unmarshal(src, &doc)
+	if err == nil && path.Ext(page.Path) == ".yaml" && len(doc.Content) > 0 &&
+		doc.Content[0].Kind != yaml.MappingNode {
+		return true
+	}
+
 	if err == nil {
 		err = doc.Decode(&page.Data)
 	}
