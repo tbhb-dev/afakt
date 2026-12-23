@@ -62,7 +62,7 @@ func TestArchive(t *testing.T) {
 
 		dir := t.TempDir()
 
-		digest, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, dir)
+		digest, _, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, dir)
 		if digest != manifest.Digest.String() {
 			t.Fatal(digest, err)
 		}
@@ -129,7 +129,7 @@ func TestRejectedArchives(t *testing.T) {
 
 			registry, fetcher, manifest, layer := publishVM(t, test.files)
 
-			_, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
+			_, _, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
 			if err == nil || !strings.Contains(err.Error(), test.want) ||
 				!strings.Contains(err.Error(), manifest.Digest.String()) {
 				t.Fatalf("accepted: %v", err)
@@ -158,7 +158,7 @@ func TestRejectedArchiveLayers(t *testing.T) {
 	} {
 		registry.Tag(vmRepository, "latest", registry.Manifest(t, config, layers...))
 
-		_, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
+		_, _, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", want, err)
 		}

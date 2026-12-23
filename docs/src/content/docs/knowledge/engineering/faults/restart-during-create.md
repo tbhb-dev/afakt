@@ -5,8 +5,13 @@ description: The server's built-in Temporal forgets the job, and nobody finishes
 x-afakt-id: 01mafn0a02fd8bzafny9t8k8bw
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-23T21:02:40Z"
+  x-afakt-contributors:
+    - role: assisted
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-23T21:02:40Z"
 x-afakt-fault-area: workers
 x-afakt-fault-step: restart
 x-afakt-fault-dormant: true
@@ -38,7 +43,7 @@ The server's built-in Temporal keeps its jobs in memory, but the database is a f
 
 ## Effect
 
-The record says `provisioning` or `releasing` forever. If a virtual machine had started, it may keep running with nothing in charge of it. Severity is 3, because a person has to repair both.
+The record says `provisioning` or `terminating` forever. If a virtual machine had started, it may keep running with nothing in charge of it. Severity is 3, because a person has to repair both.
 
 ## Cause
 
