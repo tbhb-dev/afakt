@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "unpack",
+    srcs = [
+        "errors.go",
+        "unpack.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/internal/unpack",
+    importpath = "codeberg.org/miekg/dns/internal/unpack",
+    visibility = ["//vendor/codeberg.org/miekg/dns:__subpackages__"],
+    deps = [
+        "//vendor/codeberg.org/miekg/dns/internal/ddd",
+        "//vendor/codeberg.org/miekg/dns/pkg/dnsnet",
+        "//vendor/codeberg.org/miekg/dns/pkg/pool",
+        "//vendor/golang.org/x/crypto/cryptobyte",
+    ],
+)

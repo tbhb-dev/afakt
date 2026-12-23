@@ -1,10 +1,11 @@
 module go.tbhb.dev/afakt
 
-go 1.27
+go 1.27.0
 
 toolchain go1.27.5
 
 require (
+	codeberg.org/miekg/dns v0.6.158
 	fillmore-labs.com/errortype v0.0.12
 	github.com/Code-Hex/vz/v4 v4.0.0
 	github.com/boyter/scc/v4 v4.1.0
