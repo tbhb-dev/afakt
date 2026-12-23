@@ -846,3 +846,4 @@ ZDOTDIR
 zizmor
 zqxw
 ziglang
+svid

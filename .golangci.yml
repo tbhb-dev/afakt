@@ -82,6 +82,8 @@ linters:
             - pkg: go.tbhb.dev/afakt/internal/support/testkit
             - pkg: math/rand$
               desc: "Use math/rand/v2 instead"
+            - pkg: golang.org/x/net/bpf
+              desc: "only a test runs a BPF program here"
         "non-main files":
           files:
             - "!**/cmd/*/main.go"
