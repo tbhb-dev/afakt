@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+host: Host
+
+guest: Guest {
+  label.near: top-left
+
+  agent: afakt-guest-agent
+  containerd: containerd
+
+  container: Container {
+    label.near: top-left
+
+    init: "afakt-container-init\nprocess 1"
+    main: "Main process\ncgroup main-ID"
+    launch: "Launch\ncgroup launch-ID"
+    exec: "Command\ncgroup exec-ID"
+
+    init -> main: starts
+    init -> launch: starts
+    init -> exec: starts
+  }
+
+  logs: Task logs on the system disk {
+    shape: cylinder
+  }
+
+  agent -> containerd: create, start, delete
+  containerd -> container.init
+  agent -> container.init: "socket: tasks,\ninput, signals"
+  container.main -> logs: output
+  container.launch -> logs: output
+  container.exec -> logs: output
+  logs -> agent: read
+}
+
+host <-> guest.agent: control API

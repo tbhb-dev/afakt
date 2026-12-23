@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+registry: Registry
+
+host: Host {
+  label.near: top-left
+
+  cache: "Cache\nlayers by digest" {shape: cylinder}
+  unpack: "Small virtual machine\nunpacks the layers"
+  disk: "Image disk\nread-only" {shape: cylinder}
+  harness: "Harness disk\nread-only" {shape: cylinder}
+
+  cache -> unpack
+  unpack -> disk
+}
+
+guest: Guest {
+  label.near: top-left
+
+  container: "Container\nimage with a writable layer"
+  certs: "Certificates\nin memory"
+
+  certs -> container: mount
+}
+
+registry -> host.cache: "download, check digests"
+host.disk -> guest.container: attach
+host.harness -> guest.container: mount for each launch
