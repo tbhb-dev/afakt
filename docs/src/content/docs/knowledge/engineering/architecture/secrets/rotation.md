@@ -92,7 +92,7 @@ afakt can't prevent one case. If the power fails between the vendor's answer and
 
 ## Rotation by a person
 
-[`afakt secret rotate`](../../../../reference/commands/afakt/afakt-secret-rotate.1.md) calls the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
+[`afakt secret rotate`](../../../../manual/reference/commands/afakt/afakt-secret-rotate.1.md) calls the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
 
 - **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
