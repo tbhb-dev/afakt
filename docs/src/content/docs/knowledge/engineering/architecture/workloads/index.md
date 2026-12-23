@@ -26,62 +26,35 @@ Each design page shows its status at the top:
 | Approved | A review accepted the page, and the code matches it |
 | Retired | The page no longer applies. It stays so that old links work |
 
-## The design
-
-### Basics
+## Pages
 
 | Page | Covers |
 | --- | --- |
-| [Workload model](model.md) | What a workload is, what its spec says, and how its containers, volumes, and network fit together |
-| [Workload lifecycle](lifecycle.md) | The states of a workload, what moves it between them, its lease, and how parking keeps its files |
-| [Supervision](supervision.md) | The host processes behind a workload, and what happens when one of them or the guest stops |
-| [Workload identity](identity.md) | The ID and the keys of a workload, how its parts authenticate, and who may use it |
-| [Containment](containment.md) | The limits on a workload, how quarantine cuts it off, and what happens afterwards |
-| [Add-ons](add-ons.md) | Extras for the virtual machine that a container can't bring along, such as Docker |
+| [Workload model](model.md) | The specification of a workload, and how its containers, volumes, and network fit together in one virtual machine. Defines the terms that the other workload pages use. |
+| [Workload lifecycle](lifecycle.md) | The states of a workload, the commands and events that move it between them, how its lease ends it, how parking keeps its files, and what each step keeps or drops. |
+| [Supervision](supervision.md) | The host processes behind a workload. Covers the supervisor and its proxy, their start and their end, a guest that stops answering, adoption after a restart, logs, and local workloads. |
+| [Workload identity](identity.md) | The ID and hostname of a workload, its keys, how its guest and its supervisor authenticate, which identity a request gets, and who may use the workload. |
+| [Containment](containment.md) | Limits for a workload with a fault or an attacker in it. Covers resource limits, rate limits, circuit breakers, a block of its network, and quarantine, which cuts it off and keeps the evidence. |
+| [Add-ons](add-ons.md) | Named extras for the virtual machine of a workload, such as Docker, that a container can't bring itself. Covers the manifest, disks, services, start order, grants, and who may publish and use one. |
+| [VM init](vm-init.md) | How the guest starts its programs, restarts them, and saves its disks before it stops. |
+| [VM images](vm-images.md) | What a virtual machine boots from, and how afakt builds, signs, tests, publishes, and updates it. |
+| [VM disks](vm-disks.md) | The disks of a virtual machine, how afakt makes and attaches them, their sizes, and the format of a parked disk. |
+| [VM hardening](vm-hardening.md) | How afakt limits the damage when a guest takes over a process on the host, on macOS, Linux, and Windows. |
+| [VM control API](vm-control-api.md) | The connection between the host and the guest, its calls, streams, and limits, and what happens when it breaks. |
+| [Container images](container-images.md) | The images that containers start from. Covers the images that afakt makes, a project's own, harnesses, the way from a registry to a container, and trusted certificates. |
+| [Container init](container-init.md) | The first process in each container. Covers how it starts tasks and ends them, its socket, signals, output, and what happens when it fails. |
+| [Container filesystem](container-filesystem.md) | Where the files of a container come from. Covers each path and its disk, the read-only root, temporary files, the home folder, volumes, and full disks. |
+| [Container hardening](container-hardening.md) | The limits around programs in a container. Covers namespaces, capabilities, the system call filter, users, and the Landlock rules for files and ports, and the gaps in them. |
+| [Security presets](security-presets.md) | Named sets of security settings for containers. Covers each setting in strict, standard, and privileged, how a spec changes single ones, and who may use which preset. |
+| [Command execution](command-execution.md) | How commands run in a workload. Covers exec, shell, attach, logs, and debug, the path to the container, replay of output, disconnects, exit codes, and limits. |
+| [Network egress](network-egress.md) | How traffic leaves a workload that has no network card. Covers capture in the guest, name lookups, the way to the host, the addresses that afakt always refuses, limits, and failures. |
+| [Network ingress](network-ingress.md) | How people reach a port in a workload that nobody can connect to directly. Covers finding ports, publications, the way in, forwards, previews in the browser, sharing, limits, and failures. |
+| [Network policies](network-policies.md) | The rules that allow or refuse a connection of a workload. Covers the rule table, its Cedar form, what a rule about a process may do, where each decision happens, and how new rules get to a running workload. |
+| [Network credentials](network-credentials.md) | How a workload uses models, forges, and other services without holding a secret. Covers the place of each secret, who adds it to a request and for which profile, and the gateway for models. |
+| [Process identity](process-identity.md) | How afakt finds out which program in a workload opened a connection. Covers the capture in the guest's kernel, the evidence and its value, and the gaps. |
+| [Virtual machines on macOS](macos-vmm.md) | How afakt runs a workload's virtual machine on a Mac with Apple's Virtualization framework, how it confines its own processes, and what the Mac needs. |
+| [Virtual machines on Linux](linux-vmm.md) | How afakt runs a workload's virtual machine on Linux with `cloud-hypervisor` and without root, how it confines the processes, and what the host needs. |
+| [Virtual machines on Windows](windows-vmm.md) | How afakt runs a workload's virtual machine on Windows with the Host Compute Service, which rights that takes now and later, and what the computer needs. |
+| [The path of a command](command-path.md) | How afakt workload exec reaches a process in a local workload, through the control socket, vsock, and containerd, with the limits and the ways it fails. |
 
-### VM
-
-| Page | Covers |
-| --- | --- |
-| [VM init](vm-init.md) | How the guest starts, and what runs in it before the first container |
-| [VM images](vm-images.md) | What the guest image contains, and how afakt builds, signs, and updates it |
-| [VM disks](vm-disks.md) | The disks of a workload, their sizes, and what each one keeps |
-| [VM hardening](vm-hardening.md) | How the host stays safe when the guest is hostile |
-| [VM control API](vm-control-api.md) | The calls between the host and the guest, and the connection that carries them |
-
-### Container
-
-| Page | Covers |
-| --- | --- |
-| [Container images](container-images.md) | How a workload gets its container images, and how they reach the guest |
-| [Container init](container-init.md) | The first process in the container, and how it starts and ends the others |
-| [Container filesystem](container-filesystem.md) | The folders a container sees, and which of them it can write to |
-| [Container hardening](container-hardening.md) | The limits on what a process in the container can do to the guest |
-| [Security presets](security-presets.md) | Named sets of container permissions, and how a workload chooses one |
-| [Command execution](command-execution.md) | How afakt runs a command in a container, with its input, output, and exit status |
-
-### Network
-
-| Page | Covers |
-| --- | --- |
-| [Network egress](network-egress.md) | How traffic leaves a workload, and where afakt checks it |
-| [Network ingress](network-ingress.md) | How traffic from outside reaches a port in a workload |
-| [Network policies](network-policies.md) | The rules that allow or refuse a connection, and who can change them |
-| [Network credentials](network-credentials.md) | How a workload uses a service that needs a secret without holding the secret |
-| [Process identity](process-identity.md) | How afakt knows which process in a workload opened a connection |
-
-### Systems
-
-| Page | Covers |
-| --- | --- |
-| [Virtual machines on macOS](macos-vmm.md) | How afakt runs the VM of a workload on macOS |
-| [Virtual machines on Linux](linux-vmm.md) | How afakt runs the VM of a workload on Linux |
-| [Virtual machines on Windows](windows-vmm.md) | How afakt runs the VM of a workload on Windows |
-
-## The code today
-
-| Page | Covers |
-| --- | --- |
-| [The path of a command](command-path.md) | From `afakt workload exec` to a process in the container, and back |
-
-Each of these pages ends with the differences from the design. When you change the code, update the page that covers it in the same pull request.
+[The path of a command](command-path.md) describes the code on `main` and ends with the differences from the design. When you change that code, update the page in the same pull request.

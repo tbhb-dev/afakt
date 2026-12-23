@@ -53,17 +53,17 @@ const securityItems = [
   })),
 ]
 
-// The pages stay in one folder, so a page can change groups and keep its address.
+// One flat list in reading order, which the folder alone could not give.
 const workloads = dir => [
   { label: "Overview", slug: dir },
   ...[
-    ["Basics", ["model", "lifecycle", "supervision", "identity", "containment", "add-ons"]],
-    ["VM", ["vm-init", "vm-images", "vm-disks", "vm-hardening", "vm-control-api"]],
-    ["Container", ["container-images", "container-init", "container-filesystem", "container-hardening", "security-presets", "command-execution"]],
-    ["Network", ["network-egress", "network-ingress", "network-policies", "network-credentials", "process-identity"]],
-    ["Systems", ["macos-vmm", "linux-vmm", "windows-vmm"]],
-    ["The code today", ["command-path"]],
-  ].map(([label, names]) => ({ label, collapsed: true, items: names.map(name => ({ slug: `${dir}/${name}` })) })),
+    "model", "lifecycle", "supervision", "identity", "containment", "add-ons",
+    "vm-init", "vm-images", "vm-disks", "vm-hardening", "vm-control-api",
+    "container-images", "container-init", "container-filesystem", "container-hardening", "security-presets", "command-execution",
+    "network-egress", "network-ingress", "network-policies", "network-credentials", "process-identity",
+    "macos-vmm", "linux-vmm", "windows-vmm",
+    "command-path",
+  ].map(name => ({ slug: `${dir}/${name}` })),
 ]
 
 // Each folder under Components is a sidebar group. Starlight would label it with
