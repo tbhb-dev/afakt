@@ -4,6 +4,7 @@
 package localworkload //nolint:testpackage // Test the private workload matching predicate.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -386,4 +387,41 @@ func heldFolder(t *testing.T, mode int) string {
 	}
 
 	return dir
+}
+
+// The first signal reaches a main process, and the second stops the wait.
+func TestWait(t *testing.T) {
+	t.Parallel()
+
+	guest, _ := newExecGuest(t)
+	reader, writer := io.Pipe()
+	signals := make(chan os.Signal, 2)
+
+	go func() {
+		lines := bufio.NewReader(reader)
+		// One line says the trap is set, and the next that it ran.
+		for range 2 {
+			_, _ = lines.ReadString('\n')
+
+			signals <- os.Interrupt
+		}
+
+		_, _ = io.Copy(io.Discard, lines)
+	}()
+
+	var command workload.Command
+
+	command.Args = shellArgs(`trap echo INT; echo; while :; do sleep 0.05; done`)
+
+	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = proc.Signal(workload.Kill) }()
+
+	_, err = wait(proc, signals)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 }
