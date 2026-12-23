@@ -53,5 +53,5 @@ This standard has no exceptions.
 
 - [Standard for writing standards](standards.md)
 - [Go standard](go/index.md)
-- [Human command-line experience](ux-cli-human.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Human command-line experience](../../design/rules/ux-cli-human.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

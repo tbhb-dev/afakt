@@ -29,8 +29,8 @@ type: Architecture Overview
 | Temporal for all automation | Each stage is a Temporal workflow. Automation runs inside a workflow and nowhere else, and progress state stays in the workflow. |
 | Database dialects | PostgreSQL in hosted mode and SQLite in embedded mode share one schema. Migrations move forward and never roll back. |
 | No Affero General Public License (AGPL) code linked | afakt compiles in no AGPL code, so it embeds none of the Grafana stores. |
-| Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target. See the [Bazel standard](../standards/bazel.md). |
-| Layered packages | `domain`, `app`, `adapter`, `workflow` and `bootstrap` keep their dependency direction, which CI checks. See the [Go layout standard](../standards/go/layout.md). |
+| Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target. See the [Bazel standard](../../knowledge/engineering/rules/bazel.md). |
+| Layered packages | `domain`, `app`, `adapter`, `workflow` and `bootstrap` keep their dependency direction, which CI checks. See the [Go layout standard](../../knowledge/engineering/rules/go/layout.md). |
 
 ## Organizational constraints
 
@@ -44,4 +44,4 @@ type: Architecture Overview
 
 ## Conventions
 
-The pages follow the [repository standards](../standards/standards.md). Diagrams come from [workspace.dsl](workspace.dsl) and from D2. The terms are the ones in [section 12](12-glossary.md).
+The pages follow the [repository standards](../../knowledge/engineering/rules/standards.md). Diagrams come from [workspace.dsl](workspace.dsl) and from D2. The terms are the ones in [section 12](12-glossary.md).
