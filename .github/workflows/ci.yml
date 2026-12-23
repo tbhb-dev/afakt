@@ -164,27 +164,21 @@ jobs:
           # Building af repoints the bazel-testlogs link, so ask for the path.
           logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
           mkdir -p "$logs" # No affected test leaves no directory to read.
+          find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
           bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
-          .bazel-bin/cmd/af/af_/af pr coverage "$BASE_SHA" HEAD "$logs"
+          .bazel-bin/cmd/af/af_/af pr coverage "$BASE_SHA" "$RUNNER_TEMP/go.cover"
       - name: Report coverage
         if: ${{ !cancelled() && github.event_name == 'push' }}
         continue-on-error: true
         run: |
           logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
+          find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
           bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
+          .bazel-bin/cmd/af/af_/af pr coverage --all "$RUNNER_TEMP/go.cover" >"$RUNNER_TEMP/coverage.txt"
           {
-            echo '### Coverage, with the weakest packages'
-            .bazel-bin/cmd/af/af_/af pr coverage --all HEAD "$logs" | sed 's/^/    /'
-          } >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Report the 20 slowest tests
-        if: success() && steps.affected.outputs.count != '0'
-        run: |
-          {
-            echo '### Slowest test targets (ms)'
-            jq -r 'select(.testSummary.totalRunDurationMillis and (.testSummary.totalNumCached // 0) == 0) |
-              "    \(.testSummary.totalRunDurationMillis) \(.id.testSummary.label)"' "$RUNNER_TEMP/tests.json" |
-              sort -nr | sed -n '1,20p'
+            echo '### Coverage, with the ten weakest packages'
+            sed '1!d;s/^/    /' "$RUNNER_TEMP/coverage.txt"
+            sed 1d "$RUNNER_TEMP/coverage.txt" | sort -n | sed -n '1,10s/^/    /p'
           } >>"$GITHUB_STEP_SUMMARY"
 
   # These read files, not Bazel targets.

@@ -54,7 +54,7 @@ func run(t *testing.T, format string, args ...string) (string, error) {
 
 func TestCoverage(t *testing.T) {
 	t.Chdir(t.TempDir())
-	commit(t, map[string]string{"go.mod": "module example.org/m\n", ".gitattributes": "help/** -pr-coverage\n"})
+	commit(t, map[string]string{"go.mod": "module go.tbhb.dev/afakt\n", ".gitattributes": "help/** -pr-coverage\n"})
 
 	// Each copy has three lines that can run: the if and both returns.
 	source := "package p\n\n// F does.\nfunc F(a bool) int {\n\tif a {\n\t\treturn 1\n\t}\n\n\treturn 2\n}\n"
@@ -65,15 +65,15 @@ func TestCoverage(t *testing.T) {
 		"cmd/main.go": "package main\n\nfunc main() {}\n",
 	})
 
-	profiles := t.TempDir()
+	profile := filepath.Join(t.TempDir(), "go.cover")
 	// The test ran F, but never with a set.
-	profile := "mode: atomic\nexample.org/m/p/p.go:5.2,5.7 1 1\n" +
-		"example.org/m/p/p.go:6.3,7.1 1 0\nexample.org/m/p/p.go:9.2,10.1 1 1\n"
-	if err := os.WriteFile(filepath.Join(profiles, "go.cover"), []byte(profile), 0o600); err != nil {
+	blocks := "mode: atomic\ngo.tbhb.dev/afakt/p/p.go:5.2,5.7 1 1\n" +
+		"go.tbhb.dev/afakt/p/p.go:6.3,7.1 1 0\ngo.tbhb.dev/afakt/p/p.go:9.2,10.1 1 1\n"
+	if err := os.WriteFile(profile, []byte(blocks), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	out, err := run(t, "", "HEAD^", profiles)
+	out, err := run(t, "", "HEAD^", profile)
 	for _, want := range []string{
 		"coverage 2 of 12 lines (16%)", "uncovered p/p.go:6-6", "uncovered a/u.go:5-9",
 		"not counted help/h.go", "not counted cmd/main.go", "not counted other/o_plan9.go: not built",
@@ -84,16 +84,16 @@ func TestCoverage(t *testing.T) {
 	}
 
 	// The same change since HEAD has no lines, so it passes.
-	if out, err = run(t, "", "HEAD", profiles); err != nil {
+	if out, err = run(t, "", "HEAD", profile); err != nil {
 		t.Errorf("no change: %v: %s", err, out)
 	}
 
-	out, err = run(t, cmdutil.ModeJSON, "--all", profiles)
-	if err != nil || !strings.Contains(out, `"weakest_packages":["a 0 of 3 (0%)"`) {
+	out, err = run(t, cmdutil.ModeJSON, "--all", profile)
+	if err != nil || !strings.Contains(out, `"details":["  0% 0 of 3 a",`) {
 		t.Errorf("all: %v: %s", err, out)
 	}
 
-	if _, err = run(t, "", profiles); err == nil {
+	if _, err = run(t, "", profile); err == nil {
 		t.Error("BASE is missing")
 	}
 }

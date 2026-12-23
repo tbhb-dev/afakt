@@ -18,7 +18,6 @@ import (
 const (
 	percent  = 80
 	smallest = 10 // Fewer lines that can run are too noisy to judge.
-	listed   = 10
 )
 
 var errUncovered = errors.New("tests run too few of the changed lines, so test the listed ones")
@@ -29,23 +28,18 @@ func NewCmdCoverage(deps factory.Factory, mode func() (cmdutil.OutputMode, error
 
 	var all bool
 
-	cmd.Use, cmd.Short = "coverage BASE PROFILES...", "Check that tests run the changed Go lines"
+	cmd.Use, cmd.Short = "coverage BASE PROFILE", "Check that tests run the changed Go lines"
 	cmd.Long = fmt.Sprintf(`Check that tests run the changed Go lines.
 
-Run it at the root of the checked-out change. It reads each go.cover file under
-the PROFILES directories, such as the one that bazel info bazel-testlogs prints
-after bazel test --config=cover. It fails when tests ran under %d%% of the lines
-that changed since BASE and can run. Fewer than %d such lines pass.
+Run it at the root of the checked-out change, with the go.cover files of bazel
+test --config=cover joined into PROFILE. It fails when tests ran under %d%% of the
+lines changed since BASE that can run. Fewer than %d such lines pass. It lists the
+lines that no test ran and the files that don't count.
 
-Tests, test data, generated files, and vendored files don't count. It lists what
-else it leaves out: package main, files that this system doesn't build, and paths
-with -pr-coverage in the .gitattributes file at BASE, such as packages that run
-only in a VM.
-
-With --all, give PROFILES alone. It prints the total and the %d weakest
-packages, and doesn't fail for low coverage.`, percent, smallest, listed)
+With --all, give PROFILE alone. It prints the total and each package, and doesn't
+fail for low coverage.`, percent, smallest)
 	cmd.Flags().BoolVar(&all, "all", false, "measure every Go file")
-	cmd.Args = cmdutil.WrapArgs(cobra.MinimumNArgs(1))
+	cmd.Args = cmdutil.WrapArgs(cobra.RangeArgs(1, 2)) //nolint:mnd // BASE and PROFILE.
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		output, err := mode()
 		if err != nil {
@@ -54,20 +48,20 @@ packages, and doesn't fail for low coverage.`, percent, smallest, listed)
 
 		base := ""
 		if !all {
-			if len(args) < 2 { //nolint:mnd // BASE and PROFILES.
-				return cmdutil.FlagErrorFunc(command, errors.New("give BASE and PROFILES"))
+			if len(args) < 2 { //nolint:mnd // As above.
+				return cmdutil.FlagErrorFunc(command, errors.New("give BASE and PROFILE"))
 			}
 
-			base, args = args[0], args[1:]
+			base = args[0]
 		}
 
-		got, err := measure(command.Context(), base, args)
+		got, err := measure(command.Context(), base, args[len(args)-1])
 		if err != nil {
 			return err
 		}
 
 		if all {
-			got.Weakest, got.Uncovered, got.Skipped = got.weakest(listed), nil, nil
+			got.Details = got.shares()
 		}
 
 		if output.Format == cmdutil.ModeJSON {

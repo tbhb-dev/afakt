@@ -13,24 +13,26 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
-	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 )
 
+// module prefixes the files in a profile.
+const module = "go.tbhb.dev/afakt/"
+
+// emptyTree is what a diff of every line starts from.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 type report struct {
-	Schema    string   `json:"schema_version"`
-	Covered   int      `json:"covered_lines"`
-	Runnable  int      `json:"runnable_lines"`
-	Uncovered []string `json:"uncovered,omitempty"`
-	Skipped   []string `json:"not_counted,omitempty"`
-	Weakest   []string `json:"weakest_packages,omitempty"`
+	Schema   string   `json:"schema_version"`
+	Covered  int      `json:"covered_lines"`
+	Runnable int      `json:"runnable_lines"`
+	Details  []string `json:"details"`
 
 	packages map[string]tally
 }
@@ -42,15 +44,20 @@ type lineSet map[int]bool
 
 // measure counts the Go lines that the checked-out tree adds or changes since it
 // left base, or every line when base is empty.
-func measure(ctx context.Context, base string, profiles []string) (report, error) {
+func measure(ctx context.Context, base, profile string) (report, error) {
 	got := report{Schema: "v1", packages: map[string]tally{}}
 
-	ran, err := readProfiles(profiles)
+	ran, err := readProfile(profile)
 	if err != nil {
 		return got, err
 	}
 
-	changed, err := changedLines(ctx, base)
+	from, source := []string{"--merge-base", base}, base
+	if base == "" {
+		from, source = []string{emptyTree}, "HEAD"
+	}
+
+	changed, err := changedLines(ctx, from)
 	if err != nil || len(changed) == 0 {
 		return got, err
 	}
@@ -59,7 +66,7 @@ func measure(ctx context.Context, base string, profiles []string) (report, error
 
 	// The attribute comes from the base, so a change can't exempt its own files.
 	out, err := git(ctx, "check-attr", append([]string{
-		"-z", "--source=" + cmp.Or(base, "HEAD"), "pr-coverage", "--",
+		"-z", "--source=" + source, "pr-coverage", "--",
 	}, names...)...)
 	if err != nil {
 		return got, err
@@ -74,7 +81,7 @@ func measure(ctx context.Context, base string, profiles []string) (report, error
 		}
 
 		if fields[3*index+2] == "unset" {
-			got.Skipped = append(got.Skipped, name+": -pr-coverage in .gitattributes")
+			got.skip(name, "-pr-coverage in .gitattributes")
 
 			continue
 		}
@@ -99,24 +106,12 @@ func git(ctx context.Context, command string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-// changedLines lists each Go file with its changed lines, or with nil for all.
-func changedLines(ctx context.Context, base string) (map[string]lineSet, error) {
+// changedLines lists each Go file with the lines that the diff adds.
+func changedLines(ctx context.Context, from []string) (map[string]lineSet, error) {
 	found := map[string]lineSet{}
-	paths := []string{"--", "*.go", ":(exclude)vendor/"}
 
-	if base == "" {
-		out, err := git(ctx, "ls-files", paths...)
-		for name := range strings.Lines(out) {
-			found[strings.TrimSuffix(name, "\n")] = nil
-		}
-
-		return found, err
-	}
-
-	out, err := git(ctx, "diff", append([]string{
-		"--merge-base", base, "-M", "--unified=0",
-		"--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
-	}, paths...)...)
+	out, err := git(ctx, "diff", append(from, "-M", "--unified=0", "--no-ext-diff", "--no-color",
+		"--src-prefix=a/", "--dst-prefix=b/", "--", "*.go", ":(exclude)vendor/")...)
 
 	var added lineSet // The file that the next hunks belong to.
 
@@ -146,47 +141,21 @@ func changedLines(ctx context.Context, base string) (map[string]lineSet, error) 
 	return found, err
 }
 
-// readProfiles adds up the go.cover files under the directories. A line ran if
-// any test ran it.
-func readProfiles(roots []string) (map[string]lineSet, error) {
-	module, err := os.ReadFile("go.mod")
+// readProfile adds up the go.cover files of the tests, joined into one. A line
+// ran if any test ran it.
+func readProfile(name string) (map[string]lineSet, error) {
+	content, err := os.ReadFile(name) //nolint:gosec // The caller names the profile.
 	if err != nil {
-		return nil, fmt.Errorf("run this at the module's root: %w", err)
+		return nil, fmt.Errorf("read profile: %w", err)
 	}
 
-	_, after, _ := strings.Cut(string(module), "module ")
-	prefix, _, _ := strings.Cut(after, "\n")
 	found := map[string]lineSet{}
 
-	walk := func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || entry.Name() != "go.cover" {
-			return err
-		}
-
-		content, err := os.ReadFile(name) //nolint:gosec // The caller names the directory.
-		if err != nil {
-			return fmt.Errorf("read profile: %w", err)
-		}
-
-		for line := range strings.Lines(string(content)) {
-			if !strings.HasPrefix(line, "mode:") {
-				if err = addBlock(found, strings.TrimPrefix(line, strings.TrimSpace(prefix)+"/")); err != nil {
-					return err
-				}
+	for line := range strings.Lines(string(content)) {
+		if !strings.HasPrefix(line, "mode:") {
+			if err = addBlock(found, strings.TrimPrefix(line, module)); err != nil {
+				return nil, err
 			}
-		}
-
-		return nil
-	}
-
-	for _, root := range roots {
-		// bazel-testlogs is a symbolic link, which WalkDir doesn't follow.
-		if root, err = filepath.EvalSymlinks(root); err == nil {
-			err = filepath.WalkDir(root, walk)
-		}
-
-		if err != nil {
-			return nil, fmt.Errorf("read profiles: %w", err)
 		}
 	}
 
@@ -237,7 +206,7 @@ func (r *report) file(name string, only, ran lineSet) error {
 	case ast.IsGenerated(parsed):
 		return nil
 	case parsed.Name.Name == "main":
-		r.Skipped = append(r.Skipped, name+": package main, which tests run as a built program")
+		r.skip(name, "package main, which tests run as a built program")
 
 		return nil
 	}
@@ -250,7 +219,7 @@ func (r *report) file(name string, only, ran lineSet) error {
 		}
 
 		if !built {
-			r.Skipped = append(r.Skipped, name+": not built on "+build.Default.GOOS+"/"+build.Default.GOARCH)
+			r.skip(name, "not built on "+build.Default.GOOS+"/"+build.Default.GOARCH)
 
 			return nil
 		}
@@ -307,7 +276,7 @@ func (r *report) count(name string, code, only, ran lineSet) {
 	first, last := 0, 0
 	flush := func() {
 		if first > 0 {
-			r.Uncovered = append(r.Uncovered, fmt.Sprintf("%s:%d-%d", name, first, last))
+			r.Details = append(r.Details, fmt.Sprintf("uncovered %s:%d-%d", name, first, last))
 		}
 
 		first = 0
@@ -320,7 +289,7 @@ func (r *report) count(name string, code, only, ran lineSet) {
 			continue
 		}
 
-		if only != nil && !only[number] {
+		if !only[number] {
 			flush()
 
 			continue
@@ -346,26 +315,19 @@ func (r *report) count(name string, code, only, ran lineSet) {
 	r.packages[path.Dir(name)] = pkg
 }
 
-// weakest lists the packages with the smallest share of lines that ran.
-func (r *report) weakest(limit int) []string {
-	names := slices.DeleteFunc(slices.Sorted(maps.Keys(r.packages)), func(name string) bool {
-		return r.packages[name].runnable == 0
-	})
+func (r *report) skip(name, reason string) {
+	r.Details = append(r.Details, "not counted "+name+": "+reason)
+}
 
-	// Compare the shares without division, then the lines missed.
-	slices.SortStableFunc(names, func(a, b string) int {
-		x, y := r.packages[a], r.packages[b]
-
-		return cmp.Or(cmp.Compare(x.covered*y.runnable, y.covered*x.runnable),
-			cmp.Compare(y.runnable-y.covered, x.runnable-x.covered))
-	})
-
+// shares lists each package by its share of lines that ran.
+func (r *report) shares() []string {
 	found := []string{}
 
-	for _, name := range names[:min(limit, len(names))] {
-		got := r.packages[name]
-		found = append(found, fmt.Sprintf("%s %d of %d (%d%%)", name, got.covered, got.runnable,
-			share(got.covered, got.runnable)))
+	for _, name := range slices.Sorted(maps.Keys(r.packages)) {
+		if got := r.packages[name]; got.runnable > 0 {
+			found = append(found, fmt.Sprintf("%3d%% %d of %d %s",
+				share(got.covered, got.runnable), got.covered, got.runnable, name))
+		}
 	}
 
 	return found
@@ -385,16 +347,8 @@ func (r *report) text() []byte {
 
 	fmt.Fprintf(&out, "coverage %d of %d lines (%d%%)\n", r.Covered, r.Runnable, share(r.Covered, r.Runnable))
 
-	for _, line := range r.Uncovered {
-		fmt.Fprintln(&out, "uncovered", line)
-	}
-
-	for _, line := range r.Skipped {
-		fmt.Fprintln(&out, "not counted", line)
-	}
-
-	for _, line := range r.Weakest {
-		fmt.Fprintln(&out, "weak", line)
+	for _, line := range r.Details {
+		fmt.Fprintln(&out, line)
 	}
 
 	return out.Bytes()
