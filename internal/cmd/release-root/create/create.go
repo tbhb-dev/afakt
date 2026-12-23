@@ -30,7 +30,7 @@ func NewCmdCreate(deps factory.Factory, run func(Options) error) *cobra.Command 
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(*cobra.Command, []string) error { return run(opts) }
 
-	cmd.Flags().StringVar(&opts.Root, "root", "", "new root file, as metadata/1.root.json of the list")
+	cmd.Flags().StringVar(&opts.Root, "root", "", "new root file, such as metadata/1.root.json")
 	cobra.CheckErr(cmd.MarkFlagRequired("root"))
 
 	return cmd

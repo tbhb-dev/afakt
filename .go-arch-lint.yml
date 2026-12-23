@@ -177,7 +177,7 @@ deps:
   release_list_factory: {mayDependOn: [release_list_factory]}
   release_list_publish: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
   release_list_renew: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
-  release_list_e2e: {mayDependOn: [s_testkit], canUse: [testscript, tuf, pty]}
+  release_list_e2e: {mayDependOn: [s_testkit], canUse: [testscript, tuf]}
   cmd_release_root: {mayDependOn: [release_root]}
   release_root:
     mayDependOn:

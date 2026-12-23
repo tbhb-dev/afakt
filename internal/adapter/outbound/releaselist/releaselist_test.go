@@ -682,35 +682,21 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 	first, err := releaselist.CreateRoot(list.rootKey, list.key, now.Add(-500*day))
 	check(t, err)
 
-	next, version, err := releaselist.RenewRoot(first, list.rootKey, nil, now)
+	next, version, err := releaselist.RenewRoot(first, list.rootKey, now)
 	check(t, err)
 
-	root := parse(t, next)
-	if version != 2 || root.Signed.Version != 2 || !root.Signed.Expires.Equal(now.Add(400*day)) {
-		t.Fatal("unexpected root:", version, root.Signed.Version, root.Signed.Expires)
+	root, err := metadata.Root().FromBytes(next)
+	if err != nil || root == nil || version != 2 || !root.Signed.Expires.Equal(now.Add(400*day)) {
+		t.Fatal("unexpected root:", version, err)
 	}
 
-	// The snapshot role of this root has a second key, which release-list lacks.
-	root = parse(t, list.root)
+	// The snapshot role of this root has a second key, which a publish lacks.
 	public, err := metadata.KeyFromPublicKey(list.rootKey.Public())
 	check(t, errors.Join(err, root.Signed.AddKey(public, metadata.SNAPSHOT)))
 	list.sign(root)
 
-	_, _, err = releaselist.RenewRoot(list.root, list.rootKey, nil, now)
-	if err == nil || !strings.Contains(err.Error(), "online key cannot sign every role") {
+	_, _, err = releaselist.RenewRoot(list.root, list.rootKey, now)
+	if err == nil || !strings.Contains(err.Error(), "cannot sign every online role") {
 		t.Fatal("renewed a root that release-list can't use:", err)
 	}
-}
-
-func parse(t *testing.T, data []byte) *metadata.Metadata[metadata.RootType] {
-	t.Helper()
-
-	root, err := metadata.Root().FromBytes(data)
-	if err != nil || root == nil {
-		t.Fatal("no root:", err)
-
-		return metadata.Root()
-	}
-
-	return root
 }

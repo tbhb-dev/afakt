@@ -7,7 +7,9 @@ package releaseroot
 
 import (
 	"crypto/ed25519"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -50,28 +52,40 @@ func runCreate(opts create.Options) error {
 		return errTerminal
 	}
 
-	_, rootKey, rootErr := ed25519.GenerateKey(nil)
-	_, online, onlineErr := ed25519.GenerateKey(nil)
+	keys, encoded := map[string]ed25519.PrivateKey{}, map[string]string{}
 
-	err := errors.Join(rootErr, onlineErr)
-	if err != nil {
-		return fmt.Errorf("make keys: %w", err)
+	for _, name := range []string{"root", "online"} {
+		_, key, keyErr := ed25519.GenerateKey(nil)
+		der, derErr := x509.MarshalPKCS8PrivateKey(key)
+
+		err := errors.Join(keyErr, derErr)
+		if err != nil {
+			return fmt.Errorf("make key: %w", err)
+		}
+
+		block := &pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: der}
+		keys[name], encoded[name] = key, string(pem.EncodeToMemory(block))
 	}
 
-	data, err := releaselist.CreateRoot(rootKey, online, time.Now())
+	data, err := releaselist.CreateRoot(keys["root"], keys["online"], time.Now())
+	if err == nil {
+		err = releaselist.SaveRoot(opts.Root, data)
+	}
+
 	if err != nil {
 		return fmt.Errorf("create: %w", err)
 	}
 
-	return save(opts.Root, data, opts.Stdout,
-		map[string]ed25519.PrivateKey{"root": rootKey, "online": online})
+	// A root whose keys are lost is of no use.
+	err = json.NewEncoder(opts.Stdout).Encode(encoded)
+	if err != nil {
+		return fmt.Errorf("write keys: %w", errors.Join(err, os.Remove(opts.Root)))
+	}
+
+	return nil
 }
 
 func runRenew(opts renew.Options) error {
-	if opts.ReplaceOnlineKey && opts.Terminal {
-		return errTerminal
-	}
-
 	rootKey, ok := releaselist.ParseKey(opts.Getenv("RELEASE_ROOT_KEY"))
 	if !ok {
 		return errKey
@@ -82,66 +96,14 @@ func runRenew(opts renew.Options) error {
 		return fmt.Errorf("read root: %w", err)
 	}
 
-	var online ed25519.PrivateKey
-
-	keys := map[string]ed25519.PrivateKey{}
-
-	if opts.ReplaceOnlineKey {
-		_, online, err = ed25519.GenerateKey(nil)
-		if err != nil {
-			return fmt.Errorf("make key: %w", err)
-		}
-
-		keys["online"] = online
+	data, version, err := releaselist.RenewRoot(current, rootKey, time.Now())
+	if err == nil {
+		name := fmt.Sprintf("%d.root.json", version)
+		err = releaselist.SaveRoot(filepath.Join(filepath.Dir(opts.Root), name), data)
 	}
 
-	data, version, err := releaselist.RenewRoot(current, rootKey, online, time.Now())
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
-	}
-
-	next := filepath.Join(filepath.Dir(opts.Root), fmt.Sprintf("%d.root.json", version))
-
-	return save(next, data, opts.Stdout, keys)
-}
-
-// save writes a root file, which replaces none, and then the private keys. It
-// removes the file again if the keys can't be written.
-func save(path string, data []byte, stdout io.Writer, keys map[string]ed25519.PrivateKey) error {
-	file, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return fmt.Errorf("create root file: %w", err)
-	}
-
-	_, err = file.Write(data)
-
-	err = errors.Join(err, file.Close())
-	if err == nil && len(keys) > 0 {
-		err = writeKeys(stdout, keys)
-	}
-
-	if err != nil {
-		return fmt.Errorf("save: %w", errors.Join(err, os.Remove(path)))
-	}
-
-	return nil
-}
-
-func writeKeys(stdout io.Writer, keys map[string]ed25519.PrivateKey) error {
-	encoded := map[string]string{}
-
-	for name, key := range keys {
-		text, err := releaselist.EncodeKey(key)
-		if err != nil {
-			return fmt.Errorf("write keys: %w", err)
-		}
-
-		encoded[name] = text
-	}
-
-	err := json.NewEncoder(stdout).Encode(encoded)
-	if err != nil {
-		return fmt.Errorf("write keys: %w", err)
 	}
 
 	return nil

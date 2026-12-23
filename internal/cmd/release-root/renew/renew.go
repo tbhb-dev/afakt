@@ -5,8 +5,6 @@
 package renew
 
 import (
-	"io"
-
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/release-root/factory"
@@ -16,19 +14,13 @@ import (
 // Options is one request to renew. The root key isn't a flag, so that it stays
 // out of process lists and command logs.
 type Options struct {
-	Root             string
-	ReplaceOnlineKey bool
-	Stdout           io.Writer
-	Terminal         bool
-	Getenv           func(string) string
+	Root   string
+	Getenv func(string) string
 }
 
 // NewCmdRenew constructs the renew command.
 func NewCmdRenew(deps factory.Factory, run func(Options) error) *cobra.Command {
-	opts := Options{
-		Root: "", ReplaceOnlineKey: false,
-		Stdout: deps.Stdout, Terminal: deps.Terminal, Getenv: deps.Getenv,
-	}
+	opts := Options{Root: "", Getenv: deps.Getenv}
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "renew", "Write the next version of the root file"
 	cmd.Long = "Write the next version of the root file beside the current one, " +
@@ -37,8 +29,6 @@ func NewCmdRenew(deps factory.Factory, run func(Options) error) *cobra.Command {
 	cmd.RunE = func(*cobra.Command, []string) error { return run(opts) }
 
 	cmd.Flags().StringVar(&opts.Root, "root", "", "current root file")
-	cmd.Flags().BoolVar(&opts.ReplaceOnlineKey, "replace-online-key", false,
-		"make a new online key and write it to standard output")
 	cobra.CheckErr(cmd.MarkFlagRequired("root"))
 
 	return cmd

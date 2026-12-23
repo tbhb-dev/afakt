@@ -5,7 +5,6 @@
 package releaselist_test
 
 import (
-	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -20,13 +19,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
 	"github.com/rogpeppe/go-internal/testscript"
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
@@ -46,9 +42,13 @@ func TestPublish(t *testing.T) {
 	params, _ := testkit.CommandScripts(t, "release-list", binary, scripts)
 	other := os.Getenv("RELEASE_ROOT_TEST_BINARY")
 	rootParams, rootBinary := testkit.CommandScripts(t, "release-root", other, scripts)
-	params.Setup = setup
+	params.Setup = func(env *testscript.Env) error {
+		env.Setenv("ROOT_BINARY", rootBinary)
+
+		return setup(env)
+	}
 	params.Cmds["release-root"] = rootParams.Cmds["release-root"]
-	params.Cmds["keys"], params.Cmds["find"], params.Cmds["terminal"] = keys, find, terminal(rootBinary)
+	params.Cmds["keys"] = keys
 	params.Cmds["edit"], params.Cmds["tree"], params.Cmds["client"] = edit, tree, client
 	testscript.Run(t, params)
 }
@@ -93,39 +93,6 @@ func keys(script *testscript.TestScript, _ bool, args []string) {
 
 	for name, key := range found {
 		script.Setenv(strings.ToUpper(name)+"_KEY", key)
-	}
-}
-
-// find copies the one file in a directory with a suffix: find DIR SUFFIX TO.
-func find(script *testscript.TestScript, _ bool, args []string) {
-	names, err := filepath.Glob(script.MkAbs(args[0]) + "/*" + args[1])
-	if err != nil || len(names) != 1 {
-		script.Fatalf("want one file, got %v %v", names, err)
-
-		return
-	}
-
-	script.Check(os.WriteFile(script.MkAbs(args[2]), []byte(script.ReadFile(names[0])), 0o600))
-}
-
-// terminal runs release-root with a terminal as its standard output, and wants
-// it to refuse: terminal ARGS.
-func terminal(binary string) func(*testscript.TestScript, bool, []string) {
-	return func(script *testscript.TestScript, _ bool, args []string) {
-		primary, secondary, err := pty.Open()
-		script.Check(err)
-
-		var stderr strings.Builder
-
-		cmd := exec.CommandContext(context.Background(), binary, args...)
-		cmd.Dir, cmd.Stdout, cmd.Stderr = script.MkAbs("."), secondary, &stderr
-		err = cmd.Run()
-
-		script.Check(errors.Join(primary.Close(), secondary.Close()))
-
-		if err == nil || !strings.Contains(stderr.String(), "is a terminal") {
-			script.Fatalf("want a refusal, got %v %s", err, stderr.String())
-		}
 	}
 }
 

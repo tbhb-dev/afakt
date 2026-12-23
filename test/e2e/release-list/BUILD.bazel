@@ -26,7 +26,6 @@ go_test(
     rundir = ".",
     deps = [
         "//internal/support/testkit",
-        "//vendor/github.com/creack/pty",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
         "//vendor/github.com/sigstore/sigstore/pkg/signature",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
