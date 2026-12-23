@@ -3,8 +3,8 @@
 
 //go:build darwin || linux
 
-// Package vmimage keeps the content of VM and workload images in a cache that
-// names every entry by its digest.
+// Package vmimage fetches VM and workload images from public registries into a
+// cache that names every entry by its digest.
 package vmimage
 
 import (

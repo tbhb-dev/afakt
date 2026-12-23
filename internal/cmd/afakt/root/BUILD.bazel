@@ -39,6 +39,7 @@ go_test(
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil/cmdutiltest",
         "//internal/config",
+        "//internal/domain/workload",
         "//vendor/github.com/spf13/cobra",
     ],
 )
