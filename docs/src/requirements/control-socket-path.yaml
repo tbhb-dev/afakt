@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafx7s8mes1r9cnjxt6hkbsb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the computer runs macOS
+  system: supervisor
+  shall: create the control socket at a path of 103 bytes or fewer
+x-afakt-reason: Every command reaches a workload through this socket, so without it the workload can't be used.
+x-afakt-relations:
+  derived-from:
+    - "../constraints/macos-unix-socket-path.yaml"
+x-afakt-verification:
+  long-account-name:
+    method: test
+    level: part
+    shows: With an account name of 20 letters, the path has 103 bytes or fewer.
