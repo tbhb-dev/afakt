@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:09:56Z"
+  at: "2026-12-23T02:15:15Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:09:56Z"
+      at: "2026-12-23T02:15:15Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -210,11 +210,11 @@ The driver passes these options:
 
 ## Disks
 
-[Virtual machine disks](vm-disks.md) lists the disks and what each one keeps. On Linux:
+[Virtual machine disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Linux:
 
 - **Each disk is a raw file** and a block device. The guest finds it by its serial number, `afakt-` and the name of the disk. The device allows 20 bytes for that, so a name has up to 14 characters.
 - **A copy shares its blocks** with the original if the file system can do that, through [`FICLONE`](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html). The file systems `xfs` and `btrfs` can. On ext4, afakt copies only the parts with data.
-- **Deleted files give their space back.** The guest's discards free blocks of the file on the host. In a test, `fstrim` before parking shrank the disks to save from 108 MB to 8 MB.
+- **Deleted files give their space back.** The hypervisor passes the guest's discards on to the file on the host.
 - **A disk can join a running virtual machine.** The supervisor puts the file into `ro/` or `disks/`, where it appears in the sandbox at once. Then it calls [`vm.add-disk`](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/hotplug.md) on the API socket. That took 22 ms as the median, and 106 ms at most. `vm.remove-device` takes the disk away again.
 
 ## Connection to the guest

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:09:56Z"
+  at: "2026-12-23T02:15:15Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:09:56Z"
+      at: "2026-12-23T02:15:15Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -79,7 +79,7 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 **Each file needs a grant.** Before the start, the supervisor calls [`HcsGrantVmAccess`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsgrantvmaccess) for the kernel, the `initrd`, and every disk. This call changes the access list of the file itself.
 
 - **The grant gives full control and stays on the file.** At the release, the supervisor takes it back with [`HcsRevokeVmAccess`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsrevokevmaccess).
-- **Workloads never share a file.** Otherwise, a hijacked `vmwp.exe` could replace the kernel for the next one. Each workload gets copies of its own, even of the kernel. For the disks with images, that's a proposal, and a hard link isn't a copy in this sense.
+- **Workloads never share a file.** Otherwise, a hijacked `vmwp.exe` could replace the kernel for the next one. Each workload gets copies of its own, even of the kernel. For the read-only disks, that's a proposal. macOS and Linux share those between workloads. A hard link isn't a copy in this sense.
 - **Never grant access to the group `NT VIRTUAL MACHINE\Virtual Machines`.** It contains every one of them, whichever account started it.
 - **Never share a folder of the host with the guest.** HCS can do that over the Plan 9 protocol. It then reads the folder with its own rights and not with those of the caller.
 
@@ -198,7 +198,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 ## Disks
 
-[Virtual machine disks](vm-disks.md) lists the disks and what each one keeps. On Windows:
+[Virtual machine disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Windows:
 
 - **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed VHD](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a workspace moves to another system, the worker cuts the footer off. In the other direction, it adds one.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
