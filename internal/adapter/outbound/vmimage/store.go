@@ -45,39 +45,44 @@ func (s Store) VMImages(ctx context.Context) (vmimage.Inventory, error) {
 	}
 
 	for _, entry := range entries {
-		name := archiveName.FindStringSubmatch(entry.Name())
-		if name == nil {
-			continue
-		}
-
-		info, err := entry.Info()
-		// The file went away, so it's no longer an image.
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-
-		// An empty file is what a full disk or a crash can leave.
-		if err == nil && (!info.Mode().IsRegular() || info.Size() == 0) {
-			err = errArchive
-		}
-
-		if err != nil {
-			path := filepath.Join(root, entry.Name())
-			found.Skipped = append(found.Skipped, fmt.Errorf("%s isn't listed: %w", path, err))
-
-			continue
-		}
-
-		var image vmimage.Image
-
-		image.Digest, image.Architecture = "sha256:"+name[2], name[1]
-		image.Size, image.Added = info.Size(), info.ModTime().UTC()
-		found.Images = append(found.Images, image)
+		readArchive(root, entry, &found)
 	}
 
 	workloadImages(root, &found)
 
 	return found, errors.Join(ctx.Err())
+}
+
+// readArchive adds the entry to the images, if it's an image's archive.
+func readArchive(root string, entry fs.DirEntry, found *vmimage.Inventory) {
+	name := archiveName.FindStringSubmatch(entry.Name())
+	if name == nil {
+		return
+	}
+
+	info, err := entry.Info()
+	// The file went away, so it's no longer an image.
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+
+	// An empty file is what a full disk or a crash can leave.
+	if err == nil && (!info.Mode().IsRegular() || info.Size() == 0) {
+		err = errArchive
+	}
+
+	if err != nil {
+		path := filepath.Join(root, entry.Name())
+		found.Skipped = append(found.Skipped, fmt.Errorf("%s isn't listed: %w", path, err))
+
+		return
+	}
+
+	var image vmimage.Image
+
+	image.Digest, image.Architecture = "sha256:"+name[2], name[1]
+	image.Size, image.Added = info.Size(), info.ModTime().UTC()
+	found.Images = append(found.Images, image)
 }
 
 // workloadImages reads each workload's image, in the folders of the command

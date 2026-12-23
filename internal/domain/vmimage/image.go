@@ -51,14 +51,15 @@ func Catalog(images []Image, uses []string) []Image {
 	}
 
 	found := append([]Image{}, images...) // Never nil, so JSON has a list.
-	for i := range found {
-		hex := strings.TrimPrefix(found[i].Digest, prefix)
-		found[i].ShortDigest = hex[:min(len(hex), shortLength)]
-		found[i].Workloads = nil
+	for index := range found {
+		image := &found[index]
+		hex := strings.TrimPrefix(image.Digest, prefix)
+		image.ShortDigest = hex[:min(len(hex), shortLength)]
+		image.Workloads = nil
 
 		if count[""] == 0 {
-			uses := count[found[i].Digest]
-			found[i].Workloads = &uses
+			total := count[image.Digest]
+			image.Workloads = &total
 		}
 	}
 
