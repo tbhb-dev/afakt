@@ -17,13 +17,13 @@ func TestParse(t *testing.T) {
 	src := "---\nmeta: {é: 'it''s', next: \"a\\nb\"}\nitems:\n  - file: path.go\nsummary: |\n  line\n" +
 		"binary: !!binary YQ==\n---\n" +
 		"import Thing from './thing'\n\n<Thing>\n## A *title*\n</Thing>\n\n" +
-		"#literal\n-----------\n\n" +
-		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] [a]() [![i](p.png)]()\n\n" +
+		"#literal\n-----------\n\n##\n\n" +
+		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] [a]() [![i](p.png)]() [![i]()]() [<a title=\"](\">]() [a\\](]() ![empty image]() [angle](<>)\n\n" +
 		"[ref]: dest.md\n[empty]: <>\n\n" +
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
 		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(src, "\n", ending)))
-		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 9 {
+		if page.Unreadable != "" || len(page.Headings) != 3 || len(page.Links) != 15 {
 			t.Fatal(page.Unreadable, page.Headings, page.Links)
 		}
 
@@ -41,14 +41,15 @@ func TestParse(t *testing.T) {
 
 		checkSpan(t, page, page.Headings[0].At, "## A *title*")
 		checkSpan(t, page, page.Headings[1].At, "#literal"+ending+"-----------")
+		checkSpan(t, page, page.Headings[2].At, "##")
 
 		const destination = "dest.md"
 
 		raw := []string{
-			"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]", "", "", "p.png",
+			"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]", "", "", "p.png", "", "", "", "", "", "",
 		}
 
-		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, "", "", "", "p.png"} {
+		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, "", "", "", "p.png", "", "", "", "", "", ""} {
 			if page.Links[i].Target != want {
 				t.Fatal(page.Links)
 			}
@@ -56,8 +57,12 @@ func TestParse(t *testing.T) {
 			checkSpan(t, page, page.Links[i].At, raw[i])
 		}
 
-		span := kb.Span{Start: page.Links[6].At.Start, End: page.Links[7].At.End}
-		checkSpan(t, page, span, ") [![i](p.png)](")
+		for i, label := range map[int]string{6: "[a]()", 7: "[![i](p.png)]()", 9: "[![i]()]()", 10: "![i]()", 11: `[<a title="](">]()`, 12: `[a\](]()`, 13: "![empty image]()", 14: "[angle](<>)"} {
+			start := strings.Index(string(page.Source), label)
+			if want := (kb.Span{Start: start, End: start}); page.Links[i].At != want {
+				t.Errorf("%s: span %v, want %v", label, page.Links[i].At, want)
+			}
+		}
 	}
 }
 
@@ -71,19 +76,24 @@ func checkSpan(t *testing.T, page *kb.Page, span kb.Span, want string) {
 
 func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, src []byte) {
-		page := kbmarkdown.Parse("page.md", src)
-		for _, span := range page.Fields {
-			_ = src[span.Start:span.End]
-		}
+		for _, name := range []string{"page.md", "page.mdx"} {
+			page := kbmarkdown.Parse(name, src)
+			for _, span := range page.Fields {
+				_ = src[span.Start:span.End]
+			}
 
-		for _, h := range page.Headings {
-			_ = src[h.At.Start:h.At.End]
-		}
+			for _, h := range page.Headings {
+				_ = src[h.At.Start:h.At.End]
+			}
 
-		for _, l := range page.Links {
-			raw := string(src[l.At.Start:l.At.End])
-			if raw != l.Target && !strings.HasPrefix(raw, "[") && !strings.HasPrefix(raw, "![") {
-				t.Fatalf("link span %q does not locate %q", raw, l.Target)
+			for _, l := range page.Links {
+				raw := string(src[l.At.Start:l.At.End])
+				if raw == "" && !strings.HasPrefix(string(src[l.At.Start:]), "[") && !strings.HasPrefix(string(src[l.At.Start:]), "![") {
+					t.Fatalf("%s: empty link at %d in %q", name, l.At.Start, src)
+				}
+				if raw != l.Target && !strings.HasPrefix(raw, "[") && !strings.HasPrefix(raw, "![") {
+					t.Fatalf("link span %q does not locate %q", raw, l.Target)
+				}
 			}
 		}
 	})
@@ -103,12 +113,11 @@ func TestUnreadable(t *testing.T) {
 	}
 }
 
-func TestLongQuoted(t *testing.T) {
+func TestQuoted(t *testing.T) {
 	t.Parallel()
 
-	for _, quote := range []string{"\"", "'"} {
-		value := quote + strings.Repeat("some text ", (1<<20)/10+1) + quote
-
+	long := strings.Repeat("some text ", (1<<20)/10+1)
+	for _, value := range []string{`"` + long + `"`, `'` + long + `'`, `! "x"`} {
 		page := kbmarkdown.Parse("page.md", []byte("---\nkey: "+value+"\n---\n"))
 		if page.Unreadable != "" {
 			t.Fatal(page.Unreadable)

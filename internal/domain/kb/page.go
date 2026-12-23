@@ -18,6 +18,7 @@ type Heading struct {
 
 // Link records a destination and its location in the document.
 // For reference links, At locates the reference at its use.
+// For an empty inline destination, At is an empty span at the start of the link or image.
 type Link struct {
 	Target string // Raw destination spelling, including Markdown escapes.
 	At     Span

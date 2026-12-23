@@ -147,10 +147,9 @@ func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
 
 	end := start
 	if lines := node.Source(); len(lines) > 0 {
-		end = lines[len(lines)-1].Stop
+		end = len(bytes.TrimRight(body[:lines[len(lines)-1].Stop], "\r\n"))
 	}
 
-	end -= len(body[:end]) - len(bytes.TrimRight(body[:end], "\r\n"))
 	line, rest, more := bytes.Cut(body[end:], []byte("\n"))
 	end += len(line)
 
@@ -188,24 +187,14 @@ func title(node ast.Node, body []byte) string {
 }
 
 func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off int, n ast.Node) {
-	start, child := n.Pos(), n.LastChild()
 	body := doc.Source[off:]
 
 	index := dst.Index()
 	if ref != nil && len(ref.Value.Indices()) > 0 {
 		indices := ref.Value.Indices()
-		index = text.NewIndex(start, indices[len(indices)-1].Stop+1)
-	} else if ref == nil && dst.IsOwned() {
-		for ; child != nil; child = child.LastChild() {
-			start = max(start, child.Pos())
-			if image, ok := child.(*ast.Image); ok && image.Reference == nil {
-				start = max(start, image.Destination.Index().Stop, image.Title.Index().Stop)
-			}
-		}
-
-		start += bytes.Index(body[start:], []byte("](")) + len("](")
-		start = len(body) - len(bytes.TrimLeft(body[start:], " \t\r\n"))
-		index = text.NewIndex(start, start)
+		index = text.NewIndex(n.Pos(), indices[len(indices)-1].Stop+1)
+	} else if ref == nil && dst.IsEmpty() {
+		index = text.NewIndex(n.Pos(), n.Pos())
 	}
 
 	span := kb.Span{Start: off + index.Start, End: off + index.Stop}
@@ -263,7 +252,7 @@ func (f *fields) visit(node *yaml.Node, key string) int {
 
 var yamlQuote = regexp.MustCompile(`(?s)^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')`)
 
-var yamlPrefixes = regexp.MustCompile(`^(?:[!&][^ \t\r\n]+[ \t\r\n]*)*`)
+var yamlPrefixes = regexp.MustCompile(`^(?:[!&][^ \t\r\n]*[ \t\r\n]*)*`)
 
 func scalarLength(src []byte, node *yaml.Node) int {
 	if node.Kind == yaml.AliasNode {
