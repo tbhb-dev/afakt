@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b39rfehbnqdhpwjfbttq
 x-afakt-rules-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:45:44Z"
+  at: "2026-12-23T18:03:07Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -31,13 +31,15 @@ To tell, ask: could this still happen if afakt's code did what its authors meant
 | **A limit that afakt enforces and reports** | afakt refuses a command that's too long | The manual |
 | **A limit that afakt enforces and doesn't report** | `exec` fails at a limit without a reason | An issue |
 
-Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault.
+Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't. That stays an issue even if it has serious effects.
 
 ## One page for each condition
 
 Conditions share a page if a person sees the same thing and does the same thing about it. Otherwise each one gets its own. A database that refuses the server and one that never answers are two pages: one gives an error, and the other looks like a slow start.
 
 If one condition can set off another, give each a page and link them with `can-cause`.
+
+A step that fails because of such a condition isn't a condition of its own. For example, a status that afakt can't save because the disk is full belongs on the page about the full disk, under Effect or Detection.
 
 The filename says what the condition is, such as `mac-disk-full`, and not what afakt gets wrong.
 
@@ -55,7 +57,7 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | `x-afakt-fault-response` | The [response](#responses), which is what afakt does about it today |
 | `x-afakt-fault-severity`, `x-afakt-fault-probability` | The [scores](#scores), from 1 to 4 |
 | `x-afakt-fault-criticality` | Severity times probability. The schema refuses another value. |
-| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed` |
+| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. If the evidence comes from more than one test or commit, say which claim each one supports. |
 | `x-afakt-tests` | Tests in the repository that cause the fault. `shows` says what the test used: `stand-in`, `real-guest`, `real-service`, or `manual`. An empty list is a gap. |
 | `x-afakt-code` | The files and functions where it happens |
 | `x-afakt-relations` | `can-cause` lists the faults that this one can set off. Optional. |
@@ -108,7 +110,7 @@ The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-
 | 1 | Extremely remote | Only after something unusual, such as a failing disk, or a guard with a test prevents it |
 
 - **Severity** comes from the harm alone. A guard doesn't lower it.
-- **Probability** is 2 when nobody knows. Say on the page that it's a guess. Causing a fault on purpose shows that it can happen, not how often.
+- **Probability** is the same on each page with the same cause, so look for one first. It's 2 when nobody knows. Say on the page that it's a guess. Causing a fault on purpose shows that it can happen, not how often.
 
 **Criticality** is severity times probability, from 1 to 16. A fault is critical if its severity is 4 or its criticality is 6 or more. The tables say so after the number.
 
@@ -121,10 +123,10 @@ The first paragraph says what the condition is. These sections follow, in this o
 1. **Effect:** the harm, and the reason for the severity.
 2. **Cause:** how it happens, and the reason for the probability.
 3. **Prevention:** what stops it from happening today.
-4. **Detection:** what shows that it happened, today.
+4. **Detection:** what shows that it happened, today. What afakt does next belongs under Handling.
 5. **Handling,** with three parts:
    - **What afakt does** today.
-   - **What to do:** the steps for a person or an agent, today.
+   - **What to do:** the steps for a person or an agent, today. If a step stops or deletes something, say so before the step.
    - **Not built yet:** the handling that's missing. Start with "The plan" if a design or an issue has it, and "Nobody has decided" if not. Write "Nothing." if today's handling is good enough.
 
 Don't link an issue or a pull request from the page. They close, and the fault stays. The issue links to the page.

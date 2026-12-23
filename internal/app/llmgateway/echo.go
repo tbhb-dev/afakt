@@ -91,7 +91,7 @@ func (c *EchoCheck) stream(ctx context.Context, writer http.ResponseWriter, resp
 		data := buf[:held+n]
 
 		if c.found(data) {
-			c.warn(ctx, "credential-echo", "body")
+			c.warn(ctx, credentialEcho, "body")
 			panic(http.ErrAbortHandler)
 		}
 
@@ -199,8 +199,9 @@ func (c *EchoCheck) warn(ctx context.Context, reason, place string) {
 }
 
 func (c *EchoCheck) refuseEcho(ctx context.Context, writer http.ResponseWriter, place string) {
-	c.warn(ctx, "credential-echo", place)
-	http.Error(writer, "credential-echo: the answer held the credential", http.StatusBadGateway)
+	c.warn(ctx, credentialEcho, place)
+	refusal(http.StatusBadGateway, credentialEcho, "the answer held the credential", nil).
+		Write(writer)
 }
 
 func (c *EchoCheck) refuseUnscannable(ctx context.Context, writer http.ResponseWriter) {
@@ -211,7 +212,7 @@ func (c *EchoCheck) refuseUnscannable(ctx context.Context, writer http.ResponseW
 
 func (c *EchoCheck) refuse(ctx context.Context, writer http.ResponseWriter, reason, text string) {
 	c.warn(ctx, reason, "body")
-	http.Error(writer, reason+": "+text, http.StatusBadGateway)
+	refusal(http.StatusBadGateway, reason, text, nil).Write(writer)
 }
 
 func sendHead(writer http.ResponseWriter, resp *http.Response) {

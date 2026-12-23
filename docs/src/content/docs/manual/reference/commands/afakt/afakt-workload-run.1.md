@@ -10,10 +10,9 @@ status: stable
 updated: "2026-12-23"
 generated:
   - role: generated
-    harness: claude-code:claude
-    model: anthropic:claude-sonnet-5-6
-    surface: sdk-cli
-    at: "2026-12-22T23:45:00Z"
+    harness: codex
+    model: openai:gpt-6.2-sol
+    at: "2026-12-23T17:04:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -84,7 +83,7 @@ A command can itself exit with 125, 126, or 127, and `run` passes that status on
 
 ## Known limits
 
-- The workload keeps everything that the command prints in its memory. A command that prints without end fills it, and the workload fails. No command limits or reads this log yet.
+- The guest keeps everything that the command prints in an event file on its system disk. Command output can fill the disk, after which the caller may hang waiting for an exit status. afakt doesn't limit the log or provide a command to read it yet.
 - If you kill `afakt` with `kill -9` while the images download, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/`, or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
 
 ## Examples

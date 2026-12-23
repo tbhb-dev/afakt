@@ -21,6 +21,7 @@ npm_package(
         "code.mjs",
         "index.mjs",
         "package.json",
+        "status.d.mts",
         "status.mjs",
         "theme.css",
     ],

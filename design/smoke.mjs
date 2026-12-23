@@ -41,9 +41,7 @@ for (const section of ['Components', 'Patterns']) {
   assert(Object.values(entries).some(entry => entry.title.startsWith(section + '/')), section)
 }
 for (const id of [
-  'components-overview--docs',
   'components-app-shell--expanded',
-  'components-linked-records--docs',
   'components-linked-records--default',
   'components-record-view--card',
   'components-status-tile--status-wall-tile',

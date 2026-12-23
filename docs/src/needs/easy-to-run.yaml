@@ -1,0 +1,8 @@
+---
+type: Need
+title: Easy to run
+x-afakt-id: 01mafxg407ff3td18asmmw26hx
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: set up and run the factory without having to learn how it works inside

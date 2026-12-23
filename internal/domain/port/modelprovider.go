@@ -4,6 +4,7 @@
 package port
 
 import (
+	"context"
 	"errors"
 	"io"
 )
@@ -31,4 +32,11 @@ type ModelResponse struct {
 	Status int
 	Header map[string][]string
 	Body   io.ReadCloser
+}
+
+// ModelProvider sends model requests to their provider.
+type ModelProvider interface {
+	// Send returns the head of the provider's answer. It never sends a request
+	// twice. The text of an error can quote the provider's bytes.
+	Send(ctx context.Context, request ModelRequest) (ModelResponse, error)
 }
