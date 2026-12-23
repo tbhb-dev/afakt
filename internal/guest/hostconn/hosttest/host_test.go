@@ -61,7 +61,10 @@ func TestFirstDial(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		served := make(chan error)
 
-		go func() { served <- guestconn.Serve(ctx, listener, host) }()
+		// No tunnel is opened here, so there's no Dial.
+		hostConfig := guestconn.Config{Ended: func(error) {}} //nolint:exhaustruct_v5 // no Dial
+
+		go func() { served <- guestconn.Serve(ctx, listener, host, hostConfig) }()
 
 		var dials int
 
