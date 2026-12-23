@@ -9,10 +9,14 @@ import (
 
 	"github.com/spf13/cobra"
 
+	bootkb "go.tbhb.dev/afakt/internal/bootstrap/kb"
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
+	"go.tbhb.dev/afakt/internal/cmd/af/kb"
 	"go.tbhb.dev/afakt/internal/cmd/af/pr"
 	"go.tbhb.dev/afakt/internal/cmd/af/version"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/kblint"
+	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
 // NewCmdRoot shares one output selection between the runner and diagnostics.
@@ -37,7 +41,14 @@ func NewCmdRoot(deps factory.Factory) (*cobra.Command, func() (cmdutil.OutputMod
 	mode := sync.OnceValues(func() (cmdutil.OutputMode, error) {
 		return flags.Mode(deps.Getenv, false)
 	})
-	cmd.AddCommand(pr.NewCmdPR(deps, mode), version.NewCmdVersion(deps, mode, version.Run))
+
+	set, err := kblint.NewSet(rules.All()...)
+	if err != nil {
+		panic(err) // The built-in rule descriptors must be valid.
+	}
+
+	cmd.AddCommand(kb.NewCmdKB(deps, mode, bootkb.Load, set),
+		pr.NewCmdPR(deps, mode), version.NewCmdVersion(deps, mode, version.Run))
 
 	return cmd, mode
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot"
@@ -22,12 +23,18 @@ import (
 var errMissingPage = errors.New("no knowledge base page in either view")
 
 // Load checks the current repository view against the merge base, if supplied.
+// Selected paths are relative to dir.
 func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 	kblint.Report, *kb.Corpus, *kb.Corpus, error,
 ) {
 	root, err := gitsnapshot.Root(ctx, dir)
 	if err != nil {
 		return kblint.Report{}, nil, nil, fmt.Errorf("load repository: %w", err)
+	}
+
+	pages, err = relativePages(root, dir, pages)
+	if err != nil {
+		return kblint.Report{}, nil, nil, err
 	}
 
 	open := gitsnapshot.OpenWorktree
@@ -74,6 +81,25 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 	})
 
 	return report, now, before, errors.Join(err)
+}
+
+func relativePages(root, dir string, pages []string) ([]string, error) {
+	names := make([]string, 0, len(pages))
+	for _, name := range pages {
+		absolute, err := filepath.Abs(filepath.Join(dir, name))
+		if err != nil {
+			return nil, fmt.Errorf("resolve page: %w", err)
+		}
+
+		relative, err := filepath.Rel(root, absolute)
+		if err != nil {
+			return nil, fmt.Errorf("resolve page: %w", err)
+		}
+
+		names = append(names, filepath.ToSlash(relative))
+	}
+
+	return names, nil
 }
 
 func validateSelection(now, before *kb.Corpus, names []string) error {
@@ -134,6 +160,10 @@ func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, er
 	var candidates []string
 
 	for _, name := range names {
+		if strings.HasPrefix(name, "docs/src/pages/") && path.Ext(name) == ".astro" {
+			result.SitePages = append(result.SitePages, strings.TrimPrefix(name, "docs/src/pages/"))
+		}
+
 		if candidate(name) {
 			candidates = append(candidates, name)
 		}

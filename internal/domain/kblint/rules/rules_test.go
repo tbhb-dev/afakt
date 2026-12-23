@@ -44,7 +44,7 @@ func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) 
 
 	check(
 		page,
-		&kb.Corpus{Pages: append(peers, page)},
+		&kb.Corpus{Pages: append(peers, page), SitePages: nil},
 		func(p kblint.Problem) { result = append(result, p) },
 	)
 
