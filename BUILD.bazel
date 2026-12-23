@@ -46,6 +46,9 @@ repo_files(
         "vendor",
         "vendor/**",
     ],
+    # go-arch-lint has no component for the guest driver under images, so only
+    # golangci_lint_test names it.
+    go_exclude_subpackages = ["images/**"],
 )
 
 filegroup(
@@ -79,163 +82,38 @@ repo_layout_test(
     ],
 )
 
-GO_TARGETS = [
-    "//api/guest/v1",
-    "//cmd/af",
-    "//cmd/afakt:afakt_test",
-    "//cmd/afakt-guest-init",
-    "//cmd/afakt-launch",
-    # Use the library to match the pure Go analysis configuration.
-    "//cmd/afakt-workload:afakt-workload_lib",
-    "//cmd/apigen:apigen_lib",
-    "//cmd/release-list",
-    "//internal/adapter/control:control_test",
-    "//internal/adapter/inbound/guestconn",
-    "//internal/adapter/inbound/guestconn:guestconn_test",
-    "//internal/adapter/inbound/httpapi",
-    "//internal/adapter/inbound/llmproxy",
-    "//internal/adapter/inbound/llmproxy:llmproxy_test",
-    "//internal/adapter/inbound/otlp",
-    "//internal/adapter/inbound/otlp:otlp_test",
-    "//internal/adapter/inbound/webhook",
-    "//internal/adapter/inbound/webhook:webhook_test",
-    "//internal/adapter/outbound/cow:cow_test",
-    "//internal/adapter/outbound/egress",
-    "//internal/adapter/outbound/egress:egress_test",
-    "//internal/adapter/outbound/hcs:hcs_test",
-    "//internal/adapter/outbound/imagedisk",
-    "//internal/adapter/outbound/imagedisk:imagedisk_test",
-    "//internal/adapter/outbound/gitsnapshot:gitsnapshot_test",
-    "//internal/adapter/outbound/kbmarkdown:kbmarkdown_test",
-    "//internal/adapter/outbound/nats",
-    "//internal/adapter/outbound/nats:nats_test",
-    "//internal/adapter/outbound/oci:oci_test",
-    "//internal/adapter/outbound/llmupstream:llmupstream_test",
-    "//internal/adapter/outbound/releaselist:releaselist_test",
-    "//internal/adapter/outbound/store/postgres:postgres_test",
-    "//internal/adapter/outbound/store/records",
-    "//internal/adapter/outbound/store/sqlite:sqlite_test",
-    "//internal/adapter/outbound/secretstore:secretstore_test",
-    "//internal/adapter/outbound/secretstore/secretstoretest:secretstoretest_test",
-    "//internal/adapter/outbound/store/storetest",
-    "//internal/adapter/outbound/temporalserver",
-    "//internal/adapter/outbound/vmimage:vmimage_test",
-    "//internal/adapter/outbound/vmimage/vmimagetest",
-    "//internal/adapter/outbound/vmprovider:vmprovider_test",
-    "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
-    "//internal/apigen:apigen_test",
-    "//internal/app",
-    "//internal/app/kbcheck:kbcheck_test",
-    "//internal/app/llmgateway:llmgateway_test",
-    "//internal/app/workload",
-    "//internal/bootstrap/localworkload:localworkload_test",
-    "//internal/bootstrap/server:server_test",
-    "//internal/bootstrap/workload:workload_test",
-    "//internal/bootstrap/worker",
-    "//internal/bootstrap/worker:worker_test",
-    "//internal/bootstrap/worker/testdata/dial:dial_lib",
-    "//internal/cmd/af/af",
-    "//internal/cmd/af/factory",
-    "//internal/cmd/af/kb",
-    "//internal/cmd/af/kb/check:check_test",
-    "//internal/cmd/af/pr",
-    "//internal/cmd/af/pr/size:size_test",
-    "//internal/cmd/af/root:root_test",
-    "//internal/cmd/af/version",
-    "//internal/cmd/afakt/afakt:afakt_test",
-    "//internal/cmd/afakt/config/check:check_test",
-    "//internal/cmd/afakt/config/show:show_test",
-    "//internal/cmd/afakt/factory",
-    "//internal/cmd/afakt/root:root_test",
-    "//internal/cmd/afakt/server",
-    "//internal/cmd/afakt/server/start",
-    "//internal/cmd/afakt/workload",
-    "//internal/cmd/afakt/workload/list:list_test",
-    "//internal/cmd/afakt/workload/run:run_test",
-    "//internal/cmd/apigen/apigen:apigen_test",
-    "//internal/cmd/release-list/factory",
-    "//internal/cmd/release-list/publish",
-    "//internal/cmd/release-list/release-list",
-    "//internal/cmd/release-list/renew",
-    "//internal/cmd/release-list/root",
-    "//internal/cmdutil:cmdutil_test",
-    "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
-    "//internal/config:config_test",
-    "//internal/domain/kb:kb_test",
-    "//internal/domain/kblint:kblint_test",
-    "//internal/domain/port",
-    "//internal/domain/port:port_test",
-    "//internal/domain/secret:secret_test",
-    "//internal/domain/typeid:typeid_test",
-    "//internal/domain/workload:workload_test",
-    "//internal/guest/capture",
-    "//internal/guest/capture:capture_test",
-    "//internal/guest/dns",
-    "//internal/guest/dns:dns_test",
-    "//internal/guest/launch",
-    "//internal/guest/pid1",
-    "//internal/guest/pid1:pid1_test",
-    "//internal/guest/proxy",
-    "//internal/guest/proxy:proxy_test",
-    "//internal/guest/rpc",
-    "//internal/guest/rpc:rpc_test",
-    "//internal/guest/runtime",
-    "//internal/guest/runtime:runtime_test",
-    "//internal/guest/tasklog:tasklog_test",
-    "//internal/guest/tun",
-    "//internal/guest/workspace",
-    "//internal/prsize:prsize_test",
-    "//internal/support/errs",
-    "//internal/support/files:files_test",
-    "//internal/support/guestconn:guestconn_test",
-    "//internal/support/httphead:httphead_test",
-    "//internal/support/muxconn",
-    "//internal/support/process:process_test",
-    "//internal/support/wire/guestrules:guestrules_test",
-    "//internal/support/wire:wire_test",
-    "//internal/support/wirecheck:wirecheck_test",
-    "//internal/support/testkit",
-    "//internal/workflow",
-    "//internal/workflow/activities",
-    "//test/e2e/af:af_test",
-    "//test/e2e/afakt:afakt_test",
-    "//test/e2e/bundle:bundle_test",
-    "//test/e2e/release-list:release-list_test",
-]
+# `repo_files` declares a `go_targets` in every package, which gathers its Go
+# rules and those below it, so a new Go package needs no entry here. These
+# filegroups hold the sources of the targets that only Linux or only Windows
+# builds, and of those tagged no-go-lint.
+filegroup(
+    name = "linux_only_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "linux_only",
+)
 
-# Targets that only Linux can build. Named elsewhere, one would make the whole
-# test that lists it incompatible, and Bazel would skip it.
-LINUX_GO_TARGETS = select({
-    "@platforms//os:linux": [
-        "//internal/adapter/outbound/cloudhypervisor:cloudhypervisor_test",
-        "//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test",
-        "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
-        "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
-        "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
-        "//internal/guest/launch:launch_test",
-    ],
-    "//conditions:default": [],
-})
+filegroup(
+    name = "windows_only_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "windows_only",
+)
+
+filegroup(
+    name = "unlinted_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "unlinted",
+)
 
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
-    srcs = GO_TARGETS + LINUX_GO_TARGETS,
+    srcs = [":go_targets"],
     data = [
-        "//api/guest/v1:sources",
-        "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
-        "//internal/adapter/outbound/store/postgres:embed_files",
-        "//internal/adapter/outbound/store/sqlite:embed_files",
-        "//internal/guest/capture:rules.nft",
-        "//test/e2e/af:testdata/pr-size.txt",
-        "//test/e2e/af:testdata/usage.txt",
-        "//test/e2e/af:testdata/version.txt",
-        "//test/e2e/afakt:testdata/errors.txt",
-        "//test/e2e/afakt:testdata/healthcheck.txt",
-        "//test/e2e/afakt:testdata/help.txt",
-        "//test/e2e/afakt:testdata/services.txt",
-        "//test/e2e/afakt:testdata/version.txt",
-        "//test/e2e/release-list:testdata/publish.txt",
+        # The files that Go rules embed, and the Go files they generate.
+        ":go_targets",
         "//vendor:modules.txt",
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
@@ -584,70 +462,35 @@ nogo(
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
-    srcs = GO_TARGETS,
+    srcs = [":go_targets"],
     config = ".go-arch-lint.yml",
     # Check the imports of the packages for one system on every platform.
     files = [
-        "//internal/adapter/outbound/cloudhypervisor:repo_files",
-        "//internal/adapter/outbound/cloudhypervisor/boottest:repo_files",
-        "//internal/adapter/outbound/hcs:repo_files",
-        "//internal/adapter/outbound/secretstore:repo_files",
-        "//internal/adapter/outbound/vmsandbox:repo_files",
-        "//internal/adapter/outbound/vz:repo_files",
-        "//internal/adapter/outbound/vz/boottest:repo_files",
+        ":linux_only_go_srcs",
+        ":unlinted_go_srcs",
+        ":windows_only_go_srcs",
     ],
     go_mod = "go.mod",
 )
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
-    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS,
+    srcs = [
+        ":go_targets",
+        "//images/vm-base:go_targets",
+    ],
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
-    # Only Linux builds the sandbox and its driver, and only Windows builds the
-    # hcs driver, so only those systems expect their files.
-    # The linter can't type-check vz's Objective-C dependency, so nogo alone checks vz.
-    expect_linted_exclude = ["third_party/analyzers.go"] + select({
+    expect_linted_exclude = ["third_party/analyzers.go"],
+    # Only Linux or only Windows builds some targets, so only that system
+    # expects their files.
+    expect_linted_exclude_files = [":unlinted_go_srcs"] + select({
         "@platforms//os:linux": [],
-        "//conditions:default": [
-            "internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go",
-            "internal/adapter/outbound/cloudhypervisor/boottest/guest_linux_test.go",
-            "internal/adapter/outbound/cloudhypervisor/doc.go",
-            "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
-            "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",
-            "internal/adapter/outbound/cloudhypervisor/folder_linux.go",
-            "internal/adapter/outbound/cloudhypervisor/folder_linux_test.go",
-            "internal/adapter/outbound/vmsandbox/confine.go",
-            "internal/adapter/outbound/vmsandbox/doc.go",
-            "internal/adapter/outbound/vmsandbox/hostile/attacks_test.go",
-            "internal/adapter/outbound/vmsandbox/hostile/confinement_test.go",
-            "internal/adapter/outbound/vmsandbox/hostile/program_test.go",
-            "internal/adapter/outbound/vmsandbox/launcher.go",
-            "internal/adapter/outbound/vmsandbox/launcher_test.go",
-            "internal/adapter/outbound/vmsandbox/seccomp.go",
-            "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
-            "internal/guest/launch/landlock_linux_internal_test.go",
-            "internal/guest/launch/landlock_linux_test.go",
-            "internal/guest/launch/launch_linux_test.go",
-        ],
+        "//conditions:default": [":linux_only_go_srcs"],
     }) + select({
         "@platforms//os:windows": [],
-        "//conditions:default": [
-            "internal/adapter/outbound/hcs/computecore.go",
-            "internal/adapter/outbound/hcs/console.go",
-            "internal/adapter/outbound/hcs/document.go",
-            "internal/adapter/outbound/hcs/driver.go",
-            "internal/adapter/outbound/hcs/hcs_test.go",
-        ],
-    }) + [
-        "internal/adapter/outbound/vz/boottest/boot_test.go",
-        "internal/adapter/outbound/vz/boottest/guest_test.go",
-        "internal/adapter/outbound/vz/configuration.go",
-        "internal/adapter/outbound/vz/doc.go",
-        "internal/adapter/outbound/vz/driver.go",
-        "internal/adapter/outbound/vz/driver_test.go",
-    ],
+        "//conditions:default": [":windows_only_go_srcs"],
+    }),
 )
 
 VALE_PACKAGES = {

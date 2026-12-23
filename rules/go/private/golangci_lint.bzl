@@ -382,11 +382,12 @@ def _golangci_lint_test_impl(ctx):
     reports = depset(transitive = [t[GolangciLintInfo].reports for t in ctx.attr.srcs])
     manifest = write_report_manifest(ctx, reports)
 
+    unbuilt = {f: True for f in ctx.files.expect_linted_exclude_files}
     expected = ctx.actions.declare_file(ctx.label.name + ".expected")
     ctx.actions.write(expected, "".join([
         _repo_relative(f) + "\n"
         for f in ctx.files.expect_linted
-        if f.extension == "go" and f.owner.repo_name == ctx.label.repo_name
+        if f.extension == "go" and f.owner.repo_name == ctx.label.repo_name and f not in unbuilt
     ]))
 
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
@@ -445,6 +446,10 @@ def golangci_lint_test_factory(aspect):
             "expect_linted": attr.label_list(
                 allow_files = True,
                 doc = "Files whose `.go` files must all be linted, usually a `repo_files` target.",
+            ),
+            "expect_linted_exclude_files": attr.label_list(
+                allow_files = True,
+                doc = "Files in `expect_linted` that need not be linted here, such as the sources that only another platform builds.",
             ),
             "expect_linted_exclude": attr.string_list(
                 doc = "Bash glob patterns of `.go` files in `expect_linted` that need not be linted (fixtures, testdata). `*` also matches `/`.",
