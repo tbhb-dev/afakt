@@ -29,7 +29,7 @@ What the user types or pipes into a workload, and what its commands print.
 
 ## Location
 
-Guest memory and the scratch disk. The command given to `create` is also in the workload's folder on the Mac, and it can contain a secret that the user typed.
+Guest memory and the scratch disk. The command given to `create` is also in the workload's folder on the Mac, and it can contain a secret that the user typed. The supervisor saves the exit status of the main process there too.
 
 ## When it's destroyed
 
