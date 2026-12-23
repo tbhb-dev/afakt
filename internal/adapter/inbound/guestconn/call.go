@@ -52,11 +52,9 @@ type method struct {
 	check func(*wirecheck.Checker, []byte) error
 }
 
-func methods() map[string]method {
-	return map[string]method{
-		"health":    {time.Second, result[guestv1.HealthResult]("HealthResult")},
-		"syncClock": {time.Second, result[guestv1.SyncClockResult]("SyncClockResult")},
-	}
+var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
+	"health":    {time.Second, result[guestv1.HealthResult]("HealthResult")},
+	"syncClock": {time.Second, result[guestv1.SyncClockResult]("SyncClockResult")},
 }
 
 func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
@@ -74,7 +72,7 @@ func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
 //
 //nolint:cyclop // one branch for each way that a call can end
 func (c *Control) Call(ctx context.Context, name string, params, result any) error {
-	known, ok := methods()[name]
+	known, ok := methods[name]
 	if !ok {
 		return fmt.Errorf("%w: unknown method %q", ErrNotSent, name)
 	}
@@ -108,9 +106,9 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	select {
 	case c.outbox <- request:
 	case <-ctx.Done():
-		return c.forget(callID, ctx.Err())
+		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
 	case <-c.done:
-		return c.forget(callID, ErrSessionEnded)
+		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
 	}
 
 	select {
@@ -127,16 +125,6 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	default:
 		return fmt.Errorf("%w: %w", ErrNoAnswer, cmp.Or(ctx.Err(), ErrSessionEnded))
 	}
-}
-
-// forget drops a call that the guest never saw.
-func (c *Control) forget(callID string, why error) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	delete(c.pending, callID)
-
-	return fmt.Errorf("%w: %w", ErrNotSent, why)
 }
 
 func (a answer) into(result any) error {
