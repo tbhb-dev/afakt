@@ -53,6 +53,10 @@ func (Driver) Name() string { return "hcs" }
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
 func (d Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, error) {
+	if d.Console == nil {
+		return nil, fmt.Errorf("the driver has no Console: %w", os.ErrInvalid)
+	}
+
 	err := checkHost()
 	if err != nil {
 		return nil, err

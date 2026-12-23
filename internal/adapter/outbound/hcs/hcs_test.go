@@ -8,8 +8,10 @@ package hcs //nolint:testpackage // The document has no public name.
 import (
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -85,6 +87,15 @@ func TestAbsolute(t *testing.T) {
 
 	if disks[0].Path != work {
 		t.Errorf("the caller's disk has the path %s", disks[0].Path)
+	}
+}
+
+func TestStartNeedsConsole(t *testing.T) {
+	t.Parallel()
+
+	_, err := Driver{Console: nil}.Start(t.Context(), workload.Machine{}) //nolint:exhaustruct // Unread.
+	if err == nil || !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "Console") {
+		t.Errorf("err = %v", err)
 	}
 }
 

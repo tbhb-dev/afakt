@@ -6,6 +6,7 @@ package hcs //nolint:testpackage // These have no public names.
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -20,11 +21,21 @@ func TestCheckDisks(t *testing.T) {
 		"work": nil, base: os.ErrInvalid, "a b": os.ErrInvalid, `..\x`: os.ErrInvalid,
 	} {
 		err := checkDisks([]workload.Disk{
-			{Name: base, Path: "", ReadOnly: true}, {Name: name, Path: "", ReadOnly: false},
+			{Name: base, Path: "base.vhd", ReadOnly: true},
+			{Name: name, Path: "work.VHD", ReadOnly: false},
 		})
 		if !errors.Is(err, want) {
 			t.Errorf("%q: %v", name, err)
 		}
+	}
+}
+
+func TestCheckDisksSuffix(t *testing.T) {
+	t.Parallel()
+
+	err := checkDisks([]workload.Disk{{Name: base, Path: "base.raw", ReadOnly: true}})
+	if err == nil || !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), ".vhd") {
+		t.Errorf("err = %v", err)
 	}
 }
 
