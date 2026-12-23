@@ -11,11 +11,12 @@ s6: s6
 
 host -> host: start the timer
 host -> agent: shutdown, with a grace period
-agent -> containers: TERM
+agent -> containers: "TERM, if any still run"
 containers -> containers: end by themselves
 agent -> containers: KILL, after the grace period
 agent -> disks: unmount, sync
 agent -> host: saved
-host -> host: may cut the power from here on
 agent -> s6: power off
-s6 -> s6: stop the services, in reverse
+s6 -> s6: "stop the services, in reverse"
+s6 -> host: powered off
+host -> host: "destroy the virtual machine,\nafter 5 seconds at the latest"

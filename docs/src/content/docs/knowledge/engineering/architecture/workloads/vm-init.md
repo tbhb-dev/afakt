@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs8e41s7wcbgckwse6a
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -44,7 +44,7 @@ afakt uses [s6](https://skarnet.org/software/s6/) for it. s6 is a small set of p
 | Services of [add-ons](add-ons.md) | For example `dockerd` | root |
 
 - **A container is never an s6 service.** The guest agent creates containers through containerd. Each container has a shim, a small process of containerd that stays when containerd itself restarts.
-- **[`afakt-container-init`](container-init.md) isn't one either.** It's PID 1 inside a container, and ends with it.
+- **No program inside a container is one either.** The first process there is the [workload's command](container-init.md), or `catatonit`. s6 never sees it.
 - **All of this counts as untrusted.** Root in the guest can stop or replace any of these programs. The host's safety doesn't depend on them. See [VM hardening](vm-hardening.md).
 
 ## Boot
@@ -146,11 +146,11 @@ These settings differ from the defaults, which are for servers:
 
 | What ends | What s6 does | What else happens |
 | --- | --- | --- |
-| containerd | Starts it again, after 0.2 to 1.1 seconds in tests | Containers run on. The guest agent connects again and loads its list of containers. Tasks and their output go on |
+| containerd | Starts it again, after 0.2 to 1.1 seconds in tests | Containers run on. The guest agent connects again and loads its list of containers. Tasks go on, because their shims hold them |
 | The guest agent | Starts it again, after about 1 second | See the next section |
 | A service of an add-on | Starts it again | The condition `AddonsReady` is false until the service's check passes |
 | A process whose parent has ended | Collects it | Nothing |
-| A main process of a container | Nothing | The reconcile loop decides about it. See [Supervision](supervision.md) |
+| The first process of a container | Nothing | The container ends with it. The reconcile loop decides what follows: a restart, or the end of the workload. See [Supervision](supervision.md) |
 
 - **At most one start each second, and without a limit on the number.** The host counts the starts of the guest agent, and gives up after the third in 10 minutes (proposed). The guest doesn't count, because afakt doesn't leave that decision to it.
 - **Dependencies are for starting and stopping only.** When containerd restarts, s6 doesn't restart the guest agent.
@@ -158,7 +158,7 @@ These settings differ from the defaults, which are for servers:
 
 ### When the guest agent crashes
 
-For the host, it's a broken session and not a lost guest, because the boot ID stays the same. Containers, their output, containerd, and the pinned BPF programs survive. The guest agent's memory doesn't:
+For the host, it's a broken session and not a lost guest, because the boot ID stays the same. Containers, containerd, and the pinned BPF programs survive. Output waits in the pipes, and a program with a full one waits too. The guest agent's memory doesn't:
 
 | Lost | What happens then |
 | --- | --- |
@@ -176,7 +176,7 @@ The new guest agent takes these steps (proposed):
 2. Raise the number of its starts, in a file under `/run/afakt/agent/`. The number of the session is in the same folder.
 3. Open the pinned BPF programs and their maps. It never loads them itself. If they're missing, the captured connections fail.
 4. Listen again on the ports from the table before.
-5. Load the containers and tasks from containerd, and connect to each `afakt-container-init` again.
+5. Load the containers and tasks from containerd, open the pipes with their output again, and go on writing the logs.
 6. Read the token for the guest connection again, dial the host, and authenticate.
 7. Send the first message, with the boot ID from `/proc/sys/kernel/random/boot_id`, the number of starts, and the number of the session. The proxy accepts it. If the old session is still open, the proxy closes that one.
 8. Open the control stream. That stops the timer from step 1.
@@ -187,7 +187,7 @@ Each step has to work when the last guest agent's files are still there.
 
 ## Shutdown
 
-**The guest answers a `shutdown` only when the files are safe:** all processes that could write have ended, and the disks that stay are synced and unmounted. From that answer on, the host may cut the power at any time.
+**The guest answers a `shutdown` only when the files are safe:** all processes that could write have ended, and the workspace, home, and scratch disks are synced and unmounted. From that answer on, the host may cut the power at any time.
 
 This order matters more than the choice of the init. In tests, the host cut the power at the moment of the answer, while a container wrote to the disk:
 
@@ -197,34 +197,35 @@ This order matters more than the choice of the init. In tests, the host cut the 
 | Answer, then let the init stop everything | 22 | Every disk needed a repair. In the later runs, the file was gone |
 | End the processes, unmount, sync, then answer | 104 | Every disk was clean, and nothing was missing |
 
-![The host starts its timer and sends the shutdown request to the guest agent. The guest agent sends TERM to the containers. After the grace period it kills what is left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. From here on, the host may cut the power. The guest agent also asks s6 to power off, which stops the services in reverse order.](./vm-init-shutdown.d2)
+![The host starts its timer and sends the shutdown request to the guest agent. The guest agent sends TERM to the containers. After the grace period it kills what is left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. After that, it asks s6 to power off, which stops the services in reverse order. The host destroys the virtual machine after the power-off, or 5 seconds later at the latest.](./vm-init-shutdown.d2)
 
 | Step | What the guest agent does |
 | --- | --- |
 | 1 | Refuse new calls. Only `shutdown` itself can come again, and gets the same answer |
-| 2 | Send `TERM` to the main processes and commands, through `afakt-container-init`. Main containers go first, and then the sidecars in reverse order |
+| 2 | Send `TERM` to the main processes and commands, through containerd. Main containers go first, and then the sidecars in reverse order. `catatonit` gets none, because it would end at once and take the commands with it. When a workload ends by itself, nothing is left to do here |
 | 3 | Wait up to the grace period from the request |
 | 4 | End everything that's left in the containers' cgroups with [`cgroup.kill`](https://docs.kernel.org/admin-guide/cgroup-v2.html), and wait until the cgroups are empty |
 | 5 | Stop the services of add-ons with `s6-rc`, and all containers that they started |
 | 6 | Delete the tasks in containerd, so that nothing holds a mount |
-| 7 | Unmount the overlay of the workspace, and then the workspace and home disks. Never with a lazy unmount, which reports success while files are still open |
-| 8 | Sync, and check for errors |
-| 9 | Answer |
-| 10 | Run [`s6-linux-init-shutdown -p now`](https://skarnet.org/software/s6-linux-init/s6-linux-init-shutdown.html) |
+| 7 | Give free blocks back to the host with [`fstrim`](https://man7.org/linux/man-pages/man8/fstrim.8.html), for 3 seconds at most (proposed). Then write the next [disk generation](lifecycle.md#suspend) to the workspace disk |
+| 8 | Unmount the overlay of the workspace, and then the workspace, home, and scratch disks. Never with a lazy unmount, which reports success while files are still open |
+| 9 | Sync, and check for errors |
+| 10 | Answer |
+| 11 | Run [`s6-linux-init-shutdown -p now`](https://skarnet.org/software/s6-linux-init/s6-linux-init-shutdown.html) |
 
-After step 10, s6 takes over:
+After step 11, s6 takes over:
 
 1. It stops the services in reverse order: the guest agent, containerd, `bpf`, and `early`. The services of add-ons have ended in step 5 already.
 2. It sends `TERM` to every process that's left. That includes the shims, which don't end with containerd.
 3. It waits 1 second, and sends `KILL`.
 4. It unmounts the rest, syncs, and powers off.
 
-The host doesn't have to wait for any of that. If the guest never answers, the supervisor's timer ends the virtual machine.
+The workspace, home, and scratch disks are safe before any of that. The system disk stays with the workload too, so the host waits up to 5 seconds for the power-off (proposed). If it cuts the power earlier, the next boot repairs that disk from its journal. If the guest never answers, the supervisor's timer ends the virtual machine.
 
-- **A disk that can't be unmounted, or an error while writing, makes the answer an error.** It names the disk. The host then knows that the save isn't confirmed. On a termination, it still destroys the virtual machine, and the record says so (proposed).
-- **Time:** the median save took about 0.5 seconds. The slowest took 1.4 seconds, with a grace period of 0.5 seconds. The supervisor's timer is the grace period and 10 seconds (proposed). [Workload lifecycle](lifecycle.md) lists the limits.
-- **The scratch and system disks don't matter here.** The host deletes them.
-- **Suspending a workspace isn't a shutdown,** but it uses steps 1 to 9 too. [VM disks](vm-disks.md) has the differences.
+- **A disk that can't be unmounted, or an error while writing, makes the answer an error.** It names the disk. The host then knows that the save isn't confirmed. It still destroys the virtual machine, and the record says so (proposed).
+- **Time:** in tests without `fstrim`, the median save took about 0.5 seconds. The slowest took 1.4 seconds, with a grace period of 0.5 seconds. The supervisor's timer is the grace period and 10 seconds (proposed). [Workload lifecycle](lifecycle.md) lists the limits.
+- **Before the `shutdown`, the host fetches the changes and `/output`.** [Workload lifecycle](lifecycle.md#exit) has the whole order.
+- **Suspending a workspace needs nothing more from the guest.** The worker packs the disks when the virtual machine is gone. See [VM disks](vm-disks.md).
 
 **When the guest agent powers the machine off by itself, it takes the same path.** It never calls `reboot` in the kernel directly, because that would skip the save:
 

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -58,7 +58,7 @@ HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUA
 
 **Each file needs a grant.** Before the start, the supervisor calls [`HcsGrantVmAccess`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsgrantvmaccess) for the kernel, the `initrd`, and every disk. This call changes the access list of the file itself.
 
-- **The grant gives full control and stays on the file.** At the termination, the supervisor takes it back with [`HcsRevokeVmAccess`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsrevokevmaccess).
+- **The grant gives full control and stays on the file.** When the virtual machine is gone, the supervisor takes it back with [`HcsRevokeVmAccess`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsrevokevmaccess).
 - **Workloads never share a file.** Otherwise, a compromised `vmwp.exe` could replace the kernel for the next one. Each workload gets copies of its own, even of the kernel. For the read-only disks, that's a proposal. macOS and Linux share those between workloads. A hard link isn't a copy in this sense.
 - **Never grant access to the group `NT VIRTUAL MACHINE\Virtual Machines`.** It contains every one of them, whichever account started it.
 - **Never share a folder of the host with the guest.** HCS can do that over the Plan 9 protocol. It then reads the folder with its own rights and not with those of the caller.
@@ -115,7 +115,7 @@ At the first start, `afakt` warns that the account controls every virtual machin
 
 A small Windows service takes over what needs rights. It runs as [LocalSystem](https://learn.microsoft.com/en-us/windows/win32/services/localsystem-account), creates, pauses, and destroys virtual machines, and answers to one account.
 
-**A request is a verb and a workload ID.** The verbs are `create`, `pause`, `resume` (proposed), `save` (proposed), `destroy`, and `status`. `resume` continues a paused machine after a [lifted quarantine](containment.md#lift-a-quarantine), and `save` writes its memory to a file. The caller can't send a path or a setting, because the service chooses those and writes the whole document for HCS. It copies the kernel from a folder that only an administrator can write to.
+**A request is a verb and a workload ID.** The verbs are `create`, `attach` (proposed), `pause`, `resume` (proposed), `save` (proposed), `destroy`, and `status`. `attach` adds a disk to a running machine, and also has the name of that disk from a fixed list. `resume` continues a paused machine after a [lifted quarantine](containment.md#lift-a-quarantine), and `save` writes its memory to a file. The caller can't send a path or a setting, because the service chooses those and writes the whole document for HCS. It copies the kernel from a folder that only an administrator can write to.
 
 | Rule | Reason |
 | --- | --- |
@@ -186,7 +186,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 - **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a workspace moves to another system, the worker cuts the footer off. In the other direction, it adds one.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
 - **A copy shares its blocks** with the original on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning). On other file systems, afakt copies only the parts with data.
-- **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each disk that comes later.
+- **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each disk that comes later: the workspace image, the workspace, and the home folder. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
 
 ## Connection to the guest
 

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs5eqs8qjmr431dcc4t
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -123,13 +123,13 @@ Kernel modules are never on this disk. They come with the kernel of the VM image
 | 3 | Boot | The supervisor attaches the disks, and the guest mounts them |
 | 4 | Boot | s6 starts the services, after those of the base system and in the order of `after` |
 | 5 | Boot | The proxy waits until each check for readiness passes |
-| 6 | `create` | The guest agent creates the containers, with their grants |
+| 6 | `create`, or a later `start` | The guest agent creates the containers, with their [grants](#grants) |
 
 If a check doesn't pass within its timeout, the workload fails with `addon-not-ready` and the name of the add-on. A workload gets every add-on in its list or doesn't start. afakt never leaves one out with a warning.
 
 **A service that crashes later** starts again through s6. The condition `AddonsReady` is false until its check passes.
 
-**`stop` leaves add-ons running.** After a `start`, Docker still has its images. Containers that somebody started through Docker keep running too, and `stop` prints a note about them.
+**Add-ons end with the virtual machine,** at a `stop` and when the workload's command has ended. Containers that somebody started through Docker end then too. Their files and Docker's images are on the scratch disk, so they're still there after a `start`. Docker starts a container again by itself if it has a restart policy of its own.
 
 A workload with add-ons can't use a virtual machine from the general warm pool if the disk has to be there at boot. A worker can keep warm ones with a common set, such as Docker alone (proposed).
 
@@ -157,6 +157,8 @@ containers:
 Here, only `packager` can use Docker. For `main` to use it too, `main` has to list it as well. Init containers and sidecars never get a grant without asking. A container that lists an add-on which the workload doesn't have makes the spec invalid. The editor and debug containers can't get grants. A debug container can still see those of the container that it looks into, through `/proc`.
 
 Grants from two add-ons add up. If both want the same path, that's a conflict.
+
+**The guest agent applies the grants.** In [`container.create`](vm-control-api.md#containers), the host sends the names of the add-ons for this container, and nothing about their grants. For each name, the guest agent reads the manifest from its own VM image. It sets the group and the mode of a socket, adds the mounts and devices, and gives [the launcher](container-init.md#the-launcher) the Landlock rules. The host has read the same manifest from the signed set, so both know the same grants.
 
 ## Trust
 
@@ -201,7 +203,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 - `dockerd` starts from the manifest alone. Nothing in the guest agent knows the name Docker.
 - The socket works in the container that asked for it, and doesn't exist in the others.
 - A check that runs out of time fails the workload with `addon-not-ready` and the right name.
-- After a `stop` and a `start`, containers that Docker started still run.
+- After a `stop` and a `start`, Docker still has its images and its stopped containers.
 - On a kernel with Landlock version 9 or later, a launch reaches the socket only with the grant.
 - The build fails for an unknown field, an unknown type of grant, a missing name in `requires`, a circle, and a missing kernel module.
 

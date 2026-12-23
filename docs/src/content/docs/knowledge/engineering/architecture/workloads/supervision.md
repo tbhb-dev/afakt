@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -21,7 +21,7 @@ tags: [afakt, workloads, architecture]
 
 # Supervision
 
-Each workload has a process on the host that starts its virtual machine and stays with it until the end. This process is the **workload supervisor**, `afakt-workload`. It exists so that a workload doesn't depend on anything else on the host: a worker can restart or get an update while its workloads run on, and a crash of one supervisor ends one workload.
+Each running workload has a process on the host that starts its virtual machine and stays with it until the machine is gone. This process is the **workload supervisor**, `afakt-workload`. It exists so that a workload doesn't depend on anything else on the host: a worker can restart or get an update while its workloads run on, and a crash of one supervisor ends one workload.
 
 A hostile guest attacks the program that reads its messages first. For that reason, the supervisor doesn't read them. It has a child for that, the **workload proxy**, `afakt-workload-proxy`, which has nearly no rights on the host.
 
@@ -34,8 +34,8 @@ A hostile guest attacks the program that reads its messages first. For that reas
 | Process | Number | What it does | What it can't do |
 | --- | --- | --- | --- |
 | Worker | One for each host | Takes jobs from the server. Downloads images and prepares disks for a supervisor and starts it, or adopts a running one | Read guest data |
-| Supervisor | One for each workload | Starts and ends the virtual machine. Keeps the keys, the time limits, and the files. Makes all network connections | Parse guest data. Start any program but the proxy, and the hypervisor process on Linux |
-| Proxy | One for each workload | Reads everything from the guest. Runs the reconcile loop | Open a file, a socket, or a program |
+| Supervisor | One for each virtual machine | Starts and ends the virtual machine. Keeps the keys, the time limits, and the files. Makes all network connections | Parse guest data. Start any program but the proxy, and the hypervisor process on Linux |
+| Proxy | One for each virtual machine | Reads everything from the guest. Runs the reconcile loop | Open a file, a socket, or a program |
 | Hypervisor process | One for each virtual machine | Runs the guest's CPUs and devices | Reach the files of other workloads |
 
 On macOS and Windows, the hypervisor process is part of the system. On Linux, it's [`cloud-hypervisor`](https://www.cloudhypervisor.org/). [macOS](macos-vmm.md), [Linux](linux-vmm.md), and [Windows](windows-vmm.md) have the details, including how each system confines the processes.
@@ -109,6 +109,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 - **A failed step ends the supervisor,** and what it had started. The worker reports the step.
 - **After the boot, the guest has 30 seconds** to introduce itself.
 - **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker claims it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
+- **An `exited` workload starts the same way,** with a new supervisor on the same folder (proposed). Steps 1 and 2 are shorter then: the folder and the writable disks are there, and only the boot configuration is new. The supervisor deletes the [record of the last end](#end) right before step 10. If anything fails earlier, the record is still there, and the workload is still `exited`.
 
 **Step 3 depends on the system,** because each has its own way to end the children of a stopped service:
 
@@ -119,6 +120,19 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 | Windows | A short-lived program starts it and exits |
 
 **A supervisor inside the worker's own service doesn't survive.** In tests, stopping the worker's service on Linux ended 20 of 20 supervisors in it. With a unit for each supervisor, a new worker adopted 20 of 20. On Windows, the service manager also ended a supervisor that was a child of the worker. On macOS, 7 of 7 supervisors stayed when a test killed the worker.
+
+## End
+
+A supervisor ends with its virtual machine. When it's a planned end, it first has the guest save its files, and it leaves a record (proposed):
+
+1. The proxy reports that the last main container has ended for good, or a `stop`, a `delete`, or a time limit asks for the end.
+2. The proxy has the guest end the sidecars. Then the supervisor stores the rest of the output, the changes in the workspace, and `/output`. [Workload lifecycle](lifecycle.md#exit) has these steps.
+3. The proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
+4. The supervisor waits up to 5 seconds for the power-off. Then it destroys whatever is left of the virtual machine. If no answer came within the time limit, it does so right away.
+5. It writes the **record of the end**: the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
+6. It tells the worker, and the server if it's connected. Then it exits and lets go of the lock.
+
+The record is the difference between a workload that's `exited` and one that's `lost`. Everything that a [`logs`, `diff`, or `wait`](container-init.md#what-an-ended-workload-offers) shows after the end comes from this folder. No supervisor runs then.
 
 ## Files
 
@@ -134,6 +148,8 @@ Each workload has a folder that only its user can open:
 | State of the reconcile loop | Restart counts, delays, and the last known state of each container | Supervisor, with contents from the proxy |
 | Journal of calls (proposed) | The ID of each open call, and the position in its output | Supervisor, with contents from the proxy |
 | Quarantine flag | Whether the workload is in quarantine. See [Containment](containment.md) | Supervisor |
+| Record of the end (proposed) | How the last run ended. See [End](#end) | Supervisor, as its last step |
+| Changes and output (proposed) | The changes in the workspace as a patch, and `/output` as an archive, both from the end of the last run. The host never unpacks or applies them | Supervisor, with contents from the guest |
 | Logs | Output of main processes | Supervisor |
 | Console log | Messages of the guest's boot and its services, with a size limit | Supervisor |
 
@@ -147,14 +163,13 @@ The worker and the `afakt` command talk to the supervisor through the control so
 
 | Call | Effect |
 | --- | --- |
-| Apply | Take a new version of the spec, for `start`, `restart`, or `update`. The loop works towards it |
+| Apply | Take a new version of the spec, for `update`, for the `start` of a `created` workload, or for a launch in one. The loop works towards it |
 | Claim (proposed) | Give a warm virtual machine the ID and the spec of its workload |
 | Attach disks (proposed) | Attach disks that the worker has prepared, after a claim |
-| Stop | Stop the containers. The virtual machine stays |
+| Stop | [End](#end) the workload, and keep its folder |
 | Stop, kill, or restart one container | Acts on that container only. The call has its name from the spec, not an ID from the guest |
 | Pause or unpause containers (proposed) | Freeze the processes of all containers or of one, or let them run on. The virtual machine isn't affected |
-| Suspend (proposed) | Have the guest save and unmount its disks, then end the virtual machine. While a command runs, the supervisor refuses, unless this is a termination |
-| Terminate | Shut the guest down, then end the virtual machine |
+| Terminate | The same as a stop, and record it as a termination. The worker then stores or deletes the disks |
 | Status, events | Read the state of all containers, or follow the changes as a stream |
 | Statistics | The numbers for each container, which come from the guest, and those of the virtual machine, which the host measures |
 | Change the lease | Set new time limits |
@@ -166,6 +181,8 @@ The worker and the `afakt` command talk to the supervisor through the control so
 **The format is JSON-RPC 2.0** (proposed), as on the guest connection and the supervisor connection. A second format, such as gRPC, would only serve this one socket. A request doesn't name a workload, because the socket belongs to one.
 
 **Destroying or pausing the virtual machine, quarantine, and lease changes only exist here.** The supervisor's connection to the server isn't safe enough for them. The proxy reads what arrives there, and a guest that controls the proxy could drop or forge a request. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
+
+**A suspend has no call.** The worker packs the disks once the supervisor has exited. See [Workload lifecycle](lifecycle.md#suspend).
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 
@@ -220,7 +237,7 @@ Every 5 seconds, the proxy sends the guest an HTTP/2 `PING`. After two missed an
 4. If it's the same boot, the proxy repeats calls without an answer, and continues output where it stopped. Repeating is safe, because each call has an ID that the guest agent remembers.
 5. Without a new session after 30 seconds, the workload is `lost`, and the supervisor refuses new connections. It destroys the virtual machine 10 seconds later, or as soon as the guest has shut down (proposed).
 
-The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the proxy for that long, it shuts itself down and saves its disks. The host's 10 extra seconds are for that. A longer grace period for the containers wouldn't fit in there, so `KILL` follows 1 second after `TERM` (proposed). The supervisor closes its end when the session is over, so both timers start at nearly the same time. The guest's timer only stops when the host has accepted its new session. [Containment](containment.md#lift-a-quarantine) describes what a pause does to it. After a clean shutdown, people can still read the files on the disks, in another virtual machine.
+The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the proxy for that long, it shuts itself down and saves its disks. The host's 10 extra seconds are for that. A longer grace period for the containers wouldn't fit in there, so `KILL` follows 1 second after `TERM` (proposed). The supervisor closes its end when the session is over, so both timers start at nearly the same time. The guest's timer only stops when the host has accepted its new session. While a quarantine has paused the machine, the host's timer stands still. [Containment](containment.md#lift-a-quarantine) describes what a pause does to it. After a clean shutdown, the files on the disks are in order, and people can still read them in another virtual machine.
 
 | Special case | Result |
 | --- | --- |
@@ -243,9 +260,9 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | --- | --- |
 | **Proxy** | The supervisor destroys the virtual machine and reports the reason. The workload is `lost`. In quarantine, it leaves the virtual machine paused |
 | **Supervisor** | The virtual machine and the proxy have to end with it. The workload is `lost` |
-| **Hypervisor process** | The supervisor reports the reason and exits. The workload is `lost`, unless this was a termination. On Linux, it reads [`memory.events`](https://docs.kernel.org/admin-guide/cgroup-v2.html) to tell whether the kernel ended it for its memory use |
+| **Hypervisor process** | The supervisor reports the reason and exits. The workload is `lost`, unless this was a planned end. On Linux, it reads [`memory.events`](https://docs.kernel.org/admin-guide/cgroup-v2.html) to tell whether the kernel ended it for its memory use |
 | **containerd** | s6 starts it again. The containers run on, and the guest agent connects to it again |
-| **`afakt-container-init`** | The kernel ends all processes in that container. A launch in it ends as `lost`. The proxy starts a container with `hold` again. For others, the restart policy decides (proposed) |
+| **The first process of a container** | The kernel ends all other processes in that container. For a main process, that's the normal end, and the restart policy decides. If it was `catatonit`, the proxy starts the container again (proposed) |
 | **Worker** | Nothing, for the workload. The next worker adopts it |
 | **Server** | Nothing at first. The supervisor connects again. Launches and new commands wait |
 
@@ -266,7 +283,7 @@ The proxy exits when its pipe closes. On Linux, a parent-death signal ends it as
 
 A worker that starts looks through the folders of all workloads on its host:
 
-1. **The lock file.** If the worker can get the lock, the supervisor has ended. The worker kills what's left of the workload's processes and reports it as `lost`. It doesn't delete anything: the disks and logs stay until somebody deletes the workload. Linux has one exception: a new supervisor needs a moment to take the lock. To tell the two apart, the worker looks at the supervisor's systemd unit. An active unit means that the workload is starting (proposed).
+1. **The lock file.** If the worker can get the lock, the supervisor has ended, and the [record of the end](#end) says how. With a record, the workload is `exited`, or `terminated` if that was the reason (proposed). Without one, the worker kills what's left of the workload's processes and reports it as `lost`. It doesn't delete anything: the disks and logs stay until somebody deletes the workload. Linux has one exception: a new supervisor needs a moment to take the lock. To tell the two apart, the worker looks at the supervisor's systemd unit. An active unit means that the workload is starting (proposed).
 2. **The boot configuration.** While it's missing, another process is still preparing the workload, and the worker leaves it alone.
 3. **The adoption.** The worker reads the control key from the workload configuration, connects, and presents the new lease generation. The supervisor writes that to the lease generation file.
 
@@ -274,21 +291,21 @@ From then on, the supervisor refuses calls with a lower generation. An old worke
 
 **Open calls continue as well** (proposed). The supervisor keeps a journal with the ID of each open call and the position in its output. A new worker reads the journal and continues from there. Without one, it would have to guess whether the guest ever got a call.
 
-**An update of afakt leaves running supervisors alone.** It replaces the programs on disk, and a running supervisor keeps its version until its workload ends. The calls on the control socket have a version number (proposed). It isn't the build, because each update would then cut the worker off from all running workloads. It only goes up when the calls change. If the numbers differ, the worker or `afakt` refuses the workload and says so. afakt doesn't translate between two versions. The workload runs on within its time limits, and the person deletes it and starts again. A `delete` doesn't need the calls: it ends the supervisor's process, and the virtual machine ends with it (proposed).
+**An update of afakt leaves running supervisors alone.** It replaces the programs on disk, and a running supervisor keeps its version until it ends. The next `start` of the workload uses the new one. The calls on the control socket have a version number (proposed). It isn't the build, because each update would then cut the worker off from all running workloads. It only goes up when the calls change. If the numbers differ, the worker or `afakt` refuses the workload and says so. afakt doesn't translate between two versions. The workload runs on within its time limits, and the person deletes it and starts again. A `delete` doesn't need the calls: it ends the supervisor's process, and the virtual machine ends with it (proposed).
 
 ## Logs
 
 | Output of | Place | Kept |
 | --- | --- | --- |
-| Main processes | On the host. Each restart of a container starts a new file | Until some time after the termination |
-| Commands and launches | In the guest, up to 16 MiB each | 10 minutes after the command ends |
+| Main processes, with launches | On the host. Each run of a container starts a new file | Until some time after the termination |
+| Commands from `exec` | In the guest, up to 16 MiB each | 10 minutes after the command ends, and at the latest until the next boot |
 | The supervisor itself | On the host, in the user's folder for logs. On macOS, that's `~/Library/Logs/dev.afakt/` | Until a `delete` |
 
 - **The host keeps the logs of main processes,** because people read the output of a job after its virtual machine is gone. A guest also can't change what it has already sent.
 - **The format** is that of [Kubernetes' container runtimes](https://kubernetes.io/docs/concepts/cluster-administration/logging/). Each line has a time, the stream, and a mark for partial lines before its text.
 - **The supervisor rotates a file by size** and picks its name from the spec. The proxy only supplies the bytes. A file has at most 10 MiB, and a container has at most 5 of them (proposed), as in Kubernetes.
-- **The path is `CONTAINER/ATTEMPT.log`** in the workload's folder (proposed). The attempt is the container's `restart_count`.
-- **`logs -p`** shows the log of the previous run, after a restart.
+- **The path is `CONTAINER/ATTEMPT.log`** in the workload's folder (proposed). The attempt is 0 for the first run of the container, and goes up with each run after that, also when a `start` boots the workload again.
+- **`logs -p`** shows the log of the previous run, after a restart or a `start`.
 
 Log text comes from the guest. A program that prints it to a terminal has to remove control characters.
 
@@ -304,8 +321,8 @@ With `--local`, `afakt` starts the same supervisor directly. Commands don't need
 | Who may use it | Policy on the server | Whoever can open the folder |
 | Audit | The server's audit log | A log of events in the folder |
 | Owner | A worker with a lease generation | None. Any `afakt` of the same user |
-| Time limits | The supervisor | The supervisor |
-| After a crash | The worker kills leftover processes and reports `lost` | The next command with `--local` does the same |
+| Time limits | The supervisor. The server, while the workload is `exited` (proposed) | The supervisor. Nobody, while the workload is `exited` |
+| After a crash of the supervisor | The worker kills leftover processes and reports `lost` | The next command with `--local` does the same |
 | ID | From the server | From `afakt`, in the same format |
 | Commands | All | All but `preview` and `editor` |
 
@@ -329,6 +346,7 @@ The control socket and the supervisor's own log are in other folders. The pages 
 
 - When a worker stops, every supervisor on the host runs on, in 10 of 10 tries on each system. On macOS, that includes a stop by `launchd`.
 - When a supervisor hangs, its virtual machine is gone within 5 seconds after a destroy, in 20 of 20 tries. A destroy during the boot works too.
+- A worker that wasn't running when a command ended reports the workload as `exited`, with the right exit code.
 - After 100 forced breaks of the guest connection, a container's log has each line once.
 - A guest that opens and closes connections 1,500 times doesn't stop the supervisor on macOS.
 
@@ -340,6 +358,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them.
 - **A guest that doesn't answer for 5 seconds** loses its connection, and the supervisor then stops the virtual machine (tbhb-dev/afakt#627). The guest can't connect again.
 - **The host doesn't store logs.** Output stays in the guest.
+- **The virtual machine and its supervisor run on** after the workload's command has ended. A record of the end doesn't exist, and neither does `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
 - **The drivers aren't all there.** The Mac's code still calls Apple's framework directly, without the interface.
 - **The supervisor downloads images itself,** with a script. That work moves to the worker, or to `afakt` for `--local`.

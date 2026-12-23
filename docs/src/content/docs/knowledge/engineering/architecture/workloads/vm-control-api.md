@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:06:59Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:06:59Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -177,18 +177,16 @@ The host calls, and the guest answers. *Repeat* says whether the host may send t
 | `workspace.populate` | Mounts the disks and fills the workspace | Yes | 10 min, 1 h |
 | `workspaceStatus` | Asks whether files changed since the start | Yes | 10 min, 1 h |
 | `workspaceDiff` | Sends the changes as a patch | Yes | 10 min, 1 h |
-| `workspace.suspend` | Saves and unmounts the disks | Yes | 10 min, 1 h |
 | `workspace.export` | Sends a new workspace image. Builders only | Yes | 10 min, 1 h |
 | `writeRunFiles` | Replaces `/input` and `/context` | Yes | 30 s, 5 min |
 | `extractChanges` | Sends `/output` as an archive | Yes | 10 min, 1 h |
 | `container.create` | Creates a container, and starts nothing | Yes | 10 min, 1 h |
-| `container.start` | Starts its main process | Yes | 10 s, 60 s |
+| `container.start` | Starts its first process | Yes | 10 s, 60 s |
 | `container.stop` | Ends its processes | Yes | Grace period and 10 s, 2 min |
 | `container.remove` | Deletes it | Yes | 60 s, 10 min |
 | `container.status` | Lists the containers and their states | Yes | 1 s, 5 s |
 | `container.update` | Changes its limits | Yes | 1 s, 5 s |
 | `container.pause`, `container.unpause` | Freezes and thaws it | Yes | 1 s, 5 s |
-| `launch.run` | Starts the program of a launch | Yes | 10 s, 60 s |
 | `exec` | Starts a command | Yes | 10 s, 60 s |
 | `debug` | Starts a debug container | Yes | 10 s, 60 s |
 | `attach` | Opens another tunnel to a task | Yes | 1 s, 5 s |
@@ -211,8 +209,8 @@ The guest sends **notifications,** which have no answer:
 | Notification | Contents | When |
 | --- | --- | --- |
 | `workspace.populated` | The result of filling the workspace | Once for each `workspace.populate` |
-| `container.exited` | How a main process ended | Once for each `container.start` |
-| `taskExited` | How a task ended | Once for each launch, command, and debug container |
+| `container.exited` | How a container's first process ended | Once for each `container.start` |
+| `taskExited` | How a task ended | Once for each command and debug container |
 | `portChanged` | A port opened or closed | While a watch runs, up to 64 a second |
 | `fs.changed` | A file changed | While a watch runs, up to 64 a second |
 
@@ -229,7 +227,6 @@ The names in the parameter tables below are complete, and an unknown one is an e
 | `writeRunFiles` | `tunnel` |
 | `extractChanges`, `workspace.export` | `tunnel`, `limit` |
 | `workspaceDiff` | `tunnel`, `from` |
-| `launch.run` | `task_id`, `command` |
 | `exec` | `id`, `command` |
 | `debug` | `id`, `image`, `digest` |
 | `attach` | `task_id`, `tunnel` |
@@ -261,9 +258,9 @@ Some calls need another one first:
 | --- | --- |
 | The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.populate`, `watchPorts`, `openPort`, and `shutdown` |
 | `workspace.populate` has answered | `extractChanges`, because the disk with `/output` is mounted |
-| `workspace.populated` has arrived | `workspaceStatus`, `workspaceDiff`, `workspace.suspend`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
-| `container.start` has answered | `launch.run`, `exec`, `debug`, and `top` for this container |
-| `workspace.suspend` has answered | Nothing, if all disks are unmounted. The host ends the virtual machine |
+| `workspace.populated` has arrived | `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
+| `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
+| `shutdown` has answered | Nothing. The host ends the virtual machine |
 
 A call that comes too early fails with `workspace_not_ready` or `container_not_running`.
 
@@ -275,9 +272,10 @@ The proxy checks where a request comes from before it passes it on. The guest ca
 | --- | --- |
 | `syncClock`, `workspace.populate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts`, `rotateGuestConnectionToken` | The proxy itself |
 | `health` | The proxy, and the worker |
-| `writeRunFiles`, `launch.run`, `workspace.suspend` | The worker. For a local workload, the `afakt` command |
+| `writeRunFiles` | The worker, before a launch. It also gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does both |
 | `workspace.export` | The worker, in a builder only |
-| `workspaceStatus`, `workspaceDiff`, `extractChanges` | The worker, to collect results and for the workload's `diff` |
+| `workspaceStatus` | The worker |
+| `workspaceDiff`, `extractChanges` | The supervisor, at the end of a workload (proposed). The worker, for the workload's `diff` |
 | `exec`, `attach`, `signal` | The worker for its own steps. Others need `workloads.exec`, `workloads.execs.attach`, or `workloads.execs.signal` |
 | `debug` | Whoever has `workloads.debug`, after the audit record |
 | `openPort` | The server, for a port forward or a preview that it has allowed. For a local workload, the `afakt` command. The worker isn't involved, so it can restart meanwhile |
@@ -285,27 +283,27 @@ The proxy checks where a request comes from before it passes it on. The guest ca
 | `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/output` |
 | `fs.*` that write | Whoever has `workspaces.files.write`. During a launch, also `workspaces.write-busy` |
 | `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch` and to update the branch after a push |
-| `shutdown` | The supervisor, for a termination |
+| `shutdown` | The supervisor, at the end of a workload |
 
 The dotted names that start with `workloads` and `workspaces` are permissions on the server. For a local workload, whoever can use its control socket may do all of this. [Command execution](command-execution.md) has the routes.
 
-`root` and `unconfined` in an `exec` are for afakt's own steps. The server refuses them in requests from people, because the guest can't tell the two apart. For a local workload, the proxy does.
+**An `exec` can't ask for root, and it can't turn Landlock off** (proposed). No field exists for either. afakt's own steps need neither, because the guest agent takes them from outside the containers.
 
 ### Clock and health
 
 - **`health`** takes `{}`, and returns `uptime_ms`, `containerd_ready`, and `addons_ready`, a list with the names of the add-ons whose check passes. It tests the guest agent from end to end, and has no errors of its own: no answer in time means that the guest isn't healthy. Whether the connection lives is a question for the HTTP/2 `PING`. The proxy calls it in each new session, and then on a timer (proposed). Nobody has set an interval yet.
-- **`syncClock`** takes `now`, a time in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) with nanoseconds, and returns `{}`. The host takes the time when it writes the request. The call comes first in every session, because the guest's clock stands still while the machine is paused, and certificates and logs need the right time. A failure is `settimeofday_failed` (`-32603`).
+- **`syncClock`** takes `now`, a time in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) with nanoseconds, and returns `{}`. The host takes the time when it writes the request. The call comes first in every session, because the guest's clock can stand still while the machine is paused, depending on the hypervisor. Certificates and logs need the right time. A failure is `settimeofday_failed` (`-32603`).
 
 ### Workspace
 
-**`workspace.populate`** runs once, before the first container. [Workload lifecycle](lifecycle.md) says what filling a workspace means.
+**`workspace.populate`** runs once in each boot, before the first container. [Workload lifecycle](lifecycle.md) says what filling a workspace means.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `mode` | `fresh`, `empty`, `resume`, `build` | See below |
+| `mode` | `fresh`, `empty`, `restart`, `resume`, `build` | See below |
 | `devices` | 1 to 4 | The disks: `role`, `identity`, and `bytes` |
 | `generation` | Integer from 0 | The [disk generation](lifecycle.md) |
-| `image` | `digest` and `commit` | The workspace image. For `fresh` and `resume` |
+| `image` | `digest` and `commit` | The workspace image. For `fresh`, `restart`, and `resume` |
 | `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` and `build` |
 | `start_ref` | String, up to 1,024 | The ref to fetch it from |
 | `fetch_refs` | Up to 64 strings of 1,024 | More refs that the launch needs |
@@ -317,7 +315,8 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 | --- | --- | --- |
 | `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script |
 | `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else |
-| `resume` | `workspace`, `home`, `scratch`, and `image` if the workspace has one | Mount, and compare the generation with the one on the disk. No fetch, and no setup script |
+| `restart` (proposed) | `workspace`, `home`, `scratch`, and `image` if the workspace has one. All from the last boot | Mount, and compare the generation with the one on the disk. Nothing gets formatted. No fetch, and no setup script |
+| `resume` | The same roles, with a new `scratch` | The same, and prepare the scratch disk |
 | `build` | `build`, `scratch` | Clone the start commit into `/work/build/tree`, and run the setup script with `AFAKT_SETUP_PHASE=build` |
 
 1. The guest checks the devices, mounts them, fetches, and checks out.
@@ -344,9 +343,9 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 | `error` | `reason` (`disk_full`, `setup_start_failed`, `internal`) and `message`, up to 2,048 characters |
 
 - **Only `request_id` is always there.** After a success, all fields but `error` are. With an `error`, the others say how far the guest got.
-- **After a `resume`,** `fetched` is `false`, and the status of `setup` is `none`.
+- **After a `restart` or a `resume`,** `fetched` is `false`, and the status of `setup` is `none`.
 - **A setup script that fails isn't an error here.** The launch goes on, and the report says so.
-- **After any real error, in the answer or in the report, the host destroys the machine** and never uses its disks again. That's also what happens when the time runs out. Another try gets a new machine and empty disks.
+- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which is `exited` again.
 - **The host accepts one report for each call,** and drops any other.
 
 | Error of `workspace.populate` | Code |
@@ -363,7 +362,6 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 | `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready` (`-32003`) |
 | `writeRunFiles` | `tunnel`, `record_tree` | `bytes`, `sha256`, `tree` | `bad_archive` (`-32602`), `disk_full` (`-32004`), `write_failed` (`-32603`) |
 | `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
-| `workspace.suspend` | `{}` | `generation`, `unmounted` | `workspace_not_ready` (`-32003`), `container_stop_failed` (`-32603`) |
 | `workspace.export` | `tunnel`, `limit` | `bytes`, `sha256` | `no_export_image` (`-32003`), `image_too_large` (`-32004`) |
 
 **`workspaceStatus` and `workspaceDiff` never use the agent's Git folder:**
@@ -378,16 +376,16 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 - **`from`** has to be a commit that the guest recorded when it filled the workspace, or a tree from `writeRunFiles`. For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. For an empty workspace, it's Git's empty tree.
 - **The host sets the limit for a diff.** It counts while it reads. Above the limit, it closes the tunnel and cancels the call.
 
-**`writeRunFiles`** comes before each launch, also after a resume:
+**`writeRunFiles`** comes before each launch, once the workspace is ready and before the main container starts:
 
 - **The archive** is a tar file with only `input/` and `context/`. The guest refuses absolute paths, `..`, links, and devices. The host has a limit for the size, and refuses the launch before the call if it's larger.
 - **The guest unpacks into new folders and swaps them,** so nobody sees half a launch. The files belong to root, and containers can only read them. The log of the setup script, `/context/setup.log`, stays.
-- **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). The worker sets it for every launch but the first, and only before the harness starts. It keeps the first `tree` of a launch, so a repeated call can't change it.
+- **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). The worker sets it for every launch but the first. It keeps the first `tree` of a launch, so a repeated call can't change it.
 - **Declared scratch volumes stay as they are.**
 
 **`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`. The method has no parameter for a Git ref, and the guest refuses one.
 
-**`workspace.suspend`** stops the containers, runs `fstrim`, writes the next generation, syncs, and unmounts. Each unmount has 30 seconds. The worker gets the diff and `/output` before that. `unmounted` is only `true` if every unmount worked. If one didn't, the suspend has failed, and the virtual machine stays. A repeat unmounts what's still mounted. [Workload lifecycle](lifecycle.md#suspend) has the steps around it.
+**At the end of a workload,** the supervisor calls `workspaceDiff` and `extractChanges` after the last container has ended, and `shutdown` after that (proposed). It stores both results without reading them. No call packs a disk for a [suspend](lifecycle.md#suspend), because the worker does that once the virtual machine is gone.
 
 **`workspace.export`** turns the clone of a builder into a workspace image:
 
@@ -400,7 +398,7 @@ The host hashes what it receives. That's the digest that counts, and not the gue
 
 ### Containers
 
-The host works out everything that depends on policy or on the image's configuration, and sends the result. The guest makes no such choice. [Container init](container-init.md) says how it applies them.
+The host works out everything that depends on policy or on the image's configuration, and sends the result. The guest makes no such choice. [Container processes](container-init.md) says how it applies them.
 
 **`container.create`:**
 
@@ -409,10 +407,10 @@ The host works out everything that depends on policy or on the image's configura
 | `name` | DNS label, up to 63 | Unique in the workload |
 | `image` | 1 to 255 characters | For logs and status |
 | `digest` | `sha256:` and 64 hex digits | The image. Its disk has to be there already |
-| `hold` | Boolean | No main process. The container waits for tasks |
-| `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd` |
+| `hold` | Boolean | No command. `catatonit` is process 1 and holds the container open |
+| `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd`. In an `agent` workload, the one of the launch |
 | `working_dir` | Absolute path | For the main process |
-| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image and of the spec. `env` wins |
+| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec and the launch. `env` wins |
 | `user` | Up to 128, `USER` or `USER:GROUP` | Names or numbers, and only digits mean a number. The guest looks names up in the image |
 | `tty`, `stdin` | Boolean | A terminal, and open input, for the main process. Without `stdin`, it reads from `/dev/null` |
 | `shm_bytes` | From 1 MiB | The size of `/dev/shm`. The limit for all numbers of bytes is 2^53 - 1 |
@@ -422,6 +420,8 @@ The host works out everything that depends on policy or on the image's configura
 | `addons` | Up to 16 names | The [add-ons](add-ons.md) that this container may use |
 
 All fields are required except `args`, `working_dir`, `image_env`, `env`, `resources`, and `addons`. The host keeps the restart policy, probes, the order of containers, and the spec's `ports` to itself, because the guest decides nothing about them.
+
+**The first call after a boot may change a container from the last boot** (proposed). It keeps its writable layer and gets the new settings. That's how each launch gets its own command.
 
 **The whole message has to fit into 64 KiB.** The server refuses a spec whose message wouldn't, when somebody creates the workload.
 
@@ -442,9 +442,6 @@ A **mount** has a `type`, a `path`, and `read_only`. All of them are `nosuid` an
 | Field | `strict` | `standard` | `privileged` |
 | --- | --- | --- | --- |
 | `read_only_root` | `true` | `false` | `false` |
-| `init_capabilities` | The 14 | The 14 | All 41 |
-| `bounding_capabilities` | None | The 14 | All 41 |
-| `no_new_privileges` | `true` | `false` | `false` |
 | `seccomp` | `default` | `default` | `unconfined` |
 | `unmask` | `false` | `false` | `true` |
 | `devices` | `default` | `default` | `vm` |
@@ -456,10 +453,12 @@ A **mount** has a `type`, a `path`, and `read_only`. All of them are `nosuid` an
 | `exec.landlock` | `launch` | `wide` | `wide-system` |
 | `exec.no_new_privileges` | `true` | `true` | `true` |
 
-`main` is for the main process, and `exec` for commands. A launch isn't in the table, because it has the same limits in every preset.
+`main` is for the main process, and `exec` for commands.
 
-- **`init_capabilities`** are those of process 1, `afakt-container-init`. **`bounding_capabilities`** are the most that the main process and its children can ever have.
-- **`write_paths` is optional.** Without it, there are no more folders to write to. With `hold`, `main` is missing. All other fields are required.
+- **For a launch, `main` is the same in every preset:** no capabilities, the `landlock` value `launch`, and `no_new_privileges`. Only then, `main.ports` has the port list from the agent's profile (proposed).
+- **The capabilities are also the bounding set** of the process, so its children can never get more.
+- **`catatonit` has no field,** because it always runs as the run user, without capabilities and with `no_new_privileges` (proposed).
+- **`write_paths` and `main.ports` are optional.** Without `write_paths`, there are no more folders to write to. With `hold`, `main` is missing. All other fields are required.
 - **Hooks of development containers have no fields yet** (proposed). They need the settings of `main` with another user, and a way for `exec` to say so. Both wait until afakt reads `devcontainer.json`.
 
 The values mean:
@@ -482,10 +481,9 @@ The values mean:
 1. With `hold`, there's no `args`, `working_dir`, or `security.main`, and `tty` and `stdin` are false. Without it, all three are there.
 2. No two mounts have the same path. No path has `.`, `..`, a double slash, a slash at its end, or a NUL.
 3. No mount is at or under `/.afakt`, `/dev`, `/proc`, or `/sys`. No entry of `write_paths` is `/`, or at or under `/.afakt`, `/proc`, or `/sys`.
-4. With a `landlock` other than `none`, `no_new_privileges` is true. If it's true for the container, it's true for each task.
-5. The capabilities of a task are all in `bounding_capabilities`.
-6. A mount has a `name` for `scratch` and `image`, a `digest` for `image`, and a `seed` for `home`. No other type has these fields.
-7. No argument and no variable has a NUL.
+4. With a `landlock` other than `none`, `no_new_privileges` is true. `main.ports` needs the `landlock` value `launch`.
+5. A mount has a `name` for `scratch` and `image`, a `digest` for `image`, and a `seed` for `home`. No other type has these fields.
+6. No argument and no variable has a NUL.
 
 **The result** has `applied`, the `security` that the guest recorded. The host compares it with what it sent. That finds mistakes in afakt, and proves nothing about a hostile guest.
 
@@ -493,7 +491,7 @@ The values mean:
 | --- | --- | --- |
 | `invalid_params` | `-32602` | A field breaks a rule |
 | `unknown_user` | `-32602` | The image has no such user or group |
-| `container_exists` | `-32002` | The name belongs to a different request. The same request gets its first answer again |
+| `container_exists` | `-32002` | The name belongs to a different request from this boot. The same request gets its first answer again |
 | `image_not_attached` | `-32003` | No disk has the digest of the image, or of an `image` mount |
 | `workspace_not_ready` | `-32003` | The workspace isn't ready |
 | `addon_unknown` | `-32003` | The VM image doesn't have it |
@@ -506,7 +504,7 @@ The values mean:
 
 | Method | More parameters | Result | Errors |
 | --- | --- | --- | --- |
-| `container.start` | `task_id`, `tty_size`, `tunnel`. None of them with `hold` | `container_build`, `started` | `no_such_container` (`-32001`), `container_init_mismatch`, `start_failed` (`-32603`) |
+| `container.start` | `task_id`, `tty_size`, `tunnel`. None of them with `hold` | `started` | `no_such_container` (`-32001`), `landlock_unavailable`, `start_failed` (`-32603`) |
 | `container.stop` | `grace_ms` up to 60,000 | `{}`, after all processes have ended | `no_such_container` (`-32001`) |
 | `container.remove` | | `{}` | `container_running` (`-32003`) |
 | `container.status` | `name` is optional | `containers`: name, state (`created`, `running`, `paused`, `exited`), `request_id` of the last start, and its end | `no_such_container` (`-32001`) |
@@ -517,36 +515,34 @@ In the [status](model.md#status), the host shows `created` as `waiting` and `exi
 
 On the [editor's container](network-ingress.md#container-of-the-editor), `container.stop` also ends the terminals that it opened in the workload's container (proposed).
 
-`container_build` is the build of `afakt-container-init`. If it isn't the guest agent's own, the start fails with `container_init_mismatch`.
+A missing program isn't an error of `container.start`. The launcher has started by then, and the container ends with 127. [Container processes](container-init.md#the-launcher) has these codes.
 
 Kata Containers has [similar calls](https://github.com/kata-containers/kata-containers/blob/81a26f712e4bb09a2a9107a5fd6611a5d400a004/src/libs/protocols/protos/agent.proto) between its host and its guest agent, with one large difference: there, the host dials.
 
-**`container.exited`** says how a main process ended:
+**`container.exited`** says how a container's first process ended:
 
 | Field | Meaning |
 | --- | --- |
 | `name`, `request_id` | The container, and the `container.start` that this ends. A restart has another ID |
-| `reason` | `exited`, `signaled`, `oom_killed`, or `lost` |
+| `reason` | `exited`, `oom_killed`, or `lost` |
 | `code` | 0 to 255. After a signal, 128 plus its number. Missing for `lost` |
-| `signal` | 1 to 64, only for `signaled` and `oom_killed` |
 | `started_at_ms`, `finished_at_ms` | Unix time in milliseconds, by the guest's clock. The first is missing if the guest doesn't know it |
 
 - **`name`, `request_id`, `reason`, and `finished_at_ms` are always there.**
-- **A container with `hold` sends it too** when it ends, although it has no main process.
+- **A container with `hold` sends it too** when it ends, although it has no command.
 - **`finished_at_ms` is when the container ended,** or when the guest noticed.
 - **The host only accepts it for a start that hasn't ended yet.**
-- **A signal is a number here,** because any of them can end a process, `SEGV` included.
+- **There's no field for a signal,** because containerd only reports the code. A program that returns 137 itself looks as if `KILL` had ended it.
 - **No rule and no bill depends on it,** because all of this comes from the guest.
 - **After a break, the host asks for `container.status`,** in case a notification got lost.
 
 ### Tasks
 
-A *task* is a process with a log: a main process, a launch, a command, or a debug container. [Command execution](command-execution.md) describes what people see of it. Task IDs come from the host and match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`.
+A *task* is a process with a log: a main process, a command, or a debug container. A launch is the main process of its container, so `container.start` starts it. [Command execution](command-execution.md) describes what people see of it. Task IDs come from the host and match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`.
 
 | Method | Parameters | Result |
 | --- | --- | --- |
-| `launch.run` | `container`, `task_id`, `command`, `root`, `ports`, `tty`, `tty_size`, `tunnel` | `task_id`, `started` |
-| `exec` | `container`, `id`, `command`, `root`, `unconfined`, `ports`, `tty`, `tty_size`, `tunnel` | `exec_id`, `started` |
+| `exec` | `container`, `id`, `command`, `ports`, `tty`, `tty_size`, `tunnel` | `exec_id`, `started` |
 | `debug` | `container`, `id`, `image`, `digest`, `command`, `tty`, `tty_size`, `tunnel` | `exec_id`, `started` |
 | `attach` | `task_id`, `tunnel` | `next_offset`, `exited` |
 | `confirmOutput` | `task_id`, `offset` | `{}` |
@@ -558,18 +554,18 @@ A *task* is a process with a log: a main process, a launch, a command, or a debu
 | `container` | The name. Without it, the default container |
 | `command` | `args` (1 to 4,096), `env` (up to 256, `NAME=value`), and `dir` (up to 4,096 characters). `debug` can leave it out, and starts the image's shell |
 | `tty_size` | `{"Width": 120, "Height": 40}`, each 1 to 65,535 |
-| `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries such as `"8080"` or `"8000-8100"`, in `connect` and `bind`, or in `add_connect` and `add_bind` (proposed). Without it, `common`. The host sends the rules as somebody wrote them, and `afakt-container-init` expands them |
+| `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries such as `"8080"` or `"8000-8100"`, in `connect` and `bind`, or in `add_connect` and `add_bind` (proposed). Without it, `common`. The host sends the rules as somebody wrote them, and the guest agent expands them |
 | `tunnel` | `id`, `offset` (0 by default), and `role` (`writer` by default, or `reader`). An `exec` without it is detached |
 
-- **The guest agent passes `launch.run`, `exec`, and `signal` on** to [`afakt-container-init`](container-init.md), which starts the process, sends the signal, and writes the log. For `debug`, the guest agent does this itself through containerd.
-- **A `debug` container is always root,** so the call has no `root` field. Everything else is as with `exec`.
+- **The guest agent starts and signals each task through containerd,** and writes its log itself. [Container processes](container-init.md#commands-from-exec) has the steps in the container.
+- **A `debug` container is always root.** Everything else is as with `exec`.
 - **A command from `exec` works with or without a launch.** Its variables come from the image, the spec, and `command.env`, and never from another process.
-- **`unconfined` turns Landlock off.** Like `root`, it's only for afakt's own steps.
-- **The answer comes when the process has started.** The task itself has no time limit here. The program that asked for a launch has one of its own.
+- **The answer comes when the launcher has started.** The task itself has no time limit here.
 - **The same ID never starts twice.** The guest keeps a SHA-256 of the request, without `_meta` and `tunnel`. The same request again gets `started: false` and a tunnel to the existing task. A different one with the same ID gets `task_exists`.
 - **Without a tunnel, the output goes to the log.** `attach` can read it at any time.
 - **`next_offset` is the number of the next entry in the log.** With it, a client knows how much is coming before the live output.
-- **`signal` without a `task_id`** goes to the running launch. It's a call and not a channel, because a task without a tunnel has to get it too. `KILL` ends every process of the task.
+- **`signal` without a `task_id`** goes to the main process of the default container. It's a call and not a channel, because a task without a tunnel has to get it too.
+- **A signal reaches the first process of the task,** and not its children. When that's the main process, `KILL` ends everything in the container.
 - **`no_such_task` for a `signal`** counts as success for a caller that wanted the task to end.
 - **`confirmOutput`** lets the guest delete the entries before `offset` from the log of a long task.
 
@@ -578,23 +574,23 @@ A *task* is a process with a log: a main process, a launch, a command, or a debu
 | `bad_exec_id`, `bad_signal`, `offset_beyond_log` | `-32602` | The value is wrong |
 | `no_such_task` | `-32001` | The ID is unknown, or its log is deleted |
 | `task_exists` | `-32002` | See above |
-| `container_not_running`, `container_paused` | `-32003` | The container has no `afakt-container-init`, or somebody paused it |
+| `container_not_running`, `container_paused` | `-32003` | The container's first process has ended or never started, or somebody paused it |
 | `image_not_attached` | `-32003` | For `debug` |
 | `too_many_tasks` | `-32004` | 16 tasks are running, not counting main processes |
 | `too_many_readers` | `-32004` | The task has 3 readers |
-| `landlock_unavailable` | `-32603` | The kernel has a Landlock version below 6. Not with `unconfined` |
-| `start_failed` | `-32603` | The program doesn't exist, can't run, or anything else |
+| `landlock_unavailable` | `-32603` | The kernel has a Landlock version below 6, and the settings of the task need it |
+| `start_failed` | `-32603` | containerd couldn't start the launcher. A missing program isn't an error, and gives the exit code 127 |
 
-**`taskExited`** has `task_id`, `code`, `signal`, and `lost`. The guest sends it when the exit code is in the log, even without an open tunnel. The fields have the same meaning as in the [status](#frames) of a tunnel.
+**`taskExited`** has `task_id`, `code`, and `lost`. The guest sends it when the exit code is in the log, even without an open tunnel. The fields have the same meaning as in the [status](#frames) of a tunnel.
 
 #### Program of an agent's session
 
-The program that controls an agent's session speaks the [Agent Client Protocol](https://agentclientprotocol.com/) on its input and output, and runs as a launch as long as the session does. These rules also apply to any `exec` whose input stays open (proposed):
+The program that controls an agent's session speaks the [Agent Client Protocol](https://agentclientprotocol.com/) on its input and output, and is the command of a [launch](lifecycle.md#launches). These rules also apply to any `exec` whose input stays open (proposed):
 
 - **The host passes the bytes on and never reads the protocol.** The server owns the session, and the worker passes channels 0 and 1 between the two.
 - **Only `[255, 0]` closes its input.** To end a session, the server sends that, and the program exits. A tunnel that breaks closes nothing.
 - **The last entry is always an `exit`,** whatever ended the program. If a turn was running, the server marks it as interrupted.
-- **A session has one program at a time.** A new one gets a new task ID, and starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there. That needs a workload that still runs.
+- **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
 - **The number of a log entry isn't a position in the session.** It counts writes of one task in one boot, and a new program starts at 0 again. The server's transcript counts for itself, and goes on across programs, workers, and workloads. An entry can have half a message, or more than one.
 - **Its output has no limit in total.** [Command execution](command-execution.md#main-processes) has the rule that replaces the 16 MiB.
 
@@ -652,7 +648,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 - **`fs.write` and `fs.replace`** write a temporary file in the same folder, sync it, and rename it. A reader never sees half a file. `old` has to occur exactly once, unless `all` is set.
 - **`fs.write` with `archive`** unpacks a tar file under `path`. The guest refuses absolute paths, `..`, devices, hard links, and symbolic links that lead out.
 - **`fs.move` between `/workspace` and `/output`** copies and then deletes, because a rename can't do that. `fs.link` makes a symbolic link, and stores `target` as it is.
-- **`fs.changed`** has `watch_id`, `path`, `op` (`create`, `write`, `remove`, `rename`), and `generation`. If the guest had to drop some, it sends `{"watch_id": …, "rescan": true}`, and the client lists the files again. A watch ends with the session, and with a suspend. The server's stream to the client then says `ended`, and the client starts a new watch after a resume.
+- **`fs.changed`** has `watch_id`, `path`, `op` (`create`, `write`, `remove`, `rename`), and `generation`. If the guest had to drop some, it sends `{"watch_id": …, "rescan": true}`, and the client lists the files again. A watch ends with the session, and with the virtual machine. The server's stream to the client then says `ended`, and the client starts a new watch after a resume.
 - **The host counts the bytes** of each transfer and stops it at its own limit.
 
 | Error | Code | Methods |
@@ -705,9 +701,9 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 ### Shutdown
 
-**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `{}`.
+**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
 
-- **The answer means that the files are safe.** All processes have ended, and the disks are synced and unmounted. The host can end the machine right away.
+- **The answer means that the files are safe.** All processes have ended, and the disks are synced and unmounted. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
 - **An error means that the save isn't confirmed,** because a disk couldn't be unmounted or a write failed. The code is `-32603`, with the reason `save_failed` (proposed). The host ends the machine anyway.
 - **[VM init](vm-init.md) has the order** of the steps in the guest.
 - **The supervisor starts its own timer first,** of the grace period plus 10 seconds. A guest that never answers can't delay the end.
@@ -723,7 +719,7 @@ Bytes don't fit into messages of 64 KiB, and a slow command shouldn't hold up a 
 
 | Kind | Path | Name of the format | Calls | When the guest opens it |
 | --- | --- | --- | --- | --- |
-| Task | `/v1/execs/{task_id}` | `afakt.tunnel.exec.v1` | `exec`, `launch.run`, `debug`, `attach`, `container.start` | Within 1 s after its answer |
+| Task | `/v1/execs/{task_id}` | `afakt.tunnel.exec.v1` | `exec`, `debug`, `attach`, `container.start` | Within 1 s after its answer |
 | Port | `/v1/ports/{tunnel_id}` | `afakt.tunnel.bytes.v1` | `openPort` | Within 1 s after its answer |
 | Transfer | `/v1/transfers/{tunnel_id}` | `afakt.tunnel.transfer.v1` | All others with a `tunnel` | As soon as the call arrives, before there are any bytes. The answer comes after the tunnel |
 
@@ -773,15 +769,14 @@ A **task's status** is one of these JSON objects, and `exit` is always last:
 
 ```json
 {"type": "truncated", "dropped_after": 16777216}
-{"type": "exit", "code": 137, "signal": "KILL", "lost": false}
+{"type": "exit", "code": 137, "lost": false}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `dropped_after` | The number of bytes that the log kept. The task goes on, and its later output is gone |
 | `code` | The exit code. After a signal, 128 plus its number |
-| `signal` | `INT`, `TERM`, `KILL`, `HUP`, or `WINCH`, or empty. For any other signal, only `code` has it |
-| `lost` | `afakt-container-init` ended before the task did, so nobody knows the real exit code |
+| `lost` | containerd has no record of how the task ended, so nobody knows the real exit code |
 
 A **transfer's status** is `{"type": "end", "bytes": 1024, "sha256": "…"}`. The answer to the call repeats both values. If they don't match what the other side counted, the host treats the call as failed, with `transfer_mismatch`. The host also counts the bytes itself. Above its limit, it closes the tunnel and cancels the call. It never relies on the guest's limit.
 
@@ -791,7 +786,7 @@ A **transfer's status** is `{"type": "end", "bytes": 1024, "sha256": "…"}`. Th
 - **The guest sends what's in the log first,** and then follows it live, with a look every 10 ms. A tunnel that opens late, or after the end of the task, misses nothing.
 - **One tunnel is the writer.** Only it can send channels 0, 4, and 255. A new writer replaces the old one, whose tunnel the guest closes.
 - **Up to 3 readers can be there too.** They get the same output. A reader that sends something gets closed. The server only opens one for a client that wants older output than the writer's.
-- **Closing a tunnel means detaching.** The task goes on, and its input stays open. Only `[255, 0]` closes the input. When a task has to end because a person's connection broke, as with a foreground `run`, the host sends a `signal`. [Workload lifecycle](lifecycle.md#disconnects) has that rule.
+- **Closing a tunnel means detaching.** The task goes on, and its input stays open, because containerd's shim holds it. Only `[255, 0]` closes the input. When a task has to end because a person's connection broke, as with a foreground `run`, the host sends a `signal`. [Workload lifecycle](lifecycle.md#disconnects) has that rule.
 - **After `exit`, the host closes the tunnel in the normal way.** That confirms the exit code, and the guest deletes the log 10 minutes later. After any other end, the next `attach` gets the exit code again. A log that nobody confirms stays until the end of the workload, or until [its space runs out](command-execution.md#logs-of-commands).
 - **The host waits 1 second for the end of the stream** after an `exit`, then resets it. A reset confirms nothing.
 - **The host never sends input twice.** After a break, nobody knows whether it arrived.
@@ -1021,7 +1016,7 @@ After the new hello with the same boot ID, the proxy goes in this order:
 | A start of a task or container without an answer | The same call with the same ID |
 | `workspace.populate` | The same call with the same ID. The guest answers from memory or from `populated.json`, or once the work is done. A fetch that was running fails with the session, and the call with it. If the notification went out on the dead connection, it sends it again |
 | `workspaceDiff`, `extractChanges`, `writeRunFiles`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
-| `workspaceStatus`, `workspace.suspend`, `signal`, `shutdown`, and other calls that are safe to repeat | A new call |
+| `workspaceStatus`, `signal`, `shutdown`, and other calls that are safe to repeat | A new call |
 | `watchPorts`, `fs.watch` | A new watch. Its result replaces the list on the host. For files, the client lists them again |
 | `openPort` | Nothing. The connection is gone, and the client connects again |
 | A changing `fs.*` or `git.run` | The same call with the same ID. If the guest agent has restarted since, it fails with `unavailable` (proposed) |
@@ -1119,15 +1114,15 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 | Calls at the same time | 16, and a running command counts (tbhb-dev/afakt#632). The next one fails without a reason |
 | Who reads the guest's messages | The supervisor itself. There's no proxy yet |
 
-The new protocol replaces the old one in one step, before networking, because networking needs it. They don't run side by side. At first, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. The calls for files, Git, workspaces, and suspending come after networking.
+The new protocol replaces the old one in one step, before networking, because networking needs it. They don't run side by side. At first, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. The calls for files, Git, and workspaces come after networking.
 
 ## Open questions
 
-- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
+- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. A launch is a main process too. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
 - **How does a guest agent keep its token when it restarts?** Until that's decided, a crash of the guest agent ends the workload. [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
 - **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestConnectionToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends many `WINDOW_UPDATE` frames, which count. A flood of dropped messages also slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed. A burst below 200 would end it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a few milliseconds.
-- **Do all methods get a group in their names?** `workspace.suspend` and `launch.run` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
+- **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
 - **Which tunnels need two streams for data in both directions?** Recommendation: none at first. The pair for a port would count as one of its 32. Decide when somebody measures a port or a task that stops because of it.
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
 - **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3, because the log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.

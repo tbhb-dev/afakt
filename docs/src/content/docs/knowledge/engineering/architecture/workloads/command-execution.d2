@@ -7,7 +7,7 @@ cli: afakt
 server: afakt server
 proxy: "Supervisor\nand proxy"
 agent: afakt-guest-agent
-init: afakt-container-init
+init: containerd
 
 cli -> server: create the command
 server -> server: check, audit record
@@ -15,8 +15,9 @@ server -> cli: ID
 cli -> server: open the stream
 server -> proxy: exec with ID
 proxy -> agent: exec with ID
-agent -> init: start
-init -> init: "output to the log"
+agent -> init: "start the launcher,\nwhich becomes the command"
+init -> agent: output
+agent -> agent: "output to the log"
 agent -> proxy: log from entry 0
 proxy -> server: output
 server -> cli: output
@@ -26,7 +27,8 @@ break: Connection breaks {
   server -> cli: output from entry N
 }
 
-init -> init: "exit code to the log"
+init -> agent: exit code
+agent -> agent: "exit code to the log"
 agent -> proxy: exit code
 proxy -> server: exit code
 server -> cli: exit code

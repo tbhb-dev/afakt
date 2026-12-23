@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsqeavagytvnafszhd8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -237,14 +237,14 @@ Each worker has a cache in a folder. It's not a registry: only the worker writes
 | Download | Where it goes |
 | --- | --- |
 | `docker pull` in a workload with the Docker add-on | Through the workload's own network, with its [policies](network-policies.md). afakt doesn't cache it |
-| The toolbox for [`afakt workload debug`](command-execution.md) | It doesn't need a download. The host attaches a disk from its cache while the workload runs |
-| `debug --image REF` with another image | The worker downloads and unpacks it first. That takes longer, and the same checks of the digest apply |
+| The toolbox for [`afakt workload debug`](command-execution.md) | It doesn't need a download. Its disk comes with the VM images, and the host attaches it at each boot, on every system (proposed). It's read-only and takes no memory until somebody uses it |
+| `debug --image REF` with another image | The worker downloads and unpacks it first, with the same checks of the digest. Then the supervisor attaches the disk to the running machine. On macOS, that goes over USB and takes over a second. It's the only disk there that arrives after the boot |
 
 ## Certificates
 
 To add a credential to a request, the host [ends the encryption itself](network-credentials.md). The program in the container then sees a certificate from the workload's own certificate authority. If that authority isn't in the program's list, the connection fails.
 
-**Each workload has an authority of its own.** The supervisor makes it, and the key only exists in its memory. [Workload identity](identity.md) describes it. The guest gets the public certificate with its boot files. No image has it, because it's a different one for each workload.
+**Each boot of a workload has an authority of its own.** The supervisor makes it, and the key only exists in its memory. [Workload identity](identity.md) describes it. The guest gets the public certificate with its boot files. No image has it, because it's a different one for each boot.
 
 Programs look for certificates in different places. The guest agent prepares each place before a container starts:
 
@@ -256,9 +256,9 @@ Programs look for certificates in different places. The guest agent prepares eac
 | `~/.pki/nssdb` | Creates the database without a password, and adds the certificate with the trust `C,,`. That has to happen before a browser starts, or the browser asks for a password | Chromium, which ignores the list of the system |
 | A copy of Java's `cacerts` | Adds the certificate, if the image has Java. `JAVA_TOOL_OPTIONS` points to the copy, with `-Djavax.net.ssl.trustStore` | Java. Nobody has tested it in a guest yet |
 
-These files are in memory, in the guest's `/run/afakt/ca`, so the image itself doesn't change. Chromium's database is the exception. It's in the home folder, which stays when afakt [suspends](lifecycle.md) the workspace, while the next workload has another authority. For that reason, the guest agent replaces the certificate there at each start (proposed). If an image has no list, it gets a new file at the usual path.
+These files are in memory, in the guest's `/run/afakt/ca`, so the image itself doesn't change. Chromium's database is the exception. It's in the home folder, which stays after a `stop` and a [suspend](lifecycle.md), while the next boot has another authority. For that reason, the guest agent replaces the certificate there at each start (proposed). If an image has no list, it gets a new file at the usual path.
 
-`afakt-container-init` sets these variables for each task:
+The guest agent sets these variables for each task:
 
 | Variable | Read by |
 | --- | --- |

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt3e90bgh5d67g8r4dk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -37,14 +37,11 @@ Whoever writes a workload's spec shouldn't have to know every security setting o
 
 ### Of the container
 
-containerd applies these when it creates the container. They can't change later.
+containerd applies these when it creates the container. They can't change while it runs.
 
 | Setting | `strict` | `standard` | `privileged` |
 | --- | --- | --- | --- |
 | Root filesystem | Read-only | Writable | Writable |
-| Capabilities of `afakt-container-init` | The default 14 | The default 14 | All |
-| Most capabilities that a main process can get | None | The default 14 | All |
-| `no_new_privs` for the container | On | Off | Off |
 | System call filter | On | On | None |
 | Paths in `/proc` and `/sys` | [Some masked, some read-only](container-hardening.md#masked-paths) | Some masked, some read-only | All visible. `/proc/sys` and `/sys` are writable |
 | Devices | The basic ones, such as `/dev/null` | The basic ones | All devices of the guest, including its disks |
@@ -53,13 +50,12 @@ These are the same in all presets:
 
 - **Namespaces.** Mounts, process IDs, and cgroups are the container's own. It shares the network, the hostname, and shared memory between processes.
 - **Mount options.** Writable mounts have `nosuid` and `nodev`, and programs can run from them. [Container filesystem](container-filesystem.md) has the list, and the size of `/dev/shm`.
-- **`/sys/fs/cgroup`.** Root in the container can write there, because `afakt-container-init` needs that.
-
-`standard` turns `no_new_privs` off on purpose. containerd turns it on by default, but Docker doesn't, and images with `sudo` depend on that.
+- **`/sys/fs/cgroup`** is read-only, also for root. In `privileged`, root can mount another copy that isn't.
+- **`catatonit`,** process 1 of a container without a command, runs as the run user. It has no capabilities, and `no_new_privs` is on (proposed).
 
 ### Of each task
 
-`afakt-container-init` applies these when it starts a task:
+A task gets these when it starts. `runc` sets the user, the capabilities, and `no_new_privs`, and [afakt's launcher](container-init.md#the-launcher) applies Landlock:
 
 | Task | Setting | `strict` | `standard` | `privileged` |
 | --- | --- | --- | --- | --- |
@@ -75,14 +71,15 @@ These are the same in all presets:
 | | Capabilities, if it's root | None | The default 14 | All |
 | | Landlock | Narrow rules | None | None |
 | | `no_new_privs` | On | Off | Off |
-| Launch | User | `run_as` in the agent's profile | `run_as` in the agent's profile | `run_as` in the agent's profile |
+| Launch, as the main process | User | `run_as` in the agent's profile | `run_as` in the agent's profile | `run_as` in the agent's profile |
 | | Capabilities, even as root (proposed) | None | None | None |
 | | Landlock | Narrow rules | Narrow rules | Narrow rules |
 | | `no_new_privs` | On | On | On |
 
-- **`PATH`, groups, and home folder come from the image** in every preset. The groups can't give a task more than the image already does. `/.afakt/ctl` and `/.afakt/tasks` belong to root with mode 0700, so no group opens them.
+- **`PATH`, groups, and home folder come from the image** in every preset. The groups can't give a task more than the image already does.
 - **[Add-ons](add-ons.md#grants) come on top.** In a container with Docker, every task gets the socket, its group, and Landlock's rule for it, commands included.
-- **A launch is the same in every preset.** Its limits come from the agent's profile. In a `standard` container, the root filesystem is writable, and Landlock still stops the launch from writing there. But its neighbors have fewer limits, such as a main process without `no_new_privs`. For that reason, the highest level in its profile has to cover the container.
+- **`no_new_privs` is off in `standard`** for a main process, on purpose. containerd turns it on by default, but Docker doesn't, and images with `sudo` depend on that.
+- **A launch is the same in every preset.** Its limits come from the agent's profile. In a `standard` container, the root filesystem is writable, and Landlock still stops the launch from writing there. But the container itself has fewer limits, and so have its neighbors, such as a main process without `no_new_privs` in a sidecar. For that reason, the highest level in its profile has to cover the container.
 - **A command never runs as root,** in any preset. For a root shell, use [`afakt workload debug`](command-execution.md).
 - **Port lists don't depend on the preset.** Commands have the default list, and launches the one from their profile.
 
@@ -115,7 +112,7 @@ A [development container](https://containers.dev/) is an image with the tools of
 2. A list of known fields turns into fields of the spec: the environment, the user, the hooks, the ports, and the resources. A Feature for Docker turns into `addons: [docker]`.
 3. afakt refuses every other field, and the message names it. Files for Compose are among them, until workloads can have more than one container.
 
-**Hooks** are the commands of such a file, such as `onCreateCommand`, `postCreateCommand`, and `postStartCommand`. Each one is a task. A hook is the repository's code and not a person's command, so it has the limits of a main process. In `standard`, a hook can use `sudo`. In `strict`, a hook that needs more fails, and the create reports it. `agent` workloads don't run hooks.
+**Hooks** are the commands of such a file, such as `onCreateCommand`, `postCreateCommand`, and `postStartCommand`. Each one is a task, which runs through `exec` in a container that `catatonit` holds open. A hook is the repository's code and not a person's command, so it has the limits of a main process. In `standard`, a hook can use `sudo`. In `strict`, a hook that needs more fails, and the create reports it. `agent` workloads don't run hooks.
 
 **An image never raises its own level.** Development containers can ask for rights in a label of the image, such as `SYS_PTRACE` or no system call filter. Every layer could add one. afakt reads the label only to say what it ignored.
 
@@ -168,7 +165,7 @@ In the preceding example, `web` starts from `strict` and has a writable root fil
 
 A template can set the same fields. The command line and the request come after it and replace its values.
 
-**The name of the preset never goes to the guest.** The host sends the settings. [Container init](container-init.md) describes that call.
+**The name of the preset never goes to the guest.** The host sends the settings. [Container processes](container-init.md#a-containers-life) describes that call.
 
 ## Who may use which
 
@@ -193,7 +190,7 @@ A template can set the same fields. The command line and the request come after 
 | --- | --- | --- |
 | Agent profile | What may this agent run with? | The server, at the launch |
 | [Network policy](network-policies.md) | What may this workload reach? | The host |
-| Security preset | What may this container do in its virtual machine? | The guest: containerd, the kernel, and `afakt-container-init` |
+| Security preset | What may this container do in its virtual machine? | The guest: containerd, the kernel, and afakt's launcher |
 
 The network doesn't follow the preset. `privileged` doesn't open a destination, and `strict` doesn't close one. A `privileged` container can get around the capture in the guest, and it still only reaches what the host allows.
 
@@ -242,7 +239,7 @@ Kubernetes has three [Pod Security Standards](https://kubernetes.io/docs/concept
 
 | Preset | Close to | Differences |
 | --- | --- | --- |
-| `strict` | Restricted | Adds a read-only root and Landlock. Its tasks meet Restricted, but its container doesn't, because `afakt-container-init` is root with 14 capabilities and needs a writable cgroup mount |
+| `strict` | Restricted | Adds a read-only root and Landlock. A launch with `run_as: root` is root without capabilities, which Restricted doesn't allow |
 | `standard` | `docker run` without options | Commands run as the run user and under Landlock. Baseline is one capability tighter, because it doesn't allow `NET_RAW` |
 | `privileged` | `docker run --privileged` | Ends at the virtual machine |
 

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -33,7 +33,7 @@ A workload's ID looks like `workload_01kd2y8m3zf5s9q7v4x6n0t1ab`. It's a [TypeID
 
 - **It sorts by time,** because a UUIDv7 starts with the time of its creation.
 - **It's not a secret.** Knowing an ID doesn't give access.
-- **It's never used again.** Resuming a workspace creates a workload with a new ID.
+- **It's never used again.** Resuming a workspace creates a workload with a new ID. A `start` of an `exited` workload keeps the ID (proposed).
 - **Both forms work as input.** URL paths leave out `workload_`, as in `/workloads/01kd2y8m3zf5s9q7v4x6n0t1ab`, and accept it too.
 - **The server makes it.** With `--local`, `afakt` does, in the same format. Two of them can't collide in practice.
 
@@ -84,7 +84,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor connection |
 | Launch token | Server | Supervisor's memory, and maybe the proxy's | About 5 minutes | Requests of one launch |
-| Certificate authority of the workload | Supervisor | Its memory | The workload | Certificates for internal names. See [Network credentials](network-credentials.md) |
+| Certificate authority of the workload | Supervisor | Its memory | One boot | Certificates for internal names. See [Network credentials](network-credentials.md) |
 | Disk key | Server | Server, encrypted. A worker gets it to suspend or resume one time | The workspace | Disks of suspended workspaces. See [VM disks](vm-disks.md) |
 
 - **None of them is in an argument, the environment, or a log.**
@@ -109,24 +109,25 @@ The HMAC has to arrive within 4 seconds of the connection, and the first message
 
 **The HMAC only shows that a program had access to the boot files.** Root in the guest has that too. The check separates the guest agent from ordinary programs in a container, and one workload from the next. It doesn't make the guest trustworthy.
 
-**Each workload gets new material,** because its virtual machine boots only once. A program can copy the token to the workspace, but it's useless in the next workload that mounts the same files.
+**Each boot gets new material,** also when the same workload starts again. A program can copy the token to the workspace, but it's useless in the next virtual machine that mounts the same files.
 
 ## From the workload to the server
 
 A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the supervisor connection, which already identifies the workload. More rules apply to the launch in it:
 
 1. **If a launch runs, the request is from that launch.** Otherwise, it's from the workload.
-2. **The server looks that up in its records,** each time the supervisor opens a stream. The guest can't influence it. When the launch ends or another one replaces it, the server cancels its streams.
+2. **The server looks that up in its records,** each time the supervisor opens a stream. The guest can't influence it. When the launch ends, the server cancels its streams.
 3. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. A token that a person pasted into a workload can't act there.
-4. **A workload can never do more than its launch.** On its own, it may read its record and report its ports and telemetry. A process that a launch left behind gains nothing.
+4. **A workload can never do more than its launch.** On its own, it may read its record and report its ports and telemetry. After the end of a launch, what still runs in its last moments gains nothing.
 5. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.
 6. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
 7. **The supervisor's own requests use a separate interface** on the supervisor connection, with types of its own. No request from the guest can get there.
 
 - **All programs in the guest count as one party.** While a launch runs, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest. [Process identity](process-identity.md) describes what the guest reports for display.
-- **A virtual machine serves one party from its boot to its end:** one agent, or the workload without any agent. The host decides which at the boot. For a warm virtual machine, that's when the workload claims it (proposed), because nothing of a workload has run in it before.
-  - Later launches of the same agent can use the same workload. If an earlier one left something behind, it only attacks itself.
-  - Another agent needs a new workload. So does the first agent after a time without one, because a program from that time would get the agent's rights.
+- **A virtual machine serves one launch at most,** because it stops with the launch's program. For a warm virtual machine, the workload's claim decides which agent that is (proposed), because nothing of a workload has run in it before.
+- **A workload serves one agent from its creation to its end,** or none at all.
+  - Later launches of the same agent can start the same workload again. No process of the earlier one is left. If its files are hostile, the agent only attacks itself.
+  - Another agent needs a new workload, and so does the first agent after a time without one.
   - The files can move to the new workload. afakt treats them as input that nobody has checked.
 - **An agent's rights are fixed when afakt creates the agent.** Later, they can only shrink. [Network policies](network-policies.md) has the rule for connections. Somebody who approves a request during a launch fulfills a condition that was already there, and doesn't add a right.
 - **Agents that an agent starts share its identity.** afakt shows which of them did something if the harness reports it, and never bases a permission on it.
@@ -149,7 +150,7 @@ After a wrong key, the supervisor closes the connection. A caller has 1 second t
 
 ## Telemetry
 
-Each span, metric, and log line from the supervisor has the workload's ID as `afakt.workload.id`. While a launch runs, it has `afakt.agent.id` and `afakt.agent_launch.id` as well, and the spans belong to the trace of the launch. Traffic between two launches only has the workload's ID.
+Each span, metric, and log line from the supervisor has the workload's ID as `afakt.workload.id`. While a launch runs, it has `afakt.agent.id` and `afakt.agent_launch.id` as well, and the spans belong to the trace of the launch. Traffic without a launch only has the workload's ID.
 
 ## When something fails
 
@@ -171,7 +172,7 @@ These run on all three systems before a release that uses certificates:
 - A worker sends a certificate request for a workload on another host. The server refuses it.
 - A certificate request has an old lease generation, or is for another role. The server refuses both.
 - The worker restarts, or the supervisor crashes. After the restart, the worker vouches for the supervisor again. After the crash, the workload is `lost`.
-- A launch ends or changes while it has an open stream. The server closes the stream (proposed).
+- A launch ends while it has an open stream. The server closes the stream (proposed).
 - A worker missed a change of the root certificate. It joins again with its permanent key (proposed).
 - Certificates expire during a sleep. The connections fail during the sleep, and work after the worker has a new certificate.
 - One peer knows the hybrid key exchange against quantum computers, and another doesn't. Both connect, and a record says which method they used (proposed). Go's defaults alone don't show that.

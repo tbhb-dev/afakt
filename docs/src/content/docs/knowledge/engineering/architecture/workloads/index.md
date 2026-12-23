@@ -31,7 +31,7 @@ Each design page shows its status at the top:
 | Page | Covers |
 | --- | --- |
 | [Workload model](model.md) | The specification of a workload, and how its containers, volumes, and network fit together in one virtual machine. Defines the terms that the other workload pages use. |
-| [Workload lifecycle](lifecycle.md) | The states of a workload, the commands and events that move it between them, how its lease ends it, how suspending keeps its files, and what each step keeps or drops. |
+| [Workload lifecycle](lifecycle.md) | The states of a workload, the commands and events that move it between them, how a launch runs, how the end of the command stops the virtual machine, how the lease ends a workload, how suspending stores its files, and what each step keeps or drops. |
 | [Supervision](supervision.md) | The host processes behind a workload. Covers the supervisor and its proxy, their start and their end, the drivers for each hypervisor, an unresponsive guest, adoption after a restart, logs, and local workloads. |
 | [Workload identity](identity.md) | The ID and hostname of a workload, its keys, how its guest and its supervisor authenticate, which identity a request gets, who may use the workload, and the tests for all of it. |
 | [Containment](containment.md) | Limits for a workload with a fault or an attacker in it. Covers resource limits, rate limits, circuit breakers, a block of its network, and quarantine, which cuts it off and keeps forensic data. Also covers how to lift a quarantine, and what containment doesn't stop. |
@@ -42,7 +42,7 @@ Each design page shows its status at the top:
 | [VM hardening](vm-hardening.md) | How afakt limits the damage when a guest takes over a process on the host, with a comparison of macOS, Linux, and Windows. |
 | [VM control API](vm-control-api.md) | The connection between the host and the guest, its calls, streams, and limits, and what happens when it breaks. |
 | [Container images](container-images.md) | The images that containers start from. Covers afakt's base images with the agents in them, private packages, a project's own images, the path from a registry to a container, and trusted certificates. |
-| [Container init](container-init.md) | The first process in each container. Covers how it starts tasks and ends them, its socket, signals, output, and what happens when it fails. |
+| [Container processes](container-init.md) | What runs in a container. Covers the first process with and without a command, the launcher, commands from exec, signals, output, exit codes, and what an ended workload still offers. |
 | [Container filesystem](container-filesystem.md) | Where the files of a container come from. Covers each path and its disk, the folders of a launch, the read-only root, temporary files, the home folder, volumes, and full disks. |
 | [Container hardening](container-hardening.md) | The limits around programs in a container. Covers namespaces, capabilities, the system call filter, users, and the Landlock rules for files and ports, and the gaps in them. |
 | [Security presets](security-presets.md) | Named sets of security settings for containers. Covers each setting in strict, standard, and privileged, how a spec changes single ones, who may use which preset, and development containers. |

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -50,7 +50,7 @@ Each time a breaker opens, a block starts, or a quarantine starts, afakt writes 
 | Threads of the proxy | A limit on Linux only | cgroup |
 | Disks | The size of each, from the spec | The virtual disk |
 | Free space on the host | `create` refuses below 10 GiB (proposed) | Worker |
-| Calls into the guest | 16 at a time, and 16 live commands | Proxy |
+| Calls into the guest | 16 at a time, and 16 live commands, without main processes | Proxy |
 | Output of one command | 16 MiB in the guest | Guest |
 | Time | `ttl`, `idle_timeout`, and `active_deadline` | Supervisor |
 
@@ -126,7 +126,7 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 - **It never uses `shutdown`,** because that asks the guest.
 - **It works without the server.** The supervisor can start it, and tells the server afterwards.
 - **An operator or a policy can choose to keep the machine paused.** Without that choice, step 7 destroys it (proposed).
-- **A paused machine uses its memory until somebody ends it with `delete`,** or its `ttl` runs out. At that point, the supervisor destroys it without asking the guest, but keeps the forensic data (proposed).
+- **A paused machine uses its memory until somebody ends it with `delete`,** or its `ttl` runs out. At that point, the supervisor destroys it without asking the guest, but keeps the forensic data (proposed). The workload is then `lost`, with the reason `quarantined`, as after step 7.
 - **The idle timeout stands still** during a quarantine (proposed).
 
 ### Quarantine flag
@@ -170,16 +170,16 @@ After a false alarm, an operator can lift the quarantine of a workload whose mac
 
 1. The server checks the policy and writes an audit record. Then it clears the quarantine in the workload's record.
 2. Through the worker, the request gets to the supervisor, which clears the flag and accepts connections from this machine again.
-3. The virtual machine runs on. Because its connection has closed, the guest agent connects again, and the proxy accepts it with the token of this boot. The first call then sets the guest's clock, which has the time from before the pause.
-4. After that, the server restores the state from before the quarantine. A `busy` workload becomes `idle`, because its launch has ended.
+3. The virtual machine runs on. Because its connection has closed, the guest agent connects again, and the proxy accepts it with the token of this boot. The first call then sets the guest's clock, because it can have the time from before the pause.
+4. After that, the server restores the state from before the quarantine. If that was `busy`, the supervisor then stops the workload, because step 4 of the quarantine has revoked its launch. The guest saves its files, and the workload is `exited`.
 
 - **The guest uses the token that it already has** (proposed). A new one wouldn't add safety, because an attacker in the guest could read that too. It still only works here, during this boot.
 - **Published ports stay `disabled`** until their owner confirms each one. Shares don't come back. The guest was suspect, so nothing that it showed opens again by itself.
 - **The proxy has to be alive** (proposed). If it crashed during the quarantine, destroying the machine is the only way out.
 - **A crash halfway through leaves the workload in quarantine,** because the file and the record then differ.
-- **If the guest doesn't come back within 30 seconds,** the workload is `lost`, as after any broken session.
+- **If the guest doesn't come back within 30 seconds,** the workload is `lost`, as after any broken session. The host's timer for that stands still during the quarantine, and starts at the lift with the full 30 seconds (proposed). Otherwise, it would have run out long before.
 
-**The guest's watchdog can get in the way.** This is the timer with which a guest shuts itself down after 30 seconds without the host, as [Supervision](supervision.md#unresponsive-guest) describes. A paused guest can't run it. But the guest's clock can go on during a pause, as it did in a test with one hypervisor. What happens then depends on the session before the pause:
+**The guest's watchdog can get in the way.** This is the timer with which a guest shuts itself down after 30 seconds without the host, as [Supervision](supervision.md#unresponsive-guest) describes. A paused guest can't run it. Whether the guest's clock goes on during a pause depends on the hypervisor. In a test with one of them, it did. What happens then depends on the session before the pause:
 
 - **The session was fine.** The pause comes before the supervisor closes the connection, so the timer wasn't running. The guest notices the closed connection when it runs again, and has the full 30 seconds.
 - **The session was already broken.** The timer was running, and may be over as soon as the machine continues. The guest shuts down before it can connect, and the workload is `lost`. [Open questions](#open-questions) has a way around that.

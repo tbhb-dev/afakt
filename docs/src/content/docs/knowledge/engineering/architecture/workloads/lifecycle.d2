@@ -4,18 +4,16 @@
 direction: down
 
 provisioning -> created: create
+provisioning -> idle: start or resume
 provisioning -> busy: launch
-provisioning -> idle: resume without a launch
 provisioning -> terminating: delete or failure
 created -> idle: start
-idle -> busy: launch
-busy -> idle: launch ends
+created -> busy: launch
 idle -> exited: stop or exit
-busy -> exited: stop
-exited -> idle: start
+busy -> exited: launch ends
+exited -> provisioning: start or launch
 created -> terminating: terminate
-idle -> terminating: suspend or terminate
+idle -> terminating: terminate
 busy -> terminating: terminate
-exited -> terminating: terminate
+exited -> terminating: suspend or terminate
 terminating -> terminated
-terminating -> idle: suspend fails

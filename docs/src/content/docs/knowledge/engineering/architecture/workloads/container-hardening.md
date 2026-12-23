@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt0f75r6q9fhvsjawvc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -36,12 +36,12 @@ Hardening still helps. It stops accidents, such as an agent that ends the wrong 
 | Layer | What it does | Set by |
 | --- | --- | --- |
 | Namespaces | Hide other containers' processes and files | containerd, for the container |
-| Capabilities | Divide up the power of root, and take most of it away | containerd, for the container. `afakt-container-init`, for the task |
+| Capabilities | Divide up the power of root, and take most of it away | `runc`, for each task |
 | System call filter (seccomp) | Refuses kernel functions that a container doesn't need | containerd, for the container |
 | Masked and read-only paths | Protect kernel settings in `/proc` and `/sys` | containerd, for the container |
-| User | Without root, a task can't change files of root | `afakt-container-init`, for the task |
-| `no_new_privs` | Makes `sudo` and other `setuid` programs useless for an attack | `afakt-container-init`, for the task |
-| Landlock | Limits files, ports, sockets, and signals | `afakt-container-init`, for the task |
+| User | Without root, a task can't change files of root | `runc`, for each task |
+| `no_new_privs` | Makes `sudo` and other `setuid` programs useless for an attack | `runc`, for each task |
+| Landlock | Limits files, ports, sockets, and signals | [afakt's launcher](container-init.md#the-launcher), for each task |
 
 Which layers a container has depends on its preset. This page describes the layers, and [Security presets](security-presets.md) lists the settings for `strict`, `standard`, and `privileged`.
 
@@ -49,7 +49,7 @@ Which layers a container has depends on its preset. This page describes the laye
 
 ### Namespaces
 
-Each container has its own mounts, process IDs, and cgroups. The containers of a workload share the network, the hostname, and shared memory between processes. [Workload model](model.md) says why.
+Each container has its own mounts, process IDs, and cgroup. All tasks of a container are in that one cgroup, and none can leave it, because `/sys/fs/cgroup` is read-only. The containers of a workload share the network, the hostname, and shared memory between processes. [Workload model](model.md) says why.
 
 There's no user namespace. Root in a container is root in the guest, with fewer capabilities. User namespaces would also need mapped owners on the workspace and home disks.
 
@@ -59,7 +59,7 @@ Linux divides the power of root into [capabilities](https://man7.org/linux/man-p
 
 `AUDIT_WRITE`, `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`, `MKNOD`, `NET_BIND_SERVICE`, `NET_RAW`, `SETFCAP`, `SETGID`, `SETPCAP`, `SETUID`, `SYS_CHROOT`
 
-`afakt-container-init` itself always has at least these. It needs them to change users and to signal tasks. Launches and commands get none, because `afakt-container-init` empties the bounding set first. That includes a launch as root (proposed). It can still use the files that belong to root, as far as Landlock allows.
+Only a main process that starts as root in `standard` or `privileged` has any. Launches, commands, and `catatonit` get none, and their bounding set is empty too. That includes a launch as root (proposed). afakt has no process in the container that needs more. It can still use the files that belong to root, as far as Landlock allows.
 
 ### System call filter
 
@@ -78,7 +78,7 @@ Some files in `/proc` and `/sys` say too much about the kernel, or change it. Th
 | Treatment | Paths |
 | --- | --- |
 | Masked: a program sees an empty file or folder | `/proc/acpi`, `/proc/asound`, `/proc/kcore`, `/proc/keys`, `/proc/latency_stats`, `/proc/sched_debug`, `/proc/scsi`, `/proc/timer_list`, `/proc/timer_stats`, `/sys/devices/virtual/powercap`, `/sys/firmware` |
-| Read-only | `/proc/bus`, `/proc/fs`, `/proc/irq`, `/proc/sys`, `/proc/sysrq-trigger`, and `/sys` apart from `/sys/fs/cgroup` |
+| Read-only | `/proc/bus`, `/proc/fs`, `/proc/irq`, `/proc/sys`, `/proc/sysrq-trigger`, and `/sys` with `/sys/fs/cgroup` |
 
 The guest's kernel settings apply to all containers, and one container can't change them for the others.
 
@@ -86,9 +86,9 @@ The guest's kernel settings apply to all containers, and one container can't cha
 
 | User | ID | Who runs as it |
 | --- | --- | --- |
-| The run user | 1000, group 1000 | Launches, commands from `exec` and `shell`, and main processes in `strict` |
+| The run user | 1000, group 1000 | Launches, commands from `exec` and `shell`, main processes in `strict`, and `catatonit` |
 | The image's user | From the image | Main processes in `standard` and `privileged` |
-| Root | 0 | `afakt-container-init`. A main process or a launch only if its preset or profile allows it |
+| Root | 0 | A main process or a launch, if its preset or profile allows it |
 
 The workspace and home disks belong to the run user. A main process with another ID can't write to `/workspace`, unless its group can. Mounts that map the owner could solve that later.
 
@@ -96,16 +96,17 @@ The workspace and home disks belong to the run user. A main process with another
 
 [Landlock](https://docs.kernel.org/userspace-api/landlock.html) is a part of the Linux kernel. A process gives it a list of allowed files and ports, and from then on the kernel refuses everything else that Landlock knows. The limits apply to all children too, and no process can remove them.
 
-`afakt-container-init` applies the rules after it has changed the user, right before the program starts. The program replaces the process that applied them, so signals and exit codes work as before.
+A small [launcher](container-init.md#the-launcher) applies the rules in the container, right before the program starts. It already runs with the user and the limits of the task. The program then replaces it, so signals and exit codes work as before.
 
 **These don't run under Landlock:**
 
 - Main processes and hooks in `standard` and `privileged`
-- afakt's own steps, such as collecting the output. They set `unconfined` in the [call](vm-control-api.md#who-may-call), and nobody else may
+- `catatonit`, which holds a container without a command open. It reads no input and opens no file
+- afakt's own steps, such as collecting the output. The guest agent does them from outside the container, and no call can ask for a command without Landlock
 - [Debug containers](command-execution.md#debug-containers), and the [editor's container](network-ingress.md#container-of-the-editor). A terminal that somebody opens in the editor is a command, and has the rules
 - Containers that a task starts through Docker
 
-**A launch as root does run under Landlock.** It can't write to `/etc`, `/usr/local/bin`, or `/.afakt/tasks`, and it can't move itself to another cgroup.
+**A launch as root does run under Landlock.** It can't write to `/etc` or `/usr/local/bin`.
 
 **A launch never gets a network namespace of its own.** Such a namespace starts with the kernel's defaults, so the port range in [Kernel settings](#kernel-settings) wouldn't apply. The guest agent wouldn't listen there either.
 
@@ -137,12 +138,13 @@ Launches always get the narrow rules. Commands get the narrow rules in `strict`,
 
 **Wide rules** allow reading, writing, and running in every folder at the top of the container, apart from `/.afakt`, `/dev`, `/proc`, and `/sys`. For those four, the narrow rules apply. In `privileged`, `/proc` and `/sys` are open too.
 
-- **Landlock rules only add rights.** A rule for `/` couldn't leave out `/.afakt`. For that reason, `afakt-container-init` lists the folders when a task starts and adds a rule for each. A task can't create another folder at the top.
+- **Landlock rules only add rights.** A rule for `/` couldn't leave out `/.afakt`. For that reason, the launcher lists the folders when a task starts and adds a rule for each. A task can't create another folder at the top.
+- **The launcher never follows a link to a folder that a task may write to.** Root in a container could otherwise put a link to `/etc` in its place. If a work folder such as `/var/tmp` is a link, the task doesn't start. At the top of the container, the launcher skips links such as `/bin`, because the folder behind it has a rule of its own.
 - **A volume in the home folder doesn't need a rule of its own.** The rule for the home folder covers it, because Landlock's rules [follow bind mounts](https://docs.kernel.org/userspace-api/landlock.html#bind-mounts-and-overlayfs). Anywhere else, the mount brings its rule. For an image volume, which is an overlay, a test still has to show this.
 - **The stricter side wins.** A program in `/dev/shm` can't run, although Landlock allows it, because the mount has `noexec`.
-- **`afakt-container-init` skips a path that doesn't exist** (proposed). Alpine has no `/lib64`, and a sidecar may have no `/workspace`. A missing rule only makes the limits tighter.
+- **The launcher skips a path that doesn't exist** (proposed). Alpine has no `/lib64`, and a sidecar may have no `/workspace`. A missing rule only makes the limits tighter.
 - **Landlock comes on top of file permissions.** The run user still can't write to `/etc` in `standard`, because the files there belong to root.
-- **The logs of tasks and the control socket** are in `/.afakt/tasks` and `/.afakt/ctl`. No rule allows them, not even for a launch as root.
+- **The logs of tasks aren't in the container at all.** The guest agent keeps them on the guest's system disk.
 
 ### Devices and terminals
 
@@ -153,12 +155,12 @@ Launches always get the narrow rules. Commands get the narrow rules in `strict`,
 | `/dev/tty`, `/dev/ptmx`, and the task's own terminal | Read, write, and control |
 | `/dev/kvm`, `/dev/net/tun`, GPU devices | Only with the [add-on](add-ons.md) that brings them |
 
-**A task can't open a new terminal.** `/dev/pts` has the terminals of all tasks, and they all belong to the run user. A rule for the folder would let one task read and write the terminals of the others. This makes `script`, `expect`, and `tmux` fail in a launch or a command. `afakt workload exec --tty` works, because `afakt-container-init` opens that terminal before it applies the rules.
+**A task can't open a new terminal.** `/dev/pts` has the terminals of all tasks, and they all belong to the run user. A rule for the folder would let one task read and write the terminals of the others. This makes `script`, `expect`, and `tmux` fail in a launch or a command. `afakt workload exec --tty` works, because `runc` opens that terminal before the launcher applies the rules.
 
 ### Sockets and signals
 
-- **Signals and abstract Unix sockets** only work inside the same task. One launch can't end the process of another.
-- **Unix sockets with a path** work inside the same task too. Examples are an SSH connection that Git shares between calls, and the agent of `gpg`. A later launch can't use them. The only other socket is the one of an add-on, such as Docker's. The add-on has a rule for `/var/run/docker.sock` and one for `/run/docker.sock`, because Landlock checks the path behind a link.
+- **Signals and abstract Unix sockets** only work inside the same task. A command can't end the agent, and the agent can't end a command.
+- **Unix sockets with a path** work inside the same task too. Examples are an SSH connection that Git shares between calls, and the agent of `gpg`. Another task can't use them. The only other socket is the one of an add-on, such as Docker's. The add-on has a rule for `/var/run/docker.sock` and one for `/run/docker.sock`, because Landlock checks the path behind a link.
 
 ### Ports
 
@@ -193,7 +195,7 @@ The guest agent listens on two ports of the guest for the network. No task may c
 | 14443 | Target for redirected connections. See [Process identity](process-identity.md) |
 | 15001 | Entry to the network for all containers. See [Network egress](network-egress.md) |
 
-The server refuses a list with one of them as an entry, with the error `sandbox-ports-invalid`. A range may include one, and `afakt-container-init` cuts it out. Because rules have no addresses, a task can't connect to these ports on the internet either.
+The server refuses a list with one of them as an entry, with the error `sandbox-ports-invalid`. A range may include one, and the guest agent cuts it out. Because rules have no addresses, a task can't connect to these ports on the internet either.
 
 **DNS is the exception.** The guest agent answers on port 53, and tasks need it.
 
@@ -212,7 +214,7 @@ An agent's profile can set `sandbox.ports`, and so can a request for a launch. T
 - The rules for port 0 and for the reserved ports apply to every form.
 - For one more port, use the form with `add_`. Such a profile also gets later changes of the default.
 - A command from `exec` always has `common`, because it has no profile.
-- The host sends the list as written, and `afakt-container-init` expands it.
+- The host sends the list as written. The guest agent expands it and gives the launcher single ports and ranges.
 
 `all-but-listeners` takes about 65,000 rules. From measurements with 56,600 rules, a task should start 55 to 65 milliseconds later with it.
 
@@ -244,7 +246,7 @@ afakt's tests ran agents, browsers, package managers, and databases as launches.
 
 **Without its own sandbox, Chrome doesn't separate web pages from the task.** A page that takes over the browser has the rights of the launch, which include its workspace and its network. The task's limits and the virtual machine still hold.
 
-**afakt doesn't loosen its limits for these programs.** Chrome's sandbox would also need to write to `/proc`. A launch with that right could change the files of other launches there. Docker without root would need `no_new_privs` off.
+**afakt doesn't loosen its limits for these programs.** Chrome's sandbox would also need to write to `/proc`. A launch with that right could change the files of other tasks there. Docker without root would need `no_new_privs` off.
 
 ## Docker
 
@@ -253,7 +255,7 @@ afakt's tests ran agents, browsers, package managers, and databases as launches.
 - It mounted the guest's `/` in a container, and wrote to the guest's `/etc`.
 - It started a container with `--network host`, which connected to a reserved port.
 - It started a container with `--privileged`, which had every capability.
-- Its containers still ran after the launch had ended.
+- Its containers still ran after the launch had ended. In this design, they end with the virtual machine.
 
 The virtual machine is the only limit then.
 
@@ -263,7 +265,9 @@ For that reason, a container with the Docker add-on counts as `privileged` for a
 
 ## What it doesn't stop
 
-- **Leftovers in shared folders.** `/tmp`, `/var/tmp`, and `/dev/shm` belong to the container. A launch can read what an earlier one left there.
+- **Leftovers in shared folders.** `/tmp` and `/var/tmp` belong to the container, and stay after a `stop`. A launch can read what an earlier one in the same workload left there. `/dev/shm` starts empty.
+- **A main process without Landlock.** In `standard` and `privileged`, it isn't limited. If it has the same user as a command, or is root, it can read the command's memory and its input. The other way around, Landlock stops the command.
+- **What a command leaves behind.** Its children run until the container ends, with the limits of the command.
 - **Connections between tasks.** A task can connect to the server of another task, if the port is in its list.
 - **Reading process information.** Tasks of the same user see each other's command lines in `/proc`. Landlock stops them from reading the other's memory and environment.
 - **Bugs in the kernel.** Whoever has one controls the guest.
@@ -282,7 +286,7 @@ For that reason, a container with the Docker add-on counts as `privileged` for a
 ## Tests that have to pass
 
 - **Each layer, with a program that attacks it.** It writes outside the allowed folders and connects to a reserved port. It signals another task, reads that task's memory, environment, and terminal, and mounts a file system.
-- **No task can open `/.afakt/ctl` or `/.afakt/tasks`,** under the wide rules and for a launch as root too.
+- **Nothing in the container leads to afakt's own files.** Root can't move or change `/.afakt`, a link in the place of a writable folder stops the start, and no path leads to the logs of tasks.
 - **Every harness** finishes a real task under `common`.
 - **Common programs run as launches.** Examples are Chrome, Playwright, Puppeteer, npm, pip, Git over SSH, a development server, PostgreSQL, the debugger of Node.js, and Docker with Compose.
 - **Codex with a terminal of its own.** One of its tools has an option for that.
@@ -309,4 +313,4 @@ The [threat model](../../security/threat-model/index.md) and the [assumptions](.
 - **Should commands in `standard` run outside Landlock?** `sudo apt-get install` in `afakt workload shell` is a natural first step in a development container, and it can't work under Landlock. The recommendation is yes, for workloads without an agent launch. The rule today is that every command has Landlock, and this page describes that.
 - **May a task open new terminals?** The recommendation is to keep them forbidden, and to test each harness's own terminal feature with a real model. If one needs it for normal work, all launches should get `/dev/pts`.
 - **How do images with tools in other places work?** Under the narrow rules, `/nix`, `/home/linuxbrew`, or `/snap` isn't readable. In a test, an image with Debian's folders and its extra tools in `/opt` worked. The recommendation is a label in the image that names more folders to read. A path in `/.afakt`, `/root`, or `/proc` isn't allowed there.
-- **Should each task get its own `TMPDIR`?** The recommendation is to wait until two tasks collide. `afakt-container-init` would then make a folder in `/tmp` with mode 0700 for each task, and delete it at the end.
+- **Should each task get its own `TMPDIR`?** The recommendation is to wait until two tasks collide. The launcher would then make a folder in `/tmp` with mode 0700 for each task, and the guest agent would delete it at the end.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -47,7 +47,7 @@ The guest agent watches which ports programs listen on, so that `afakt workload 
 - **The BPF programs run while a program makes its call.** They see its process ID, its cgroup, the cookies of the socket and of the network namespace, and the address with the port. A cookie is a number that the kernel uses only once during a boot.
 - **An event only starts a comparison** (proposed). In a test, one development server caused several events for one socket. A program that takes a port doesn't have to listen on it either. After an event, the guest agent looks at the kernel's list and reports what's there.
 - **The list repairs what an event missed.**
-- **The BPF programs come with [Process identity](process-identity.md).** Until then, the guest agent only compares lists, once a second.
+- **The BPF programs come with [Process identity](process-identity.md).** Until then, the guest agent only compares lists, every 100 milliseconds as in today's code.
 - **The guest's kernel needs `CONFIG_INET_DIAG` for `sock_diag`.** Its [configuration](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/images/kernel/common.config) doesn't have the option yet. Without it, `/proc/net/tcp` is the only list.
 - **Each network namespace in the guest counts,** including those that Docker creates. The guest agent gets them from the list of running containers, or from `/proc/PID/ns/net` of a container's first process.
 - **afakt's own sockets don't appear.** The guest agent leaves out its own, such as those for DNS and for captured connections, and those of system services such as containerd and Docker. It goes by the socket's owner. A list made at boot would miss a service that starts later.
@@ -129,9 +129,12 @@ A **published port** makes one port of one workload available, and says for whom
 | Somebody confirms the other program | `disabled` | Deleted. A new published port with a new address takes its place |
 | The workload goes into quarantine | Any | `disabled` |
 | Somebody confirms it after an operator lifted the quarantine | `disabled` | `live`, or `waiting` |
-| Somebody unpublishes it, the workload ends, or the `port forward` command ends | Any | Deleted |
+| The workload is `exited` (proposed) | `live` | `waiting`. After a `start`, the first two rows apply again |
+| Somebody unpublishes it, the workload terminates, or the `port forward` command ends | Any | Deleted |
 
 A deleted preview answers `410`, forever.
+
+**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, somebody has to start the workload and the server again. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Workload lifecycle](lifecycle.md#launches) has that rule.
 
 ### A new program on the port
 
@@ -313,7 +316,7 @@ When there's nothing to show from the program, the server answers with a page of
 
 | Page | When | Behavior |
 | --- | --- | --- |
-| Not listening | The state is `waiting` | Tries again every 2 seconds |
+| Not listening | The state is `waiting` | Tries again every 2 seconds. If the workload is `exited`, the page says so and doesn't try again |
 | Reconnecting | The supervisor connection is down | Tries again |
 | Disabled | Another program has the port | Asks the owner to confirm it |
 | Quarantined | The workload is in quarantine | `503`, and doesn't try again |
@@ -343,9 +346,9 @@ The editor runs in a container of its own, with the name `editor`. afakt adds it
 
 - **Image.** afakt builds it on its own [Ubuntu base image](container-images.md#base-images), with a fixed version of code-server, 4.151.0 at first. The build checks the package's SHA-256. The host attaches the image as a disk. code-server's own image isn't usable, because it contains a `setuid` program and listens on all addresses.
 - **User.** The run user, 1000, so that saved files have the same owner as the agent's.
-- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Its home folder is `/home/editor` on the scratch disk. It stays when the editor stops, until the workload ends. The root filesystem is read-only. The container has no access to `/.afakt/ctl`, the logs of tasks, or Docker's socket.
+- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Its home folder is `/home/editor` on the scratch disk. It stays when the editor stops, until the workload terminates. The root filesystem is read-only. The container has no access to the logs of tasks or Docker's socket.
 - **Network.** The workload's own, so downloads of extensions follow the [network policies](network-policies.md).
-- **Socket.** code-server doesn't open a port. It listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. Only this container mounts the folder, which is `/run/afakt/editor/ID/` in the guest. In step 5 of the [path](#path-of-a-connection), the guest agent connects to this socket. `openPort` only knows port numbers so far, and needs a way to say that.
+- **Socket.** code-server doesn't open a port. It listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. Only this container mounts the folder, which is `/run/afakt/editor/ID/` in the guest. Its [`/.afakt`](container-filesystem.md#paths) is read-only like any other, and has an empty folder `editor` as the place for this mount. In step 5 of the [path](#path-of-a-connection), the guest agent connects to this socket. `openPort` only knows port numbers so far, and needs a way to say that.
 - **Options.** `--auth none`, `--disable-proxy`, `--disable-telemetry`, and `--disable-update-check`. Without `--disable-proxy`, code-server's path `/proxy/PORT` would lead to every port in the workload, past the published ports. In a test, it returned `403` with the option. afakt's image also leaves out the Copilot runtime that code-server starts by itself.
 - **Workspace trust stays on.** VS Code asks before it runs settings from a folder, and agents can write to `.vscode/`.
 
@@ -380,6 +383,7 @@ If the server refuses, `afakt-term` prints the reason, such as `workload-busy`, 
 ### End of the editor
 
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
+- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](lifecycle.md#suspend-and-resume) the workload because of the time (proposed).
 - **When the workload terminates,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
 - **A launch doesn't stop it.** The editor isn't a launch, so the workload isn't `busy` because of it. During a launch, its traffic counts as the launch's, like that of every program in the workload.
 

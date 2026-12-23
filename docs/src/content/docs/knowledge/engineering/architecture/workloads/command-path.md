@@ -6,13 +6,13 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:00:56Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:00:56Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 1}
 ---
@@ -41,14 +41,20 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 ## Find the workload
 
-Each workload has a folder in `local/`, inside the folder that `AFAKT_VM_ASSETS` names. Without that variable, it's `~/.local/state/afakt/workloads/local/`, or the same path in `XDG_STATE_HOME`. The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
+Each workload has a folder in `~/Library/Application Support/dev.afakt/state/`. The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. If `AFAKT_VM_ASSETS` or the configuration names another folder, the workloads are in its `local/`. A workload's folder has these files, among others:
 
 | File | Contents |
 | --- | --- |
 | `owner` | Empty. The supervisor has an exclusive `flock` on it for as long as it runs |
 | `spec` | The launch record as JSON, with the workload's key. Only the user can read it |
-| `control` | The supervisor's Unix socket |
 | `exited` | The exit status of the main process, once it has ended |
+
+Two more things have the same name as the folder, in other places:
+
+| Path | Contents |
+| --- | --- |
+| `afakt/NAME/control`, in the user's temporary folder, which `getconf DARWIN_USER_TEMP_DIR` prints | The supervisor's Unix socket |
+| `~/Library/Logs/dev.afakt/NAME.log` | The supervisor's own log. With `AFAKT_VM_ASSETS`, it's `supervisor.log` in the workload's folder |
 
 `enter` looks only at the folder of the ID that it got, and refuses the command in four cases:
 
@@ -150,7 +156,9 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 
 ## Differences in the planned design
 
-- **The connection from the guest,** called the hop, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
+- **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
-- **`afakt-container-init`** starts each command in the container, under Landlock, and writes its output. See [Building block view](../../../../development/architecture/05-building-block-view.md).
+- **The guest agent uses containerd's Go client,** and not `ctr`. A small launcher applies Landlock in the container and then becomes the command. [Container processes](container-init.md) describes both.
+- **The virtual machine stops when the main process has ended.** Today, it runs on until a `delete`, although `exec` refuses to work. A `start` then boots the workload again.
+- **`catatonit` holds a container without a command open.** Today, that's `sleep infinity` from the image. A main process from the spec waits behind a small shell script at first, until the supervisor has connected to its output.

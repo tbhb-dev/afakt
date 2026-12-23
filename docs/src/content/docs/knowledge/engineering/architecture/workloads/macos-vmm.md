@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -161,7 +161,7 @@ The driver configures the framework with these parts:
 - **Each disk is a raw file.** The guest finds it by its [identifier](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration/blockdeviceidentifier), `afakt-` and the name of the disk. Apple allows 20 bytes for that, so a name has up to 14 characters.
 - **A copy is a [clone](https://developer.apple.com/documentation/foundation/about-apple-file-system),** which shares its blocks with the original until one of them changes. Cloning 1 GB took 0.2 ms. Apple File System (APFS) can do this, and only within one volume. afakt needs it, and refuses other file systems.
 - **A disk that joins a running virtual machine is a USB device,** through [`VZUSBMassStorageDevice`](https://developer.apple.com/documentation/virtualization/vzusbmassstoragedevice). That needs macOS 15. It took 1,334 ms for each disk, compared to 13 ms for a disk at boot. The guest gets a USB location for it and not a serial number.
-- **afakt attaches all disks at boot** (proposed). Over USB, four disks would add over 5 seconds to each start.
+- **afakt attaches all disks at boot** (proposed). Over USB, four disks would add over 5 seconds to each start. The toolbox for `debug` is among them. The one exception is another image for [`debug --image`](command-execution.md#debug-containers), which nobody knows in advance. It arrives over USB, so it needs macOS 15.
 - **Deleted files don't give their space back** in tests so far. Nobody knows yet whether the framework passes on the guest's discards. Deleting the workload frees everything.
 - **The framework's network disks aren't an option.** In a test, 4 of 6 attempts worked.
 

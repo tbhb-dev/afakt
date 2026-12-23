@@ -1,53 +1,96 @@
 ---
 type: Architecture
-title: Container init
-description: The first process in each container. Covers how it starts tasks and ends them, its socket, signals, output, and what happens when it fails.
+title: Container processes
+description: The processes in a container. Covers process 1, the launcher that applies Landlock, commands from exec, signals, output, exit codes, how they end, and what an ended workload still offers.
 x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:06:59Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:06:59Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Container init
+# Container processes
 
-Every container in a workload starts with the same program, `afakt-container-init`. It's process 1 in the container. All other processes there come from it. It also passes signals on to them, and cleans up what they leave behind.
+A container runs one program, and it ends with that program. This page describes that program and the others that run beside it: what the first process of a container is, how a command from `exec` gets in, what happens to signals and output, and how it all ends.
 
-A program such as `tini` can do some of that. afakt needs more, because a container of a workload has more than one job in its life. An agent's launches come one after another, and people run commands beside them. Each of these is a **task**: a process with all its children. afakt has to know the output and the exit code of each task, and has to end every process in it. `afakt-container-init` does that from the inside, where the processes are.
+**afakt keeps no program of its own in a container.** The command of a workload is process 1 of its container, as in Docker. When it ends, the container ends, and the virtual machine stops with the last main container. The files stay. An agent run works the same way: the program that drives the agent is the command, and the workload ends when that program is done.
 
-[Workload model](model.md) defines the other terms.
+A process with its log is a **task**: a main process, a command from `exec`, or a debug container. [Workload model](model.md) defines the other terms.
 
-![In the guest, s6 runs containerd and afakt-guest-agent as services. The guest agent uses containerd to create, start, and delete containers. In each container, afakt-container-init is process 1. The guest agent dials its socket for each new task or signal. afakt-container-init starts the main process, each launch, and each command in a cgroup of its own. It writes the output of all tasks to log files on the system disk. The guest agent reads the logs and sends them to the host.](./container-init.d2)
+![In the guest, the guest agent uses containerd's Go client. containerd's shim starts process 1 of a container: the launcher, which becomes the workload's command. In a container without a command, catatonit is process 1 instead. For exec, the shim starts the launcher beside process 1, and it becomes the command. The output of all of them goes through the shim to the guest agent, which writes the logs to the system disk and sends them to the host.](./container-init.d2)
 
 ## Division of work
 
 | Program | Where it runs | What it does |
 | --- | --- | --- |
-| `afakt-guest-agent` | In the guest, as an s6 service | Takes calls from the host. Creates, starts, and deletes containers. Sends the output of tasks to the host |
-| `containerd` | In the guest, as an s6 service | Creates and deletes containers for the guest agent |
-| `afakt-container-init` | In each container, as process 1 | Starts and ends tasks. Writes down their output and exit codes |
+| `afakt-guest-agent` | In the guest, as an s6 service | Takes calls from the host. Creates, starts, and ends containers and commands. Writes their logs, and sends the output to the host |
+| `containerd`, with a shim for each container | In the guest, as an s6 service | Starts the processes with `runc`, holds their input and output, and keeps their exit codes |
+| The launcher, `afakt-launch` (proposed) | In the container, for a moment | Applies [Landlock](container-hardening.md#landlock), and then becomes the command |
+| [`catatonit`](https://github.com/openSUSE/catatonit) | In a container without a command, as process 1 | Holds the container open. Does nothing else |
 
-**containerd knows containers, and not tasks.** The guest agent uses it through its [Go client](https://github.com/containerd/containerd/tree/fcd43222d6b07379a4be9786bda52438f0dd16a1/client), and not through a command-line tool. It only ever starts process 1 of a container. Commands don't need it, and they go on when containerd restarts.
+**The guest agent uses containerd through its [Go client](https://github.com/containerd/containerd/tree/fcd43222d6b07379a4be9786bda52438f0dd16a1/client).** It never calls a command-line tool, and never runs `runc` itself. A command from `exec` or `shell` goes through `Exec` of that client.
 
-**The host makes the decisions.** The restart policy, the start order, and the probes belong to the [reconcile loop](supervision.md). When a main process ends, `afakt-container-init` reports that and waits. It doesn't restart anything by itself.
+**The host makes the decisions.** The restart policy, the start order, and the probes belong to the [reconcile loop](supervision.md). When a main process ends, the guest agent reports that and waits. It doesn't restart anything by itself, and it doesn't stop the virtual machine.
 
 [VM init](vm-init.md) describes the services of the guest, and [VM control API](vm-control-api.md) the calls between host and guest.
 
-### The binary
+### afakt's files in a container
 
-`afakt-container-init` is a static Go binary without cgo, and it doesn't need a file from the image. Any Linux image works with it. That includes Ubuntu, Alpine, and an image that contains one static program.
+The launcher and `catatonit` are static programs that need no file from the image. Any Linux image works with them. That includes Ubuntu, Alpine, and an image that contains one static program.
 
-Its version always matches the guest agent. The host adds both to the boot files of each workload, because the [VM image](vm-images.md) has a version of its own. In the guest, the binary is in `/run/afakt/bin`, and each container has that folder as `/.afakt/bin`, read-only.
+- **They come with the host's afakt,** like the guest agent. The host adds all three to the boot files of each boot, because the [VM image](vm-images.md) has a version of its own.
+- **Each container has them in `/.afakt/bin`.** The guest mounts `/.afakt` as a whole and read-only. That matters: in a test with only `/.afakt/bin` mounted, root in the container moved `/.afakt` away and put a launcher of its own there. The next command ran it. With the whole folder as the mount, the move fails with `device or resource busy`.
+- **The launcher starts with the command's user and rights,** and not with more. If somebody replaced it after all, they would gain nothing.
+
+## Process 1
+
+| Container | Process 1 | When it ends |
+| --- | --- | --- |
+| With a command, from the spec or the image | The command. The launcher starts it and is gone | The container ends |
+| Main container of an `agent` workload | The program that drives the agent, from the launch | The container ends, and with it the launch |
+| With `hold`, as in an `empty` workload | `catatonit -P` | It doesn't end by itself. A `stop` ends it |
+| `debug-ID` | The shell of the toolbox. See [Debug containers](command-execution.md#debug-containers) | The container ends |
+
+**One agent run is one run of the command.** Agents that work one after another are several workloads, or several starts of one. Each start boots a new virtual machine on the same files. [Workload lifecycle](lifecycle.md#launches) compares the two.
+
+**`catatonit -P` only waits,** and collects processes whose parent has ended. It's one file of C with about 600 lines, and 67 KB as a static program. It runs as the run user and without capabilities (proposed). In the terms of [development containers](https://containers.dev/implementors/json_reference/), a held container is `overrideCommand: true` with `init: true`. A container without `hold` is `overrideCommand: false`. [Security presets](security-presets.md#development-containers) has more on them.
+
+**A command as process 1 has to behave like one.** Linux treats the [first process of a container](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html) in a special way, and afakt doesn't hide that:
+
+- **It only gets signals that it handles.** A program without a handler for `TERM` doesn't end by it, and gets `KILL` after the grace period. That's the same in Docker without `--init`.
+- **It has to collect orphans.** When a process ends before its children, they become children of process 1. If it never waits for them, they stay as zombies until the container ends.
+
+For an image whose program does neither, the command can start an init of its own, such as `tini -- PROGRAM`. The spec has no field for that.
+
+## The launcher
+
+The launcher is small, and stays so. Every main process and every command starts through it, also those without Landlock (proposed). A missing program then has the same exit code everywhere, and there's one way into the working folder.
+
+`runc` does the first part, before the launcher runs. It enters the container's namespaces and its cgroup. Then it sets the user and its groups, the capabilities, `no_new_privs`, and the system call filter. The supplementary groups come from `/etc/group` in the image, where the guest agent looks them up. After that, the launcher takes these steps:
+
+1. **Mark all open files but input, output, and error output,** so that none of them gets to the command.
+2. **Open the folders that the command may write to,** without following links. In a test, root in a container replaced `/var/tmp` by a link to `/etc`, and a launcher that followed it opened `/etc` to the next command. If one of the work folders is a link, the launcher gives up. [Container hardening](container-hardening.md#files) has the rule for links at the top, such as `/bin`.
+3. **Apply the Landlock rules,** if the settings have any. It needs no right for that, because `no_new_privs` is on by then.
+4. **Change to the working folder.** This happens with the user and the limits of the command. For `runc`, the guest agent always names `/`, so a path from a request never gets there.
+5. **Become the program,** with `execve`. No process of afakt is left, so signals and the exit code belong to the command.
+
+The launcher gets its request as an argument (proposed): the Landlock rules, the working folder, and the command. The guest agent checks the version of Landlock itself, before it starts anything. On a kernel that's too old, the start fails with `landlock_unavailable`. No task starts with fewer limits than its settings say.
+
+| Exit code | Meaning |
+| --- | --- |
+| 125 | The launcher couldn't apply the settings, for example because of a link. The reason is on the error output |
+| 126 | The program exists, but can't run |
+| 127 | The program or the working folder doesn't exist |
 
 ## A container's life
 
@@ -56,9 +99,9 @@ The guest agent creates containers once the workspace is complete, because they 
 | Call | What the guest agent does |
 | --- | --- |
 | `container.create` | Prepares the root filesystem and the mounts, and records the settings. Starts nothing |
-| `container.start` | Starts `afakt-container-init`, or finds it running. Then has it start the main process, unless the container has `hold` |
-| `container.exited`, from the guest | Reports the end of the main process: its exit code or signal, and whether memory ran out |
-| `container.stop` | Ends all tasks and then `afakt-container-init` |
+| `container.start` | Starts process 1: the command, or `catatonit` with `hold` |
+| `container.exited`, from the guest | Reports the end of process 1: its exit code, and whether memory ran out |
+| `container.stop` | Ends all tasks of the container |
 | `container.pause`, `container.unpause` | Freezes the container's cgroup, and thaws it |
 | `container.remove` | Deletes the container and its writable layer. It fails while the container runs |
 
@@ -68,7 +111,7 @@ The guest agent creates containers once the workspace is complete, because they 
 
 **Only the image's files are up to the guest.** It looks up names of users and groups there, and the home folder. The host resolves everything else, including the image's `Entrypoint` and `Cmd`.
 
-**A repeated `container.create` is harmless.** The same request again gets the first answer. A different request under a name in use fails with `container_exists`.
+**A repeated `container.create` is harmless.** The same request again gets the first answer. A different request under a name in use fails with `container_exists`. The first `container.create` after a boot is different (proposed): if the container is there from the boot before, it keeps its writable layer and gets the new settings. That's how each launch in a workload gets its own command.
 
 **A create takes 10 minutes at most,** or up to an hour if the request says so. Most of it goes to the first copy of a big image home. [Container filesystem](container-filesystem.md) describes that copy.
 
@@ -76,51 +119,31 @@ The guest agent creates containers once the workspace is complete, because they 
 
 | Setting | Value |
 | --- | --- |
-| Process 1 | `/.afakt/bin/afakt-container-init`, as root. The image's own command only ever runs as its child |
 | Process IDs | A namespace of its own. The container sees its own processes only |
 | Network, hostname, shared memory between processes | Shared by all containers of the workload |
-| cgroups | A namespace of its own, with `/sys/fs/cgroup` writable for root in the container |
+| cgroups | A namespace of its own, with `/sys/fs/cgroup` read-only. All tasks of a container are in one cgroup |
 | Capabilities, system call filter, masked paths | From the container's [security preset](security-presets.md) |
 | Mounts | See [Container filesystem](container-filesystem.md) |
+| `HOME` | Always set, also for `catatonit`. Without it, `runc` reads the image's `/etc/passwd`, and a huge one costs much memory and time. [Versions](#versions) has the details |
 
-The settings start from the [defaults of containerd](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/pkg/oci/spec.go). **The writable cgroup mount is the one addition for all containers.** `afakt-container-init` needs it to give each task a cgroup. A task that isn't root can't write there.
+The settings start from the [defaults of containerd](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/pkg/oci/spec.go), and none of them gets looser for afakt's own sake. In particular, nothing in the container has to write to the cgroup file system. In a test where a program of ours needed that, root without Landlock could leave its cgroup, lift its own memory limit, and end the processes of another command.
 
-### Stop, start, and restart
+### Restart, stop, and end
 
-**When the main process ends, the container stays.** `afakt-container-init` is still there, and so are the files. A restart by the policy runs the command again in the same container. Launches share the container too, so one can find files that an earlier one left in `/tmp`. Such leftovers give it no rights that it doesn't have already.
+**A restart by the policy starts the container again** in the same virtual machine. The root filesystem is the same, so files in `/tmp` are still there. `/run` and `/dev/shm` start empty, and commands from `exec` that ran in the container have ended.
 
-**`stop` ends `afakt-container-init` too** (proposed). It sends `TERM` to every task in the container and waits for the grace period. Then it ends the remaining tasks, and itself last. A later `start` runs a new `afakt-container-init` on the same root filesystem. `/run` and `/dev/shm` are empty then, while other changed files are still there. [Workload lifecycle](lifecycle.md) lists what each step keeps.
+**When the last main container has ended for good,** the host stops the virtual machine. [Workload lifecycle](lifecycle.md#exit) has the steps, and what's saved before.
 
-**When the workload terminates,** the guest agent stops each container in the same way. If one is still there after the grace period, it ends everything in the container's cgroup with `cgroup.kill`. It waits for the end of the container and removes it with its writable layer. Only then does the guest [shut down](vm-init.md).
+**`container.stop` ends the tasks in this order:**
 
-**A container with `hold` has no main process.** `afakt-container-init` waits for launches and commands. This is how an `agent` or `empty` workload works. In the terms of [development containers](https://containers.dev/implementors/json_reference/), that's `overrideCommand: true` with `init: true`. A container without `hold` is `overrideCommand: false`. [Security presets](security-presets.md#development-containers) has more on them.
+1. `TERM` goes to the commands from `exec`, and to the main process.
+2. When the main process ends, the kernel ends everything else in the container.
+3. In a held container, `catatonit` gets no `TERM`, because it would end at once and take the commands with it. The guest agent waits for the commands first.
+4. After the grace period, process 1 gets `KILL`. Nothing in the container outlives that.
 
-## The socket
+## Commands from exec
 
-`afakt-container-init` listens on a Unix socket, `/.afakt/ctl/container-init.sock`. Outside, the folder is under `/run/afakt/ctl`, with one subfolder for each container (proposed). They belong to root, with mode 0700. `afakt-container-init` doesn't listen on a network port.
-
-**Only the guest agent may connect.** `afakt-container-init` asks the kernel who the caller is, through [`SO_PEERCRED`](https://man7.org/linux/man-pages/man7/unix.7.html). It accepts user 0 with process ID 0. The kernel reports a process ID of 0 when the caller is outside the container's process namespace, so no process in the container should pass this check, not even root. A test on afakt's kernel still has to confirm that.
-
-**The messages:**
-
-- The first connection has a `hello` with the build. If it differs from the guest agent's, the start fails with `container_init_mismatch`.
-- After that, the guest agent opens one connection for each call. It sends one JSON-RPC request, which ends with a newline and has 64 KiB at most. The answer comes as soon as the task has started, or has failed to.
-- The parameters are the ones from the host, without the field `tunnel`. The guest agent handles the streams to the host itself.
-- If the task takes input, `afakt-container-init` keeps the connection open for it. The host sends input there, as well as new terminal sizes and the end of the input. They're the messages of the [stream](command-execution.md#the-stream), unchanged. It uses channels 0 and 4, and `[255, 0]`. A length of four bytes, big-endian, comes before each one.
-- **Output never goes through the socket.** It goes to the task's log.
-
-## Starting a task
-
-For each task, `afakt-container-init` creates a cgroup and starts a process in it. The name is `main-<id>`, `launch-<id>`, or `exec-<id>`. The process then prepares itself, in this order, and becomes the program that it's meant to run:
-
-1. **Start a session** with `setsid`. With a terminal, open a new one, make it the session's terminal, and set its size.
-2. **Limit the capabilities.** Remove from the bounding set what the task's settings don't allow, while the process still has the right to.
-3. **Change the user** and its groups. The supplementary groups come from `/etc/group` in the image.
-4. **Set `no_new_privs`,** if the settings say so. After that, no `setuid` program can raise the task's rights.
-5. **Apply the Landlock rules,** if the settings say so. [Container hardening](container-hardening.md) has the rules.
-6. **Change to the working folder** and run the program with `execve`.
-
-If a step fails, the task fails before its program runs. No task starts with fewer limits than its settings say.
+For each `exec` or `shell`, the guest agent checks that the container runs, creates the log, and calls `Exec` of containerd's client with the ID of the command. The shim has `runc` start the launcher beside process 1. The command has the same namespaces, mounts, and limits on memory as the main process. What differs is its user and its Landlock rules, which [Security presets](security-presets.md#of-each-task) lists.
 
 | Task | User | Working folder |
 | --- | --- | --- |
@@ -128,18 +151,21 @@ If a step fails, the task fails before its program runs. No task starts with few
 | Launch | The run user, or root if the agent's profile allows it | From the request, else `/workspace` |
 | Command from `exec` or `shell` | The run user, never root | From `-w`, else `/workspace`. In a container without that folder, the same as for a main process (proposed) |
 | A [hook](security-presets.md#development-containers) of a development container (proposed) | The image's user for tools. In `strict`, the run user | The same as for a command |
-| afakt's own steps, such as collecting the output | What the step needs, root included | What the step needs |
 
-The run user has the user and group ID 1000. **The host enforces the rule against root.** In the guest, a person's command and one of afakt's own look the same. Because of that, the server refuses a command as root, and one without Landlock. For a local workload, the workload proxy does.
+The run user has the user and group ID 1000.
+
+**afakt runs no steps of its own through `exec`.** The guest agent works on the disks from outside the container, for example when it collects `/output`. So a call for a command has no field for root, and none that turns Landlock off (proposed).
+
+**Starting a command takes time.** In a test on a Mac, the first byte of output came after 44 and 62 ms (median, two boots). With eight commands at once, it was 59 and 64 ms. The test had one more small program in the path than this design. An agent starts its own tools as children, so it doesn't pay this price. Nobody has measured it on Linux or Windows yet.
 
 ### Environment
 
-A task inherits nothing from `afakt-container-init`. `afakt-container-init` builds the environment again for each one. A later source replaces values from an earlier one:
+A task never gets variables from another process. The guest agent puts them together for each one. A later source replaces values from an earlier one:
 
 | Order | Source | Contents |
 | --- | --- | --- |
 | 1 | The image | Its `Env` |
-| 2 | afakt | `HOME` and `USER` from the task's entry in the image's `/etc/passwd`, `TERM`, `LANG`, `XDG_RUNTIME_DIR` (proposed), `AFAKT_SERVER`, the [variables for certificates](container-images.md), and the [folders of a launch](container-filesystem.md#input-context-and-output): `AFAKT_INPUT_DIR`, `AFAKT_CONTEXT_DIR`, and `AFAKT_OUTPUT_DIR` |
+| 2 | afakt | `HOME` and `USER` from the task's entry in the image's `/etc/passwd`, `TERM`, `LANG`, `XDG_RUNTIME_DIR` (proposed), `AFAKT_SERVER`, the [variables for certificates](container-images.md#certificates), and the [folders of a launch](container-filesystem.md#input-context-and-output): `AFAKT_INPUT_DIR`, `AFAKT_CONTEXT_DIR`, and `AFAKT_OUTPUT_DIR` |
 | 3 | The container's `env` | From the spec, for all tasks |
 | 4 | The request | The command's own variables. For a launch, also the settings for the LLM gateway |
 
@@ -151,12 +177,16 @@ A command from `exec` doesn't get the gateway settings of a launch.
 
 ## Output and exit codes
 
-Each task has a log on the guest's system disk. `afakt-container-init` writes to it, and the guest agent reads it and sends it on. A client that lost its connection can come back later and continue at the same position, even after a crash of the guest agent. `afakt-container-init` doesn't have to be alive for that.
+The shim holds the ends of a task's pipes, or its terminal. It copies the output into named pipes, and the guest agent reads those. The guest agent writes each piece to the task's log on the system disk before it sends it to the host. A client that lost its connection can come back later and continue at the same position.
 
-- **The log belongs to one task.** `afakt-container-init` creates it with `O_EXCL`, and next to it stores a hash of the request. The same request a second time finds the existing task, while a different request with the same ID fails.
-- **Only root can read the logs.** In the container, their folder is `/.afakt/tasks`, with mode 0700.
-- **The exit code comes last.** `afakt-container-init` writes it only when all processes of the task are gone and all output is in the log. After an exit code, a client can stop reading.
-- **A signal counts as 128 plus its number.** A process that `KILL` ended has the exit code 137.
+- **The log belongs to one task.** The guest agent creates it with `O_EXCL`, and next to it stores a hash of the request. The same request a second time finds the existing task, while a different request with the same ID fails.
+- **No container can see the logs.** They're in the guest's own `/var/lib/afakt/tasks` (proposed), and no container mounts that folder.
+- **When the guest agent is down, nothing gets lost in the pipes.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing.
+- **The input stays open meanwhile,** because the shim holds it. The end of the input is a call to containerd, and never a side effect of a crash.
+
+**The exit code comes last.** For a main process, all other processes in the container have ended by then, so the log is complete. A command from `exec` can leave children behind that still hold its output. After its first process has ended, the guest agent reads what's left for up to 1 second, and then writes the exit code (proposed). Nobody reads what such children print later.
+
+**A signal counts as 128 plus its number,** which is all that containerd reports. [Limits of this design](#limits-of-this-design) says what follows from that.
 
 [Command execution](command-execution.md) describes the format, the size limits, and how long a log stays.
 
@@ -164,35 +194,43 @@ Each task has a log on the guest's system disk. `afakt-container-init` writes to
 
 | Signal | Who gets it |
 | --- | --- |
-| `INT`, `TERM`, `HUP`, and others from the host | The process group of the task's first process |
-| `KILL` | All processes in the task's cgroup, through [`cgroup.kill`](https://docs.kernel.org/admin-guide/cgroup-v2.html) |
-| `TERM`, when the container stops or the workload ends | Every task: the main process, launches, and commands. After the grace period, everything in the container gets `KILL`. [VM init](vm-init.md) has the whole order for the end of a workload |
+| `INT`, `TERM`, `HUP`, and others from the host | The first process of the task, through containerd |
+| `KILL` for a main process | The whole container, commands from `exec` included, because the kernel [ends all processes](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html) with process 1 |
+| `KILL` for a command from `exec` | Its first process only |
+| `TERM`, when the container stops or the workload ends | The main process, and the first process of each command. After the grace period, everything in the container gets `KILL`. [VM init](vm-init.md#shutdown) has the whole order for the end of a workload |
 
-No other process stands between `afakt-container-init` and the program. A harness gets the `TERM` itself and can save its work. That's one reason why afakt limits tasks with [Landlock](container-hardening.md#landlock) and not with a wrapper such as Bubblewrap. In a test with that wrapper, the harness got `KILL` and couldn't react.
+No other process stands between afakt and the program. A harness gets the `TERM` itself and can save its work. That's one reason why afakt limits tasks with [Landlock](container-hardening.md#landlock) and not with a wrapper such as Bubblewrap. In a test with that wrapper, the harness got `KILL` and couldn't react.
 
-With a terminal, Ctrl-C arrives as a character, and the kernel turns it into a signal as on any Linux system.
+With a terminal, Ctrl-C arrives as a character. The kernel turns it into a signal for the program in the foreground and its children, as on any Linux system.
 
-## End of a task
+## What an ended workload offers
 
-When the first process of a task ends, so does the task. Its children can still run then, and `afakt-container-init` ends them:
+The virtual machine of an `exited` workload is gone. What the host has stored still works, and everything else needs a `start`:
 
-1. The first process exits, and `afakt-container-init` collects its exit code.
-2. A write to `cgroup.kill` ends all processes in the cgroup.
-3. `afakt-container-init` waits until the cgroup is empty, which the kernel reports as `populated 0`.
-4. Then it reads the rest of the output, and writes the exit code to the log.
+| What | After the end |
+| --- | --- |
+| The state, the outcome, and the exit codes, with `view` and `wait` | Yes |
+| The logs of main processes, with `logs` | Yes, the host has them |
+| The changes in the workspace, with `diff` | Yes, as the guest sent them at the end (proposed) |
+| `/output` | Yes, as an archive from the same moment (proposed) |
+| `start`, `delete`, and saving the workspace | Yes |
+| `exec`, `shell`, `debug`, `attach`, `fs`, `top`, `stats`, `port`, and `diff -c` | No. They fail with `workload-exited` (proposed), and the message names `start` |
+| The logs of commands from `exec` | No. The next boot deletes them (proposed) |
 
-**A process can't avoid this without root.** Neither `setsid` nor a double fork leaves the cgroup. A launch can't leave anything running for the next one.
+**`start` runs the command again,** and that can be the wrong thing for somebody who only wants to look at the files. `start --hold` boots the workload with `catatonit` in place of the command (proposed). `exec`, `shell`, and `fs` work then, and a `stop` ends it.
 
-**afakt collects the output of a launch in a task of its own,** after the harness has ended. The cleanup leaves that task alone.
+## Limits of this design
 
-This has two gaps:
+A program of afakt's own as process 1 could do more. These points are the price for not having one. All of them are rare, and they become issues when they hurt:
 
-- **A main process that runs as root** can move its processes to another cgroup. For a launch as root, Landlock prevents that.
-- **Containers that a task starts through Docker** belong to Docker, and not to the task. They run until the virtual machine ends. In a test, one was still up after afakt had cleaned up the launch that started it. [Add-ons](add-ons.md) has more on that.
-
-**A command that runs beside a launch isn't part of it.** It has a cgroup of its own, so the end of the launch doesn't end it. From then on, its network traffic counts as the workload's.
-
-**`afakt-container-init` collects orphaned processes too.** When a process ends before its children, the kernel gives them to process 1. It waits for each one, so that no zombie remains.
+| Case | What happens |
+| --- | --- |
+| **A command returns 137 itself** | It looks as if `KILL` had ended it. The same goes for every code from 129 on |
+| **The program of a command doesn't exist** | The start succeeds, and the exit code is 127. A program that returns 127 looks the same. Only the message on the error output tells them apart |
+| **An `exec` leaves processes behind** | They run until the container ends, and count against its memory. They keep the user and the Landlock rules of the command |
+| **`KILL` for a command from `exec`** | It reaches the first process, and not its children |
+| **The main process ends while an `exec` runs** | The kernel ends the `exec` too, with the code 137 |
+| **The command has no handler for `TERM`** | Each stop takes the whole grace period |
 
 ## Limits
 
@@ -200,41 +238,63 @@ This has two gaps:
 | --- | --- | --- |
 | Running tasks in a workload | 16, without main processes (proposed) | The next one fails with `too_many_tasks` |
 | Size of a request | 64 KiB | The guest agent refuses it |
-| Wait for containerd | 15 seconds | `container.create` fails with `containerd_not_ready` |
-| Open files | The number doesn't grow with the tasks of the past | `afakt-container-init` closes its ends of the pipes and the process handle of each task. A prototype that didn't failed after about 700 tasks |
-
-The guest agent counts the tasks, because each container has its own `afakt-container-init`.
+| Wait for containerd | 15 seconds | The call fails with `containerd_not_ready` |
 
 ## When something fails
 
 | What fails | What happens |
 | --- | --- |
-| **The program doesn't exist, or can't run** | The task fails, and the answer says why. Everything else in the container goes on |
-| **`afakt-container-init` ends** | The kernel [ends all processes of the container](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html). The guest agent adds an exit with the mark `lost` to each log that has none. For a main process, the restart policy decides. A launch ends as `lost` with the reason `container-lost`, and `afakt workload exec` exits with 125. The next start uses the same root filesystem, workspace, and `/output` |
-| **containerd ends** | The containers and tasks run on, because each container has a small process of its own that holds it. s6 starts containerd again. The guest agent connects to it and looks up its containers. No stream of a task ends because of this |
-| **The guest agent ends** | The containers and tasks run on, and their output goes to the logs. s6 starts the guest agent again after about a second. It finds the containers through containerd and dials each socket again. The host sees a new session with the same boot ID, so the workload isn't `lost` |
-| **The socket connection breaks** | The guest agent dials again. A task whose connection for input breaks keeps running |
+| **The program doesn't exist, or can't run** | The task ends with 127 or 126. Everything else in the container goes on. If it's the main process, the container ends |
+| **`catatonit` ends** | The kernel ends all processes of the container. The proxy starts a container with `hold` again (proposed) |
+| **containerd ends** | Running tasks go on, because each container has a shim of its own that holds it. s6 starts containerd again. The guest agent connects to it and looks up its containers and tasks. A new command waits for that |
+| **The guest agent ends** | The containers and tasks run on, and wait when their pipes are full. s6 starts the guest agent again after about a second. The host sees a new session with the same boot ID, so the workload isn't `lost` |
+| **containerd has no record of a task** | The guest agent adds an exit with the mark `lost` to its log. `afakt workload exec` exits with 125 |
 | **A container runs out of memory** | The kernel ends a process in it. If that's the main process, the report says `oom_killed` |
 
 [VM control API](vm-control-api.md#containers) lists the errors of `container.create`.
 
+## Versions
+
+**The guest needs `runc` 1.6.1 or newer.** The project maintains the newest minor release and the two before it, and 1.3, which the VM image has today, isn't among them anymore ([policy](https://github.com/opencontainers/runc/blob/e1a1ad5b5b6c90e7afa5b43db4f153d7caf4d2f0/RELEASES.md)). Each command from `exec` brings a process with root in the guest into contact with the container for some milliseconds, so fixes there count.
+
+| Known attack | In afakt |
+| --- | --- |
+| A working folder such as `/proc/self/fd/7` leads out of the container (CVE-2024-21626) | `runc` never gets a folder from a request. In a test, all tries failed |
+| Root in the container overwrites `runc` while it enters (CVE-2019-5736) | 695,050 tries against 100 commands failed |
+| A huge `/etc/passwd` in the image makes `runc` slow (CVE-2026-135844) | `runc` only reads the file when `HOME` is missing. afakt always sets it |
+
+An escape would reach the guest, and the virtual machine is still the boundary.
+
 ## Tests that have to pass
 
-- **The check of the caller.** A process in the container connects to the socket. `afakt-container-init` refuses it, whether it runs as the run user or as root. It also refuses a debug container, which shares the process namespace.
-- **Any image.** The container starts from Ubuntu, from Alpine, and from an image with one static program and no shell.
-- **The end of a task.** One starts children with `setsid` and with a double fork. After its exit code, they're gone, and no output follows.
-- **1,000 tasks in a row.** The number of open files in `afakt-container-init` doesn't grow.
-- **Crashes.** containerd dies while a task writes output, and then the guest agent does. The task goes on, and the client gets each entry once. When `afakt-container-init` dies, each open log gets its `lost`.
-- **Capabilities.** The bounding set of a launch and of a command is empty. The one of `afakt-container-init` isn't.
+- **Any image.** A command, an `exec`, and a held container work with Ubuntu, with Alpine, and with an image with one static program and no shell.
+- **The end of the command ends the workload.** The container and the virtual machine are gone, the host has all output and the exit code, and after a `start` the files are there.
+- **Leftovers.** A command starts children with `setsid` and with a double fork, and ends. Its exit code arrives within 2 seconds, although the children hold its output. They're gone once the container has ended.
+- **A held container that stops.** A command with a handler for `TERM` has the whole grace period.
+- **Commands that start while the container stops.** Each one fails to start or ends with 137, in 120 of 120 stops, and no process stays behind.
+- **1,000 commands in a row.** The number of open files in the guest agent and in the shim doesn't grow.
+- **Crashes.** containerd dies while a task writes output, and then the guest agent does. The task goes on, and its input is still open. The client gets each entry once.
+- **Attacks from inside.** Root in the container tries to move `/.afakt`, to write there, to put a link in the place of a writable folder, to leave its cgroup, and to trace another command. Each try fails.
+- **Capabilities.** The bounding set of a launch, of a command, and of `catatonit` is empty.
 - **Repeats.** The same request twice starts one task. A changed request with the same ID fails.
+
+A prototype on a Mac passed the tests with images, capabilities, and attacks, and 30 stops instead of 120. When its guest agent crashed, it lost the output that it had read, because it wrote no log. The other tests haven't run yet.
 
 ## In the first iteration
 
-`afakt-container-init` doesn't exist yet, and a workload has one container. `afakt-guest-init`, process 1 of the guest, runs `ctr` for each step. That's the command-line client of containerd. [The path of a command](command-path.md) describes it.
+A workload has one container. `afakt-guest-init`, process 1 of the guest, runs `ctr` for each step. That's the command-line client of containerd. [The path of a command](command-path.md) describes it.
 
-- **Process 1 in the container** is the container's own command.
+- **Process 1 in the container** is the container's own command already. A workload without one runs a program from the image that waits.
+- **The virtual machine stays up** after the command has ended, but `exec` refuses to work then.
 - **A command** runs through `ctr tasks exec`, with the settings of the container. When it ends, its children in the container can stay.
 - **Output** goes to a file for each command in the guest's `/run`. It stays until the guest ends.
 - **The main process and all other calls share 16 places.** [Issue 632](https://github.com/tbhb-dev/afakt/issues/632) tracks the missing error message.
+- **There's no launcher,** no Landlock, and no `catatonit`.
 
-Networking for workloads comes first, inside `afakt-guest-init`. s6, the guest agent, and `afakt-container-init` follow.
+The Go client replaces `ctr` together with the new guest connection. The launcher and `catatonit` come after that.
+
+## Open questions
+
+- **How do people look into an ended workload without running its command again?** Recommendation: `start --hold`, as [described](#what-an-ended-workload-offers). The alternative is a copy of its files in a new workload, which takes longer and loses the root filesystem.
+- **Do main processes without Landlock start through the launcher too?** Recommendation: yes. It only becomes the program then. Without it, a missing program would be an error of the start in `standard`, and the exit code 127 in `strict`.
+- **Is 1 second right for the rest of the output?** Recommendation: start with it. A longer time delays the exit code of each command that leaves something behind.

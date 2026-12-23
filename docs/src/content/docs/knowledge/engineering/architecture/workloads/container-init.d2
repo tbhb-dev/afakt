@@ -9,32 +9,33 @@ guest: Guest {
   label.near: top-left
 
   agent: afakt-guest-agent
-  containerd: containerd
+  containerd: "containerd,\nwith a shim for each container"
 
-  container: Container {
-    label.near: top-left
+  command: Container with a command {
+    label.near: bottom-center
 
-    init: "afakt-container-init\nprocess 1"
-    main: "Main process\ncgroup main-ID"
-    launch: "Launch\ncgroup launch-ID"
-    exec: "Command\ncgroup exec-ID"
+    main: "Process 1:\nlauncher, then the command"
+    exec: "From exec:\nlauncher, then the command"
+  }
 
-    init -> main: starts
-    init -> launch: starts
-    init -> exec: starts
+  held: Container with hold {
+    label.near: bottom-center
+
+    pause: "Process 1:\ncatatonit -P"
+    exec: "From exec:\nlauncher, then the command"
   }
 
   logs: Task logs on the system disk {
     shape: cylinder
   }
 
-  agent -> containerd: create, start, delete
-  containerd -> container.init
-  agent -> container.init: "socket: tasks,\ninput, signals"
-  container.main -> logs: output
-  container.launch -> logs: output
-  container.exec -> logs: output
-  logs -> agent: read
+  agent -> containerd: "Go client: create,\nstart, Exec, signals"
+  containerd -> agent: "output,\nexit codes"
+  agent -> logs: write, read
+  containerd -> command.main: start
+  containerd -> command.exec: Exec
+  containerd -> held.pause: start
+  containerd -> held.exec: Exec
 }
 
 host <-> guest.agent: VM control API

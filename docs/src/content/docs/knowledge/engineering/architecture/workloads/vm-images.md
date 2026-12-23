@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -43,7 +43,7 @@ It isn't a container image. A [container image](container-images.md) has the too
 | `docker.erofs` | The disk of the Docker [add-on](add-ons.md) | 93.7 MB on arm64, 100.7 MB on amd64 |
 | Disk templates | Empty ext4 file systems. See [VM disks](vm-disks.md) | Nearly nothing, compressed |
 
-**Two programs are missing on purpose:** the guest agent and `afakt-container-init`. They come from the host. See [What the host adds](#what-the-host-adds).
+**Three programs are missing on purpose:** the guest agent, and the two that go into containers, the launcher and `catatonit`. They come from the host. See [What the host adds](#what-the-host-adds).
 
 ### Sources of a guest's files
 
@@ -52,12 +52,12 @@ The VM image is only one of the sources. The others change at other times, and c
 | What | Comes from | Changes when |
 | --- | --- | --- |
 | Kernel, initrd, base with s6 and containerd, add-ons, disk templates | The VM image | afakt publishes a new one |
-| `afakt-guest-agent`, `afakt-container-init` | The installed afakt | Somebody updates afakt |
+| `afakt-guest-agent`, `afakt-launch`, `catatonit` | The installed afakt | Somebody updates afakt |
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
 | A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
 | The workspace image | A build of the [repository](vm-disks.md#workspace-images) | Somebody pushes |
-| System and scratch disks | Copies of templates | Each workload gets new ones |
-| Workspace and home disks | Copies of templates at first, and then the workload | They stay when afakt suspends the workspace |
+| System and scratch disks | Copies of templates | Each workload gets new ones, and keeps them until its termination |
+| Workspace and home disks | Copies of templates at first, and then the workload | They stay with the workload, and with the workspace after a suspend |
 
 ### Targets
 
@@ -181,20 +181,21 @@ The command line carries what `/init` has to know in advance:
 
 ### What the host adds
 
-Some files are different for each workload, or belong to the installed version of afakt. `afakt-workload` puts them into an archive of its own, and appends it to the initrd:
+Some files are different for each boot, or belong to the installed version of afakt. `afakt-workload` puts them into an archive of its own, and appends it to the initrd:
 
 | File | Reason |
 | --- | --- |
 | `afakt-guest-agent` | It has to fit the program on the host that it talks to |
-| `afakt-container-init` | It has to fit the guest agent |
-| The token and the certificate for the guest connection. See [VM control API](vm-control-api.md) | They're secrets of one workload |
+| The [launcher](container-init.md#the-launcher), `afakt-launch` (proposed) | It has to fit the guest agent, which writes its arguments |
+| [`catatonit`](container-init.md#process-1) (proposed) | It changes together with the launcher, because both are in the same folder of each container |
+| The token and the certificate for the guest connection. See [VM control API](vm-control-api.md) | They're secrets of one boot |
 | The certificate and key for `dns.afakt.internal` (proposed) | The guest agent answers encrypted name lookups with it |
-| The certificate of the workload's own [certificate authority](identity.md) | Each workload has another one |
+| The certificate of the workload's own [certificate authority](identity.md) | Each boot has another one |
 
-- **`afakt-workload` contains both programs** (proposed). An update of afakt then brings all three at once, and they always match.
+- **`afakt-workload` contains all three programs** (proposed). An update of afakt then brings all of them at once, and they always match.
 - **The VM image is the same for everybody.** It has no secret, and nothing in it belongs to one deployment.
 - **Linux [reads several archives](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) in a row.** Both have the `newc` format of `cpio`. In tests, a compressed archive followed by a plain one failed when the second didn't start at an aligned position. So the initrd is uncompressed, and filled with zeros to a multiple of 512 bytes.
-- **The signed bytes stay unchanged.** The host writes a new file for each workload: the signed initrd first, and then its own archive. It creates that file with mode `0600`, and deletes it when the machine is running.
+- **The signed bytes stay unchanged.** The host writes a new file for each boot: the signed initrd first, and then its own archive. It creates that file with mode `0600`, and deletes it when the machine is running.
 
 ## Integrity while it runs
 
@@ -243,7 +244,7 @@ The configuration of a manifest tells the host what it needs to know before it b
     "landlock_abi": 10
   },
   "command_line": "console=hvc0 panic=1",
-  "programs": {"containerd": "2.1.5", "runc": "1.3.7", "s6": "2.15.1.1"},
+  "programs": {"containerd": "2.1.5", "runc": "1.6.1", "s6": "2.15.1.1"},
   "addons": ["docker"],
   "files": {
     "kernel": {"digest": "sha256:…", "size": 0},
@@ -471,7 +472,7 @@ The signature has to come from exactly this identity. afakt has both values buil
 
 - **A worker that isn't ready stays on its set** and keeps working.
 - **The server refuses a set with another contract than its own.** That way, the server, its workers, and the set change together. A worker that hasn't been updated reports `failed` with both numbers, and takes no new workloads until then (proposed).
-- **A workload keeps its set as long as its machine runs.** A restart of the worker doesn't change that. When somebody resumes a [suspended workspace](lifecycle.md), the new machine gets the current set (proposed). Its disks are plain ext4 and don't depend on the set. Its container images stay the same.
+- **A workload keeps its set for all its boots** (proposed), because its [system disk](vm-disks.md) has containerd's records and changes to the base. A restart of the worker doesn't change that. If an update of afakt has brought another contract, an `exited` workload can't start anymore, and the error has both numbers. Its workspace can still continue in a new workload. A local one has no such way, so somebody has to copy the files before the update. When somebody resumes a [suspended workspace](lifecycle.md), the new workload gets the current set (proposed). Its disks are plain ext4 and don't depend on the set. Its container images stay the same.
 - **Going back is a switch to the digest before.** Each worker still has it, so there's no download and nothing to convert. That works within one contract. Workloads on the bad set stay until they end. The server can list them by digest.
 
 ### On a person's machine
@@ -510,7 +511,7 @@ A worker keeps four kinds of sets, and deletes the others:
 - the current one,
 - the one before it, for a rollback,
 - one that's being prepared or tried,
-- each one that a running workload uses.
+- each one that a workload on the host uses, also an `exited` one.
 
 A file goes when no set and no container image needs it. Downloads, cleanup, and starts take the same lock, so a cleanup can't delete a file that a start is about to use.
 
@@ -525,7 +526,7 @@ A file goes when no set and no container image needs it. Downloads, cleanup, and
 
 A job looks for new versions and opens a pull request with the new hashes. The tests decide about the rest.
 
-**A fix only reaches new machines.** A workload that has been running for weeks still has the old kernel. `view` shows the version. To update it, somebody has to suspend and resume its workspace, or replace the workload.
+**A fix only reaches new workloads.** One that has been there for weeks still has the old kernel, also after a `stop` and a `start`. `view` shows the version. To update it, somebody has to suspend and resume its workspace, or replace the workload.
 
 ## When something fails
 
@@ -548,6 +549,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **CI doesn't publish the image for Hyper-V yet.** Its kernel has a configuration test, and no boot test.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
 - **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
+- **runc is version 1.3,** which its project doesn't maintain anymore. [Container processes](container-init.md#versions) has the version that afakt needs. `catatonit` and the launcher don't exist there yet.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **The initrd is compressed,** because the host doesn't add anything to it yet.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.

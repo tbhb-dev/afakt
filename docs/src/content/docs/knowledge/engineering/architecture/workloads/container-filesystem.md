@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsxexc9nrvc2c1bb06d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -39,6 +39,8 @@ Every writable path belongs to a known disk. That way, it's clear what afakt sav
 | Home | The home folder of the run user | Kept |
 | System | Files of the guest itself, the output of commands, `/input`, `/context` | Starts empty |
 
+After a `stop` and a `start`, all of these disks are as before (proposed).
+
 **A container's `/tmp` and `/var/tmp` never share a disk with the guest's own system, and people can configure the sizes of disks.** The rest is still a proposal, in [RFC 0001](../../../rfcs/0001-workload-storage/index.md). By default, the workspace has 32 GiB, and home and scratch have 16 GiB each. The system disk always has 2 GiB. A spec sets the other sizes in `resources.disks`, as [Workload model](model.md) describes. [VM disks](vm-disks.md#folders-on-the-disks) has the folder of each path on its disk.
 
 ## Paths
@@ -54,20 +56,20 @@ Every writable path belongs to a known disk. That way, it's clear what afakt sav
 | Image volumes | An image disk. If it's writable, changes go to scratch | `nosuid`, `nodev` | The run user, unless it's read-only |
 | `/input`, `/context` | The system disk | Read-only | afakt, before each launch |
 | `/run` | Memory, 64 MiB | `nosuid`, mode 0755 | Root |
-| `/run/user/1000` | Part of `/run` | Mode 0700 | The run user |
+| `/run/user/1000` | Memory, a mount of its own with 64 MiB (proposed) | `nosuid`, `nodev`, mode 0700 | The run user |
 | `/dev/shm` | Memory, a quarter of the guest's | `nosuid`, `nodev`, `noexec`, mode 1777 | All users |
 | `/var/run/docker.sock` | The socket of Docker in the guest. Only with the [Docker add-on](add-ons.md#docker) | Mode 0660 | The run user's group |
 | `/etc/passwd`, `/etc/group`, `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`, and the certificate bundle | Files that the guest agent makes, in memory | Read-only | Nobody |
-| `/.afakt/bin`, `/.afakt/ca`, `/.afakt/addons` | Memory | Read-only | Nobody |
-| `/.afakt/ctl`, `/.afakt/tasks` | Memory, and the system disk for the logs | Mode 0700 | `afakt-container-init` |
+| `/.afakt`, with `bin`, `ca`, and `addons` | Memory. One mount for the whole folder | Read-only | Nobody |
 | `/proc`, `/sys`, `/dev`, `/dev/mqueue` | The kernel | [Set by containerd](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/pkg/oci/mounts.go) | See [Container hardening](container-hardening.md) |
 
 - **Which containers get which:** main containers get `/workspace`, `/output`, `/input`, `/context`, and the home folder without asking. Others get the ones in their spec, and the [editor](network-ingress.md#container-of-the-editor) has a list of its own. The remaining rows apply to every container. An agent's harness has no mount of its own, because it's [part of the image](container-images.md#images-with-agents).
 - **`nosuid`** turns `setuid` programs off, and **`nodev`** device files. The image doesn't have the two options, so `sudo` from the image can work where the [preset](security-presets.md) allows it.
 - **Programs can run from every disk.** `go test` builds a program in `/tmp` and starts it from there. Mounting `/tmp` with `noexec`, as some tools do, breaks that. Whoever can write to the home folder can run programs of their own anyway. `noexec` stays where containerd sets it: on `/dev/shm`, `/dev/mqueue`, `/proc`, and `/sys`.
+- **`/.afakt` is one mount, and not one for each folder in it.** Otherwise, root in the container could move `/.afakt` away and put a folder of its own there. [Container processes](container-init.md#afakts-files-in-a-container) has the test. The logs of tasks aren't in there, and no other path of a container leads to them.
 - **Folders of the host aren't available.** Each path is on a disk of the workload, or in its memory.
 
-Paths in memory last as long as `afakt-container-init` runs. If it ends and starts again, they're empty. [Workload lifecycle](lifecycle.md#files) has a table of what each path keeps after a stop, a suspend, and a delete.
+Paths in memory last until the container ends. After a restart, `/run` and `/dev/shm` are empty, and the guest agent writes its own files again. [Workload lifecycle](lifecycle.md#files) has a table of what each path keeps after a stop, a suspend, and a delete.
 
 ### Input, context, and output
 
@@ -80,7 +82,7 @@ A launch gets its material and leaves its results in these folders:
 | `/output` | What the launch leaves for the caller. That's a draft such as `commit-msg.md`, `pr-body.md`, or `pr-review.json`, and each file that the agent's profile declares | `AFAKT_OUTPUT_DIR` |
 
 - **They're outside the repository,** so nothing in them gets into a commit by accident.
-- **`/input` and `/context` are read-only and belong to one launch.** Before the next one, the guest agent replaces both. Only the log of the setup script stays, `/context/setup.log`.
+- **`/input` and `/context` are read-only and belong to one launch.** Before the next one in the same workload, the guest agent replaces both. Only the log of the setup script stays, `/context/setup.log`.
 - **`/output` is on the workspace disk.** A suspend keeps it, and a later launch sees the files of an earlier one.
 - **None of them has a credential.** Credentials stay on the host. See [Network credentials](network-credentials.md).
 
@@ -107,9 +109,9 @@ A read-only root means that afakt can't change files there either. The guest age
 
 `/tmp` and `/var/tmp` are on scratch, not in memory. Builds write gigabytes there, and that memory would be missing for the programs.
 
-- Both are empty when a workload starts, and nothing cleans them up before its end. A launch can see files that an earlier one left there.
+- Both are empty in a new workload, and nothing cleans them up before its termination. After a `stop` and a `start`, the files are still there, so a launch can see what an earlier one in the same workload left.
 - `TMPDIR` isn't set, and tools use `/tmp`.
-- Containers don't share them, but all launches and commands in one container do. They run as the same user, so [Landlock](container-hardening.md) can't separate them. To share files between containers, use a scratch volume.
+- Containers don't share them, but the main process and all commands in one container do. They run as the same user, so [Landlock](container-hardening.md) can't separate them. To share files between containers, use a scratch volume.
 - `/var/tmp` lasts as long as `/tmp`. On other systems, its files are still there after a reboot, but a container has nothing like that.
 
 `/dev/shm` is in memory, for programs that share memory through files. Its default size in Docker and containerd is 64 MiB, and [browsers run out of that](https://playwright.dev/docs/docker). A quarter of the guest's memory is a provisional size. It only takes up what's in it, and that counts as the workload's memory. In a test with simple pages, 64 MiB was enough for Chrome, Playwright, and Puppeteer.
@@ -183,14 +185,15 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 
 ## Order of mounts
 
-1. When the guest boots, it has the system disk and the disks of the images. The others can arrive later, when someone claims the virtual machine, and the guest agent mounts them. It fills the workspace first.
+1. When the guest boots, it has the system disk, the scratch disk, and the disks of the images. The others can arrive later, when someone claims the virtual machine, and the guest agent mounts them. It fills the workspace first.
 2. For the default container, it fills the home disk, if it's new.
 3. For each container, it makes the folders on scratch, and fills the scratch volumes.
-4. containerd builds the container's tree. Parents come before children: the home folder first, then a volume in it.
-5. `afakt-container-init` creates `/run/user/1000`.
-6. Before each launch, afakt writes `/input` and `/context` again.
+4. For a launch, it writes `/input` and `/context`.
+5. containerd builds the container's tree. Parents come before children: the home folder first, then a volume in it, and `/run` before `/run/user/1000`.
 
-**At a suspend,** the guest agent goes the other way. It unmounts the volumes in the home folder first, then the home disk. Before that, it tells the disk which blocks are free, so that the suspend doesn't save deleted files. [Workload lifecycle](lifecycle.md) has the other steps.
+At a `start` of an `exited` workload, steps 2 and 3 find everything there already, and only check it.
+
+**When the workload ends,** the guest agent goes the other way. It unmounts the volumes in the home folder first, then the home disk. Before that, it tells the disk which blocks are free, so that a later suspend doesn't store deleted files. [VM init](vm-init.md#shutdown) has the other steps.
 
 ### Access from outside
 
@@ -246,7 +249,7 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.
 - **`/workspace` is empty at the start.** Results are in `/result` instead of `/output`.
 - **`/dev/shm` has 64 MiB.**
-- **Volumes, `/input`, `/context`, `/.afakt`, and suspending** don't exist yet.
+- **Volumes, `/input`, `/context`, `/.afakt`, and suspending** don't exist yet. Neither does a `start` of an ended workload.
 
 [Workload storage](../../../../explanation/workloads/storage.md) describes the disks of local workloads today. The system disk comes after networking, and the sizes follow it.
 
