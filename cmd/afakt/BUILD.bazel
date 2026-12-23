@@ -63,8 +63,13 @@ genrule(
     name = "labels",
     outs = ["labels.txt"],
     cmd = """printf '%s\\n' 'org.opencontainers.image.source=https://github.com/tbhb-dev/afakt' >$@
-    awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}
-        /^STABLE_VERSION / {print "org.opencontainers.image.version=" $$2}' bazel-out/stable-status.txt >>$@""",
+    awk '/^STABLE_GIT_COMMIT / {commit = $$2}
+        /^STABLE_VERSION / {version = $$2}
+        /^BUILD_EMBED_LABEL / {label = substr($$0, index($$0, " ") + 1)}
+        END {
+            print "org.opencontainers.image.revision=" commit
+            print "org.opencontainers.image.version=" (label != "" ? label : version)
+        }' bazel-out/stable-status.txt >>$@""",
     stamp = 1,
 )
 
