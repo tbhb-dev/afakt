@@ -75,7 +75,7 @@ export async function requirement(entry: Requirement) {
   }
 }
 
-/** Every need, each with the requirements that come from it. */
+/** Every need by title, each with the requirements that come from it. */
 export async function needs() {
   const requirements = await Promise.all((await getCollection("requirements")).map(requirement))
   return (await getCollection("needs")).map(need => {
@@ -87,5 +87,5 @@ export async function needs() {
       badge: status("Need", need.data["x-afakt-need-status"]),
       requirements: requirements.filter(({ origins }) => origins.some(origin => origin.href === href)),
     }
-  })
+  }).sort((a, b) => a.title.localeCompare(b.title))
 }
