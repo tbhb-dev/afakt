@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -120,9 +121,15 @@ func tree(script *testscript.TestScript, _ bool, args []string) {
 	script.Check(os.WriteFile(script.MkAbs(args[0]), []byte(all.String()), 0o600))
 }
 
-// client writes the newest release as a go-tuf client finds it: client TO.
-func client(script *testscript.TestScript, _ bool, args []string) {
-	server := httptest.NewServer(http.FileServer(http.Dir(script.MkAbs("list"))))
+// client writes the newest release as a go-tuf client finds it in list, or in
+// DIR. It knows the first root, and keeps what it saw: client TO [DIR].
+func client(script *testscript.TestScript, neg bool, args []string) {
+	dir := "list"
+	if len(args) > 1 {
+		dir = args[1]
+	}
+
+	server := httptest.NewServer(http.FileServer(http.Dir(script.MkAbs(dir))))
 	defer server.Close()
 
 	cfg, err := config.New(server.URL+"/metadata", []byte(script.ReadFile("root.json")))
@@ -136,7 +143,21 @@ func client(script *testscript.TestScript, _ bool, args []string) {
 	cfg.RemoteTargetsURL = server.URL + "/targets"
 	found, err := updater.New(cfg)
 	script.Check(err)
-	script.Check(found.Refresh())
+	err = found.Refresh()
+
+	if neg {
+		if err == nil {
+			script.Fatalf("the client accepted the list")
+		}
+
+		script.Logf("refused: %v", err)
+		_, err = io.WriteString(script.Stderr(), err.Error())
+		script.Check(err)
+
+		return
+	}
+
+	script.Check(err)
 	info, err := found.GetTargetInfo("dev/latest.json")
 	script.Check(err)
 	_, data, err := found.DownloadTarget(info, "", "")
