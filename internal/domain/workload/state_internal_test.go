@@ -14,17 +14,17 @@ func TestWorkloadTransition(t *testing.T) {
 	t.Parallel()
 
 	states := []State{
-		WorkloadProvisioning, Created, Idle, Busy, Exited, Releasing, Released, Lost,
-		"requested", "running", "checkpointing", "terminated", "", "unknown",
+		WorkloadProvisioning, Created, Idle, Busy, Exited, WorkloadTerminating, WorkloadTerminated,
+		Lost, "requested", "running", "checkpointing", "", "unknown",
 	}
 	allowed := map[State][]State{
-		WorkloadProvisioning: {Created, Idle, Busy, Releasing, Lost},
-		Created:              {Idle, Releasing, Lost},
-		Idle:                 {Busy, Exited, Releasing, Lost},
-		Busy:                 {Idle, Exited, Releasing, Lost},
-		Exited:               {Idle, Releasing, Lost},
-		Releasing:            {Released, Lost},
-		Released:             {},
+		WorkloadProvisioning: {Created, Idle, Busy, WorkloadTerminating, Lost},
+		Created:              {Idle, WorkloadTerminating, Lost},
+		Idle:                 {Busy, Exited, WorkloadTerminating, Lost},
+		Busy:                 {Idle, Exited, WorkloadTerminating, Lost},
+		Exited:               {Idle, WorkloadTerminating, Lost},
+		WorkloadTerminating:  {WorkloadTerminated, Lost},
+		WorkloadTerminated:   {},
 		Lost:                 {},
 	}
 

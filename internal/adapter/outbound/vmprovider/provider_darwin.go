@@ -454,8 +454,8 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return nil
 }
 
-// release removes the boot assets, and the whole directory for generation zero.
-func (handle *guest) release(dir string) {
+// removeFiles removes the boot assets, and the whole directory for generation zero.
+func (handle *guest) removeFiles(dir string) {
 	if handle.owner.Generation != 0 {
 		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
 		dir = filepath.Join(dir, bootDir)
@@ -467,7 +467,7 @@ func (handle *guest) release(dir string) {
 // monitor waits for the adopted supervisor to drop its owner lock.
 func (handle *guest) monitor(dir string, lock *os.File) {
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil {
-		handle.release(dir)
+		handle.removeFiles(dir)
 	}
 
 	close(handle.done)
@@ -479,7 +479,7 @@ func (handle *guest) monitor(dir string, lock *os.File) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
 	_ = cmd.Wait()
 
-	handle.release(dir)
+	handle.removeFiles(dir)
 
 	_ = lock.Close()
 
@@ -602,7 +602,7 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error
 
 	err = provision(ctx, dir, plan)
 	if err != nil {
-		handle.release(dir)
+		handle.removeFiles(dir)
 	}
 
 	return err

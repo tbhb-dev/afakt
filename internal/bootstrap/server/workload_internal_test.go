@@ -204,7 +204,7 @@ func TestWorkloadCreate(t *testing.T) {
 	got, err := store.ReadWorkload(ctx, request.Workload.ID)
 	requireOK(t, err)
 
-	if got.Workload.State != workload.Releasing {
+	if got.Workload.State != workload.WorkloadTerminating {
 		t.Fatal(got)
 	}
 
