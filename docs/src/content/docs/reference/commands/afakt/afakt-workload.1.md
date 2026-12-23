@@ -43,7 +43,10 @@ Workloads run on macOS only, and every command requires `--local`. No server or 
 Inside the container:
 
 User
-: Commands run as user 1000 instead of root. They start in `/`.
+: Commands run as user 1000 instead of root. They start in `/`. In the Alpine image, that user is `agent`, with the home folder `/home/agent`.
+
+Tools
+: The Alpine image has bash and Git.
 
 Files
 : `/workspace` and `/tmp` are writable. A new workload has an empty `/workspace`, and deleting the workload deletes its files.

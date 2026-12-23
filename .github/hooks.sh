@@ -35,7 +35,10 @@ git config user.name "Commit verifier"
 git config user.email "verifier@example.invalid"
 # Bazel supplies Ruff directly. Other local tools have separate Bazel tests.
 sed 's/entry: mise exec -- ruff /entry: ruff /' .pre-commit-config.yaml >hooks.yaml
-"$prek" run --config hooks.yaml --all-files \
+# A push to main reads every file, and other events read the files in the diff.
+range=(--from-ref "$BASE_SHA" --to-ref "$GITHUB_SHA")
+[[ ${GITHUB_EVENT_NAME:-push} != push ]] || range=(--all-files)
+"$prek" run --config hooks.yaml "${range[@]}" \
   check-added-large-files check-case-conflict check-executables-have-shebangs \
   check-merge-conflict check-symlinks end-of-file-fixer fix-byte-order-marker \
   mixed-line-ending trailing-whitespace ruff-check ruff-format
