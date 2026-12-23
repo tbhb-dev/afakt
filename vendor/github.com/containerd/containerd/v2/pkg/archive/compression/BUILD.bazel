@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "compression",
+    srcs = ["compression.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/archive/compression",
+    importpath = "github.com/containerd/containerd/v2/pkg/archive/compression",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/klauspost/compress/zstd",
+    ],
+)

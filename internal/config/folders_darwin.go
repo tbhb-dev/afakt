@@ -13,11 +13,13 @@ import (
 	"strings"
 )
 
+const allowRelativeAssets = true
+
 // LocalFolders loads workload settings without applying server flags or addresses.
 func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
 	var cfg Config
 
-	if assets, _ := lookup("AFAKT_VM_ASSETS"); assets == "" {
+	if assets, _ := lookup("AFAKT_STORAGE_ASSETS"); assets == "" {
 		skip, err := skipUserConfig(nil, lookup)
 		if err != nil {
 			return Folders{}, err
@@ -71,7 +73,7 @@ func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 
 	if f.Assets != "" {
 		// Only the environment override enables the server's disk store on macOS.
-		if assets, _ := lookup("AFAKT_VM_ASSETS"); assets == "" {
+		if assets, _ := lookup("AFAKT_STORAGE_ASSETS"); assets == "" {
 			f.Store = ""
 		}
 

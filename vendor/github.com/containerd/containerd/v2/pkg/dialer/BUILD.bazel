@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dialer",
+    srcs = [
+        "dialer.go",
+        "dialer_unix.go",
+        "dialer_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/dialer",
+    importpath = "github.com/containerd/containerd/v2/pkg/dialer",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+        ],
+        "//conditions:default": [],
+    }),
+)

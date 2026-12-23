@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -33,7 +32,7 @@ func TestLoadFlags(t *testing.T) {
 
 	const (
 		filePort = "port=12"
-		envPort  = "AFAKT_PORT"
+		envPort  = "AFAKT_SERVER_PORT"
 	)
 
 	for _, test := range []struct {
@@ -78,6 +77,44 @@ func TestLoadFlags(t *testing.T) {
 				t.Fatalf("got %v, %v; want port %d, invalid %t", got, err, test.want, test.invalid)
 			}
 		})
+	}
+}
+
+func TestRenamedEnvironmentBindings(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	path := filepath.Join(root, "config.toml")
+
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assets := filepath.Join(root, "assets")
+	credentials := filepath.Join(root, "nats.creds")
+	secret := filepath.Join(root, "github.secret")
+	env := map[string]string{
+		configEnv:                           path,
+		"AFAKT_SERVER_PORT":                 "4321",
+		"AFAKT_STORAGE_ASSETS":              assets,
+		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
+		"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE": secret,
+	}
+	lookup := func(key string) (string, bool) {
+		value, ok := env[key]
+
+		return value, ok
+	}
+
+	got, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Port != 4321 || got.Source != "AFAKT_SERVER_PORT" || got.Folders.Assets != assets ||
+		got.NATSCredsFile != credentials || got.WebhookSecretFile != secret {
+		t.Errorf("unexpected configuration: %+v", got)
 	}
 }
 
@@ -176,18 +213,8 @@ func TestLoadFlagsCredentials(t *testing.T) {
 	}
 }
 
-func TestLoadFlagsUserConfig(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows ignores XDG configuration paths")
-	}
-
-	root := t.TempDir()
-	t.Chdir(root)
-
-	dir := "afakt"
-	if runtime.GOOS == "darwin" {
-		dir = macUserDir
-	}
+func testLoadFlagsUserConfig(t *testing.T, root, dir string) {
+	t.Helper()
 
 	err := os.MkdirAll(dir, 0o700)
 	if err != nil {
@@ -267,28 +294,6 @@ func TestLoadFlagsAddresses(t *testing.T) {
 		got.PostgresURL != changed["postgres-url"] || got.NATSURL != changed["nats-url"] {
 		t.Errorf("address flags: got %v, %v", got.Addresses, err)
 	}
-}
-
-const macUserDir = "Library/Application Support/dev.afakt"
-
-func hostFiles(t *testing.T, write func(string, string), env map[string]string) []string {
-	t.Helper()
-
-	if runtime.GOOS == "windows" {
-		env["AFAKT_NO_USER_CONFIG"] = enabled
-
-		return nil
-	}
-
-	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
-
-	if runtime.GOOS == "darwin" {
-		write(files[0], "invalid")
-		write(files[1], "invalid")
-		files = []string{macUserDir + "/config.toml"}
-	}
-
-	return files
 }
 
 func TestFileLayers(t *testing.T) {

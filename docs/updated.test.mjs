@@ -2,7 +2,12 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
-import { stale, unchangedMove, updated } from "./updated.mjs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { stale, updated } from "./updated.mjs"
 
 const page = (date, body = "Text.") => `---\ntitle: Page\n${date ? `updated: "${date}"\n` : ""}---\n\n${body}\n`
 
@@ -60,13 +65,6 @@ const now = old.replace("../lib/", "../../lib/").replace("(a.md#b)", "(../c.md#b
   .replace(": ./a.md", ": ../c.md").replace("[a.md]", "[../c.md]")
 const move = after => stale([{ status: "R90", path, from, before: old, after }], "2026-12-21", moved)
 assert.deepEqual(move(now), [])
-// A low-similarity candidate can extend the move map only if its content is unchanged.
-const candidate = { status: "R31", path, from, before: old, after: now }
-const knownMoves = new Map(moved)
-knownMoves.delete(from)
-assert.equal(unchangedMove(candidate, knownMoves), true)
-assert.equal(unchangedMove({ ...candidate, after: now.replace("[a]", "[new]") }, knownMoves), false)
-assert.equal(knownMoves.has(from), false)
 // Everything else counts, also when it looks like a path.
 for (const [a, b] of [
   ["../c.md#b", "../d.md#b"], ["../c.md#b", "../c.md#e"], ['href="../c.md"', 'href="../d.md"'], ["[../c.md]", "[../d.md]"],
@@ -128,3 +126,37 @@ for (const specifier of ["@afakt/ui", "react", "react/jsx-runtime", "#internal",
 const relative = page("2026-12-01", 'import A from "./a.md"\nimport "../lib/a.mjs"\n\n<A />')
 const relocated = relative.replace("./a.md", "../c.md").replace("../lib/", "../../lib/")
 assert.deepEqual(stale([{ status: "R90", path, from, before: relative, after: relocated }], "2026-12-21", moved), [])
+
+// Exercise Git's rename threshold with an overview whose links all move.
+const repo = mkdtempSync(join(tmpdir(), "updated-"))
+try {
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim()
+  git("init", "-q")
+  git("config", "user.name", "Test")
+  git("config", "user.email", "test@example.com")
+  git("config", "commit.gpgsign", "false")
+  const root = join(repo, "docs/src/content/docs")
+  mkdirSync(join(root, "old"), { recursive: true })
+  const overview = page("2026-12-01", "Choose a component by its task.\n\n" +
+    Array.from({ length: 4 }, (_, i) => `- [Component ${i}](/old/component-details/)\n`).join(""))
+  writeFileSync(join(root, "old/index.md"), overview)
+  writeFileSync(join(root, "old/component-details.md"), page("2026-12-01", "Component details."))
+  const referring = page("2026-12-01", "See the [overview](/old/).")
+  writeFileSync(join(root, "referring.md"), referring)
+  git("add", ".")
+  git("commit", "-qm", "Before")
+  const base = git("rev-parse", "HEAD")
+  renameSync(join(root, "old"), join(root, "new"))
+  writeFileSync(join(root, "new/index.md"), overview.replaceAll("/old/", "/new/"))
+  writeFileSync(join(root, "referring.md"), referring.replace("/old/", "/new/"))
+  git("add", "-A")
+  git("commit", "-qm", "After")
+  const head = git("rev-parse", "HEAD")
+  assert.match(git("diff", "--name-status", "-M30%", base, head), /R0[34]\d\s+.*old\/index\.md\s+.*new\/index\.md/)
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./updated_check.mjs", import.meta.url))], {
+    encoding: "utf8", env: { ...process.env, BASE_SHA: base, GITHUB_SHA: head, GITHUB_WORKSPACE: repo },
+  })
+  assert.equal(result.status, 0, result.stderr)
+} finally {
+  rmSync(repo, { recursive: true, force: true })
+}

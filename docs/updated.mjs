@@ -70,24 +70,6 @@ function content(text, path, moved, sites) {
 /** The UTC date one day before a YYYY-MM-DD date. */
 const dayBefore = day => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10)
 
-function siteAddresses(moved) {
-  const sites = new Map()
-  for (const [from, to] of moved) {
-    const oldAddress = address(from)
-    const newAddress = address(to)
-    if (oldAddress !== undefined && newAddress !== undefined) sites.set(oldAddress, newAddress)
-  }
-  return sites
-}
-
-// A page with many rewritten links can have low Git rename similarity.
-// Confirm these candidates by comparing the entire page with its links resolved.
-export function unchangedMove({ from, path, before, after }, moved) {
-  const candidate = new Map(moved).set(from, path)
-  const sites = siteAddresses(candidate)
-  return content(before, from, candidate, sites) === content(after, path, candidate, sites)
-}
-
 /**
  * Pages that changed without a current `updated` date. Each change has the
  * git status (A, M or R<score>), its path, its old path in `from` if it moved, and the
@@ -100,7 +82,12 @@ export function unchangedMove({ from, path, before, after }, moved) {
  * that keeps a same-day date fails if it merges two or more days later.
  */
 export function stale(changes, today, moved = new Map()) {
-  const sites = siteAddresses(moved)
+  const sites = new Map()
+  for (const [from, to] of moved) {
+    const oldAddress = address(from)
+    const newAddress = address(to)
+    if (oldAddress !== undefined && newAddress !== undefined) sites.set(oldAddress, newAddress)
+  }
   const failures = []
   for (const { status, path, from = path, before, after } of changes) {
     if (status !== "A" && content(before, from, moved, sites) === content(after, path, moved, sites)) continue

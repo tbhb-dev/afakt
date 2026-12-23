@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "backuptar",
+    srcs = [
+        "doc.go",
+        "strconv.go",
+        "tar.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/go-winio/backuptar",
+    importpath = "github.com/Microsoft/go-winio/backuptar",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

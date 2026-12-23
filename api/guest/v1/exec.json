@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/exec.json",
+  "title": "exec, a request from the host",
+  "$defs": {
+    "ExecParams": {
+      "description": "Starts a command in a running container, never as root and under the container's rules for commands.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "command"],
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "container": {"$ref": "conventions.json#/$defs/ContainerName"},
+        "id": {"$ref": "conventions.json#/$defs/TaskId"},
+        "command": {"$ref": "#/$defs/Command"},
+        "tty": {"description": "Give the command a terminal.", "type": "boolean"},
+        "tty_size": {"$ref": "conventions.json#/$defs/TtySize"},
+        "tunnel": {"$ref": "conventions.json#/$defs/ExecTunnel"}
+      }
+    },
+    "ExecResult": {
+      "description": "The command has started.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exec_id", "started"],
+      "properties": {
+        "exec_id": {"$ref": "conventions.json#/$defs/TaskId"},
+        "started": {"description": "False: the same request had started it already.", "type": "boolean"}
+      }
+    },
+    "Command": {
+      "description": "What to run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["args"],
+      "properties": {
+        "args": {
+          "description": "The program and its arguments.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {"type": "string", "maxLength": 65536}
+        },
+        "env": {
+          "description": "More variables, which override the container's.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"$ref": "conventions.json#/$defs/EnvVar"}
+        },
+        "dir": {"$ref": "conventions.json#/$defs/Path"}
+      }
+    }
+  }
+}

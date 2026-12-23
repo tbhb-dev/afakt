@@ -94,11 +94,11 @@ afakt workload delete --local "$id"
 
 ## Environment
 
-`AFAKT_VM_ASSETS`
+`AFAKT_STORAGE_ASSETS`
 : The folder for disks, your own image layout, and the state of running workloads. On a Mac, downloaded images stay in `~/Library/Caches/dev.afakt/`. Use the same value for every command on a workload. `create` closes this folder to other accounts, so don't name one that you share.
 
 `AFAKT_CONFIG`
-: Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_VM_ASSETS` is empty.
+: Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_STORAGE_ASSETS` is empty.
 
 ## Files
 
@@ -120,7 +120,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : Supervisor logs.
 
 `~/Library/Caches/dev.afakt/`
-: Downloaded images.
+: Downloaded images, and under `images/` the read-only disk of each container image.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.

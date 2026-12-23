@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "introspection",
+    srcs = ["introspection.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/introspection",
+    importpath = "github.com/containerd/containerd/v2/core/introspection",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/containerd/containerd/api/services/introspection/v1:introspection"],
+)

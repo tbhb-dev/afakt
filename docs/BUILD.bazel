@@ -283,6 +283,7 @@ js_test(
     name = "updated_test",
     data = [
         "updated.mjs",
+        "updated_check.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",

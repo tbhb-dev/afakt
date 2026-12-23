@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/container-exited.json",
+  "title": "container.exited, a notification from the guest",
+  "$defs": {
+    "ContainerExitedParams": {
+      "description": "A container's first process ended. Sent once for each container.start.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "request_id", "reason", "finished_at_ms"],
+      "properties": {
+        "name": {"$ref": "conventions.json#/$defs/ContainerName"},
+        "request_id": {"$ref": "conventions.json#/$defs/RequestId"},
+        "reason": {"$ref": "#/$defs/ExitReason"},
+        "code": {
+          "description": "The exit code. After a signal, 128 plus its number. 127 is a missing program. Absent for lost.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "started_at_ms": {
+          "description": "Unix milliseconds by the guest's clock. Absent if the guest doesn't know.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799999
+        },
+        "finished_at_ms": {
+          "description": "When it ended, or when the guest noticed, in Unix milliseconds by the guest's clock.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799999
+        }
+      }
+    },
+    "ExitReason": {
+      "description": "exited, oom_killed when memory ran out, or lost when the guest can't say how it ended.",
+      "type": "string",
+      "enum": ["exited", "oom_killed", "lost"]
+    }
+  }
+}

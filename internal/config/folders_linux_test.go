@@ -123,7 +123,7 @@ func TestLinuxSystemFiles(t *testing.T) {
 		t.Errorf("replacement: %+v", got)
 	}
 
-	env["AFAKT_VM_ASSETS"] = "/override"
+	env["AFAKT_STORAGE_ASSETS"] = "/override"
 
 	got = loadLinux(t, env)
 	if got.Folders.Assets != "/override" || got.Folders.Store != "/override/run" {

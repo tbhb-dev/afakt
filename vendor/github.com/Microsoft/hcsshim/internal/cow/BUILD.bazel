@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cow",
+    srcs = ["cow.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/cow",
+    importpath = "github.com/Microsoft/hcsshim/internal/cow",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcs/schema1",
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcs/schema2",
+        ],
+        "//conditions:default": [],
+    }),
+)

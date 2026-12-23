@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "v1_21_0",
+    srcs = [
+        "attribute_group.go",
+        "doc.go",
+        "event.go",
+        "exception.go",
+        "resource.go",
+        "schema.go",
+        "trace.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/semconv/v1.21.0",
+    importpath = "go.opentelemetry.io/otel/semconv/v1.21.0",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.opentelemetry.io/otel/attribute"],
+)

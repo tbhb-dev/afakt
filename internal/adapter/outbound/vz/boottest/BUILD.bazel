@@ -17,9 +17,11 @@ go_test(
     ],
     # keep
     pure = "off",
+    # no-go-lint: the linter can't type-check the vz driver.
     tags = [
         "local",
         "manual",
+        "no-go-lint",
     ],
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__pkg__"],

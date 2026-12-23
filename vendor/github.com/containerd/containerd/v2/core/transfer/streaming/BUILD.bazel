@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "streaming",
+    srcs = [
+        "reader.go",
+        "stream.go",
+        "writer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/transfer/streaming",
+    importpath = "github.com/containerd/containerd/v2/core/transfer/streaming",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/types/transfer",
+        "//vendor/github.com/containerd/containerd/v2/core/streaming",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+    ],
+)

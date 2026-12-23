@@ -23,7 +23,7 @@ x-afakt-code:
     names: [Exec]
   - file: internal/bootstrap/localworkload/exec.go
     names: [interrupt]
-  - file: internal/guest/runtime/container.go
+  - file: internal/guest/runtime/container_linux.go
     names: [Execute, Signal]
 ---
 
