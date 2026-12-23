@@ -23,7 +23,9 @@ const (
 	rawLimit  = 1500
 )
 
-var errOverLimit = errors.New("the change is over the size limit, so split it into stacked pull requests")
+var errOverLimit = errors.New(
+	"the change is over the size limit, so split it into stacked pull requests",
+)
 
 // NewCmdSize constructs the size command.
 func NewCmdSize(
@@ -42,13 +44,13 @@ lines, and data files.
 Prose, generated files, and vendored files don't count. Neither do paths with
 -pr-size in the .gitattributes file at BASE.`, codeLimit, rawLimit)
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // BASE and HEAD.
-	cmd.RunE = func(c *cobra.Command, args []string) error {
+	cmd.RunE = func(command *cobra.Command, args []string) error {
 		output, err := mode()
 		if err != nil {
-			return cmdutil.FlagErrorFunc(c, err)
+			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		got, err := measure(c.Context(), ".", args[0], args[1])
+		got, err := measure(command.Context(), ".", args[0], args[1])
 		if err != nil {
 			return err
 		}
@@ -69,7 +71,14 @@ func report(out io.Writer, got prsize.Size, format string) error {
 			"raw_lines": got.Raw, "raw_limit": rawLimit,
 		})
 	} else {
-		_, err = fmt.Fprintf(out, "code %d of %d lines\nraw  %d of %d lines\n", got.Code, codeLimit, got.Raw, rawLimit)
+		_, err = fmt.Fprintf(
+			out,
+			"code %d of %d lines\nraw  %d of %d lines\n",
+			got.Code,
+			codeLimit,
+			got.Raw,
+			rawLimit,
+		)
 	}
 
 	if err != nil {

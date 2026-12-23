@@ -120,7 +120,7 @@ deps:
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
   af_pr: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
-  af_pr_size: {mayDependOn: [af_factory, cmdutil, prsize], canUse: [cobra]}
+  af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}

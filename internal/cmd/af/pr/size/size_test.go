@@ -6,6 +6,7 @@ package size_test
 import (
 	"bytes"
 	"context"
+	"os"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
@@ -30,7 +31,9 @@ func TestLimits(t *testing.T) {
 
 			var out bytes.Buffer
 
-			mode := func() (cmdutil.OutputMode, error) { return cmdutil.OutputMode{}, nil }
+			mode := func() (cmdutil.OutputMode, error) {
+				return cmdutil.OutputMode{Format: cmdutil.ModeHuman, Agent: false}, nil
+			}
 			measure := func(_ context.Context, _, base, head string) (prsize.Size, error) {
 				if base != "main" || head != "topic" {
 					t.Errorf("measured %s to %s", base, head)
@@ -39,7 +42,11 @@ func TestLimits(t *testing.T) {
 				return test.got, nil
 			}
 
-			cmd := size.NewCmdSize(factory.Factory{Stdout: &out}, mode, measure)
+			cmd := size.NewCmdSize(
+				factory.Factory{Stdout: &out, Stderr: &out, Getenv: os.Getenv, Version: "test"},
+				mode,
+				measure,
+			)
 			cmd.SetArgs([]string{"main", "topic"})
 			cmd.SetOut(&out)
 			cmd.SetErr(&out)
