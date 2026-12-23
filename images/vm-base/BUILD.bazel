@@ -36,15 +36,20 @@ go_binary(
         name = image,
         srcs = [
             guest,
+            launcher,
+            runc,
             kernel,
             "load-modules.sh",
             "services.sh",
             "init",
             "build.sh",
             "package.sh",
+            "//:MODULE.bazel",
         ],
         outs = [image + ".tar"],
         cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
+              "$(location " + launcher + ") $(location " + runc + ") " +
+              "$(location //:MODULE.bazel) " +
               "$(location load-modules.sh) $(location services.sh) $(locations " + kernel + ")",
         tags = [
             "local",
@@ -52,10 +57,14 @@ go_binary(
             "requires-network",
         ],
     )
-    for image, arch, guest, kernel in [
-        ("arm64", "arm64", "//cmd/afakt-guest-init", "//images/kernel:vz-arm64"),
-        ("amd64", "amd64", "//cmd/afakt-guest-init:guest_amd64", "//images/kernel:virtio-amd64"),
-        ("hyperv-amd64", "amd64", "//cmd/afakt-guest-init:guest_amd64", "//images/kernel:hyperv-amd64"),
+    for image, arch, guest, launcher, runc, kernel in [
+        ("arm64", "arm64", "//cmd/afakt-guest-init", "//cmd/afakt-launch", "@runc_arm64//file", "//images/kernel:vz-arm64"),
+    ] + [
+        (image, "amd64", "//cmd/afakt-guest-init:guest_amd64", "//cmd/afakt-launch:launch_amd64", "@runc_amd64//file", kernel)
+        for image, kernel in [
+            ("amd64", "//images/kernel:virtio-amd64"),
+            ("hyperv-amd64", "//images/kernel:hyperv-amd64"),
+        ]
     ]
 ]
 

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/sync-clock.json",
+  "title": "syncClock, a request from the host",
+  "$defs": {
+    "SyncClockParams": {
+      "description": "Sets the guest's clock.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["now"],
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "now": {
+          "description": "The host's time when it writes the request, in RFC 3339 with up to nanoseconds.",
+          "type": "string",
+          "maxLength": 35,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        }
+      }
+    },
+    "SyncClockResult": {
+      "description": "The clock is set.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  }
+}

@@ -43,7 +43,8 @@ func Definitions(api fs.FS, folder string) ([]byte, error) {
 
 // Documents checks and merges a folder as Definitions does. It returns the folder's published schema, then the same
 // definitions as the components of an OpenAPI document, which is what oapi-codegen reads. There, an object with no
-// fields also names its Go type, because oapi-codegen would make it a map that takes any field.
+// fields also names its Go type, because oapi-codegen would make it a map that takes any field. A raw object names
+// jsontext.Value, so that no decode changes it before its own schema has checked it.
 func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	all, err := merge(api, folder)
 	if err != nil {
@@ -187,9 +188,9 @@ func walk(node any, prefix string, visit func(name string) error) error {
 		return visit(name)
 	}
 
-	properties, closed := schema["properties"].(map[string]any)
-	if closed && len(properties) == 0 && prefix == openAPI {
-		schema["x-go-type"] = "struct{}"
+	properties, _ := schema["properties"].(map[string]any)
+	if prefix == openAPI {
+		goType(schema)
 	}
 
 	required, _ := schema["required"].([]any)
@@ -213,6 +214,20 @@ func walk(node any, prefix string, visit func(name string) error) error {
 	}
 
 	return nil
+}
+
+// goType names the Go type of an object that oapi-codegen would get wrong. Another schema checks a raw object, so
+// it has to reach that check as it was sent.
+func goType(schema map[string]any) {
+	properties, closed := schema["properties"].(map[string]any)
+	if closed && len(properties) == 0 {
+		schema["x-go-type"] = "struct{}"
+	}
+
+	if schema["additionalProperties"] == true {
+		schema["x-go-type"] = "jsontext.Value"
+		schema["x-go-type-import"] = map[string]any{"path": "encoding/json/jsontext"}
+	}
 }
 
 // linter returns a compiler that reads nothing outside api/, and the compiled rules of lint.json.

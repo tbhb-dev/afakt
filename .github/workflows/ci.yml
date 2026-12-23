@@ -380,7 +380,7 @@ jobs:
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
@@ -416,7 +416,7 @@ jobs:
       # These need cgo but no VM. A hosted runner costs nothing to a public
       # repository and runs on pull requests. The vz workflow's runner only
       # boots on main. This job already has Xcode, Bazel and the cache.
-      - name: Test the provider with cgo
+      - name: Test the provider and the keychain with cgo
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         timeout-minutes: 10
         run: bash .github/macos-cgo-test.sh --config=ci

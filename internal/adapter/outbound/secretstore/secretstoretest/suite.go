@@ -27,10 +27,13 @@ type Fixture struct {
 	Store port.SecretValueStore
 	// Lock locks the store, so that a person would have to open it.
 	Lock func(t *testing.T)
+	// Unlock opens it again, so that the case can delete its items.
+	Unlock func(t *testing.T)
 }
 
-// Run checks the contract of port.SecretValueStore. Each call of open returns a new
-// fixture. All values are made up.
+// Run checks the contract of port.SecretValueStore. Each call of open returns a
+// fixture without items. All cases use the same keys, so each one deletes its
+// items when it ends. All values are made up.
 func Run(t *testing.T, open func(t *testing.T) Fixture) {
 	t.Helper()
 
@@ -48,6 +51,8 @@ func item(t *testing.T, fix Fixture) {
 	t.Helper()
 
 	ctx, key := t.Context(), port.SecretKey("deployment", "secret", 1)
+	deleteAfter(t, fix.Store, key)
+
 	value := []byte("made-up\x00value\n\xff")
 
 	_, err := fix.Store.Get(ctx, key)
@@ -72,6 +77,7 @@ func list(t *testing.T, fix Fixture) {
 	second := port.SecretKey("deployment", "secret", next)
 	other := port.SecretKey("other", "secret", 1)
 
+	deleteAfter(t, fix.Store, first, second, other)
 	lists(t, fix.Store, "afakt/")
 
 	for _, key := range []string{second, other, first} {
@@ -89,6 +95,8 @@ func size(t *testing.T, fix Fixture) {
 	want(t, "Status", err, nil)
 
 	limit, key := can.MaxBytes, port.SecretKey("deployment", "secret", 1)
+	deleteAfter(t, fix.Store, key)
+
 	if limit == 0 {
 		limit = unlimited
 	} else {
@@ -105,8 +113,11 @@ func locked(t *testing.T, fix Fixture) {
 	t.Helper()
 
 	key := port.SecretKey("deployment", "secret", 1)
+	deleteAfter(t, fix.Store, key)
 	want(t, "Put", fix.Store.Put(t.Context(), key, []byte("made-up")), nil)
 	fix.Lock(t)
+	// Cleanups run last in, first out, so this comes before the deletion.
+	t.Cleanup(func() { fix.Unlock(t) })
 
 	// A locked store answers at once, without waiting for a person.
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -122,6 +133,23 @@ func locked(t *testing.T, fix Fixture) {
 	want(t, "List", listed, port.ErrSecretStoreLocked)
 	want(t, "Status", status, port.ErrSecretStoreLocked)
 	want(t, "deadline", ctx.Err(), nil)
+}
+
+// deleteAfter deletes the case's items when it ends, also after a failure.
+func deleteAfter(t *testing.T, store port.SecretValueStore, keys ...string) {
+	t.Helper()
+
+	t.Cleanup(func() {
+		// A cleanup runs after t.Context ends.
+		ctx := context.WithoutCancel(t.Context())
+
+		for _, key := range keys {
+			err := store.Delete(ctx, key)
+			if err != nil {
+				t.Errorf("Delete of %s = %v", key, err)
+			}
+		}
+	})
 }
 
 func want(t *testing.T, call string, err, target error) {

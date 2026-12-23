@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/conventions.json",
+  "title": "Definitions that several methods share",
+  "$defs": {
+    "RequestId": {
+      "description": "A request's id: c_ from the host or g_ from the guest, then a ULID.",
+      "type": "string",
+      "maxLength": 28,
+      "pattern": "^[cg]_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "Meta": {
+      "description": "Trace context and the time limit. The params of each request may carry it as _meta.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "traceparent": {
+          "description": "W3C trace context.",
+          "type": "string",
+          "maxLength": 55
+        },
+        "tracestate": {
+          "description": "W3C trace context.",
+          "type": "string",
+          "maxLength": 512
+        },
+        "timeout_ms": {
+          "description": "Time allowed for the request, from its arrival. 0 or absent means the method's default.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600000
+        }
+      }
+    },
+    "ContainerName": {
+      "description": "A container's name, unique in the workload. A DNS label.",
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "TaskId": {
+      "description": "The id that the host gave a command.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    }
+  }
+}

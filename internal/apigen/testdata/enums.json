@@ -1,0 +1,12 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "enums", "version": "v1"},
+  "paths": {},
+  "components": {
+    "schemas": {
+      "Alpha": {"type": "string", "enum": ["shared"]},
+      "Beta": {"type": "string", "enum": ["shared"]},
+      "Gamma": {"type": "string", "enum": ["alone"]}
+    }
+  }
+}

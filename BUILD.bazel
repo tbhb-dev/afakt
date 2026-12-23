@@ -165,10 +165,12 @@ pytest_test(
     name = "workflow_bases_test",
     srcs = [
         ".github/actions/affected-targets/action.yml",
+        ".github/release/agent-package.sh",
         ".github/release/bundle.py",
         ".github/release/prune.py",
         ".github/release/prune_bases.py",
         ".github/release/push-built.sh",
+        ".github/release/require-private.sh",
         ".github/release/sign-image.sh",
         ".github/release/version.sh",
         "test_workflow_bases.py",
@@ -353,6 +355,12 @@ exports_files([
 ])
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
+
+# The VM image build reads the version of runc from its pin.
+exports_files(
+    ["MODULE.bazel"],
+    visibility = ["//images/vm-base:__pkg__"],
+)
 
 # For the gobco_test targets.
 exports_files(

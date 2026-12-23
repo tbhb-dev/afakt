@@ -80,6 +80,8 @@ Stop with `launchctl bootout "gui/$(id -u)/dev.afakt.worker"`. Repeat the bootst
 
 ## Windows
 
+Before installing or updating, remove any credentials from `%ProgramData%\afakt\config.toml`. The installer gives the local Users group read access to this file alone. It creates an empty file if needed.
+
 Use an elevated PowerShell session. Grant the operator **Log on as a service** and **Log on as a batch job**. Start with a new directory. The installer grants SYSTEM and administrators full control. The operator gets read and execute access to the service directory and Modify access to `logs` and `bin`. The installer grants the operator permission to check dependencies, query, start and stop this service. It registers the update task under that account.
 
 ```powershell

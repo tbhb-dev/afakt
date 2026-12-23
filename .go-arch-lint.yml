@@ -20,6 +20,8 @@ components:
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
+  af_kb: {in: internal/cmd/af/kb}
+  af_kb_check: {in: internal/cmd/af/kb/check}
   af_pr: {in: internal/cmd/af/pr}
   af_pr_size: {in: internal/cmd/af/pr/size}
   af_version: {in: internal/cmd/af/version}
@@ -86,6 +88,7 @@ components:
   out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
+  out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
@@ -104,6 +107,7 @@ components:
   s_testkit: {in: internal/support/testkit}
   s_wire: {in: internal/support/wire}
   s_wirecheck: {in: internal/support/wirecheck}
+  s_guestrules: {in: internal/support/wire/guestrules}
   s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
   # guest
@@ -117,6 +121,7 @@ components:
 
 
 vendors:
+  cgo: {in: C}
   cobra: {in: github.com/spf13/cobra}
   dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
@@ -175,6 +180,8 @@ deps:
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
+  af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
+  af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
   af_pr: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
@@ -186,7 +193,7 @@ deps:
   app: {mayDependOn: [domain, app, s_httphead]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain, config], canUse: [toml]}
+  config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
@@ -195,7 +202,7 @@ deps:
   in_llmproxy: {mayDependOn: [in_llmproxy]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
-  in_guestconn: {mayDependOn: [in_guestconn]}
+  in_guestconn: {mayDependOn: [in_guestconn, s_guestconn, s_wire, s_wirecheck, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
@@ -211,6 +218,7 @@ deps:
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
+  out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
@@ -235,6 +243,7 @@ deps:
   s_guestconn: {mayDependOn: [s_guestconn]}
   s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
   s_wirecheck: {mayDependOn: [api, s_wire, s_wirecheck], canUse: [jsonschema_go]}
+  s_guestrules: {mayDependOn: [api, s_wire, s_guestrules]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
