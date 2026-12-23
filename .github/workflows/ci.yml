@@ -188,14 +188,16 @@ jobs:
           # analyzes Linux only, has no test for //cmd/afakt-workload and never
           # selects the manual //:signature_test. So the files the binaries
           # build from, and CI and the Bazel and Go setup, count too. So do the
-          # sources of the macOS cgo tests, which run in the binary job.
+          # sources of the macOS cgo and Windows-only tests, which run in the
+          # binary job.
           binary=false
           git diff --name-only "$BASE_SHA" HEAD >"$RUNNER_TEMP/changed"
           # A failed query can't rule the binaries out.
           # shellcheck disable=SC2016 # $d is a Bazel query variable.
           bazel query --config=ci --output=label \
             'let d = deps(//cmd/afakt + //cmd/afakt-workload:signed +
-              //internal/adapter/outbound/vmprovider:vmprovider_test) in
+              //internal/adapter/outbound/vmprovider:vmprovider_test +
+              //internal/adapter/outbound/hcs:hcs_test) in
               kind("source file", $d) + buildfiles($d)' >"$RUNNER_TEMP/sources" || binary=true
           sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
           if grep -Eq '^(@@)?//(\.\.\.|cmd/)' "$TARGETS" ||
@@ -296,6 +298,7 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
+          ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt

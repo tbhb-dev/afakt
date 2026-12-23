@@ -7,6 +7,7 @@ toolchain go1.27.5
 require (
 	fillmore-labs.com/errortype v0.0.12
 	github.com/Code-Hex/vz/v4 v4.0.0
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/creack/pty v1.1.24
 	github.com/distribution/distribution/v3 v3.1.2
 	github.com/golang-migrate/migrate/v4 v4.20.1
