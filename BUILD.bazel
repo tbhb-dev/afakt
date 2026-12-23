@@ -147,6 +147,7 @@ GO_TARGETS = [
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
     "//internal/domain/kb:kb_test",
+    "//internal/domain/kblint:kblint_test",
     "//internal/domain/port",
     "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
