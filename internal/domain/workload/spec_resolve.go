@@ -36,13 +36,11 @@ func ResolveSpecDocument(data []byte) (ResolvedSpec, error) {
 		return ResolvedSpec{}, err
 	}
 
-	encoded, err := json.Marshal(spec)
-	if err != nil {
-		return ResolvedSpec{}, fmt.Errorf("encode specification: %w", err)
-	}
-
+	encoded, encodeErr := json.Marshal(spec)
 	// Defaults add to the document, and the result must still decode.
-	_, err = DecodeSpecDocument(encoded)
+	_, decodeErr := DecodeSpecDocument(encoded)
+
+	err = errors.Join(encodeErr, decodeErr)
 	if err != nil {
 		return ResolvedSpec{}, fmt.Errorf("resolved specification: %w", err)
 	}
