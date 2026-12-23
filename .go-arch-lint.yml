@@ -191,7 +191,7 @@ deps:
   app: {mayDependOn: [domain, app, s_httphead]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain, config], canUse: [toml]}
+  config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
