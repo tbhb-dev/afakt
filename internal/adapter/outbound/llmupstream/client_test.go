@@ -225,7 +225,7 @@ func TestSlowPieces(t *testing.T) {
 func stuck(ctx context.Context, _, _ string) (net.Conn, error) {
 	<-ctx.Done()
 
-	return nil, ctx.Err()
+	return nil, ctx.Err() //nolint:wrapcheck // The test reads it.
 }
 
 // A request that can't finish ends when its time is up, or within a second of

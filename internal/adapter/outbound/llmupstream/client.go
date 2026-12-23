@@ -50,9 +50,7 @@ type Client struct {
 }
 
 // New returns a client. A nil pool of roots means the system's.
-func New(dial Dial, roots *x509.CertPool) *Client {
-	return &Client{dial: dial, roots: roots}
-}
+func New(dial Dial, roots *x509.CertPool) *Client { return &Client{dial: dial, roots: roots} }
 
 // source limits the size of a response head, and then the gaps in its body.
 type source struct {
@@ -119,9 +117,16 @@ func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.Mode
 		io.Closer
 	}{response.Body, raw}
 
-	header := filter(response.Header)
+	// Cookies and the fields of this connection alone stay here, as trailers do.
+	for _, name := range []string{"Set-Cookie", "Connection", "Keep-Alive"} {
+		response.Header.Del(name)
+	}
 
-	return port.ModelResponse{Status: response.StatusCode, Header: header, Body: answer}, nil
+	return port.ModelResponse{
+		Status: response.StatusCode,
+		Header: response.Header,
+		Body:   answer,
+	}, nil
 }
 
 func (c *Client) exchange(
@@ -159,9 +164,7 @@ func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 			return nil, fmt.Errorf("read the response head: %w", err)
 		}
 
-		status := response.StatusCode
-
-		switch {
+		switch status := response.StatusCode; {
 		case status == http.StatusSwitchingProtocols || status/100 == 3:
 			return nil, port.ErrModelRedirect
 		case status/100 == 1:
@@ -172,16 +175,6 @@ func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 
 		return response, nil
 	}
-}
-
-// filter drops cookies and the fields of this connection alone. Trailers stay
-// behind in the [http.Response].
-func filter(header http.Header) http.Header {
-	for _, name := range []string{"Set-Cookie", "Connection", "Keep-Alive"} {
-		header.Del(name)
-	}
-
-	return header
 }
 
 // encodeHead writes the request head. Host and the body's length are the
