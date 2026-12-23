@@ -171,6 +171,55 @@ for (const [from, to, message] of [
   assert.throws(() => vet("bad-threat.md", threat.replace(from, to)), message)
 }
 
+const control = `---
+type: Security Control
+title: "Example (C1)"
+description: A sample control.
+tags: [security]
+status: draft
+updated: "2026-12-22"
+sidebar:
+  order: 1
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwkb
+x-afakt-label: C1
+x-afakt-tested: automated
+x-afakt-code:
+  - file: internal/example.go
+    names: [limit]
+x-afakt-requirements:
+  - id: closes
+    text: It closes.
+    evidence:
+      - test: internal/example_test.go#TestCloses
+        shows: stand-in
+x-afakt-relations:
+  mitigates: [../threats/example.md]
+---
+# Example (C1)
+
+A summary.
+
+## How it works
+
+## Requirements
+
+## Limits
+
+## Source files
+`
+vet("control.md", control)
+for (const [from, to, message] of [
+  ["x-afakt-tested: automated", "x-afakt-tested: yes", /x-afakt-tested/],
+  ["internal/example.go", "../example.go", /x-afakt-code/],
+  ["example_test.go#TestCloses", "example_test.go", /x-afakt-requirements/],
+  ["shows: stand-in", "shows: nothing", /x-afakt-requirements/],
+  ["../threats/example.md", "../guarantees/example.md", /relations"\.mitigates/],
+  ["## Requirements\n", "", /outline\.sections/],
+] as const) {
+  assert.ok(control.includes(from))
+  assert.throws(() => vet("bad-control.md", control.replace(from, to)), message)
+}
+
 const term = (more = "", description = "One thing.", state = "approved") => `---
 type: Term
 title: one

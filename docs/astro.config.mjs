@@ -39,6 +39,19 @@ const standardsItems = [
     .map(({ item }) => item),
 ]
 
+// The security pages, in reading order. Starlight would label each set with its folder name.
+const security = "knowledge/engineering/security"
+const securityItems = [
+  { label: "Overview", slug: security },
+  { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: `${security}/threat-model` } }] },
+  ...[
+    ["Threats", "threats"], ["Controls", "controls"], ["Host guarantees", "guarantees"], ["Boundaries", "boundaries"],
+    ["Trust zones", "zones"], ["Threat actors", "actors"], ["Assumptions", "assumptions"], ["Assets", "assets"],
+  ].map(([label, name]) => ({
+    label, collapsed: true, items: [{ autogenerate: { directory: `${security}/${name}`, collapsed: true } }],
+  })),
+]
+
 // Each folder under Components is a sidebar group. Starlight would label it with
 // the folder name, so give it a sentence-case label instead.
 const components = "development/design/components"
@@ -85,15 +98,6 @@ export default {
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "development/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: standardsItems },
           {
-            label: "Security",
-            collapsed: true,
-            items: [
-              { label: "Overview", slug: "development/security" },
-              { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: "development/security/threat-model", collapsed: true } }] },
-              { label: "Controls", collapsed: true, items: [{ autogenerate: { directory: "development/security/controls", collapsed: true } }] },
-            ],
-          },
-          {
             label: "Design",
             collapsed: true,
             items: [
@@ -110,7 +114,10 @@ export default {
       {
         label: "Knowledge",
         collapsed: true,
-        items: [{ label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") }],
+        items: [
+          { label: "Engineering", collapsed: true, items: [{ label: "Security", collapsed: true, items: securityItems }] },
+          { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
+        ],
       },
       {
         label: "Explanation",
