@@ -87,6 +87,7 @@ components:
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
+  out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
@@ -207,6 +208,7 @@ deps:
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
+  out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
 
@@ -263,7 +265,9 @@ deps:
                   out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
-  boot_localworkload: {mayDependOn: [domain, config, out_vmprovider, boot_localworkload], canUse: [pty, xsys, term]}
+  boot_localworkload:
+    mayDependOn: [domain, config, out_vmprovider, s_files, boot_localworkload]
+    canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_oci,

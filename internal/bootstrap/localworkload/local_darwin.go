@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const (
@@ -41,23 +42,21 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
-// prepare makes the folder and the disks that a new workload needs.
+// prepare makes the folders and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
 	err := local.CheckControlPath()
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	if local.Logs == "" {
-		return errors.Join(vmprovider.PrepareDisks(local.Assets))
-	}
-
 	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
-		const private = 0o700
+		// An assets folder of the operator's own has no log folder beside it.
+		if folder == "" {
+			continue
+		}
 
 		// A folder that was already there may be open to others.
-		//nolint:gosec // A folder needs the search bit.
-		err = errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
+		err = files.MakePrivate(folder)
 		if err != nil {
 			return errors.Join(err)
 		}
