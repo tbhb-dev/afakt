@@ -52,6 +52,7 @@ components:
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
+  in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
   out_records: {in: internal/adapter/outbound/store/records/**}
@@ -139,6 +140,7 @@ deps:
   in_httpapi: {mayDependOn: [s_errs, domain]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
+  in_guestconn: {mayDependOn: [in_guestconn]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_sqlite:
