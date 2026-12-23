@@ -53,7 +53,7 @@ None.
 
 ### What afakt does
 
-It stops the virtual machine and deletes its folder, including the log. The guest's console output isn't recorded, so nothing shows what went wrong.
+It stops the virtual machine and deletes its folder and its log. The guest's console output isn't recorded, so nothing shows what went wrong.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
 

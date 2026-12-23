@@ -37,7 +37,7 @@ The workload's disks stay on the Mac, with everything that was in them. Someone 
 
 ## Cause
 
-A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced on an earlier commit by locking the disk file of a stand-in workload. The code hasn't changed.
+A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced on an earlier commit by locking the disk file of a stand-in workload. The part of the code that removes the folder still ignores the error.
 
 ## Prevention
 

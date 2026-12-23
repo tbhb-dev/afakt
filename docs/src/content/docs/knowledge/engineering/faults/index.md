@@ -16,7 +16,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 
 The response is [what afakt does today](../../processes/fault-management/fault-pages.md#responses). The criticality is [how severe the fault is times how probable it is](../../processes/fault-management/fault-pages.md#scores), from 1 to 16. Each list groups the faults by the worst outcome that they lead to, with the most critical first.
 
-These pages describe afakt at commit `0956a974`. They cover the server and the workloads on a Mac, including those that a worker creates. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../security/threat-model/index.md).
+These pages describe afakt at commit `4b23707b`. They cover the server and the workloads on a Mac, including those that a worker creates. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../security/threat-model/index.md).
 
 Nobody has used most of afakt for real work yet, which makes most of the probabilities a guess.
 

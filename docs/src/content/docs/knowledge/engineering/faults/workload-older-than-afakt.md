@@ -35,11 +35,11 @@ If the new version stores or sends something differently, `exec`, `shell`, and `
 
 ## Cause
 
-An update that changes how `afakt` stores the ID or the key, or how it talks to the supervisor or the guest. Few changes affect those, and nobody has seen it happen. Probability is 2, a guess.
+An update that changes where or how `afakt` stores a workload's record, or how it talks to the supervisor or the guest. Few changes affect those, so probability is 2, a guess. One did on 2026-12-22, when the default folder on a Mac moved to `~/Library/Application Support/dev.afakt/`. From reading the code, a later version doesn't find workloads in the old folder.
 
 ## Prevention
 
-`afakt` reads only the ID and the key from the record, so other changes to it don't matter. No test uses a record from an older version.
+`afakt` uses only a few fields of the record, so other changes to it don't matter. No test uses a record from an older version.
 
 ## Detection
 
@@ -53,7 +53,7 @@ The command fails. The workload keeps running.
 
 ### What to do
 
-Use the version that created the workload, if you still have it. Otherwise, end its `afakt-workload` process by hand. Its files stay.
+If the folder moved, set `AFAKT_VM_ASSETS` to the old one, as [afakt-workload(1)](../../../reference/commands/afakt/afakt-workload.1.md#moving-existing-workloads) describes. For any other change, use the version that created the workload, if you still have it. Otherwise, end its `afakt-workload` process by hand. Its files stay.
 
 ### Not built yet
 
