@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: App shell
+description: Frame the current workspace with a Sidebar, a scope heading and the Account control.
+tags: [design-system, components, navigation-and-shell]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import IssuesShell from "@afakt/ui/AppShell/IssuesShell.example.tsx"
+import issuesShellSource from "@afakt/ui/AppShell/IssuesShell.example.tsx?raw"
+
+Frame the current workspace with a Sidebar{/* link: components-sidebar "Sidebar" */}, a scope heading, and the [Account control](/knowledge/design/components/navigation-and-shell/account-control/). Keep one main landmark for the selected destination.
+
+<Example source={issuesShellSource}>
+  <IssuesShell client:only="react" />
+</Example>
+
+## When to use
+
+Keep navigation consistent across workspaces.
+
+## Anatomy
+
+Group the header, sidebar, and main region.
+
+## States
+
+Make the current destination accessible when labels collapse. Follow [App shell and navigation](/knowledge/design/patterns/app-shell-and-navigation/) for scope changes.
+
+## Phone
+
+Leave room for the current title and account. Return focus to the menu button when the drawer closes.
