@@ -113,7 +113,7 @@ check() {
     details=$(codesign --display --verbose=2 "$file" 2>&1) || true
     grep -Eq 'flags=.*[,(]runtime[,)]' <<<"$details" || refuse 'hardened runtime'
     entitled=$(codesign --display --entitlements - --xml "$file" |
-      plutil -extract 'com\.apple\.security\.virtualization' raw -) || true
+      plutil -extract 'com\.apple\.security\.virtualization' raw -expect bool -) || true
     [[ $entitled == true ]] || refuse 'virtualization entitlement'
     # spctl assesses only app bundles. This asks Apple for the program's ticket.
     codesign --verify --check-notarization -R=notarized "$file" || refuse 'notarization'

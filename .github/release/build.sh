@@ -27,7 +27,7 @@ build_targets() {
       codesign --verify --strict "$file"
       # Verification alone also passes for what only Apple's linker signed.
       enabled=$(codesign --display --entitlements - --xml "$file" |
-        plutil -extract 'com\.apple\.security\.virtualization' raw -)
+        plutil -extract 'com\.apple\.security\.virtualization' raw -expect bool -)
       [[ $enabled == true ]]
       actual=$("$file" --version)
       [[ $actual == "$version" ]]

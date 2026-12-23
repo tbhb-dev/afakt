@@ -87,6 +87,13 @@ adhoc dev.tbhb --entitlements "$entitlements"
 refused "${unsigned[@]}" team 'hardened runtime'
 adhoc dev.tbhb --options runtime
 refused "${unsigned[@]}" team 'virtualization entitlement'
+cat >"$dir/string-entitlement.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>com.apple.security.virtualization</key><string>true</string></dict></plist>
+PLIST
+adhoc dev.tbhb --options runtime --entitlements "$dir/string-entitlement.plist"
+refused "${unsigned[@]}" team 'virtualization entitlement'
 
 security create-keychain -p kept "$dir/kept.keychain-db"
 security list-keychains -d user -s "$dir/kept.keychain-db"
