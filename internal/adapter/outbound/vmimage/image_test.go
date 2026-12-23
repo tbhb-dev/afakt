@@ -284,8 +284,8 @@ func TestImageRefused(t *testing.T) {
 	fix := newImageFixture(t)
 	other := fix.registry.Put(ocispec.MediaTypeImageConfig,
 		[]byte(`{"os":"linux","architecture":"amd64"}`))
-	huge, large := fix.layer, fix.layer
-	huge.Size, large.Size = 1<<40, 2<<30
+	huge, large, config := fix.layer, fix.layer, other
+	huge.Size, large.Size, config.Size = 1<<40, 2<<30, 4<<20+1
 
 	for want, manifest := range map[string]ocispec.Descriptor{
 		"isn't built for linux/arm64": fix.registry.Manifest(t, other, fix.layer),
@@ -294,6 +294,9 @@ func TestImageRefused(t *testing.T) {
 			slices.Repeat([]ocispec.Descriptor{fix.layer}, 129)...),
 		"more than 4294967296 bytes": fix.registry.Manifest(t, other, large, large),
 		"is no image manifest":       other,
+		"has 4194305 bytes":          fix.registry.Manifest(t, config, fix.layer),
+		"has 4194306 bytes": fix.registry.Put(ocispec.MediaTypeImageIndex, []byte(`{"manifests":[{"size":4194306,`+
+			`"platform":{"os":"linux","architecture":"arm64"},"digest":"`+fix.layer.Digest.String()+`"}]}`)),
 	} {
 		fix.registry.Tag(imageRepo, "latest", manifest)
 
