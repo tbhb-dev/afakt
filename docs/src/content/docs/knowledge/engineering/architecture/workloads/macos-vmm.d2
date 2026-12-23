@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+worker: Worker,\nor afakt with --local
+
+own: Profile {
+  label.near: top-right
+  supervisor: afakt-workload\n(workload supervisor)
+}
+
+proxy: Strict profile {
+  label.near: bottom-center
+  proxy: afakt-workload-proxy\n(workload proxy)
+}
+
+apple: Apple's sandbox {
+  label.near: bottom-center
+  vm: Apple's process\nfor one virtual machine\n(hypervisor process)
+  guest: Guest
+  vm -> guest: runs
+}
+
+folder: Workload's folder {
+  label.near: bottom-center
+  own: Records
+  disks: Kernel, disks
+}
+
+worker -> own.supervisor: control socket
+own.supervisor <-> proxy.proxy: pipes
+own.supervisor -> apple.vm: Virtualization framework
+own.supervisor <- apple.guest: socket
+own.supervisor -> folder.own: writes
+apple.vm -> folder.disks: reads, writes
