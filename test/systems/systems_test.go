@@ -43,13 +43,53 @@ var (
 	// variant is the part of a file's name that tells the systems apart.
 	variant = regexp.MustCompile(`(_(darwin|linux|windows|unix|other|none))?(_test)?\.go$`)
 
-	// skipped folders aren't part of the module. Bazel leaves them out of the
-	// test's files, and they matter to a run from the source tree.
-	skipped = regexp.MustCompile(`^(vendor|rules|node_modules|bazel-[^/]*)$|(^|/)\.[^/]+$`)
-
-	// portable are the names in syscall that every system has.
-	portable = []string{"ECONNRESET", "EINVAL", "ENOSPC", "Errno", "SIGINT", "SIGKILL", "SIGTERM"}
+	// skipped folders aren't part of the module's packages. Bazel leaves some of
+	// them out of the test's files, and they matter to a run from the source tree.
+	skipped = regexp.MustCompile(
+		`^(vendor|rules|node_modules|bazel-[^/]*)$|(^|/)(testdata|\.[^/]+)$`,
+	)
 )
+
+// portable are the names in syscall that darwin, linux and windows all have.
+// They are the exported package-level names that Go 1.27.5 declares for each of
+// the three on amd64, read from GOROOT/src/syscall with go/build, which picks a
+// system's files, and go/parser. A newer Go may share more names: add one here
+// when the test reports it and all three declare it.
+//
+//nolint:gochecknoglobals // Go has no constant lists.
+var portable = strings.Fields(`
+	AF_INET AF_INET6 AF_UNIX AF_UNSPEC Accept Bind BytePtrFromString ByteSliceFromString
+	Chdir Chmod Chown Clearenv Close CloseOnExec Conn Connect E2BIG EACCES EADDRINUSE
+	EADDRNOTAVAIL EAFNOSUPPORT EAGAIN EALREADY EBADF EBADMSG EBUSY ECANCELED ECHILD
+	ECONNABORTED ECONNREFUSED ECONNRESET EDEADLK EDESTADDRREQ EDOM EDQUOT EEXIST EFAULT EFBIG
+	EHOSTDOWN EHOSTUNREACH EIDRM EILSEQ EINPROGRESS EINTR EINVAL EIO EISCONN EISDIR ELOOP
+	EMFILE EMLINK EMSGSIZE EMULTIHOP ENAMETOOLONG ENETDOWN ENETRESET ENETUNREACH ENFILE
+	ENOBUFS ENODATA ENODEV ENOENT ENOEXEC ENOLCK ENOLINK ENOMEM ENOMSG ENOPROTOOPT ENOSPC
+	ENOSR ENOSTR ENOSYS ENOTBLK ENOTCONN ENOTDIR ENOTEMPTY ENOTRECOVERABLE ENOTSOCK ENOTSUP
+	ENOTTY ENXIO EOPNOTSUPP EOVERFLOW EOWNERDEAD EPERM EPFNOSUPPORT EPIPE EPROTO
+	EPROTONOSUPPORT EPROTOTYPE ERANGE EREMOTE EROFS ESHUTDOWN ESOCKTNOSUPPORT ESPIPE ESRCH
+	ESTALE ETIME ETIMEDOUT ETOOMANYREFS ETXTBSY EUSERS EWOULDBLOCK EXDEV Environ Errno Exec
+	Exit Fchdir Fchmod Fchown ForkLock Fsync Ftruncate Getegid Getenv Geteuid Getgid
+	Getgroups Getpagesize Getpeername Getpid Getppid Getsockname GetsockoptInt Gettimeofday
+	Getuid Getwd IFF_BROADCAST IFF_LOOPBACK IFF_MULTICAST IFF_UP IPMreq IPPROTO_IP
+	IPPROTO_IPV6 IPPROTO_TCP IPPROTO_UDP IPV6_JOIN_GROUP IPV6_LEAVE_GROUP IPV6_MULTICAST_HOPS
+	IPV6_MULTICAST_IF IPV6_MULTICAST_LOOP IPV6_UNICAST_HOPS IPV6_V6ONLY IP_ADD_MEMBERSHIP
+	IP_DROP_MEMBERSHIP IP_MULTICAST_IF IP_MULTICAST_LOOP IP_MULTICAST_TTL IP_TOS IP_TTL
+	IPv6Mreq ImplementsGetwd Lchown Linger Link Listen Mkdir NsecToTimespec NsecToTimeval
+	O_APPEND O_ASYNC O_CLOEXEC O_CREAT O_EXCL O_NOCTTY O_NONBLOCK O_RDONLY O_RDWR O_SYNC
+	O_TRUNC O_WRONLY Open Pipe ProcAttr RawConn RawSockaddr RawSockaddrAny RawSockaddrInet4
+	RawSockaddrInet6 RawSockaddrUnix Read Readlink Recvfrom Rename Rmdir Rusage SHUT_RD
+	SHUT_RDWR SHUT_WR SIGABRT SIGALRM SIGBUS SIGFPE SIGHUP SIGILL SIGINT SIGKILL SIGPIPE
+	SIGQUIT SIGSEGV SIGTERM SIGTRAP SOCK_DGRAM SOCK_RAW SOCK_SEQPACKET SOCK_STREAM SOL_SOCKET
+	SOMAXCONN SO_BROADCAST SO_DONTROUTE SO_KEEPALIVE SO_LINGER SO_RCVBUF SO_REUSEADDR
+	SO_SNDBUF S_IFBLK S_IFCHR S_IFDIR S_IFIFO S_IFLNK S_IFMT S_IFREG S_IFSOCK S_IRUSR S_ISGID
+	S_ISUID S_ISVTX S_IWRITE S_IWUSR S_IXUSR Seek Sendto SetNonblock Setenv SetsockoptIPMreq
+	SetsockoptIPv6Mreq SetsockoptInet4Addr SetsockoptInt SetsockoptLinger SetsockoptTimeval
+	Shutdown Signal Sockaddr SockaddrInet4 SockaddrInet6 SockaddrUnix Socket
+	SocketDisableIPv6 StartProcess Stderr Stdin Stdout StringBytePtr StringByteSlice Symlink
+	SysProcAttr Syscall Syscall6 TCP_NODELAY Timespec TimespecToNsec Timeval Unlink Unsetenv
+	Utimes UtimesNano WaitStatus Write
+`)
 
 const (
 	hcs = "calls the Host Compute Service, beside vm.go, which every system tests"
@@ -116,7 +156,9 @@ func TestFilesOfOneSystem(t *testing.T) {
 
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		if exceptions[name] == "" {
-			t.Errorf("%s %s", name, strings.Join(found[name], "\n\tand "))
+			t.Errorf("%s %s\n\tIf the file is right as it is, add it to the list of "+
+				"exceptions in test/systems/systems_test.go, and say why",
+				name, strings.Join(found[name], "\n\tand "))
 		}
 	}
 
@@ -418,7 +460,7 @@ func TestMistakes(t *testing.T) {
 			"p/b.go": shared, "p/b_unix.go": "//go:build unix\n\n" + shared,
 		}, "p/b_unix.go"},
 		"a syscall that Windows lacks": {map[string]string{
-			one: "package p\nimport \"syscall\"\nvar _ = syscall.SIGHUP\n",
+			one: "package p\nimport \"syscall\"\nvar _ = syscall.SIGUSR1\n",
 		}, one},
 		"a question about the system": {map[string]string{
 			one: "package p\nimport \"runtime\"\nvar _ = runtime.GOOS\n",
@@ -430,6 +472,8 @@ func TestMistakes(t *testing.T) {
 		"packages that are fine": {map[string]string{
 			linux: unix, "p/doc.go": "package p\n", two: shared,
 			"q/b_unix.go": "//go:build unix\n\n" + shared, "q/b_windows.go": shared,
+			"r/a.go":          "package r\nimport \"syscall\"\nvar _ = syscall.SIGPIPE\n",
+			"r/testdata/a.go": "package p\nimport \"syscall\"\nvar _ = syscall.SIGUSR1\n",
 		}, ""},
 	} {
 		tree := fstest.MapFS{}
