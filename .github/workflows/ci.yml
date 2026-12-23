@@ -56,6 +56,11 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      # Main stores results for one setting, so every build and test of this job
+      # uses it, on each event. Nothing that gets released builds here.
+      - name: Turn on Go coverage
+        # The repository's .bazelrc imports the file, so no later step names it.
+        run: echo 'common --config=cover' | sudo tee /etc/afakt-ci.bazelrc
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
         run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
@@ -178,6 +183,31 @@ jobs:
             jq -r 'select(.testSummary.totalRunDurationMillis and (.testSummary.totalNumCached // 0) == 0) |
               "    \(.testSummary.totalRunDurationMillis) \(.id.testSummary.label)"' "$RUNNER_TEMP/tests.json" |
               sort -nr | sed -n '1,20p'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      # The tests above wrote go.cover files into their outputs.
+      - name: Check coverage of the changed lines
+        if: github.event_name != 'push'
+        run: |
+          ! git diff --quiet "$BASE_SHA" HEAD -- '*.go' ':!vendor' || exit 0
+          # Building af repoints the bazel-testlogs link, so ask for the path.
+          logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
+          mkdir -p "$logs" # No affected test leaves no directory to read.
+          find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
+          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
+          .bazel-bin/cmd/af/af_/af pr coverage "${BASE_SHA:?}" "$RUNNER_TEMP/go.cover"
+      - name: Report coverage
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        continue-on-error: true
+        run: |
+          logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
+          find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
+          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
+          .bazel-bin/cmd/af/af_/af pr coverage "$RUNNER_TEMP/go.cover" >"$RUNNER_TEMP/coverage.txt"
+          {
+            echo '### Coverage, with the ten weakest packages'
+            sed '1!d;s/^/    /' "$RUNNER_TEMP/coverage.txt"
+            sed 1d "$RUNNER_TEMP/coverage.txt" | sort -n | sed -n '1,10s/^/    /p'
           } >>"$GITHUB_STEP_SUMMARY"
 
   # These read files, not Bazel targets.
