@@ -183,6 +183,7 @@ deps:
       - release_list_renew
       - cmdutil
       - out_releaselist
+      - release_list
   release_list_root:
     mayDependOn: [release_list_factory, release_list_publish, release_list_renew, cmdutil]
     canUse: [cobra]
@@ -199,6 +200,8 @@ deps:
       - release_root_renew
       - cmdutil
       - out_releaselist
+      - release_root
+    canUse: [tuf]
   release_root_root:
     mayDependOn: [release_root_factory, release_root_create, release_root_renew, cmdutil]
     canUse: [cobra]
