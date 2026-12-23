@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 // TestWorkerProcess is the worker that the other tests here start and signal.
@@ -80,7 +79,7 @@ func startWorker(t *testing.T, temporal harness, limit time.Duration) child {
 func (c child) terminate(t *testing.T) {
 	t.Helper()
 
-	err := process.Terminate(c.command.Process)
+	err := c.command.Process.Signal(syscall.SIGTERM)
 	if err != nil {
 		t.Fatal(err)
 	}

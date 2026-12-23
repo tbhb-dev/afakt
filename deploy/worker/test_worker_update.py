@@ -107,7 +107,7 @@ def test_rollback(
 ) -> None:
     monkeypatch.setattr(worker, "WINDOWS", windows)
     # The old process outlives the start while it finishes its jobs.
-    pids = iter(["1", "1", "2", "0", "3", "3"])
+    pids = iter(["1", "1", "2", "0", "3", "3", "4", "4"])
 
     def control(action: str) -> str:
         if action == "pid":

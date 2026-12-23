@@ -37,7 +37,8 @@ const (
 
 // Run starts the worker with its resolved configuration. When ctx ends, the
 // worker takes no new jobs, gives the running ones 45 seconds, cancels the rest so
-// that Temporal retries them, and returns once none are left.
+// that Temporal retries them, and returns once none are left or with an error
+// after another 10 seconds if a job ignores cancellation.
 //
 //coverage:ignore Only the built binary calls it, as a process of its own.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
@@ -47,13 +48,13 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	})
 }
 
-func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) error {
+func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) (result error) {
 	if address := os.Getenv("AFAKT_LINK_ADDRESS"); address != "" {
 		session, err := muxconn.Dial(ctx, address)
 		if err != nil {
 			return fmt.Errorf("start link: %w", err)
 		}
-		defer func() { _ = session.Close() }()
+		defer closeAfterDrain(&result, func() { _ = session.Close() })
 	}
 
 	if cfg.PostgresURL != "" {
@@ -73,13 +74,13 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) er
 		if err != nil {
 			return fmt.Errorf("worker: %w", err)
 		}
-		defer bus.Stop()
+		defer closeAfterDrain(&result, bus.Stop)
 	}
 
 	return serve(ctx, log, cfg, work)
 }
 
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) error {
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) (result error) {
 	drain := func() error { return nil }
 
 	if address := cfg.TemporalAddress; address != "" {
@@ -93,7 +94,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) 
 		if err != nil {
 			return fmt.Errorf("dial Temporal: %w", err)
 		}
-		defer conn.Close()
+		defer closeAfterDrain(&result, conn.Close)
 
 		drain, err = work.take(ctx, log, conn)
 		if err != nil {
@@ -123,4 +124,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) 
 	}
 
 	return nil
+}
+
+// A stuck job may still hold or use a connection. Let process exit close it.
+func closeAfterDrain(result *error, closeConnection func()) {
+	if !errors.Is(*result, errStuck) {
+		closeConnection()
+	}
 }

@@ -50,40 +50,11 @@ go_test(
         "//vendor/go.temporal.io/sdk/worker",
         "//vendor/go.temporal.io/sdk/workflow",
     ] + select({
-        "@rules_go//go/platform:aix": [
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:android": [
-            "//internal/support/process",
-        ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:dragonfly": [
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:freebsd": [
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:illumos": [
-            "//internal/support/process",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:netbsd": [
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:openbsd": [
-            "//internal/support/process",
-        ],
-        "@rules_go//go/platform:solaris": [
-            "//internal/support/process",
         ],
         "//conditions:default": [],
     }),

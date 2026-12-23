@@ -124,7 +124,7 @@ def restart(old: str) -> None:
     deadline = time.monotonic() + STOP_WAIT
     pid = service("pid")
     # The old process may still be finishing its jobs.
-    while pid in {"", old} and time.monotonic() < deadline:
+    while pid in {"", "0", old} and time.monotonic() < deadline:
         time.sleep(1)
         pid = service("pid")
     time.sleep(15)
@@ -160,7 +160,7 @@ def update() -> None:
                     service("stop")
                 backup.replace(BINARY)
             if replaced or WINDOWS:
-                restart(old)
+                restart(service("pid"))
             FAILED.write_text(f"{source} {tag}\n")
             raise
 

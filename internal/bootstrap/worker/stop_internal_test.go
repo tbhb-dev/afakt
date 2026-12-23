@@ -205,3 +205,10 @@ func TestStopFinishesAndRetries(t *testing.T) {
 		}
 	})
 }
+
+func TestStuckJobLeavesConnectionOpen(t *testing.T) {
+	t.Parallel()
+
+	err := fmt.Errorf("worker: %w", errStuck)
+	closeAfterDrain(&err, func() { t.Fatal("closed a connection while a job still ran") })
+}
