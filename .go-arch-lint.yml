@@ -112,6 +112,7 @@ components:
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
   s_errs: {in: internal/support/errs}
+  s_safego: {in: internal/support/safego}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
   s_httphead: {in: internal/support/httphead}
@@ -221,7 +222,7 @@ deps:
   systems_test: {mayDependOn: [systems_test]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
-  app: {mayDependOn: [domain, app, s_httphead, out_secretstoretest]}
+  app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
@@ -276,6 +277,7 @@ deps:
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
+  s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
   s_wire: {mayDependOn: [api, s_guestconn, s_wire]}

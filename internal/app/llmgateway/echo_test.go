@@ -24,7 +24,7 @@ const (
 	eventStream  = "text/event-stream; charset=utf-8"
 	jsonBody     = "application/json"
 	unscannable  = "response-unscannable: "
-	echoed       = "credential-echo:"
+	echoed       = "credential-echo"
 	gzipped      = "gzip"
 )
 
@@ -148,7 +148,7 @@ func TestRelayRefusesTokenInHeader(t *testing.T) {
 	got := relay(t, http.StatusOK,
 		http.Header{"X-Echo": {"clean", "Bearer " + token}}, strings.NewReader("body"))
 
-	if got.Code != http.StatusBadGateway || !strings.HasPrefix(got.Body.String(), echoed) {
+	if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Gateway-Error") != echoed {
 		t.Fatalf("status %d, body %q", got.Code, got.Body)
 	}
 }
@@ -200,7 +200,7 @@ func TestRelayChecksGzip(t *testing.T) {
 		body := compress(t, strings.Repeat(".", 32<<10-offset)+token)
 		got = relay(t, http.StatusUnauthorized, header, strings.NewReader(body))
 
-		if got.Code != http.StatusBadGateway || !strings.HasPrefix(got.Body.String(), echoed) {
+		if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Gateway-Error") != echoed {
 			t.Fatalf("offset %d: status %d, body %q", offset, got.Code, got.Body)
 		}
 	}
@@ -223,7 +223,7 @@ func TestRelayRefusesWhatItCantCheck(t *testing.T) {
 		header := http.Header{"Content-Encoding": {test.encoding}, "Content-Type": {test.kind}}
 		got := relay(t, http.StatusOK, header, strings.NewReader(test.body))
 
-		if got.Code != http.StatusBadGateway || !strings.HasPrefix(got.Body.String(), test.want) {
+		if got.Code != http.StatusBadGateway || !strings.Contains(got.Body.String(), test.want) {
 			t.Fatalf("%s: status %d, body %q", name, got.Code, got.Body)
 		}
 
