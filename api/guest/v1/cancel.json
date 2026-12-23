@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/cancel.json",
+  "title": "$/cancelRequest, a notification from the host",
+  "$defs": {
+    "CancelRequestParams": {
+      "description": "Cancels a call. It never ends a command.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {"id": {"$ref": "conventions.json#/$defs/RequestId"}}
+    }
+  }
+}

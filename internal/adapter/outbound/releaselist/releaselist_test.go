@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -94,13 +95,37 @@ func (f *fixture) sign(root *metadata.Metadata[metadata.RootType]) {
 }
 
 func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
-	return errors.Join(releaselist.Publish(f.dir, f.root, f.key, releaselist.Release{
+	release := releaselist.Release{
 		Version: "v0.1.0-dev", Commit: "abc1234", Sequence: sequence,
-		Identity: "https://example.test/release",
-		Platforms: map[string]releaselist.Platform{"linux_amd64": {
-			Address: "r.test/bundle", Digest: "sha256:" + strings.Repeat(digest, 64), Size: 1,
-		}},
-	}, now))
+		Identity: "https://example.test/release", Platforms: map[string]releaselist.Platform{},
+	}
+	// One artifact holds every platform's bundle.
+	address := "r.test/bundle@sha256:" + strings.Repeat("f", 64)
+
+	for index, name := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
+		sum := fmt.Sprintf("sha256:%s%d", strings.Repeat(digest, 63), index)
+		release.Platforms[name] = releaselist.Platform{Address: address, Digest: sum, Size: 1}
+	}
+
+	_, err := releaselist.Publish(f.dir, f.root, f.key, release, now)
+
+	return err //nolint:wrapcheck // Tests read the refusal as it is.
+}
+
+func (f *fixture) renew(now time.Time) (bool, error) {
+	return releaselist.Renew(f.dir, f.root, f.key, now) //nolint:wrapcheck // As publish does.
+}
+
+// renewed renews the list, and checks whether every role was signed.
+func (f *fixture) renewed(now time.Time, every bool) {
+	f.t.Helper()
+
+	got, err := f.renew(now)
+	check(f.t, err)
+
+	if got != every {
+		f.t.Fatalf("renewal signed every role: %t, want %t", got, every)
+	}
 }
 
 // want downloads a descriptor the way a host does, starting from the root
@@ -201,18 +226,23 @@ func TestOldReleasesLeaveTheListAfterFourteenDaysExceptTheNewestTen(t *testing.T
 	}
 }
 
-// files reads the signed files of the published list.
-func (f *fixture) files() map[string]string {
+// every is the pattern of the descriptors, beside the metadata.
+const every = "targets/dev/*"
+
+// files reads the signed files of the published list, and those that match more.
+func (f *fixture) files(more ...string) map[string]string {
 	f.t.Helper()
 
 	files, dir := map[string]string{}, os.DirFS(f.dir)
-	names, globErr := fs.Glob(dir, "metadata/*")
+	for _, pattern := range append(more, "metadata/*") {
+		names, globErr := fs.Glob(dir, pattern)
 
-	for _, path := range names {
-		data, err := fs.ReadFile(dir, path)
-		check(f.t, errors.Join(globErr, err))
+		for _, path := range names {
+			data, err := fs.ReadFile(dir, path)
+			check(f.t, errors.Join(globErr, err))
 
-		files[path] = string(data)
+			files[path] = string(data)
+		}
 	}
 
 	return files
@@ -309,17 +339,226 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 
 		refused.damage(list)
 
+		if refused.sequence == 3 { // The others are about the release alone.
+			all := list.files(every)
+			_, err := list.renew(now.Add(refused.later))
+			list.refused(name, err, refused.reason, all, every)
+		}
+
 		before := list.files()
 
 		err := list.publish(now.Add(refused.later), refused.sequence, "c")
-		if err == nil || !strings.Contains(err.Error(), refused.reason) {
-			t.Fatalf("%s: got %v, want %q", name, err, refused.reason)
-		}
+		list.refused(name, err, refused.reason, before)
+	}
+}
 
-		if !maps.Equal(before, list.files()) {
-			t.Fatalf("%s: the refused publish changed the files", name)
+// refused checks the reason for a refusal, and that it changed no file.
+func (f *fixture) refused(
+	name string, err error, reason string, before map[string]string, more ...string,
+) {
+	f.t.Helper()
+
+	if err == nil || !strings.Contains(err.Error(), reason) {
+		f.t.Fatalf("%s: got %v, want %q", name, err, reason)
+	}
+
+	if !maps.Equal(before, f.files(more...)) {
+		f.t.Fatalf("%s: the refusal changed the files", name)
+	}
+}
+
+func TestRenewRefusesWhatPublishWouldReplace(t *testing.T) {
+	t.Parallel()
+
+	descriptor := func(f *fixture) {
+		names, err := filepath.Glob(f.dir + "/targets/dev/*.1.json")
+		check(f.t, err)
+
+		for _, name := range names {
+			check(f.t, os.WriteFile(name, []byte("changed"), 0o600))
 		}
 	}
+	empty := func(f *fixture) { f.dir = f.t.TempDir() }
+
+	for name, refused := range map[string]struct {
+		damage func(*fixture)
+		reason string
+	}{
+		"edited targets":     {rewrite("targets", 1, "dev/*", "any/*"), "Verifying targets failed"},
+		"old targets file":   {rewrite("targets", 0, "", ""), incomplete},
+		"changed descriptor": {descriptor, incomplete},
+		"no list":            {empty, "no list to renew"},
+	} {
+		list, now := newFixture(t), time.Now()
+		check(t, errors.Join(list.publish(now, 1, "a"), list.publish(now, 2, "a")))
+
+		refused.damage(list)
+
+		before := list.files(every)
+		_, err := list.renew(now)
+		list.refused(name, err, refused.reason, before, every)
+	}
+}
+
+func TestRenewSignsOnlyTheTimestampAndRaisesItsVersion(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now().Truncate(time.Second)
+	check(t, list.publish(now, 1, "a"))
+	list.want("dev/latest.json", `"sequence":1`)
+
+	older, before := t.TempDir(), list.files(every)
+	check(t, os.CopyFS(older, os.DirFS(list.dir)))
+	list.renewed(now, false)
+	list.want("dev/latest.json", `"sequence":1`)
+
+	after := list.files(every)
+
+	delete(before, "metadata/timestamp.json")
+	delete(after, "metadata/timestamp.json")
+
+	if !maps.Equal(before, after) || list.version() != now.Unix()+1 {
+		t.Fatal("want only a new timestamp, one version up:", list.version()-now.Unix())
+	}
+
+	list.leave(now.Unix()+60, "dev") // What a stopped run could have left.
+	list.renewed(now, false)
+
+	if got := list.version(); got != now.Unix()+61 {
+		t.Fatal("the version didn't pass the leftover file:", got)
+	}
+
+	list.dir = older
+	list.want("dev/latest.json", "bad version number error: new timestamp version")
+}
+
+func TestRenewSignsEveryRoleAtHalfLifeAndKeepsEveryRelease(t *testing.T) {
+	t.Parallel()
+
+	list, then := newFixture(t), time.Now().Add(-20*day)
+	// A publish would now drop the two oldest of these releases.
+	for sequence := range int64(12) {
+		check(t, list.publish(then, sequence+1, "a"))
+	}
+
+	list.want("dev/latest.json", "expired")
+
+	older, releases := t.TempDir(), list.releases()
+	check(t, os.CopyFS(older, os.DirFS(list.dir)))
+	key, before := list.key, list.files(every)
+	list.key = newFixture(t).key
+	_, err := list.renew(time.Now())
+	list.refused("other key", err, "sign ", before, every)
+
+	list.key = key
+	list.renewed(time.Now(), true)
+	list.want("dev/1.json", `"sequence":1`)
+
+	if got := list.releases(); got != releases {
+		t.Fatalf("got releases %s, want %s", got, releases)
+	}
+
+	list.dir = older
+	list.want("dev/latest.json", "bad version number error: new timestamp version")
+}
+
+func TestRenewSignsEveryRoleWhenAnyRoleIsDue(t *testing.T) {
+	t.Parallel()
+
+	for role, half := range map[string]time.Duration{
+		metadata.SNAPSHOT: 7 * day / 2, "dev": 7 * day, metadata.TARGETS: 7 * day,
+	} {
+		list, now := newFixture(t), time.Now().Truncate(time.Second)
+		check(t, list.publish(now, 1, "a"))
+
+		if role != metadata.SNAPSHOT { // A publish leaves the snapshot due first.
+			list.expire(role, now.Add(half))
+		}
+
+		// Exactly half of the life of the role is left, and a second later less.
+		due := now
+		if role == metadata.SNAPSHOT {
+			due = now.Add(half)
+		}
+
+		list.renewed(due, false)
+		list.renewed(due.Add(time.Second), true)
+	}
+}
+
+func TestRenewalsEverySixHoursKeepTheListFor13Days(t *testing.T) {
+	t.Parallel()
+
+	list, start := newFixture(t), time.Now().Add(-13*day)
+	check(t, list.publish(start, 1, "a"))
+	check(t, list.publish(start, 2, "a"))
+
+	version := list.version()
+
+	for now := start.Add(6 * time.Hour); !now.After(start.Add(13 * day)); now = now.Add(6 * time.Hour) {
+		_, err := list.renew(now)
+		check(t, err)
+
+		if list.version() <= version {
+			t.Fatal("the version didn't rise at", now)
+		}
+
+		version = list.version()
+	}
+
+	list.want("dev/latest.json", `"sequence":2`)
+}
+
+// newest is the path of the newest file of role.
+func (f *fixture) newest(role string) string {
+	f.t.Helper()
+
+	names, err := filepath.Glob(f.dir + "/metadata/*." + role + ".json")
+	if err != nil || len(names) == 0 {
+		f.t.Fatal("no file of", role, err)
+
+		return ""
+	}
+
+	return names[len(names)-1]
+}
+
+// releases is what the newest dev role records.
+func (f *fixture) releases() string {
+	f.t.Helper()
+
+	dev, err := metadata.Targets().FromFile(f.newest("dev"))
+	if err != nil || dev == nil {
+		f.t.Fatal("no dev role:", err)
+
+		return ""
+	}
+
+	data, err := json.Marshal(dev.Signed.Targets)
+	check(f.t, err)
+
+	return string(data)
+}
+
+// expire signs the newest dev or targets file again, with another expiry.
+func (f *fixture) expire(role string, when time.Time) {
+	f.t.Helper()
+
+	name := f.newest(role)
+	file, fileErr := metadata.Targets().FromFile(name)
+	signer, signerErr := signature.LoadSigner(f.key, crypto.Hash(0))
+
+	if fileErr != nil || file == nil {
+		f.t.Fatal("no file of", role, fileErr)
+
+		return
+	}
+
+	file.Signed.Expires = when.UTC()
+	file.ClearSignatures()
+
+	_, err := file.Sign(signer)
+	check(f.t, errors.Join(signerErr, err, file.ToFile(name, false)))
 }
 
 func TestPublishPassesWhatAStoppedRunLeft(t *testing.T) {
@@ -433,5 +672,37 @@ func TestPublishPutsTheTimestampInPlaceByARename(t *testing.T) {
 
 	if !os.SameFile(written, placed) {
 		t.Fatal("timestamp.json isn't the file that was written beside it")
+	}
+}
+
+func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now().UTC().Truncate(time.Second)
+	dir := t.TempDir()
+	check(t, releaselist.CreateRoot(dir+"/1.root.json", list.rootKey, list.key, now.Add(-500*day)))
+	check(t, releaselist.RenewRoot(dir+"/1.root.json", list.rootKey, now))
+
+	root, err := metadata.Root().FromFile(dir + "/2.root.json")
+	if err != nil || root == nil || root.Signed.Version != 2 ||
+		!root.Signed.Expires.Equal(now.Add(400*day)) {
+		t.Fatal("unexpected root:", err)
+
+		return
+	}
+
+	if releaselist.CreateRoot(dir+"/shared.root.json", list.key, list.key, now) == nil {
+		t.Fatal("made a root whose key is the online key")
+	}
+
+	// The snapshot role of this root has a second key, which a publish lacks.
+	public, err := metadata.KeyFromPublicKey(list.rootKey.Public())
+	check(t, errors.Join(err, root.Signed.AddKey(public, metadata.SNAPSHOT)))
+	list.sign(root)
+	check(t, os.WriteFile(dir+"/odd.json", list.root, 0o600))
+
+	err = releaselist.RenewRoot(dir+"/odd.json", list.rootKey, now)
+	if err == nil || !strings.Contains(err.Error(), "the online roles need one key") {
+		t.Fatal("renewed a root that release-list can't use:", err)
 	}
 }

@@ -17,7 +17,7 @@ services:
       AFAKT_POSTGRES_URL: ${AFAKT_POSTGRES_URL:?required}
       AFAKT_NATS_URL: ${AFAKT_NATS_URL:?required}
       AFAKT_POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-      AFAKT_NATS_CREDS_FILE: /run/secrets/nats_creds
+      AFAKT_NATS_CREDENTIALS_FILE: /run/secrets/nats_creds
     secrets: [postgres_password, nats_creds]
     healthcheck:
       test: ["CMD", "/afakt", "server", "healthcheck"]
@@ -30,4 +30,4 @@ secrets:
   postgres_password:
     file: ${AFAKT_POSTGRES_PASSWORD_FILE:?required}
   nats_creds:
-    file: ${AFAKT_NATS_CREDS_FILE:?required}
+    file: ${AFAKT_NATS_CREDENTIALS_FILE:?required}

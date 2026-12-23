@@ -8,6 +8,7 @@ package vmprovider
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -24,7 +26,11 @@ const (
 	privateDir  = 0o700
 	bootDir     = "boot"
 	imageFile   = "image"
+	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
+	// imageSettings, in the workload directory, names the image's disk and what
+	// the image says to run.
+	imageSettings = "image.json"
 )
 
 type boot struct {
@@ -32,8 +38,19 @@ type boot struct {
 	Assets  string
 	Cache   string `json:"-"`
 	Socket  string `json:"socket,omitempty"`
+	Log     string `json:"log,omitempty"`
 	Spec    workload.WorkloadSpec
 	Key     []byte
+	//exhaustruct:optional
+	Client *Client `json:"client,omitempty"`
+	//exhaustruct:optional
+	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
+}
+
+// Client says what a supervisor owes the command that started it and waits for
+// the main process.
+type Client struct {
+	Remove bool // The workload goes when the command does.
 }
 
 // stageImages runs in the supervisor, in the workload directory. The caller has
@@ -45,6 +62,15 @@ func (plan boot) stageImages() (boot, error) {
 	}
 
 	plan, err = plan.finished(".")
+	if err != nil {
+		return plan, err
+	}
+
+	data, err := os.ReadFile(imageSettings)
+	if err == nil {
+		err = errors.Join(json.Unmarshal(data, &plan.Image))
+	}
+
 	if err != nil || !plan.Managed {
 		return plan, err
 	}
@@ -154,9 +180,19 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 	fetcher := from.fetcher
 	fetcher.Cache = plan.Cache
 
-	err := fetcher.Archive(ctx, vmReference(prefix, arch), arch, dir)
+	reference := vmReference(prefix, arch)
+
+	vmDigest, err := fetcher.Archive(ctx, reference, arch, dir)
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
+	}
+
+	// Kept with the workload, for "afakt workload view".
+	record := strings.TrimSuffix(reference, ":latest") + "@" + vmDigest
+
+	err = os.WriteFile(filepath.Join(dir, vmImageFile), []byte(record), privateFile)
+	if err != nil {
+		return "", errors.Join(err)
 	}
 
 	for _, template := range []string{scratchDisk, "workspace.ext4", "workspaces"} {

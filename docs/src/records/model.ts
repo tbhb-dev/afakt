@@ -5,9 +5,11 @@ import { getCollection, getEntry, type CollectionEntry } from "astro:content"
 import { status } from "@afakt/starlight-theme/status.mjs"
 import { sentence } from "./sentence"
 
-/** Where the list of requirements is. Each requirement's page is one level below it. */
+/** The index of the requirements for afakt. The other systems and the requirements are below it, in the folders of their files. */
 const REQUIREMENTS = "/knowledge/engineering/requirements/"
-export const DESCRIPTION = "What afakt has to do, and why."
+/** Text from a record without its backticks, for places that show no markup. */
+export const plain = (text: string) => text.replaceAll("`", "")
+export const capital = (text: string) => (text === "afakt" ? text : text[0]!.toUpperCase() + text.slice(1))
 
 /** Where the list of needs is. Each need has an anchor on it. */
 const NEEDS = "/knowledge/product/needs/"
@@ -16,26 +18,38 @@ export const NEEDS_DESCRIPTION = "What people and agents need from afakt, and th
 type Origin = { kind: string; label: string; text: string; href?: string }
 type Requirement = CollectionEntry<"requirements">
 
-// The path from the whole down to the part, such as afakt, command-line tool, delete command.
-async function partOf(title: string) {
-  const systems = await getCollection("systems")
-  const path: string[] = []
-  let system = systems.find(({ data }) => data.title === title)
-  while (system) {
-    path.unshift(system.data.title)
-    const parent = system.data["x-afakt-relations"]?.["part-of"][0]?.replace(/\.yaml$/, "")
-    system = systems.find(({ id }) => id === parent)
-  }
-  if (!path.length) throw new Error(`No system is called "${title}"`)
-  return path
+type System = { path: string; title: string; description: string; href: string; part: { title: string; href: string }[] }
+
+/** Each system, with the ones that it's a part of. A system comes right before its own parts. */
+export async function systems(): Promise<System[]> {
+  const all = await getCollection("systems")
+  const partsOf = (up?: string, above?: System): System[] => all
+    .filter(({ data }) => data["x-afakt-relations"]?.["part-of"][0]?.replace(/\.yaml$/, "") === up)
+    .sort((a, b) => a.data.title.localeCompare(b.data.title))
+    .flatMap(({ id, data: { title, description } }) => {
+      const path = above ? `${above.path}${id}/` : ""
+      const href = REQUIREMENTS + path
+      const system = { path, title, description, href, part: [...(above?.part ?? []), { title, href }] }
+      return [system, ...partsOf(id, system)]
+    })
+  return partsOf()
 }
 
 const needText = ({ data }: CollectionEntry<"needs">) => `The ${data["x-afakt-need"].who} needs to ${data["x-afakt-need"]["needs-to"]}.`
 
-// An origin is a record beside the requirements, or a Markdown page such as a threat.
+/** What the index of a system shows: its requirements, then those of each system below it. Level 1 is the system itself. */
+export async function index({ href, part }: System) {
+  const rows = await Promise.all((await getCollection("requirements")).map(requirement))
+  const within = (whole: string, { part }: Pick<System, "part">) => part.some(system => system.href === whole)
+  return (await systems())
+    .filter(system => within(href, system) && (system.href === href || rows.some(row => within(system.href, row))))
+    .map(system => ({ ...system, level: system.part.length - part.length + 1, rows: rows.filter(row => row.part.at(-1)!.href === system.href) }))
+}
+
+// An origin is another record, or a Markdown page such as a threat.
 async function origin(from: Requirement, link: string): Promise<Origin> {
-  const path = new URL(link, `file:///requirements/${from.id}.yaml`).pathname
-  const [, folder, id] = /^\/(\w+)\/(.+)\.(?:yaml|mdx?)$/.exec(path) ?? []
+  const path = new URL(link, `file:///${from.filePath}`).pathname
+  const [, folder, id] = /^\/src\/(\w+)\/(.+)\.(?:yaml|mdx?)$/.exec(path) ?? []
   if (folder === "needs") {
     const need = await getEntry("needs", id!)
     if (need) return { kind: "Need", label: need.data.title, text: needText(need), href: `${NEEDS}#${id}` }
@@ -66,7 +80,7 @@ export async function requirement(entry: Requirement) {
     reason: data["x-afakt-reason"],
     state,
     badge: status("Requirement", state),
-    part: await partOf(data["x-afakt-ears"].system),
+    part: (await systems()).find(({ title }) => title === data["x-afakt-ears"].system)!.part,
     origins: await Promise.all(data["x-afakt-relations"]["derived-from"].map(link => origin(entry, link))),
     verifications: Object.values(data["x-afakt-verification"]).map(({ method, level, platforms, shows }) => ({
       shows,

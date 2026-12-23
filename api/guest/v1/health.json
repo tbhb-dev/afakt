@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/health.json",
+  "title": "health, a request from the host",
+  "$defs": {
+    "HealthParams": {
+      "description": "Asks whether the guest's agent works.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"_meta": {"$ref": "conventions.json#/$defs/Meta"}}
+    },
+    "HealthResult": {
+      "description": "The guest's agent answers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uptime_ms"],
+      "properties": {
+        "uptime_ms": {
+          "description": "The time since the guest booted.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "containerd_ready": {
+          "description": "containerd answers.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

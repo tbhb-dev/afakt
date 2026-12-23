@@ -29,10 +29,14 @@ try {
   await page.goto(list)
   const total = await rows.count()
   assert.ok(total > 1)
+  // The header has the number of requirements and the description of the system.
+  const band = page.locator(".page-title-band")
+  assert.ok(await band.getByText(`${total} requirements`, { exact: true }).isVisible())
+  assert.match(await band.locator(".page-lead").textContent(), /^A software factory\. /)
   await accessible()
 
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
-  await page.waitForURL(/\/delete-removes-files\/$/)
+  await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
   assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
   assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
@@ -40,14 +44,25 @@ try {
   const current = page.locator('.sidebar-content [aria-current="page"]:visible')
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Requirements"])
   await accessible()
-  await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Requirements" }).click()
+  // The index of a system has the requirements of the systems below it too, under smaller headings.
+  const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumbs" })
+  await breadcrumbs.getByRole("link", { name: "command-line-tool" }).click()
+  await page.waitForURL(`${list}command-line-tool/`)
+  assert.equal(await page.locator("h1").textContent(), "Requirements for the command-line tool")
+  assert.equal(await page.locator(".catalog").getByRole("heading", { level: 2, name: "Workload commands" }).count(), 1)
+  assert.equal(await page.locator(".catalog").getByRole("heading", { level: 3, name: "Delete command" }).count(), 1)
+  assert.ok(await rows.count() < total)
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Requirements"])
+  await accessible()
+  await breadcrumbs.getByRole("link", { name: "Requirements" }).click()
   await page.waitForURL(list)
 
   // A requirement leads to its need, and the need leads back.
-  await page.goto(`${list}delete-removes-files/`)
+  await page.goto(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
   await page.getByRole("link", { name: /alongside whatever else runs there/ }).click()
   await page.waitForURL(/\/knowledge\/product\/needs\/#desktop-and-commodity-compute$/)
   await accessible()
+  assert.match(await band.locator(".page-attributes").textContent(), /\d+ needs/)
   const needs = page.locator(".needs section")
   assert.ok(await needs.filter({ hasText: "No requirements come from this yet." }).count())
   await needs.filter({ has: page.locator("#desktop-and-commodity-compute") }).getByRole("link", { name: /remove every file of the workload/ }).click()
@@ -56,8 +71,9 @@ try {
   // The Markdown copies have the same rows and the same parts of a page.
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
-  assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/delete-removes-files\/\)/)
-  assert.match(copy("delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
+  assert.match(copy("command-line-tool/"), /^## Workload commands\n\n### Delete command\n\n- \[/m)
+  assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/\)/)
+  assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
   assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 

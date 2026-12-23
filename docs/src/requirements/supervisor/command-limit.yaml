@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zme2gt2yywd18w2zy7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload already runs the most commands that it can at the same time
+  system: supervisor
+  shall: refuse a new command with an error that states the limit
+x-afakt-reason: A refusal without a reason looks like a broken workload, and people then delete one that works. Each `exec` and each `shell` counts as one command.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  one-too-many:
+    method: test
+    level: part
+    shows: The first command over the limit fails, and its error gives the limit.

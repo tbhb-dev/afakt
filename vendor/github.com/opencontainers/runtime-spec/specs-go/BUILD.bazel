@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "specs-go",
+    srcs = [
+        "config.go",
+        "state.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/opencontainers/runtime-spec/specs-go",
+    importpath = "github.com/opencontainers/runtime-spec/specs-go",
+    visibility = ["//visibility:public"],
+)

@@ -7,7 +7,7 @@ import { z } from "astro/zod"
 
 // The site checks only what it reads. docs/cue/requirement.cue has every rule, and //docs:records_test runs it.
 const records = <T extends z.ZodRawShape>(folder: string, fields: T) => defineCollection({
-  loader: glob({ pattern: "*.yaml", base: `./src/${folder}`, generateId: ({ entry }) => entry.replace(/\.yaml$/, "") }),
+  loader: glob({ pattern: "**/*.yaml", base: `./src/${folder}`, generateId: ({ entry }) => entry.replace(/\.yaml$/, "") }),
   schema: z.looseObject(fields),
 })
 const paths = z.array(z.string())

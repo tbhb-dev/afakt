@@ -93,6 +93,12 @@ func serve(t *testing.T, handler http.HandlerFunc) *host {
 		t.Fatal(err)
 	}
 
+	return serveOn(t, l, handler)
+}
+
+func serveOn(t *testing.T, l net.Listener, handler http.HandlerFunc) *host {
+	t.Helper()
+
 	served := &host{Listener: l} //nolint:exhaustruct_v5 // no guard yet
 
 	//nolint:exhaustruct_v5 // the fields that matter
@@ -123,6 +129,7 @@ func TestRawGuests(t *testing.T) {
 	oversized := frame(data, 0, 1, make([]byte, 16<<10+1))
 
 	const later = "frame of 16385 bytes"
+	//nolint:paralleltest,thelper // bubble runs each test in parallel
 	for name, raw := range map[string]struct {
 		send []byte
 		want string
@@ -148,15 +155,14 @@ func TestRawGuests(t *testing.T) {
 		},
 		"a PING on each reset": {append(repeat(40, slices.Concat(cancel, pings[:17])), oversized...), later},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		t.Run(name, bubble(func(t *testing.T) {
+			// In memory, because macOS can leave the client of a loopback TCP
+			// connection open after the host has closed it.
+			listener := newMemory()
+			served := serveOn(t, listener, stall)
 
-			served := serve(t, stall)
-
-			conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", served.Addr().String())
-			if err != nil || conn == nil {
-				panic(err) // nilaway doesn't see that t.Fatal ends the test
-			}
+			conn, accepted := net.Pipe()
+			listener.conns <- accepted
 
 			defer func() { _ = conn.Close() }()
 
@@ -165,7 +171,7 @@ func TestRawGuests(t *testing.T) {
 			// The host can close before it has read everything.
 			go func() { _, _ = conn.Write(slices.Concat([]byte(preface), frame(settings, 0, 0, nil), raw.send)) }()
 
-			_, err = io.Copy(io.Discard, conn)
+			_, err := io.Copy(io.Discard, conn)
 
 			var timeout net.Error
 			if errors.As(err, &timeout) && timeout.Timeout() {
@@ -176,7 +182,18 @@ func TestRawGuests(t *testing.T) {
 			if !errors.Is(got, guestconn.ErrLimit) || !strings.Contains(got.Error(), raw.want) {
 				t.Fatalf("Err() = %v, want a limit about %q", got, raw.want)
 			}
-		})
+		}))
+	}
+}
+
+// bubble runs a test in parallel on a clock that stands still while bytes
+// move, however loaded the machine is. So all frames fall in one window of the
+// guard's limits.
+func bubble(test func(*testing.T)) func(*testing.T) {
+	return func(t *testing.T) {
+		t.Helper()
+		t.Parallel()
+		synctest.Test(t, test)
 	}
 }
 
@@ -194,9 +211,12 @@ func (buffer) Close() error                 { return nil }
 
 // Each 2 KiB that the host sends lets the guest send one more window update,
 // up to a connection window. The frames arrive one byte at a time.
-func TestWindowUpdatesFollowWhatTheHostSent(t *testing.T) {
-	t.Parallel()
+//
+//nolint:paralleltest // bubble runs the test in parallel
+func TestWindowUpdatesFollowWhatTheHostSent(t *testing.T) { bubble(windowUpdates)(t) }
 
+//nolint:thelper // the body of the test above
+func windowUpdates(t *testing.T) {
 	update := frame(windowUpdate, 0, 0, []byte{0, 0, 0, 1})
 	for sent, paid := range map[int]int{2047: 0, 1 << 20: 512, 64 << 20: 4608} {
 		updates := append([]byte(preface), repeat(5000+paid, update)...)

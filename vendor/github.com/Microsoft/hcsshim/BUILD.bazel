@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hcsshim",
+    srcs = [
+        "container.go",
+        "errors.go",
+        "hcsshim.go",
+        "hnsaccelnet.go",
+        "hnsendpoint.go",
+        "hnsglobals.go",
+        "hnsnetwork.go",
+        "hnspolicy.go",
+        "hnspolicylist.go",
+        "hnssupport.go",
+        "interface.go",
+        "layer.go",
+        "process.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim",
+    importpath = "github.com/Microsoft/hcsshim",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/Microsoft/hcsshim/internal/hns",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcs",
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcs/schema1",
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcserror",
+            "//vendor/github.com/Microsoft/hcsshim/internal/mergemaps",
+            "//vendor/github.com/Microsoft/hcsshim/internal/wclayer",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

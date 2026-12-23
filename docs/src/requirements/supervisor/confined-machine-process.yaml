@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3ztenp96ht0ebejfm0x
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: supervisor
+  shall: run each virtual machine in a process that can open only the files of the same workload
+x-afakt-reason: A guest that breaks out of its virtual machine controls this process.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/engineering/security/threats/virtual-machine-process-takeover.md"
+x-afakt-verification:
+  other-files:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A hostile stand-in for the process can't open another workload's files or the person's.

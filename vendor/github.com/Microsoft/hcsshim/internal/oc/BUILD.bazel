@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "oc",
+    srcs = [
+        "errors.go",
+        "exporter.go",
+        "span.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/oc",
+    importpath = "github.com/Microsoft/hcsshim/internal/oc",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = [
+        "//vendor/github.com/Microsoft/hcsshim/internal/log",
+        "//vendor/github.com/Microsoft/hcsshim/internal/logfields",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/sirupsen/logrus",
+        "//vendor/go.opencensus.io/trace",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)

@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zzfahrver00cydt7p8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: manual
+  shall: have a page with every option of each workload command
+x-afakt-reason: People and agents look a command up before they use it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  same-options:
+    method: test
+    level: part
+    shows: The options on each page and in the program are the same.

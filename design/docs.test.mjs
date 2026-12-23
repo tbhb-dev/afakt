@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import test from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
-const site = '../docs/src/content/docs/development/design/components'
+const site = '../docs/src/content/docs/knowledge/design/components'
 const pages = section => readdirSync(`docs/${section}`)
   .filter(file => file.endsWith('.mdx') && file !== 'README.mdx')
   .map(file => `docs/${section}/${file}`)
@@ -128,7 +128,7 @@ test('docs-site component pages follow the tabbed layout', () => {
 
 // Pattern pages on the docs site keep the Storybook headings, with Examples optional.
 test('docs-site pattern pages follow the pattern layout', () => {
-  const folder = '../docs/src/content/docs/development/design/patterns'
+  const folder = '../docs/src/content/docs/knowledge/design/patterns'
   const files = readdirSync(folder).filter(file => file.endsWith('.mdx') && file !== 'index.mdx')
   assert.ok(files.length, 'no pattern pages on the docs site')
   for (const file of files) {
