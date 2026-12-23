@@ -11,9 +11,9 @@ x-afakt-id: 01mafc4gsxe0x8md5n4cw2jt5z
 x-afakt-label: AF2
 x-afakt-asset-class: confidential
 x-afakt-relations:
-  boundaries:
+  crosses:
     - ../boundaries/local-process-to-supervisor.md
-  protected_by:
+  protected-by:
     - ../controls/control-key.md
 ---
 

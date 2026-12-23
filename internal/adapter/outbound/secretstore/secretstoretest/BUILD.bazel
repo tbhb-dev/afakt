@@ -8,6 +8,7 @@ repo_files()
 
 go_library(
     name = "secretstoretest",
+    testonly = True,
     srcs = [
         "doc.go",
         "fake.go",

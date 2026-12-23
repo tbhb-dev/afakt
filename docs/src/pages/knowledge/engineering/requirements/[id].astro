@@ -21,7 +21,7 @@ const headings = [
 <StarlightPage frontmatter={{ type: "Requirement", title: plain(sentence), description: plain(reason), "x-afakt-requirement-status": state }} {headings}>
   <h2 id="why">Why</h2>
   <p><Prose text={reason} /></p>
-  <dl>
+  <dl class="requirement">
     <dt>Part of afakt</dt>
     <dd>{part.join(" › ")}</dd>
     <dt>Comes from</dt>
@@ -41,7 +41,8 @@ const headings = [
   </ul>
 </StarlightPage>
 <style is:global>
-  .page-title-band h1 {
+  /* Astro can load this on every page, so it applies only where a requirement is. Its title is a sentence, which needs smaller text. */
+  :root:has(dl.requirement) .page-title-band h1 {
     font: var(--afakt-docs-text-h3-wide);
   }
 </style>

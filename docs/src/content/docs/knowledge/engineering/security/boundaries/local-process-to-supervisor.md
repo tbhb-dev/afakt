@@ -10,11 +10,11 @@ updated: "2026-12-22"
 x-afakt-id: 01mafc4gsqecnr1c772wbhn6my
 x-afakt-label: TB4
 x-afakt-relations:
-  from:
+  goes-from:
     - ../zones/user-account.md
-  to:
+  goes-to:
     - ../zones/user-account.md
-  protected_by:
+  protected-by:
     - ../controls/control-key.md
 ---
 
