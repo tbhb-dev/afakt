@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "log",
+    srcs = [
+        "context.go",
+        "format.go",
+        "hook.go",
+        "nopformatter.go",
+        "scrub.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/log",
+    importpath = "github.com/Microsoft/hcsshim/internal/log",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = [
+        "//vendor/github.com/Microsoft/hcsshim/internal/hcs/schema2",
+        "//vendor/github.com/Microsoft/hcsshim/internal/logfields",
+        "//vendor/github.com/sirupsen/logrus",
+        "//vendor/go.opencensus.io/trace",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

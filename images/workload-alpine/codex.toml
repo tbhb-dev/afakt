@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# A new version of Codex comes with a new image.
+check_for_update_on_startup = false

@@ -140,7 +140,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 ```json
 {
-  "SchemaVersion": {"Major": 2, "Minor": 1},
+  "SchemaVersion": {"Major": 2, "Minor": 2},
   "Owner": "afakt",
   "ShouldTerminateOnLastHandleClosed": true,
   "VirtualMachine": {
@@ -174,7 +174,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 | --- | --- |
 | `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. At first, only the supervisor may hold a handle. Later, only the service may. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
 | `StopOnReset` | A reboot in the guest ends the virtual machine |
-| `ComPorts` | The console goes through a named pipe to a file with a size limit. Besides the account, the pipe admits `S-1-5-83-0`, the group of all virtual machines, because `vmwp.exe` opens it |
+| `ComPorts` | The console goes through a named pipe to a file with a size limit. Windows makes the pipe when it creates the virtual machine, with its own access list, and the supervisor connects to it before the start |
 | `HvSocketConfig` | Only this account can listen for the guest. The document allows it, so the usual [entry in the registry](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/user-guide/make-integration-service) isn't necessary |
 
 - **Leave `AllowWildcardBinds` off.** With it, any account on the computer could take the guest's connection, even though the access list names one account. The list also has to name the account itself. One with only `SYSTEM` and the administrators refused the supervisor.
@@ -220,7 +220,7 @@ The guest always connects to the host. It uses vsock, which Hyper-V turns into a
 | --- | --- | --- |
 | Pause | [`HcsPauseComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcspausecomputesystem) | 11 ms |
 | Destroy | [`HcsTerminateComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsterminatecomputesystem) | 31 ms |
-| Power off in the guest | [`HcsWaitForComputeSystemExit`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcswaitforcomputesystemexit) returns | Not measured |
+| Power off in the guest | [`HcsWaitForComputeSystemExit`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcswaitforcomputesystemexit) returns, with `GracefulExit` | 239 ms from the request |
 | The supervisor crashes | HCS closes the last handle. Later, the service sees the exit | 34 ms with the handle, in 10 of 10 tries |
 
 **`HcsShutDownComputeSystem` doesn't work** for these machines. For a clean end, the guest agent gets a request to shut down, and the supervisor destroys the machine afterwards.
@@ -279,7 +279,6 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ### Not tested yet
 
-- a guest with afakt's own kernel on Hyper-V
 - the service's refusals on Windows, its tie to a supervisor, and its installation, update, and event log
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
@@ -290,7 +289,7 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-The first iteration is `--local`. Windows follows macOS and Linux there, and the driver isn't on the main branch yet.
+The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, and nothing but its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.

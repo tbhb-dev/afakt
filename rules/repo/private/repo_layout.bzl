@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""`repo_layout_test`: the repository's top-level directories and script dirs."""
+"""`repo_layout_test`: the repository's directories, scripts and Go file names."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
@@ -76,6 +76,9 @@ kind, `pep723`, is an extensionless uv script: its first line is
 `#!/usr/bin/env -S uv run --script`, and a later line is `# /// script`,
 opening its inline metadata. A script directory holds no subdirectories but
 those `allowed_subdirs` names, whose files are not checked.
+
+A `.go` file with a system or architecture inside its name, where Go ignores
+it, must have a `//go:build` line. Go leaves `testdata/` out, and so does this.
 
 `srcs` is usually a `repo_files` target, which lists the files Bazel sees:
 the REPO.bazel ignores apply, but not .gitignore.""",

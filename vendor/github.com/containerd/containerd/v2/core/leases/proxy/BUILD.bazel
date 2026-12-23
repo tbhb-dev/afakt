@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = ["manager.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/leases/proxy",
+    importpath = "github.com/containerd/containerd/v2/core/leases/proxy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/leases/v1:leases",
+        "//vendor/github.com/containerd/containerd/v2/core/leases",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "randutil",
+    srcs = ["randutil.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/randutil",
+    importpath = "github.com/containerd/containerd/v2/internal/randutil",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+)

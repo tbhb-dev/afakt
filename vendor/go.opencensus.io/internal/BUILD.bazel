@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "internal.go",
+        "sanitize.go",
+        "traceinternals.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opencensus.io/internal",
+    importpath = "go.opencensus.io/internal",
+    visibility = ["//vendor/go.opencensus.io:__subpackages__"],
+    deps = ["//vendor/go.opencensus.io"],
+)
