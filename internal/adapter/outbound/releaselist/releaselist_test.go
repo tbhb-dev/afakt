@@ -34,7 +34,7 @@ type fixture struct {
 	t              *testing.T
 	dir, url, seen string
 	root           []byte
-	key            ed25519.PrivateKey
+	rootKey, key   ed25519.PrivateKey
 }
 
 func check(t *testing.T, err error) {
@@ -50,8 +50,7 @@ func newFixture(t *testing.T) *fixture {
 
 	_, rootKey, rootErr := ed25519.GenerateKey(nil)
 	_, online, onlineErr := ed25519.GenerateKey(nil)
-	signer, signerErr := signature.LoadSigner(rootKey, crypto.Hash(0))
-	check(t, errors.Join(rootErr, onlineErr, signerErr))
+	check(t, errors.Join(rootErr, onlineErr))
 
 	root := metadata.Root(time.Now().Add(365 * day))
 
@@ -62,11 +61,10 @@ func newFixture(t *testing.T) *fixture {
 		check(t, errors.Join(err, root.Signed.AddKey(public, role)))
 	}
 
-	_, signErr := root.Sign(signer)
-	data, dataErr := root.ToBytes(false)
-	check(t, errors.Join(signErr, dataErr))
-
-	list := &fixture{t: t, dir: t.TempDir(), url: "", seen: t.TempDir(), root: data, key: online}
+	list := &fixture{
+		t: t, dir: t.TempDir(), url: "", seen: t.TempDir(), root: nil, rootKey: rootKey, key: online,
+	}
+	list.sign(root)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.FileServer(http.Dir(list.dir)).ServeHTTP(w, r)
 	}))
@@ -74,6 +72,21 @@ func newFixture(t *testing.T) *fixture {
 	list.url = server.URL
 
 	return list
+}
+
+// sign makes root, signed with the root key, the root of the list.
+func (f *fixture) sign(root *metadata.Metadata[metadata.RootType]) {
+	f.t.Helper()
+	root.ClearSignatures()
+
+	signer, signerErr := signature.LoadSigner(f.rootKey, crypto.Hash(0))
+	check(f.t, signerErr)
+
+	_, signErr := root.Sign(signer)
+	data, dataErr := root.ToBytes(false)
+	check(f.t, errors.Join(signErr, dataErr))
+
+	f.root = data
 }
 
 func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
@@ -220,12 +233,45 @@ func rewrite(role string, from int, old, changed string) func(*fixture) {
 	}
 }
 
+// repoint edits the newest file that matches pattern, so that it names the
+// older version of the file called name.
+func repoint(pattern, name string) func(*fixture) {
+	return func(list *fixture) {
+		folder := filepath.Join(list.dir, "metadata")
+		named, namedErr := filepath.Glob(filepath.Join(folder, "*."+name))
+		edited, editedErr := filepath.Glob(filepath.Join(folder, pattern))
+		check(list.t, errors.Join(namedErr, editedErr))
+
+		if len(named) != 2 || len(edited) == 0 {
+			list.t.Fatal("unexpected files:", named, edited)
+
+			return
+		}
+
+		older, _, _ := strings.Cut(filepath.Base(named[0]), ".")
+		newer, _, _ := strings.Cut(filepath.Base(named[1]), ".")
+		path, meta := edited[len(edited)-1], `"`+name+`":{"version":`
+
+		data, err := os.ReadFile(filepath.Clean(path))
+		data = bytes.ReplaceAll(data, []byte(meta+newer), []byte(meta+older))
+		check(list.t, errors.Join(err, os.WriteFile(path, data, 0o600)))
+	}
+}
+
 func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 	t.Parallel()
 
 	none := func(*fixture) {}
 	otherKey := func(f *fixture) { f.key = newFixture(f.t).key }
 	unstamp := func(f *fixture) { check(f.t, os.Remove(f.dir+"/metadata/timestamp.json")) }
+
+	inconsistent := func(f *fixture) {
+		root, err := metadata.Root().FromBytes(f.root)
+		check(f.t, err)
+
+		root.Signed.ConsistentSnapshot = false
+		f.sign(root)
+	}
 
 	future := func(f *fixture) {
 		name := fmt.Sprintf("%s/metadata/%d.dev.json", f.dir, time.Now().Add(2*day).Unix())
@@ -244,10 +290,13 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 		"changed release":   {rewrite("dev", 1, "abc1234", "def5678"), 0, 3, "Verifying targets failed"},
 		"old dev file":      {rewrite("dev", 0, "", ""), 0, 3, incomplete},
 		"old snapshot file": {rewrite("snapshot", 0, "", ""), 0, 3, incomplete},
+		"edited timestamp":  {repoint("timestamp.json", "snapshot.json"), 0, 3, incomplete},
+		"edited snapshot":   {repoint("*.snapshot.json", "dev.json"), 0, 3, incomplete},
 		"no timestamp":      {unstamp, 0, 3, "discard it only if nothing was ever published"},
 		"future file":       {future, 0, 3, "ahead of the clock"},
 		"clock behind":      {none, -time.Second, 3, "clock is behind"},
 		"expired root":      {none, 366 * day, 3, "root is expired"},
+		"inconsistent root": {inconsistent, 0, 3, "root is expired or unsuitable"},
 	} {
 		list, now := newFixture(t), time.Now()
 		check(t, errors.Join(list.publish(now, 1, "a"), list.publish(now, 2, "a")))
