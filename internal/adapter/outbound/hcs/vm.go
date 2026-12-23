@@ -7,9 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -18,7 +16,7 @@ import (
 var diskName = regexp.MustCompile("^[a-z0-9-]{1,14}$")
 
 // checkDisks refuses names that the guest couldn't tell apart, or that would add
-// to the kernel's command line, and files whose names don't end in .vhd.
+// to the kernel's command line.
 func checkDisks(disks []workload.Disk) error {
 	taken := map[string]bool{}
 
@@ -28,11 +26,6 @@ func checkDisks(disks []workload.Disk) error {
 		}
 
 		taken[disk.Name] = true
-
-		if !strings.EqualFold(filepath.Ext(disk.Path), ".vhd") {
-			return fmt.Errorf("disk %q: %q doesn't end in .vhd: %w",
-				disk.Name, disk.Path, os.ErrInvalid)
-		}
 	}
 
 	return nil
