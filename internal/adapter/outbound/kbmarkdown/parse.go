@@ -73,6 +73,11 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 	var doc yaml.Node
 
 	err := yaml.Unmarshal(src, &doc)
+	if err == nil && path.Ext(page.Path) == ".yaml" && len(doc.Content) > 0 &&
+		doc.Content[0].Kind != yaml.MappingNode {
+		return true
+	}
+
 	if err == nil {
 		err = doc.Decode(&page.Data)
 	}

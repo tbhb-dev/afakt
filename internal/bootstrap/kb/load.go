@@ -118,9 +118,9 @@ func candidate(name string) bool {
 		return strings.HasPrefix(name, "docs/src/content/docs/")
 	case ".yaml":
 		return path.Dir(path.Dir(name)) == "docs/src"
-	default:
-		return false
 	}
+
+	return false
 }
 
 func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, error) {

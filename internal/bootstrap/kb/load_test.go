@@ -89,6 +89,7 @@ func fixture(t *testing.T) string {
 	write(t, root, source, "---\ntitle: Old\n---\n")
 	write(t, root, record, "---\ntype: System\n")
 	write(t, root, "docs/src/systems/config.yaml", "enabled: true\n")
+	write(t, root, "docs/src/systems/list.yaml", "- item\n")
 	write(t, root, docs+"_ignored.md", "invalid")
 	write(t, root, "docs/src/systems/_ignored.yaml", "type: System\n")
 	git(t, root, "add", ".")
