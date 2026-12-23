@@ -16,7 +16,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +102,7 @@ func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
 	address := "r.test/bundle@sha256:" + strings.Repeat("f", 64)
 
 	for index, name := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
-		sum := "sha256:" + strings.Repeat(digest, 63) + strconv.Itoa(index)
+		sum := fmt.Sprintf("sha256:%s%d", strings.Repeat(digest, 63), index)
 		release.Platforms[name] = releaselist.Platform{Address: address, Digest: sum, Size: 1}
 	}
 
