@@ -168,6 +168,7 @@ vendors:
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
+  bpf: {in: golang.org/x/net/bpf}
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
@@ -274,7 +275,8 @@ deps:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
                   domain, guest]
     canUse: [oci_registry, winio, vsock, xsys]
-  out_vmsandbox: {canUse: [xsys]}
+  # bpf is for the test of the filter. depguard keeps it out of other files.
+  out_vmsandbox: {canUse: [bpf, xsys]}
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
