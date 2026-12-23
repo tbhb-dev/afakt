@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "trustedmetadata",
+    srcs = ["trustedmetadata.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata",
+    importpath = "github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/theupdateframework/go-tuf/v2/metadata"],
+)

@@ -3,7 +3,7 @@
 
 //go:build darwin || linux
 
-package vmimage //nolint:testpackage // Nothing exported reaches these yet.
+package vmimage //nolint:testpackage // The failure words and the meter are unexported.
 
 import (
 	"bytes"
@@ -182,6 +182,10 @@ func TestProgress(t *testing.T) {
 	_, err := io.ReadAll(body)
 	if err == nil || strings.Contains(err.Error(), "hunter2") || body.Close() != nil {
 		t.Fatalf("transfer: %v", err)
+	}
+
+	if out.String() != "\rFetching image: 0.0 of 2.0 MB" {
+		t.Fatalf("progress at the failure: %q", out.String())
 	}
 
 	progress.add(3e6)

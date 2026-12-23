@@ -129,12 +129,24 @@ export default {
         label: "Knowledge",
         collapsed: true,
         items: [
-          { label: "Engineering", collapsed: true, items: [
-            { label: "Architecture", collapsed: true, items: [
-              { label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") },
-            ] },
-            { label: "Security", collapsed: true, items: securityItems },
-          ] },
+          {
+            label: "Engineering",
+            collapsed: true,
+            items: [
+              {
+                label: "Architecture",
+                collapsed: true,
+                items: [{ label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") }],
+              },
+              { label: "Faults", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/faults" } }] },
+              { label: "Security", collapsed: true, items: securityItems },
+            ],
+          },
+          {
+            label: "Processes",
+            collapsed: true,
+            items: [{ label: "Fault management", collapsed: true, items: [{ autogenerate: { directory: "knowledge/processes/fault-management" } }] }],
+          },
           { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
         ],
       },
