@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: afakt loses a part of a command's output
   system: exec command
-  shall: fail with an error that says what was lost
+  shall: fail with an error that says which output is missing
 x-afakt-reason: A result that looks complete and isn't is worse than an error, because nobody checks it.
 x-afakt-relations:
   derived-from:

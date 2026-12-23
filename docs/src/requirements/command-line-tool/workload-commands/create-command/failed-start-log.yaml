@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: a workload fails to start
   system: create command
-  shall: name a log of the failed start in the error
+  shall: give the path of a log of the failed start in the error
 x-afakt-reason: Without the log, nobody can find out what went wrong.
 x-afakt-relations:
   derived-from:
@@ -16,4 +16,4 @@ x-afakt-verification:
   holds-the-cause:
     method: test
     level: whole
-    shows: After a start that fails, the error has the path of the log, and the log holds the cause.
+    shows: After a start that fails, the error has the path of the log, and the log says what the cause was.

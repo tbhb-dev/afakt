@@ -16,4 +16,4 @@ x-afakt-verification:
   names-the-workload:
     method: test
     level: part
-    shows: Deleting an image in use fails, and the error names the workload.
+    shows: Deleting an image in use fails, and the error has the ID of the workload.

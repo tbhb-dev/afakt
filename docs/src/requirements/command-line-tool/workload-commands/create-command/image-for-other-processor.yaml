@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafxg3ywfaybkzcey8rk3t2v
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a container image has no version for the computer's type of processor
+  if: a container image doesn't support the computer's processor
   system: create command
   shall: refuse the image before a virtual machine starts
 x-afakt-reason: The programs in such an image can't run, and the errors that they give don't say why.
@@ -16,4 +16,4 @@ x-afakt-verification:
   refused:
     method: test
     level: part
-    shows: An image for another type of processor is refused before a virtual machine starts, and the error names both types.
+    shows: "`create` refuses an image for another processor before a virtual machine starts, and the error says which processor the image and the computer have."

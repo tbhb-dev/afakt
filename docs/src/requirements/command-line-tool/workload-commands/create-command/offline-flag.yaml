@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person gives `--offline`
   system: create command
-  shall: make no network request
+  shall: start the workload without a network request
 x-afakt-reason: Someone who pays for each byte, or who wants to know that nothing changed, can rule out a download.
 x-afakt-relations:
   derived-from:
@@ -16,4 +16,4 @@ x-afakt-verification:
   no-request:
     method: test
     level: part
-    shows: With `--offline`, `create` opens no connection to any address, and starts from the newest VM image on the computer.
+    shows: With `--offline`, `create` doesn't open a connection to any address, and starts from the newest VM image on the computer.

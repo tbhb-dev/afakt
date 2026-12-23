@@ -17,8 +17,8 @@ x-afakt-verification:
   vm-image:
     method: test
     level: part
-    shows: A stored VM image that has changed is never started. Without a good copy to download, `create` fails, and the error names the digest.
+    shows: "`create` never starts a stored VM image that has changed. Without a good copy to download, it fails, and the error has the expected digest."
   container-image:
     method: test
     level: part
-    shows: A container image that has changed is refused.
+    shows: "`create` refuses a container image that has changed."

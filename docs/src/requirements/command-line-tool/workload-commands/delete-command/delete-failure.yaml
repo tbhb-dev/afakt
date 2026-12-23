@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: "`delete` can't remove a file of the workload"
   system: delete command
-  shall: fail with an error that names the file
+  shall: fail with an error that has the path of the file
 x-afakt-reason: Someone who deletes a workload for privacy believes that its files don't exist any more.
 x-afakt-relations:
   derived-from:

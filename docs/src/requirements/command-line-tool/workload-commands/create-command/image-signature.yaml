@@ -16,8 +16,8 @@ x-afakt-verification:
   missing:
     method: test
     level: part
-    shows: An image without a signature is refused before a virtual machine starts.
+    shows: "`create` refuses an image without a signature before a virtual machine starts."
   changed:
     method: test
     level: part
-    shows: An image that was changed after signing is refused.
+    shows: "`create` refuses an image that has changed since its signing."

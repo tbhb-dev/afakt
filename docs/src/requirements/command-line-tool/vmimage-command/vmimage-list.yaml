@@ -16,4 +16,4 @@ x-afakt-verification:
   two-images:
     method: test
     level: part
-    shows: With two images, one of them in use, the list has both and names the workload.
+    shows: With two images, one of them in use, the list has both, and the ID of the workload.

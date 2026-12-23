@@ -8,7 +8,7 @@ x-afakt-ears:
   when: "`shell` ends"
   system: shell command
   shall: restore the settings of the person's terminal
-x-afakt-reason: A terminal that doesn't show typing looks broken, and many people don't know how to repair it.
+x-afakt-reason: A terminal that doesn't show typing looks broken, and not everybody knows how to repair it.
 x-afakt-relations:
   derived-from:
     - "../../../../needs/easy-to-run.yaml"

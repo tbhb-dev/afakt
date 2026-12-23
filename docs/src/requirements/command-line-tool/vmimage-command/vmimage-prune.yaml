@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person prunes VM images
   system: vmimage command
-  shall: remove each image that no workload uses, other than the newest
+  shall: remove each unused image, other than the newest
 x-afakt-reason: Each release adds an image, and the disk also holds everything else that the computer is for.
 x-afakt-relations:
   derived-from:

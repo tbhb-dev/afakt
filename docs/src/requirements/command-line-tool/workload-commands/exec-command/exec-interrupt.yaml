@@ -29,4 +29,4 @@ x-afakt-verification:
   full-workload:
     method: test
     level: part
-    shows: It works in a workload that runs as many commands as it can.
+    shows: It works in a workload that has reached its limit on commands.

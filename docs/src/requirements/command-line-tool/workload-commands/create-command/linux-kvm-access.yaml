@@ -8,7 +8,7 @@ x-afakt-ears:
   if: a person on Linux has no access to `/dev/kvm`
   system: create command
   shall: fail with an error that says how to get access
-x-afakt-reason: Many Linux systems don't give an ordinary account this access, and the system's own error doesn't say what to do.
+x-afakt-reason: On some Linux systems, an ordinary account doesn't have this access, and the system's own error doesn't say what to do.
 x-afakt-relations:
   derived-from:
     - "../../../../constraints/linux-kvm-access.yaml"

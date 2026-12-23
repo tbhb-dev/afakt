@@ -9,7 +9,7 @@ x-afakt-ears:
     - a command runs
   system: exec command
   shall: pass input and output without a time limit
-x-afakt-reason: Builds and copies can take hours. A copy that stops early can look like a success.
+x-afakt-reason: Builds and copies can take hours. A copy that stops before the end can look like a success.
 x-afakt-relations:
   derived-from:
     - "../../../../needs/keeps-running.yaml"

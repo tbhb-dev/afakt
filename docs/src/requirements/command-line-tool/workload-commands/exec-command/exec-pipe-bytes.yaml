@@ -8,7 +8,7 @@ x-afakt-ears:
   when: "`exec` prints to a pipe or a file"
   system: exec command
   shall: pass each byte unchanged
-x-afakt-reason: The next program needs exactly what the command wrote, such as a compressed file.
+x-afakt-reason: The next program needs the same bytes that the command wrote, for example of a compressed file.
 x-afakt-relations:
   derived-from:
     - "../../../../needs/easy-to-run.yaml"
