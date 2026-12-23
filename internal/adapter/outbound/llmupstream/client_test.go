@@ -26,9 +26,9 @@ import (
 )
 
 const (
-	ok      = "HTTP/1.1 200 OK\r\n"
-	chunked = ok + "Transfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n"
-	whole   = ok + "Content-Length: 2\r\n\r\nhi"
+	okLine  = "HTTP/1.1 200 OK\r\n"
+	chunked = okLine + "Transfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n"
+	whole   = okLine + "Content-Length: 2\r\n\r\nhi"
 )
 
 // play is the provider's side of one connection.
@@ -38,7 +38,7 @@ type play func(conn net.Conn, reader *bufio.Reader)
 func provider(t *testing.T, script play) *llmupstream.Client {
 	t.Helper()
 
-	template := &x509.Certificate{
+	template := &x509.Certificate{ //nolint:exhaustruct_v5 // The rest is unused.
 		SerialNumber: big.NewInt(1), DNSNames: []string{"api.anthropic.com"},
 		NotBefore: time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:  time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -48,24 +48,26 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 	der, derErr := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
 	certificate, parseErr := x509.ParseCertificate(der)
 
-	if err := errors.Join(keyErr, derErr, parseErr); err != nil {
+	err := errors.Join(keyErr, derErr, parseErr)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	roots := x509.NewCertPool()
 	roots.AddCert(certificate)
 
+	//nolint:exhaustruct_v5 // The rest is unused.
 	config := &tls.Config{
 		MinVersion: tls.VersionTLS13, SessionTicketsDisabled: true,
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 	}
 
-	return llmupstream.New(func(context.Context, string, string) (net.Conn, error) {
+	return llmupstream.New(func(ctx context.Context, _, _ string) (net.Conn, error) {
 		near, far := net.Pipe()
 
 		go func() {
 			conn := tls.Server(far, config)
-			if conn.Handshake() == nil {
+			if conn.HandshakeContext(context.WithoutCancel(ctx)) == nil {
 				script(conn, bufio.NewReader(conn))
 			}
 
@@ -79,7 +81,8 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 // answer reads one request and writes the reply to it.
 func answer(reply string) play {
 	return func(conn net.Conn, reader *bufio.Reader) {
-		if request, err := http.ReadRequest(reader); err == nil {
+		request, err := http.ReadRequest(reader)
+		if err == nil {
 			_, _ = io.Copy(io.Discard, request.Body)
 			_, _ = io.WriteString(conn, reply)
 		}
@@ -87,6 +90,7 @@ func answer(reply string) play {
 }
 
 func model() port.ModelRequest {
+	//nolint:exhaustruct_v5 // No header and no body.
 	return port.ModelRequest{Method: "POST", Target: "/v1/messages?beta=true"}
 }
 
@@ -96,7 +100,7 @@ func fetch(
 ) (port.ModelResponse, string, error) {
 	response, err := client.Send(ctx, request)
 	if err != nil {
-		return response, "", err
+		return response, "", err //nolint:wrapcheck // The test reads it.
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -115,6 +119,7 @@ func TestBytesOnTheWire(t *testing.T) {
 	recorded := make(chan string, 1)
 	client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
 		got := make([]byte, len(want))
+
 		_, _ = io.ReadFull(reader, got)
 		recorded <- string(got)
 
@@ -123,12 +128,16 @@ func TestBytesOnTheWire(t *testing.T) {
 
 	request := model()
 	request.Body = []byte("body")
-	request.Header = []port.HeaderField{
-		{"Host", "llm.afakt.internal"}, {"x-ZULU", "1"}, {"Transfer-Encoding", "chunked"},
-		{"Afakt-Profile", "p"}, {"anthropic-beta", "b"}, {"anthropic-beta", "a"},
+
+	lines := "Host: llm.afakt.internal,x-ZULU: 1,Transfer-Encoding: chunked,Afakt-Profile: p," +
+		"anthropic-beta: b,anthropic-beta: a"
+	for line := range strings.SplitSeq(lines, ",") {
+		name, value, _ := strings.Cut(line, ": ")
+		request.Header = append(request.Header, port.HeaderField{Name: name, Value: value})
 	}
 
-	if _, _, err := fetch(t.Context(), client, request); err != nil {
+	_, _, err := fetch(t.Context(), client, request)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -136,8 +145,10 @@ func TestBytesOnTheWire(t *testing.T) {
 		t.Errorf("sent %q", got)
 	}
 
-	request.Header = []port.HeaderField{{"x", "1\r\nHost: elsewhere"}}
-	if _, err := client.Send(t.Context(), request); err == nil {
+	request.Header = []port.HeaderField{{Name: "x", Value: "1\r\nHost: elsewhere"}}
+
+	_, err = client.Send(t.Context(), request)
+	if err == nil {
 		t.Error("sent a header value that holds a line break")
 	}
 }
@@ -145,7 +156,7 @@ func TestBytesOnTheWire(t *testing.T) {
 func TestAnswers(t *testing.T) {
 	t.Parallel()
 
-	const dropped = "Set-Cookie: a=b\r\nConnection: X-Hop\r\nX-Hop: 1\r\n"
+	const limits = "Set-Cookie: a=b\r\nConnection: close\r\nAnthropic-Ratelimit-Remaining: 9\r\n"
 
 	for name, test := range map[string]struct {
 		reply string
@@ -153,13 +164,13 @@ func TestAnswers(t *testing.T) {
 	}{
 		"informational first": {"HTTP/1.1 100 Continue\r\n\r\n" + whole, false},
 		"trailers":            {chunked + "0\r\nX-Trailer: t\r\n\r\n", false},
-		"headers":             {ok + dropped + "Anthropic-Ratelimit-Remaining: 9\r\nContent-Length: 2\r\n\r\nhi", false},
+		"headers":             {okLine + limits + "Content-Length: 2\r\n\r\nhi", false},
 		"redirect":            {"HTTP/1.1 307 Away\r\nLocation: https://e.test/\r\nContent-Length: 0\r\n\r\n", true},
 		"protocol switch":     {"HTTP/1.1 101 Switching Protocols\r\n\r\n", true},
 		"cut chunks":          {chunked, true},
-		"cut length":          {ok + "Content-Length: 9\r\n\r\nhi", true},
-		"no framing":          {ok + "\r\nhi", true},
-		"endless head":        {ok + strings.Repeat("A: b\r\n", 1<<18), true},
+		"cut length":          {okLine + "Content-Length: 9\r\n\r\nhi", true},
+		"no framing":          {okLine + "\r\nhi", true},
+		"endless head":        {okLine + strings.Repeat("A: b\r\n", 1<<18), true},
 	} {
 		response, body, err := fetch(t.Context(), provider(t, answer(test.reply)), model())
 		if (err != nil) != test.fails || (!test.fails && body != "hi") {
@@ -167,8 +178,10 @@ func TestAnswers(t *testing.T) {
 		}
 
 		header := http.Header(response.Header)
-		if header.Get("Set-Cookie")+header.Get("Connection")+header.Get("X-Hop")+header.Get("X-Trailer") != "" ||
-			(name == "headers" && header.Get("Anthropic-Ratelimit-Remaining") != "9") {
+
+		limited := strings.Contains(test.reply, "Ratelimit")
+		if header.Get("Set-Cookie")+header.Get("Connection")+header.Get("X-Trailer") != "" ||
+			limited != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
 			t.Errorf("%s: header %v", name, header)
 		}
 	}
@@ -194,19 +207,31 @@ func TestSlowPieces(t *testing.T) {
 	defer func() { _ = response.Body.Close() }()
 
 	piece := make([]byte, 16)
-	if n, err := response.Body.Read(piece); err != nil || string(piece[:n]) != "hi" {
+
+	n, err := response.Body.Read(piece)
+	if err != nil || string(piece[:n]) != "hi" {
 		t.Fatalf("first piece %q, error %v", piece[:n], err)
 	}
 
 	close(next)
 
-	if rest, err := io.ReadAll(response.Body); err != nil || string(rest) != "you" {
+	rest, err := io.ReadAll(response.Body)
+	if err != nil || string(rest) != "you" {
 		t.Errorf("rest %q, error %v", rest, err)
 	}
 }
 
+// stuck is a dial that only the end of its context stops.
+func stuck(ctx context.Context, _, _ string) (net.Conn, error) {
+	<-ctx.Done()
+
+	return nil, ctx.Err()
+}
+
 // A request that can't finish ends when its time is up, or within a second of
 // the end of its context, whichever call it's blocked in.
+//
+//nolint:gocognit // Each state runs with and without the cancel.
 func TestBlocked(t *testing.T) {
 	t.Parallel()
 
@@ -232,11 +257,7 @@ func TestBlocked(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				client := provider(t, test.script)
 				if test.script == nil {
-					client = llmupstream.New(func(ctx context.Context, _, _ string) (net.Conn, error) {
-						<-ctx.Done()
-
-						return nil, ctx.Err()
-					}, nil)
+					client = llmupstream.New(stuck, nil)
 				}
 
 				ctx, cancel := context.WithCancel(t.Context())

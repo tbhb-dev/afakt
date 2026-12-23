@@ -152,7 +152,7 @@ deps:
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
-  out_llmupstream: {mayDependOn: [domain]}
+  out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_vmimagetest: {canUse: [oci_registry]}

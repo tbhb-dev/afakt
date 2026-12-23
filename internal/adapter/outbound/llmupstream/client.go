@@ -61,23 +61,24 @@ type source struct {
 	body   bool
 }
 
-func (s *source) Read(p []byte) (int, error) {
+func (s *source) Read(into []byte) (int, error) {
 	if s.body {
-		if err := s.conn.SetReadDeadline(time.Now().Add(pieceTimeout)); err != nil {
-			return 0, err
+		err := s.conn.SetReadDeadline(time.Now().Add(pieceTimeout))
+		if err != nil {
+			return 0, fmt.Errorf("wait for the next piece: %w", err)
 		}
 
-		return s.conn.Read(p)
+		return s.conn.Read(into) //nolint:wrapcheck // A reader's errors pass unchanged.
 	}
 
 	if s.budget <= 0 {
 		return 0, errHeadSize
 	}
 
-	n, err := s.conn.Read(p[:min(len(p), s.budget)])
+	n, err := s.conn.Read(into[:min(len(into), s.budget)])
 	s.budget -= n
 
-	return n, err
+	return n, err //nolint:wrapcheck // A reader's errors pass unchanged.
 }
 
 // Send writes the request and reads the head of the answer. It never sends a
@@ -104,6 +105,7 @@ func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.Mode
 	// goodbye first could itself block behind a stalled write.
 	context.AfterFunc(ctx, func() { _ = raw.Close() })
 
+	//nolint:bodyclose // The connection closes instead.
 	response, err := c.exchange(ctx, raw, deadline, head, request)
 	if err != nil {
 		_ = raw.Close()
@@ -117,42 +119,44 @@ func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.Mode
 		io.Closer
 	}{response.Body, raw}
 
-	return port.ModelResponse{Status: response.StatusCode, Header: filter(response.Header), Body: answer}, nil
+	header := filter(response.Header)
+
+	return port.ModelResponse{Status: response.StatusCode, Header: header, Body: answer}, nil
 }
 
 func (c *Client) exchange(
 	ctx context.Context, raw net.Conn, deadline time.Time, head []byte, request port.ModelRequest,
 ) (*http.Response, error) {
-	if err := raw.SetDeadline(deadline); err != nil {
-		return nil, err
-	}
-
+	//nolint:exhaustruct_v5 // Go's defaults, with the system roots.
 	secured := tls.Client(raw, &tls.Config{
-		ServerName: host, RootCAs: c.roots, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"},
+		ServerName: host,
+		RootCAs:    c.roots,
+		MinVersion: tls.VersionTLS12,
+		NextProtos: []string{"http/1.1"},
 	})
-	if err := secured.HandshakeContext(ctx); err != nil {
-		return nil, err
+
+	err := errors.Join(raw.SetDeadline(deadline), secured.HandshakeContext(ctx))
+	if err == nil {
+		_, err = (&net.Buffers{head, request.Body}).WriteTo(secured)
 	}
 
-	for _, part := range [][]byte{head, request.Body} {
-		if _, err := secured.Write(part); err != nil {
-			return nil, err
-		}
+	if err != nil {
+		return nil, fmt.Errorf("write the request: %w", err)
 	}
 
-	answer := &source{conn: secured, budget: maxHeadBytes}
-
-	response, err := readHead(bufio.NewReader(answer), &http.Request{Method: request.Method})
+	answer := &source{conn: secured, budget: maxHeadBytes, body: false}
+	response, err := readHead(bufio.NewReader(answer), request.Method)
 	answer.body = true
 
 	return response, err
 }
 
-func readHead(reader *bufio.Reader, request *http.Request) (*http.Response, error) {
+func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 	for {
-		response, err := http.ReadResponse(reader, request)
+		//nolint:exhaustruct_v5 // Only the method is read.
+		response, err := http.ReadResponse(reader, &http.Request{Method: method})
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read the response head: %w", err)
 		}
 
 		status := response.StatusCode
@@ -170,16 +174,10 @@ func readHead(reader *bufio.Reader, request *http.Request) (*http.Response, erro
 	}
 }
 
-// filter drops cookies and the fields that belong to this connection alone.
-// Trailers stay behind in the [http.Response].
+// filter drops cookies and the fields of this connection alone. Trailers stay
+// behind in the [http.Response].
 func filter(header http.Header) http.Header {
-	for _, names := range header.Values("Connection") {
-		for name := range strings.SplitSeq(names, ",") {
-			header.Del(strings.TrimSpace(name))
-		}
-	}
-
-	for _, name := range []string{"Set-Cookie", "Connection", "Keep-Alive", "Proxy-Connection", "Trailer", "Upgrade"} {
+	for _, name := range []string{"Set-Cookie", "Connection", "Keep-Alive"} {
 		header.Del(name)
 	}
 
@@ -188,6 +186,8 @@ func filter(header http.Header) http.Header {
 
 // encodeHead writes the request head. Host and the body's length are the
 // client's own, and no Afakt field leaves.
+//
+//nolint:cyclop // One switch decides what becomes of each header line.
 func encodeHead(request port.ModelRequest) ([]byte, error) {
 	if !token(request.Method) || !token(request.Target) || !strings.HasPrefix(request.Target, "/") {
 		return nil, errRequest

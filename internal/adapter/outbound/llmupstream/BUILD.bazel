@@ -17,6 +17,7 @@ go_library(
 go_test(
     name = "llmupstream_test",
     srcs = ["client_test.go"],
+    visibility = ["//:__pkg__"],
     deps = [
         ":llmupstream",
         "//internal/domain/port",
