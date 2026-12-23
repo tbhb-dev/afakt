@@ -224,6 +224,19 @@ http_file(
     url = "https://github.com/tbhb/vale-ai-tells/releases/download/v1.37.0/ai-tells-experimental.zip",
 )
 
+# The guest's runc, from its project's release. Alpine's is too old.
+[
+    http_file(
+        name = "runc_" + arch,
+        sha256 = sha256,
+        url = "https://github.com/opencontainers/runc/releases/download/v1.6.1/runc." + arch,
+    )
+    for arch, sha256 in [
+        ("amd64", "6365b6142b042ad76e8bee7e9d2e55713f6ff67e7a764590257fc70b1a63fac8"),
+        ("arm64", "ee5749fa3e7478e8579c4c74db8d83f1a3636ce89f9527a83b573b468ab6eca5"),
+    ]
+]
+
 bazel_dep(name = "aspect_rules_js", version = "3.5.2")
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 

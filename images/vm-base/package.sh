@@ -10,7 +10,9 @@ cp "$2" "$stage/input/guest"
 cp "$3" "$stage/input/init"
 build=$4
 out=$5
-shift 5
+cp "$6" "$stage/input/launch"
+cp "$7" "$stage/input/runc"
+shift 7
 cp "$@" "$stage/input/"
 docker run --rm --platform "linux/$arch" -i \
   -v "$stage/input:/input:ro" -v "$stage/out:/out" \
