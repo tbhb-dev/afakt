@@ -6,7 +6,8 @@
 # Chooses which of the named CI checks the change from BASE_SHA to HEAD needs,
 # and writes CHECK=true or CHECK=false to GITHUB_OUTPUT. A push to main needs
 # every check. So does a change to the workflow or to this script, and a change
-# that the script can't read. The check `mac` is narrow on a pull request alone.
+# that the script can't read. The check `mac` is narrow on pull requests and
+# merge groups.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
@@ -123,10 +124,10 @@ rules_build() {
 
 needs() {
   case $1 in
-  # The macOS entry of the binary job. A pull request takes a macOS runner only
-  # for a change that can behave differently there. A merge group always does.
+  # The macOS entry of the binary job. Pull requests and merge groups take a
+  # macOS runner only for a change that can behave differently there.
   mac)
-    [[ $GITHUB_EVENT_NAME != pull_request ]] || global ||
+    [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
         .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum ||
       rules_build || mac_code || mac_signing
