@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+server: afakt server
+proxy: afakt-workload-proxy
+supervisor: afakt-workload
+site: Internet
+
+server -> server: check and sign the rules
+server -> proxy: signed revision
+proxy -> supervisor: signed revision
+supervisor -> supervisor: check the signature,\nthen swap
+proxy -> supervisor: name, port, protocol
+supervisor -> supervisor: 1. built-in deny list
+supervisor -> supervisor: 2. rules
+supervisor -> site: 3. connect
+supervisor -> proxy: connected, or refused

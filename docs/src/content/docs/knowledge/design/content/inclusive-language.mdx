@@ -1,0 +1,26 @@
+---
+type: Reference
+title: Inclusive language
+description: Describe the condition and what the reader can do.
+tags: [design-system, content-engineering]
+status: draft
+updated: "2026-12-23"
+---
+
+import DoDont from "../../../../../components/DoDont.astro"
+import { Button } from "@afakt/ui"
+
+Describe the condition and what the reader can do. Avoid blame. Replace “You forgot to use a filter” with “Use a filter to narrow the list.”
+
+Give directions by [control name](/knowledge/design/content/labels-and-actions/). “Choose Retry” works without seeing the color or position of a button. Use “Open” when more than one input method works.
+
+<DoDont rule="Give a next step without blame">
+  <Fragment slot="do">
+    Choose a host to see its runs.
+    <Button>Open host list</Button>
+  </Fragment>
+  <Fragment slot="dont">
+    You didn’t choose a host.
+    <Button>Open host list</Button>
+  </Fragment>
+</DoDont>
