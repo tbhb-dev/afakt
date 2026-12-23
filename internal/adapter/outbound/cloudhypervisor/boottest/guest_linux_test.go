@@ -10,7 +10,6 @@ package boottest_test
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -37,7 +36,7 @@ type guest struct {
 }
 
 // connect waits for the guest to dial in and answer its first call.
-func connect(t *testing.T, listener net.Listener, layout string) guest {
+func connect(t *testing.T, listener net.Listener, images published) guest {
 	t.Helper()
 
 	unixListener, ok := listener.(*net.UnixListener)
@@ -45,7 +44,7 @@ func connect(t *testing.T, listener net.Listener, layout string) guest {
 		t.Fatal("not a Unix listener")
 	}
 
-	err := unixListener.SetDeadline(time.Now().Add(bootLimit))
+	err := unixListener.SetDeadline(time.Now().Add(vmLimit))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +61,7 @@ func connect(t *testing.T, listener net.Listener, layout string) guest {
 
 	t.Cleanup(func() { _ = session.Close() })
 
-	connected := guest{session: session, layout: layout}
+	connected := guest{session: session, layout: images.layout()}
 
 	go func() { _ = session.Serve(connected.mirror) }()
 
@@ -78,12 +77,12 @@ func connect(t *testing.T, listener net.Listener, layout string) guest {
 
 // run pulls the image, starts a container from it, and returns the output of
 // one command there.
-func (g guest) run(t *testing.T, args ...string) string {
+func (g guest) run(t *testing.T, image string, args ...string) string {
 	t.Helper()
 
 	var req rpc.Request
 
-	req.Image, req.Unix = g.image(t), time.Now().Unix()
+	req.Image, req.Unix = image, time.Now().Unix()
 	for _, operation := range []string{"SyncClock", "EnsureImage"} {
 		_, err := g.call(operation, req)
 		if err != nil {
@@ -101,7 +100,7 @@ func (g guest) run(t *testing.T, args ...string) string {
 	go func() { _, _ = io.Copy(io.Discard, job); _ = job.Close() }()
 
 	// The container starts after RunContainer returns, so retry.
-	for i := range 200 {
+	for i, deadline := 0, time.Now().Add(endLimit); time.Now().Before(deadline); i++ {
 		var probe rpc.Request
 
 		probe.ID, probe.Command.Args = "run-"+strconv.Itoa(i), args
@@ -133,7 +132,7 @@ func (g guest) shutdown() error {
 
 // call sends one request and collects the output until the guest is done.
 func (g guest) call(operation string, req rpc.Request) (string, error) {
-	conn, err := g.session.Call(operation, req, bootLimit)
+	conn, err := g.session.Call(operation, req, vmLimit)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", operation, err)
 	}
@@ -157,29 +156,6 @@ func (g guest) call(operation string, req rpc.Request) (string, error) {
 				errCall, operation, frame.Kind, frame.Data)
 		}
 	}
-}
-
-// image names the layout's only image.
-func (g guest) image(t *testing.T) string {
-	t.Helper()
-
-	data, err := os.ReadFile(filepath.Join(g.layout, "index.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var index struct {
-		Manifests []struct {
-			Digest string `json:"digest"`
-		} `json:"manifests"`
-	}
-
-	err = json.Unmarshal(data, &index)
-	if err != nil || len(index.Manifests) != 1 {
-		t.Fatalf("the image layout needs one manifest: %v", err)
-	}
-
-	return "alpine@" + index.Manifests[0].Digest
 }
 
 const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"

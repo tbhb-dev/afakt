@@ -237,7 +237,9 @@ deps:
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
-  out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
+  out_cloudhypervisor_boot:
+    mayDependOn: [out_cloudhypervisor, out_vmimage, domain, guest]
+    canUse: [oci_registry, xsys]
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
