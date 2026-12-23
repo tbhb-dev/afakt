@@ -42,6 +42,11 @@ func (Workloads) Exec(
 // List reports that local workloads are unavailable.
 func (Workloads) List(context.Context) ([]workload.Local, error) { return nil, errUnsupported }
 
+// View reports that local workloads are unavailable.
+func (Workloads) View(context.Context, string) (workload.LocalView, error) {
+	return workload.LocalView{}, errUnsupported //nolint:exhaustruct // There's none to describe.
+}
+
 // Delete reports that local workloads are unavailable.
 func (Workloads) Delete(context.Context, string) error { return errUnsupported }
 

@@ -29,7 +29,10 @@ def api_types():
     # For //:go_fix_test, which type-checks the package.
     native.filegroup(
         name = "sources",
-        srcs = ["schema.go"] + native.glob(["*.json"]),
+        srcs = [
+            "schema.go",
+            ":types",
+        ] + native.glob(["*.json"]),
         visibility = ["//:__pkg__"],
     )
 

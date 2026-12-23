@@ -4,6 +4,7 @@
 package localworkload //nolint:testpackage // Test the private workload matching predicate.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -70,24 +71,43 @@ func TestAssetsOverride(t *testing.T) {
 	}
 }
 
+// An assets folder of the operator's own has a cache folder and no log folder.
+func checkOwnAssets(t *testing.T) {
+	t.Helper()
+
+	own, load := provider(t.Context())
+	//nolint:gosec // The folder starts open to others.
+	open := errors.Join(os.MkdirAll(own.Cache, 0o700), os.Chmod(own.Cache, 0o755))
+	made := prepare(own)
+
+	info, err := os.Stat(own.Cache)
+	if errors.Join(load, open, made, err) != nil || info == nil || own.Logs != "" ||
+		info.Mode().Perm() != 0o700 {
+		t.Fatal(own, info, load, open, made, err)
+	}
+}
+
 // prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
 func TestPrepare(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+	checkOwnAssets(t)
 
 	var local vmprovider.Provider
 
 	local.Assets, local.Cache, local.Logs = t.TempDir(), t.TempDir(), t.TempDir()
-	local.State, local.Sockets = local.Assets, "/"+strings.Repeat("a", 69)
+	local.State, local.Sockets = filepath.Join(local.Assets, "local"), "/"+strings.Repeat("a", 69)
 
 	//nolint:gosec // The folder starts open to others.
 	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
 	info, statErr := os.Stat(local.Assets)
+	state, stateErr := os.Stat(local.State)
 	local.Sockets += "a"
 
 	deep := prepare(local)
-	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
-		!errors.Is(deep, os.ErrInvalid) {
-		t.Fatal(info, err, statErr, deep)
+	if errors.Join(err, statErr, stateErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
+		state == nil || state.Mode().Perm() != 0o700 || !errors.Is(deep, os.ErrInvalid) {
+		t.Fatal(info, state, err, statErr, stateErr, deep)
 	}
 }
 
@@ -367,4 +387,41 @@ func heldFolder(t *testing.T, mode int) string {
 	}
 
 	return dir
+}
+
+// The first signal reaches a main process, and the second stops the wait.
+func TestWait(t *testing.T) {
+	t.Parallel()
+
+	guest, _ := newExecGuest(t)
+	reader, writer := io.Pipe()
+	signals := make(chan os.Signal, 2)
+
+	go func() {
+		lines := bufio.NewReader(reader)
+		// One line says the trap is set, and the next that it ran.
+		for range 2 {
+			_, _ = lines.ReadString('\n')
+
+			signals <- os.Interrupt
+		}
+
+		_, _ = io.Copy(io.Discard, lines)
+	}()
+
+	var command workload.Command
+
+	command.Args = shellArgs(`trap echo INT; echo; while :; do sleep 0.05; done`)
+
+	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = proc.Signal(workload.Kill) }()
+
+	_, err = wait(proc, signals)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 }

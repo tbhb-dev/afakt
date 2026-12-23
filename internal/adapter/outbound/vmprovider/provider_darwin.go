@@ -638,7 +638,8 @@ func (p Provider) imageSource() source {
 // owner.
 func (handle *guest) reset(dir string) error {
 	for _, name := range []string{
-		workDisk, "scratch", "control", "pid", processRecord, exitedRecord,
+		workDisk, scratchDisk, "control", "pid", processRecord, exitedRecord,
+		imageFile, vmImageFile,
 	} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
