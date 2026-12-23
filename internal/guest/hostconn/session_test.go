@@ -111,6 +111,12 @@ func TestSession(t *testing.T) {
 		if err == nil {
 			t.Error("received on a lost session")
 		}
+
+		synctest.Wait()
+
+		if session.Send([]byte("late")) == nil {
+			t.Error("sent on a lost session")
+		}
 	})
 }
 
