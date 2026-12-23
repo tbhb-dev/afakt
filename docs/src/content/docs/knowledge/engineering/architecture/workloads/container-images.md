@@ -297,8 +297,8 @@ The guest agent sets these variables for each task:
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
 | Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
-| Path into the guest | The guest downloads the image with `ctr images pull`, through a mirror on `127.0.0.1:29174` that the host serves |
-| Unpacking | In the guest, at each start, onto the scratch disk. [A package](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/imagedisk) that writes an image's layers to an EROFS disk exists, and nothing uses it yet. It does that in memory in a process on the host, and not in a virtual machine |
+| Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
+| Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in memory in the process that creates the workload, and not in a virtual machine |
 | Layers, toolchain snapshots | None |
 | Certificates | Only the ones of the image. The host doesn't end encryption yet |
 

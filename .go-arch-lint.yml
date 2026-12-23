@@ -146,6 +146,7 @@ vendors:
       - github.com/opencontainers/image-spec/**
       - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
+  containerd: {in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**]}
   erofs: {in: github.com/erofs/go-erofs}
   compress: {in: github.com/klauspost/compress/**}
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
@@ -228,8 +229,9 @@ deps:
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
-    canUse: [winio, vsock, xsys]
+    mayDependOn: [out_vmprovider, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain,
+                  s_muxconn, guest]
+    canUse: [oci_registry, winio, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
@@ -252,7 +254,7 @@ deps:
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_muxconn, api, s_guestconn, s_wire, s_guestrules]
-    canUse: [dns, grpc, netlink, xsys, yamux, vsock, pty]
+    canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn]}
 

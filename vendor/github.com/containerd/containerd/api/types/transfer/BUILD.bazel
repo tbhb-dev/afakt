@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transfer",
+    srcs = [
+        "doc.go",
+        "imagestore.pb.go",
+        "importexport.pb.go",
+        "progress.pb.go",
+        "registry.pb.go",
+        "streaming.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/api/types/transfer",
+    importpath = "github.com/containerd/containerd/api/types/transfer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)
