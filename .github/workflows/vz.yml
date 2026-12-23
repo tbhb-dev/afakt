@@ -10,8 +10,7 @@
 # to main so branch pushes and merge groups never wait for an ineligible
 # runner. They still build the guest inputs on Ubuntu when AFAKT_VZ_RUNNER
 # is true and .github/choose-jobs.sh says that the change reaches the guest
-# or the Mac's supervisor. A push to main writes the remote cache, and so does
-# a merge group, as in ci.yml. A push of a pull request's branch only reads it.
+# or the Mac's supervisor.
 name: vz boot test
 on:
   push:
@@ -38,11 +37,9 @@ jobs:
       !(github.event_name == 'push' && github.ref == 'refs/heads/main') &&
       vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
     runs-on: ubuntu-26.04
-    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: read  # The remote cache of a branch needs its number.
     outputs:
       vz: ${{ steps.choose.outputs.vz }}
     steps:
@@ -53,11 +50,6 @@ jobs:
           fetch-depth: 0
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       # A branch's change is all that it has beyond main, not only the last push.
       - name: Choose the jobs
         id: choose
@@ -76,13 +68,9 @@ jobs:
       vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
     # Kconfig checks for ML-DSA support in OpenSSL 3.5 or newer.
     runs-on: ubuntu-26.04-arm
-    environment: >-
-      ${{ (github.event_name == 'merge_group' || github.ref == 'refs/heads/main') &&
-      'cache' || '' }}
     timeout-minutes: 30
     permissions:
       contents: read
-      pull-requests: read  # The remote cache of a branch needs its number.
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -90,14 +78,9 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Test the arm64 workload bases
         run: >-
-          timeout -k 30s 10m bazel test --config=ci --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
+          timeout -k 30s 10m bazel test --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           //images/base-alpine:af_arm64_v8_test
           //images/base-ubuntu:af_arm64_v8_test
           //images/base-alpine:user_arm64_v8_test
@@ -105,14 +88,9 @@ jobs:
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
-          # What the throwaway key can't reach goes to the cache.
-          .github/release/with-btf-tools.sh arm64 build --config=ci \
-            //cmd/afakt-guest-init //cmd/afakt-launch
           # The guest kernel loads only signed modules. Trust a throwaway key.
           .github/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
-          # The kernel embeds the key's certificate, so this build only reads the cache.
-          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64 \
-            --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
+          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")

@@ -74,8 +74,8 @@ needs() {
     ;;
   # vz.yml's jobs: the guest, the Mac's supervisor and what the workflow runs.
   vz)
-    global || touches .github/workflows/vz.yml '.github/release/*' '.github/actions/remote-cache/*' \
-      'images/vm-base/*' go.mod go.sum 'rules/*' ||
+    global || touches .github/workflows/vz.yml '.github/release/*' 'images/vm-base/*' \
+      go.mod go.sum 'rules/*' ||
       feeds '//images/vm-base:arm64 + //images/vm-base:vm-base + //cmd/afakt-workload:signed +
         //internal/bootstrap/worker:worker_test +
         //internal/bootstrap/localworkload:localworkload_test +

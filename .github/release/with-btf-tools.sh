@@ -9,9 +9,7 @@ set -euo pipefail
 arch=${1:?guest architecture}
 shift
 : "${1:?Bazel command}"
-# The path goes into the action keys, so it stays the same from run to run.
-work=${RUNNER_TEMP:?}/btf
-mkdir "$work"
+work=$(mktemp -d "${RUNNER_TEMP:?}/btf.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 stage_package() {
   curl -fsSL --retry 3 "$mirror/pool/$1" -o "$work/package.deb"
