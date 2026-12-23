@@ -24,7 +24,9 @@ import (
 )
 
 const (
-	retryDelay   = 100 * time.Millisecond
+	retryDelay = 100 * time.Millisecond
+	// writeTimeout is how long a message may wait for a host to read.
+	writeTimeout = 10 * time.Second
 	pingInterval = 5 * time.Second
 	// What the host can send ahead on one stream, and on all 144 together.
 	streamWindow     = 64 << 10
@@ -79,9 +81,14 @@ func (s *Session) Receive() ([]byte, error) {
 }
 
 // Send sends one message on the control stream. It's safe for concurrent use.
+// A host that doesn't read it in time loses the session.
 func (s *Session) Send(message []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// A host can answer pings and still not read, which blocks the write.
+	deadline := time.AfterFunc(writeTimeout, s.end)
+	defer deadline.Stop()
 
 	return shared.WriteMessage(s.sender, message) //nolint:wrapcheck // it says what failed
 }
@@ -213,13 +220,15 @@ func (s *Session) post(ctx context.Context, path string, body io.Reader) (io.Rea
 	return response.Body, nil
 }
 
-// nextSequence stores and returns the number after the one in the file.
+// nextSequence stores and returns the number after the one in the file. A file
+// that holds no number starts again from 0: the host refuses the numbers that
+// it has seen, and the next attempt takes the next one.
 func nextSequence(path string) (int, error) {
 	var last int
 
 	data, err := os.ReadFile(path) //nolint:gosec // The caller's own file.
 	if err == nil {
-		last, err = strconv.Atoi(string(data))
+		last, _ = strconv.Atoi(string(data)) // 0 without a number
 	} else if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
