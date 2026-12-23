@@ -207,7 +207,7 @@ func exercise(t *testing.T, name string, session *app.Session, fake *fixture) {
 		check(t, session.Check(ctx))
 		check(t, session.Terminate(ctx))
 
-		action = workload.Release
+		action = workload.TerminateLease
 	}
 
 	check(t, session.Wait())
@@ -256,7 +256,7 @@ func TestCheckpoint(t *testing.T) {
 			t.Fatal(fake.ref)
 		}
 
-		fake.ended(t, workload.Release)
+		fake.ended(t, workload.TerminateLease)
 	}
 }
 

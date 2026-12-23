@@ -132,7 +132,7 @@ func (p Provider) Booting(workloadID string) bool {
 // asked for removes the folder: after a crash, its disks may be the only copy.
 func (handle *guest) watch(dir string, lock *os.File) {
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil && handle.stops.Load() > 0 {
-		handle.release(dir)
+		handle.removeFiles(dir)
 	}
 
 	// The lock goes first: whoever sees the guest done can read the folder's
