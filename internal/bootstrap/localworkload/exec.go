@@ -21,14 +21,6 @@ const (
 	interruptGrace = 3 * time.Second
 	// killGrace is how long a killed command has to report that it ended.
 	killGrace = time.Second
-	startPoll = 50 * time.Millisecond
-	// startWait holds back the probe for a running command. A command that
-	// ends sooner costs no probe, and each probe takes one of the guest's few
-	// calls from commands that start at the same time.
-	startWait = 100 * time.Millisecond
-
-	// resume does nothing to a running command, and reaches it only once it runs.
-	resume = workload.Signal("CONT")
 
 	notStarted   = "no command was started in the workload"
 	commandEnded = "the command in the workload ended"
@@ -86,7 +78,7 @@ func execute(
 	}()
 
 	unreadable := make(chan error, 1)
-	go feed(proc, stdin, done, unreadable)
+	go feed(proc, stdin, unreadable)
 
 	select {
 	case <-done:
@@ -147,7 +139,7 @@ func (r *inputReader) Read(data []byte) (int, error) {
 
 // feed copies source, if any, to a command and then closes its input. It can
 // outlive the command while it waits for more input.
-func feed(proc port.Process, source io.Reader, done <-chan struct{}, unreadable chan<- error) {
+func feed(proc port.Process, source io.Reader, unreadable chan<- error) {
 	dest := proc.Stdin()
 
 	if source != nil {
@@ -161,20 +153,6 @@ func feed(proc port.Process, source io.Reader, done <-chan struct{}, unreadable 
 			unreadable <- input.err
 
 			return
-		}
-	}
-
-	// An older guest image loses an end of input that arrives before the command
-	// starts, and the command then waits for it forever.
-	for wait := startWait; ; wait = startPoll {
-		select {
-		case <-done:
-			return
-		case <-time.After(wait):
-		}
-
-		if proc.Signal(resume) == nil {
-			break
 		}
 	}
 
