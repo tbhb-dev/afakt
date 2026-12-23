@@ -92,8 +92,7 @@ func TestScope(t *testing.T) {
 		"files":            kblint.FilesCheck(func(*kb.Page, kb.Files, kblint.Emit) {}),
 		kblint.BaseScope:   kblint.BaseCheck(func(*kb.Corpus, *kb.Corpus, kblint.Emit) {}),
 	} {
-		r := kblint.Rule{Check: check}
-		if got := r.Scope(); got != scope {
+		if got := (kblint.Rule{Check: check}).Scope(); got != scope {
 			t.Errorf("Scope = %q, want %q", got, scope)
 		}
 	}
@@ -112,8 +111,7 @@ func TestLevelAndType(t *testing.T) {
 		t.Error("unrestricted rule")
 	}
 
-	descriptor.Missing = true
-	descriptor.Types = []string{guide}
+	descriptor.Missing, descriptor.Types = true, []string{guide}
 
 	if descriptor.LevelOn(wip) != kblint.Advice || descriptor.LevelOn(&kb.Page{}) != kblint.Error ||
 		descriptor.LevelOn(nil) != kblint.Error {

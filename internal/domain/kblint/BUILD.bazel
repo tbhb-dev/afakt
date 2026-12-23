@@ -18,6 +18,7 @@ go_library(
 go_test(
     name = "kblint_test",
     srcs = ["rule_test.go"],
+    visibility = ["//:__pkg__"],
     deps = [
         ":kblint",
         "//internal/domain/kb",
