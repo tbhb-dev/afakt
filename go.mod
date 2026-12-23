@@ -13,6 +13,7 @@ require (
 	github.com/containerd/containerd/v2 v2.1.5
 	github.com/creack/pty v1.1.24
 	github.com/erofs/go-erofs v0.3.2
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/jsonschema-go v0.4.4
 	github.com/hashicorp/yamux v0.1.2
