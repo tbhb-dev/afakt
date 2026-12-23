@@ -15,7 +15,7 @@ import (
 func TestParse(t *testing.T) {
 	t.Parallel()
 
-	src, err := os.ReadFile("testdata/page.mdx")
+	src, err := os.ReadFile("testdata/page.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
