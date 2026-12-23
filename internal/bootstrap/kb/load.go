@@ -73,7 +73,8 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 		Schema: func() (kbcheck.Schema, error) { return emptySchema{}, nil },
 	})
 
-	return report, now, before, errors.Join(err)
+	// Evaluating the rules takes no context, so report a cancellation during it here.
+	return report, now, before, errors.Join(err, ctx.Err())
 }
 
 func validateSelection(now, before *kb.Corpus, names []string) error {
