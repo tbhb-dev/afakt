@@ -328,6 +328,7 @@ jobs:
       os: ${{ steps.matrix.outputs.os }}
       agents: ${{ steps.choose.outputs.agents }}
       binary: ${{ steps.choose.outputs.binary }}
+      mac: ${{ steps.choose.outputs.mac }}
       kernel: ${{ steps.choose.outputs.kernel }}
     steps:
       - name: Check out the repository
@@ -347,7 +348,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh agents binary kernel
+        run: bash .github/choose-jobs.sh agents binary kernel mac
       # GitHub lends five macOS runners at a time, and the queue needs them.
       - name: Choose the binary jobs' runners
         id: matrix
@@ -369,9 +370,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # A push leaves macOS out when the merge queue passed it on that commit,
+        # and a pull request when its change can't behave differently there.
+        # This is on purpose: GitHub gives few macOS runners. The merge group
+        # always tests macOS, so a mistake that only macOS shows is found in
+        # the queue, before it reaches main.
         os: >-
-          ${{ fromJSON(needs.choose.outputs.os ||
-          '["ubuntu-26.04","macos-latest","windows-latest"]') }}
+          ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
+          needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     # Choosing can take 15 minutes. Leave five minutes for the conclusion
     # before the merge queue's 60-minute check timeout.
