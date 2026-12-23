@@ -5,6 +5,7 @@ package coverage_test
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,11 +21,8 @@ func commit(t *testing.T, files map[string]string) {
 	t.Helper()
 
 	for name, content := range files {
-		if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
-			t.Fatal(err)
-		}
-
-		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+		err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o750), os.WriteFile(name, []byte(content), 0o600))
+		if err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -19,10 +19,7 @@ func NewCmdPR(deps factory.Factory, mode func() (cmdutil.OutputMode, error)) *co
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "pr", "Check pull requests"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	cmd.AddCommand(
-		size.NewCmdSize(deps, mode, prsize.Measure),
-		coverage.NewCmdCoverage(deps, mode),
-	)
+	cmd.AddCommand(size.NewCmdSize(deps, mode, prsize.Measure), coverage.NewCmdCoverage(deps, mode))
 
 	return cmd
 }

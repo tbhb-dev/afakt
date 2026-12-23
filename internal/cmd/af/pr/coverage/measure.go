@@ -33,10 +33,8 @@ type report struct {
 	Runnable int      `json:"runnable_lines"`
 	Details  []string `json:"details"`
 
-	packages map[string]tally
+	packages map[string]struct{ covered, runnable int }
 }
-
-type tally struct{ covered, runnable int }
 
 // lineSet maps a line to whether a test ran it.
 type lineSet map[int]bool
@@ -44,7 +42,7 @@ type lineSet map[int]bool
 // measure counts the Go lines that the checked-out tree adds or changes since it
 // left base, or every line when base is empty.
 func measure(ctx context.Context, base, profile string) (report, error) {
-	got := report{Schema: "v1", packages: map[string]tally{}}
+	got := report{Schema: "v1", packages: map[string]struct{ covered, runnable int }{}}
 
 	ran, err := readProfile(profile)
 	if err != nil {
