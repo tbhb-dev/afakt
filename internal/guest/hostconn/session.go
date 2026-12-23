@@ -136,11 +136,9 @@ func attempt(ctx context.Context, config Config) (*Session, error) {
 		},
 	}
 
-	client, err := transport.NewClientConn(ctx, "http", "host:80")
+	client, err := startHTTP2(ctx, transport, secured.NetConn())
 	if err != nil {
-		_ = secured.NetConn().Close()
-
-		return nil, fmt.Errorf("start HTTP/2: %w", err)
+		return nil, err
 	}
 
 	//nolint:exhaustruct_v5 // no stream yet
@@ -154,6 +152,29 @@ func attempt(ctx context.Context, config Config) (*Session, error) {
 	}
 
 	return session, nil
+}
+
+// startHTTP2 starts HTTP/2 on the connection that transport dials, over raw.
+func startHTTP2(
+	ctx context.Context, transport *http.Transport, raw net.Conn,
+) (*http.ClientConn, error) {
+	// HTTP/2 writes before it reads, so it can block on a host that refuses this
+	// guest and writes its alert. Closing the connection ends that. A session
+	// outlasts ctx, so this stops once HTTP/2 has started.
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+
+	client, err := transport.NewClientConn(ctx, "http", "host:80")
+	if !stop() {
+		err = errors.Join(context.Cause(ctx), err)
+	}
+
+	if err != nil {
+		_ = raw.Close()
+
+		return nil, fmt.Errorf("start HTTP/2: %w", err)
+	}
+
+	return client, nil
 }
 
 // open says hello and then opens the control stream.

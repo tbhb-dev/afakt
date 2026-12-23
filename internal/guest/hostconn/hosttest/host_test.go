@@ -5,6 +5,7 @@ package hosttest_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"os"
@@ -21,6 +22,9 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
+
+// errortype has to know how the type is used.
+var _ error = (*tls.CertificateVerificationError)(nil)
 
 // memory is a listener for connections in memory.
 type memory struct {
@@ -119,6 +123,142 @@ func TestFirstDial(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// announced tells when Serve first asks for a connection. A TCP guest that
+// dials before that spends its handshake's time limit while Serve still starts.
+type announced struct {
+	net.Listener
+
+	accepting func()
+}
+
+func (a announced) Accept() (net.Conn, error) {
+	a.accepting()
+
+	return a.Listener.Accept() //nolint:wrapcheck // as the listener says it
+}
+
+// hostOnTCP is Serve on a loopback port.
+type hostOnTCP struct {
+	address string
+	ended   chan error // the first reason why a connection ended
+	ready   chan *guestconn.Control
+	stop    func() // ends Serve, and waits for it
+}
+
+func serveTCP(t *testing.T, host *shared.Host) hostOnTCP {
+	t.Helper()
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends a test
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	served := make(chan error)
+	ended := make(chan error, 1)
+	ready := make(chan *guestconn.Control, 1)
+	config := guestconn.Config{ //nolint:exhaustruct_v5 // no tunnel and no container
+		Ended: func(reason error) {
+			select {
+			case ended <- reason:
+			default:
+			}
+		},
+		Ready: func(control *guestconn.Control) { ready <- control },
+	}
+
+	accepting := make(chan struct{})
+	waited := announced{listener, sync.OnceFunc(func() { close(accepting) })}
+
+	go func() { served <- guestconn.Serve(ctx, waited, host, config) }()
+
+	<-accepting
+
+	return hostOnTCP{listener.Addr().String(), ended, ready, func() {
+		cancel()
+		check(t, <-served)
+	}}
+}
+
+// A guest with another workload's credentials never gets a session, and keeps
+// trying. This needs TCP: on a pipe, the host's alert and the guest's first
+// write block each other until the handshake's time limit.
+func TestRefusedGuestDialsAgain(t *testing.T) {
+	t.Parallel()
+
+	host, guest := workloadCredentials(t)
+	_, other := workloadCredentials(t)
+	// The right host, and another workload's certificate.
+	guest.ClientCertificate, guest.ClientKey = other.ClientCertificate, other.ClientKey
+	server := serveTCP(t, host)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	dialed := make(chan struct{}, 2)
+	connected := make(chan error)
+	config := hostconn.Config{
+		Guest:        guest,
+		SequenceFile: filepath.Join(t.TempDir(), "sequence"),
+		Dial: func(ctx context.Context) (net.Conn, error) {
+			select {
+			case dialed <- struct{}{}:
+			default:
+			}
+
+			return new(net.Dialer).DialContext(ctx, "tcp", server.address)
+		},
+	}
+
+	go func() {
+		_, err := hostconn.Connect(ctx, config)
+		connected <- err
+	}()
+
+	select {
+	case reason := <-server.ended:
+		if _, ok := errors.AsType[*tls.CertificateVerificationError](reason); !ok {
+			t.Errorf("ended: %v", reason)
+		}
+	case err := <-connected:
+		t.Fatalf("connect returned before the host refused: %v", err)
+	}
+
+	<-dialed
+	<-dialed
+	cancel()
+
+	err := <-connected
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("connect: %v", err)
+	}
+
+	server.stop()
+
+	if len(server.ready) != 0 {
+		t.Error("ready for a refused guest")
+	}
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+func workloadCredentials(t *testing.T) (*shared.Host, shared.Guest) {
+	t.Helper()
+
+	host, guest, err := shared.New()
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends a test
+	}
+
+	return host, guest
 }
 
 func answer[P, R any](result R) func(context.Context, P) (R, error) {

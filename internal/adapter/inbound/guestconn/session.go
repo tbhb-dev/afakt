@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	// helloTimeout runs from the proof to the end of hello's body.
+	// helloTimeout runs from the accepted certificate to the end of hello's body.
 	helloTimeout = 2 * time.Second
 	// writeTimeout is how long one write may wait for a guest to read.
 	writeTimeout = 10 * time.Second
