@@ -114,7 +114,7 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
-        .github/hang-watchdog.ps1 'rules/*' '*.bzl' go.mod go.sum ||
+        '.github/release/macos-sign*' .github/hang-watchdog.ps1 'rules/*' '*.bzl' go.mod go.sum ||
       mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.

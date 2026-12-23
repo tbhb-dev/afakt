@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# The release's signing script against self-made certificates. Nothing here has
+# Apple's Developer ID or a notarization ticket, so each run is refused for
+# those, and must be refused for nothing else but the fault that it has.
+set -euo pipefail
+
+script=.github/release/macos-sign.sh
+entitlements=images/vm-base/vz.plist
+programs=(afakt afakt-workload)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+# A home of its own, so that the search list of whoever runs this isn't touched.
+export HOME=$dir/home
+mkdir -p "$HOME/Library/Preferences"
+
+fail() {
+  printf 'FAIL: %s\n%s\n' "$1" "${2:-}" >&2
+  exit 1
+}
+
+# fresh: the two programs as a build leaves them.
+fresh() {
+  local name
+  for name in "${programs[@]}"; do
+    mkdir -p "$dir/$name"
+    rm -f "$dir/$name/$name-darwin_arm64"
+    cp /usr/bin/true "$dir/$name/$name-darwin_arm64"
+  done
+}
+
+# adhoc PREFIX [OPTION...]: sign both ad hoc with identifiers under PREFIX.
+adhoc() {
+  local name prefix=$1
+  shift
+  fresh
+  for name in "${programs[@]}"; do
+    codesign --force --sign - --identifier "$prefix.$name" "$@" "$dir/$name/$name-darwin_arm64"
+  done
+}
+
+# selfmade TEAM: sign both through the script, with a new certificate of TEAM.
+selfmade() {
+  fresh
+  # The system's openssl writes a .p12 that security can read.
+  /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout "$dir/key" -out "$dir/cert" -days 1 \
+    -subj "/CN=Developer ID Application: afakt test ($1)/OU=$1" \
+    -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=critical,codeSigning 2>/dev/null
+  /usr/bin/openssl pkcs12 -export -inkey "$dir/key" -in "$dir/cert" -out "$dir/p12" -passout pass:test
+  p12=$(base64 -i "$dir/p12")
+  APPLE_CERTIFICATE=$p12 APPLE_CERTIFICATE_PASSWORD=test bash "$script" sign "$dir"
+}
+
+# refused REASON...: the checks refuse both programs for these reasons only.
+refused() {
+  local out name reason got expected=''
+  if out=$(bash "$script" check "$dir" 2>&1); then
+    fail "accepted, expected: $*" "$out"
+  fi
+  for name in "${programs[@]}"; do
+    for reason; do
+      expected+="$name: $reason"$'\n'
+    done
+  done
+  expected=$(printf %s "$expected" | sort)
+  got=$(sed -n 's/^::error:://p' <<<"$out" | sort)
+  [[ $got == "$expected" ]] || fail "expected only: $*" "$out"
+}
+
+fresh
+if out=$(env -u APPLE_CERTIFICATE -u APPLE_CERTIFICATE_PASSWORD -u APPLE_NOTARY_KEY \
+  -u APPLE_NOTARY_KEY_ID -u APPLE_NOTARY_ISSUER_ID bash "$script" release "$dir" 2>&1); then
+  fail 'released without secrets' "$out"
+fi
+for secret in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID \
+  APPLE_NOTARY_ISSUER_ID; do
+  [[ " $out " == *" $secret "* ]] || fail "$secret isn't named" "$out"
+done
+
+unsigned=('Developer ID certificate' notarization)
+adhoc dev.tbhb --options runtime --entitlements "$entitlements"
+refused "${unsigned[@]}" team
+adhoc dev.other --options runtime --entitlements "$entitlements"
+refused "${unsigned[@]}" team identifier
+adhoc dev.tbhb --entitlements "$entitlements"
+refused "${unsigned[@]}" team 'hardened runtime'
+adhoc dev.tbhb --options runtime
+refused "${unsigned[@]}" team 'virtualization entitlement'
+
+security create-keychain -p kept "$dir/kept.keychain-db"
+security list-keychains -d user -s "$dir/kept.keychain-db"
+list=$(security list-keychains -d user)
+selfmade ZPN2QQK4JQ
+after=$(security list-keychains -d user)
+[[ $after == "$list" ]] || fail 'the search list changed' "$after"
+refused "${unsigned[@]}"
+selfmade AAAAAAAAAA
+refused "${unsigned[@]}" team
+
+# A whole release, with a stand-in for notarytool that answers STATUS and exits
+# with CODE. Only an accepted submission gets as far as the checks.
+mkdir "$dir/bin"
+cat >"$dir/bin/xcrun" <<'EOF2'
+#!/bin/sh
+if [ "$2" = log ]; then echo "Apple's log"; exit 0; fi
+printf '{"id":"1","status":"%s"}' "$STATUS"
+exit "$CODE"
+EOF2
+chmod +x "$dir/bin/xcrun"
+# released STATUS CODE TEXT: the release fails, and says TEXT.
+released() {
+  local out
+  fresh
+  if out=$(PATH=$dir/bin:$PATH STATUS=$1 CODE=$2 APPLE_CERTIFICATE=$p12 APPLE_CERTIFICATE_PASSWORD=test \
+    APPLE_NOTARY_KEY=key APPLE_NOTARY_KEY_ID=id APPLE_NOTARY_ISSUER_ID=issuer \
+    bash "$script" release "$dir" 2>&1); then
+    fail "released after $1" "$out"
+  fi
+  [[ $out == *"$3"* ]] || fail "expected: $3" "$out"
+}
+released Invalid 0 "Apple's log"
+released Invalid 0 "didn't accept the programs (status: Invalid)"
+released 'In Progress' 1 "didn't accept the programs (status: none)"
+released Accepted 0 '::error::afakt: notarization'

@@ -122,6 +122,7 @@ git commit -qm delete
 chosen mac gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
+change .github/release/macos-sign.sh binary mac images_test
 change cmd/afakt/BUILD.bazel binary mac gazelle gazelle_js
 # In the root BUILD.bazel, only the rule that signs counts.
 printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >BUILD.bazel
