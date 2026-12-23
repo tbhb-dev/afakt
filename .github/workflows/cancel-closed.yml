@@ -5,6 +5,16 @@
 # Cancels pull request runs of ci.yml, previews-build.yml and vz.yml when a
 # pull request closes or merges. Uses pull_request.number rather than github.ref
 # because github.ref points at the base branch on a merged pull request.
+#
+# Known limits:
+# - GitHub starts no pull_request workflow for a pull request that conflicts
+#   with its base, so closing one leaves its runs going. That's rare: a merged
+#   pull request never conflicts, and a new push starts no pull_request run
+#   either while the conflict lasts.
+# - A push run of previews-build.yml or vz.yml belongs to its branch, so closing
+#   one pull request cancels it even when another open pull request has the same
+#   head branch. The closed event doesn't list the others, and asking the API
+#   takes a token or another job.
 name: Cancel closed pull request runs
 
 on:
