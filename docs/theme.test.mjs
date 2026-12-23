@@ -193,7 +193,16 @@ try {
     // The open menu button's icon keeps 3:1 against its fill (WCAG 1.4.11).
     await page.setViewportSize({ width: 390, height: 720 })
     const toggle = page.locator("button.sl-menu-button")
+    const offCenter = () => toggle.evaluate(button => {
+      const center = box => [box.x + box.width / 2, box.y + box.height / 2]
+      const [x, y] = center(button.getBoundingClientRect())
+      const icon = [...button.querySelectorAll("svg")].find(svg => svg.getBoundingClientRect().width > 0)
+      const [iconX, iconY] = center(icon.getBoundingClientRect())
+      return Math.max(Math.abs(x - iconX), Math.abs(y - iconY))
+    })
+    assert.ok(await offCenter() < 1, `Menu icon is off center in ${mode}`)
     await toggle.click()
+    assert.ok(await offCenter() < 1, `Close icon is off center in ${mode}`)
     const contrast = await toggle.evaluate(button => {
       const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
       const rgb = color => {

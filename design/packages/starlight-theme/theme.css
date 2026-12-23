@@ -522,6 +522,12 @@ starlight-tabs .tab > [role="tab"] {
   max-width: var(--afakt-docs-content-prose);
 }
 
+/* Starlight's padding centers the icon only in a button of its own size. */
+.sl-menu-button {
+  display: grid;
+  place-content: center;
+}
+
 /* Starlight fills the open light-mode menu button with gray-5, now the
    hairline, which leaves its close icon under 3:1. An open menu is selected. */
 :root[data-theme="light"] .sl-menu-button:has(~ :popover-open) {
