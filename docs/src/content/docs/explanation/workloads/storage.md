@@ -64,6 +64,6 @@ Some files stay for the next workload:
 - **Downloaded images,** in `~/Library/Caches/dev.afakt/`, about 100 MB at first. `afakt` downloads only what a new version changes, and it never deletes the old parts.
 - **Image disks,** in the `images` folder there, one for each container image that you have used. Workloads share them, and `afakt` never deletes them either. You can delete the folder yourself while no workload is starting. `afakt` downloads what it needs again.
 
-If [`AFAKT_VM_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
+If [`AFAKT_STORAGE_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
 
 Earlier versions kept each virtual machine image as a `.tar` file, in the cache folder or in the folder for the empty disks. `afakt` doesn't read these files anymore, so you can delete them.

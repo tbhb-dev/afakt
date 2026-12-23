@@ -105,7 +105,7 @@ func Connect(address, credsFile string) (Bus, error) {
 	return Bus{srv: nil, conn: conn}, nil
 }
 
-var errConnect = errors.New("cannot connect to NATS, check URL and AFAKT_NATS_CREDS_FILE")
+var errConnect = errors.New("cannot connect to NATS, check URL and AFAKT_NATS_CREDENTIALS_FILE")
 
 // Connected requires a broker round trip.
 func (b Bus) Connected(ctx context.Context) bool { return b.conn.FlushWithContext(ctx) == nil }

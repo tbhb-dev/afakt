@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "computecore.go",
         "console.go",
+        "disk.go",
         "doc.go",
         "document.go",
         "driver.go",
@@ -20,11 +21,11 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/workload",
-        "//vendor/github.com/Microsoft/go-winio/pkg/guid",
     ] + select({
         "@rules_go//go/platform:windows": [
             "//internal/domain/port",
             "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -34,6 +35,7 @@ go_library(
 go_test(
     name = "hcs_test",
     srcs = [
+        "disk_test.go",
         "hcs_test.go",
         "vm_test.go",
     ],
@@ -41,11 +43,9 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/domain/workload",
-        "//vendor/github.com/Microsoft/go-winio/pkg/guid",
     ] + select({
         "@rules_go//go/platform:windows": [
             "//vendor/github.com/Microsoft/go-winio",
-            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),

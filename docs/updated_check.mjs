@@ -20,7 +20,8 @@ const pages = /^docs\/src\/content\/docs\/.+\.mdx?$/
 
 const changes = []
 const moved = new Map()
-for (const line of git("diff", "--name-status", "-M", base, head, "--", "docs/src/content/docs").split("\n")) {
+// Link-heavy overview pages can fall below 50% similarity when their targets move.
+for (const line of git("diff", "--name-status", "-M30%", base, head, "--", "docs/src/content/docs").split("\n")) {
   const [status, from, to] = line.split("\t")
   const path = to ?? from
   if (to) moved.set(from, to)

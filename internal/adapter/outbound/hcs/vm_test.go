@@ -8,8 +8,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Microsoft/go-winio/pkg/guid"
-
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -27,15 +25,6 @@ func TestCheckDisks(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("%q: %v", name, err)
 		}
-	}
-}
-
-func TestAccount(t *testing.T) {
-	t.Parallel()
-
-	id, err := guid.FromString("00000001-0002-0003-0400-000005000000")
-	if got := account(id); err != nil || got != "S-1-5-83-1-1-196610-4-5" {
-		t.Errorf("account = %s, %v", got, err)
 	}
 }
 
