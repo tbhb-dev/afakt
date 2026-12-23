@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ddd",
+    srcs = ["ddd.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/internal/ddd",
+    importpath = "codeberg.org/miekg/dns/internal/ddd",
+    visibility = ["//vendor/codeberg.org/miekg/dns:__subpackages__"],
+)

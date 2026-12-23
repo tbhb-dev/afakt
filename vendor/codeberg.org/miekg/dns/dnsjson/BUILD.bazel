@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dnsjson",
+    srcs = ["dnsjson.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/dnsjson",
+    importpath = "codeberg.org/miekg/dns/dnsjson",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/codeberg.org/miekg/dns/pkg/pool"],
+)
