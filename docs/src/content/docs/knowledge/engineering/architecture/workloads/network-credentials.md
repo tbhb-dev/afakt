@@ -354,7 +354,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway doesn't exist yet.** The server's port for it answers every request with `404`.
+- **The LLM gateway doesn't exist yet.** The server has no port for it.
 
 The first agent in a workload is going to need these parts (planned):
 

@@ -212,7 +212,7 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 
 A preview shows a web page from a workload in the browser. That page is code that nobody has checked. The browser must keep it away from the dashboard, and from other previews.
 
-A part of `afakt server`, the **preview proxy**, answers for all previews, on a port of its own. The setting for it is `server.preview_address`. On the internet, a gateway in front can handle HTTPS for `*.preview.example.com` and pass everything on. It doesn't replace the checks, which stay in the server.
+A part of `afakt server`, the **preview proxy**, answers for all previews, on a port of its own. The setting for it is going to be `server.preview_address` (planned). On the internet, a gateway in front can handle HTTPS for `*.preview.example.com` and pass everything on. It doesn't replace the checks, which stay in the server.
 
 The preview proxy is Go's [`ReverseProxy`](https://pkg.go.dev/net/http/httputil#ReverseProxy). Instead of a TCP connection, it opens a tunnel to the port.
 
