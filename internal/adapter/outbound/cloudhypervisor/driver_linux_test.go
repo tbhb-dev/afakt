@@ -41,6 +41,8 @@ func TestMain(m *testing.M) {
 	switch {
 	case len(os.Args) > 1 && os.Args[1] == "launch-hypervisor":
 		os.Exit(fakeLauncher(os.Args[2:]))
+	case len(os.Args) > 2 && os.Args[1] == "starter":
+		starter(os.Args[2])
 	case len(os.Args) > 1 && os.Args[1] == "hold":
 		time.Sleep(3 * time.Second)
 		os.Exit(0)
@@ -53,7 +55,8 @@ func TestMain(m *testing.M) {
 // the API socket, or connects as the guest and exits with the status it reads.
 // It can first fill the console with control bytes. Its child can stand for
 // bubblewrap's, which outlives the console pipe, or for a process that holds the
-// console, in the launcher's group or out of it.
+// console, in the launcher's group or out of it. An orphan stays once its
+// connection closes.
 func fakeLauncher(args []string) int {
 	run, mode := args[3], args[slices.Index(args, "--cmdline")+1]
 
@@ -104,6 +107,10 @@ func fakeLauncher(args []string) int {
 
 	line, _ := bufio.NewReader(conn).ReadString('\n')
 	status, _ := strconv.Atoi(strings.TrimSpace(line))
+
+	if strings.HasSuffix(mode, "orphan") {
+		time.Sleep(time.Hour)
+	}
 
 	return status
 }
@@ -162,10 +169,14 @@ func start(t *testing.T, dir, mode string) (port.VM, net.Conn, int) {
 	return running, conn, pid
 }
 
+// testDriver runs this binary as hypervisor and launcher, on a host that lacks
+// nothing: a fake needs no KVM, bubblewrap or new kernel.
 func testDriver(dir string) *cloudhypervisor.Driver {
 	self, _ := os.Executable()
+	driver := cloudhypervisor.New(self, self, dir)
+	driver.FakeHost(os.DevNull, func(context.Context) error { return nil })
 
-	return cloudhypervisor.New(self, self, dir)
+	return driver
 }
 
 // alive reports whether the process exists and hasn't ended: a zombie, or one
@@ -343,5 +354,132 @@ func TestStartFailures(t *testing.T) {
 
 		checkConsole(t, dir, mode, size)
 		checkRemoved(t, dir)
+	}
+}
+
+// starter starts a VM, prints the launcher's process ID and waits to be killed.
+func starter(dir string) {
+	running, err := testDriver(dir).Start(context.Background(), testVM(dir, "orphan"))
+	if err != nil || running == nil {
+		// A panic, because nilaway doesn't know that os.Exit ends the program.
+		panic(fmt.Sprint("start: ", err))
+	}
+
+	conn, err := running.Guest().Accept()
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	_, _ = io.Copy(os.Stdout, conn)
+
+	time.Sleep(time.Hour)
+}
+
+func TestVMEndsWithItsStarter(t *testing.T) {
+	t.Parallel()
+
+	//nolint:gosec // This test binary.
+	child := exec.CommandContext(t.Context(), os.Args[0], "starter", testDir(t))
+
+	out, err := child.StdoutPipe()
+	if err == nil {
+		err = child.Start()
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	line, readErr := bufio.NewReader(out).ReadString('\n')
+	pid, err := strconv.Atoi(strings.TrimSpace(line))
+
+	err = errors.Join(readErr, err, child.Process.Kill())
+	_ = child.Wait()
+
+	if err != nil {
+		t.Fatalf("starter said %q: %v", line, err)
+	}
+
+	for deadline := time.Now().Add(10 * time.Second); alive(pid); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+
+			t.Fatalf("the launcher %d outlived its starter", pid)
+		}
+	}
+}
+
+// A host that lacks a part gives one error that names it, and Start makes
+// nothing.
+func TestMissingFromHost(t *testing.T) {
+	t.Parallel()
+
+	dir := testDir(t)
+	absent := filepath.Join(dir, "absent")
+	sealed := filepath.Join(dir, "sealed")
+	self, _ := os.Executable()
+	passes := func(context.Context) error { return nil }
+	fails := func(context.Context) error { return errors.ErrUnsupported }
+
+	err := os.WriteFile(sealed, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type hostCase struct {
+		program, launcher, kvm string
+		sandbox                func(context.Context) error
+		want                   string
+	}
+
+	cases := []hostCase{
+		{absent, self, os.DevNull, passes, "install the static build of Cloud Hypervisor"},
+		{sealed, self, os.DevNull, passes, "install the static build of Cloud Hypervisor"},
+		{dir, self, os.DevNull, passes, "not an executable file"},
+		{self, absent, os.DevNull, passes, "install afakt-workload"},
+		{self, self, os.DevNull, fails, "the sandbox can't run: unsupported operation"},
+		{self, self, absent, passes, "load the kvm module"},
+	}
+	// Root opens a file of any mode.
+	if os.Geteuid() != 0 {
+		cases = append(cases, hostCase{self, self, sealed, passes, "add your user to the kvm group"})
+	}
+
+	for _, test := range cases {
+		driver := cloudhypervisor.New(test.program, test.launcher, dir)
+		driver.FakeHost(test.kvm, test.sandbox)
+
+		running, err := driver.Start(t.Context(), testVM(dir, "wait"))
+		if running != nil || !errors.Is(err, cloudhypervisor.ErrUnavailable) ||
+			!strings.Contains(err.Error(), test.want) {
+			t.Errorf("Start = %v; want %q", err, test.want)
+		}
+
+		checkRemoved(t, dir)
+
+		_, err = os.Lstat(filepath.Join(dir, "console"))
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: console file: %v", test.want, err)
+		}
+	}
+}
+
+// A check that the caller stopped says nothing about the host.
+func TestStoppedHostCheck(t *testing.T) {
+	t.Parallel()
+
+	dir := testDir(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	driver := testDriver(dir)
+	driver.FakeHost(os.DevNull, func(context.Context) error {
+		cancel()
+
+		return errors.ErrUnsupported
+	})
+
+	_, err := driver.Start(ctx, testVM(dir, "wait"))
+	if !errors.Is(err, context.Canceled) || errors.Is(err, cloudhypervisor.ErrUnavailable) {
+		t.Errorf("Start = %v; want %v", err, context.Canceled)
 	}
 }
