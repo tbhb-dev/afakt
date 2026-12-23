@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package secrets owns the use cases of secrets. It is the only caller of a
-// secret provider.
 package secrets
 
 import (
