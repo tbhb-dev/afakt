@@ -9,5 +9,5 @@
 # with the one that it prints:
 #   oras resolve ghcr.io/tbhb-dev/afakt-vm-base-amd64:latest
 #   oras resolve --platform linux/amd64 ghcr.io/tbhb-dev/afakt-base-alpine:latest
-ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:2d2aa8ca3168216cb198c7c03adfa8d124f6c95767200fbf0340ecc6ed79bb7b
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:6cb6b6b46c3465cdf4d3de1c52a0190312e2acf82951b0b572a16d5129756809
 ghcr.io/tbhb-dev/afakt-base-alpine@sha256:902900f1c47a85df625439a6929ec9fd1902335dd0ddd7fe05cad7d946f3fb7d
