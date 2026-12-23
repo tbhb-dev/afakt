@@ -52,6 +52,7 @@ components:
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
+  in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
@@ -151,6 +152,7 @@ deps:
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
+  in_llmproxy: {mayDependOn: [in_llmproxy]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
   in_guestconn: {mayDependOn: [in_guestconn]}
