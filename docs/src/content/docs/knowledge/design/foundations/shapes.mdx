@@ -4,7 +4,7 @@ title: Shapes
 description: Use an edge to show what belongs together.
 tags: [design-system, design-language]
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-23"
 ---
 
 import TokenTable from "../../../../../components/TokenTable.astro"
@@ -17,13 +17,13 @@ Use an edge to show what belongs together. Place related fields close together. 
 
 ## Corners and targets
 
-Use the `corner.00` to `corner.max` scale for the radius of all four corners. The numbered steps give the radius in pixels at the default size of the root font.
+Use the `corner.0` to `corner.max` scale for the radius of all four corners. The numbered steps give the radius in pixels at the default size of the root font.
 
 | Radius | Shape token | Use |
 | --- | --- | --- |
-| `corner.00` | None | Square edges where table cells meet |
-| `corner.04` | `shape.control.corner` | Buttons, inputs, and chips |
-| `corner.08` | `shape.panel.corner` | Cards and panels |
+| `corner.0` | None | Square edges where table cells meet |
+| `corner.4` | `shape.control.corner` | Buttons, inputs, and chips |
+| `corner.8` | `shape.panel.corner` | Cards and panels |
 | `corner.max` | `shape.pill.corner` | Pills, radio marks, and round avatars |
 
 Set `border-radius` on the element that draws the border. On a button, use `border-radius: var(--afakt-shape-control-corner)`.
