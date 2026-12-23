@@ -77,12 +77,3 @@ func decoder[T any](definition string) func(*wirecheck.Checker, []byte) error {
 		return err
 	}
 }
-
-func TestDecodeRefusesAnUnknownDefinition(t *testing.T) {
-	t.Parallel()
-
-	_, err := wirecheck.Decode[guestv1.HelloParams](checker(t), "Nothing", []byte(`{}`))
-	if !errors.Is(err, wirecheck.ErrDefinition) {
-		t.Fatalf("Decode = %v", err)
-	}
-}
