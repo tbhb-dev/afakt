@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/sigstore/sigstore/pkg/signature"
@@ -38,6 +40,7 @@ var (
 	errSequence = errors.New("sequence is not higher than the newest release")
 	errList     = errors.New("published list is incomplete")
 	errRoot     = errors.New("root is expired or unsuitable")
+	errClock    = errors.New("clock is behind the newest release")
 )
 
 // Platform locates one platform's bundle.
@@ -64,6 +67,10 @@ type entry struct {
 
 // Publish adds a release to the list in dir as the newest one of the channel
 // dev. It does nothing when the list holds it with the same digests.
+//
+// It can't tell that all of dir was put back to an older state. The caller must
+// pass the directory from the protected repository's own history, and never a
+// copy downloaded from the website.
 func Publish(
 	dir string, rootData []byte, key ed25519.PrivateKey, release Release, now time.Time,
 ) error {
@@ -89,6 +96,10 @@ func Publish(
 		return errSequence
 	}
 
+	if len(entries) > 0 && now.Before(entries[0].Published) {
+		return errClock
+	}
+
 	entries = slices.Insert(entries, 0, entry{Release: release, Published: now})
 
 	files := map[string]*metadata.TargetFiles{}
@@ -110,8 +121,8 @@ func Publish(
 		}
 	}
 
-	// All roles of one publish share a version. The clock keeps it new even
-	// after a run that stopped before it wrote its timestamp.
+	// All roles of one publish share a version, above that of every file, so
+	// that what a stopped run left never blocks this one.
 	return commit(dir, root, ids, key, files, max(version+1, now.Unix()), now)
 }
 
@@ -141,34 +152,47 @@ func (r Release) same(other Release) bool {
 
 func sameDigest(a, b Platform) bool { return a.Digest == b.Digest }
 
-// listed reads the releases that the published list holds, and the version of
-// its timestamp. A directory without a timestamp holds no list yet.
+// listed reads the releases that the published list holds, and the highest
+// version of its files. A directory without metadata holds no list yet. Like a
+// client, it takes each file's version from the signed file before it.
 func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, int64, error) {
 	folder := filepath.Join(dir, "metadata")
 
-	timestamp, err := metadata.Timestamp().FromFile(filepath.Join(folder, "timestamp.json"))
-	if errors.Is(err, fs.ErrNotExist) {
+	found, err := os.ReadDir(folder)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && len(found) == 0) {
 		return nil, 0, nil
 	}
 
-	if err == nil {
-		err = root.VerifyDelegate(metadata.TIMESTAMP, timestamp)
+	timestamp, stampErr := open[metadata.TimestampType](
+		root, metadata.TIMESTAMP, filepath.Join(folder, "timestamp.json"))
+	if err != nil || stampErr != nil || timestamp.Signed.Meta["snapshot.json"] == nil {
+		return nil, 0, errors.Join(errList, err, stampErr)
 	}
 
-	if err != nil || timestamp.Signed.Meta["snapshot.json"] == nil {
+	want := timestamp.Signed.Meta["snapshot.json"].Version
+
+	snapshot, err := open[metadata.SnapshotType](root, metadata.SNAPSHOT,
+		filepath.Join(folder, fmt.Sprintf("%d.snapshot.json", want)))
+	if err != nil || snapshot.Signed.Version != want || snapshot.Signed.Meta[channel+".json"] == nil {
 		return nil, 0, errors.Join(errList, err)
 	}
 
-	name := fmt.Sprintf("%d.%s.json", timestamp.Signed.Meta["snapshot.json"].Version, channel)
+	want = snapshot.Signed.Meta[channel+".json"].Version
 
-	dev, err := metadata.Targets().FromFile(filepath.Join(folder, name))
-	if err == nil {
-		// The online key signs dev too, so the root's targets role verifies it.
-		err = root.VerifyDelegate(metadata.TARGETS, dev)
+	// The online key signs dev too, so the root's targets role verifies it.
+	dev, err := open[metadata.TargetsType](root, metadata.TARGETS,
+		filepath.Join(folder, fmt.Sprintf("%d.%s.json", want, channel)))
+	if err != nil || dev.Signed.Version != want {
+		return nil, 0, errors.Join(errList, err)
 	}
 
-	if err != nil {
-		return nil, 0, errors.Join(errList, err)
+	version := timestamp.Signed.Version
+
+	for _, file := range found {
+		prefix, _, _ := strings.Cut(file.Name(), ".")
+		if number, err := strconv.ParseInt(prefix, 10, 64); err == nil {
+			version = max(version, number)
+		}
 	}
 
 	var entries []entry
@@ -185,7 +209,16 @@ func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, in
 		entries = append(entries, old)
 	}
 
-	return entries, timestamp.Signed.Version, nil
+	return entries, version, nil
+}
+
+// open reads a published file and checks that role signed it.
+func open[T metadata.Roles](
+	root *metadata.Metadata[metadata.RootType], role, path string,
+) (*metadata.Metadata[T], error) {
+	file, err := new(metadata.Metadata[T]).FromFile(path)
+
+	return file, errors.Join(err, root.VerifyDelegate(role, file))
 }
 
 // target writes a descriptor under the name that starts with its digest.
@@ -220,7 +253,7 @@ type signable interface {
 type role struct {
 	name, signedBy string
 	data           signable
-	flag           int // Only the timestamp may replace a file.
+	flag           int // Only the timestamp's temporary file may exist already.
 }
 
 // roles builds the next version of every role, with the timestamp last.
@@ -255,7 +288,7 @@ func roles(
 		{fmt.Sprintf("%d.%s.json", version, channel), metadata.TARGETS, dev, os.O_EXCL},
 		{fmt.Sprintf("%d.targets.json", version), metadata.TARGETS, targets, os.O_EXCL},
 		{fmt.Sprintf("%d.snapshot.json", version), metadata.SNAPSHOT, snapshot, os.O_EXCL},
-		{"timestamp.json", metadata.TIMESTAMP, timestamp, os.O_TRUNC},
+		{"timestamp.json.tmp", metadata.TIMESTAMP, timestamp, os.O_TRUNC},
 	}
 }
 
@@ -294,6 +327,12 @@ func commit(
 	err = os.MkdirAll(folder, dirMode)
 	for index := 0; err == nil && index < len(all); index++ {
 		err = write(filepath.Join(folder, all[index].name), encoded[index], all[index].flag)
+	}
+
+	// A rename swaps the timestamp in one step, so no run leaves half of one.
+	if err == nil {
+		stamp := filepath.Join(folder, "timestamp.json")
+		err = os.Rename(stamp+".tmp", stamp)
 	}
 
 	if err != nil {
