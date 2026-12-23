@@ -6,13 +6,11 @@
 package vmprovider //nolint:testpackage // Exercise private supervision.
 
 import (
-	"context"
 	"io"
 	"net"
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,32 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
-
-type fakeVM struct {
-	exited  chan workload.VMExit
-	once    sync.Once
-	stopped atomic.Bool
-}
-
-func newFakeVM() *fakeVM {
-	return &fakeVM{exited: make(chan workload.VMExit, 1)}
-}
-
-func (*fakeVM) Guest() net.Listener              { return nil }
-func (m *fakeVM) Exited() <-chan workload.VMExit { return m.exited }
-
-func (m *fakeVM) end(exit workload.VMExit) {
-	m.once.Do(func() {
-		m.stopped.Store(true)
-		m.exited <- exit
-	})
-}
-
-func (m *fakeVM) Destroy(context.Context) error {
-	m.end(workload.VMExit{Status: 0, Reason: workload.VMStopped})
-
-	return nil
-}
 
 // freezer is the guest's end of the connection. While frozen, the guest neither
 // reads nor writes, as when its VM doesn't run.
@@ -75,7 +47,7 @@ func (f *freezer) Write(data []byte) (int, error) {
 type supervision struct {
 	host, guest rpc.Session
 	conn        *freezer
-	machine     *fakeVM
+	machine     *endingVM
 	stopping    *halt
 	done        chan error
 	mu          sync.Mutex
@@ -104,7 +76,7 @@ func superviseGuest(t *testing.T, finish <-chan struct{}) *supervision {
 	local, remote := net.Pipe()
 	s := &supervision{
 		conn:     &freezer{Conn: remote},
-		machine:  newFakeVM(),
+		machine:  &endingVM{exited: make(chan workload.VMExit, 1)},
 		stopping: newHalt(),
 		done:     make(chan error, 1),
 	}
@@ -155,12 +127,10 @@ func (s *supervision) call(t *testing.T, operation string) net.Conn {
 func (s *supervision) running(t *testing.T) {
 	t.Helper()
 
-	if len(s.done) != 0 || s.machine.stopped.Load() {
+	if len(s.done) != 0 || s.machine.destroyed.Load() {
 		t.Fatal("supervision ended the workload")
 	}
 }
-
-const slotsForTest = 16
 
 // A guest that pauses for 30 seconds keeps running, and so does its command,
 // though a new command connects during the pause. A refused 17th call ends
@@ -172,7 +142,7 @@ func TestSupervisePausedGuest(t *testing.T) {
 	s := superviseGuest(t, finish)
 
 	var calls []net.Conn
-	for range slotsForTest {
+	for range maxOpens {
 		calls = append(calls, s.call(t, "Exec"))
 	}
 
@@ -197,8 +167,8 @@ func TestSupervisePausedGuest(t *testing.T) {
 	}()
 
 	time.Sleep(30 * time.Second)
+	s.conn.frozen.Unlock() // First, or a failure here hangs the cleanup.
 	s.running(t)
-	s.conn.frozen.Unlock()
 	<-connected
 	time.Sleep(time.Second)
 	close(finish)
@@ -217,8 +187,8 @@ func TestSupervisePausedGuest(t *testing.T) {
 	s.running(t)
 	s.stopping.request(true, discard())
 
-	if <-s.done != nil || answered != slotsForTest {
-		t.Fatalf("%d of %d calls answered", answered, slotsForTest)
+	if <-s.done != nil || answered != maxOpens {
+		t.Fatalf("%d of %d calls answered", answered, maxOpens)
 	}
 
 	if log := s.logs(); strings.Count(log, "doesn't answer") != 1 ||
@@ -252,7 +222,7 @@ func TestSuperviseEnds(t *testing.T) {
 		},
 		"the guest closes its end": func(s *supervision) { _ = s.guest.Close() },
 		"the VM ends": func(s *supervision) {
-			s.machine.end(workload.VMExit{Status: 0, Reason: workload.VMStopped})
+			s.machine.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -271,7 +241,7 @@ func TestSuperviseEnds(t *testing.T) {
 				s.conn.frozen.Unlock()
 			}
 
-			if err != nil || took > 5*time.Second || !s.machine.stopped.Load() {
+			if err != nil || took > 5*time.Second || !s.machine.destroyed.Load() {
 				t.Fatalf("%v after %v: %s", err, took, s.logs())
 			}
 		})
@@ -287,9 +257,7 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 	s := superviseGuest(t, nil)
 	s.conn.frozen.Lock()
 
-	// Fill yamux's 16 inflight stream opens so further Open calls block.
-	// Use a buffered net.Conn pair via Unix sockets isn't needed: unbuffered
-	// net.Pipe blocks the 1st Write, so drive opens in goroutines and wait.
+	// Fill yamux's 16 unanswered stream opens, so that further opens block.
 	opens := make(chan struct{}, maxOpens)
 
 	var finished, filling sync.WaitGroup
@@ -333,21 +301,19 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 	waiter := bridged(shortLimit)
 	t.Cleanup(func() { _ = waiter.Close() })
 
-	done := make(chan struct{})
-	go func() { finished.Wait(); close(done) }()
-
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		s.conn.frozen.Unlock()
-		t.Fatal("abandoned bridge calls stayed blocked")
-	}
+	start := time.Now()
+	finished.Wait() // Each bridge has a limit, so this ends.
+	blocked := time.Since(start)
 
 	s.conn.frozen.Unlock()
 	filling.Wait()
 
+	if blocked > 2*time.Second {
+		t.Fatal("abandoned bridge calls stayed blocked for", blocked)
+	}
+
 	// Late streams hold the guest's 16 slots until both ends close them.
-	for start := time.Now(); len(opens) > 0 || s.host.NumStreams() > 0; {
+	for start = time.Now(); len(opens) > 0 || s.host.NumStreams() > 0; {
 		if time.Since(start) > 5*time.Second {
 			t.Fatalf("%d streams never closed", s.host.NumStreams())
 		}
