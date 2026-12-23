@@ -144,6 +144,7 @@ GO_TARGETS = [
     "//internal/config:config_test",
     "//internal/domain/kb:kb_test",
     "//internal/domain/port",
+    "//internal/domain/port:port_test",
     "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
     "//internal/guest/pid1",

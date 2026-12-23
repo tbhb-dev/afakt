@@ -11,6 +11,7 @@ repo_files()
 # true and false in its tests (go-testing-008).
 LOGIC_PACKAGES = [
     "kb",
+    "port",
     "typeid",
     "workload",
 ]
