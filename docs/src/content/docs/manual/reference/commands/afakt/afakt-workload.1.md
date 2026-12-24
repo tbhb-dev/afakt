@@ -29,7 +29,7 @@ afakt-workload - create, use, list, view, and delete workloads
 ```text
 afakt workload create --local [-- COMMAND [ARG...]]
 afakt workload run --local [--rm] -- COMMAND [ARG...]
-afakt workload exec --local ID -- COMMAND [ARG...]
+afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
 afakt workload view --local ID
@@ -56,7 +56,7 @@ Files
 Network
 : There's no network access, so a command can't download anything.
 
-When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it.
+When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
@@ -84,6 +84,10 @@ The program that runs a workload's virtual machine is its supervisor. It stops t
 
 [`afakt workload delete`](afakt-workload-delete.1.md)
 : Stop a workload and delete its files.
+
+## Known limits
+
+A workload runs at most 15 commands and shells at a time, and a `run` that waits for its command counts as one. If its terminal closes or its `afakt` crashes, a command or shell still counts until it ends. Beyond the limit, `exec` and `shell` fail with `the output stream ended early`. Wait for a command to end, or type `exit` in a shell. If you can't do either, delete the workload.
 
 ## Examples
 
@@ -126,7 +130,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 
 ## Before you upgrade on macOS
 
-Save any files you need from your local workloads, then delete those workloads with `afakt workload delete`. After the upgrade, afakt doesn't read the old folders, so you can remove `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads` by hand.
+Save any files you need from your `running` local workloads, then delete all local workloads with `afakt workload delete`. After the upgrade, afakt doesn't read the old folders, so you can remove `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads` by hand.
 
 ## See also
 

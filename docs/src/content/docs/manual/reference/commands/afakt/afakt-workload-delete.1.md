@@ -7,7 +7,7 @@ sidebar:
 description: Stop a workload and delete its files.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -34,6 +34,8 @@ afakt workload delete --local ID
 ## Description
 
 Stops the workload at once, even if it doesn't answer, along with everything running in it, and deletes its files, including `/workspace`. It doesn't ask first, and you can't undo it. It prints nothing when it succeeds.
+
+While `create` or `run` still downloads the images, `delete` fails. Press `Ctrl+C` in that command instead, which deletes the workload.
 
 A workload is lost when the program that runs its virtual machine is gone, such as after a crash, or after the workload powers itself off. Its files stay until you delete it. `delete` removes a lost workload's files after it checks that no process holds the workload's lock. A workload that only stops answering isn't lost, and keeps running.
 

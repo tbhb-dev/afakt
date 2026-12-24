@@ -35,17 +35,19 @@ afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 
 Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
 
-`exec` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+`exec` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. While the images download, `exec` fails with `still booting`, so try again later. While the virtual machine boots, `exec` waits for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` then waits until it answers, and the workload keeps running. Press Ctrl-C to stop waiting.
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
 
-`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and what they print later is lost.
+`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and what they print later is lost. The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
 
 The command doesn't receive your environment variables. It reads an empty input unless you give `-i`.
 
 An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the command hasn't ended after 3 seconds, `exec` kills it. A second signal kills it at once.
+
+If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload and counts toward its [limit](afakt-workload.1.md#known-limits). This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
 
 ## Arguments
 
@@ -67,7 +69,7 @@ An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the comma
 
 `exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or its main process has ended. After an interrupt or `SIGTERM`, it returns 2.
+`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or its main process has ended. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
 
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 

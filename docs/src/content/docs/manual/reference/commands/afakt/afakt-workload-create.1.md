@@ -35,9 +35,9 @@ afakt workload create --local [-- COMMAND [ARG...]]
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only what changed. When standard error is a terminal, it shows the progress of each download there.
+The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only the parts that changed. The virtual machine image is one part of about 82 MB, so any change to it downloads the whole part again. When standard error is a terminal, it shows the progress of each download there.
 
-A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
+A download fails after 30 seconds without a byte, however long the whole download takes. If the registry accepts connections but doesn't send any data, `create` tries for about a minute first. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
 
 That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
 
@@ -45,7 +45,9 @@ Each time, `create` sets the mode of the workloads folder, its state folder, and
 
 A `COMMAND` becomes the workload's main process. `create` prints the workload's ID after the command starts, and doesn't wait for it to finish. A command that fails, or that isn't found, still leaves a workload, which `delete` removes. When the command ends, the workload is `exited`, and `exec` reports the exit status. That status is 127 for a command that isn't found and 126 for one that can't be executed.
 
-The command doesn't get any input, and no command shows its output yet.
+The command doesn't get any input, and you can't see what it prints. Use [`run`](afakt-workload-run.1.md) for that.
+
+If the terminal closes or `afakt` crashes while the images download, a `lost` workload stays, which `delete` removes. If that happens while the virtual machine boots, the workload starts anyway. In both cases, [`list`](afakt-workload-list.1.md) shows its ID.
 
 ## Arguments
 
@@ -64,6 +66,9 @@ The command doesn't get any input, and no command shows its output yet.
 
 `1`
 : The workload didn't start.
+
+`2`
+: An interrupt or `SIGTERM` stopped `create`, which deleted the workload.
 
 ## Examples
 

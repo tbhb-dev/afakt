@@ -44,6 +44,8 @@ Package managers keep their caches in the home folder, so move large ones to `/w
 
 **A full `/tmp` or home folder breaks the workload.** The guest and containerd need room on the same disk to run any command. Without it, `exec` hangs or fails, even for the command that would delete the files. A shell that's already open can still delete them. An `exec` that fails may have deleted them too, so try another command. Otherwise, delete the workload. Put large files in `/workspace` instead.
 
+**Command output fills the same disk.** The guest keeps everything that commands and shells print until you delete the workload. After about 2 GB in total, commands hang or fail, and you have to delete the workload. Write large output to a file in `/workspace` instead. Cutting it short with `| head` doesn't help, because the command still runs and prints.
+
 When a workload starts, the guest checks that its scratch disk is empty. If it finds any data there, it stops.
 
 ## Disk space
@@ -54,7 +56,7 @@ Scratch and work begin as copies of two empty disks in the same folder. macOS ma
 
 ## After you delete a workload
 
-`afakt workload delete` removes the workload's folder and the disks in it. You can't get the files back. To keep one, copy it out first:
+`afakt workload delete` removes the workload's folder and the disks in it. You can't get the files back. To keep one, copy it out first, while the workload's main process [still runs](../../reference/commands/afakt/afakt-workload.1.md#description):
 
 ```sh
 afakt workload exec --local "$id" -- cat /workspace/report.txt >report.txt
@@ -63,7 +65,7 @@ afakt workload exec --local "$id" -- cat /workspace/report.txt >report.txt
 Some files stay for the next workload:
 
 - **Empty disks,** in `~/Library/Application Support/dev.afakt/`. They take almost no room.
-- **Downloaded images,** in `~/Library/Caches/dev.afakt/`, about 100 MB at first. `afakt` downloads only what a new version changes.
+- **Downloaded images,** in `~/Library/Caches/dev.afakt/`, about 100 MB at first. For a new version, `afakt` downloads [only some parts again](../../reference/commands/afakt/afakt-workload-create.1.md#description).
 - **Image disks,** in the `images` folder there, one for each container image that you have used. Workloads share them. You can delete the folder yourself while no workload is starting. `afakt` downloads what it needs again.
 
 `afakt` keeps the downloads and image disks under 50 GB together. When `create` or `run` finds more, it deletes what it used longest ago. It keeps what your workloads use, except for lost ones.
