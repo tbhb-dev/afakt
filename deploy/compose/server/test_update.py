@@ -26,6 +26,8 @@ def starts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
             return "\n".join(
                 f"id\trefs/tags/v0.1.0-dev.{n}+abcdef1" for n in (11, 9, 10)
             )
+        if "ps" in args:
+            return "container"
         if "inspect" in args:
             return f"{update.IMAGE}{OLD} healthy"
         if "up" in args:
@@ -90,6 +92,72 @@ def test_failure(
         assert not update.FAILED.exists()
     else:
         assert not update.FAILED.exists()
+
+
+def set_server(monkeypatch: pytest.MonkeyPatch, status: str, *broken: str) -> None:
+    """Report this image and health, and let these versions fail to start."""
+    run = update.run
+
+    def command(*args: str, **kwargs: int) -> str:
+        if "image" in args:
+            raise subprocess.CalledProcessError(1, args)
+        if "ps" in args and not status:
+            return ""
+        if "inspect" in args:
+            return update.IMAGE + status
+        result = run(*args, **kwargs)
+        if "up" in args and os.environ["AFAKT_VERSION"] in broken:
+            raise subprocess.CalledProcessError(1, args)
+        return result
+
+    monkeypatch.setattr(update, "run", command)
+
+
+BROKEN = [f"{OLD} unhealthy", f"{OLD} starting", f"{NEW} unhealthy", ""]
+
+
+@pytest.mark.parametrize("status", BROKEN)
+def test_repair_broken_server(
+    starts: list[str], monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    set_server(monkeypatch, status)
+    update.FAILED.write_text("auto v0.1.0-dev.10+abcdef1")
+    update.update()
+    assert starts == [NEW]
+    assert NEW in update.ENV.read_text()
+
+
+@pytest.mark.parametrize("status", BROKEN)
+def test_broken_server_skips_failed_release(
+    starts: list[str], monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    set_server(monkeypatch, status, OLD, NEW)
+    with pytest.raises(RuntimeError, match="Server is down"):
+        update.update()
+    assert starts == [NEW, OLD]
+    assert OLD in update.ENV.read_text()
+    with pytest.raises(RuntimeError, match="no newer release"):
+        update.update()
+    assert starts == [NEW, OLD]
+
+
+def test_broken_server_refuses_older_pin(
+    starts: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_server(monkeypatch, f"{OLD} unhealthy")
+    update.PIN.write_text("v0.1.0-dev.8+1234567")
+    with pytest.raises(RuntimeError, match="no newer release"):
+        update.update()
+    assert starts == []
+
+
+def test_image_changed_by_hand(
+    starts: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    set_server(monkeypatch, "other healthy")
+    with pytest.raises(RuntimeError, match=r"differs from \.env"):
+        update.update()
+    assert starts == []
 
 
 @pytest.fixture

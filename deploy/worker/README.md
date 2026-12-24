@@ -11,7 +11,9 @@ Install Python 3.10 or newer, Git, ORAS 1.3 and Cosign 3 on the scheduler's `PAT
 
 Every two minutes the updater selects the highest numeric dev tag. To pin a version, write its full Git tag including the plus sign to `~/.config/afakt/pin` on Linux, `~/Library/Application Support/dev.afakt/pin` on macOS, or `$env:ProgramData\afakt\bin\pin` on Windows. Use UTF-8 without a byte order mark. An invalid pin stops updates. Remove the file to resume. Switching versions requires a retained release with a Cosign bundle. Older releases lack these bundles.
 
-The updater verifies the release workflow signature and checks the embedded version before replacing the binary. Expect a brief restart. If the process exits or changes during the first 15 seconds, the updater restores the old binary and restarts it. After rollback it skips that release until a newer one arrives or the pin changes. Remove `failed-tag` beside the pin to retry. If recovery fails, inspect the logs and check `afakt.previous` beside the binary.
+The updater verifies the release workflow signature and checks the embedded version before replacing the binary. Expect a brief restart. If the process exits or changes during the first 15 seconds, the updater restores the old binary and restarts it. After rollback it skips that release until a newer one arrives or the pin changes. Remove `failed-tag` beside the pin to retry. If the old binary doesn't stay up either, the updater still installs the next newer release by itself.
+
+An update also starts a worker that you stopped. On macOS it can't start one after `launchctl bootout`, so it records the release as failed. To keep a worker stopped, stop its updater first: `systemctl --user stop afakt-worker-update.timer` on Linux, `launchctl bootout "gui/$(id -u)/dev.afakt.update"` on macOS, or `Disable-ScheduledTask afakt-worker-update` in an elevated PowerShell session on Windows.
 
 ## Prepare macOS VM launches
 
