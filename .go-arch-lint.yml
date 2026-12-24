@@ -296,7 +296,7 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
-  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, api]}
+  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api]}
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, guest, s_guestconn, api]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
