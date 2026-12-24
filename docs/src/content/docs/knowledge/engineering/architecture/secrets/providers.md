@@ -63,16 +63,16 @@ type Person interface {
 `claude`, `codex`, and `agy` run as child processes of the server, which needs them for refreshes and checks too. Beside the person, a finished sign-in would have to cross the network.
 
 1. Before the run, the server creates a folder that only its user can open, as the tool's temporary home. On Linux it's in memory, under `$XDG_RUNTIME_DIR` or the service's runtime folder. On macOS and Windows it's in the user's temporary folder on disk, where disk encryption has to protect the bytes of a deleted file.
-2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. Only `claude setup-token` also gets what it needs to open a browser on a Linux desktop. A value goes into a file and not into a variable, with [one exception](#checks).
+2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. A value goes into a file and not into a variable, with [one exception](#checks).
 3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Google [documents](https://antigravity.google/docs/cli/install) only the keyring. The variable's name is in the program itself, in versions 1.6.0 and 1.6.2.
-4. For a refresh or a check, the tool can connect only to the vendor's hosts that it needs, through a proxy on the same machine.
+4. Checks don't run behind a proxy yet. A local proxy to restrict connections to the vendor's hosts comes later.
 5. After the run, the server deletes the folder, but not before the store has the value.
 
 **The tool's output is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because `claude` prints the token there. At output that it doesn't recognize, it fails with `tool-failed`, and the error has only the exit status.
 
 **Ending a tool ends everything that it started,** through its process group, or a job object on Windows. A file in the folder has the tool's process ID and start time. After a crash of the server, the next start ends a tool that's still running. Then it deletes the folder, unless a [refresh](rotation.md#after-a-crash) can still use it.
 
-**Tested versions only.** Each provider lists the versions of the tool that its tests cover, and refuses others, because the output changes between versions.
+**Accepted version ranges.** Providers accept a range of versions rather than an exact list, because `claude` updates itself in the background. Unknown output fails closed, and `claude` confirms the token during the check.
 
 ## Each provider
 
@@ -113,3 +113,13 @@ type Person interface {
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
 - **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
 - **`--no-check` skips the check of a new value,** which helps while the vendor is down.
+
+For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table (proposed):
+
+| Answer | Result |
+| --- | --- |
+| `is_error` is `false`, exit status `0`, positive `num_turns`, no API error status | Accepted |
+| `rate_limit` with API error status `429` | Accepted (account quota reached, so Claude recognized the account) |
+| `authentication_failed`, `oauth_org_not_allowed`, or `account_on_hold` with status `401` or `403` | `value-refused` |
+| Those same categories without an API error status | `check-failed` (`claude` didn't use the token) |
+| Anything else, missing or duplicate results, or unreadable output | `check-failed` |
