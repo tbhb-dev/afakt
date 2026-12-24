@@ -18,6 +18,8 @@ The [rules](/knowledge/engineering/rules/) say what to do and how to verify it. 
 - [How to measure TypeScript bundles](typescript-performance.md): the byte budgets, and how to compare a change with them.
 - [How to avoid repeated work](efficiency.md): code that breaks the efficiency rules, and how to fix it.
 - [How to check telemetry](observability.md): the automatic checks that the observability rules get later.
+- [How to name the unit of a database column](database.md): suffixes for durations, sizes, money, and other numbers.
+- [Configuration folders and environment names](configuration.md): the layers and folders, with every variable that afakt reads.
 
 Dependencies and releases:
 

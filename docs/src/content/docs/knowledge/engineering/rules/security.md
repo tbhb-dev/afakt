@@ -60,6 +60,6 @@ This standard has no recorded breaches. Add one here with its rule ID, scope, an
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Configuration standard](configuration.md)
+- [Configuration standard](../../../../../rules/engineering/configuration.yaml)
 - [Go standard](../../../../../rules/engineering/go.yaml)
 - [Repository instructions](../../../../../../../AGENTS.md)
