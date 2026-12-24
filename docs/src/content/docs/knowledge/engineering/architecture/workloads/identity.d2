@@ -10,12 +10,11 @@ worker: Worker
 server: afakt server
 
 worker -> supervisor: control key, workload configuration
-supervisor -> proxy: guest connection certificate and token
+supervisor -> proxy: host key, both certificates
 supervisor -> supervisor: make a key
 supervisor -> worker: certificate request
 worker -> server: certificate request
 server -> supervisor: certificate, through the worker
 supervisor -> server: supervisor connection, with the certificate
-guest -> proxy: TLS, checks the guest connection certificate
-guest -> proxy: HMAC, made with the token
-proxy -> guest: accepted
+guest -> proxy: TLS, checks the host certificate
+guest -> proxy: shows the guest certificate

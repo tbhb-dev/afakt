@@ -5,14 +5,16 @@ description: What a virtual machine boots from, and how afakt builds, signs, tes
 x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
 ---
@@ -190,7 +192,7 @@ Some files are different for each boot, or belong to the installed version of af
 | `afakt-guest-agent` | It has to fit the program on the host that it talks to |
 | The [launcher](container-init.md#the-launcher), `afakt-launch` (proposed) | It has to fit the guest agent, which writes its arguments |
 | [`catatonit`](container-init.md#process-1) (proposed) | It changes together with the launcher, because both are in the same folder of each container |
-| The token and the certificate for the guest connection. See [VM control API](vm-control-api.md) | They're secrets of one boot |
+| The certificates and the key for the guest connection. See [VM control API](vm-control-api.md) | They belong to one boot |
 | The certificate and key for `dns.afakt.internal` (proposed) | The guest agent answers encrypted name lookups with it |
 | The certificate of the workload's own [certificate authority](identity.md) | Each boot has another one |
 

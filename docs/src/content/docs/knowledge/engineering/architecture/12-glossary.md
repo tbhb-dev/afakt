@@ -2,12 +2,12 @@
 description: Definitions of architecture terms that still need their own pages.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-23T06:34:53Z"
+    harness: claude-code:2.1.330
+    model: anthropic:claude-sonnet-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:62a5b28813a5f903
+    at: "2026-12-24T02:47:06Z"
 status: draft
 updated: "2026-12-24"
 tags: [afakt, architecture]
@@ -44,7 +44,7 @@ See [Terms](/knowledge/terms/) for entries that have their own pages. The remain
 
 | Term | Meaning |
 | --- | --- |
-| hop | A workload guest's one authenticated connection to its workload supervisor, which ends in `afakt-workload-proxy`. It runs Transport Layer Security (TLS) 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
+| hop | A workload guest's one authenticated connection to its workload supervisor, which ends in `afakt-workload-proxy`. It runs Transport Layer Security (TLS) 1.3 over the VM socket, with a certificate on each end, and then HTTP/2. Egress, control, and tunnels run over it. |
 | supervisor link | The mutually authenticated HTTP/2 connection from a workload supervisor to the server. Control, tunnels, and gateway requests run over it. |
 | worker link | The mutually authenticated gRPC connection from a worker to the server. Enrollment, the version handshake, and certificate renewal run over it. |
 | control stream | The full-duplex `POST /v1/control` stream on the hop or the supervisor link. It uses JSON-RPC 2.0. |

@@ -2,12 +2,12 @@
 description: The containers of afakt, the components of the server, worker, supervisor, proxy, and guest, and the package layers that build them.
 generated:
   - role: generated
-    harness: claude-code:2.1.346
-    model: anthropic:claude-opus-5-6
+    harness: claude-code:2.1.330
+    model: anthropic:claude-sonnet-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:a0ecb0699f263ff2
-    at: "2026-12-24T01:10:00Z"
+    session: sha-256-64:62a5b28813a5f903
+    at: "2026-12-24T02:47:06Z"
 status: draft
 updated: "2026-12-24"
 tags: [afakt, architecture]
@@ -95,7 +95,7 @@ The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, a
 
 | Component | Responsibility |
 | --- | --- |
-| Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session and checks its proof. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
+| Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session, and accepts only the client certificate of that workload's guest. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
 | Doors | Handle `llm.afakt.internal` and `mcp.afakt.internal` in process. Each ends the harness's TLS, strips guest credentials and passes the request to `afakt-workload`, which sends it to the server. |
 
 ## Workload guest components (level 2)
