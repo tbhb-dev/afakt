@@ -5,9 +5,14 @@ package port
 
 import (
 	"context"
+	"errors"
 
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
+
+// ErrDatabaseUnavailable means that the database couldn't answer when somebody read a
+// secret's record or an LLM profile.
+var ErrDatabaseUnavailable = errors.New("database unavailable")
 
 // SecretStore persists secret records, never values. A change to a record that moved on
 // or was deleted since the caller read it fails with secret.ErrStale.

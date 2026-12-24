@@ -20,7 +20,8 @@ import (
 const loadLimit = 2 * time.Minute
 
 // failurePause is how long a failed load answers for its secret. Without it, each
-// request of a guest could open another prompt and write another audit record.
+// request of a guest could open another prompt and write another audit record. A
+// failure of the database or the audit log does neither, so it has no pause.
 const failurePause = time.Minute
 
 // ErrLoadPaused marks the error of a failed load that answers until its pause is
@@ -67,7 +68,7 @@ func (c *cache) has(key loadKey) bool {
 
 // get returns this version of the secret or a newer one. Callers that need the
 // same load share it, and it goes on when they stop waiting. A failed load gives
-// them its error until the pause is over.
+// them its error until the pause is over, if it has one.
 func (c *cache) get(ctx context.Context, key loadKey, fetch fetchFunc) (secrets.Grant, error) {
 	c.mu.Lock()
 	c.forgetFailures(key)
@@ -139,7 +140,8 @@ func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetch
 		return
 	}
 
-	if running.err != nil {
+	if running.err != nil && !errors.Is(running.err, port.ErrDatabaseUnavailable) &&
+		!errors.Is(running.err, secrets.ErrAuditUnavailable) {
 		running.failed = time.Now()
 		running.err = fmt.Errorf("%w: %w", ErrLoadPaused, running.err)
 
@@ -148,7 +150,7 @@ func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetch
 
 	delete(c.loads, key)
 
-	if c.grants[key.secretID].Version < running.grant.Version {
+	if running.err == nil && c.grants[key.secretID].Version < running.grant.Version {
 		c.grants[key.secretID] = running.grant
 	}
 }
