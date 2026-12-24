@@ -106,7 +106,10 @@ filegroup(
 filegroup(
     name = "linux_only_image_go_srcs",
     testonly = True,
-    srcs = ["//images/vm-base:go_targets"],
+    srcs = [
+        "//images/kernel/erofstest:go_targets",
+        "//images/vm-base:go_targets",
+    ],
     output_group = "linux_only",
 )
 
@@ -727,7 +730,11 @@ golangci_lint_test(
     srcs = [
         ":go_targets",
         "//images/vm-base:go_targets",
-    ],
+    ] + select({
+        # It holds only a Linux test, and the rule refuses an empty target.
+        "@platforms//os:linux": ["//images/kernel/erofstest:go_targets"],
+        "//conditions:default": [],
+    }),
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     expect_linted_exclude = ["third_party/analyzers.go"],
@@ -771,6 +778,8 @@ vale_test(
     # Pages with alerts from before the check could fail. The list only shrinks.
     baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
+    # Vale reads up to four files at a time.
+    tags = ["cpu:4"],
 )
 
 vale_sync(

@@ -21,6 +21,9 @@
 # The files to lint are chosen before the packages are synced, so the
 # synced styles are never linted themselves. PATTERN is a bash [[ == ]]
 # pattern matched against the tree-relative path and the basename.
+#
+# Vale reads files named on the command line one after another, and the files
+# of a folder in parallel. So it gets a folder that holds only the chosen files.
 
 set -euo pipefail
 
@@ -62,6 +65,12 @@ if [[ -z ${files[0]+set} ]]; then
   echo "vale: no files match ${includes[*]-}, so nothing was checked" >&2
   exit 1
 fi
+
+linted="$TEST_TMPDIR/vale.linted"
+printf '%s\n' "${files[@]}" >"$linted"
+scan="$TEST_TMPDIR/vale.scan"
+mkdir "$scan"
+tar -chf - -T "$linted" | tar -C "$scan" -xf -
 
 # StylesPath is relative to the config's directory.
 styles=$(sed -nE 's/^[[:space:]]*StylesPath[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$config" | tail -n 1)
@@ -117,7 +126,7 @@ for accept in "$styles"/config/vocabularies/*/accept.txt; do
   sed -E "/^#|^[[:space:]]*$/!s/^(.*)$/(\\1)(['’]s)?/" "$accept" >"$accept.tmp"
   mv "$accept.tmp" "$accept"
 done
-shared_config="$(dirname "$config")/.afakt-vale.ini"
+shared_config="$PWD/$(dirname "$config")/.afakt-vale.ini"
 awk '
   BEGIN { global = 1; found = 0 }
   /^\[/ && global {
@@ -132,10 +141,30 @@ awk '
   END { if (global && !found) print "Vocab = afakt_rules" }
 ' "$config" >"$shared_config"
 
+cd "$scan"
+# Other tests share the machine. A vale_test for a large tree reserves these
+# processors with the tag cpu:4.
+export GOMAXPROCS=4
+
+# Vale leaves out some folders, such as node_modules, and doesn't say so. A
+# rule that fires once on every file shows which files it reads, even one with
+# broken front matter.
+reads="$TEST_TMPDIR/vale.reads"
+mkdir -p "$reads/reads"
+printf '%s\n' 'extends: occurrence' 'message: read' 'level: error' 'scope: raw' \
+  'min: 1' "token: '[^\s\S]'" >"$reads/reads/File.yml"
+printf '%s\n' 'StylesPath = .' '[*]' 'reads.File = YES' >"$reads/vale.ini"
+unread=$({ vale --config="$reads/vale.ini" --ignore-syntax --output=line . || true; } |
+  sed 's/:1:1:reads\.File:read$//' | LC_ALL=C sort | LC_ALL=C comm -23 "$linted" -)
+if [[ -n $unread ]]; then
+  printf 'vale: Vale does not read these files in a folder:\n%s\n' "$unread" >&2
+  exit 1
+fi
+
 echo "vale: linting ${#files[@]} files with ${#packages[@]} packages"
 alerts="$TEST_TMPDIR/vale.alerts"
 status=0
-vale --config="$shared_config" --output=line "${files[@]}" >"$alerts" 2>"$alerts.err" || status=$?
+vale --config="$shared_config" --output=line . >"$alerts" 2>"$alerts.err" || status=$?
 cat "$alerts.err" >&2
 # Vale exits 1 for alerts, and with another code when it couldn't run.
 if ((status > 1)); then
@@ -147,7 +176,6 @@ if grep -q 'Skipped ' "$alerts.err"; then
   exit 1
 fi
 
-printf '%s\n' "${files[@]}" >"$TEST_TMPDIR/vale.linted"
 awk -v baseline="$baseline" '
   FILENAME == baseline {
     if ($0 !~ /^#/ && NF) {
@@ -197,4 +225,4 @@ awk -v baseline="$baseline" '
     printf "vale: %d alerts in %d files\n", total, files
     exit failed
   }
-' "$baseline" "$TEST_TMPDIR/vale.linted" "$alerts"
+' "$baseline" "$linted" "$alerts"

@@ -15,10 +15,21 @@ go_library(
 
 go_test(
     name = "typeid_test",
-    srcs = ["id_test.go"],
+    srcs = [
+        "id_test.go",
+        "property_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",
     ],
-    deps = [":typeid"],
+    deps = [
+        ":typeid",
+        "//vendor/pgregory.net/rapid",
+    ],
 )
