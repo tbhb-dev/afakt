@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "kb",
-    srcs = ["load.go"],
+    srcs = [
+        "load.go",
+        "query.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/kb",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -18,6 +21,7 @@ go_library(
         "//internal/domain/kb",
         "//internal/domain/kblint",
         "//internal/domain/kblint/rules",
+        "//internal/domain/kbquery",
     ],
 )
 
@@ -26,10 +30,12 @@ go_test(
     srcs = [
         "bench_test.go",
         "load_test.go",
+        "query_test.go",
     ],
     deps = [
         ":kb",
         "//internal/domain/kb",
         "//internal/domain/kblint",
+        "//internal/domain/kbquery",
     ],
 )

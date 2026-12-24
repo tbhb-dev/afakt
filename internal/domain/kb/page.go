@@ -98,6 +98,27 @@ func (p *Page) ID() string { return p.field("x-afakt-id") }
 // Type reads the declared page classification.
 func (p *Page) Type() string { return p.field("type") }
 
+// Title reads the declared title.
+func (p *Page) Title() string { return p.field("title") }
+
+// Description reads the declared summary.
+func (p *Page) Description() string { return p.field("description") }
+
+// Tags reads the declared tags and skips values that aren't strings.
+func (p *Page) Tags() []string {
+	values, _ := p.Data["tags"].([]any)
+
+	var tags []string
+
+	for _, value := range values {
+		if tag, ok := value.(string); ok {
+			tags = append(tags, tag)
+		}
+	}
+
+	return tags
+}
+
 // Status reads the declared review status.
 func (p *Page) Status() string {
 	if p.Kind.StatusKey == "" {
