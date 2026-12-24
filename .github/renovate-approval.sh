@@ -79,7 +79,7 @@ diff_allowed() {
 }
 
 main() {
-  local app_token=${APP_TOKEN:?} queue remaining queued numbers number pr head base act suite latest reviews rc
+  local app_token=${APP_TOKEN:?} queue remaining queued numbers number pr head base act suite reviews rc
   unset APP_TOKEN
   api rules/branches/main | rule protected -e >/dev/null ||
     (echo 'Main must dismiss stale approvals, require CI and use a merge queue.' >&2 && return 1)
@@ -122,8 +122,7 @@ main() {
       hold "$number" "required CI check has not passed at this head"
       continue
     fi
-    latest=$(api "pulls/$number")
-    rule 'current($head) and .base.sha == $base' -e --arg head "$head" --arg base "$base" <<<"$latest" >/dev/null || continue
+    api "pulls/$number" | rule 'current($head) and .base.sha == $base' -e --arg head "$head" --arg base "$base" >/dev/null || continue
     reviews=$(api "pulls/$number/reviews?per_page=100" --paginate --slurp)
     jq -e --arg head "$head" 'flatten | any(.[]; .user.login == "tbhb-dev-auto-reviews[bot]" and .state == "APPROVED" and .commit_id == $head)' <<<"$reviews" >/dev/null && continue
     GH_TOKEN=$app_token api "pulls/$number/reviews" -f event=APPROVE -f "commit_id=$head" >/dev/null

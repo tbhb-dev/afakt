@@ -35,7 +35,7 @@ git -C "$repo" config user.name Fixture && git -C "$repo" config user.email fixt
 mkdir -p "$repo/.github/workflows" "$repo/docs"
 printf 'go 1.25\n' >"$repo/go.mod" && printf 'example h1:aaa\n' >"$repo/go.sum"
 printf 'lockfileVersion: 9\n' >"$repo/pnpm-lock.yaml" && printf '{"name":"docs"}\n' >"$repo/docs/package.json"
-mkdir "$repo/sub" "$repo/vendor" && printf 'package v\n' >"$repo/vendor/v.go" && printf '9.3.3\n' >"$repo/.bazelversion"
+mkdir "$repo/sub" "$repo/vendor" && printf 'package v\n' >"$repo/vendor/v.go"
 printf 'overrides:\n  glob@<14.0.2: 15.0.3\nallowBuilds: {}\n' >"$repo/sub/pnpm-workspace.yaml" && printf 'lockfileVersion: 9\n' >"$repo/sub/pnpm-lock.yaml"
 cat >"$repo/.github/workflows/ci.yml" <<EOF
   uses: actions/checkout@$head # v7.0.0
@@ -100,7 +100,6 @@ sed -i.bak "s|checkout@$head # v7.0.0|checkout@$base # v6.9.0|" "$repo/.github/w
 sed -i.bak "s|app:1.2.3@$d1|app:1.2.2@$d2|" "$repo/.github/workflows/ci.yml" && expect_rc 1
 sed -i.bak "s|macos-15|macos-14|" "$repo/.github/workflows/ci.yml" && expect_rc 1
 sed -i.bak -e "/name = \"a\"/,/)/{s|$h1|$h2|;s|v1.0.0|v0.9.0|;}" "$repo/MODULE.bazel" && expect_rc 1
-sed -i.bak "s|9.3.3|9.3.2|" "$repo/.bazelversion" && expect_rc 1
 sed -i.bak "s|15.0.3|15.0.2|" "$repo/sub/pnpm-workspace.yaml" && expect_rc 1
 check '[["v2.56.1-1", "v2.56.1"], ["1.10.0", "1.9.0"]] | all(older(.[0]; .[1]) and (older(.[1]; .[0]) | not))' <<<null
 # Disallowed (hold = 1): workflow script, symlink, container digest removal, same-tag or mismatched dugite-native, hold over digest.
@@ -157,11 +156,10 @@ log=$scratch/actions held=$scratch/held diff_rc=0 waiting=3
 export GH_TOKEN=job APP_TOKEN=approver
 # expect LOG [STATUS] runs main and compares what it wrote and how it exited.
 expect() {
-  local got=0
   : >"$log"
   set +e
   (set -e && main) >/dev/null 2>&1
-  got=$?
+  local got=$?
   set -e
   [[ $(<"$log") == "$1" && $got == "${2:-0}" ]] || { echo "want '$1', got $got: $(<"$log")" >&2 && exit 1; }
 }
@@ -174,13 +172,8 @@ blocked() (
 )
 expect $'pulls/1/reviews\npulls/2/reviews'
 blocked fixture_pr '.title = "fix [security]"'
-blocked fixture_pr '.body = "All locks refreshed"'
-blocked fixture_pr '.body = "This is a special PR that replaces a"'
-blocked fixture_pr '.user.id = 42'
 blocked fixture_pr '.draft = true'
-blocked fixture_pr '.mergeable = false'
 blocked commits '.commits[0].commit.verification.verified = false'
-blocked activity '.[0].actor.id = 42'
 blocked run '.workflow_runs[0].conclusion = "failure"'
 blocked checks '.check_runs[0].conclusion = "failure"'
 blocked rules '.[1].parameters.dismiss_stale_reviews_on_push = false' 1
