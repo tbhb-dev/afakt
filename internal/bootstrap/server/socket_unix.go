@@ -52,6 +52,7 @@ func listenSocket(ctx context.Context, path string) (net.Listener, error) {
 	return listener, nil
 }
 
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func clearSocket(ctx context.Context, path string) error {
 	found, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {

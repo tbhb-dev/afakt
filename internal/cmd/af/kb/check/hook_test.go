@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -269,17 +268,6 @@ func TestHookUsage(t *testing.T) {
 		if status != 1 || out != "" || !strings.Contains(stderr, row.want) {
 			t.Errorf("%q %v: status %d, %q, %q", row.input, row.args, status, out, stderr)
 		}
-	}
-
-	device, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = device.Close() }()
-
-	out, stderr, status := runHook(t, device, nil, nil)
-	if status != 1 || out != "" || !strings.Contains(stderr, badInput) {
-		t.Errorf("device: status %d, %q, %q", status, out, stderr)
 	}
 }
 

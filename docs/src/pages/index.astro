@@ -2,5 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-return Astro.redirect(new URL("knowledge/engineering/architecture/", Astro.url).pathname)
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import { description, parts, title } from "../start"
 ---
+<StarlightPage frontmatter={{ type: "Start Page", title, description, header: { lead: description }, pagefind: false, tableOfContents: false }}>
+  {(await parts()).map(({ title, pages }) => (
+    <>
+      <h2>{title}</h2>
+      <dl>
+        {pages.map(({ title, href, description }) => (
+          <>
+            <dt><a {href}>{title}</a></dt>
+            <dd>{description}</dd>
+          </>
+        ))}
+      </dl>
+    </>
+  ))}
+</StarlightPage>

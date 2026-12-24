@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
@@ -266,9 +267,53 @@ func TestExecLostOutput(t *testing.T) {
 	status, err := exec.ReadFrame()
 	failed := <-done
 
-	if string(frame.Data) != "kept" || err == nil || errors.Is(err, io.EOF) ||
-		!errors.Is(failed, io.ErrShortWrite) {
+	if string(frame.Data) != "kept" || !errors.Is(err, guestconn.ErrLost) ||
+		errors.Is(err, io.EOF) || !errors.Is(failed, io.ErrShortWrite) {
 		t.Errorf("got %q, and then %v, %v; the guest: %v", frame.Data, status, err, failed)
+	}
+}
+
+// Only the log's own end counts as one. The end of a file that's too short, or of
+// what the output came from, means that output is lost.
+func TestExecDamagedLog(t *testing.T) {
+	t.Parallel()
+
+	session, control := execSession(t)
+
+	for name, damage := range map[string]func(*tasklog.Log, string) error{
+		"cut header": func(_ *tasklog.Log, path string) error { return os.Truncate(path, 2) },
+		"cut output": func(_ *tasklog.Log, path string) error { return os.Truncate(path, 6) },
+		"wrapped end": func(log *tasklog.Log, _ string) error {
+			log.Fail(fmt.Errorf("copy the output: %w", io.EOF))
+
+			return nil
+		},
+	} {
+		dir := t.TempDir()
+
+		log, err := tasklog.Create(dir, "damaged")
+		if err != nil || log == nil {
+			panic(err)
+		}
+
+		writeLog(t, log, tasklog.Stdout, []byte("output"))
+
+		damaged := damage(log, filepath.Join(dir, "damaged.0"))
+
+		log.Close()
+
+		exec, done := openExec(t, session, control, "damaged", log, new(int))
+
+		for err == nil {
+			_, err = exec.ReadFrame()
+		}
+
+		failed := <-done
+		if damaged != nil || failed == nil || !errors.Is(err, guestconn.ErrLost) {
+			t.Error(name, "got", err, "the guest:", failed, damaged)
+		}
+
+		_ = log.Remove()
 	}
 }
 
