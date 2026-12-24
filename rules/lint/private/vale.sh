@@ -142,7 +142,8 @@ awk '
 ' "$config" >"$shared_config"
 
 cd "$scan"
-# vale_test reserves as many processors with its cpu tag.
+# Other tests share the machine. A vale_test for a large tree reserves these
+# processors with the tag cpu:4.
 export GOMAXPROCS=4
 
 # Vale leaves out some folders, such as node_modules, and doesn't say so. A

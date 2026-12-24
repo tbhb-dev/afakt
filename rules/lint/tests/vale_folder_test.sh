@@ -22,13 +22,13 @@ check() {
   rm -rf "$tree" "$TEST_TMPDIR/scratch"
   mkdir -p "$tree/styles/Test" "$tree/$(dirname "$planted")" "$TEST_TMPDIR/scratch"
   cd "$tree"
-  printf '%s\n' 'extends: existence' 'message: planted' 'level: error' 'tokens: [badword]' >styles/Test/Word.yml
+  printf '%s\n' 'extends: existence' 'message: planted' 'level: error' 'tokens: [forbidden]' >styles/Test/Word.yml
   # The YAML section applies only when Vale sees the path from the root.
   printf '%s\n' 'StylesPath = styles' '[*.{md,txt}]' 'BasedOnStyles = Test' \
     '[docs/records/*.yaml]' 'BasedOnStyles = Test' >vale.ini
   echo "A clean page." >clean.md
   echo "1 $planted" >baseline.txt
-  echo "A badword." >"$planted"
+  echo "A forbidden." >"$planted"
   TEST_TMPDIR="$TEST_TMPDIR/scratch" "$vale_sh" vale.ini "$@" \
     --include '*.md' --include 'docs/records/*.yaml' >"$output" 2>&1
 }
