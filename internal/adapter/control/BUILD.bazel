@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "control",
     srcs = [
+        "client.go",
         "control.go",
         "router.go",
     ],
@@ -26,9 +27,11 @@ go_library(
 go_test(
     name = "control_test",
     srcs = [
+        "client_test.go",
         "control_test.go",
         "router_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":control"],
     visibility = ["//:__pkg__"],
     deps = [

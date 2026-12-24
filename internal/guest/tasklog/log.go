@@ -52,6 +52,7 @@ type Log struct {
 	changed        *sync.Cond
 	current, older segment
 	readers        map[*Reader]struct{} // nil once the log is removed
+	waiting        int                  // writes that wait for a reader
 	end            error                // what follows the output of a closed log
 }
 
@@ -88,6 +89,7 @@ func Create(dir, name string) (*Log, error) {
 		current: segment{files[0], 0, 0, 0},
 		older:   segment{files[1], 0, 0, 0},
 		readers: map[*Reader]struct{}{},
+		waiting: 0,
 		end:     nil,
 	}
 	log.changed = sync.NewCond(&log.mu)
@@ -115,6 +117,14 @@ func (l *Log) Fail(err error) {
 	}
 
 	l.changed.Broadcast()
+}
+
+// Blocked reports whether a write waits for a reader.
+func (l *Log) Blocked() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.waiting > 0
 }
 
 // Remove ends the log and deletes its files.
@@ -189,7 +199,9 @@ func (l *Log) write(stream Stream, data []byte) (int, error) {
 				l.changed.Broadcast()
 			}
 		case l.unread():
+			l.waiting++
 			l.changed.Wait()
+			l.waiting--
 		default: // empty the older file, and make it the current one
 			err = l.older.file.Truncate(0)
 			if err == nil {

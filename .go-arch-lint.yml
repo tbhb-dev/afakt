@@ -114,8 +114,12 @@ components:
   driver_secret: {in: internal/driver/secret}
   driver_programs: {in: internal/driver/programs}
   driver_programstest: {in: internal/driver/programs/programstest}
-  driver_linux: {in: internal/driver/linux/**}
-  driver_macos: {in: internal/driver/macos/**}
+  driver_macos: {in: internal/driver/macos}
+  driver_files_host: {in: internal/driver/files/host}
+  driver_linux_files: {in: internal/driver/linux/files}
+  driver_macos_files: {in: internal/driver/macos/files}
+  driver_linux_programs: {in: internal/driver/linux/programs}
+  driver_macos_programs: {in: internal/driver/macos/programs}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -302,8 +306,10 @@ deps:
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}
-  driver_linux: {mayDependOn: [driver_linux, driver_programs, driver_programstest]}
-  driver_macos: {mayDependOn: [driver_macos, driver_programs, driver_programstest]}
+  driver_macos: {mayDependOn: [driver_macos]}
+  driver_files_host: {mayDependOn: [driver_linux_files, driver_macos_files]}
+  driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
+  driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
@@ -410,7 +416,8 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
-                  out_postgres, out_nats, out_secretstore, out_secretstoretest]
+                  out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
+                  out_secretprovider_claudecode, driver_files_host]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:

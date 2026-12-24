@@ -52,9 +52,11 @@ SIGNING_LINES = {
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
+    "latest-build.sh",  # sign-image.sh runs it.
     "prune.py",  # prune_bases.py imports it.
     "prune_bases.py",
     "push-built.sh",
+    "push-tag.sh",
     "sign-image.sh",
     "version.sh",
 }

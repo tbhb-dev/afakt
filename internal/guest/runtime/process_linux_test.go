@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/pkg/cio"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
@@ -159,6 +163,128 @@ func TestStopDuringStart(t *testing.T) {
 	}
 }
 
+// runCommand starts a command with input, and follows it to its end.
+func runCommand(t *testing.T, program string) *running {
+	t.Helper()
+
+	//nolint:exhaustruct_v5 // The rest is set later.
+	command := &running{ended: make(chan struct{})}
+	//nolint:exhaustruct_v5 // It's only a process.
+	daemon := &first{exited: make(chan client.ExitStatus, 1), program: program}
+
+	creator, err := command.record(t.TempDir(), "one", command.takeInput(t.Context()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	process, exited, err := startTask(t.Context(), box{nil, daemon}, creator)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	command.Process = process
+
+	t.Cleanup(command.discard)
+
+	go func() {
+		command.await(exited)
+		command.drain()
+		command.log.Close()
+	}()
+
+	return command
+}
+
+// A command writes 8 KiB more than its log holds, and ends while its reader
+// pauses for longer than outputWait.
+func TestPausedReader(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		command := runCommand(t, "head -c 16785408 /dev/zero; exit 7")
+
+		time.Sleep(time.Minute)
+
+		got := collect(t, &hostconn.Task{Process: command, Output: command.output})
+		if got != "16785408 , EOF, true 7" {
+			t.Error("got", got)
+		}
+	})
+}
+
+// The process gets all of the input and its end, although containerd holds the
+// pipe open too.
+func TestInput(t *testing.T) {
+	t.Parallel()
+
+	command := runCommand(t, "cat >&2; exit 5")
+	_, wrote := command.Write([]byte("hello"))
+	closed := command.CloseWrite()
+
+	got := collect(t, &hostconn.Task{Process: command, Output: command.output})
+	if wrote != nil || closed != nil || got != "0 hello, EOF, true 5" {
+		t.Error("got", got, wrote, closed)
+	}
+}
+
+// What a command left running holds its input, which it doesn't read, and its
+// output. Neither holds up the command's end for long.
+func TestProcessLeftBehind(t *testing.T) {
+	t.Parallel()
+
+	const lifetime = 20 * time.Second // of the process left behind
+
+	// The shell takes the input away from what runs in the background, except
+	// for descriptor 4. The command ends once the write has begun.
+	command := runCommand(t, "exec 4<&0; sleep 20 & head -c 1 >/dev/null; printf kept; exit 3")
+	begun, wrote := time.Now(), make(chan error, 1)
+
+	go func() {
+		_, err := command.Write(make([]byte, 1<<20)) // more than the pipes hold
+		wrote <- err
+	}()
+
+	got := collect(t, &hostconn.Task{Process: command, Output: command.output})
+	waited := time.Since(begun)
+	_, late := command.Write([]byte("late"))
+
+	if got != "4 , EOF, true 3" || waited < outputWait || waited >= lifetime/2 {
+		t.Error("got", got, "after", waited)
+	}
+
+	if <-wrote == nil || late == nil {
+		t.Error("a write outlived the process")
+	}
+}
+
+// CloseWrite doesn't wait for a process that reads nothing, and has no effect
+// on a terminal.
+func TestCloseWrite(t *testing.T) {
+	t.Parallel()
+
+	pipes, _ := cio.NullIO("")
+	silent := &running{Process: &first{pipes: pipes}} //nolint:exhaustruct_v5 // Nothing runs.
+	_ = silent.takeInput(t.Context())                 // Nobody reads it.
+	closed := silent.CloseWrite()
+	_, late := silent.Write([]byte("late"))
+
+	if closed != nil || late == nil {
+		t.Error("without a reader:", closed, late)
+	}
+
+	pipes, _ = cio.TerminalLogURI(new(url.URL))("")
+	terminal := &running{Process: &first{pipes: pipes}} //nolint:exhaustruct_v5 // Nothing runs.
+	input := terminal.takeInput(t.Context())
+	closed = terminal.CloseWrite()
+
+	go func() { _, _ = terminal.Write([]byte("more")) }()
+
+	count, err := input.Read(make([]byte, 4))
+	if closed != nil || count != 4 || err != nil {
+		t.Error("with a terminal:", closed, count, err)
+	}
+}
+
 // The disk is full after the first output. The process can still write, so that
 // it gets to its end.
 func TestFullDisk(t *testing.T) {
@@ -172,7 +298,7 @@ func TestFullDisk(t *testing.T) {
 	defer func() { _ = full.Close() }()
 
 	main := &running{ended: make(chan struct{})} //nolint:exhaustruct_v5 // Nothing runs.
-	_, _ = main.record(t.TempDir(), "one")
+	_, _ = main.record(t.TempDir(), "one", nil)
 	_, _ = main.log.Writer(tasklog.Stdout).Write([]byte("kept"))
 	rest := strings.NewReader(strings.Repeat("lost", 100_000))
 	_, err = io.Copy(recorder{full, main.log}, struct{ io.Reader }{rest})
