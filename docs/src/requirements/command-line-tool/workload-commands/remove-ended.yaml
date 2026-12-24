@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka347hemea7pqxk6vy8x6c
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks to remove every ended workload
+  system: workload commands
+  shall: delete those workloads and leave the running ones alone
+x-afakt-reason: Ended workloads keep their files, and those fill up the disk unless someone deletes each one by hand.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/desktop-and-commodity-compute.yaml"
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  mixed:
+    method: test
+    level: whole
+    shows: There's a running workload, an `exited` one, a `lost` one, and the folder of an interrupted `create`. The command removes the last three, and the first one goes on.

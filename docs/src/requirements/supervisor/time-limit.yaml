@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka348hf3w8vkayde246tp9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the time that a person gave a workload is over
+  system: supervisor
+  shall: stop the workload and keep its files
+x-afakt-reason: A job that hangs, or a workload that someone forgot, otherwise holds its memory until the computer restarts.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/desktop-and-commodity-compute.yaml"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  no-terminal:
+    method: test
+    level: whole
+    shows: A workload with a limit of one minute ends after that minute without any `afakt` command running, and its files are still there.

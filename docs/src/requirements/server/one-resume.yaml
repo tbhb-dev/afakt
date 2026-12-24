@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: Of two requests at the same moment, one gets a running workload, and the other gets the error.
+  one-after-the-other:
+    method: test
+    level: part
+    shows: After the workload of the first request has ended, a second request gets a running workload.

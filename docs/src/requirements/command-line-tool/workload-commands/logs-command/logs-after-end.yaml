@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka347tf27txgat81cm1h66
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload has ended
+  system: logs command
+  shall: print the output of its main command from before the end
+x-afakt-reason: People read the output of a job after it's over, and the output of a crashed one says the most.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/see-whats-going-on.yaml"
+    - "../../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  after-a-stop:
+    method: test
+    level: whole
+    shows: After `stop`, `logs` prints everything that the command had printed.
+  after-a-crash:
+    method: test
+    level: whole
+    shows: After the supervisor gets the signal `SIGKILL`, `logs` still prints every line that it had shown before.

@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka3475fd89em8abkf9brgg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person stops a workload
+  system: workload commands
+  shall: end the workload and keep its files
+x-afakt-reason: Without this, a person who needs the memory has to delete the work too.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+    - "../../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  frees-memory:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: After `stop`, no process of the workload runs on the computer, and its files are still there.
+  silent-guest:
+    method: test
+    level: whole
+    shows: With a guest that never answers, `stop` succeeds within 15 seconds.

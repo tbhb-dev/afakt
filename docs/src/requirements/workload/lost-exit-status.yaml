@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka348yfb5rapfw6m5fp2wv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload can't save the exit status of a command
+  system: workload
+  shall: end the output of that command with an error
+x-afakt-reason: With a full disk, `run` and `exec` otherwise wait for an exit status that never comes.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  full-disk:
+    method: test
+    level: whole
+    shows: With a full system disk, a waiting `exec` fails within 5 seconds after its command ends, and says that the status is missing.
