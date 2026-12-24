@@ -4,6 +4,7 @@
 package process
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -48,3 +49,7 @@ func Terminate(target *os.Process) error {
 // Group does nothing: ending a command here leaves the ones that it started. Give
 // it a job object before a command on Windows starts others.
 func Group(*exec.Cmd) {}
+
+func killGroup(pid int) error {
+	return fmt.Errorf("kill process group %d: %w", pid, errors.ErrUnsupported)
+}

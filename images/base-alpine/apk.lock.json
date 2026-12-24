@@ -40,10 +40,10 @@
   "repository": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main",
   "tools": {
     "aarch64": {
-      "apk-tools-static-3.0.14-r0": "066c4a102f3ecee9dca51ba8d1ad2ad79e12d0e82fdd508b1efb450b3d0ccc05"
+      "apk-tools-static-3.0.15-r0": "125498b7fd3ed8110cd08e8ab65faee409168e39c354e96cb07b982d05c81d92"
     },
     "x86_64": {
-      "apk-tools-static-3.0.14-r0": "f5c79815ca3c559d4d10aa242282a59922f6c641a90006ecd9e1ae1593451db7"
+      "apk-tools-static-3.0.15-r0": "c8e69649c92eb79df9c09dc3be25b7ff7b6c6996cd42880319a2d61f56425a67"
     }
   }
 }

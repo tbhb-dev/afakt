@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "publickey",
+    srcs = ["publickey.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor-tiles/v2/pkg/verifier/publickey",
+    importpath = "github.com/sigstore/rekor-tiles/v2/pkg/verifier/publickey",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/verifier/identity",
+        "//vendor/github.com/sigstore/sigstore/pkg/cryptoutils",
+    ],
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bsonlite",
+    srcs = [
+        "codec.go",
+        "lite.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/strfmt/internal/bsonlite",
+    importpath = "github.com/go-openapi/strfmt/internal/bsonlite",
+    visibility = ["//vendor/github.com/go-openapi/strfmt:__subpackages__"],
+)

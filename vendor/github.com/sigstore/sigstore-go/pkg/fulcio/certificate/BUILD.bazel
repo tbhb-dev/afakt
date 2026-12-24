@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "certificate",
+    srcs = [
+        "extensions.go",
+        "summarize.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/pkg/fulcio/certificate",
+    importpath = "github.com/sigstore/sigstore-go/pkg/fulcio/certificate",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/sigstore/sigstore/pkg/cryptoutils"],
+)

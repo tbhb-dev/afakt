@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zpf41bhwbzdztjaeyz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person views an ended workload
+  system: view command
+  shall: show the reason and the time of the end
+x-afakt-reason: Without the reason, nobody can tell a crash from a normal stop, or decide whether to try again.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/learn-and-improve.yaml"
+    - "../../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  three-reasons:
+    method: test
+    level: whole
+    shows: "`view` tells apart a stop on request, a guest that shut down, and a supervisor that crashed, and shows when each one ended."

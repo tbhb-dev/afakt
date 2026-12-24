@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "common",
+    srcs = [
+        "amd64.go",
+        "amd64.s",
+        "arm64.go",
+        "arm64.s",
+        "field.go",
+        "generic.go",
+        "ntt.go",
+        "params.go",
+        "poly.go",
+        "sample.go",
+        "stubs_amd64.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/pke/kyber/internal/common",
+    importpath = "github.com/cloudflare/circl/pke/kyber/internal/common",
+    visibility = ["//vendor/github.com/cloudflare/circl/pke/kyber:__subpackages__"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/internal/sha3",
+        "//vendor/github.com/cloudflare/circl/pke/kyber/internal/common/params",
+        "//vendor/github.com/cloudflare/circl/simd/keccakf1600",
+    ] + select({
+        "@rules_go//go/platform:amd64": [
+            "//vendor/golang.org/x/sys/cpu",
+        ],
+        "//conditions:default": [],
+    }),
+)

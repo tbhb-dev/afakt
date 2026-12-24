@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "httpbinding",
+    srcs = [
+        "deserializer.go",
+        "ext.go",
+        "serializer.go",
+        "timestamp.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/transport/http/protocol/internal/httpbinding",
+    importpath = "github.com/aws/smithy-go/transport/http/protocol/internal/httpbinding",
+    visibility = ["//vendor/github.com/aws/smithy-go/transport/http/protocol:__subpackages__"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go",
+        "//vendor/github.com/aws/smithy-go/document",
+        "//vendor/github.com/aws/smithy-go/encoding/httpbinding",
+        "//vendor/github.com/aws/smithy-go/time",
+        "//vendor/github.com/aws/smithy-go/traits",
+        "//vendor/github.com/aws/smithy-go/transport/http",
+        "//vendor/github.com/aws/smithy-go/transport/http/protocol/internal/json",
+    ],
+)

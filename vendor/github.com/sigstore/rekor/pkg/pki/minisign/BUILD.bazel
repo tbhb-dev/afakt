@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "minisign",
+    srcs = ["minisign.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/pki/minisign",
+    importpath = "github.com/sigstore/rekor/pkg/pki/minisign",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/jedisct1/go-minisign",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/identity",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/golang.org/x/crypto/blake2b",
+    ],
+)

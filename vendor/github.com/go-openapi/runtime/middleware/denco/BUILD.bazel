@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "denco",
+    srcs = [
+        "router.go",
+        "server.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/middleware/denco",
+    importpath = "github.com/go-openapi/runtime/middleware/denco",
+    visibility = ["//visibility:public"],
+)

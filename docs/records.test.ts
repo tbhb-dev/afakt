@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { basename, dirname, join, normalize } from "node:path"
 import { parse } from "yaml"
+import { COMES_FROM } from "./src/records/target.ts"
 
 const folders = { requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System" }
 type Doc = Record<string, any>
@@ -24,6 +25,7 @@ const expected = Object.entries(relations).flatMap(([name, relation]) =>
   Object.entries(relation.pairs).map(([from, targets]) => [name, relation.says, relation.back, from === "*" ? "Any" : from,
     targets.map(target => target === "=" ? "Same type" : target).join(", "), relation.one.includes(from) ? "Yes" : "No"]))
 assert.deepEqual(table.sort(), expected.sort())
+assert.equal(COMES_FROM.toLowerCase(), relations["derived-from"]!.says)
 
 const targetPath = (file: string, link: string) =>
   normalize(join(dirname(file), /^(\.|\.\.(\/\.\.)*)$/.test(link) ? join(link, "index.md") : link))

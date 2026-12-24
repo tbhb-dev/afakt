@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3ywfaybkzcey8rk3t2v
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a container image has no build that fits the processor of this computer
+  system: create command
+  shall: refuse the image before a virtual machine starts
+x-afakt-reason: The programs in such an image can't run, and the errors that they give don't say why.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  refused:
+    method: test
+    level: part
+    shows: "`create` refuses an image for another processor before a virtual machine starts, and the error says which processor the image and the computer have."

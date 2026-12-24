@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "cpapke.go",
+        "mat.go",
+        "params.go",
+        "vec.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/pke/kyber/kyber1024/internal",
+    importpath = "github.com/cloudflare/circl/pke/kyber/kyber1024/internal",
+    visibility = ["//vendor/github.com/cloudflare/circl/pke/kyber/kyber1024:__subpackages__"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/internal/sha3",
+        "//vendor/github.com/cloudflare/circl/kem",
+        "//vendor/github.com/cloudflare/circl/pke/kyber/internal/common",
+    ],
+)

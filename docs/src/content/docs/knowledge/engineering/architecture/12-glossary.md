@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-23T06:34:53Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Glossary
 type: Architecture Overview
@@ -20,40 +20,13 @@ sidebar: {order: 12}
 
 See [Terms](/knowledge/terms/) for entries that have their own pages. The remaining entries are below.
 
-## Processes and binaries
-
-| Term | Meaning |
-| --- | --- |
-| `afakt` | The one client, server, and worker binary. It embeds the guest and container init binaries. |
-| `afakt server` | The control plane process. It serves the API and the web UI. It ends the supervisor and worker links. It runs the LLM gateway, the Model Context Protocol (MCP) gateway, the session owners, and Cedar admission. It runs a worker in process, which enrolls like any remote worker, unless started with `--no-worker`. |
-| `afakt worker` | The process on an enrolled machine that runs agent launcher activities and keeps the local Open Container Initiative (OCI) artifact cache. It also prepares workspaces and starts and adopts workload supervisors. |
-| `afakt-workload` | The workload supervisor, with one process per workload on the worker's host. It keeps running when the worker restarts. It controls the workload's VM and maintains the supervisor link. It applies the egress floor and the mediator to each connection before dialing it. The hop and the doors run in its confined child, `afakt-workload-proxy`. |
-| `afakt-workload-proxy` | The confined child of `afakt-workload`. It reads everything the guest sends, including the hop, exec streams, and model calls, and has no rights of its own. |
-| s6 | The workload guest's Process Identifier (PID) 1. It starts and supervises containerd and `afakt-guest-agent`. It also loads the eBPF hooks and reaps orphans. It runs shutdown. |
-| `afakt-guest-agent` | The guest supervisor, an s6 service in the workload guest. It handles the guest's side of the hop and prepares the workspace mounts. It also drives containerd to create and delete the workload's containers. |
-| `afakt-launch` (proposed) | The launcher in each workload container. It starts the harness for each agent launch and each workload exec: it applies the Landlock ruleset and then becomes the command. It doesn't stay as a process. |
-
-## Planes, modes, and placement
-
-| Term | Meaning |
-| --- | --- |
-| control plane | The part of afakt that decides and orchestrates: the API, workflows, admission, placement, policy, the store and the operator's configuration, upgrade, and audit functions. It places work on workers but never runs workloads. The worker that `afakt server` runs in process belongs to the data plane. afakt has no separate management plane. |
-| data plane | The part of afakt where work runs and its traffic flows: workers, workload guests, workload supervisors and the gateways that pass model and network traffic. It enforces the control plane's decisions. |
-| embedded mode | One `afakt server` with SQLite, embedded Temporal, and the embedded NATS. |
-| hosted mode | One or more `afakt server`s behind the ingress gateway, sharing external PostgreSQL, a Temporal cluster, and a replicated NATS JetStream cluster. |
-| ingress gateway | The control plane's front door for the web UI, the command-line tool, session attach, previews, and sign-in. |
-| link balancer | The TCP passthrough balancer that workers and workload supervisors dial in hosted mode, so mutual Transport Layer Security (TLS) ends at a server. |
-| worker | An enrolled machine that runs workloads, through the `afakt worker` daemon or the worker inside `afakt server`. Use “host” for the operating system and hardware underneath it. |
-| placement | Binding an agent launch to one worker and its task queue before the launch starts. |
-| agent launch slot | One place on a worker for a reserved or claimed agent launch. A worker's slot capacity moves between configured bounds. |
-
 ## Agents, launches, and sessions
 
 | Term | Meaning |
 | --- | --- |
 | agent | A durable identity for an AI model that reasons and acts. It has a configuration and a history. afakt fixes its entitlements at creation. |
 | agent harness | The agent program that runs in a workload. It's Claude Code, Codex, or Antigravity (agy). “Harness” where the context is clear. |
-| harness configuration | The settings files afakt renders for one run of a harness, such as hooks, permissions, and MCP servers. |
+| harness configuration | The settings files afakt renders for one run of a harness, such as hooks, permissions, and Model Context Protocol (MCP) servers. |
 | agent profile | A blueprint for agents and launches. It sets the harness, model, accounts, MCP servers, skills, sandbox settings, and instructions. A launch may narrow a profile but never widen it. |
 | agent launch request | A request by a person, an agent or automation to run an agent on a task. |
 | agent launch | One run of an agent harness in a workload. A retry or resume makes a new launch linked to its predecessor. Its states run from `queued` through `placing`, `provisioning`, `running` and `stopping` to `ended`. |
@@ -67,28 +40,11 @@ See [Terms](/knowledge/terms/) for entries that have their own pages. The remain
 | attach | Connecting a client to an agent session over one WebSocket, which replays the transcript from a cursor and then follows it live. |
 | attach envelope | One transcript event, `{seq, session, epoch, kind, payload}`. `seq` is the attach cursor. |
 
-## Workloads, workspaces, and images
-
-| Term | Meaning |
-| --- | --- |
-| workload | The resource for one execution context and its supervisor. It's one microVM with one or more containers in it, which share its network and workspace and start and end with it. On a VM provider it lasts one VM's life: parking ends it, and resuming makes a new workload for the same workspace. Its type is `empty`, `job`, `agent`, `app` or `worker`. |
-| workload guest | A workload's Linux microVM. Every guest runs Linux, whatever the host OS. “Guest” where the context is clear. |
-| workload container | One of a workload's containers, with its command as PID 1, or `catatonit` if it has none. A workload has one or more, and agent launches and workload execs run as tasks in them. The design proposes init containers and sidecars too. |
-| workload provider | The adapter that provisions, restores and releases a workload on one platform. |
-| VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS, `cloud-hypervisor` on Linux, and the Host Compute Service (HCS) on Windows. Agent launches require a VM provider. |
-| local workload | Direction: a workload on this machine that `afakt workload` commands drive directly with `--local`. The server, the worker, Temporal, and the database take no part. |
-| warm pool | Booted, single-use workload guests that a launch can claim, one pool per image, platform, and size. |
-| workspace | The resource for the files mounted in the workload's containers. Its parts are its repository and start commit, the workspace image it started from, and its two writable disks (the workspace upper and the harness home). It outlasts its workloads, and at most one live workload attaches it at a time. |
-| workspace image | A prepared filesystem for a repository at a commit, which guests can't write. A workflow builds it and publishes it as an OCI artifact. |
-| park | Saving a workspace's writable disks, encrypted, and ending its workload. |
-| park delay | How long a workspace's workload has had no running launch before afakt parks it: 5 minutes by default (proposed). |
-| resume | Attaching a parked workspace to a new workload. |
-
 ## Links, identity, and traffic
 
 | Term | Meaning |
 | --- | --- |
-| hop | A workload guest's one authenticated connection to its workload supervisor, which ends in `afakt-workload-proxy`: TLS 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
+| hop | A workload guest's one authenticated connection to its workload supervisor, which ends in `afakt-workload-proxy`. It runs Transport Layer Security (TLS) 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
 | supervisor link | The mutually authenticated HTTP/2 connection from a workload supervisor to the server. Control, tunnels, and gateway requests run over it. |
 | worker link | The mutually authenticated gRPC connection from a worker to the server. Enrollment, the version handshake, and certificate renewal run over it. |
 | control stream | The full-duplex `POST /v1/control` stream on the hop or the supervisor link. It uses JSON-RPC 2.0. |

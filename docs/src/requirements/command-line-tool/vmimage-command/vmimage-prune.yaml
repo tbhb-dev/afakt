@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafx7s8kebnadd5v6f0ymbbr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person prunes VM images
+  system: vmimage command
+  shall: remove each unused image, other than the newest
+x-afakt-reason: Each release adds an image, and the disk also holds everything else that the computer is for.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  removes-old:
+    method: test
+    level: part
+    shows: An old image without a workload doesn't exist any more.
+  keeps-used:
+    method: test
+    level: part
+    shows: An old image with a workload is still there.
+  keeps-newest:
+    method: test
+    level: part
+    shows: The newest image is still there, without any workload.
