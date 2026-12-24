@@ -112,7 +112,9 @@ components:
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
-  driver_macos: {in: internal/driver/macos}
+  driver_terminal: {in: internal/driver/terminal/host}
+  driver_linux: {in: internal/driver/linux/**}
+  driver_macos: {in: internal/driver/macos/**}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -297,7 +299,9 @@ deps:
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
-  driver_macos: {mayDependOn: [driver_macos]}
+  driver_terminal: {mayDependOn: [driver_linux, driver_macos]}
+  driver_linux: {mayDependOn: [driver_linux], canUse: [xsys]}
+  driver_macos: {mayDependOn: [driver_macos], canUse: [xsys]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
@@ -332,7 +336,7 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
-  s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
