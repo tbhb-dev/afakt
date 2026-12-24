@@ -5,9 +5,11 @@ package rpc_test
 
 import (
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guest/rpc"
@@ -95,4 +97,94 @@ func TestPausedSupervisor(t *testing.T) {
 	if err != nil || last.Kind != doneReply || <-opened != nil || guest.IsClosed() {
 		t.Fatal(last.Kind, err, "session closed:", guest.IsClosed())
 	}
+}
+
+// Neither end closes the session when the other one answers nothing.
+func TestSilentPeerKeepsSession(t *testing.T) {
+	t.Parallel()
+
+	for name, guest := range map[string]bool{"host": false, "guest": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				local, remote := net.Pipe()
+				defer func() { _ = remote.Close() }()
+
+				go func() { _, _ = io.Copy(io.Discard, remote) }()
+
+				session, err := rpc.New(local, guest)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				defer func() { _ = session.Close() }()
+
+				select {
+				case <-session.CloseChan():
+					t.Fatal("silence closed the session")
+				case <-time.After(20 * time.Second):
+				}
+			})
+		})
+	}
+}
+
+// A stream that the host accepts late fails at most its own call. The next call
+// waits as long, and completes.
+func TestLateAcknowledgment(t *testing.T) {
+	t.Parallel()
+
+	const late = 1300 * time.Millisecond
+
+	host, guest := sessions(t)
+
+	var (
+		empty   rpc.Request
+		timeout net.Error
+	)
+
+	expired, err := guest.Call("Fetch", empty, late/2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = rpc.Read(expired)
+	if !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Fatalf("read before the host accepts = %v, want a timeout", err)
+	}
+
+	time.Sleep(late / 2)
+	answer(t, host)
+
+	next, err := guest.Call("Fetch", empty, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(late)
+	answer(t, host)
+
+	reply, err := rpc.Read(next)
+	if err != nil || reply.Kind != doneReply {
+		t.Fatalf("second call: %q, %v", reply.Kind, err)
+	}
+}
+
+// answer accepts the next stream on host, and ends its call.
+func answer(t *testing.T, host rpc.Session) {
+	t.Helper()
+
+	stream, err := host.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = rpc.Read(stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The first caller has given up, so this can fail.
+	_ = rpc.Send(stream, rpc.Frame{Kind: doneReply, Data: nil, Offset: 0})
 }
