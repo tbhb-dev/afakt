@@ -224,6 +224,7 @@ Where the code goes (proposed), below `internal/`:
 | `app/supervisor` | The supervisor's loop, how it ends, and the rule for the lease generation. The same on each system | `afakt-workload` |
 | `adapter/outbound/vz`, `cloudhypervisor`, and `hcs` | One driver each, which compiles on its own system only | `afakt-workload` |
 | `adapter/outbound/vmsandbox` | The launcher, Landlock, and the filter for Linux | `afakt-workload` |
+| `adapter/supervisor` | The guest's sign-in, and its only session. The same on each system | `afakt-workload` |
 | `adapter/control` | The control socket, its key, and the files of the workload's folder | Both sides |
 | `adapter/outbound/supervisor`, `bootfiles`, and `cow` | Start and adopt a supervisor, download images, and copy disks | The worker, and `afakt` for `--local` |
 | `bootstrap/workload` | The one place that picks the driver | `afakt-workload` |
