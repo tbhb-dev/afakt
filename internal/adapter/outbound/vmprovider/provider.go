@@ -39,10 +39,12 @@ const (
 	stopLimit   = 4 * time.Second
 	ownerLock   = "owner"
 	bootLog     = 1 << 20 // More than a supervisor logs until the container runs.
+	reasonLog   = 1 << 16 // The end of a log, which has the reason for the end.
 )
 
-// errContainer starts the line in the supervisor's log that has the guest's reason.
-var errContainer = errors.New("container did not start")
+// errEnded comes before the reason in the last line of a supervisor's log, if the
+// workload ended without being asked to.
+var errEnded = errors.New("the workload ended")
 
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
@@ -72,7 +74,7 @@ type guest struct {
 	socket   string
 	key      []byte
 	done     chan struct{}
-	failure  error  // Why the container didn't start, once done is closed.
+	failure  error  // Why the workload ended, if the log says so. Set before done closes.
 	log      []byte // What our own supervisor logged, once done is closed.
 	// Where that goes if the start fails.
 	failedLog string
@@ -575,7 +577,7 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	// The open file outlasts a supervisor that deletes its own log.
 	if log != nil {
 		handle.log, _ = io.ReadAll(io.NewSectionReader(log, 0, bootLog))
-		handle.failure = guestReason(handle.log)
+		handle.failure = endReason(log)
 		_ = log.Close()
 	}
 
@@ -586,16 +588,38 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	close(handle.done)
 }
 
-// guestReason finds in a supervisor's log why the container didn't start.
-func guestReason(log []byte) error {
-	_, reason, found := strings.Cut(string(log), errContainer.Error()+": ")
-	if !found {
-		return nil
+// endReason finds at the end of a supervisor's log why the workload ended. It
+// returns nil if someone asked for the end, or if there's no log or no reason.
+func endReason(log *os.File) error {
+	info, err := log.Stat()
+	if err != nil {
+		return nil //nolint:nilerr // A log that nobody can read has no reason.
 	}
 
-	reason, _, _ = strings.Cut(reason, "\n")
+	start := max(0, info.Size()-reasonLog)
+	data, _ := io.ReadAll(io.NewSectionReader(log, start, reasonLog))
 
-	return fmt.Errorf("%w: %s", errContainer, reason)
+	var reason error
+
+	for line := range strings.Lines(string(data)) {
+		_, why, found := strings.Cut(line, errEnded.Error()+": ")
+		if found {
+			reason = fmt.Errorf("%w: %s", errEnded, strings.TrimSpace(why))
+		}
+	}
+
+	return reason
+}
+
+// explain replaces the error of a broken connection to a local workload with the
+// reason, if the workload has ended or does so in a moment.
+func (handle *guest) explain(ctx context.Context, err error) error {
+	if handle.owner.Generation != 0 || ctx.Err() != nil ||
+		!handle.exited(answerLimit) || handle.failure == nil {
+		return errors.Join(err)
+	}
+
+	return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
 }
 
 func (handle *guest) adoptKey(dir string, plan boot) error {

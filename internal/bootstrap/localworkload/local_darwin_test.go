@@ -375,6 +375,8 @@ func TestLostWorkload(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "spec"),
 			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`), 0o600),
 		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
+		os.WriteFile(filepath.Join(dir, "supervisor.log"),
+			[]byte("serve: the workload ended: the VM failed\n"), 0o600),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -383,7 +385,8 @@ func TestLostWorkload(t *testing.T) {
 	var workloads Workloads
 
 	_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
-	if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), "is lost") {
+	if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(),
+		"is lost: its supervisor is gone: the workload ended: the VM failed: run '") {
 		t.Fatal(err)
 	}
 

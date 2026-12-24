@@ -276,14 +276,25 @@ func TestPrepareGivesReason(t *testing.T) {
 	//nolint:err113 // A guest's text.
 	reason := errors.New("no /srv\x1b[2J\n" + strings.Repeat("x", 1000))
 
-	const want = `container did not start: "no /srv\x1b[2J\nxxx`
+	const text = `: "no /srv\x1b[2J\nxxx`
 
-	for _, refused := range []string{"EnsureImage", "RunContainer"} {
-		host := guestSession(t, func(_ net.Conn, operation string, _ rpc.Request) error {
+	for refused, want := range map[string]error{
+		"EnsureImage": errContainer, "RunContainer": errContainer,
+		"own-workspace": errWorkspaceOwner,
+	} {
+		host := guestSession(t, func(_ net.Conn, operation string, req rpc.Request) error {
 			switch operation {
 			case refused:
 				return reason
 			case "Exec":
+				if refused == "own-workspace" {
+					if req.ID == refused {
+						return reason
+					}
+
+					return nil
+				}
+
 				return workload.ErrUnsupported // There's no container to enter.
 			case "WatchPorts":
 				<-t.Context().Done() // It never ends by itself.
@@ -295,7 +306,7 @@ func TestPrepareGivesReason(t *testing.T) {
 		var plan boot
 
 		err := plan.prepare(host, attachment{})
-		if err == nil || !strings.HasPrefix(err.Error(), want) || len(err.Error()) > 300 {
+		if err == nil || !strings.HasPrefix(err.Error(), want.Error()+text) || len(err.Error()) > 300 {
 			t.Errorf("%s: %.99v", refused, err)
 		}
 	}

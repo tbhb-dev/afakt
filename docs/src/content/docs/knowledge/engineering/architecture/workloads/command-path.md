@@ -6,7 +6,7 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T10:45:00Z"
+  at: "2026-12-24T15:03:32Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -139,10 +139,11 @@ After an hour, the call can't read input anymore, and it ends as soon as output 
 | What went wrong | What `exec` reports |
 | --- | --- |
 | No workload has that ID | `no such local workload` |
-| The supervisor is gone | `is lost: its supervisor is gone`, with the command that deletes the workload |
+| The supervisor is gone | `is lost: its supervisor is gone`, with the reason if its log has one, and the command that deletes the workload |
 | The workload hasn't finished its boot | `still booting`, or no message: once the socket exists, `exec` waits |
 | The main process has ended | `its main process has ended with status`, and the status |
-| The workload stops while the command runs | `read length: EOF` |
+| The workload ends by itself while the command runs | `the workload ended`, with the reason. `exec` waits up to 1 second for it |
+| Someone deletes the workload, or kills its supervisor, while the command runs | `read length: EOF` |
 | The guest already runs 16 calls | `read length: EOF` |
 | The program doesn't exist, or can't run | The launcher's message, and 127 or 126 |
 | The scratch disk is full | An error from the guest, or nothing: `exec` can hang (tbhb-dev/afakt#646) |

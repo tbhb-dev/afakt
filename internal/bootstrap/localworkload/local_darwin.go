@@ -315,9 +315,16 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	}
 
 	if lost {
-		return nil, fmt.Errorf("workload %q is lost: its supervisor is gone: run "+
+		cause := "its supervisor is gone"
+
+		reason := local.EndReason(workloadID)
+		if reason != nil {
+			cause += ": " + reason.Error()
+		}
+
+		return nil, fmt.Errorf("workload %q is lost: %s: run "+
 			"'afakt workload delete --local %s' to delete it and its data: %w",
-			workloadID, workloadID, workload.ErrStopped)
+			workloadID, cause, workloadID, workload.ErrStopped)
 	}
 
 	guest, err := local.Adopt(workloadID)

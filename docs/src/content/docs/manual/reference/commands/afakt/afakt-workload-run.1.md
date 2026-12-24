@@ -10,9 +10,9 @@ status: stable
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: codex
-    model: openai:gpt-6.2-sol
-    at: "2026-12-23T17:04:00Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-24T15:05:21Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -74,7 +74,7 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the workload didn't start or ended by itself, the error has the reason, unless something killed the workload's supervisor. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
 
 `126`
 : The command exists but can't run.

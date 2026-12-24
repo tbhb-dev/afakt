@@ -80,8 +80,39 @@ func TestAcceptGuestTimeout(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 
 	conn, err := acceptGuest(listener, time.Millisecond)
-	if conn != nil || !errors.Is(err, net.ErrClosed) {
+	if conn != nil || !errors.Is(err, errNoGuest) {
 		t.Fatalf("boot timeout: %v, %v", conn, err)
+	}
+}
+
+// A VM that ended explains a failed boot, unless the guest gave its own reason or
+// never connected.
+func TestBootFailure(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		exit      workload.VMExitReason
+		err, want error
+	}{
+		"VM ended":       {workload.VMStopped, net.ErrClosed, errVMEnded},
+		"VM failed":      {workload.VMFailed, net.ErrClosed, errVMFailed},
+		"VM runs":        {"", io.EOF, io.EOF},
+		"guest's reason": {workload.VMStopped, errContainer, errContainer},
+		"no guest":       {workload.VMStopped, errNoGuest, errNoGuest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			exited := make(chan workload.VMExit, 1)
+			if test.exit != "" {
+				exited <- workload.VMExit{Status: 0, Reason: test.exit}
+			}
+
+			err := bootFailure(exited, test.err, t.Context())
+			if !errors.Is(err, test.want) {
+				t.Fatalf("got %v; want %v", err, test.want)
+			}
+		})
 	}
 }
 
@@ -317,7 +348,7 @@ type endingVM struct {
 	destroyed atomic.Bool
 }
 
-func (*endingVM) Guest() net.Listener              { return nil }
+func (*endingVM) Guest() net.Listener              { return new(net.TCPListener) }
 func (v *endingVM) Exited() <-chan workload.VMExit { return v.exited }
 
 func (v *endingVM) Destroy(context.Context) error {
