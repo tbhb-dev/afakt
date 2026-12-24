@@ -59,9 +59,6 @@
 .ov-frame a, .ov-cite a { color: var(--afakt-color-link-default); }
 .ov-frame .chip { max-width: 100%; }
 .ov-frame .chip b { flex-shrink: 0; }
-.ov-alarm { color: var(--afakt-color-alarm-high-fg); }
-.ov-alarm[data-priority^="P2"] { color: var(--afakt-color-alarm-medium-fg); }
-.ov-alarm[data-priority^="P3"] { color: var(--afakt-color-alarm-low-fg); }
 .ov-meta, .ov-evidence {
   padding-top: var(--afakt-space-12);
   border-top: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);

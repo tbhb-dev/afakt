@@ -436,7 +436,8 @@ jobs:
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
           //internal/adapter/outbound/cow:cow_test
-          //internal/support/process:process_test
+          //internal/support/process:process_test //internal/support/program:program_test
+          //test/e2e/bundle:bundle_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -449,8 +450,9 @@ jobs:
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test
-          //internal/support/process:process_test
+          //internal/support/process:process_test //internal/support/program:program_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
+          ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/...' || '//internal/driver/windows/...' }}
           ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}

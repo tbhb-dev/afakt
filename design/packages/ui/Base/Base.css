@@ -144,7 +144,7 @@ button[aria-pressed=true] {
     outline-color: CanvasText;
   }
 }
-body :is(code, time, .mono, .count, .affected-count, .promotion small, .pl-box strong, [data-zero], .chip[data-state="Alarm"] > b, .hash-button, .patch-sheet :is(.diff-gutter, .d2h-code-line, .line-num1, .line-num2), .dv-lines, .record-id, [data-field="Reference"], [data-field="region"]) {
+body :is(code, time, .mono, .count, .promotion small, .pl-box strong, [data-zero], .hash-button, .patch-sheet :is(.diff-gutter, .d2h-code-line, .line-num1, .line-num2), .dv-lines, .record-id, [data-field="Reference"], [data-field="region"]) {
   font-family: var(--afakt-font-family-mono);
   font-variant-numeric: lining-nums tabular-nums;
 }
