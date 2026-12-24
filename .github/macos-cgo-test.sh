@@ -21,6 +21,8 @@ status=0
 found=$(git grep -lE '^//go:build (.*[ (])?cgo' -- '*_test.go' ':!vendor' ':!third_party' |
   xargs sed -nE 's/^func (Test[A-Za-z0-9_]*)\(.*/\1/p')
 for name in $found; do
+  # TestMain sets up a package's tests, and `go test` reports no result for it.
+  [[ $name != TestMain ]] || continue
   if [[ " ${names[*]} " != *" $name "* ]]; then
     echo "$name needs cgo and isn't expected here" >&2
     status=1
