@@ -68,7 +68,7 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 
 ## Detection
 
-Without a server, afakt's client reports `server-stopped`. It says to run the command again, and doesn't mention that the secret may exist. After Ctrl+C, it says only that something interrupted it. The server logs nothing about a request whose client left.
+Without a server, afakt's client reports `server-stopped`. It says to run the command again, and doesn't mention that the secret may exist. If afakt couldn't even connect, the error is `server-unreachable`, and the secret doesn't exist. After Ctrl+C, it says only that something interrupted it. The server logs nothing about a request whose client left.
 
 ## Handling
 
@@ -87,7 +87,7 @@ The server ends a check when its client leaves, and deletes the token's folder. 
      http://localhost/api/v1/secrets
    ```
 
-3. Look for the new name. If it's there, the secret is complete. Otherwise create it again, with the same token if you like.
+3. Look for the new name. If it's there, the secret is complete. If it isn't, look again after a minute, because a save can still be going on. Otherwise create it again, with the same token if you like.
 
 4. To give up the token, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code). afakt can't do that.
 

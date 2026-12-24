@@ -67,9 +67,22 @@ The server starts and keeps unknown values, because they may belong to a newer c
 
 ### What to do
 
-If you have the database that fits the keychain, stop the server and put it back. Otherwise create the secrets and the LLM profiles again.
+If you have the database that fits the keychain, stop the server and put it back.
 
-**Don't delete a value only because the log names it.** It can belong to another server of yours that still uses it, and nothing brings it back. The names of all values start with `afakt/default/`, whichever server wrote them. Before you delete one in the Keychain Access app, ask each of your servers for its list with `GET /api/v1/secrets`. Delete only a value whose ID is in none of them. The ID starts with `secret_`, and it's part of the value's name.
+Otherwise look at what the database still lists:
+
+- If the database is new, it lists nothing. Create the secrets and the LLM profiles again.
+- For a secret whose value the keychain lacks, use new names. Create the secret and its LLM profile again, and use the new profile. Old names give `secret-exists` and `profile-exists`, because afakt can't delete either yet.
+
+**Don't delete a value only because the log names it.** It can belong to another server of yours that still uses it, and nothing brings it back. The names of all values start with `afakt/default/`, whichever server wrote them.
+
+To find out whether you can delete one:
+
+1. Start the server of each database that you still have, one after the other.
+2. Ask each for its list of secrets, with `GET /api/v1/secrets` over its socket.
+3. Compare the IDs. An ID starts with `secret_`, and it's part of the value's name in the Keychain Access app.
+
+If every server answered, and you're sure that these are all your databases, you can delete a value whose ID is in none of the lists. Otherwise keep it.
 
 ### Not built yet
 
