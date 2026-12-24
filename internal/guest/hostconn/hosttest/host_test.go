@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -280,4 +281,58 @@ func callEach(t *testing.T, control *guestconn.Control) {
 	term := guestv1.SignalParams{TaskId: &id, Signal: "TERM"} //nolint:exhaustruct_v5 // a task
 	call("signal", term)
 	call("shutdown", guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: nil})
+}
+
+// pausing holds up what the guest sends until a time, so that neither end gets an
+// answer from the other.
+type pausing struct {
+	net.Conn
+
+	until *atomic.Pointer[time.Time]
+}
+
+func (p pausing) Write(data []byte) (int, error) {
+	if until := p.until.Load(); until != nil {
+		time.Sleep(time.Until(*until))
+	}
+
+	return p.Conn.Write(data) //nolint:wrapcheck // as it is
+}
+
+// pipeSession opens a session in memory, for virtual time, and returns what
+// pauses its guest.
+func pipeSession(t *testing.T) (*hostconn.Session, *guestconn.Control, func(time.Duration)) {
+	t.Helper()
+
+	closed, until := make(chan struct{}), new(atomic.Pointer[time.Time])
+	listener := &memory{make(chan net.Conn), closed, sync.OnceFunc(func() { close(closed) })}
+	session, control := openSession(t, listener, func(context.Context) (net.Conn, error) {
+		near, far := net.Pipe()
+		listener.conns <- far
+
+		return pausing{near, until}, nil
+	})
+
+	return session, control, func(pause time.Duration) { until.Store(new(time.Now().Add(pause))) }
+}
+
+// A machine that's busy or asleep keeps its session for a minute.
+func TestPause(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		session, control, pause := pipeSession(t)
+
+		go func() { _ = session.Serve(t.Context(), calls()) }()
+
+		for _, length := range []time.Duration{11 * time.Second, 30 * time.Second, time.Minute} {
+			pause(length)
+			time.Sleep(length + time.Second)
+
+			err := control.Call(t.Context(), "health", guestv1.HealthParams{UnderscoreMeta: nil}, nil)
+			if err != nil {
+				t.Fatalf("after a pause of %v: %v", length, err)
+			}
+		}
+	})
 }

@@ -14,8 +14,10 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -282,5 +284,60 @@ func TestExecViolations(t *testing.T) {
 		}
 
 		_ = resp.Body.Close()
+	}
+}
+
+// The guest answers the call, and then opens none of the command's streams, or
+// only the one for its output.
+func TestExecNotOpened(t *testing.T) {
+	t.Parallel()
+
+	for _, opened := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			machine := commanded(t)
+			exec := machine.control.OpenExec("a")
+			done := machine.call(t.Context(), "exec", guestv1.ExecParams{
+				UnderscoreMeta: nil, Id: "a", TtySize: nil, Tunnel: &exec.Tunnel,
+				Command: guestv1.Command{Args: []string{"a"}, Dir: nil, Env: nil},
+			})
+			machine.send(t, machine.receive(t),
+				`{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
+
+			err := <-done
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			began, read, written := time.Now(), make(chan error, 1), make(chan error, 1)
+
+			go func() { _, err := exec.ReadFrame(); read <- err }()
+			go func() { _, err := exec.Write([]byte("a")); written <- err }()
+
+			if opened {
+				body, out := io.Pipe()
+				resp := postExec(t, machine.client, "/v1/execs/a", exec.Tunnel.Id, body)
+
+				defer func() { _, _ = out.Close(), resp.Body.Close() }()
+			}
+
+			err = <-written
+			if !errors.Is(err, guestconn.ErrNotOpened) || time.Since(began) != time.Minute {
+				t.Errorf("input after %v: %v", time.Since(began), err)
+			}
+
+			synctest.Wait()
+
+			if opened != (len(read) == 0) {
+				t.Error("only a command without its output stream ends")
+			}
+
+			late := postExec(t, machine.client, "/v1/execs/a", exec.Tunnel.InputId, http.NoBody)
+			_ = errors.Join(late.Body.Close(), exec.Close())
+
+			err = <-read
+			if late.StatusCode != http.StatusNotFound || errors.Is(err, guestconn.ErrNotOpened) == opened {
+				t.Errorf("late stream: %d, output: %v", late.StatusCode, err)
+			}
+		})
 	}
 }

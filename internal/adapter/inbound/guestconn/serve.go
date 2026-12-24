@@ -53,7 +53,8 @@ type Config struct {
 	Exited func(guestv1.ContainerExitedParams)
 	// Ended is told why each accepted connection ended. A connection that was
 	// closed because of the limits on new connections and on those without a
-	// hello gets no call. Calls can overlap.
+	// hello gets no call. Calls can overlap. Any stray connection gets one too,
+	// so only Control.Done says that a session is over.
 	Ended func(reason error)
 }
 

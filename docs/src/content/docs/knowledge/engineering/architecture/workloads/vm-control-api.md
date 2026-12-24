@@ -142,7 +142,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
  "error": {"code": -32003, "message": "The workspace isn't ready.", "data": {"reason": "workspace_not_ready"}}}
 ```
 
-In an error, the host acts on `code` and `data.reason`. The host never acts on `message`, which has up to 2,048 characters for people. `reason` is always there, in `snake_case`, with up to 64 characters. The server and `afakt` show the same names with hyphens, such as `container-paused` for `container_paused`.
+In an error, the host acts on `code` and `data.reason`. The host never acts on `message`, which has up to 2,048 characters for people. It has the text of the guest's error, because nobody keeps the guest's log. The host cuts it after about 200 bytes and quotes it, so that nothing in it acts on a terminal. `reason` is always there, in `snake_case`, with up to 64 characters. The server and `afakt` show the same names with hyphens, such as `container-paused` for `container_paused`.
 
 | Code | Meaning | Code | Meaning |
 | --- | --- | --- | --- |
@@ -725,11 +725,11 @@ Bytes don't fit into 64 KiB messages. A slow command shouldn't hold up a `shutdo
 
 | Kind | Path | Name of the format | Calls | When the guest opens it |
 | --- | --- | --- | --- | --- |
-| Task | `/v1/execs/{task_id}` | `afakt.tunnel.exec.v1` | `exec`, `debug`, `attach`, `container.start` | Within 1 s after its answer |
+| Task | `/v1/execs/{task_id}` | `afakt.tunnel.exec.v1` | `exec`, `debug`, `attach`, `container.start` | Within 60 s after its answer |
 | Port | `/v1/ports/{tunnel_id}` | `afakt.tunnel.bytes.v1` | `openPort` | Within 1 s after its answer |
 | Transfer | `/v1/transfers/{tunnel_id}` | `afakt.tunnel.transfer.v1` | All others with a `tunnel` | As soon as the call arrives, before there are any bytes. The answer comes after the tunnel |
 
-The time of 1 second starts when the guest's answer arrives. A transfer's tunnel can come as long as its call is open.
+The time starts when the guest's answer arrives. A task gets 60 seconds, because a session outlasts a guest that pauses for that long, and its commands have to as well. If the output stream doesn't open in time, the command's output is lost. Without the input stream, the command only gets no input. A transfer's tunnel can come as long as its call is open.
 
 | Status | Meaning | Counts as a violation |
 | --- | --- | --- |
@@ -861,7 +861,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | Requests from the guest | 10 a second, with bursts of 10 | Session ends |
 | Dropped messages | 100 a second, with bursts of 200 | Session ends |
 | `portChanged`, and `fs.changed` | 64 a second each | The guest drops the rest and catches up |
-| Messages waiting for a writer | 256 | Session ends after 10 s |
+| Messages waiting for a writer | 256 | Session ends after 60 s |
 
 **Frames without data** include empty `DATA` frames and every other frame type besides `DATA`. A frame with data doesn't count, because the windows already limit it. At 509 MiB/s, an honest guest sends about 32,000 of those a second. Small ones can't count either: a program may send each header of 3 bytes in a frame of its own, and a counter that included those stopped honest traffic after 279 ms.
 
@@ -871,15 +871,16 @@ For a workload on a server, a command or a port also has to get from the host to
 | --- | --- | --- |
 | A control message, from its first byte to its last | 2 s | Session ends |
 | A frame in a tunnel, from its first byte to its last | 2 s | Tunnel closes |
-| Writing a control message | 10 s | Session ends |
-| Writing a frame to a tunnel, other than a task's input | 2 s | Tunnel closes |
-| Writing a task's input | None | |
+| Writing a control message | 60 s | Session ends |
+| Writing a frame to a tunnel, other than a task's | 2 s | Tunnel closes |
+| Writing a task's input or output | None | |
 | Between two messages | None | |
-| Answer to a `PING`, sent every 5 s | 2 missed answers | Session ends |
+| Answer to a `PING`, sent after 5 s without a frame | 60 s | Session ends |
 | End of a task's tunnel after `exit` | 1 s | Tunnel gets reset |
-| Opening a tunnel after the answer | 1 s | `404` |
+| Opening a task's tunnel after the answer | 60 s | `404` |
+| Opening a port's tunnel after the answer | 1 s | `404` |
 
-A tunnel that closes hurts nobody else. A program that doesn't read its input is slow, and not an attack. Cutting its input would lose bytes. The host waits for it as long as the session lives, and only that stream stands still. The wait also ends with the task, or when the host detaches.
+A tunnel that closes hurts nobody else. A program that doesn't read its input is slow, and not an attack. Cutting its input would lose bytes. The host waits for it as long as the session lives, and only that stream stands still. The wait also ends with the task, or when the host detaches. Output works the same way: whoever reads it slowly, such as `less`, makes the program wait.
 
 The limits on rates and times are proposals. They stopped every flood in a test with hostile guests. Tests with a slow but honest guest are still pending.
 
@@ -1002,7 +1003,7 @@ The VM image does have a release of its own. [VM images](vm-images.md#contract-w
 
 ![The guest agent dials and does TLS. It sends its HMAC and gets one byte in return. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
 
-**Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, two `PING` answers are missing, or the guest goes over a limit from the tables above. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the workload counts as `lost`.
+**Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, a `PING` has no answer after 60 seconds, or the guest goes over a limit from the tables above. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the workload counts as `lost`.
 
 | Who | What happens when a session ends |
 | --- | --- |
@@ -1126,7 +1127,7 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 
 On the main branch, these parts of the new protocol are still unused: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
-At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and returns results for the host's calls, at most 16 at once, but it can't open a tunnel yet. Both ends are still unused. The calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`, each with its default time limit. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it. The host accepts a late answer to the newest 64 of those calls. The host also takes `container.exited` from the guest. An answer without a waiting call, a second answer, a message that doesn't fit its schema, or anything else from the guest ends the session. That's stricter than [Checks on the host](#checks-on-the-host). A session also ends for a message that takes more than 2 seconds to arrive after its length, or one that the host can't write within 10 seconds. Other methods and notifications are still to come.
+At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and returns results for the host's calls, at most 16 at once, but it can't open a tunnel yet. Both ends are still unused. The calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`, each with its default time limit. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it. The host accepts a late answer to the newest 64 of those calls. The host also takes `container.exited` from the guest. An answer without a waiting call, a second answer, a message that doesn't fit its schema, or anything else from the guest ends the session. That's stricter than [Checks on the host](#checks-on-the-host). A session also ends for a message that takes more than 2 seconds to arrive after its length, or one that the host can't write within 60 seconds. Other methods and notifications are still to come.
 
 Before networking, the new protocol replaces the old one in one step because networking needs it. They don't run side by side. Initially, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. After networking come the calls for files, Git, and workspaces.
 

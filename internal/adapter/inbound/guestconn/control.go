@@ -79,6 +79,10 @@ type Control struct {
 	starts map[string]bool
 }
 
+// Done is closed once this session is over, also when a newer one took its
+// place. No other connection closes it.
+func (c *Control) Done() <-chan struct{} { return c.done }
+
 // call is a request that the guest hasn't answered.
 type call struct {
 	method method

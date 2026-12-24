@@ -18,6 +18,9 @@ import (
 	"time"
 )
 
+// drainTimeout is how long a closed tunnel still reads what the host sends.
+const drainTimeout = 10 * time.Second
+
 // TunnelError reports a refusal by the host.
 type TunnelError struct {
 	StatusCode int
@@ -113,7 +116,7 @@ func (t *Tunnel) Write(data []byte) (int, error) {
 func (t *Tunnel) CloseWrite() error { return t.send.Close() } //nolint:wrapcheck // as above
 
 // Close ends the upload and unblocks pending operations. The receiver drains
-// the response in the background, for at most writeTimeout.
+// the response in the background, for at most drainTimeout.
 func (t *Tunnel) Close() error {
 	t.closing.Do(func() {
 		_ = t.send.Close()
@@ -122,7 +125,7 @@ func (t *Tunnel) Close() error {
 		go func() {
 			select {
 			case <-t.done:
-			case <-time.After(writeTimeout):
+			case <-time.After(drainTimeout):
 				t.cancel()
 			}
 		}()

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -188,7 +189,7 @@ func TestCancelledByLoss(t *testing.T) {
 
 		host.calls <- "x"
 
-		host.expect(t, 1, `"code":-32006,"data":{"reason":"session_lost"},"message":"session lost"`)
+		host.expect(t, 1, `"code":-32006,"data":{"reason":"session_lost"},"message":"the session was lost"`)
 		host.expect(t, 2, `"result"`)
 
 		err := <-served
@@ -205,9 +206,15 @@ func TestSlowHost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		session, _ := dial(t, peer{nil, nil}.ServeHTTP)
 
+		began := time.Now()
+
 		// The test would hang here without a deadline on Send.
 		for session.Send(make([]byte, shared.MaxMessage)) == nil {
 			synctest.Wait()
+		}
+
+		if waited := time.Since(began); waited != time.Minute {
+			t.Errorf("lost after %v", waited)
 		}
 	})
 }
@@ -216,13 +223,15 @@ func TestBadFunctions(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
+		long := strings.Repeat("a", 4000) // more than the schema allows
+
 		//nolint:exhaustruct_v5 // the others are unknown
 		host, _, _ := serveCalls(t, hostconn.Calls{
 			Health: func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
 				panic("boom")
 			},
 			Signal: func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error) {
-				return guestv1.SignalResult{}, fmt.Errorf("open /secret: %w", os.ErrNotExist)
+				return guestv1.SignalResult{}, fmt.Errorf("write /a\xff: %w%s", syscall.ENOSPC, long)
 			},
 			Exec: func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error) {
 				id := strings.Repeat("a", shared.MaxMessage) // too large
@@ -231,16 +240,16 @@ func TestBadFunctions(t *testing.T) {
 			},
 		})
 
-		const internal = `"code":-32603,"data":{"reason":"internal"},"message":"internal"`
+		const internal = `"code":-32603,"data":{"reason":"internal"},"message":"`
 
 		host.call(1, "health", `{}`)
-		host.expect(t, 1, internal)
+		host.expect(t, 1, internal+`the call panicked: boom"`)
 		host.call(2, "exec", command)
-		host.expect(t, 2, `"message":"result too large"`)
+		host.expect(t, 2, `"message":"the answer is too large"`)
 		host.call(3, "signal", `{"signal":"TERM","task_id":"one"}`)
 
 		got := <-host.answers
-		if strings.Contains(got, "secret") || !strings.Contains(got, internal) {
+		if len(got) > 2200 || !strings.Contains(got, internal+"write /a: no space left on device") {
 			t.Errorf("answer %s", got)
 		}
 	})

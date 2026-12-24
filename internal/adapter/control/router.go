@@ -9,11 +9,15 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
@@ -41,7 +45,8 @@ type Backend interface {
 	Health(ctx context.Context, params guestv1.HealthParams) (guestv1.HealthResult, error)
 }
 
-// Error is a JSON-RPC error returned over the control socket.
+// Error is a JSON-RPC error returned over the control socket. Its Message can be
+// text from the guest, so show people what Error returns, which quotes it.
 type Error guestv1.Error
 
 func (e *Error) Error() string {
@@ -51,19 +56,22 @@ func (e *Error) Error() string {
 // Router serves one JSON-RPC request per authenticated control connection and,
 // for exec (with a tunnel) or attach, bridges raw tunnel frames both ways.
 type Router struct {
-	Backend      Backend
+	Backend Backend
+	// WriteTimeout is for the reply alone. Output waits for its reader.
 	WriteTimeout time.Duration
 	checker      *wirecheck.Checker
+	log          *slog.Logger
 }
 
-// NewRouter builds a Router validating requests against the guest schemas.
-func NewRouter(backend Backend) (*Router, error) {
+// NewRouter builds a Router validating requests against the guest schemas. log
+// gets the errors that the command only sees as internal ones.
+func NewRouter(backend Backend, log *slog.Logger) (*Router, error) {
 	checker, err := wirecheck.New(guestv1.Schemas)
 	if err != nil {
 		return nil, fmt.Errorf("control schemas: %w", err)
 	}
 
-	return &Router{Backend: backend, WriteTimeout: defaultWriteTimeout, checker: checker}, nil
+	return &Router{Backend: backend, WriteTimeout: defaultWriteTimeout, checker: checker, log: log}, nil
 }
 
 // Serve handles one already-authenticated connection and closes it on return.
@@ -90,10 +98,11 @@ func (r *Router) Serve(ctx context.Context, conn net.Conn) {
 	}
 
 	tunnel, result, err := r.dispatch(ctx, req)
-	msg, merr := json.Marshal(makeReply(req.Id, result, err))
+	msg, merr := json.Marshal(r.makeReply(ctx, req, result, err))
 
 	if merr != nil || conn.SetWriteDeadline(time.Now().Add(timeout)) != nil ||
-		shared.WriteMessage(conn, msg) != nil || err != nil || tunnel == nil {
+		shared.WriteMessage(conn, msg) != nil || err != nil || tunnel == nil ||
+		conn.SetWriteDeadline(time.Time{}) != nil {
 		if tunnel != nil {
 			_ = tunnel.Close()
 		}
@@ -101,20 +110,25 @@ func (r *Router) Serve(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	bridge(ctx, conn, tunnel, timeout)
+	r.bridge(ctx, conn, tunnel)
 }
 
-func makeReply(reqID string, result any, err error) any {
+func (r *Router) makeReply(ctx context.Context, req guestv1.Request, result any, err error) any {
 	if err == nil {
 		body, merr := json.Marshal(result)
 		if merr == nil {
-			return guestv1.ResultResponse{Jsonrpc: guestv1.VersionN20, Id: reqID, Result: body}
+			return guestv1.ResultResponse{Jsonrpc: guestv1.VersionN20, Id: req.Id, Result: body}
 		}
 
 		err = merr
 	}
 
-	return guestv1.ErrorResponse{Jsonrpc: guestv1.VersionN20, Id: reqID, Error: toError(err)}
+	reply, known := toError(err)
+	if !known {
+		r.log.ErrorContext(ctx, "command failed", "method", req.Method, "error", err)
+	}
+
+	return guestv1.ErrorResponse{Jsonrpc: guestv1.VersionN20, Id: req.Id, Error: reply}
 }
 
 //nolint:ireturn // Tunnel is the caller's stream interface.
@@ -169,49 +183,101 @@ func unary[P, R any](
 	}
 }
 
-func toError(err error) guestv1.Error {
+// toError is what the command gets for err, and whether that says what failed.
+func toError(err error) (guestv1.Error, bool) {
 	if controlErr, ok := errors.AsType[*Error](err); ok {
-		return guestv1.Error(*controlErr)
+		return guestv1.Error(*controlErr), true
+	}
+
+	if guestErr, ok := errors.AsType[*guestconn.GuestError](err); ok {
+		return guestv1.Error(*guestErr), true
 	}
 
 	code, reason, msg := guestv1.ErrorCodeInternal, "internal", "internal error"
 
 	switch {
+	case errors.Is(err, guestconn.ErrSessionEnded), errors.Is(err, guestconn.ErrLost):
+		code, reason, msg = guestv1.ErrorCodeUnavailable, "unavailable", "guest connection lost"
 	case errors.Is(err, context.DeadlineExceeded):
 		code, reason, msg = guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", "timeout"
 	case errors.Is(err, context.Canceled):
 		code, reason, msg = guestv1.ErrorCodeUnavailable, "unavailable", "unavailable"
 	}
 
-	return guestv1.Error{Code: code, Message: msg, Data: guestv1.ErrorData{Reason: reason}}
+	return guestv1.Error{Code: code, Message: msg, Data: guestv1.ErrorData{Reason: reason}},
+		code != guestv1.ErrorCodeInternal
 }
 
-func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel, writeTimeout time.Duration) {
+// bridge passes the frames on until the command has ended or its reader is
+// gone. A reader that pauses makes the command wait.
+func (r *Router) bridge(ctx context.Context, conn net.Conn, tunnel Tunnel) {
 	defer context.AfterFunc(ctx, func() { _ = tunnel.Close(); _ = conn.Close() })()
 
-	var done sync.WaitGroup
+	var (
+		done   sync.WaitGroup
+		left   atomic.Bool // the reader is gone
+		exited bool
+	)
 
 	done.Go(func() {
-		defer func() { _ = tunnel.Close() }()
+		defer func() { left.Store(true); _ = tunnel.Close() }()
 
-		for {
-			frame, err := shared.ReadInput(conn)
-			if err != nil || tunnel.WriteFrame(frame) != nil {
-				return
-			}
-		}
+		r.passInput(ctx, conn, tunnel)
 	})
 
 	for {
 		frame, err := tunnel.ReadFrame()
-		if err != nil || conn.SetWriteDeadline(time.Now().Add(writeTimeout)) != nil ||
-			shared.WriteFrame(conn, frame) != nil {
+		if err != nil {
+			// Without a status, this would look like the command's own end.
+			if !exited && !left.Load() && ctx.Err() == nil {
+				r.log.ErrorContext(ctx, "command output lost", "error", err)
+
+				_ = shared.WriteFrame(conn, shared.Frame{
+					Channel: shared.Status, Payload: []byte(`{"type":"exit","lost":true}`),
+				})
+			}
+
 			break
 		}
+
+		if shared.WriteFrame(conn, frame) != nil {
+			break
+		}
+
+		exited = exited || isExit(frame)
 	}
 
 	_ = tunnel.Close()
 	_ = conn.Close()
 
 	done.Wait()
+}
+
+// passInput returns once the reader is gone. A command that takes no more input
+// still has output, so an error of the tunnel doesn't end it.
+func (r *Router) passInput(ctx context.Context, conn net.Conn, tunnel Tunnel) {
+	for {
+		frame, err := shared.ReadInput(conn)
+		if err != nil {
+			return
+		}
+
+		err = tunnel.WriteFrame(frame)
+		if err != nil {
+			if !errors.Is(err, guestconn.ErrExited) {
+				r.log.ErrorContext(ctx, "command input lost", "error", err)
+			}
+
+			_, _ = io.Copy(io.Discard, conn)
+
+			return
+		}
+	}
+}
+
+func isExit(frame shared.Frame) bool {
+	var status guestv1.ExecStatus
+
+	return frame.Channel == shared.Status && json.Unmarshal(frame.Payload, &status) == nil &&
+		status.Type == guestv1.ExecStatusTypeExit
 }

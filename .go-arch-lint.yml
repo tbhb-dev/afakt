@@ -249,7 +249,7 @@ deps:
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
-  control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
+  control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wirecheck]}
   in_httpapi: {mayDependOn: [s_errs, domain, app, api], canUse: [xsys]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}

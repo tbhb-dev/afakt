@@ -30,6 +30,8 @@ const (
 	maxCalls = 16
 	// maxGraceMs is the longest grace_ms of the schema of shutdown.
 	maxGraceMs = 60_000
+	// maxText is the longest message of the schema of an error.
+	maxText = 2048
 
 	// The time limits of the methods: a default, and the most.
 	quick, quickest = time.Second, 5 * time.Second
@@ -52,7 +54,8 @@ type Calls struct {
 }
 
 // CallError is an error of a function, with what the host is to act on. Any
-// other error reaches the host as an internal one.
+// other error reaches the host as an internal one. The host gets the text of
+// both, for people.
 type CallError struct {
 	Code   guestv1.ErrorCode
 	Reason string
@@ -313,7 +316,7 @@ func await(ctx context.Context, work run) (any, error) {
 			if value := recover(); value != nil {
 				slog.Error("call panicked", "panic", value, "stack", string(debug.Stack()))
 
-				got = outcome{nil, errPanic}
+				got = outcome{nil, fmt.Errorf("%w: %v", errPanic, value)}
 			}
 
 			done <- got
@@ -352,8 +355,8 @@ func (s *server) answer(request guestv1.RequestId, result any, failed error) err
 }
 
 // encode builds the response to one request, and returns the error that it
-// reports. The host gets an error's reason, and never its text, which can hold
-// paths of the guest.
+// reports. The host gets the error's text too, because nobody keeps the guest's
+// log. It can hold anything, so the host shortens and quotes it.
 func encode(request guestv1.RequestId, result any, failed error) ([]byte, error) {
 	if failed == nil {
 		var message []byte
@@ -375,7 +378,8 @@ func encode(request guestv1.RequestId, result any, failed error) ([]byte, error)
 	known := failure(guestv1.ErrorCodeInternal, "internal", failed)
 	errors.As(failed, &known) // leaves it as it is without one
 
-	text := strings.ReplaceAll(known.Reason, "_", " ")
+	text := failed.Error()
+	text = strings.ToValidUTF8(text[:min(len(text), maxText)], "")
 	message, err := json.Marshal(guestv1.ErrorResponse{
 		Id: request, Jsonrpc: guestv1.VersionN20,
 		Error: guestv1.Error{

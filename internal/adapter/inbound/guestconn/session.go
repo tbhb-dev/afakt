@@ -23,8 +23,11 @@ import (
 const (
 	// helloTimeout runs from the accepted certificate to the end of hello's body.
 	helloTimeout = 2 * time.Second
-	// writeTimeout is how long one write may wait for a guest to read.
-	writeTimeout = 10 * time.Second
+	// writeTimeout is how long one write may wait for a guest to read, and
+	// pingTimeout how long a guest may take to answer a PING. A busy or sleeping
+	// machine pauses its guest for that long without losing the session.
+	writeTimeout = time.Minute
+	pingTimeout  = time.Minute
 	pingInterval = 5 * time.Second
 	// The page's limits on open streams and on what one of them can send ahead.
 	maxStreams   = 144
@@ -98,7 +101,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 			MaxReceiveBufferPerStream:     streamWindow,
 			MaxReceiveBufferPerConnection: maxUnacknowledgedBytes, // all streams' windows
 			SendPingTimeout:               pingInterval,
-			PingTimeout:                   pingInterval,
+			PingTimeout:                   pingTimeout,
 			WriteByteTimeout:              writeTimeout,
 		},
 	}
