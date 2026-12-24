@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -23,9 +24,11 @@ const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) 
 	`except attr(tags, '(^\[|, )manual(, |\]$)', //...)) ` +
 	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))"
 
-// CI runs the tests of these packages again, with Postgres.
-const store, server = "//internal/adapter/outbound/store/postgres:all",
-	"//internal/bootstrap/server:all"
+// needsPostgres finds the lines of a profile that no test here ran, in the two
+// packages whose tests CI runs again with Postgres.
+var needsPostgres = regexp.MustCompile(
+	`(?m)^(\S+/internal/(?:adapter/outbound/store/postgres|bootstrap/server)/\S+ \d+) 0$`,
+)
 
 type result struct {
 	Name   string `json:"name"`
@@ -69,6 +72,7 @@ type checker struct {
 	stderr         io.Writer
 	hook           bool
 	cover          []string // --config=cover, or nothing.
+	files          []string // The changed Go files.
 	report         report
 }
 
@@ -105,7 +109,17 @@ func (c *checker) check(ctx context.Context, ref string) error {
 
 	if len(packages) > 0 {
 		c.cover = []string{"--config=cover"}
-		c.checkCoverage(ctx, base, packages, c.checkTests(ctx, packages))
+
+		var out strings.Builder
+
+		err = c.measure(ctx, &out, base, c.checkTests(ctx, packages))
+		c.report.add("coverage", out.String(), err)
+	}
+
+	// golangci_lint_test includes the formatters, but the hook leaves it out.
+	if len(c.files) > 0 {
+		format := []string{"@afakt_rules_go//private:golangci_fmt_tool", "--", "fmt", "--diff"}
+		c.report.add("Go formatting", "", c.bazel(ctx, "run", slices.Concat(format, c.files)...))
 	}
 
 	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
@@ -144,26 +158,32 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 	return c.bazel(ctx, "test", args...)
 }
 
-// packages lists the Bazel packages that hold a changed Go file.
+// packages lists the Bazel packages that hold a changed Go file, and keeps the
+// path of each file that still exists.
 func (c *checker) packages(ctx context.Context, base string) ([]string, error) {
-	out, err := c.read(ctx, "git", "diff", "--name-only", "--no-renames", base, "--",
-		"*.go", ":(exclude)vendor/", ":(exclude)rules/")
-	if err != nil {
-		return nil, err
-	}
+	out, err := c.read(ctx, "git", "diff", "-z", "--name-only", "--no-renames", base, "--",
+		"*.go", ":(exclude)vendor/", ":(exclude)rules/", ":(exclude,glob)**/testdata/**")
 
 	var found []string
 
-	for name := range strings.Lines(out) {
-		dir := path.Dir(name) // The newline is in the last element.
+	for name := range strings.SplitSeq(out, "\x00") {
+		dir := path.Dir(name)
 
-		_, err = os.Stat(filepath.Join(dir, "BUILD.bazel"))
-		if err == nil {
+		_, missing := os.Stat(filepath.Join(dir, "BUILD.bazel"))
+		if name != "" && missing == nil {
 			found = append(found, "/"+path.Join("/", dir)+":all")
+		}
+
+		// bazelisk run changes the folder, so the path is absolute.
+		full, _ := filepath.Abs(name)
+
+		_, missing = os.Stat(full)
+		if name != "" && missing == nil {
+			c.files = append(c.files, full)
 		}
 	}
 
-	return slices.Compact(slices.Sorted(slices.Values(found))), nil
+	return slices.Compact(slices.Sorted(slices.Values(found))), err
 }
 
 // checkTests runs the tests that depend on the packages, and returns them.
@@ -181,20 +201,6 @@ func (c *checker) checkTests(ctx context.Context, packages []string) []string {
 	c.report.add("tests", "", err)
 
 	return tests
-}
-
-func (c *checker) checkCoverage(ctx context.Context, base string, packages, tests []string) {
-	var out strings.Builder
-
-	err := c.measure(ctx, &out, base, tests)
-	if err != nil && (slices.Contains(packages, store) || slices.Contains(packages, server)) {
-		out.WriteString("error: " + err.Error() +
-			"\nnot a failure here, because CI also runs the Postgres tests\n")
-
-		err = nil
-	}
-
-	c.report.add("coverage", out.String(), err)
 }
 
 // measure joins the profiles of these tests for the coverage command. Earlier
@@ -217,7 +223,7 @@ func (c *checker) measure(ctx context.Context, out io.Writer, base string, tests
 
 		content, err := os.ReadFile(name) //nolint:gosec // Bazel named the folder and the test.
 		if err == nil {
-			_, err = profile.Write(content)
+			_, err = profile.Write(needsPostgres.ReplaceAll(content, []byte("$1 1")))
 		}
 
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {

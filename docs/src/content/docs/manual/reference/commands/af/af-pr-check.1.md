@@ -70,7 +70,10 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The Bazel tests that depend on the Bazel packages of the changed Go files, without manual tests. It also runs the domain tests that depend on those packages. It leaves out Go files under `vendor/` and `rules/`.
 
 `coverage`
-: The same rule as `af pr coverage`, with the coverage that those tests wrote. CI decides the coverage of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server`, because it also tests them with Postgres. A change in either package never fails this check.
+: The same rule as `af pr coverage`, with the coverage that those tests wrote. It takes the lines of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server` as covered, because CI also tests these packages with Postgres. CI decides their coverage.
+
+`Go formatting`
+: The formatters that `.golangci.yml` turns on, for the changed Go files.
 
 `linters and formatting`
 : `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
@@ -81,7 +84,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 `JS BUILD files`
 : `bazelisk run //:gazelle.check`.
 
-A change without Go files in a Bazel package has no `tests` or `coverage` check.
+A change without Go files in a Bazel package has no `tests` or `coverage` check, and one without Go files has no `Go formatting` check.
 
 ## Not checked locally
 
@@ -124,6 +127,7 @@ PASS tests
 PASS coverage
 coverage 40 of 44 lines (90%)
 uncovered internal/prsize/prsize.go:40-43
+PASS Go formatting
 PASS linters and formatting
 PASS BUILD files
 PASS JS BUILD files

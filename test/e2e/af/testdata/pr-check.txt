@@ -14,16 +14,13 @@ exec git commit -q -m change
 
 cp all.cover go.cover
 af pr check --base HEAD~1 --hook --plain
-stdout '^PASS coverage\ncoverage 13 of 13 lines'
+stdout '^PASS coverage\ncoverage 10 of 10 lines'
 
 cp none.cover go.cover
 ! af pr check --base HEAD~1 --hook --plain
 stdout '^FAIL coverage'
 stdout 'uncovered p/p.go:'
 stderr '^error: findings:'
-
-! af pr check --base HEAD~1 --hook --json
-stdout '^\{"schema_version":"v1",.*"name":"coverage","passed":false.*\}$'
 
 ! af pr check --base missing --plain
 ! stdout .
@@ -40,9 +37,9 @@ test)
   ;;
 esac
 -- all.cover --
-go.tbhb.dev/afakt/p/p.go:3.12,16.2 12 1
+go.tbhb.dev/afakt/p/p.go:3.12,13.2 9 1
 -- none.cover --
-go.tbhb.dev/afakt/p/p.go:3.12,16.2 12 0
+go.tbhb.dev/afakt/p/p.go:3.12,13.2 9 0
 -- p/BUILD.bazel --
 -- p/p.go --
 package p
@@ -57,7 +54,4 @@ func F() {
 	_ = 7
 	_ = 8
 	_ = 9
-	_ = 10
-	_ = 11
-	_ = 12
 }

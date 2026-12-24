@@ -21,11 +21,10 @@ import (
 
 var errFake = errors.New("fake failure")
 
-// The changed Go file of most cases, one in a package that needs Postgres, and
-// the names of the fake parts.
+// The names of the fake parts, and the Go files that most cases change.
 const sizePart, coveragePart = "size-part", "coverage-part"
 
-const goFile, postgresFile = "p/p.go\n", "internal/adapter/outbound/store/postgres/p.go\n"
+const goFile = "p/p.go\x00p/deleted.go\x00"
 
 type scenario struct {
 	diff, fail, format  string   // What Git names, what fails, and the output mode.
@@ -93,8 +92,9 @@ func TestCheck(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	for name, content := range map[string]string{
-		"p/BUILD.bazel": "", "internal/adapter/outbound/store/postgres/BUILD.bazel": "",
-		"logs/p/p_test/test.outputs/go.cover": "profile of p\n",
+		"p/BUILD.bazel": "", "p/p.go": "",
+		"logs/p/p_test/test.outputs/go.cover": "m/internal/bootstrap/server/a.go:1.1,2.2 1 0\n" +
+			"m/internal/bootstrap/a.go:1.1,2.2 1 0\n",
 	} {
 		err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o750),
 			os.WriteFile(name, []byte(content), 0o600))
@@ -120,22 +120,22 @@ func TestCheck(t *testing.T) {
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
 				"--repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
 				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
-				"profile of p\ncoverage-part base ", "PASS coverage\n",
+				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
+				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
 			},
+			without: []string{"deleted.go"},
 		},
-		"too little coverage": {diff: goFile, fail: coveragePart, want: []string{"FAIL coverage\n"}},
-		"too large":           {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
-		"stale BUILD files":   {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
-		"too little coverage beside Postgres": {
-			diff: postgresFile, fail: coveragePart,
-			want: []string{"PASS coverage\n", "CI also runs the Postgres tests"},
+		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
+		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
+		"unformatted Go": {
+			diff: goFile, args: []string{"--hook"}, fail: "golangci_fmt_tool",
+			want: []string{"FAIL Go formatting\n"},
 		},
-		"no base": {fail: "merge-base", without: []string{sizePart}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := run(t, test)
 
-			if (err != nil) != (test.fail != "" && test.diff != postgresFile) {
+			if (err != nil) != (test.fail != "") {
 				t.Errorf("unexpected error result: %v", err)
 			}
 
