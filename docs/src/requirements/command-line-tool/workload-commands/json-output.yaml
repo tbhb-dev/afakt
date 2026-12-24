@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zqfmbb4799xzh5w10r
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks `list` or `view` for JSON
+  system: workload commands
+  shall: print the same facts as JSON
+x-afakt-reason: Scripts and agents read this, and a table made for people changes its layout.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  same-facts:
+    method: test
+    level: part
+    shows: The JSON has each value that the table shows.

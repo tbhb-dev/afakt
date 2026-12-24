@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zpev48tth80r3xygpy
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload doesn't answer
+  system: delete command
+  shall: remove the workload within 15 seconds
+x-afakt-reason: A stuck workload is the one that people most want to be rid of, and a hostile one shouldn't be able to delay its end.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/stop-anything.yaml"
+    - "../../../../content/docs/knowledge/engineering/security/threats/delayed-stop.md"
+    - "../../../../content/docs/knowledge/engineering/security/guarantees/stop-without-cooperation.md"
+x-afakt-verification:
+  silent-guest:
+    method: test
+    level: whole
+    shows: With a guest that never answers, `delete` succeeds within 15 seconds.
