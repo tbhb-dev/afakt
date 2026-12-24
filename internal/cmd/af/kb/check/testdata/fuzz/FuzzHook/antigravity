@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"hookEventName\":\"PostToolUse\",\"cwd\":\"/repo\",\"stepIdx\":3,\"toolCall\":{\"id\":\"1\",\"name\":\"run_command\",\"args\":{\"CommandLine\":\"rm a.md\"}},\"result\":\"removed\",\"error\":\"\"}")

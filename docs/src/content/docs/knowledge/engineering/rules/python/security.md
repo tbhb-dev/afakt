@@ -53,4 +53,4 @@ This standard has no exceptions.
 
 - [Python standard](index.md)
 - [Security standard](../security.md)
-- [Go security standard](../go/security.md)
+- [Go security standard](../../../../../../rules/engineering/go/security.yaml)
