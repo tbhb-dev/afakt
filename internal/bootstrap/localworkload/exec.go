@@ -23,6 +23,7 @@ const (
 	killGrace = time.Second
 
 	notStarted   = "no command was started in the workload"
+	maybeStarted = "stopped waiting: the command may have run in the workload"
 	commandEnded = "the command in the workload ended"
 	commandKill  = "killed the command in the workload"
 	stillRunning = "the command may still be running in the workload"
@@ -39,7 +40,7 @@ func (interruption) Is(target error) bool { return target == context.Canceled }
 type connector func(context.Context) (port.Guest, error)
 
 // execute runs args in the guest that connect returns. A signal on signals goes
-// to the command.
+// to the command, or ends the wait for its start.
 func execute(
 	ctx context.Context,
 	connect connector,
@@ -48,7 +49,14 @@ func execute(
 	stdout, stderr io.Writer,
 	signals <-chan os.Signal,
 ) (int, error) {
-	guest, err := await(ctx, connect, signals)
+	// Canceling a launch would stop the workload itself.
+	guest, err := await(ctx, signals, notStarted, func() (port.Guest, error) {
+		return connect(context.WithoutCancel(ctx))
+	})
+	if ctx.Err() != nil {
+		return 0, interruption(notStarted)
+	}
+
 	if err != nil {
 		return 0, err
 	}
@@ -62,7 +70,9 @@ func execute(
 
 	command.Args = args
 
-	proc, err := guest.Start(running, command, stdout, stderr)
+	proc, err := await(ctx, signals, maybeStarted, func() (port.Process, error) {
+		return guest.Start(running, command, stdout, stderr)
+	})
 	if err != nil {
 		return 0, errors.Join(err)
 	}
@@ -101,33 +111,35 @@ func guestSignal(sig os.Signal) workload.Signal {
 	return workload.Interrupt
 }
 
-// await connects without ctx's cancellation, which would stop the workload
-// itself if it arrived during a launch. An interrupt abandons the attempt.
+// await returns the result of call. A signal or the end of ctx abandons the
+// call, which can go on, and returns abandoned.
 //
-//nolint:ireturn // It passes on the Guest port.
-func await(ctx context.Context, connect connector, signals <-chan os.Signal) (port.Guest, error) {
+//nolint:ireturn // It passes on the result of call.
+func await[T any](
+	ctx context.Context, signals <-chan os.Signal, abandoned interruption, call func() (T, error),
+) (T, error) {
 	type result struct {
-		guest port.Guest
+		value T
 		err   error
 	}
 
 	results := make(chan result, 1)
 
 	go func() {
-		guest, err := connect(context.WithoutCancel(ctx))
-		results <- result{guest: guest, err: err}
+		value, err := call()
+		results <- result{value: value, err: err}
 	}()
 
 	select {
 	case found := <-results:
-		if ctx.Err() == nil {
-			return found.guest, found.err
-		}
+		return found.value, found.err
 	case <-signals:
 	case <-ctx.Done():
 	}
 
-	return nil, interruption(notStarted)
+	var none T
+
+	return none, abandoned
 }
 
 // inputReader keeps a failure to read apart from a failure to write.
