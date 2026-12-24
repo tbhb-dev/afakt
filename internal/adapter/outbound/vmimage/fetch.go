@@ -32,7 +32,7 @@ const (
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
 
-// Fetcher fetches images from public registries. It signs in to none.
+// Fetcher fetches images from registries. Without a Credential, it signs in to none.
 type Fetcher struct {
 	Cache     string            // The folder that every image shares.
 	Progress  *Progress         // Shared by fetches at the same time. Nil shows none.
@@ -41,6 +41,8 @@ type Fetcher struct {
 	// Verify gets the digest that the reference stands for and the Sigstore bundles
 	// beside it, before any part of the image arrives. Nil checks no signature.
 	Verify func(ctx context.Context, digest string, bundles [][]byte) error
+	// Credential signs in to the registry of the reference, and nowhere else.
+	Credential auth.CredentialFunc
 }
 
 // pull fetches from one repository.
@@ -79,6 +81,12 @@ func (f Fetcher) open(reference string) (*pull, error) {
 	}
 
 	var client auth.Client
+
+	// oras-go would also sign in at another public host, or on another port.
+	if f.Credential != nil {
+		client.Credential = f.Credential
+		base = &registryhttp.SignIn{Base: base, Host: repo.Reference.Host()}
+	}
 
 	var web http.Client
 

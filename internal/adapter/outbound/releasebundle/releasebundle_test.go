@@ -198,6 +198,10 @@ func TestVerify(t *testing.T) {
 			signing: signing{issuer: otherIssuer},
 			want:    wantMismatch("issuer", actions, otherIssuer),
 		},
+		"issuer that clears the screen": {
+			signing: signing{issuer: otherIssuer + "\x1b[2J\u202e"},
+			want:    wantMismatch("issuer", actions, otherIssuer+`\x1b[2J\u202e`),
+		},
 		"signer that the list names": {
 			signing: signing{identity: other},
 			want:    wantMismatch("SAN", workflow, other),
@@ -278,22 +282,23 @@ func TestImageSignature(t *testing.T) {
 	digest, signer := fixture[len(fixture)-2], fixture[len(fixture)-1]
 	good := must(os.ReadFile("testdata/image.sigstore.json"))
 	trusted := must(root.NewTrustedRootFromPath("testdata/trusted_root.json"))
-	issuer, private := releasebundle.ImageSigner()
+	issuer, private, statement := releasebundle.ImageSigner()
 	otherWorkflow := strings.Replace(signer, "base-images", "ci", 1)
 	otherBranch := strings.Replace(signer, "main", "topic", 1)
 
 	// Written out, so that a typing error in the constants shows.
 	if issuer != "https://token.actions.githubusercontent.com" ||
 		private != "https://github.com/tbhb-dev/tbhbdev-private/.github/workflows/"+
-			"afakt-workload-agents.yml@refs/heads/main" {
-		t.Errorf("the publisher is %s from %s", private, issuer)
+			"afakt-workload-agents.yml@refs/heads/main" ||
+		statement != "https://sigstore.dev/cosign/sign/v1" {
+		t.Errorf("the publisher is %s from %s, with %s", private, issuer, statement)
 	}
 
 	//nolint:exhaustruct_v5 // A case names only what it changes.
 	for title, test := range map[string]struct {
-		issuer, signer, digest string
-		bundles                [][]byte
-		good                   bool
+		issuer, signer, statement, digest string
+		bundles                           [][]byte
+		good                              bool
 	}{
 		"good":                   {bundles: [][]byte{good}, good: true},
 		"good after a broken":    {bundles: [][]byte{[]byte("{"), good}, good: true},
@@ -303,11 +308,13 @@ func TestImageSignature(t *testing.T) {
 		"other workflow":         {signer: otherWorkflow, bundles: [][]byte{good}},
 		"other branch":           {signer: otherBranch, bundles: [][]byte{good}},
 		"private image's signer": {signer: private, bundles: [][]byte{good}},
+		"list of software":       {statement: "https://spdx.dev/Document", bundles: [][]byte{good}},
 		"other digest":           {digest: "sha256:" + strings.Repeat("a", 64), bundles: [][]byte{good}},
 		"no digest":              {digest: "latest", bundles: [][]byte{good}},
 	} {
 		err := releasebundle.VerifyImageWith(trusted, cmp.Or(test.issuer, issuer),
-			cmp.Or(test.signer, signer), cmp.Or(test.digest, digest), test.bundles...)
+			cmp.Or(test.signer, signer), cmp.Or(test.statement, statement),
+			cmp.Or(test.digest, digest), test.bundles...)
 		if (err == nil) != test.good || errors.Is(err, releasebundle.ErrSignature) == test.good {
 			t.Errorf("%s: %v", title, err)
 		}

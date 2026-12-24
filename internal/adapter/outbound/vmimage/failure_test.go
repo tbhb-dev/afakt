@@ -62,6 +62,7 @@ func TestClassify(t *testing.T) {
 	}{
 		{wrap(registryhttp.ErrSilent), registryhttp.ErrSilent.Error(), true},
 		{answer(http.StatusForbidden), "403 Forbidden: only public images work", false},
+		{wrap(registryhttp.ErrOrigin), registryhttp.ErrOrigin.Error(), false},
 		{answer(http.StatusBadGateway), "the registry answered 502 Bad Gateway", true},
 		{errdef.ErrNotFound, "not found", false},
 		{content.ErrMismatchedDigest, ErrMismatch.Error(), false},
