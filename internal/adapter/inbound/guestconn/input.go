@@ -4,7 +4,6 @@
 package guestconn
 
 import (
-	"bytes"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -85,10 +84,7 @@ func (e *Exec) Resize(size guestv1.TtySize) error {
 }
 
 func (e *Exec) sendInput(channel shared.Channel, payload []byte) error {
-	// A copy, because this can return while the frame is still being written.
-	next := inputFrame{
-		shared.Frame{Channel: channel, Payload: bytes.Clone(payload)}, make(chan error, 1),
-	}
+	next := inputFrame{shared.Frame{Channel: channel, Payload: payload}, make(chan error, 1)}
 
 	select {
 	case <-e.inputDone: // first, so that nothing is sent once the input has ended
@@ -98,12 +94,7 @@ func (e *Exec) sendInput(channel shared.Channel, payload []byte) error {
 
 	select {
 	case e.input <- next:
-		// A guest that reads nothing holds up the write, also past its reset.
-		select {
-		case err := <-next.sent:
-			return err
-		case <-e.inputDone:
-		}
+		return <-next.sent
 	case <-e.inputDone:
 	case <-e.session:
 	}
