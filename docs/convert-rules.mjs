@@ -50,7 +50,11 @@ export function destination(path) {
   return topic && topic !== "index" ? `docs/src/rules/${area}/${topic}.yaml` : undefined
 }
 
-const guide = yaml => `${KNOWLEDGE}/engineering/guides/${yaml.split("/").slice(4).join("-").replace(/yaml$/, "md")}`
+/** The guide for what a rules file has no place for, in the same area. */
+function guide(yaml) {
+  const [, , , area, ...topic] = yaml.split("/")
+  return `${KNOWLEDGE}/${area}/guides/${topic.join("-").replace(/yaml$/, "md")}`
+}
 
 /** What a link in the file `from` leads to: a repository path and the rest of the link. Links to other sites have none. */
 function resolve(url, from) {
@@ -94,16 +98,18 @@ export function canonical(text, from) {
   return show(parser.parse(text))
 }
 
-/** A standards page in parts: its fields, the nodes of each section, and the cells of each rule. */
+/** A standards page in parts: its fields, the nodes of each section, its HTML comments, and the cells of each rule. */
 function standard(text, path) {
   const [head, front] = /^---\n([\s\S]*?)\n---\n/.exec(text)
   const body = text.slice(head.length)
   const raw = nodes => nodes.length ? body.slice(nodes[0].position.start.offset, nodes.at(-1).position.end.offset) : ""
   const sections = {}
+  const comments = []
   let name = "Preface"
   for (const node of parser.parse(body).children) {
     if (node.type === "heading" && node.depth === 2) name = raw(node.children)
-    else if (node.type !== "html" && node.depth !== 1) (sections[name] ??= []).push(node)
+    else if (node.type === "html") comments.push(raw([node]))
+    else if (node.depth !== 1) (sections[name] ??= []).push(node)
   }
   const cells = row => row.children.map(cell => raw(cell.children).replaceAll("\\|", "|"))
   const isRules = node => node.type === "table" && cells(node.children[0]).join().replaceAll("`", "").toLowerCase() === COLUMNS
@@ -113,9 +119,10 @@ function standard(text, path) {
     ({ id: id.replaceAll("`", ""), level: level.replaceAll("`", ""), rule, reason, check }))
   if (new Set(rules.map(({ id }) => id)).size < rules.length) throw new Error(`${path}: repeats a rule ID`)
   const [, list = ""] = /Retired IDs \(never reused\)([\s\S]*?)(?:\n#|$)/.exec(raw(sections.Rules)) ?? []
-  const isRetired = node => /^\W*Retired IDs/.test(raw([node])) || raw([node]) === "None."
-  sections.Rules = sections.Rules.filter(node => !isRules(node) && !isRetired(node))
-  return { fields: parse(front), sections, rules, retired: list.match(/[a-z][a-z0-9-]*-\d{3}/g) ?? [], raw }
+  const startsRetired = node => /^\W*Retired IDs/.test(raw([node]))
+  const isRetired = (node, i, nodes) => startsRetired(node) || (i > 0 && startsRetired(nodes[i - 1]) && raw([node]) === "None.")
+  sections.Rules = sections.Rules.filter((node, i, nodes) => !isRules(node) && !isRetired(node, i, nodes))
+  return { fields: parse(front), sections, comments, rules, retired: list.match(/[a-z][a-z0-9-]*-\d{3}/g) ?? [], raw }
 }
 
 /** Each check in an `enforced_by` cell: a program, a link, `review`, or words that name something else. */
@@ -249,43 +256,58 @@ const redate = text => text.replace(/^---\n[\s\S]*?\n---\n/, front => /^updated:
   ? front.replace(/^updated:.*$/m, `updated: "${now.slice(0, 10)}"`)
   : front.replace(/^(generated:\n(?: .*\n)*? {2}at:).*$/m, (_, start) => `${start} "${now}"`))
 
+/** What a standards page becomes: its rules file, a guide if it needs one, and the text that has no place yet. */
+export function split(text, path, gone) {
+  const { fields, sections, comments, rules, retired, raw } = standard(text, path)
+  const yaml = destination(path)
+  const line = nodes => relink(raw(nodes).replace(/\s*\n\s*/g, " "), path, yaml, gone)
+  // A scope's list or table goes to the guide, with the sentence before it and everything after it.
+  const cut = sections.Scope.findIndex(node => node.type !== "paragraph" || raw([node]).endsWith(":"))
+  const breakdown = sections.Scope.splice(cut < 0 ? Infinity : cut)
+  const exceptions = sections.Exceptions.flatMap(node => node.type === "list" ? node.children.map(item => line(item.children)) : line([node]))
+    .filter(text => !/^(Otherwise )?this standard has no exceptions\.$|^No other exceptions apply\.$/i.test(text))
+  const rest = Object.entries({ Preface: sections.Preface, Scope: breakdown, Rules: sections.Rules, "How it's checked": sections["How it's checked"] })
+    .filter(([, nodes]) => nodes?.length)
+  const keepsGuide = rest.some(([, nodes]) => nodes.some(node => node.type !== "paragraph"))
+  const status = fields.status === "active" ? "approved" : fields.status
+  const shared = { title: fields.title.replace(/ standard$/, ""), description: fields.description }
+  const doc = new Document({
+    type: "Rules", ...shared, "x-afakt-id": newId(), "x-afakt-rules-status": status,
+    "x-afakt-scope": line(sections.Scope),
+    "x-afakt-rules": Object.fromEntries(rules.map(({ id, level, rule, reason }) =>
+      [id, { level, rule: relink(rule, path, yaml, gone), reason: relink(reason, path, yaml, gone), verification: [] }])),
+    ...retired.length && { "x-afakt-retired-rules": retired },
+    ...exceptions.length && { "x-afakt-exceptions": exceptions },
+    ...keepsGuide && { "x-afakt-relations": { "explained-by": [relative(dirname(yaml), guide(yaml))] } },
+  })
+  for (const { id, check } of rules) doc.getIn(["x-afakt-rules", id]).items.at(-1).key.commentBefore = ` was: ${check}`
+  const files = new Map([[yaml, `---\n${doc.toString({ lineWidth: 0 })}`]])
+  if (keepsGuide) {
+    const front = { type: "Guide", ...shared, "x-afakt-id": newId(), "x-afakt-guide-status": status,
+      generated: { by: "process:convert-rules", at: now, ...Array.isArray(fields.generated) && { "x-afakt-contributors": fields.generated } } }
+    const body = rest.map(([name, nodes]) => [`## ${name}`, ...nodes.map(node => raw([node]))].join("\n\n"))
+    files.set(guide(yaml), `---\n${stringify(front, { lineWidth: 0 }).replace(/\bat: (\S+Z)$/gm, 'at: "$1"')}---\n\n# ${shared.title}\n\n${relink([...comments, ...body].join("\n\n"), path, guide(yaml), gone)}\n`)
+  }
+  const purpose = raw(sections.Purpose ?? [])
+  const known = stems(fields.description)
+  const homeless = [
+    ...[...stems(purpose)].some(word => !known.has(word)) ? [["Purpose", purpose]] : [],
+    ...keepsGuide ? [] : [...comments.map(comment => ["a comment", comment]), ...rest.map(([name, nodes]) => [name, raw(nodes)])],
+  ]
+  return { files, homeless, count: rules.length }
+}
+
 function convert(topics) {
   const gone = new Set(topics.map(topic => FOLDERS.map(folder => `${folder}/${topic}.md`).find(existsSync) ?? topic))
   for (const path of gone) {
-    const { fields, sections, rules, retired, raw } = standard(read(path), path)
-    const yaml = destination(path)
-    const line = nodes => relink(raw(nodes).replace(/\s*\n\s*/g, " "), path, yaml, gone)
-    // A scope's list or table goes to the guide, with the sentence before it and everything after it.
-    const cut = sections.Scope.findIndex(node => node.type !== "paragraph" || raw([node]).endsWith(":"))
-    const breakdown = sections.Scope.splice(cut < 0 ? Infinity : cut)
-    const exceptions = sections.Exceptions.flatMap(node => node.type === "list" ? node.children.map(item => line(item.children)) : line([node]))
-      .filter(text => !/^(Otherwise )?this standard has no exceptions\.$|^No other exceptions apply\.$/i.test(text))
-    const rest = Object.entries({ Preface: sections.Preface, Scope: breakdown, Rules: sections.Rules, "How it's checked": sections["How it's checked"] })
-      .filter(([, nodes]) => nodes?.length)
-    const keepsGuide = rest.some(([, nodes]) => nodes.some(node => node.type !== "paragraph"))
-    const status = fields.status === "active" ? "approved" : fields.status
-    const shared = { title: fields.title.replace(/ standard$/, ""), description: fields.description }
-    const doc = new Document({
-      type: "Rules", ...shared, "x-afakt-id": newId(), "x-afakt-rules-status": status,
-      "x-afakt-scope": line(sections.Scope),
-      "x-afakt-rules": Object.fromEntries(rules.map(({ id, level, rule, reason }) =>
-        [id, { level, rule: relink(rule, path, yaml, gone), reason: relink(reason, path, yaml, gone), verification: [] }])),
-      ...retired.length && { "x-afakt-retired-rules": retired },
-      ...exceptions.length && { "x-afakt-exceptions": exceptions },
-      ...keepsGuide && { "x-afakt-relations": { "explained-by": [relative(dirname(yaml), guide(yaml))] } },
-    })
-    for (const { id, check } of rules) doc.getIn(["x-afakt-rules", id]).items.at(-1).key.commentBefore = ` was: ${check}`
-    mkdirSync(dirname(yaml), { recursive: true })
-    writeFileSync(yaml, `---\n${doc.toString({ lineWidth: 0 })}`)
-    console.log(`${path} -> ${yaml}: ${rules.length} rules`)
-    if (keepsGuide) {
-      const front = { type: "Guide", ...shared, "x-afakt-id": newId(), "x-afakt-guide-status": status,
-        generated: { by: "process:convert-rules", at: now, ...Array.isArray(fields.generated) && { "x-afakt-contributors": fields.generated } } }
-      const body = rest.map(([name, nodes]) => [`## ${name}`, ...nodes.map(node => raw([node]))].join("\n\n")).join("\n\n")
-      mkdirSync(dirname(guide(yaml)), { recursive: true })
-      writeFileSync(guide(yaml), `---\n${stringify(front, { lineWidth: 0 }).replace(/\bat: (\S+Z)$/gm, 'at: "$1"')}---\n\n# ${shared.title}\n\n${relink(body, path, guide(yaml), gone)}\n`)
-      console.log(`Wrote ${guide(yaml)}. Edit it, and fold what checks a rule into the rule's verification.`)
-    } else for (const [name, nodes] of rest) console.log(`Has no place yet, from ${name}:\n${raw(nodes)}`)
+    const { files, homeless, count } = split(read(path), path, gone)
+    console.log(`${path}: ${count} rules`)
+    for (const [file, text] of files) {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, text)
+      console.log(`Wrote ${file}.${file.endsWith(".md") ? " Edit it, and fold what checks a rule into the rule's verification." : ""}`)
+    }
+    for (const [name, text] of homeless) console.log(`Has no place yet, from ${name}:\n${text}`)
     rmSync(path)
     const folder = dirname(path)
     if (!FOLDERS.includes(folder) && !readdirSync(folder).some(file => file.endsWith(".md"))) rmSync(folder, { recursive: true })
