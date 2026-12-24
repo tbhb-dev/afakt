@@ -4,8 +4,9 @@
 package docs
 
 #Example: {
-	type!: "Example"
-	name!: string
+	type!:                     "Example"
+	name!:                     string
+	"x-afakt-example-status"?: "wip"
 }
 
 records: example: #Example
