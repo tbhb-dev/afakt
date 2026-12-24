@@ -114,6 +114,9 @@ func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
 
 func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*Schema, error) {
 	generic := root.LookupPath(cue.MakePath(cue.Str("generic")))
+	if !generic.Exists() {
+		return nil, fmt.Errorf("%w: generic is missing", ErrSchema)
+	}
 
 	err := generic.Validate()
 	if err != nil {
