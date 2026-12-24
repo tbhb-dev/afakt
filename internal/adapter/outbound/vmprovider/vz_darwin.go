@@ -265,8 +265,9 @@ func (plan *boot) run(
 	return supervise(vm, *session, stopping, pingEvery, os.Stderr)
 }
 
-// stopFunc stops the guest. kill skips the guest's sync. Otherwise it writes
-// the result of the sync to conn before it returns.
+// stopFunc accepts a stop on conn, if there is one, and stops the guest. kill
+// skips the guest's sync. Otherwise it writes the result of the sync to conn
+// before it returns.
 type stopFunc func(kill bool, conn net.Conn)
 
 // halt is the supervisor's stop state. A kill overrides a shutdown in progress.
@@ -276,6 +277,7 @@ type halt struct {
 	settled         chan struct{}
 	saved           bool
 	replies         sync.WaitGroup
+	joining         sync.Mutex // Orders each new reply before or after settled.
 }
 
 func newHalt() *halt {
@@ -286,16 +288,26 @@ func newHalt() *halt {
 	return h
 }
 
+// request accepts before it stops, because stopping can end this process. A
+// shutdown that comes after the end isn't accepted: nothing waits for its reply.
 func (h *halt) request(kill bool, conn net.Conn) {
 	if kill {
+		if conn != nil {
+			_, _ = conn.Write([]byte{'K'})
+		}
+
 		h.force()
 		h.stop()
 
 		return
 	}
 
-	h.replies.Add(1)
+	if !h.join() {
+		return
+	}
 	defer h.replies.Done()
+
+	_, _ = conn.Write([]byte{'S'})
 
 	h.stop()
 	<-h.settled
@@ -310,10 +322,28 @@ func (h *halt) request(kill bool, conn net.Conn) {
 	_, _ = conn.Write([]byte{result})
 }
 
+// join makes settle wait for one more reply. It reports whether it still can.
+func (h *halt) join() bool {
+	h.joining.Lock()
+	defer h.joining.Unlock()
+
+	select {
+	case <-h.settled:
+		return false
+	default:
+		h.replies.Add(1)
+
+		return true
+	}
+}
+
 // settle records whether the guest saved its disks and sends the replies.
 func (h *halt) settle(saved bool) {
+	h.joining.Lock()
 	h.saved = saved
 	close(h.settled)
+	h.joining.Unlock()
+
 	h.replies.Wait()
 }
 
@@ -573,8 +603,6 @@ func handleRequest(
 			return
 		}
 
-		// Accept first: stopping can end this process.
-		_, _ = conn.Write([]byte{opcode})
 		stop(opcode == 'K', conn)
 	case 'R':
 		bridge(conn, session, opens, openLimit)
@@ -764,7 +792,8 @@ func (f *authority) command(conn net.Conn, stop stopFunc) {
 	}
 }
 
-// apply accepts or refuses a command. It reports whether to stop the guest.
+// apply refuses a command, accepts an adoption, or reports that stop may accept
+// a command to end the guest.
 func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -785,6 +814,7 @@ func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) b
 		}
 
 		f.owner, f.adopted = owner, true
+		_, _ = conn.Write(opcode[:])
 	case 'S', 'K':
 		if f.owner != owner {
 			return false
@@ -794,8 +824,6 @@ func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) b
 	default:
 		return false
 	}
-
-	_, _ = conn.Write(opcode[:])
 
 	return f.stopping
 }
