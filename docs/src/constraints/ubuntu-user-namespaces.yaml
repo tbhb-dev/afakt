@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces
+    title: Restricted unprivileged user namespaces are coming to Ubuntu 23.10
+x-afakt-id: 01majv3fa0fjmr1wgqxf0n7r77
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Ubuntu
+  fact: allows user namespaces without root only to programs whose AppArmor profile permits them
+x-afakt-consequence: The profile for `bubblewrap` covers only `/usr/bin/bwrap`. A copy in another place can't start a sandbox.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A new release of Ubuntu

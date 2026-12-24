@@ -23,5 +23,5 @@ package docs
 	"x-afakt-relations"!: #Relations & {#type: "RFC Page", #retired: false} & {"part-of"!: [#Folder | =~"^(\\.\\./)*index\\.md$"]}
 }
 
-if frontmatter.type == "RFC" {frontmatter: #RFC}
-if frontmatter.type == "RFC Page" {frontmatter: #RFCPage}
+pages: "RFC":      {frontmatter: #RFC}
+pages: "RFC Page": {frontmatter: #RFCPage}

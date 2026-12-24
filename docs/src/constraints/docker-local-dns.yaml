@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.docker.com/engine/daemon/troubleshoot/
+    title: Troubleshooting the Docker daemon, DNS resolver issues
+x-afakt-id: 01majv3fb0e819y6vsp4hk0agf
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Docker
+  fact: forbids a loopback address as the DNS server of a container
+x-afakt-consequence: Docker uses public DNS servers in its place. Questions from containers then go past a DNS server on the same system.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A new major version of Docker
