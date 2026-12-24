@@ -24,7 +24,7 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-The split into the programs `afakt-server` and `afakt-worker` is still a plan. Today, the one program `afakt` runs both the server and the worker, each with a command of its own, and the server starts no worker.
+The split into the programs `afakt-server` and `afakt-worker` is still a plan. Today, the one program `afakt` runs both the server and the worker, each with a command of its own, and the server doesn't start a worker.
 
 | Container | Responsibility |
 | --- | --- |
