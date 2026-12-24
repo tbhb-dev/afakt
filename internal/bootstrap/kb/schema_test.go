@@ -125,7 +125,10 @@ func TestSchemaPlaces(t *testing.T) {
 	t.Parallel()
 
 	for name, arrange := range map[string]func(root string){
-		"checkout": func(root string) { write(t, root, "docs/cue/nested/ignored.cue", broken) },
+		"checkout": func(root string) {
+			write(t, root, "docs/cue/nested/ignored.cue", broken)
+			write(t, root, "docs/cue/README.md", broken)
+		},
 		"test tree": func(root string) {
 			move(t, root, checkoutCUE, treeCUE)
 			move(t, root, checkoutJSON, treeJSON)
