@@ -377,7 +377,10 @@ func checkEnded(t *testing.T, read int) {
 	_ = machine.client.Close()
 
 	_, got, err := drainExec(cmd.exec)
-	if got != []string{"aexit", "exit", ""}[read] || !errors.Is(err, io.EOF) {
-		t.Errorf("after %d frames: %q, %v", read, got, err)
+	_, never := machine.control.OpenExec("b").ReadFrame() // the guest can't open it
+
+	if got != []string{"aexit", "exit", ""}[read] || !errors.Is(err, io.EOF) ||
+		!errors.Is(never, guestconn.ErrSessionEnded) {
+		t.Errorf("after %d frames: %q, %v, %v", read, got, err, never)
 	}
 }
