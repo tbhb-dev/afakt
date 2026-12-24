@@ -32,7 +32,7 @@ esac
 set -- "$@" .github/release/{push-built,sign-image}.sh
 # Only a version carrying latest completed publication. A digest can carry
 # several development tags when rebuilding produced identical bytes.
-path="/orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions"
+path="/orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions?per_page=100"
 if pages=$(gh api --paginate --slurp "$path"); then
   published=$(jq -r '
     [.[][] | .metadata.container.tags | select(index("latest")) | .[]
