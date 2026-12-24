@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/get-started/install-hyper-v
+    title: Install Hyper-V in Windows and Windows Server
+x-afakt-id: 01majwd6c6fc3vcca4vxdvvfe6
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Windows
+  fact: doesn't provide Hyper-V in its Home edition
+x-afakt-consequence: Local workloads on Windows need the Pro or Enterprise edition.
+x-afakt-platforms:
+  - Windows
+x-afakt-look-again: A new release of Windows
