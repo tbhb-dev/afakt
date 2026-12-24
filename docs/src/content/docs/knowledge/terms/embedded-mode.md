@@ -2,7 +2,7 @@
 type: Term
 title: embedded mode
 x-afakt-id: 01majrkvr6ft6t1cbzy9cyjnkx
-description: The way of running afakt as one server that brings its own database, Temporal service, and NATS.
+description: A deployment of one server that uses its built-in database, workflow service, and message bus.
 x-afakt-term-status: approved
 tags: [deployment]
 generated:

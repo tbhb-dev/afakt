@@ -2,7 +2,7 @@
 type: Term
 title: local workload
 x-afakt-id: 01majrkvr6f12b6jve9xqq52j7
-description: A workload on your own computer that the afakt command drives without a server.
+description: A workload that the afakt command manages directly on your own computer.
 x-afakt-term-status: approved
 tags: [workloads]
 generated:

@@ -2,13 +2,13 @@
 type: Term
 title: workspace suspension
 x-afakt-id: 01majrkvr6ezr96mxay80kre8n
-description: Packing a workspace's disks into storage, after which its exited workload is gone.
+description: Saving a workspace's disks and ending its exited workload.
 x-afakt-term-status: approved
 tags: [workloads]
 x-afakt-synonyms:
   - label: suspend
     status: admitted
-    note: The verb for it.
+    note: As a verb.
   - label: park
     status: deprecated
 generated:

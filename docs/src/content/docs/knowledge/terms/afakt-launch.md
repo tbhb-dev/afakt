@@ -2,7 +2,7 @@
 type: Term
 title: afakt-launch
 x-afakt-id: 01majrkvr6efx945rm36057rc1
-description: A small Linux program that sets up the conditions for a command in a container and then turns into that command.
+description: A Linux program that prepares a container command and replaces itself with it.
 x-afakt-term-status: approved
 tags: [programs, workloads]
 x-afakt-synonyms:

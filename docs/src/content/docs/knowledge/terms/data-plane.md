@@ -2,7 +2,7 @@
 type: Term
 title: data plane
 x-afakt-id: 01majrkvr6fzxsx5dvk01nejnv
-description: The part of afakt where workloads run and where their model and network traffic flows.
+description: The components that run work and pass its traffic.
 x-afakt-term-status: approved
 tags: [deployment]
 generated:

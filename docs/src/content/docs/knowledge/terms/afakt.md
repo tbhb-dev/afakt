@@ -2,7 +2,7 @@
 type: Term
 title: afakt
 x-afakt-id: 01majrkvr5f4grvnppbmrdqach
-description: The program that you run to use afakt's commands, and to start a server or a worker.
+description: The executable that provides afakt's client commands and starts its server and worker.
 x-afakt-term-status: approved
 tags: [programs]
 generated:

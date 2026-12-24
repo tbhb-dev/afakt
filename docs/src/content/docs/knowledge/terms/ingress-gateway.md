@@ -2,7 +2,7 @@
 type: Term
 title: ingress gateway
 x-afakt-id: 01majrkvr6feqa6zzy6rkg3tz0
-description: The front door of a hosted deployment, where requests from people and their tools come in.
+description: The public entry point for client requests to the control plane.
 x-afakt-term-status: approved
 tags: [deployment, connections]
 generated:

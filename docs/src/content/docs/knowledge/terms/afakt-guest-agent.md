@@ -2,7 +2,7 @@
 type: Term
 title: afakt-guest-agent
 x-afakt-id: 01majrkvr5e09raq6zhpv0gkz2
-description: The program inside the workload guest that does what the host asks and looks after the containers.
+description: The service in the workload guest that handles the host's requests and manages containers.
 x-afakt-term-status: approved
 tags: [programs, workloads]
 x-afakt-synonyms:

@@ -2,7 +2,7 @@
 type: Term
 title: auto-suspend delay
 x-afakt-id: 01majrkvr6f15vkyjgc8yrh3qz
-description: How long a workload can sit without use before afakt suspends its workspace.
+description: The time after a workload's last use before afakt suspends its workspace.
 x-afakt-term-status: draft
 tags: [workloads]
 x-afakt-synonyms:

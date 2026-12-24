@@ -2,7 +2,7 @@
 type: Term
 title: placement
 x-afakt-id: 01majrkvr6eeqrm8ghjvat5ewb
-description: The choice, made before an agent launch starts, of which worker runs it and which task queue it waits on.
+description: The assignment of an agent launch to one worker and its task queue before the launch starts.
 x-afakt-term-status: approved
 tags: [deployment, agents]
 generated:

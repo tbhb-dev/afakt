@@ -2,7 +2,7 @@
 type: Term
 title: link balancer
 x-afakt-id: 01majrkvr6f2e9676ncyxgfw87
-description: The load balancer that workers and workload supervisors dial, which hands each TCP connection on to a server.
+description: A TCP balancer that passes worker and supervisor connections to servers.
 x-afakt-term-status: approved
 tags: [deployment, connections]
 x-afakt-relations:

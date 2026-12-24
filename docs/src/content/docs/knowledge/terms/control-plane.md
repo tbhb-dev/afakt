@@ -2,7 +2,7 @@
 type: Term
 title: control plane
 x-afakt-id: 01majrkvr6f61r3ksbsyfpr7h6
-description: The part of afakt that decides what runs where and keeps the records.
+description: The services that decide, schedule, and record work.
 x-afakt-term-status: approved
 tags: [deployment]
 x-afakt-relations:

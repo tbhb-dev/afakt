@@ -2,7 +2,7 @@
 type: Term
 title: afakt-workload-proxy
 x-afakt-id: 01majrkvr5fwva1zkc44c81fks
-description: A locked-down helper process of the workload supervisor, which parses whatever the guest sends.
+description: The confined child of the workload supervisor that handles the messages from the guest.
 x-afakt-term-status: approved
 tags: [programs, workloads]
 x-afakt-synonyms:

@@ -2,7 +2,7 @@
 type: Term
 title: VM provider
 x-afakt-id: 01majrkvr6fw1rwkfeec0fa32n
-description: A kind of workload provider that gives each workload a virtual machine of its own.
+description: A workload provider that starts and manages workload guests.
 x-afakt-term-status: approved
 tags: [workloads]
 generated:

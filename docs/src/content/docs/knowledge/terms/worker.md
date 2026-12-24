@@ -2,7 +2,7 @@
 type: Term
 title: worker
 x-afakt-id: 01majrkvr6f7dshf1wgae6qjrc
-description: A server's enrolled entry for a host on which it can run workloads.
+description: A registered resource through which a server runs workloads on one host.
 x-afakt-term-status: approved
 tags: [deployment, workloads]
 x-afakt-relations:

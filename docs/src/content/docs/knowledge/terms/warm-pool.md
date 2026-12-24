@@ -2,7 +2,7 @@
 type: Term
 title: warm pool
 x-afakt-id: 01majrkvr6ed3vfj6yq6mee765
-description: Virtual machines that a worker has already booted and keeps spare for workloads to claim.
+description: A worker's supply of virtual machines that it boots before any workload needs them.
 x-afakt-term-status: draft
 tags: [workloads]
 generated:
