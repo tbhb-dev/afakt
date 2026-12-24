@@ -8,10 +8,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -93,6 +95,14 @@ type tunnel struct {
 	status int
 	up     *io.PipeWriter
 	down   io.ReadCloser
+}
+
+// refusal is all that the guest gets from the host: a status, and no text. The
+// error of Dial could tell it which names exist.
+func (t tunnel) refusal() string {
+	text, _ := io.ReadAll(t.down)
+
+	return fmt.Sprint(t.status, string(text))
 }
 
 func open(ctx context.Context, t *testing.T, conn *http.ClientConn, authority string) tunnel {
@@ -338,8 +348,8 @@ func TestTunnelTargetsAndLimit(t *testing.T) {
 			"a:65536": http.StatusBadRequest, "a$b:1": http.StatusBadRequest, "[::1%25en0]:1": http.StatusBadRequest,
 			strings.Repeat("a", 254) + ":1": http.StatusBadRequest,
 		} {
-			if got := open(t.Context(), t, conn, authority).status; got != want {
-				t.Errorf("%s: %d, want %d", authority, got, want)
+			if got := open(t.Context(), t, conn, authority).refusal(); got != strconv.Itoa(want) {
+				t.Errorf("%s: %q, want %d", authority, got, want)
 			}
 		}
 
