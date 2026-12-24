@@ -6,7 +6,7 @@ x-afakt-id: 01mafncnx8f4bb66cjj4fsg88h
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T05:35:24Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -45,7 +45,7 @@ The system disk holds 2 GiB, and it fills up from:
 - **Files:** anything that a command writes to `/tmp`, or a program that it installs. This happened in a real workload on 2026-12-22, with a build that included `e376d8dd8`. The command lost its output and exited with status 0. The next command reported that the disk was full, and later ones hung.
 - **Output:** the guest keeps the output of every command on this disk and never deletes it. A test at `16c05a521` reproduced the failure with the real guest code and a file size limit in place of a full disk. The command exited with status 3, and the reader was still waiting for its exit status 8 seconds later.
 
-Probability is 3 because the disk filled in use. How often it happens is unknown. The main process of `run` writes its output to the same disk, in `/run/job.events`, without a limit. The guest ignores an error when it writes the exit status there. This comes from reading the code.
+Probability is 3 because the disk filled in use. How often it happens is unknown. The main process of `run` writes its output to the same disk, in `/run/job.events`, without a limit. This comes from reading the code.
 
 ## Prevention
 
@@ -53,17 +53,17 @@ None.
 
 ## Detection
 
-Little. A later command may say `no space left on device`. The command that filled the disk can look as if it worked. The guest ignores a failed write of the exit status, and the reader keeps waiting for another event.
+Little. A later command may say `no space left on device`. The command that filled the disk can look as if it worked, or never return.
 
 ## Handling
 
 ### What afakt does
 
-Nothing.
+Nothing. The guest ignores an error when it writes an exit status, and the reader keeps waiting for it. This comes from reading the code.
 
 ### What to do
 
-Press Ctrl-C to leave an `exec`, or close the terminal window of a `shell`. With `run`, a second Ctrl-C stops the wait and the command, and with `--rm` it deletes the workload too. Copy the workload's folder before that if you need its files. If the workload no longer takes commands, `delete` still works, but it deletes `/workspace` too. Copy the workload's folder first if you need its files.
+Press Ctrl-C to leave an `exec`, or close the terminal window of a `shell`. If you need the workload's files, copy its folder before you go on. With `run`, a second Ctrl-C stops the wait and the command, and with `--rm` it deletes the workload too. If the workload no longer takes commands, `delete` still works, but it deletes `/workspace` too.
 
 ### Not built yet
 
