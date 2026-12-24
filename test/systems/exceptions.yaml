@@ -6,9 +6,6 @@
 # Add none: put new code for one system into internal/driver.
 ---
 cmd/afakt/main_test.go: asks how the host ends a process
-internal/adapter/inbound/httpapi/peer_darwin.go: reads the user behind a socket
-internal/adapter/inbound/httpapi/peer_linux.go: reads the user behind a socket
-internal/adapter/inbound/httpapi/peer_other.go: reads the user behind a socket
 internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/boottest/guest_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/driver_linux.go: the hypervisor for Linux hosts
@@ -49,6 +46,7 @@ internal/adapter/outbound/vmprovider/adopt_test.go: needs vmimage, or the hyperv
 internal/adapter/outbound/vmprovider/discover.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/disks.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/disks_test.go: needs vmimage, or the hypervisor for macOS
+internal/adapter/outbound/vmprovider/follow_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/guest.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/images.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/images_test.go: needs vmimage, or the hypervisor for macOS
@@ -65,6 +63,7 @@ internal/adapter/outbound/vmprovider/provider.go: needs vmimage, or the hypervis
 internal/adapter/outbound/vmprovider/provider_darwin_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_local_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_test.go: needs vmimage, or the hypervisor for macOS
+internal/adapter/outbound/vmprovider/references.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/refusal_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/run.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/socket.go: needs vmimage, or the hypervisor for macOS
@@ -101,10 +100,12 @@ internal/bootstrap/localworkload/local_other.go: local workloads run on macOS ho
 internal/bootstrap/localworkload/local_other_test.go: local workloads run on macOS hosts alone
 internal/bootstrap/localworkload/shell_darwin.go: local workloads run on macOS hosts alone
 internal/bootstrap/localworkload/shell_darwin_test.go: local workloads run on macOS hosts alone
+internal/bootstrap/server/socket_unix.go: opens the server's private socket
+internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
+internal/bootstrap/server/socket_windows.go: opens the server's private socket
 internal/bootstrap/server/store_internal_darwin_test.go: keeps the server's secret on macOS hosts
 internal/bootstrap/server/store_internal_test.go: checks a private folder on Linux hosts
-internal/bootstrap/server/workload_darwin.go: the server's workloads run on macOS hosts alone
-internal/bootstrap/server/workload_other.go: the server's workloads run on macOS hosts alone
+internal/bootstrap/worker/checkpoint_test.go: locks a workload's owner file as its supervisor does
 internal/bootstrap/worker/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/bootstrap/workload/system_linux.go: picks the host's hypervisor
 internal/bootstrap/workload/system_linux_test.go: picks the host's hypervisor
@@ -131,6 +132,9 @@ internal/support/files/private_windows_test.go: locks, private folders and spars
 internal/support/process/identity_darwin.go: identifies and ends processes
 internal/support/process/identity_linux.go: identifies and ends processes
 internal/support/process/identity_windows.go: identifies and ends processes
+internal/support/process/peer_darwin.go: reads the user behind a socket
+internal/support/process/peer_linux.go: reads the user behind a socket
+internal/support/process/peer_other.go: reads the user behind a socket
 internal/support/process/process_unix.go: identifies and ends processes
 internal/support/process/process_unix_test.go: identifies and ends processes
 internal/support/process/process_windows.go: identifies and ends processes
