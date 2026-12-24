@@ -106,15 +106,15 @@ stderr '^error: usage: --limit must be at least 1'
 
 [darwin] mkdir $WORK/assets/local/16367aacb67a4a017c8da8ab
 [darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
-# Its command ended before it lost its supervisor, so it's lost, with a status.
-[darwin] exec printf 7
+# Its command ended before its supervisor did, so it stays exited.
+[darwin] exec printf 3
 [darwin] cp stdout $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
 
 [darwin] afakt workload list --local
-[darwin] stdout '^second +lost +7 +alpine +\d+s$'
+[darwin] stdout '^second +exited +3 +alpine +\d+s$'
 
 [darwin] afakt workload list --local --json
-[darwin] stdout '"id":"second","state":"lost","exit_code":7,"image":"alpine","created_at":"'
+[darwin] stdout '"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"'
 [darwin] stdout '"id":"id\\nnext","state":"lost","image":'
 
 [darwin] afakt workload list --local -q --limit 1
@@ -130,11 +130,10 @@ stderr '^error: usage: --local is required'
 [darwin] ! stdout .
 [darwin] stderr '^error: failure: no such local workload "missing"'
 
-# "second" is the lost workload above.
+# "second" is the exited workload above.
 [darwin] afakt workload view --local second
-[darwin] stdout '^State: +lost$'
-[darwin] stdout 'only delete works: afakt workload delete --local second$'
-[darwin] stdout '^Exit status: +7$'
+[darwin] stdout '^State: +exited$'
+[darwin] stdout '^Exit status: +3$'
 [darwin] stdout '^Command: +hidden: add --show-command'
 [darwin] ! stdout 'hunter2'
 
@@ -142,7 +141,7 @@ stderr '^error: usage: --local is required'
 [darwin] stdout '^Command: +"sh" "-c" "hunter2"$'
 
 [darwin] afakt workload view --local --json second
-[darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"lost","exit_code":7,"image":"alpine","created_at":"'
+[darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"'
 [darwin] stdout '"has_command":true,"disks":\[\]'
 [darwin] ! stdout 'hunter2'
 
@@ -152,7 +151,9 @@ stderr '^error: usage: --local is required'
 # Nobody saved the status, so it's unknown.
 [darwin] rm $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
 [darwin] afakt workload view --local second
+[darwin] stdout '^State: +lost$'
 [darwin] stdout '^Why: +its supervisor is gone, so its main process has ended'
+[darwin] stdout 'only delete works: afakt workload delete --local second$'
 [darwin] stdout '^Exit status: +unknown$'
 
 # A damaged boot record is named, and the disk is still shown.

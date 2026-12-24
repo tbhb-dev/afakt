@@ -6,6 +6,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,9 +17,11 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -27,12 +30,16 @@ import (
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	return run(ctx, log, cfg, secretstore.New(), secretProviders())
+	return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil)
 }
 
+// run is Run with the parts that a test replaces: the store of secret values, the
+// providers that check new ones, and the way to the model provider. Without roots, it
+// trusts the system's.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
+	dial llmupstream.Dial, roots *x509.CertPool,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
@@ -77,9 +84,9 @@ func run(
 
 	creator := secrets.NewCreator(service, providers, signInHomes(ctx, log, cfg))
 
-	// Without the lock there's no loss of it to watch.
+	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service, creator)
+		return runServer(ctx, log, cfg, store, secret, service, creator, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -88,7 +95,8 @@ func run(
 	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
 	defer stopWatch()
 
-	err = runServer(serveCtx, log, cfg, store, secret, service, creator)
+	gateway := newGateway(log, store, service, dial, roots)
+	err = runServer(serveCtx, log, cfg, store, secret, service, creator, gateway)
 
 	return errors.Join(err, lockErr())
 }
@@ -111,6 +119,7 @@ func readWebhookSecret(path string) ([]byte, error) {
 	return bytes.TrimSuffix(secret, []byte("\n")), nil
 }
 
+// runServer takes no gateway from a server without a usable lock on its database.
 func runServer(
 	ctx context.Context,
 	log *slog.Logger,
@@ -119,6 +128,7 @@ func runServer(
 	secret []byte,
 	service *secrets.Service,
 	creator *secrets.Creator,
+	gateway *llmgateway.Gateway,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
@@ -138,7 +148,17 @@ func runServer(
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
+	stopModels := startModels(ctx, log, cfg, gateway)
 	err = serve(ctx, log, cfg, checks, secret, service, creator)
+
+	// First, because ctx goes on when serve fails by itself, and a save can take long.
+	stopModels()
+
+	// A save can outlast its request. The caller closes the database after this.
+	saves, cancel := context.WithTimeout(context.WithoutCancel(ctx), secrets.SaveLimit)
+	defer cancel()
+
+	err = errors.Join(err, creator.Shutdown(saves))
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -182,13 +202,7 @@ func serve(
 		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, mux})
 	}
 
-	err = serveAll(ctx, log, endpoints, checks)
-
-	// A save can outlast its request. The caller closes the database after this.
-	saves, cancel := context.WithTimeout(context.WithoutCancel(ctx), secrets.SaveLimit)
-	defer cancel()
-
-	return errors.Join(err, creator.Shutdown(saves))
+	return serveAll(ctx, log, endpoints, checks)
 }
 
 func serviceChecks(

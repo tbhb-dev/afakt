@@ -17,6 +17,7 @@ type Folders struct {
 	ServiceState, ServiceLogs           string
 	Assets, State, Logs, Cache, Runtime string
 	Store                               string // Empty keeps the embedded database in memory.
+	Link                                string // The socket for supervisors. Empty means none.
 	RuntimeFallback                     bool
 }
 
@@ -51,12 +52,13 @@ func (c *Config) setSocket() {
 	socket := filepath.Join(c.Folders.Runtime, "server.sock")
 
 	if defaultSocket && c.Server.Socket == "" && c.Folders.Runtime != "" &&
-		slices.Contains(c.Server.UnauthenticatedBinds, "unix") && checkSocket(socket) == nil {
+		slices.Contains(c.Server.UnauthenticatedBinds, "unix") && CheckSocket(socket) == nil {
 		c.Server.Socket = socket
 	}
 }
 
-func checkSocket(path string) error {
+// CheckSocket refuses a path that's too long for a Unix socket on this system.
+func CheckSocket(path string) error {
 	if len(path) > socketLimit {
 		return fmt.Errorf("socket %q exceeds %d bytes: %w", path, socketLimit, os.ErrInvalid)
 	}

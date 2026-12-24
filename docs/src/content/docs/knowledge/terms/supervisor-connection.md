@@ -16,4 +16,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-In afakt's plan, it's HTTP/2 over TLS with a certificate on both ends, for control, tunnels, and gateway requests. It goes around the worker, unlike the [worker link](worker-link.md), and a model's answer goes on while the worker restarts. afakt doesn't open one yet, though the code has an unused client for model requests. [Network egress](../engineering/architecture/workloads/network-egress.md) and [workload identity](../engineering/architecture/workloads/identity.md) have the details.
+In afakt's plan, it's HTTP/2 over TLS with a certificate on both ends, for control, tunnels, and gateway requests. It goes around the worker, unlike the [worker link](worker-link.md), and a model's answer goes on while the worker restarts. No supervisor opens one yet. On a Mac, the server already takes model requests from local workloads on a Unix socket, without TLS. [Network egress](../engineering/architecture/workloads/network-egress.md) and [workload identity](../engineering/architecture/workloads/identity.md) have the details.

@@ -205,14 +205,25 @@ type callerKey struct{}
 // withCaller adds that user ID to the context of a connection's requests. Other
 // connections, and systems that can't say who connects, get none.
 func withCaller(ctx context.Context, conn net.Conn) context.Context {
+	uid, err := CallerUID(conn)
+	if err != nil {
+		return ctx
+	}
+
+	return context.WithValue(ctx, callerKey{}, uid)
+}
+
+// CallerUID returns the user ID of the process at the other end of a Unix socket.
+// It fails for any other connection, and on systems that can't say who connects.
+func CallerUID(conn net.Conn) (int, error) {
 	socket, ok := conn.(*net.UnixConn)
 	if !ok {
-		return ctx
+		return 0, errors.ErrUnsupported
 	}
 
 	raw, err := socket.SyscallConn()
 	if err != nil {
-		return ctx
+		return 0, err //nolint:wrapcheck // Callers only ask whether it failed.
 	}
 
 	var (
@@ -221,9 +232,6 @@ func withCaller(ctx context.Context, conn net.Conn) context.Context {
 	)
 
 	err = raw.Control(func(fd uintptr) { uid, unknown = process.PeerUID(fd) })
-	if errors.Join(err, unknown) != nil {
-		return ctx
-	}
 
-	return context.WithValue(ctx, callerKey{}, uid)
+	return uid, errors.Join(err, unknown)
 }
