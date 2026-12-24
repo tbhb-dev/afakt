@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhwwfg38n298jbxxv71g
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a launch ends without a result that its request asked for
+  system: server
+  shall: end the launch as `failed`, with the missing result as the reason
+x-afakt-reason: An agent can end without an error and without having done its work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  no-verdict:
+    method: test
+    level: part
+    shows: The request is for a review with a verdict. The agent ends with the exit status 0, and doesn't write one. The launch is `failed`, and its reason is the missing verdict.

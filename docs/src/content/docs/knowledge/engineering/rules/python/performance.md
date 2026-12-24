@@ -6,7 +6,7 @@ title: Python performance standard
 description: Load fewer Python imports at start-up, lower test cost, and make each speed change with a measurement.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Python performance standard
@@ -44,4 +44,4 @@ This standard has no exceptions.
 
 - [Python standard](index.md)
 - [Efficiency standard](../efficiency.md)
-- [Go performance standard](../go/performance.md)
+- [Go performance standard](../../../../../../rules/engineering/go/performance.yaml)

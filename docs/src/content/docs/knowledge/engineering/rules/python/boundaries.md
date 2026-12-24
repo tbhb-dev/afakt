@@ -6,7 +6,7 @@ title: Python boundaries standard
 description: Keep Python modules in import layers, with pure decision modules and test code in their own packages.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Python boundaries standard
@@ -45,4 +45,4 @@ This standard has no exceptions.
 
 - [Python standard](index.md)
 - [Python testing standard](testing.md)
-- [Go boundaries standard](../go/boundaries.md)
+- [Go boundaries standard](../../../../../../rules/engineering/go/boundaries.yaml)

@@ -13,10 +13,36 @@ cli=${5:?afakt command-line tool}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # Unix sockets have a 104-byte path limit on macOS. Keep the state root short.
 dir=$(mktemp -d /tmp/vz-supervisor.XXXXXX)
+volume=$dir/volume
 
 # Print the PIDs of the processes that run one executable of this directory.
 running() {
   ps -axww -o pid= -o command= | awk -v path="$dir/$1" '$2 == path {print $1}'
+}
+
+# Print how many KiB the disk of a folder has free.
+free() {
+  df -k "$1" | awk 'NR == 2 {print $4}'
+}
+
+# Detach the test's own volume, if it's there. A mounted one is another device
+# than the folder that holds it.
+detach() {
+  local attempt inside outside
+  [[ -d $volume ]] || return 0
+  for ((attempt = 0; attempt < 10; attempt++)); do
+    inside=$(/usr/bin/stat -f %d "$volume")
+    outside=$(/usr/bin/stat -f %d "$dir")
+    [[ $inside != "$outside" ]] || return 0
+    if ((attempt < 5)); then
+      hdiutil detach -quiet "$volume" || true
+    else
+      hdiutil detach -quiet -force "$volume" || true
+    fi
+    sleep 0.5
+  done
+  echo "cannot detach $volume" >&2
+  return 1
 }
 
 cleanup() {
@@ -42,23 +68,29 @@ cleanup() {
   # A file, not a pipe: a surviving supervisor inherits stderr and would hold a
   # pipe open. Print it here so an interrupted run shows it too.
   cat "$dir/test.log" 2>/dev/null || true
-  rm -rf "$dir"
+  # The volume's image is in this directory, so it has to be detached first.
+  if detach; then rm -rf "$dir"; else status=1; fi
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-tar -C "$dir" -xf "$inputs/arm64.tar"
-(cd "$dir" && shasum -a 256 -c SHA256SUMS)
-cp "$inputs/workspace.ext4" "$dir/workspace.ext4"
-cp -R "$inputs/oci" "$dir/oci"
-mkfile -n 2g "$dir/scratch"
-# crane writes the selected platform manifest into the OCI layout index.
-digest=$(jq -er '.manifests | select(length == 1) | .[0].digest' "$dir/oci/index.json")
-[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-test -f "$dir/oci/blobs/sha256/${digest#sha256:}"
-printf '%s\n' "$digest" >"$dir/digest"
+# Fill a folder with all that a workload boots from.
+prepare() {
+  local digest
+  tar -C "$1" -xf "$inputs/arm64.tar"
+  (cd "$1" && shasum -a 256 -c SHA256SUMS)
+  cp "$inputs/workspace.ext4" "$1/workspace.ext4"
+  cp -R "$inputs/oci" "$1/oci"
+  mkfile -n 2g "$1/scratch"
+  # crane writes the selected platform manifest into the OCI layout index.
+  digest=$(jq -er '.manifests | select(length == 1) | .[0].digest' "$1/oci/index.json")
+  [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+  test -f "$1/oci/blobs/sha256/${digest#sha256:}"
+  printf '%s\n' "$digest" >"$1/digest"
+}
+prepare "$dir"
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
 cp "$tests" "$dir/worker_test"
@@ -69,13 +101,14 @@ cp "$local_tests" "$dir/bin/localworkload_test"
 cp "$cli" "$dir/afakt"
 
 status=0
+assets=$dir
 
 # Run a command in a new workload with the command-line tool, and compare its
 # exit status, output and errors. The tool finds the supervisor beside itself,
 # and the digest file makes it use the images in this folder.
 workload() {
   local got=0 out err
-  AFAKT_STORAGE_ASSETS=$dir "$dir/afakt" workload run --local --rm -- sh -c "$1" \
+  AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload run --local --rm -- sh -c "$1" \
     </dev/null >"$dir/out" 2>"$dir/err" &
   wait "$!" || got=$?
   out=$(<"$dir/out")
@@ -88,19 +121,82 @@ workload() {
   fi
   echo "afakt workload run \"$1\": status $got"
 }
+
+# --rm deletes the workload and ends its supervisor, which can take a moment.
+cleaned() {
+  local attempt left
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    left=$(ls -A "$assets/local" || true)
+    left+=$(running afakt-workload)
+    [[ -n $left ]] || return 0
+    sleep 0.1
+  done
+  echo "afakt left $left in $assets/local" >&2
+  status=1
+}
+# afakt refuses to start a workload below 10 GiB, so show what this Mac has.
+df -k "$dir"
 workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
-# --rm deletes the workload and ends its supervisor, which can take a moment.
-for ((attempt = 0; attempt < 50; attempt++)); do
-  left=$(ls -A "$dir/local" || true)
-  left+=$(running afakt-workload)
-  [[ -n $left ]] || break
-  sleep 0.1
-done
-if [[ -n $left ]]; then
-  echo "afakt workload run --rm left $left" >&2
-  status=1
-fi
+cleaned
+
+# Start a workload on the full volume, and expect the refusal and nothing else.
+refused() {
+  local want=$1 got=0 out err
+  local message='^error: mac-disk-full: the disk for workloads has [0-9]\.[0-9] GiB free, and '
+  message+='starting one needs 10 GiB\. Free some space first\. To see your workloads, '
+  message+='run afakt workload list --local$'
+  shift
+  AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload "$@" </dev/null >"$dir/out" 2>"$dir/err" &
+  wait "$!" || got=$?
+  out=$(<"$dir/out")
+  err=$(<"$dir/err")
+  if [[ $got != "$want" || -n $out || ! $err =~ $message ]]; then
+    printf 'on a full disk, afakt workload %s: status %s, output "%s", errors "%s"\n' \
+      "$*" "$got" "$out" "$err" >&2
+    status=1
+    return
+  fi
+  echo "afakt workload $*: status $got, $err"
+}
+
+# Wait until the volume has at least $1 and less than $2 GiB free. APFS can take a
+# moment to count a file that came or went.
+settle() {
+  local attempt kib
+  for ((attempt = 0; attempt < 100; attempt++)); do
+    kib=$(free "$volume")
+    if ((kib >= $1 * gib && kib < $2 * gib)); then return 0; fi
+    sleep 0.1
+  done
+  echo "the volume has $kib KiB free, not $1 to $2 GiB" >&2
+  return 1
+}
+
+# Fill a volume of the test's own, so the rest of this Mac keeps its space. The
+# image takes only what's in it.
+gib=$((1 << 20)) # In KiB.
+mkdir "$volume"
+hdiutil create -quiet -size 16g -type SPARSE -fs APFS -volname afakt-full "$dir/full"
+hdiutil attach -quiet -nobrowse -mountpoint "$volume" "$dir/full.sparseimage"
+assets=$volume/assets
+mkdir "$assets"
+prepare "$assets"
+settle 11 16
+kib=$(free "$volume")
+mkfile "$((kib - 9 * gib))k" "$volume/filler"
+settle 8 10
+df -k "$volume"
+refused 1 create --local
+refused 125 run --local -- true
+refused 125 run --local --rm -- true
+cleaned
+rm -f "$volume/filler"
+settle 10 16
+workload 'echo space' 0 space ''
+cleaned
+detach
+rm -f "$dir/full.sparseimage"
 
 # Run the named tests of one binary from its package directory.
 run() {
@@ -117,6 +213,7 @@ run() {
 }
 
 names=()
+df -k "$dir"
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \

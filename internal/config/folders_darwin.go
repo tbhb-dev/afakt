@@ -89,6 +89,10 @@ func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 		}
 	}
 
+	if filepath.IsAbs(f.Store) {
+		f.Link = filepath.Join(f.Store, "link.sock")
+	}
+
 	if f.Assets != "" || !filepath.IsAbs(home) {
 		return nil
 	}

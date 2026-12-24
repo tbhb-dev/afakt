@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: the disk for workloads has less than 10 GiB free
   system: afakt
-  shall: refuse to create a workload there, with an error that says how much is free
+  shall: refuse to create a workload there, with an error that has the name of the fault and says how much is free
 x-afakt-reason: The disks of workloads grow while they run, and other programs on the computer need space too.
 x-afakt-relations:
   derived-from:
@@ -28,4 +28,4 @@ x-afakt-verification:
   local:
     method: test
     level: whole
-    shows: With one byte less than 10 GiB free, `create --local` fails and gives the free space.
+    shows: With one byte less than 10 GiB free, `create --local` fails, and its error has the name of the fault and the free space.
