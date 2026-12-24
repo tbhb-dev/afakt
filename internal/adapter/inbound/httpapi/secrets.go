@@ -37,8 +37,8 @@ var errNotAllowed = errors.New("not-allowed")
 // secretHandler returns a status and a body, or an error for secretProblem.
 type secretHandler func(http.ResponseWriter, *http.Request) (int, any, error)
 
-// secretRoutes returns what adds one route for secrets or LLM profiles. It checks the
-// caller before anything else.
+// secretRoutes returns what adds one route for the server's own user, such as one for
+// secrets. It checks the caller before anything else.
 func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, secretHandler) {
 	return func(pattern string, answer secretHandler) {
 		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
@@ -50,20 +50,27 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 				writer.Header().Set("Connection", "close")
 			}
 
-			writer.Header().Set("Content-Type", "application/json")
-
 			if err != nil {
-				writer.Header().Set("Content-Type", "application/problem+json")
+				writeProblem(writer, secretProblem(request.Context(), log, err))
 
-				status, body = secretProblem(request.Context(), log, err)
+				return
 			}
 
-			writer.Header().Set("Cache-Control", "no-store")
-			writer.WriteHeader(status)
-			// The caller has gone if this fails.
-			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
+			writeAnswer(writer, "application/json", status, body)
 		})
 	}
+}
+
+func writeProblem(writer http.ResponseWriter, problem serverv1.Error) {
+	writeAnswer(writer, "application/problem+json", problem.Status, problem)
+}
+
+func writeAnswer(writer http.ResponseWriter, kind string, status int, body any) {
+	writer.Header().Set("Content-Type", kind)
+	writer.Header().Set("Cache-Control", "no-store")
+	writer.WriteHeader(status)
+	// The caller has gone if this fails.
+	_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 }
 
 // RegisterSecrets adds the routes of secrets. They answer only a caller that
@@ -134,18 +141,14 @@ var secretProblems = []struct {
 
 // secretProblem answers an error in words that hold nothing of the error's text, except
 // the detail of a provider's error, which is in afakt's own words.
-func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
+func secretProblem(ctx context.Context, log *slog.Logger, err error) serverv1.Error {
 	provider, isProvider := errors.AsType[*port.SecretError](err)
-	status := http.StatusInternalServerError
-	trace := [16]byte{}
-
-	var body serverv1.Error
-
-	body.Code, body.Detail = "internal-error", "the server's log says what failed"
+	body := newProblem(http.StatusInternalServerError, "internal-error",
+		"the server's log says what failed")
 
 	for _, known := range secretProblems {
 		if errors.Is(err, known.cause) || isProvider && known.code == string(provider.Code) {
-			status, body.Code, body.Detail = known.status, known.code, known.message
+			body = newProblem(known.status, known.code, known.message)
 
 			break
 		}
@@ -155,16 +158,23 @@ func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serve
 		body.Detail = provider.Detail
 	}
 
-	rand.Read(trace[:])
+	body.Errors = fieldErrors(err, body.Detail)
 
-	body.Title, body.Status = http.StatusText(status), status
-	body.TraceId, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
-
-	if status >= http.StatusInternalServerError && body.Code != cancelled {
+	if body.Status >= http.StatusInternalServerError && body.Code != cancelled {
 		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceId)
 	}
 
-	return status, body
+	return body
+}
+
+func newProblem(status int, code, detail string) serverv1.Error {
+	trace := [16]byte{}
+	rand.Read(trace[:])
+
+	return serverv1.Error{
+		Title: http.StatusText(status), Status: status, Code: code, Detail: detail,
+		TraceId: hex.EncodeToString(trace[:]), Errors: nil,
+	}
 }
 
 // secretChanged reports that a secret became unusable after somebody looked up its ID.

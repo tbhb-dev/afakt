@@ -62,10 +62,10 @@ func TestDiagnostics(t *testing.T) {
 
 	var out strings.Builder
 
-	deps.Stdout, deps.Stderr = &out, &out
+	deps.Stdout, deps.Stderr, deps.Version = &out, &out, "v1"
 
 	if root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server, "start"}) != 1 ||
-		got.Port != 8080 || !strings.HasPrefix(out.String(), "error: failure: unauthenticated-bind:") {
+		got.Port != 8080 || got.Version != "v1" || !strings.HasPrefix(out.String(), "error: failure: unauthenticated-bind:") {
 		t.Fatalf("start: %s", out.String())
 	}
 

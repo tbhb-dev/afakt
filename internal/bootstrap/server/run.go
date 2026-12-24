@@ -149,9 +149,15 @@ func serve(
 	httpapi.RegisterAPI(ctx, mux, checks)
 	httpapi.RegisterSecrets(mux, log, service, os.Geteuid())
 
+	// The status route has its own mux, because its requests don't count.
+	requests, status, routes := new(httpapi.Requests), http.NewServeMux(), http.NewServeMux()
+	httpapi.RegisterStatus(status, log, cfg.Version, requests, os.Geteuid())
+	routes.Handle("/api/v1/server", status)
+	routes.Handle("/", requests.Count(mux))
+
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 
-	endpoints := []endpoint{{"tcp", address, mux}}
+	endpoints := []endpoint{{"tcp", address, routes}}
 
 	if cfg.Server.Socket != "" {
 		err := prepareFolder(cfg)
@@ -159,7 +165,7 @@ func serve(
 			return err
 		}
 
-		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, mux})
+		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, routes})
 	}
 
 	return serveAll(ctx, log, endpoints, checks)

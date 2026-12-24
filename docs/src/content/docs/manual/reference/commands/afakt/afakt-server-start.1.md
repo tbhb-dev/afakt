@@ -40,7 +40,11 @@ Starts the server and runs it in the foreground until you interrupt it or it get
 
 The server can also listen on a Unix socket, which only your user can open. On a Mac, it does so by default, at the path under [Files](#files). On Linux and Windows, it needs the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table).
 
-The routes for secrets answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
+The routes for secrets and for the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
+
+`GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
+
+`GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and how many requests to its API it's working on (`requests`). That number leaves out requests for the status itself, `/healthz`, and `/readyz`.
 
 Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store can't be reached during recovery, the server logs a warning and continues.
 
@@ -101,6 +105,13 @@ Check that it's ready:
 
 ```sh
 curl --fail http://127.0.0.1:9090/readyz
+```
+
+On a Mac, show the version that runs, and whether it's busy:
+
+```sh
+curl --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
+  http://localhost/api/v1/server
 ```
 
 ## Environment

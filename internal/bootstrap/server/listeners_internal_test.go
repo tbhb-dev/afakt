@@ -58,6 +58,7 @@ func listenerConfig(host, socket string) config.Config {
 	return config.Config{
 		Addresses:            addresses,
 		Folders:              folders,
+		Version:              "v1",
 		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
 
 		Port: 0, Source: "test",

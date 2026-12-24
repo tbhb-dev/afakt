@@ -25,6 +25,8 @@ type Config struct {
 
 	Folders Folders
 
+	Version string // Of the program, which sets it itself.
+
 	Port   uint16
 	Source string
 	Server Server
@@ -41,6 +43,7 @@ func defaults(defaultPort uint16) Config {
 
 	return Config{
 		Folders:         folders,
+		Version:         "",
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresDirectURL: "", PostgresPasswordFile: "",
 		NATSCredsFile:     "",

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/server-status.json",
+  "title": "Which server answers, and how busy it is",
+  "$defs": {
+    "ServerStatus": {
+      "description": "The server that answers on this socket.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "pid", "requests"],
+      "properties": {
+        "version": {"description": "The version of afakt.", "type": "string", "minLength": 1, "maxLength": 128},
+        "pid": {"description": "The number of the server's process.", "type": "integer", "minimum": 1, "maximum": 4294967295},
+        "requests": {
+          "description": "How many requests to the API the server is working on, without this one.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    }
+  }
+}

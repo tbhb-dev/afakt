@@ -175,7 +175,7 @@ func serveSecrets(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	go func() { done <- serve(ctx, log, cfg, nil, nil, service) }()
+	go func() { done <- serve(ctx, log, cfg, nil, []byte("signing-key"), service) }()
 
 	t.Cleanup(func() {
 		stop()

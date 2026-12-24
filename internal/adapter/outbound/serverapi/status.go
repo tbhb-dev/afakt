@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package serverapi
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/port"
+)
+
+const (
+	statusLimit = 4 * time.Second
+	maxStatus   = 4 << 10
+)
+
+// ServerStatus asks the server on the client's socket. An answer means that it's
+// ready.
+func (c *Client) ServerStatus(ctx context.Context) (port.ServerStatus, error) {
+	var status serverv1.ServerStatus
+
+	err := c.do(ctx, call{http.MethodGet, "/server", nil, statusLimit, maxStatus}, &status)
+
+	return port.ServerStatus{
+		Version: status.Version, PID: status.Pid, Requests: status.Requests,
+	}, err
+}

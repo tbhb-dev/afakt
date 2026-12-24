@@ -12,11 +12,13 @@ go_library(
     srcs = [
         "client.go",
         "secrets.go",
+        "status.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/serverapi",
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/server/v1",
+        "//internal/domain/port",
         "//internal/support/errs",
         "//internal/support/files",
         "//internal/support/process",
@@ -27,5 +29,8 @@ go_test(
     name = "serverapi_test",
     srcs = ["client_internal_test.go"],
     embed = [":serverapi"],
-    deps = ["//internal/support/errs"],
+    deps = [
+        "//internal/domain/port",
+        "//internal/support/errs",
+    ],
 )

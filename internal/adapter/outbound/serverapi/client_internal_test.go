@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -113,6 +114,27 @@ func TestCalls(t *testing.T) {
 	if got := <-requests + <-requests; got != want || len(list) != 1 || list[0].Version != 1 {
 		t.Errorf("got %v for the requests %q, want %q", list, got, want)
 	}
+}
+
+func TestServerStatus(t *testing.T) {
+	t.Parallel()
+
+	const answer = `{"version":"v1","pid":4711,"requests":2}`
+
+	request, padding := "", ""
+	client, _ := serve(t, func(conn net.Conn) {
+		request = reply(conn, http.StatusOK, padding+answer)
+	})
+
+	got, err := client.ServerStatus(t.Context())
+	if err != nil || got != (port.ServerStatus{Version: "v1", PID: 4711, Requests: 2}) ||
+		request != "GET /api/v1/server " {
+		t.Errorf("got %+v, %v for the request %q", got, err, request)
+	}
+
+	padding = strings.Repeat(" ", maxStatus)
+	_, err = client.ServerStatus(t.Context())
+	requireCode(t, err, "server-error: ", "status 200")
 }
 
 func TestErrorAnswers(t *testing.T) {
