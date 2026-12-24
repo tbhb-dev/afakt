@@ -56,34 +56,14 @@ func Try(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	defer func() { _ = os.RemoveAll(folder) }()
 
-	copied, err := copyForTry(ctx, store, folder)
-	if err != nil {
-		return err
-	}
-
-	err = tryServer(ctx, log, tryConfig(cfg, folder))
-	if err != nil || !copied {
-		return err
-	}
-
-	err = os.Rename(filepath.Join(folder, previousFile), filepath.Join(store, previousFile))
-	if err != nil {
-		return fmt.Errorf("keep the copy of the database: %w", err)
-	}
-
-	return nil
-}
-
-// copyForTry puts two copies of the database into folder: one for the server, and
-// one that stays as it is. It returns false if there's no database.
-func copyForTry(ctx context.Context, store, folder string) (bool, error) {
 	database, previous := filepath.Join(store, databaseFile), filepath.Join(folder, previousFile)
 
-	_, err := os.Stat(database)
+	_, err = os.Stat(database)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return tryServer(ctx, log, cfg, folder)
 	}
 
+	// The server changes the second copy, and the first one stays as it is.
 	if err == nil {
 		err = sqlite.Copy(ctx, database, previous)
 	}
@@ -92,32 +72,36 @@ func copyForTry(ctx context.Context, store, folder string) (bool, error) {
 		err = sqlite.Copy(ctx, previous, filepath.Join(folder, databaseFile))
 	}
 
-	if err != nil {
-		return false, fmt.Errorf("copy for the try: %w", err)
+	if err == nil {
+		err = tryServer(ctx, log, cfg, folder)
 	}
 
-	return true, nil
+	if err == nil {
+		err = os.Rename(previous, filepath.Join(store, previousFile))
+	}
+
+	if err != nil {
+		return fmt.Errorf("try: %w", err)
+	}
+
+	return nil
 }
 
-// tryConfig keeps everything of the server in folder and on this computer. The
-// socket is always set, because the default one can belong to a running server. Its
-// name is shorter than the default one's, so that its path fits wherever that does.
-func tryConfig(cfg config.Config, folder string) config.Config {
+// tryServer runs the server with everything of its own in folder, until it's ready.
+// Without the lock, it neither reads a secret value nor deletes one, so it gets no
+// store for them.
+func tryServer(ctx context.Context, log *slog.Logger, cfg config.Config, folder string) error {
 	var none config.Addresses
 
 	cfg.Addresses, cfg.Port = none, 0
 	cfg.Folders.Store, cfg.Folders.Runtime = folder, folder
+	// The default socket can belong to a running server. The name is shorter than that
+	// one's, so that the path fits wherever the default one does.
 	cfg.Server = config.Server{
 		API: "127.0.0.1", Socket: filepath.Join(folder, "s"),
 		UnauthenticatedBinds: []string{"loopback", unixNetwork},
 	}
 
-	return cfg
-}
-
-// tryServer runs the server until it's ready. Without the lock, it neither reads a
-// secret value nor deletes one, so it gets no store for them.
-func tryServer(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	err := cfg.Server.Validate()
 	if err != nil {
 		return fmt.Errorf("%w", err)
@@ -156,7 +140,7 @@ func awaitReady(
 		select {
 		case err := <-ended:
 			// The server also ends without an error when ctx does.
-			return fmt.Errorf("try: %w", cmp.Or(err, ctx.Err(), errTryEnded))
+			return fmt.Errorf("start the server: %w", cmp.Or(err, ctx.Err(), errTryEnded))
 		case <-limit.C:
 			stop()
 
@@ -174,7 +158,7 @@ func awaitReady(
 
 		end := <-ended
 		if err != nil {
-			return fmt.Errorf("try: %w", errors.Join(err, end))
+			return fmt.Errorf("ask the server: %w", errors.Join(err, end))
 		}
 
 		return nil // It was ready, so its end doesn't matter.

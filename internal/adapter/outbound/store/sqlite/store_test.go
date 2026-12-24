@@ -116,16 +116,12 @@ func TestCopy(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "with space, #1 and 100%20")
 	from, target := filepath.Join(folder, "from.db"), filepath.Join(folder, "it's new.db")
 
-	err := os.Mkdir(folder, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
+	made := os.Mkdir(folder, 0o700)
+	err := sqlite.Copy(t.Context(), from, target)
 
-	err = sqlite.Copy(t.Context(), from, target)
-
-	made, _ := os.ReadDir(folder)
-	if err == nil || strings.Contains(err.Error(), "mode=") || len(made) != 0 {
-		t.Errorf("without a database: %v, and it made %v", err, made)
+	files, _ := os.ReadDir(folder)
+	if err == nil || strings.Contains(err.Error(), "mode=") || len(files) != 0 {
+		t.Errorf("without a database: %v, and it made %v", err, files)
 	}
 
 	_, created := storetest.OpenSQL(t, "sqlite", from).
@@ -134,7 +130,7 @@ func TestCopy(t *testing.T) {
 	_, used := storetest.OpenSQL(t, "sqlite", target).
 		ExecContext(t.Context(), "INSERT INTO kept VALUES (1)")
 
-	err = errors.Join(created, copied, used)
+	err = errors.Join(made, created, copied, used)
 	if err != nil {
 		t.Fatal(err)
 	}

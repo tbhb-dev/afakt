@@ -31,7 +31,9 @@ afakt server healthcheck
 
 stopservice
 
-# Without a database, a try makes none.
+# A try needs a database on disk, and makes none.
+[linux] ! afakt-server --try
+[linux] stderr '^error: failure: --try needs a built-in database on disk: '
 ! afakt-server --try --postgres-url=postgres://db
 stderr '^error: failure: --try needs a built-in database on disk: '
 

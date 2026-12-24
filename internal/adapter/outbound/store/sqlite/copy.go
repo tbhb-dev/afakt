@@ -27,16 +27,14 @@ func Copy(ctx context.Context, from, target string) error {
 		Scheme: "file", Path: path, RawQuery: "mode=rw&_pragma=busy_timeout(5000)",
 	}
 
-	// The errors name the path alone, because a command redacts one with a query.
 	database, err := sql.Open("sqlite", source.String())
-	if err != nil {
-		return fmt.Errorf("copy database %s: %w", from, err)
+	if err == nil {
+		_, err = database.ExecContext(ctx, "VACUUM INTO ?", target)
+		err = errors.Join(err, database.Close())
 	}
 
-	_, err = database.ExecContext(ctx, "VACUUM INTO ?", target)
-
-	err = errors.Join(err, database.Close())
 	if err != nil {
+		// Not the URL, because a command redacts an error with a query.
 		return fmt.Errorf("copy database %s: %w", from, err)
 	}
 

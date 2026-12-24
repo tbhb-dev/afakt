@@ -201,9 +201,9 @@ func TestStatusCount(t *testing.T) {
 }
 
 // halfWebhook returns once the server works on a webhook that has sent half its
-// body. The function that it returns sends the rest, and expects the answer. The
-// server allows five seconds for both.
-func halfWebhook(t *testing.T, tcp string) func() {
+// body. The function that it returns sends the rest, expects the answer, and returns
+// what reads the connection. All of that has five seconds, as on the server.
+func halfWebhook(t *testing.T, tcp string) func() *bufio.Reader {
 	t.Helper()
 
 	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", tcp)
@@ -239,7 +239,11 @@ func halfWebhook(t *testing.T, tcp string) func() {
 	_, err = io.WriteString(conn, "{}")
 	requireOK(t, err)
 
-	return func() { expect("{}", http.StatusUnauthorized) }
+	return func() *bufio.Reader {
+		expect("{}", http.StatusUnauthorized)
+
+		return answers
+	}
 }
 
 //nolint:paralleltest // The signal reaches the server of each test in this process.
@@ -252,18 +256,7 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	socket := filepath.Join(socketFolder(t), "server.sock")
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-	ended := make(chan error, 1)
-
-	go func() {
-		ended <- serve(t.Context(), log, listenerConfig("127.0.0.1", socket), nil,
-			[]byte("signing-key"), nil, new(secrets.Creator), new(httpapi.Requests))
-	}()
-
-	tcp := <-addresses
-	if other := <-addresses; tcp == socket {
-		tcp = other
-	}
-
+	tcp := serveSecrets(t, log, addresses, socket, nil) // Its cleanup checks how the server ends.
 	finish := halfWebhook(t, tcp)
 
 	for range 2 {
@@ -277,23 +270,12 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	}
 
 	wantStatus(t, socket, os.Getpid(), 1)
-	finish()
 
-	select {
-	case err := <-ended:
-		requireOK(t, err)
-	case <-time.After(10 * time.Second):
-		t.Error("the server still runs without a request")
+	// A server that goes on keeps the connection for longer than the reader waits.
+	_, err := finish().ReadByte()
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("the server goes on without a request: %v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) []byte {
-	t.Helper()
-
-	data, err := os.ReadFile(path) // #nosec G304 -- In a test's own folder.
-	requireOK(t, err)
-
-	return data
 }
 
 func TestTry(t *testing.T) {
@@ -301,43 +283,66 @@ func TestTry(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = filepath.Join(socketFolder(t), "run")
-	path := filepath.Join(cfg.Folders.Store, databaseFile)
-	previous, folder := path+".previous", filepath.Join(cfg.Folders.Store, "try")
-
+	path, folder := filepath.Join(cfg.Folders.Store, databaseFile), filepath.Join(cfg.Folders.Store, "try")
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-	discard := slog.New(slog.DiscardHandler)
 
-	requireOK(t, Try(t.Context(), discard, cfg))
+	try := func(ctx context.Context) error { return Try(ctx, slog.New(slog.DiscardHandler), cfg) }
+	requireOK(t, try(t.Context()))
 
 	left, err := os.ReadDir(cfg.Folders.Store)
 	if err != nil || len(left) != 0 {
 		t.Errorf("a try without a database left %v, %v", left, err)
 	}
 
-	// Another server runs, and a killed try left its folder.
+	// Another server runs, a killed try left its folder, and a change is unfinished.
 	cfg.Server.Socket = filepath.Join(cfg.Folders.Store, "server.sock")
 	serveSecrets(t, log, addresses, cfg.Server.Socket, nil)
 	requireOK(t, os.MkdirAll(filepath.Join(folder, databaseFile), folderMode))
 
 	database, version := earlierDatabase(t, path)
-	tryUnfinished(t, database, path, func() { requireOK(t, Try(t.Context(), discard, cfg)) })
+	change, err := database.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	_, err = change.ExecContext(t.Context(), "CREATE TABLE unfinished (id integer)")
+	requireOK(t, err)
+
+	before := readFile(t, path)
+	requireOK(t, try(t.Context()))
+
+	if !bytes.Equal(before, readFile(t, path)) {
+		t.Error("the try changed the database")
+	}
+
+	requireOK(t, change.Rollback())
 	wantStatus(t, cfg.Server.Socket, os.Getpid(), 0)
 
 	var kept, tables int
 
 	const query = `SELECT version, (SELECT count(*) FROM sqlite_schema WHERE name = 'unfinished')
 		FROM schema_migrations`
-	requireOK(t, storetest.OpenSQL(t, "sqlite", previous).
+	requireOK(t, storetest.OpenSQL(t, "sqlite", path+".previous").
 		QueryRowContext(t.Context(), query).Scan(&kept, &tables))
 
 	if kept != version || tables != 0 {
-		t.Errorf("the copy has migration %d and %d unfinished tables, want %d and 0",
-			kept, tables, version)
+		t.Errorf("the copy has migration %d, not %d, and %d unfinished tables", kept, version, tables)
 	}
 
-	// A version that can't use the database keeps the earlier copy.
-	_, err = database.ExecContext(t.Context(), "UPDATE schema_migrations SET version = 999")
+	checkNewerDatabase(t, database, path+".previous", try)
+
+	_, err = os.Lstat(folder)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder of the try is left: %v", err)
+	}
+}
+
+// checkNewerDatabase expects a try with a newer database to fail soon, and to keep
+// the earlier copy.
+func checkNewerDatabase(
+	t *testing.T, database *sql.DB, previous string, try func(context.Context) error,
+) {
+	t.Helper()
+
+	_, err := database.ExecContext(t.Context(), "UPDATE schema_migrations SET version = 999")
 	requireOK(t, err)
 
 	before := readFile(t, previous)
@@ -345,34 +350,8 @@ func TestTry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), tryLimit/2)
 	defer cancel()
 
-	err = Try(ctx, discard, cfg)
-	if err == nil || !strings.Contains(err.Error(), "999") {
-		t.Errorf("a newer database: %v", err)
+	err = try(ctx)
+	if err == nil || !strings.Contains(err.Error(), "999") || !bytes.Equal(before, readFile(t, previous)) {
+		t.Errorf("a newer database: %v, or the earlier copy is gone", err)
 	}
-
-	_, err = os.Lstat(folder)
-	if !errors.Is(err, fs.ErrNotExist) || !bytes.Equal(before, readFile(t, previous)) {
-		t.Errorf("the failed try left its folder or changed the copy: %v", err)
-	}
-}
-
-// tryUnfinished checks that try leaves the file of a database alone while another
-// connection has an unfinished change.
-func tryUnfinished(t *testing.T, database *sql.DB, path string, try func()) {
-	t.Helper()
-
-	change, err := database.BeginTx(t.Context(), nil)
-	requireOK(t, err)
-	_, err = change.ExecContext(t.Context(), "CREATE TABLE unfinished (id integer)")
-	requireOK(t, err)
-
-	before := readFile(t, path)
-
-	try()
-
-	if !bytes.Equal(before, readFile(t, path)) {
-		t.Error("the try changed the database")
-	}
-
-	requireOK(t, change.Rollback())
 }
