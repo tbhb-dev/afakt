@@ -246,7 +246,7 @@ deps:
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  systems_test: {mayDependOn: [systems_test]}
+  systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
