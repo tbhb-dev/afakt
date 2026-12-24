@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -388,25 +389,6 @@ func (fix *imageFixture) parts(t *testing.T) []string {
 	return paths
 }
 
-func TestImageSignatureComesFirst(t *testing.T) {
-	t.Parallel()
-
-	fix := newImageFixture(t)
-	index := fix.registry.Tagged(imageRepo, "latest")
-	want := []string{index.Digest.String(), "bundle"}
-	fix.registry.Sign(t, index, []byte("bundle"))
-
-	for _, result := range []error{errRefused, nil} {
-		got := fix.checked(result)
-
-		err := fix.image(t.Context(), t)
-		if !errors.Is(err, result) || !slices.Equal(*got, want) ||
-			(len(fix.parts(t)) == 0) != (result != nil) {
-			t.Fatalf("%v: %v, checked %q, cached %q", result, err, *got, fix.parts(t))
-		}
-	}
-}
-
 func TestImageSignatureOfCachedDigest(t *testing.T) {
 	t.Parallel()
 
@@ -432,11 +414,23 @@ func TestImageSignatureOfCachedDigest(t *testing.T) {
 	}
 }
 
-// Either Verify gets each signature of the image, or nobody gets any part of it.
-// The registry lists ten at a time. What's malformed still counts, and another type
-// of referrer doesn't.
-func TestImageSignatureLimit(t *testing.T) {
+// Nothing of an image arrives unless Verify got each of its signatures and agreed.
+// The registry lists ten at a time. What's malformed or too large still counts, and
+// another type of referrer doesn't.
+func TestImageSignatures(t *testing.T) {
 	t.Parallel()
+
+	large := map[string]string{"x": strings.Repeat("x", 4<<20)}
+	kinds := map[string]func(*ocispec.Manifest){
+		"signed":         func(*ocispec.Manifest) {},
+		"other type":     func(m *ocispec.Manifest) { m.ArtifactType = "application/spdx+json" },
+		"other subject":  func(m *ocispec.Manifest) { m.Subject = &m.Config },
+		"no subject":     func(m *ocispec.Manifest) { m.Subject = nil },
+		"two layers":     func(m *ocispec.Manifest) { m.Layers = append(m.Layers, m.Config) },
+		"other layer":    func(m *ocispec.Manifest) { m.Layers[0].MediaType = "text/plain" },
+		"large bundle":   func(m *ocispec.Manifest) { m.Layers[0].Size = 1<<20 + 1 },
+		"large manifest": func(m *ocispec.Manifest) { m.Annotations = large },
+	}
 
 	rapid.Check(t, func(draw *rapid.T) {
 		fix := newImageFixture(t)
@@ -445,65 +439,33 @@ func TestImageSignatureLimit(t *testing.T) {
 		count := rapid.SampledFrom([]int{0, 1, 10, 16, 17, 30}).Draw(draw, "count")
 
 		for counted := 0; counted < count; {
-			kind := rapid.SampledFrom([]string{"signed", "malformed", "other"}).Draw(draw, "kind")
+			kind := rapid.SampledFrom(slices.Sorted(maps.Keys(kinds))).Draw(draw, "kind")
 			bundle := strconv.Itoa(counted)
 
-			fix.registry.Sign(t, index, []byte(bundle), func(manifest *ocispec.Manifest) {
-				switch kind {
-				case "signed":
-					want = append(want, bundle)
-				case "malformed":
-					manifest.Subject = nil
-				case "other":
-					manifest.ArtifactType = "application/spdx+json"
-					counted--
-				}
-			})
+			fix.registry.Sign(t, index, []byte(bundle), kinds[kind])
 
-			counted++
+			if kind == "signed" {
+				want = append(want, bundle)
+			}
+
+			if kind != "other type" {
+				counted++
+			}
 		}
 
-		refused := count > 16
-		if refused {
-			want = nil
-		}
+		wantErr := rapid.SampledFrom([]error{nil, errRefused}).Draw(draw, "answer")
+		got := fix.checked(wantErr)
 
-		got := fix.checked(nil)
+		if count > 16 {
+			want, wantErr = nil, vmimage.ErrTooManySignatures
+		}
 
 		err := fix.image(t.Context(), t)
-		if (err != nil) != refused || errors.Is(err, vmimage.ErrTooManySignatures) != refused ||
-			!slices.Equal(*got, want) || (len(fix.parts(t)) == 0) != refused {
-			draw.Fatalf("%v, checked %q, want %q", err, *got, want)
+		if !errors.Is(err, wantErr) || !slices.Equal(*got, want) ||
+			(len(fix.parts(t)) == 0) != (wantErr != nil) {
+			draw.Fatalf("%v, want %v, checked %q, want %q", err, wantErr, *got, want)
 		}
 	})
-}
-
-func TestImageSignatureSkipped(t *testing.T) {
-	t.Parallel()
-
-	fix := newImageFixture(t)
-	index := fix.registry.Tagged(imageRepo, "latest")
-	largest := bytes.Repeat([]byte("x"), 1<<20)
-	sign := func(bundle []byte, changes ...func(*ocispec.Manifest)) {
-		fix.registry.Sign(t, index, bundle, changes...)
-	}
-
-	sign(append([]byte("x"), largest...))
-	sign([]byte("large manifest"), func(m *ocispec.Manifest) {
-		m.Annotations = map[string]string{"x": strings.Repeat("x", 4<<20)}
-	})
-	sign([]byte("other subject"), func(m *ocispec.Manifest) { m.Subject = &fix.manifest })
-	sign([]byte("no subject"), func(m *ocispec.Manifest) { m.Subject = nil })
-	sign([]byte("two"), func(m *ocispec.Manifest) { m.Layers = append(m.Layers, m.Layers...) })
-	sign([]byte("other layer"), func(m *ocispec.Manifest) { m.Layers[0].MediaType = "text/plain" })
-	sign(largest)
-
-	got := fix.checked(nil)
-
-	err := fix.image(t.Context(), t)
-	if err != nil || !slices.Equal(*got, []string{index.Digest.String(), string(largest)}) {
-		t.Fatalf("%v, checked %d", err, len(*got))
-	}
 }
 
 type direct func(*http.Request) *http.Response
