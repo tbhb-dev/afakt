@@ -273,7 +273,9 @@ func TestFullMemory(t *testing.T) {
 		time.Sleep(time.Second)
 
 		began := time.Now()
-		if got := run(10*time.Second, "cat /workspace/file"); got != "kept\n" {
+
+		got := run(10*time.Second, "cat /workspace/file")
+		if got != "kept\n" {
 			t.Errorf("the file has %q", got)
 		}
 

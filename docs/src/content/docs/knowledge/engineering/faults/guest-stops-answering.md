@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
     shows: stand-in
+  - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
+    shows: real-guest
   - test: "internal/guest/hostconn/hosttest/host_test.go#TestPause"
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/exec_test.go#TestExecNotOpened"
@@ -39,6 +41,8 @@ x-afakt-code:
     names: [live, answerWait]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]
+  - file: internal/guest/runtime/memory_linux.go
+    names: [guestMemory, memoryLimit]
   - file: internal/adapter/inbound/guestconn/exec.go
     names: [openTimeout, expire]
 ---
@@ -47,7 +51,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Real guest, Stand in |
 
 A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md).
 
@@ -57,13 +61,13 @@ Commands that already run wait, and new ones fail after 60 seconds. When a pause
 
 ## Cause
 
-- **The programs in the workload need more memory than the guest has.** A workload has 6 GiB and no swap, and its container has no limit of its own. The guest's kernel then ends some programs. If a large number of small ones run, that isn't enough, and the guest is busy with nothing else.
+- **The programs in the workload need more memory than the guest has.** A workload has 6 GiB and no swap. Without a [limit for its container](#prevention), the guest's own programs run short too. The guest's kernel then ends some programs. If a large number of small ones run, that isn't enough, and the guest is busy with nothing else.
 - **A bug in the guest's kernel** can hang it until the next boot.
 - **A Mac that's short of memory** could pause it for a while.
 
-Agents run large builds and tests, so probability is 3, a guess that one runs out of memory from time to time. Nobody has measured the other two causes.
+Agents run large builds and tests, so probability is 3, a guess that one runs out of memory from time to time. It stays at 3 until afakt boots a VM image with the limit. Nobody has measured the other two causes.
 
-Tests at `34fcbfc18` reproduced the first cause with real workloads on a Mac. A second test at `857270600`, which has the limit of 60 seconds, repeated the last row:
+Tests at `34fcbfc18`, without the limit, reproduced the first cause with real workloads on a Mac. A second test at `857270600`, which has the limit of 60 seconds, repeated the last row:
 
 | Programs in the workload | What happened |
 | --- | --- |
@@ -71,15 +75,33 @@ Tests at `34fcbfc18` reproduced the first cause with real workloads on a Mac. A 
 | 420 with 16 MiB each | The guest was silent for some seconds, then answered again. About 50 of the programs were gone, without a message |
 | 700 or 800 with 8 MiB each | For more than 3 minutes, the programs in the guest nearly stopped, until the test deleted the workload. A new `exec` failed after 61 seconds. The guest answered the question of the next one, and then that one waited for more than 2 minutes, until an interrupt |
 
-A pause is easier to survive. At both commits, a test froze the process of a real virtual machine for 25 seconds. A command sent in that time waited, then succeeded, and the one that was running went on.
+Tests with the limit, in a VM image built from `c315abe06` with this change:
+
+| Programs in the workload | What happened |
+| --- | --- |
+| One that takes all the memory | The kernel ended it after about a second. `exec` returned 137, and new commands ran in less than a second |
+| 700 with 8 MiB each | The kernel ended 31 to 71 of them. While they started, a new command took up to 5 seconds, and at most 1 second later |
+| 1,200 with 8 MiB each | While they started, some new commands took 15 to 34 seconds. Later ones took less than 1 second |
+| 750 with 8 MiB each, each started again as soon as it ended | New commands took from 4 seconds to more than a minute, for as long as this went on |
+
+A pause is easier to survive. Without the limit, at both commits, a test froze the process of a real virtual machine for 25 seconds. A command sent in that time waited, then succeeded, and the one that was running went on.
 
 ## Prevention
 
-None. `create` and `run` have no option for a workload's memory.
+The container has a memory limit of 384 MiB less than the guest's total, about 5.4 of 6 GiB. All commands of a workload share it. At the limit, the kernel ends the largest program in the container, and the guest's own programs go on. Reading a large number of files ends nothing, because the kernel drops their copies in memory first.
+
+`create` and `run` have no option for a workload's memory.
 
 ## Detection
 
-A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the workload is running and doesn't answer. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers. None of this names memory as the reason. A program that the kernel ended for its memory has status 137, the same as after any `SIGKILL`.
+A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the workload is running and doesn't answer. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers. None of this names memory as the reason.
+
+**Status 137 is the sign that the kernel ended a program for its memory.** Any other `SIGKILL` has the same status, so first make sure that nobody stopped the program. Where the status shows depends on what the kernel ended:
+
+- **If it's the command,** `exec` and `run` return 137, and print nothing about it.
+- **If the command started the program,** as a build starts a compiler, look for `Killed` or 137 in the output. A shell prints `Killed`. The command can return any status.
+- **If it's the workload's main process,** the workload takes no more commands. `list` and `view` show it as `exited` with exit code 137. Commands that were running return 137, and new ones fail with `its main process has ended with status 137`.
+- **If it's a command that hasn't started yet,** it returns 137 or fails with `possibly OOM-killed`.
 
 ## Handling
 
@@ -95,10 +117,14 @@ No command uses the [new kind of connection](guest-connection-breaks.md) yet. It
 
 Try again later, and press Ctrl-C if you want to leave a command that's still waiting. A guest that doesn't recover needs `delete`, which removes the workload's files, so copy its folder first if you need them. `afakt workload view --local ID` shows the folder.
 
-If memory was the reason, start fewer programs at once in the next workload, such as with `make -j4`.
+After a 137, the workload and its files are still there. Run the command again with fewer programs at once, such as with `make -j4`.
+
+If the main process had the 137, `exec` and `shell` can't reach the files anymore. Those in `/workspace` stay in the file `work` in the workload's folder until `delete`. It's a disk with ext4, a file system of Linux. Copy it before you delete the workload.
 
 ### Not built yet
 
 A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. Nobody has decided what it should do.
 
-The plan has a memory limit for each container. Nobody has decided on its default, or how afakt should tell a person that memory ran out.
+The VM image that afakt boots today is from before the limit. The next one has it.
+
+Nobody has decided how afakt should tell a person that memory ran out. The design has the reason `oom_killed` for it, and nothing reports that yet.
