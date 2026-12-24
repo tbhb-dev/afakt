@@ -197,7 +197,7 @@ func TestExecOutput(t *testing.T) {
 
 	for i := range 15 {
 		//nolint:gosec // 0..14
-		group.Go(func() { runExec(t, ctrl, client, "t"+string(rune('a'+i)), bulk[:64], nil, true, 0) })
+		group.Go(func() { runExec(t, ctrl, client, string(rune('a'+i)), bulk[:64], nil, true, 0) })
 	}
 
 	group.Wait()
