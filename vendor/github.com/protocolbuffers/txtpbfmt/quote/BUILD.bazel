@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "quote",
+    srcs = ["quote.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/protocolbuffers/txtpbfmt/quote",
+    importpath = "github.com/protocolbuffers/txtpbfmt/quote",
+    visibility = ["//visibility:public"],
+)

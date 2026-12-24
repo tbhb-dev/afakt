@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "impl",
+    srcs = ["impl.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/protocolbuffers/txtpbfmt/impl",
+    importpath = "github.com/protocolbuffers/txtpbfmt/impl",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/protocolbuffers/txtpbfmt/ast",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/config",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/quote",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/sort",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/wrap",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+    ],
+)

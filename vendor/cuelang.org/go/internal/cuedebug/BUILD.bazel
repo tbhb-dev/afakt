@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cuedebug",
+    srcs = [
+        "cuedebug.go",
+        "parse.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/cuedebug",
+    importpath = "cuelang.org/go/internal/cuedebug",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+)
