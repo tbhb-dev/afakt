@@ -28,10 +28,19 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+)
+
+const (
+	providerName = "api.anthropic.com"
+	hostile      = "hostile.example"
+	modelMessage = "POST /v1/messages?beta=true HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
+		"Content-Length: 2\r\nAuthorization: Bearer placeholder\r\nAnthropic-Beta: oauth-2025-04-20\r\n\r\n{}"
 )
 
 // waitGone waits until the socket is gone, and expects this many saved values then.
@@ -54,15 +63,6 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 	t.Helper()
 
 	next := make(chan struct{})
-
-	var template x509.Certificate
-
-	template.DNSNames, template.NotAfter = []string{"api.anthropic.com"}, time.Now().Add(time.Hour)
-
-	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
-	requireOK(t, errors.Join(keyErr, err))
-
 	answer := func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Authorization") != "Bearer "+routeValue {
 			t.Error("the provider didn't get the secret")
@@ -77,8 +77,30 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 		case <-request.Context().Done():
 		}
 	}
+	dial, roots := serveTLS(t, providerName, answer)
 
-	server := httptest.NewUnstartedServer(http.HandlerFunc(answer))
+	return next, dial, roots
+}
+
+// serveTLS runs a server with a certificate for name. It returns what connects to it
+// in place of any address, and a pool that trusts the certificate.
+func serveTLS(
+	t *testing.T,
+	name string,
+	answer http.HandlerFunc,
+) (llmupstream.Dial, *x509.CertPool) {
+	t.Helper()
+
+	var template x509.Certificate
+
+	template.DNSNames, template.NotAfter = []string{name}, time.Now().Add(time.Hour)
+	template.Subject.CommonName = name
+
+	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
+	requireOK(t, errors.Join(keyErr, err))
+
+	server := httptest.NewUnstartedServer(answer)
 	server.TLS = new(tls.Config)
 	server.TLS.Certificates = make([]tls.Certificate, 1)
 	pair := &server.TLS.Certificates[0]
@@ -90,7 +112,7 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
 
-	return next, func(ctx context.Context, network, _ string) (net.Conn, error) {
+	return func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, server.Listener.Addr().String())
 	}, roots
 }
@@ -107,9 +129,7 @@ func supervisor(t *testing.T, socket string) func(status int, start string) io.R
 	return func(status int, start string) io.Reader {
 		t.Helper()
 
-		message := "POST /v1/messages?beta=true HTTP/1.1\r\nHost: llm.afakt.internal\r\nContent-Length: 2\r\n" +
-			"Authorization: Bearer placeholder\r\nAnthropic-Beta: oauth-2025-04-20\r\n\r\n{}"
-		answer, err := link.Send(t.Context(), "llm.afakt.internal", strings.NewReader(message))
+		answer, err := link.Send(t.Context(), "llm.afakt.internal", strings.NewReader(modelMessage))
 		requireOK(t, err)
 		t.Cleanup(func() { _ = answer.Body.Close() })
 
@@ -308,13 +328,92 @@ func TestNoModels(t *testing.T) {
 	}
 }
 
+// checkRefusal sends a request through the gateway, and expects exactly this text for
+// the agent and this error in the log.
+func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, told, logged string) {
+	t.Helper()
+
+	var logs bytes.Buffer
+
+	answer, log := httptest.NewRecorder(), slog.New(slog.NewTextHandler(&logs, nil))
+	llmgateway.NewForwarder(llmupstream.New(dial, roots), log).Forward(
+		t.Context(), answer, strings.NewReader(modelMessage), routeValue, llmgateway.Binding{
+			Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+			Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
+		},
+	)
+
+	body := answer.Body.String()
+	if answer.Code != http.StatusBadGateway ||
+		!strings.HasSuffix(body, " gateway: "+told+"\"}}\n") ||
+		!strings.Contains(logs.String(), `msg="model request"`+logged+" workload_id=") {
+		t.Errorf("told %d %s, want %q\nlogged %s, want %q", answer.Code, body, told, &logs, logged)
+	}
+
+	for _, secret := range []string{hostile, routeValue} {
+		if strings.Contains(body+logs.String(), secret) {
+			t.Errorf("%q is in %s or %s", secret, body, &logs)
+		}
+	}
+}
+
+// The log says why afakt refused a provider, in afakt's own words alone, although all
+// that this one sends has its name in it.
+func TestHostileProvider(t *testing.T) {
+	t.Parallel()
+
+	const (
+		head = " " + hostile + "\r\nLocation: https://" + hostile + "/\r\nX-Reason: " +
+			hostile + "\r\n\r\n"
+		certificate = "upstream-unreachable: afakt refused the model provider's certificate"
+		untrusted   = ` error="model provider's certificate isn't accepted"`
+		redirect    = "upstream-redirect: the model provider redirected the request"
+		redirected  = ` error="model provider redirected the request"`
+	)
+
+	for _, test := range []struct{ certified, reply, told, logged string }{
+		{hostile, "", certificate, untrusted},
+		{providerName, "HTTP/1.1 307" + head, redirect, redirected},
+		{providerName, "HTTP/1.1 101" + head, redirect, redirected},
+		// Its error quotes the reply, so the log has none.
+		{providerName, hostile + head, "upstream-unreachable: the model provider gave no answer", ""},
+	} {
+		answer := func(writer http.ResponseWriter, _ *http.Request) {
+			conn, _, err := http.NewResponseController(writer).Hijack()
+			if err == nil {
+				_, _ = io.WriteString(conn, test.reply)
+				_ = conn.Close()
+			}
+		}
+		dial, roots := serveTLS(t, test.certified, answer)
+
+		checkRefusal(t, dial, roots, test.told, test.logged)
+		// Without roots, no certificate is accepted.
+		checkRefusal(t, dial, x509.NewCertPool(), certificate, untrusted)
+	}
+}
+
+func TestRefusedAddress(t *testing.T) {
+	t.Parallel()
+
+	checkRefusal(t, func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return dialPublic(ctx, network, "10.0.0.1:443")
+	}, nil, "upstream-unreachable: afakt refused the model provider's address",
+		` error="refused the address of 10.0.0.1: private address"`)
+}
+
 func TestDialPublic(t *testing.T) {
 	t.Parallel()
 
-	for _, address := range []string{"no-port", "127.0.0.1:https", "127.0.0.1:443"} {
-		_, err := dialPublic(t.Context(), "tcp", address)
-		if err == nil || errors.Is(err, egress.ErrDenied) != strings.HasSuffix(address, ":443") {
-			t.Errorf("%s: %v", address, err)
+	// The last one is refused, but not for its address.
+	for address, want := range map[string]string{
+		"no-port": "dial", "127.0.0.1:https": "dial",
+		"127.0.0.1:443":      "refused the address of 127.0.0.1: loopback address",
+		"afakt.internal:443": egress.ErrDenied.Error(),
+	} {
+		conn, err := dialPublic(t.Context(), "tcp", address)
+		if conn != nil || err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", address, err, want)
 		}
 	}
 }
