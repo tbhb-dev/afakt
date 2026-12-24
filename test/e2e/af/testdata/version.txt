@@ -53,7 +53,7 @@ Usage:
   af [command]
 
 Available Commands:
-  kb          Check the knowledge base
+  kb          Check and query the knowledge base
   pr          Check pull requests
   version     Print the af version
 
