@@ -129,7 +129,12 @@ func client(script *testscript.TestScript, neg bool, args []string) {
 		dir = args[1]
 	}
 
-	server := httptest.NewServer(http.FileServer(http.Dir(script.MkAbs(dir))))
+	files := http.FileServer(http.Dir(script.MkAbs(dir)))
+	// Bazel's sandbox on a Mac refuses sendfile, which net/http uses for a file
+	// unless something hides the ReadFrom of its writer.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		files.ServeHTTP(struct{ http.ResponseWriter }{w}, req)
+	}))
 	defer server.Close()
 
 	cfg, err := config.New(server.URL+"/metadata", []byte(script.ReadFile("root.json")))

@@ -7,9 +7,11 @@ package af_test
 import (
 	"embed"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rogpeppe/go-internal/testscript"
 
@@ -41,5 +43,18 @@ func TestAF(t *testing.T) {
 		return nil
 	}
 
+	params.Cmds["age"] = age
+
 	testscript.Run(t, params)
+}
+
+// age makes everything in a folder an hour old. Unpacked files are new.
+func age(script *testscript.TestScript, _ bool, args []string) {
+	past := time.Now().Add(-time.Hour)
+
+	script.Check(filepath.WalkDir(script.MkAbs(args[0]),
+		func(name string, _ fs.DirEntry, err error) error {
+			// #nosec G122 -- The test owns this folder.
+			return errors.Join(err, os.Chtimes(name, past, past))
+		}))
 }
