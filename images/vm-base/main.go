@@ -153,13 +153,6 @@ func (host worker) run(id, script, input string, wants ...string) {
 func serve(conn io.ReadWriteCloser, started time.Time) {
 	host := worker{session: must(rpc.New(conn, false))}
 
-	// The limits test runs in the guest and powers it off, which ends the session.
-	if os.Getenv("LIMITS") == "1" {
-		_ = host.session.Serve(func(net.Conn, string, rpc.Request) error { return nil })
-
-		return
-	}
-
 	go func() { _ = host.session.Serve(host.incoming) }()
 
 	var req rpc.Request

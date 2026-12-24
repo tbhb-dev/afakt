@@ -46,11 +46,6 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 		fmt.Fprintln(os.Stderr, operation, time.Since(start))
 	}
 
-	err := snapshotPorts(session)
-	if err != nil {
-		return err
-	}
-
 	req.Command.Args = mainProcess(b.Spec.Command)
 	req.Command.Env, req.Command.Dir = b.Image.Env, b.Image.WorkingDir
 
