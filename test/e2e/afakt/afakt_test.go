@@ -150,7 +150,11 @@ func (s *serviceProcess) start(
 	args = append(args, "--port=0", "--no-user-config")
 	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 G702 -- Test binary.
 	cmd.Dir = script.MkAbs(".")
-	cmd.Env = []string{"AFAKT_CONFIG=" + script.Getenv("AFAKT_CONFIG")}
+	cmd.Env = []string{
+		"AFAKT_CONFIG=" + script.Getenv("AFAKT_CONFIG"),
+		// On a Mac, the server keeps its database under HOME.
+		"HOME=" + script.MkAbs("home"),
+	}
 
 	logs, err := cmd.StderrPipe()
 	if err != nil {

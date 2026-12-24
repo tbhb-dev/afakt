@@ -5,14 +5,16 @@ description: Limits for a workload with a fault or an attacker in it. Covers res
 x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-24T01:58:00Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T05:15:47Z"
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 5}
 ---
@@ -115,7 +117,7 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 
 1. **Set the flag.** The supervisor writes to its folder that the workload is in quarantine, and the server writes it to the record. This comes before everything else, so a crash can't undo it.
 2. **Pause** the virtual machine through the hypervisor. A guest can't refuse that. The supervisor waits for 500 milliseconds (proposed). If the pause fails or takes longer, it skips the save. It destroys the machine and records the reason.
-3. **Refuse connections** from this machine, whatever token they present.
+3. **Refuse connections** from this machine, whatever certificate they show.
 4. **Close all streams** to the network and to the server. The server revokes the launch, which ends its requests to models and tools.
 5. **Close the session** with the guest, without the `GOAWAY` message of HTTP/2. It would only warn the guest. Open calls fail with the reason `quarantined`.
 6. **Save memory and disks** for the investigation. The guest has no part in it.
@@ -171,10 +173,10 @@ After a false alarm, an operator can lift the quarantine of a workload whose mac
 
 1. The server checks the policy and writes an audit record. Then it clears the quarantine in the workload's record.
 2. Through the worker, the request gets to the supervisor, which clears the flag and accepts connections from this machine again.
-3. The virtual machine runs on. Because its connection has closed, the guest agent connects again, and the proxy accepts it with the token of this boot. The first call then sets the guest's clock, because it can have the time from before the pause.
+3. The virtual machine runs on. Because its connection has closed, the guest agent connects again, and the proxy accepts it with the certificate of this boot. The first call then sets the guest's clock, because it can have the time from before the pause.
 4. After that, the server restores the state from before the quarantine. If that was `busy`, the supervisor then stops the workload, because step 4 of the quarantine has revoked its launch. The guest saves its files, and the workload is `exited`.
 
-- **The guest uses the token that it already has** (proposed). A new one wouldn't add safety, because an attacker in the guest could read that too. It still only works here, during this boot.
+- **The guest uses the key that it already has** (proposed). A new one wouldn't add safety, because an attacker in the guest could read that too. It still only works here, during this boot.
 - **Published ports stay `disabled`** until their owner confirms each one. Shares don't come back. The guest was suspect, so nothing that it showed opens again by itself.
 - **The proxy has to be alive** (proposed). If it crashed during the quarantine, destroying the machine is the only way out.
 - **A crash halfway through leaves the workload in quarantine,** because the file and the record then differ.
@@ -219,7 +221,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 
 - The supervisor crashes between each pair of steps of a quarantine. The virtual machine is gone, and the next worker reports the workload as `lost`, with the reason `quarantined`.
 - A worker and a server restart during a quarantine. Both read the flag before they do anything.
-- A program connects with the right token during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same token.
+- A program connects with the right key during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same key.
 - The guest floods the guest connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
 - The disk or the queue for audit records is full. The quarantine isn't slower, and the workload remains cut off.
 - The save fails. The supervisor destroys the machine and records why.
@@ -237,7 +239,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 ## Open questions
 
 - **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after collecting a few weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
-- **Does a guest need a new token when an operator lifts its quarantine?** Recommendation: no. Nobody has found a safe way to deliver one, and the old one gives an attacker nothing new. The operator accepts the risk.
+- **Does a guest need a new key when an operator lifts its quarantine?** Recommendation: no. Nobody has found a safe way to deliver one, and the old one gives an attacker nothing new. The operator accepts the risk.
 - **How does afakt save the memory of a paused machine on Linux?** Freezing the hypervisor process from outside probably prevents it from answering its own API, which is what saves the memory. Recommendation: test it while keeping the freeze as step 2, because it needs nothing from a process that may be hostile. If the save doesn't work then, unfreeze the process after step 5, and have its API pause the machine and save the memory, with a time limit. The guest runs on for a moment, but it has no connection left. Until that's tested, a quarantine on Linux keeps the disks only.
 - **What does the watchdog do if its timer was running before a pause?** Recommendation: when its time is over, the guest agent tries to connect one last time before it shuts down. Nobody has tested a running timer across a pause. That has to happen on all three hypervisors before anyone can lift a quarantine.
 - **How long does afakt keep forensic data?** Recommendation: until an operator deletes it, with a warning when it takes up much space.

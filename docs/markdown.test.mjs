@@ -12,6 +12,10 @@ const root = "docs/dist/"
 const inlined = []
 const read = file => readFileSync(root + file, "utf8")
 const page = path => read(path + "/index.md")
+for (const format of ["html", "md"]) {
+  const retired = `knowledge/engineering/architecture/12-glossary/index.${format}`
+  assert.equal(existsSync(root + retired), false, retired)
+}
 for (const file of readdirSync(root, { recursive: true })) {
   if (!file.endsWith("/index.html")) continue
   const md = file.replace(/html$/, "md")

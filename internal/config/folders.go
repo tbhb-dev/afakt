@@ -46,7 +46,8 @@ func resolveFolders(
 
 const privateMode = 0o700
 
-// PrepareDirectory creates a private directory and checks existing Linux directories.
+// PrepareDirectory creates a private directory. On Unix it also refuses a
+// symbolic link or another user's directory, and sets the mode to 0700.
 func PrepareDirectory(path string) error {
 	err := os.MkdirAll(path, privateMode)
 	if err != nil {
