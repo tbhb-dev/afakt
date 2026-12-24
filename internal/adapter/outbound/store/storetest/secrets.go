@@ -53,6 +53,18 @@ func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
 	wantError(t, store.SetSecretState(ctx, record, secret.Ready, ""), secret.ErrTransition)
 	must(t, writer.InsertSecret(ctx, duplicate))
 
+	// The list is sorted by name and leaves out the deleted record.
+	earlier := duplicate
+	earlier.ID, earlier.Name = secret.NewID(time.Now()), "aaa"
+	must(t, store.InsertSecret(ctx, earlier))
+
+	listed, err := store.ListSecrets(ctx)
+	must(t, err)
+
+	if len(listed) != 2 || listed[0].ID != earlier.ID || listed[1].ID != duplicate.ID {
+		t.Fatalf("list: got %+v", listed)
+	}
+
 	// The schema allows every secret type.
 	for _, kind := range secret.Types() {
 		// #nosec G202 -- The list of types is the only input.

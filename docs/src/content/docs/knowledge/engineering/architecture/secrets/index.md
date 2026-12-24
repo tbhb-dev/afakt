@@ -40,7 +40,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 Decisions exist only for these points. Treat everything else on these pages as a proposal. The mark (proposed) shows the choices to look at first.
 
 - Secrets have types. Each type has a provider, and that means Go code in the server behind one small interface.
-- The types for models have their names, and so do the gateway's LLM providers. A gateway profile pairs one of those with a secret.
+- The types for models have their names, and so do the gateway's LLM providers. An LLM profile pairs one of those with a secret.
 - Values go into the system's keychain, behind an interface that other stores fit too.
 - A sign-in comes from the [vendor's own tool](providers.md#each-provider). For a server without a browser, a person makes the Claude token elsewhere. A person also gives API keys.
 - afakt sends model vendors no requests of its own. Their tools refresh sign-ins, and check API keys with a short run.

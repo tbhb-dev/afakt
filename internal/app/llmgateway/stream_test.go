@@ -123,14 +123,14 @@ func TestForwardAnswers(t *testing.T) {
 		}
 
 		header := http.Header{
-			"Retry-After": {"3"}, "Afakt-Gateway-Error": {"forged"},
+			"Retry-After": {"3"}, "Afakt-Llm-Gateway-Error": {"forged"},
 		}
 
 		return answers(header, strings.NewReader("answer"))(ctx, sent)
 	})
 
 	got := serve(t, upstream, true, harness())
-	if got.err != nil || got.body != "answer" || got.header.Get("Afakt-Gateway-Error") != "" {
+	if got.err != nil || got.body != "answer" || got.header.Get("Afakt-Llm-Gateway-Error") != "" {
 		t.Fatalf("body %q, header %v, error %v", got.body, got.header, got.err)
 	}
 
@@ -169,7 +169,7 @@ func TestForwardRefuses(t *testing.T) {
 	} {
 		got := serve(t, test.upstream, false, test.message)
 		if got.err != nil || got.status != test.status ||
-			got.header.Get("Afakt-Gateway-Error") != test.code ||
+			got.header.Get("Afakt-Llm-Gateway-Error") != test.code ||
 			!strings.Contains(got.log, "reason="+test.code) ||
 			!strings.HasPrefix(got.body, `{"type":"error",`) || strings.Contains(got.body, token) {
 			t.Errorf("%s: status %d, body %q, error %v", name, got.status, got.body, got.err)
