@@ -106,7 +106,6 @@ cuelang.org/go/encoding/protobuf/pbinternal
 cuelang.org/go/encoding/protobuf/textproto
 cuelang.org/go/encoding/toml
 cuelang.org/go/encoding/xml/koala
-cuelang.org/go/encoding/yaml
 cuelang.org/go/internal
 cuelang.org/go/internal/anyhash
 cuelang.org/go/internal/anyunique
