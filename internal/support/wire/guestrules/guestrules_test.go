@@ -4,9 +4,17 @@
 package guestrules_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/support/wire"
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 )
@@ -106,4 +114,76 @@ func TestExits(t *testing.T) {
 		`{"type":"exit"}`:                                wire.ErrInvalid,
 		`{"type":"exit","code":0,"lost":true}`:           wire.ErrInvalid,
 	})
+}
+
+// certificate makes a certificate and its key, in PEM.
+func certificate(t *testing.T, authority bool, name string) (string, string) {
+	t.Helper()
+
+	var template x509.Certificate
+
+	template.IsCA, template.BasicConstraintsValid = authority, true
+	template.Subject.CommonName = name
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	der, certErr := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
+	private, keyErr := x509.MarshalPKCS8PrivateKey(key)
+
+	err = errors.Join(certErr, keyErr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	encode := func(kind string, data []byte) string {
+		return string(pem.EncodeToMemory(&pem.Block{Type: kind, Headers: nil, Bytes: data}))
+	}
+
+	return encode("CERTIFICATE", der), encode("PRIVATE KEY", private)
+}
+
+// Only the certificate of an authority crosses, and never a key.
+func TestCACertificate(t *testing.T) {
+	t.Parallel()
+
+	good, key := certificate(t, true, "")
+	other, _ := certificate(t, true, "")
+	leaf, _ := certificate(t, false, "")
+	long, _ := certificate(t, true, strings.Repeat("a", 8192))
+	begin, body, _ := strings.Cut(good, "\n")
+
+	for name, test := range map[string]struct {
+		text string
+		want error
+	}{
+		"an authority":         {good, nil},
+		"a key in front":       {key + good, wire.ErrInvalid},
+		"a key behind":         {good + key, wire.ErrInvalid},
+		"only a key":           {key, wire.ErrInvalid},
+		"two certificates":     {good + other, wire.ErrInvalid},
+		"no authority":         {leaf, wire.ErrInvalid},
+		"text in front":        {"a\n" + good, wire.ErrInvalid},
+		"text behind":          {good + "a", wire.ErrInvalid},
+		"a header":             {begin + "\nA: b\n\n" + body, wire.ErrInvalid},
+		"another type":         {strings.ReplaceAll(good, "CERT", "X509 CERT"), wire.ErrInvalid},
+		"a key as certificate": {strings.ReplaceAll(key, "PRIVATE KEY", "CERTIFICATE"), wire.ErrInvalid},
+		"too long":             {long, wire.ErrInvalid},
+		"empty":                {"", wire.ErrInvalid},
+	} {
+		//nolint:exhaustruct_v5 // The rule reads nothing else.
+		err := guestrules.ContainerCreate(guestv1.ContainerCreateParams{
+			Hold: true, CaCertificate: &test.text,
+		})
+		if !errors.Is(err, test.want) {
+			t.Errorf("%s: %v, want %v", name, err, test.want)
+		}
+
+		text := fmt.Sprint(err) // Each base64 of DER begins with MI.
+		if strings.Contains(text, "BEGIN") || strings.Contains(text, "MI") {
+			t.Errorf("%s: the error quotes the text: %v", name, err)
+		}
+	}
 }

@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -209,6 +210,18 @@ func create(ctx context.Context, image string, command []string,
 		return "", err
 	}
 
+	err = checkSpace(local.State, diskspace.Free)
+	if err != nil {
+		return "", err
+	}
+
+	return start(local, image, command, launch)
+}
+
+// start gives the new workload an ID and launches it.
+func start(local vmprovider.Provider, image string, command []string,
+	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
+) (string, error) {
 	ref, err := resolveImage(image, local.Assets)
 	if err != nil {
 		return "", err
@@ -305,11 +318,15 @@ func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Gu
 	}
 
 	if ended {
-		return nil, fmt.Errorf("workload %q: its main process has ended with status %d: %w",
-			workloadID, status, workload.ErrStopped)
+		return nil, hasEnded(workloadID, status)
 	}
 
 	return guest, nil
+}
+
+func hasEnded(workloadID string, status int) error {
+	return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
+		workloadID, status, workload.ErrStopped)
 }
 
 //nolint:ireturn // The provider returns the Guest port.
@@ -320,9 +337,21 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	}
 
 	if lost {
-		return nil, fmt.Errorf("workload %q is lost: its supervisor is gone: run "+
+		status, ended, _ := local.Exited(workloadID)
+		if ended {
+			return nil, hasEnded(workloadID, status)
+		}
+
+		cause := "its supervisor is gone"
+
+		reason := local.EndReason(workloadID)
+		if reason != nil {
+			cause += ": " + reason.Error()
+		}
+
+		return nil, fmt.Errorf("workload %q is lost: %s: run "+
 			"'afakt workload delete --local %s' to delete it and its data: %w",
-			workloadID, workloadID, workload.ErrStopped)
+			workloadID, cause, workloadID, workload.ErrStopped)
 	}
 
 	guest, err := local.Adopt(workloadID)
@@ -360,7 +389,7 @@ func live(ctx context.Context, workloadID string, limit time.Duration) (port.Gue
 	return guest, nil
 }
 
-// lookup says whether the workload with this ID is lost.
+// lookup says whether the supervisor of the workload with this ID is gone.
 func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, error) {
 	local, err := provider(ctx)
 	if err != nil {
@@ -438,8 +467,8 @@ func (w Workloads) Exec(
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
 
-// Delete stops a running local workload, or discards a lost one. Either way,
-// its folder and disks are removed.
+// Delete stops a local workload whose supervisor runs, or discards one without.
+// Either way, its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	local, lost, err := lookup(ctx, workloadID)
 	if err != nil {
@@ -449,7 +478,7 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	if lost {
 		err = local.DiscardLost(workloadID)
 		if err != nil {
-			return fmt.Errorf("delete lost workload %q: %w", workloadID, err)
+			return fmt.Errorf("delete workload %q: %w", workloadID, err)
 		}
 
 		return nil

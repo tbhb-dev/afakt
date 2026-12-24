@@ -1,0 +1,118 @@
+---
+type: Rules
+title: Go layout
+description: Module and package layout of every Go program, including the thin entry point of a command.
+x-afakt-id: 01makvv557fwgsm6t95rtrfs80
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.yaml) sets the layers and import edges inside a module and the [Go standard](../go.yaml) sets size caps, so this file links to them. New module paths apply to new modules, and existing modules keep their published paths.
+x-afakt-rules:
+  go-layout-001:
+    level: must
+    rule: Keep a `go.mod` at the root of each independent Go module.
+    reason: Each module resolves its own dependencies.
+    verification:
+      - method: inspection
+        shows: Each folder whose Go code has its own dependency versions has a `go.mod` at its top.
+  go-layout-002:
+    level: must
+    rule: Give each new module the path `go.tbhb.dev/afakt/<name>`, and leave the path of an existing module unchanged.
+    reason: A vanity prefix keeps imports independent of hosting, and a stable path keeps existing imports valid.
+    verification:
+      - method: inspection
+        shows: A new `go.mod` starts with `module go.tbhb.dev/afakt/<name>`, and the diff touches only `module` lines of new modules.
+  go-layout-003:
+    level: must
+    rule: Put `README.md` and `OWNERS` at the root of each module.
+    reason: Readers can find what the module does and who owns it.
+    verification:
+      - method: inspection
+        shows: Each folder with a `go.mod`, apart from fixtures, also has a `README.md` and an `OWNERS` file.
+  go-layout-004:
+    level: must
+    rule: Put each program in `cmd/<name>/main.go` with `package main`, where `<name>` is the binary name.
+    reason: A fixed location lets tooling and readers find every entry point.
+    verification:
+      - method: inspection
+        shows: The entry point of a new program is `cmd/<name>/main.go`, in `package main`, and its `go_binary` has the same `<name>`.
+  go-layout-005:
+    level: must
+    rule: Limit `main.go` to the package doc comment `// Command <name> ...`, a signal-aware context, an invocation built from `os.Args`, the standard streams, and environment variables, one call to `Main` in `internal/cmd/<name>/<name>`, and `os.Exit` with the result.
+    reason: A thin entry point leaves flag parsing, policy, and I/O to packages that tests can call without a process.
+    verification:
+      - method: inspection
+        shows: "`main.go` has the comment `// Command <name>` and a `main` that makes a context which a signal ends, calls `Main` in `internal/cmd/<name>/<name>` with the arguments, streams, and environment, and exits with the result."
+  go-layout-006:
+    level: must
+    rule: Except for binary integration tests in `test/e2e`, put every other package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml).
+    reason: "`internal/` stops other modules from importing a package that has no stable API."
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: Each Go file is in a folder that `.go-arch-lint.yml` gives to a component.
+      - method: inspection
+        shows: A new package that's neither a program in `cmd/` nor a test in `test/e2e` has its own folder under `internal/`, in the folder of its layer.
+  go-layout-007:
+    level: must
+    rule: Give each package a doc comment that states what it does.
+    reason: Readers and generated documentation can tell what a package is for.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`revive` finds a package comment in each package with more than tests that the test reads from its `srcs`, which in a pull request are only the changed ones."
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: "`revive` finds one in each package that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists, if it has more than tests."
+      - method: inspection
+        shows: The package comment tells a reader something about the package that its name doesn't.
+  go-layout-008:
+    level: must
+    rule: Declare a Bazel target for each Go package and its tests.
+    reason: Package targets limit how much Bazel rebuilds.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: Each Go file of the root module, tests included, is in a Bazel target that the linter reads.
+      - method: inspection
+        shows: In `rules/go`, a `go_library` or `go_binary` names each production file outside the fixtures, and a `go_test` names each `_test.go` file.
+  go-layout-009:
+    level: must
+    rule: Put a package test in `<file>_test.go` beside the code it tests, and put fixtures in `testdata/` beside the test.
+    reason: Keeping a test and its fixtures beside the code they cover makes them easy to find, and the Go tool ignores `testdata/` when it builds packages.
+    verification:
+      - method: inspection
+        shows: A new `_test.go` file has the name of a source file in the same folder, and its fixtures are in the `testdata/` folder there.
+  go-layout-010:
+    level: must
+    rule: Import another module by its module path, with a `require` entry in `go.mod` and no `replace` directive.
+    reason: A `replace` directive hides a module boundary and breaks isolated module checks.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`gomoddirectives` finds no `replace` line in `go.mod`, apart from the modules on the allow list in `.golangci.yml`."
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
+        shows: The `go.mod` of the rules module has a `require` line for each module that its code imports.
+      - method: inspection
+        shows: Outside `rules/go`, each module that a change imports has a `require` line in the importing module's `go.mod`, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.
+      - method: inspection
+        shows: Neither `rules/go/go.mod`, where `go_mod_tidy_test` accepts a `replace` line, nor another `go.mod` outside the root and the fixtures has one.
+  go-layout-011:
+    level: must
+    rule: Put Go code that's only for some operating systems in `internal/driver/{linux,macos,windows}`, and have every other package call `internal/driver/<concern>` or its `host` package, which picks the driver at build time.
+    reason: Otherwise a shared package differs from system to system, and a change that builds and passes on the author's system can break on another.
+    verification:
+      - method: test
+        program: //test/systems:systems_test
+        shows: Outside the driver trees and the `host` packages, each Go file builds on all three systems with and without cgo, and its name has no suffix such as `_linux` or `_unix`.
+      - method: test
+        program: //test/systems:systems_test
+        shows: No Go file outside the driver trees uses cgo, `runtime.GOOS`, `golang.org/x/sys`, or a `syscall` name that one of the systems lacks.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Each package that imports a driver tree is a `host` package or a driver itself.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Each file in a driver tree builds on that tree's system alone, and each `host` package builds on all three.
+x-afakt-exceptions:
+  - "`go-layout-011` doesn't apply to the rules module in `rules/go`, or to code that never runs on a host system, such as the guest's code in `internal/guest`. The test lists the folders of such code in `exempt`."
+  - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer. New code doesn't go on that list. A file leaves it with the change that moves its code into the driver layer. The list only shrinks."

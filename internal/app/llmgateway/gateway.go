@@ -74,8 +74,8 @@ func (g *Gateway) Serve(
 	})
 }
 
-// unresolved is the refusal for an error of Resolve. The error's own text goes
-// nowhere, because it can quote the database or the secret store.
+// unresolved is the refusal for an error of Resolve. The error's own text goes only
+// to the log, because it can quote the database or the secret store.
 func unresolved(ref llmprofile.Ref, err error) *RefusalError {
 	retry := "Try again once this is fixed"
 	if errors.Is(err, llmprofiles.ErrLoadPaused) {
@@ -95,8 +95,11 @@ func unresolved(ref llmprofile.Ref, err error) *RefusalError {
 		}
 	}
 
-	return finalRefusal(found.status, found.code,
+	reply := finalRefusal(found.status, found.code,
 		"LLM profile "+ref.String()+": "+found.problem+". "+retry)
+	reply.cause = err
+
+	return reply
 }
 
 const forbidden, down = http.StatusForbidden, http.StatusServiceUnavailable

@@ -48,7 +48,6 @@ const (
 )
 
 var (
-	errVMFailed    = errors.New("the VM failed")
 	errGuestClosed = errors.New("the guest closed its connection")
 	errUnconfirmed = fmt.Errorf("no confirmation within %v", saveLimit)
 	errSilent      = fmt.Errorf("the guest answered no health check for %v", silenceLimit)
@@ -117,10 +116,22 @@ func (plan boot) machine() (workload.Machine, error) {
 }
 
 // Serve runs in a private workload directory. The worker can disconnect without
-// losing the guest's yamux session or its running container.
+// losing the guest's yamux session or its running container. The error of an end
+// that nobody asked for has [errEnded] and the reason, for [endReason] to find.
+//
+//coverage:ignore Only a supervisor process runs Serve.
 func Serve() error {
 	stopping := newHalt()
 
+	err := serve(stopping)
+	if err == nil || errors.Is(err, errEnded) || stopping.stopped.Err() != nil {
+		return err
+	}
+
+	return unasked(err, workload.VMExit{})
+}
+
+func serve(stopping *halt) error {
 	// A polite signal is a forced stop, so boot children don't outlive us.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM)
@@ -181,7 +192,7 @@ func Serve() error {
 			if plan.Client.Remove {
 				stopping.request(true, nil)
 			}
-		})
+		}, stopping.stop)
 	}
 
 	ready := make(chan struct{})
@@ -245,6 +256,8 @@ func Serve() error {
 }
 
 // run boots the guest, closes ready, and supervises it until a stop.
+//
+//coverage:ignore Only a real hypervisor runs a VM.
 func (plan *boot) run(
 	stopping *halt, session *rpc.Session, ready chan<- struct{}, attached attachment,
 ) error {
@@ -275,7 +288,9 @@ func (plan *boot) run(
 
 	conn, err := acceptGuest(sockets, bootLimit)
 	if err != nil {
-		return errors.Join(err)
+		exit, _ := awaitEnd(vm.Exited(), powerLimit, ctx)
+
+		return unasked(err, exit)
 	}
 
 	*session, err = rpc.New(conn, false)
@@ -289,7 +304,14 @@ func (plan *boot) run(
 
 	err = plan.prepare(*session, attached)
 	if err != nil {
-		return errors.Join(err)
+		var exit workload.VMExit
+
+		if session.IsClosed() {
+			err = fmt.Errorf("%w: %w", errGuestClosed, err)
+			exit, _ = awaitEnd(vm.Exited(), powerLimit, ctx)
+		}
+
+		return unasked(err, exit)
 	}
 
 	if ctx.Err() != nil {
@@ -389,14 +411,19 @@ func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
 	closeListener := sync.OnceFunc(func() { _ = listener.Close() })
 	timer := time.AfterFunc(limit, closeListener)
 	conn, err := listener.Accept()
-	timer.Stop()
+	expired := !timer.Stop()
 	closeListener()
+
+	if err != nil && expired {
+		return nil, fmt.Errorf("%w within %v", errNoGuest, limit)
+	}
 
 	return conn, errors.Join(err)
 }
 
 // supervise ends the VM when someone asks, when the VM has ended by itself, or
-// when the guest closes its end. A silent guest only gets a line in the log.
+// when the guest closes its end. A silent guest only gets a line in the log. An
+// end that nobody asked for returns [errEnded] with the reason.
 func supervise(
 	vm port.VM, guest session, stopping *halt,
 	every time.Duration, log io.Writer,
@@ -407,7 +434,7 @@ func supervise(
 	go guest.Watch(watching, every, log)
 
 	why, exit, ended := awaitReason(vm.Exited(), guest, stopping)
-	if why != "" {
+	if why != nil {
 		_, _ = fmt.Fprintln(log, "ending the VM:", why)
 		stopping.force()
 	}
@@ -444,27 +471,31 @@ func supervise(
 		exit, _ = awaitEnd(vm.Exited(), 0, stopping.forced)
 	}
 
+	stopping.settle(saved)
+
+	if why != nil {
+		return errors.Join(unasked(why, exit), err)
+	}
+
 	if exit.Reason == workload.VMFailed {
 		err = errors.Join(errVMFailed, err)
 	}
 
-	stopping.settle(saved)
-
 	return errors.Join(err)
 }
 
-// awaitReason waits for a reason to end the VM. It returns "" for a request,
+// awaitReason waits for a reason to end the VM. It returns nil for a request,
 // and keeps the VM's exit value if the VM ended by itself.
 func awaitReason(
 	exited <-chan workload.VMExit, guest session, stopping *halt,
-) (string, workload.VMExit, bool) {
+) (error, workload.VMExit, bool) {
 	select {
 	case <-stopping.stopped.Done():
-		return "", workload.VMExit{}, false
+		return nil, workload.VMExit{}, false
 	case <-guest.Ended():
-		return guest.Err().Error(), workload.VMExit{}, false
+		return guest.Err(), workload.VMExit{}, false
 	case exit := <-exited:
-		return "the VM ended by itself", exit, true
+		return errVMEnded, exit, true
 	}
 }
 

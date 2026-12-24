@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -59,11 +60,17 @@ func (b boot) ownWorkspace(session rpc.Session) error {
 	defer func() { _ = conn.Close() }()
 
 	exit, err := readOutput(conn, io.Discard, io.Discard)
-	if err == nil && exit.Code != 0 {
-		err = errWorkspaceOwner
+	if err != nil { // It can have the guest's text in it.
+		answer := rpc.Frame{Offset: 0, Kind: "error", Data: []byte(err.Error())}
+
+		return fmt.Errorf("%w: %s", errWorkspaceOwner, answer.Reason())
 	}
 
-	return errors.Join(err)
+	if exit.Code != 0 {
+		return errWorkspaceOwner
+	}
+
+	return nil
 }
 
 type stream struct {
@@ -165,7 +172,7 @@ func (g *guest) answers(
 		case err == nil:
 			return nil
 		case g.exited(askAgain):
-			return workload.ErrStopped
+			return g.explain(ctx, workload.ErrStopped)
 		case wait.Err() != nil:
 			return errors.Join(cmp.Or(ctx.Err(), errUnanswered))
 		case refused:
@@ -262,7 +269,7 @@ func (g *guest) Start(
 
 	conn, err := g.call(ctx, "Exec", req)
 	if err != nil {
-		return nil, errors.Join(err)
+		return nil, g.explain(ctx, err)
 	}
 
 	proc := &guestProcess{
@@ -281,6 +288,10 @@ func (g *guest) Start(
 		if proc.err != nil && g.stops.Load() > 0 {
 			proc.exit.Code = 137
 			proc.err = nil
+		}
+
+		if errors.Is(proc.err, errCut) {
+			proc.err = g.explain(ctx, proc.err)
 		}
 	}()
 

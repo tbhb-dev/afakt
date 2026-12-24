@@ -4,8 +4,12 @@
 package kb_test
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/kb"
 )
@@ -16,30 +20,74 @@ func TestChanged(t *testing.T) {
 	linked := filepath.Join(t.TempDir(), "linked")
 	git(t, root, "worktree", "add", "-q", "--detach", linked)
 
-	for _, row := range []struct{ file, root string }{
-		{filepath.Join(root, source), root},
-		{filepath.Join(linked, source), linked},
-		{filepath.Join(root, "README.md"), ""},
-		{filepath.Join(t.TempDir(), source), ""},
-		{filepath.Join(t.TempDir(), "page.md"), ""},
-		{"", ""},
+	outside := t.TempDir()
+
+	for _, row := range []struct{ dir, file, root string }{
+		{outside, filepath.Join(root, source), root},
+		{root, filepath.Join(linked, source), linked},
+		{filepath.Join(root, "docs"), "src/content/docs/source.md", root},
+		{root, "README.md", ""},
+		{outside, source, ""},
+		{outside, "page.md", ""},
+		{outside, "", ""},
 	} {
-		got, touched := kb.Changed(t.Context(), row.file)
+		got, touched := kb.Changed(t.Context(), row.dir, row.file, time.Time{})
 		if row.root == "" {
 			if got != "" || touched != nil {
-				t.Errorf("%q: unexpected checkout %q", row.file, got)
+				t.Errorf("%q: unexpected checkout %q", row, got)
 			}
 
 			continue
 		}
 
-		want, err := filepath.EvalSymlinks(row.root)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if filepath.FromSlash(got) != want || !touched(source) || touched(bad) {
-			t.Errorf("%q: checkout %q, want %q", row.file, got, want)
+		if !sameFile(t, got, row.root) || !touched(source) || touched(bad) {
+			t.Errorf("%q: checkout %q", row, got)
 		}
 	}
+}
+
+//nolint:paralleltest // Git configuration is isolated through the environment.
+func TestChangedSince(t *testing.T) {
+	const page = docs + "removed/deep/page.md"
+
+	root := fixture(t)
+	write(t, root, page, "")
+
+	past := time.Now().Add(-time.Hour)
+
+	err := filepath.WalkDir(root, func(name string, _ fs.DirEntry, err error) error {
+		// #nosec G122 -- The test owns this folder.
+		return errors.Join(err, os.Chtimes(name, past, past))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir, since := filepath.Join(root, "docs"), past.Add(time.Minute)
+
+	got, touched := kb.Changed(t.Context(), dir, "", since)
+	if got != "" || touched != nil {
+		t.Errorf("unexpected checkout %q without a change", got)
+	}
+
+	err = os.RemoveAll(filepath.Join(root, docs+"removed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, touched = kb.Changed(t.Context(), dir, "", since)
+	if !sameFile(t, got, root) || !touched(page) || touched(source) || touched("/"+page) {
+		t.Errorf("checkout %q after a removal", got)
+	}
+}
+
+func sameFile(t *testing.T, got, want string) bool {
+	t.Helper()
+
+	want, err := filepath.EvalSymlinks(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return filepath.FromSlash(got) == want
 }

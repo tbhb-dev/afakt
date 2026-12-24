@@ -54,4 +54,4 @@ This standard has no exceptions.
 - [TypeScript service standard](service.md)
 - [Web standard](../web.md)
 - [Observability standard](../observability.md)
-- [Go observability standard](../go/observability.md)
+- [Go observability standard](../../../../../../rules/engineering/go/observability.yaml)

@@ -17,7 +17,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -129,7 +128,7 @@ func client(script *testscript.TestScript, neg bool, args []string) {
 		dir = args[1]
 	}
 
-	server := httptest.NewServer(http.FileServer(http.Dir(script.MkAbs(dir))))
+	server := httptest.NewServer(testkit.FileServer(script.MkAbs(dir)))
 	defer server.Close()
 
 	cfg, err := config.New(server.URL+"/metadata", []byte(script.ReadFile("root.json")))

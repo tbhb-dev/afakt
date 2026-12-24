@@ -10,10 +10,9 @@ status: stable
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: claude-code:2.1.354
+    harness: claude-code
     model: anthropic:claude-opus-5-6
-    surface: cli
-    at: "2026-12-22T16:10:00Z"
+    at: "2026-12-24T15:05:21Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -35,7 +34,7 @@ afakt workload shell --local ID
 
 Opens a login shell in the workload's container and connects it to your terminal. The workload keeps running after you leave the shell. A workload whose main process has ended can't open one.
 
-`shell` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. While the images download, `shell` fails with `still booting`, so try again later. While the virtual machine boots, `shell` waits up to 60 seconds for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+`shell` needs a running workload. A lost workload can't run one, and the error gives the reason, if afakt knows it, and the `delete` command that removes it. While the images download, `shell` fails with `still booting`, so try again later. While the virtual machine boots, `shell` waits up to 60 seconds for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` waits up to 60 seconds for an answer. Then it fails and says that the workload is running and doesn't answer. The workload keeps running, so try again later. Press Ctrl-C to stop waiting earlier.
 

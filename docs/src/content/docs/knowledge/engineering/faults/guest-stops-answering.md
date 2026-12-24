@@ -67,7 +67,7 @@ A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the wor
 
 `exec` and `shell` ask the guest for an answer before they start anything. Without one after 60 seconds, they fail with status 1 and leave the workload running. `run` keeps trying for as long as the supervisor runs.
 
-The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, or when the guest closes its connection. When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, it drops the next one after 10 seconds, and that one asks again until its 60 seconds are over.
+The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when the guest closes its connection, or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, it drops the next one after 10 seconds, and that one asks again until its 60 seconds are over.
 
 ### What to do
 

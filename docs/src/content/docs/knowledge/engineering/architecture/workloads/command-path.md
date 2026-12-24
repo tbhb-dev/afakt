@@ -6,7 +6,7 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T10:45:00Z"
+  at: "2026-12-24T15:03:32Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -57,7 +57,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 `enter` refuses the command in four cases:
 
 1. **No such workload.** The folder doesn't exist, or its record has another ID. A workload that a worker manages gets an error of its own.
-2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone.
+2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone. If the `exited` file exists all the same, the error is the one for an ended workload.
 3. **Still booting.** The `control` socket doesn't exist yet.
 4. **Ended.** The `exited` file exists.
 
@@ -65,7 +65,7 @@ After the second check, `Adopt` checks the lock again. It reads the key from `sp
 
 Before the last check, `Await` sends the guest a `Health` request, and gives it 60 seconds to answer. It asks again if the supervisor doesn't listen or drops the request, for as long as the supervisor lives. A guest that closes the request at once is busy, which counts as an answer.
 
-`exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` and `run` call `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of a lost one with `DiscardLost`.
+`exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` and `run` call `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of one without a supervisor with `DiscardLost`.
 
 ## Connect to the supervisor
 
@@ -142,11 +142,12 @@ After an hour, the call can't read input anymore, and it ends as soon as output 
 | What went wrong | What `exec` reports |
 | --- | --- |
 | No workload has that ID | `no such local workload` |
-| The supervisor is gone | `is lost: its supervisor is gone`, with the command that deletes the workload |
+| The supervisor ended before the main process | `is lost: its supervisor is gone`, with the reason if its log has one, and the command that deletes the workload |
 | The workload hasn't finished its boot | `still booting`, or no message: once the socket exists, `exec` waits up to 60 seconds |
 | The guest or its supervisor doesn't answer for 60 seconds | `it's running and doesn't answer, so no command was started` |
 | The main process has ended | `its main process has ended with status`, and the status |
-| The workload stops while the command runs | `read length: EOF` |
+| The workload ends by itself while the command runs | `the workload ended`, with the reason. `exec` waits up to 1 second for it |
+| Someone deletes the workload, or kills its supervisor, while the command runs | `read length: EOF` |
 | The guest already runs 16 calls | `read length: EOF` |
 | The program doesn't exist, or can't run | The launcher's message, and 127 or 126 |
 | The scratch disk is full | An error from the guest, or nothing: `exec` can hang (tbhb-dev/afakt#646) |
