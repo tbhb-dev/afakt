@@ -1,0 +1,52 @@
+---
+type: Component Reference
+title: Alarm list
+description: List alarms by how soon somebody has to act, with who has each one and the attempts so far.
+tags: [design-system, components, status]
+status: experimental
+updated: "2026-12-24"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import AlarmsAndSummary from "@afakt/ui/AlarmList/AlarmsAndSummary.example.tsx"
+import alarmsAndSummarySource from "@afakt/ui/AlarmList/AlarmsAndSummary.example.tsx?raw"
+
+List alarms by how soon somebody has to act, with who has each one and the attempts so far.
+
+<Example source={alarmsAndSummarySource}>
+  <AlarmsAndSummary client:only="react" />
+</Example>
+
+## When to use
+
+Use it on a page that shows alarms. For the number of alarms alone, use [Alarm counts](/knowledge/design/components/status/alarm-counts/).
+
+## When not to use
+
+If nobody has to act, it isn't an alarm. Show it below the list in a [Timeline](/knowledge/design/components/records/timeline/), under the heading “Summary” and without a badge.
+
+## Anatomy
+
+Each alarm is a block that answers five questions:
+
+| Question | Where |
+| --- | --- |
+| What's wrong? | The title. The [badge](/knowledge/design/components/status/alarm-badge/) and the number are above it. |
+| What if nobody acts? | The sentence below the title |
+| Who has it? | “You”, “An agent”, “You and an agent”, or “Nobody yet” |
+| How much time remains? | The time that the agent has left, and when the shelving ends |
+| What did somebody try? | The attempts, oldest first, or “Nothing yet” |
+
+The list sorts the alarms. Now comes before today. Within a level, alarms that wait for you come first, and then the oldest.
+
+## States
+
+- **Shelved:** the alarm keeps its level and its place. The list adds the time when the shelving ends.
+- **Closed:** the alarm doesn't appear.
+- **No alarms:** the text is “Nobody has to act”. If the server didn't answer, don't show the list, because this text would be wrong.
+- **Old data:** “As of” shows when the server answered. The time left counts from then, and doesn't change while the page is open.
+- **No time left for the agent:** the text is “time is up”.
+
+## Phone
+
+The details of an alarm stack below each other. Long words wrap, so nothing scrolls sideways at 320 pixels.

@@ -248,6 +248,11 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:updated_check
+      # In this job, it doesn't delay the long tests. The log is redacted.
+      - name: Scan the new commits for secrets
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
+          --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
       - name: Check the pull request's size
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
         run: |
@@ -453,6 +458,7 @@ jobs:
           //internal/adapter/outbound/cow:cow_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}

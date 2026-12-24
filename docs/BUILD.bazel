@@ -223,6 +223,23 @@ js_test(
     entry_point = "terms.test.mjs",
 )
 
+# Searches the built index as the search box does, without a browser.
+js_test(
+    name = "search_test",
+    size = "medium",
+    data = PAGES + RECORDS + [
+        "src/records/sentence.ts",
+        "terms.mjs",
+        ":dist",
+        ":node_modules/mdast-util-to-string",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/yaml",
+    ],
+    entry_point = "search.test.mjs",
+)
+
 js_test(
     name = "terms_page_test",
     size = "large",
@@ -250,7 +267,6 @@ js_test(
         "src/records/*",
         "src/systems/*",
     ]) + [
-        "src/origin.mjs",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/remark-parse",
         ":node_modules/unified",
@@ -509,6 +525,8 @@ js_test(
     size = "small",
     data = [
         "src/pagefind-index.mjs",
+        "src/pagefind-ranking.mjs",
+        "src/terms/filter.ts",
         ":node_modules/pagefind",
     ],
     entry_point = "pagefind-index.test.mjs",
@@ -533,9 +551,16 @@ js_test(
         "src/props-table.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",
+        ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/tokens",
         ":node_modules/@afakt/ui",
+        ":node_modules/mdast-util-to-string",
+        ":node_modules/parse5",
         ":node_modules/react-docgen",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/yaml",
     ],
     entry_point = "markdown.test.mjs",
 )

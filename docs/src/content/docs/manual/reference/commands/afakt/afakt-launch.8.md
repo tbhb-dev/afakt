@@ -77,7 +77,7 @@ Ports
 : The command can connect over TCP and send over UDP to these ports: 22, 25, 53, 80, 110, 143, 443, 465, 587, 853, 993, 995, 1433, 1521, 2345, 3000 to 3010, 3306, 4000 to 4010, 5000 to 5010, 5173, 5432, 5678, 6379, 8000 to 8010, 8080 to 8090, 8443, 9000 to 9010, 9042, 9222, 9229, 9418, 11211, 27017, and 60000 to 61023. It can listen on port 0, and over TCP on the ports from that list for debuggers, databases, caches, development, and the range from 60000. UDP needs ABI 10.
 
 Signals and Unix sockets
-: Signals and abstract Unix sockets reach only the command and its children. So do Unix sockets with a path, from ABI 9, also in a folder that the command may write to.
+: Signals and abstract Unix sockets reach only the command and its children. From ABI 9, that includes Unix sockets with a path, also in a folder that the command may write to.
 
 ## Exit status
 

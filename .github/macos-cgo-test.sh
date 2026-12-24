@@ -10,11 +10,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestBridgeDropsAbandonedOpens
   TestDisconnect TestDisconnectBeforeStart TestDisconnectBusyGuest TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
-  TestKeepExit TestKeychain TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestKeychainUnanswered
+  TestKeepExit TestKeychain TestKeychainMissing TestKeychainStatusErrors
   TestMachineChecksScratch TestMainProcess
   TestOwnerProtocol TestPrepareGivesReason TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize
-  TestSuperviseClosedGuest TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)
+  TestSuperviseClosedGuest TestSuperviseEnds TestSuperviseEndsTheVM TestSuperviseNamesTheVM
+  TestSupervisePausedGuest)
 status=0
 
 # A test added to a cgo file must be named above, and its target run below.

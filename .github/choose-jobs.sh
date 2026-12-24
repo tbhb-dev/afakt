@@ -106,7 +106,7 @@ mac_signing() {
   after=$(signature_rule HEAD) || true
   [[ $before == "$after" ]] || return 0
   paths "kind('source file', labels(srcs, //:signature_test + $signed)) +
-    buildfiles(//cmd/afakt:afakt + $signed)" || return 0
+    buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
 }
 
@@ -144,6 +144,7 @@ needs() {
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/hcs:hcs_test +
+        //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
         //internal/driver/macos/programs:programs_test +
         //internal/driver/windows/programs:programs_test +

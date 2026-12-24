@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package cliprompt reads what a person types or pastes at a terminal in raw
-// mode, and keeps the rest of a paste away from the program that reads next.
+// Package cliprompt asks a person questions at a terminal. It reads what they type
+// or paste in raw mode, and keeps the rest of a paste away from the program that
+// reads next.
 package cliprompt
 
 import (
@@ -13,7 +14,8 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/terminal/host"
 )
 
-// ErrCanceled reports that the person pressed Ctrl+C.
+// ErrCanceled reports that the person pressed Ctrl+C, or Ctrl+D without
+// an answer.
 var ErrCanceled = errors.New("canceled")
 
 const (

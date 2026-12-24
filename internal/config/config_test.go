@@ -380,6 +380,27 @@ func TestFileLayers(t *testing.T) {
 	}
 }
 
+func TestServerSocket(t *testing.T) {
+	t.Parallel()
+
+	const name = "/server.sock"
+
+	var folders config.Folders
+
+	// The longest path has 103 bytes on a Mac, and 107 on Linux and Windows.
+	fits := "/" + strings.Repeat("r", 102-len(name))
+	for runtime, want := range map[string]string{
+		"": "", "/home/run": "/home/run" + name, fits: fits + name, fits + "12345": "",
+	} {
+		folders.Runtime = runtime
+
+		path, err := folders.ServerSocket()
+		if path != filepath.FromSlash(want) || errors.Is(err, os.ErrInvalid) != (want == "") {
+			t.Errorf("%q: got %q, %v, want %q", runtime, path, err, want)
+		}
+	}
+}
+
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

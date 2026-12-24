@@ -12,7 +12,7 @@ export async function getStaticPaths() {
   return (await getCollection("requirements")).map(entry => ({ params: { id: entry.id }, props: { entry } }))
 }
 
-const { sentence, reason, state, part, origins, verifications } = await requirement(Astro.props.entry)
+const { id, sentence, reason, state, part, origins, verifications } = await requirement(Astro.props.entry)
 const headings = [
   { depth: 2, slug: "why", text: "Why" },
   { depth: 2, slug: "verification", text: "Verification" },
@@ -22,6 +22,9 @@ const headings = [
   <h2 id="why">Why</h2>
   <p><Prose text={reason} /></p>
   <dl class="requirement">
+    <dt>ID</dt>
+    {/* Without a weight, Pagefind joins the ID with the text beside it, and no search finds it. */}
+    <dd><code data-pagefind-weight="10">{id.split("/").at(-1)}</code></dd>
     <dt>Part of afakt</dt>
     <dd>{part.map(({ title, page }, i) => <>{i > 0 && " › "}<a href={page}>{title}</a></>)}</dd>
     <dt>{COMES_FROM}</dt>

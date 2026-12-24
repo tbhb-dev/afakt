@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
+import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
@@ -303,6 +304,65 @@ try {
   await select.selectOption("auto")
   await page.locator('html[data-mode="light"]').waitFor()
 
+  // The page margins, and every diagram on its own line, at a phone's and a desktop's width.
+  const visit = path => page.goto(new URL(path, base).href)
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  const egress = "knowledge/engineering/architecture/workloads/network-egress/"
+  const inline = "manual/explanation/workloads/"
+  const withDiagrams = readdirSync("dist", { recursive: true })
+    .filter(path => path.endsWith("index.html") && readFileSync(join("dist", path), "utf8").includes("data-lightbox"))
+    .map(path => path.replace(/index\.html$/, ""))
+  assert.ok(withDiagrams.includes(egress), "The page about network egress has a diagram")
+  const ratios = []
+  for (const path of [inline, ...withDiagrams]) {
+    await visit(path)
+    for (const [width, padding] of [[390, "24px 16px"], [1440, "64px"]]) {
+      await page.setViewportSize({ width, height: 900 })
+      const { panel, column, diagrams } = await page.evaluate(() => {
+        const content = document.querySelector(".sl-markdown-content")
+        const size = node => [node.getBoundingClientRect().width, node.getBoundingClientRect().height]
+        return {
+          panel: getComputedStyle(content.closest(".content-panel")).padding,
+          column: size(content)[0],
+          diagrams: [...content.querySelectorAll(":scope > p > .diagram, :scope > p > a[data-lightbox] img")]
+            .map(node => [...size(node), Number(node.getAttribute("width") ?? 624)]),
+        }
+      })
+      assert.equal(panel, padding, `Page margins of ${path} at ${width}px`)
+      assert.ok(diagrams.length, `${path} has a diagram on its own line`)
+      for (const [actual, height, drawn] of diagrams) {
+        const expected = Math.min(column, drawn)
+        assert.ok(Math.abs(actual - expected) <= 1, `A diagram of ${path} is ${actual}, not ${expected}px wide at ${width}px`)
+        ratios.push(actual / height)
+      }
+    }
+  }
+  assert.ok(Math.min(...ratios) < 1 && Math.max(...ratios) > 2, "The diagrams include a tall and a wide one")
+  await visit(inline)
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [frame, drawing] = await page.locator(".diagram").evaluate(node => [node.clientWidth, node.querySelector("svg").getBoundingClientRect().width])
+    assert.ok(Math.abs(drawing - 624) <= 1, `The inline diagram is ${drawing}px wide in ${frame}px`)
+    assert.ok(await fits(), `Only the inline diagram scrolls sideways at ${width}px`)
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await visit("knowledge/design/components/actions/button/code/")
+  assert.ok(await page.locator(".expressive-code .frame").first().evaluate(frame =>
+    frame.querySelector(".copy").getBoundingClientRect().top >= frame.querySelector("pre").getBoundingClientRect().bottom),
+  "The copy button is below the code on a phone")
+  await visit("knowledge/terms/")
+  await page.getByLabel("Filter terms").fill("lease")
+  await page.locator("[data-term-filter]").getByRole("status").filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  const match = await page.locator("[data-term-results] dt a").first().boundingBox()
+  assert.ok(match.y >= 0 && match.y + match.height <= 844, `The first match is on a phone's screen, at ${match.y}px`)
+  await visit("knowledge/engineering/requirements/")
+  const labelHeights = await page.locator(".catalog fieldset label").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+  assert.ok(labelHeights.length && labelHeights.every(height => height >= 24), `Filter labels are 24px high: ${labelHeights}`)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await visit("knowledge/design/cli/waiting-and-progress/")
+  assert.ok(await fits(), "Examples fit their columns at 1024px")
+
   const button = "/knowledge/design/components/actions/button/"
   await page.goto(new URL(button + "code/", base).href)
   assert.equal(await items.last().textContent(), "›Button")
@@ -335,8 +395,8 @@ try {
     if (width === 390) {
       assert.ok(await sections.evaluate(node => {
         node.scrollLeft = node.scrollWidth
-        return node.scrollLeft > 0
-      }), "Page sections scroll horizontally")
+        return node.scrollLeft > 0 || node.scrollWidth <= node.clientWidth
+      }), "Page sections fit or scroll horizontally")
     }
     await checkAccessibility()
   }

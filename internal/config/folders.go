@@ -4,6 +4,8 @@
 package config
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -46,14 +48,29 @@ func resolveFolders(
 }
 
 // setSocket names the server's socket where the system has a default one. The
-// name stays empty when its path would be too long.
+// name stays empty if ServerSocket fails.
 func (c *Config) setSocket() {
-	socket := filepath.Join(c.Folders.Runtime, "server.sock")
-
-	if defaultSocket && c.Server.Socket == "" && c.Folders.Runtime != "" &&
-		slices.Contains(c.Server.UnauthenticatedBinds, "unix") && CheckSocket(socket) == nil {
-		c.Server.Socket = socket
+	if defaultSocket && c.Server.Socket == "" &&
+		slices.Contains(c.Server.UnauthenticatedBinds, "unix") {
+		c.Server.Socket, _ = c.Folders.ServerSocket()
 	}
+}
+
+// ServerSocket returns the path of the server's default socket. It's an error if
+// there's no folder for it, or if the path is too long.
+func (f *Folders) ServerSocket() (string, error) {
+	if f.Runtime == "" {
+		return "", fmt.Errorf("no folder for the server's socket: %w", os.ErrInvalid)
+	}
+
+	path := filepath.Join(f.Runtime, "server.sock")
+
+	err := CheckSocket(path)
+	if err != nil {
+		return "", err
+	}
+
+	return path, nil
 }
 
 // CheckSocket refuses a path that's too long for a Unix socket on this system.

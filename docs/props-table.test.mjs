@@ -31,6 +31,7 @@ test("a row has the prop's type, default and description", () => {
 test("a type shows its values in place of its name", () => {
   assert.equal(type("keyof typeof marks", "const marks = { On: 1, 'Not on': 2 }"), "'On' | 'Not on'")
   assert.equal(type("readonly Item[]", "type Item = {\n  id: string\n  size?: number\n}"), "readonly { id: string; size?: number }[]")
+  assert.equal(type("Item[]", "type Item = {\n  /** The key,\n   * in full. */\n  id: string\n  size?: number\n}"), "{ id: string; size?: number }[]")
   assert.equal(type("(Size | null)[][]", "type Size = 1 | 2"), "(Size | null)[][]")
   assert.equal(type("(() => void)[]"), "(() => void)[]")
   assert.equal(type("Size", "type Size =\n  | 1\n  | 2"), "1 | 2")

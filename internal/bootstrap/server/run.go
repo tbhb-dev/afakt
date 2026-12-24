@@ -148,8 +148,9 @@ func runServer(
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
-	stopModels := startModels(ctx, log, cfg, gateway)
-	err = serve(ctx, log, cfg, checks, secret, service, creator)
+	requests := new(httpapi.Requests)
+	stopModels := startModels(ctx, log, cfg, gateway, requests)
+	err = serve(ctx, log, cfg, checks, secret, service, creator, requests)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
@@ -174,6 +175,7 @@ func serve(
 	secret []byte,
 	service *secrets.Service,
 	creator *secrets.Creator,
+	requests *httpapi.Requests,
 ) error {
 	mux := http.NewServeMux()
 
@@ -189,9 +191,15 @@ func serve(
 		return err //nolint:wrapcheck // Has what failed.
 	}
 
+	// The status route has its own mux, because its requests don't count.
+	status, routes := http.NewServeMux(), http.NewServeMux()
+	httpapi.RegisterStatus(status, log, cfg.Version, requests, os.Geteuid())
+	routes.Handle("/api/v1/server", status)
+	routes.Handle("/", requests.Count(mux))
+
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 
-	endpoints := []endpoint{{"tcp", address, mux}}
+	endpoints := []endpoint{{"tcp", address, routes}}
 
 	if cfg.Server.Socket != "" {
 		err = prepareSocketFolder(ctx, log, cfg)
@@ -199,7 +207,7 @@ func serve(
 			return err
 		}
 
-		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, mux})
+		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, routes})
 	}
 
 	return serveAll(ctx, log, endpoints, checks)
