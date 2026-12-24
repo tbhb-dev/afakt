@@ -3,8 +3,8 @@
 
 # The section scheme of a pull request description: the one source of truth
 # for which H2 sections exist, their order, which are required, and their
-# word limits. The guidance comments in
-# PULL_REQUEST_TEMPLATE.md should state the same numbers.
+# word limits. A section without `max_words` has no limit. The guidance
+# comments in PULL_REQUEST_TEMPLATE.md should state the same numbers.
 # A limit counts prose words only: fenced code, inline code, link URLs, and
 # HTML comments are free.
 
@@ -37,6 +37,11 @@ max_words = 100
 heading = "Risk"
 required = false
 max_words = 80
+
+# One table row for each property. A limit would make people leave rows out.
+[[section]]
+heading = "Properties"
+required = false
 
 [[section]]
 heading = "Verification"

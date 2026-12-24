@@ -18,7 +18,7 @@ vm-base-*)
     cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/{typeid,workload} \
     internal/support/{guestconn,safego,wire} api/guest ':(glob)api/*' \
     cmd/apigen internal/apigen internal/cmd/apigen third_party/oapi-codegen/go.{mod,sum} \
-    ':(exclude)**/*_test.go' ':(exclude)**/*.md'
+    ':(exclude)**/*_test.go' ':(exclude)**/*.md' ':(exclude)images/kernel/erofstest'
   # Skip the kernel configuration that only another host's image reads.
   if [[ $IMAGE == vm-base-hyperv-amd64 ]]; then
     set -- "$@" ':(exclude)images/kernel/virtio-amd64.config' ':(exclude)images/kernel/vz-arm64.config' \

@@ -65,7 +65,7 @@ const fault = z.looseObject({
   "x-afakt-relations": z.looseObject({ "handled-by": z.tuple([z.string()]) }),
 })
 
-// The pages made from records. docs/cue checks the records themselves.
+// The pages made from records, and the start page. docs/cue checks the records themselves.
 const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List", "Constraint List", "Fault List", "System", "Rules", "Rule List", "Start Page"]) })
 
 export const collections = {

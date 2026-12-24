@@ -53,7 +53,7 @@ This standard has no exceptions.
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Web standard](web.md)
-- [TypeScript boundaries standard](typescript/boundaries.md)
-- [TypeScript testing standard](typescript/testing.md)
+- [TypeScript boundaries standard](../../../../../rules/engineering/typescript/boundaries.yaml)
+- [TypeScript testing standard](../../../../../rules/engineering/typescript/testing.yaml)
 - [Go service standard](../../../../../rules/engineering/go/service.yaml)
 - [Security standard](security.md)

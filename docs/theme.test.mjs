@@ -502,7 +502,7 @@ try {
 
   // Browsers keep a file for a year, so its name has to change with its contents. Expressive Code's hashes are shorter.
   assert.match(readFileSync("dist/_headers", "utf8"), /^\/_astro\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m)
-  const unhashed = readdirSync("dist/_astro").filter(name => !/\.[\w-]{8}(_\w+)?\.\w+$|^ec\.\w{5}\.\w+$/.test(name))
+  const unhashed = readdirSync("dist/_astro", { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => entry.name).filter(name => !/\.[\w-]{8}(_\w+)?\.\w+$|^ec\.\w{5}\.\w+$/.test(name))
   assert.deepEqual(unhashed, [])
   assert.deepEqual(errors, [], "Pages load without script errors")
 } finally {
