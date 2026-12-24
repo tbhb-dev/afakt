@@ -245,7 +245,7 @@ deps:
   in_httpapi: {mayDependOn: [s_errs, domain]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
-  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, api]}
+  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}

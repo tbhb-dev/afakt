@@ -143,6 +143,7 @@ js_test(
     name = "records_test",
     size = "small",
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
+        "src/records/target.ts",
         ":node_modules/yaml",
         "//docs/src/content/docs/knowledge/engineering/architecture:model",
         "@afakt_rules//pins:cue",
