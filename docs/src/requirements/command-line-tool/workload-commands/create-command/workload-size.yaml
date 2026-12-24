@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka347qf4etf2qv1gcynj7e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person sets the processors or the memory of a new workload
+  system: create command
+  shall: give the workload that size
+x-afakt-reason: One size is too much for a small laptop and too little for a large build.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/desktop-and-commodity-compute.yaml"
+    - "../../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  inside:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: In a workload created with 2 processors and 3 GiB of memory, `nproc` prints 2, and `/proc/meminfo` has a total between 2.5 and 3 GiB.
+  only-one:
+    method: test
+    level: whole
+    shows: With 3 processors and without an amount of memory, `nproc` prints 3, and the memory has its default size.

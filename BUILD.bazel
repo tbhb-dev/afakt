@@ -354,6 +354,7 @@ pytest_test(
 pytest_test(
     name = "previews_test",
     srcs = [
+        ".github/previews/comment.py",
         ".github/previews/docs/wrangler.latest.json",
         ".github/previews/resolve.py",
         ".github/previews/storybook/wrangler.latest.json",

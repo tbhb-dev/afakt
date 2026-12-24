@@ -6,7 +6,7 @@ x-afakt-id: 01maff46v6f80v7nf6fh6dtjx7
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T05:35:24Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
@@ -48,13 +48,13 @@ None. `create` doesn't check how much space the disk has left.
 
 ## Detection
 
-None from afakt. macOS warns when space runs low. If the main process of `run` ends while the disk is full, the supervisor can't save its exit status, and only logs `exit status not recorded`. `list` and `view` then show the process as running. This comes from reading the code.
+None from afakt. macOS warns when space runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded` with the reason, and `list` and `view` still show the workload as `running`. A missing permission on the workload's folder looks the same, except for the reason. This comes from reading the code at `a2ac80ed1`.
 
 ## Handling
 
 ### What afakt does
 
-Nothing.
+Nothing about the full disk. The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it logs the reason and doesn't try again. `run` gets the status from the guest and not from the file, so it can still return it. This comes from reading the code at `a2ac80ed1`.
 
 ### What to do
 
