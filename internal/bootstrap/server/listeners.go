@@ -33,14 +33,14 @@ func (e endpoint) listen(ctx context.Context) (net.Listener, error) {
 	return lc.Listen(ctx, e.network, e.address) //nolint:wrapcheck // The caller adds the address.
 }
 
-// prepareFolder makes afakt's own folder private when the socket is in it. It
-// leaves any other folder alone, such as /tmp.
-func prepareFolder(cfg config.Config) error {
+// prepareSocketFolder makes afakt's own folder private when the socket is in it.
+// It leaves any other folder alone, such as /tmp.
+func prepareSocketFolder(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	if filepath.Dir(cfg.Server.Socket) != filepath.Clean(cfg.Folders.Runtime) {
 		return nil
 	}
 
-	return config.PrepareDirectory(cfg.Folders.Runtime) //nolint:wrapcheck // Has the path.
+	return prepareFolder(ctx, log, "socket", cfg.Folders.Runtime)
 }
 
 func serveAll(

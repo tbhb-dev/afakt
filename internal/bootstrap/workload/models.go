@@ -108,6 +108,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 
 	address := &net.UnixAddr{Name: s.path, Net: "unix"}
 
+	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 	conn, err := new(net.Dialer).DialUnix(ctx, address.Net, nil, address)
 	if err != nil {
 		return nil, errNoAnswer

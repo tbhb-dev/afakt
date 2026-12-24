@@ -6,6 +6,7 @@
 # gazelle:exclude src/design-tabs.ts
 # gazelle:exclude src/pages
 # gazelle:exclude src/records
+# gazelle:exclude src/start.ts
 # gazelle:exclude src/terms
 
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
@@ -37,6 +38,27 @@ tree_check_test(
     ],
 )
 
+tree_check_test(
+    name = "kb_query_test",
+    size = "small",
+    srcs = [
+        ":repo_files",
+        ":schema",
+        ":shared_cue_schema",
+    ],
+    min_files = 1,
+    output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
+    tool = "//cmd/af",
+    tool_args = [
+        "kb",
+        "query",
+        "--plain",
+        "--root",
+        ".",
+        "type:Policy",
+    ],
+)
+
 exports_files(["package.json"])
 
 npm_link_all_packages(name = "node_modules")
@@ -62,6 +84,7 @@ SITE = glob(
 ) + SIDEBAR_CONFIGS + [
     "astro.config.mjs",
     "package.json",
+    "public/_headers",
     "public/favicon.svg",
     "tsconfig.json",
     ":schema",

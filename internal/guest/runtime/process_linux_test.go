@@ -13,12 +13,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -170,7 +170,7 @@ func runCommand(t *testing.T, program string) *running {
 	//nolint:exhaustruct_v5 // The rest is set later.
 	command := &running{ended: make(chan struct{})}
 	//nolint:exhaustruct_v5 // It's only a process.
-	daemon := &first{exited: make(chan client.ExitStatus, 1), program: program}
+	daemon := &first{exited: make(chan struct{}), fails: new(sync.Map), program: program}
 
 	creator, err := command.record(t.TempDir(), "one", command.takeInput(t.Context()))
 	if err != nil {

@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+af kb query --root . --plain type:Policy
+cmp stdout policy.txt
+! stderr .
+af kb query --root . --json type:Policy
+cmp stdout policy.json
+! stderr .
+
+# A second filter narrows the result, and a record is a result too.
+af kb query --root . --plain tag:docs
+stdout '^2 results\. Read 3 files\.$'
+af kb query --root . --plain tag:docs id:need-1
+stdout '^1 result\. Read 3 files\.$'
+stdout '^  Need, need-1$'
+stdout '^  docs/src/needs/need\.yaml$'
+
+# No match isn't an error.
+af kb query --root . --plain type:Polcy tag:nothing tag:nothing
+cmp stdout none.txt
+! stderr .
+
+# A wrong filter fails before anything loads.
+! af kb query --root missing --plain typ:Policy
+! stdout .
+cmp stderr unknown.txt
+! af kb query --root . --json typ:Policy
+! stdout .
+stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unknown filter \\"typ\\"\. Filters: id, tag, type"'
+
+! af kb query --root missing --plain
+! stdout .
+stderr '^error: failure: query pages: load repository: '
+
+# bazelisk run starts the program outside the checkout, and names the folder
+# where somebody typed the command.
+exec git init -q checkout
+mkdir checkout/docs/src/needs
+cp docs/src/needs/need.yaml checkout/docs/src/needs/need.yaml
+mkdir checkout/docs/cue checkout/rules/docs/schemas
+cp docs/cue/schema.cue checkout/docs/cue
+cp rules/docs/schemas/docs.cue rules/docs/schemas/frontmatter.schema.json checkout/rules/docs/schemas
+! af kb query --plain
+stderr 'not a git repository'
+env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs
+af kb query --plain
+stdout '^1 result\. Read 1 file\.$'
+
+-- policy.txt --
+1 result. Read 3 files.
+House rules
+  Policy, no ID
+  docs/src/content/docs/deep/policy.md
+  What everybody has to do.
+-- policy.json --
+{"schema_version":"v1","files_read":3,"results_total":1,"results_shown":1,"unmatched_filters":[],"unreadable_total":0,"unreadable":[],"results":[{"id":"","path":"docs/src/content/docs/deep/policy.md","type":"Policy","title":"House rules","description":"What everybody has to do."}]}
+-- none.txt --
+0 results. Read 3 files.
+No file has type:Polcy.
+No file has tag:nothing.
+-- unknown.txt --
+error: usage: unknown filter "typ". Filters: id, tag, type
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {}
+#Record: {}
+generic: {}
+pages: {Index: {}, Standard: {}}
+records: {}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
+-- docs/src/content/docs/deep/policy.md --
+---
+type: Policy
+title: House rules
+description: What everybody has to do.
+tags: [docs]
+---
+-- docs/src/content/docs/guide.md --
+---
+type: Guide
+title: Guide
+---
+-- docs/src/needs/need.yaml --
+type: Need
+x-afakt-id: need-1
+title: Fast answers
+tags: [docs]
