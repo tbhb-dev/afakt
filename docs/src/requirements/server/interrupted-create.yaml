@@ -17,8 +17,12 @@ x-afakt-verification:
   during-create:
     method: test
     level: whole
-    shows: A minute after a restart during a `create`, the workload is ready, or it has ended and its virtual machine doesn't run.
+    shows: The server uses the built-in Temporal, and the worker already has the image. A minute after a restart during a `create`, the workload is `created` or `idle`, or it has ended and its virtual machine doesn't run.
   during-delete:
     method: test
     level: whole
-    shows: A minute after a restart during a `delete`, the workload is `terminated`, and its virtual machine doesn't run.
+    shows: A minute after a restart during a `delete`, the workload is `terminated`, and its virtual machine doesn't run. A stored workspace is still there.
+  separate-temporal:
+    method: test
+    level: whole
+    shows: With a separate Temporal service, a `create` that a restart of the server interrupts goes on, and the workload is `created` or `idle` at the end.

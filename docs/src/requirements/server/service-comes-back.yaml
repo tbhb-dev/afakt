@@ -16,8 +16,12 @@ x-afakt-verification:
   nats:
     method: test
     level: part
-    shows: After NATS was away for 10 minutes, `/readyz` answers 200 within a minute after its return.
+    shows: After NATS was away for 10 minutes, `/readyz` answers 200 within a minute after its return, and a `create` works. The server's process is the same.
   postgresql:
     method: test
     level: part
-    shows: After PostgreSQL was away for 10 minutes, `/readyz` answers 200 within a minute too, from the same server process.
+    shows: PostgreSQL stops for 10 minutes. Once it answers again, the same server process can do a `create` within a minute.
+  temporal:
+    method: test
+    level: part
+    shows: The server runs through a 10-minute outage of a separate Temporal service. A `create` works a minute later.

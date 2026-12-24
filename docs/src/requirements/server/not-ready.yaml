@@ -16,8 +16,8 @@ x-afakt-verification:
   built-in-service:
     method: test
     level: part
-    shows: After the built-in Temporal, NATS, or database stops, `/readyz` answers 503 and names it.
+    shows: Within a minute after the built-in Temporal, NATS, or database stops, `/readyz` answers 503 and names it.
   rejected-workers:
     method: test
     level: part
-    shows: After someone deletes the Temporal namespace, `/readyz` answers 503 once the workers have stopped.
+    shows: After someone deletes the Temporal namespace, `/readyz` answers 503 and names the workers once they have stopped.

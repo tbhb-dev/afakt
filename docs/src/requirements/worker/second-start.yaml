@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: the first try to start a new workload fails
   system: worker
-  shall: try again with the same workload
+  shall: try again with a new virtual machine and empty disks
 x-afakt-reason: A busy computer can make one start fail, and nobody has files in the workload yet.
 x-afakt-relations:
   derived-from:
@@ -16,4 +16,8 @@ x-afakt-verification:
   one-failure:
     method: test
     level: part
-    shows: After the supervisor ends during the first try, the second try starts the workload.
+    shows: After the supervisor ends during the first try, the second try starts the same workload. Its disks have nothing from the first one.
+  each-try-fails:
+    method: test
+    level: part
+    shows: When each try fails, the worker stops after the third one, and the error of the `create` gives the reason of the last failure.

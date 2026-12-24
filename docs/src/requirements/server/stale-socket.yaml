@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: While one server answers on the socket, a second one refuses to start, and the first one still answers.
+  another-file:
+    method: test
+    level: part
+    shows: When an ordinary file is at the path of the socket, the server refuses to start, and the file is still there.

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01make6jvmf8nb5dn9m83gppda
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: the worker gives up on creating a workload
+  if: the worker has reported that it couldn't create a workload
   system: worker
   shall: end its virtual machine
 x-afakt-reason: A machine that nobody knows about uses memory until the computer restarts.
@@ -16,4 +16,8 @@ x-afakt-verification:
   lost-reply:
     method: test
     level: part
-    shows: The database saves the workload as ready, but the worker never gets its reply. After the error, the workload's virtual machine doesn't run.
+    shows: The database saves the workload as ready, but the worker never gets its reply. After the error, the workload's virtual machine doesn't run, and the server shows that the workload has ended.
+  short-outage:
+    method: test
+    level: part
+    shows: The database refuses the write for a minute, and then takes it. The `create` succeeds, and the workload's first virtual machine still runs.

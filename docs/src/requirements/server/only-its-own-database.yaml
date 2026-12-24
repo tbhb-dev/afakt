@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The same happens when the other program has a table named `events`, and the error doesn't say to delete the database.
+  unrelated-tables:
+    method: test
+    level: part
+    shows: If the only table is `customers`, the server refuses it too, and doesn't add tables of its own.

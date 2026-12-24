@@ -20,4 +20,4 @@ x-afakt-verification:
   slow-but-moving:
     method: test
     level: part
-    shows: A download that takes 10 minutes at a steady rate succeeds.
+    shows: A download that takes 20 minutes at a steady rate succeeds.

@@ -16,4 +16,8 @@ x-afakt-verification:
   container-service:
     method: test
     level: whole
-    shows: After `containerd` ends in the guest, the health check fails within a minute, and `view` shows it.
+    shows: When `containerd` ends in the guest and each new start of it fails, the health check fails within a minute, and `view` shows it.
+  short-outage:
+    method: test
+    level: whole
+    shows: When `containerd` ends once and starts again, the health check passes within a minute, and `exec` works.

@@ -22,3 +22,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: In each of 30 rounds with a new PostgreSQL database, both processes can use it afterwards too.
+  existing-database:
+    method: test
+    level: part
+    shows: In each of 30 rounds, two processes of a newer version open the same database of the version before it. Both can use it afterwards, and its data is still there.
