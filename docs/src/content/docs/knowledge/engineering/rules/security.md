@@ -6,7 +6,7 @@ title: Security standard
 description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, and security debt.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -55,7 +55,7 @@ This standard has no recorded breaches. Add one here with its rule ID, scope, an
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Configuration standard](configuration.md)
 - [Go standard](go/index.md)
 - [Repository instructions](../../../../../../../AGENTS.md)

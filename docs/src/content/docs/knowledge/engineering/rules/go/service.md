@@ -6,7 +6,7 @@ title: Go service standard
 description: Lifecycle, readiness, shutdown, HTTP boundary, and settings rules for long-running Go services.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -55,7 +55,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
 - [Configuration standard](../configuration.md)
