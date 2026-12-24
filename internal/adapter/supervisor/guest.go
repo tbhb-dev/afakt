@@ -68,6 +68,9 @@ type Guest struct {
 	failed  error
 	last    atomic.Pointer[error] // why the newest connection ended
 
+	places chan struct{} // each open command holds one
+	main   mainProcess
+
 	ending sync.Once
 	ended  chan struct{}
 	why    error // set before ended closes
@@ -79,6 +82,8 @@ type Guest struct {
 func Start(ctx context.Context, listener net.Listener, config Config) (*Guest, error) {
 	guest := &Guest{ //nolint:exhaustruct_v5 // the rest starts at zero
 		config: config, settled: make(chan struct{}), ended: make(chan struct{}),
+		places: make(chan struct{}, maxCommands),
+		main:   mainProcess{settled: make(chan struct{})}, //nolint:exhaustruct_v5 // unclaimed
 	}
 	guest.last.Store(&errNoAttempt)
 	guest.port = newPort(listener, func() { guest.settle(nil, errVMEnded) })
@@ -245,6 +250,8 @@ func (g *Guest) call(ctx context.Context, name string, params any) error {
 
 // exited hears how the main process ended. Only a lost one has no code.
 func (g *Guest) exited(params guestv1.ContainerExitedParams) {
+	g.main.settle(exited, nil) // It can come before the answer to the start.
+
 	if params.Code == nil {
 		g.end(errMainLost)
 

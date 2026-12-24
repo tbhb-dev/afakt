@@ -16,8 +16,14 @@ go_library(
 go_test(
     name = "guesttest_test",
     srcs = [
+        "attach_test.go",
         "commands_test.go",
         "guest_test.go",
+    ],
+    # Each check signs a guest in, and fills all places.
+    args = [
+        "-rapid.checks=25",
+        "-rapid.nofailfile",
     ],
     visibility = ["//:__pkg__"],
     deps = [
@@ -28,5 +34,6 @@ go_test(
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",
+        "//vendor/pgregory.net/rapid",
     ],
 )

@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "supervisor",
     srcs = [
+        "attach.go",
         "commands.go",
         "guest.go",
         "port.go",
