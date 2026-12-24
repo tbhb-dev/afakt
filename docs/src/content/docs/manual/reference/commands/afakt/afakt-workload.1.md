@@ -38,7 +38,7 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, which needs `/bin/sh` (and `sleep` when you run `create` without a command). Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. `run` stops its command then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If the program that runs a workload has ended, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, which needs `/bin/sh` (and `sleep` when you run `create` without a command). Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
 
@@ -56,11 +56,11 @@ Files
 Network
 : There's no network access, so a command can't download anything.
 
-When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards.
+When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
-The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. A guest that doesn't answer keeps running.
+The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, when the guest closes its connection, or when a command [outlives its `run`](afakt-workload-run.1.md#interrupts-and-disconnects). A guest that doesn't answer keeps running.
 
 ## Commands
 

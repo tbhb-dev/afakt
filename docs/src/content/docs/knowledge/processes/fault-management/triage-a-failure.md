@@ -30,7 +30,7 @@ Use something else in these cases:
 
 ## What you need
 
-- The bug report with its comments, because the evidence may be in one. It needs the version or commit of afakt. If that's missing and nobody knows it, check main, and write that in the issue.
+- The bug report with its comments, because the evidence may be in one. It needs the version or commit of afakt. If that's missing and nobody knows it, check main, and write both in the issue.
 - The [fault pages](/knowledge/engineering/faults/).
 
 ## Steps

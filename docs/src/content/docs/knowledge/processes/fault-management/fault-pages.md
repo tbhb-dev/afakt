@@ -31,7 +31,7 @@ To tell, ask: could this still happen if afakt's code did what its authors meant
 | **A limit that afakt enforces and reports** | afakt refuses a command that's too long | The manual |
 | **A limit that afakt enforces and doesn't report** | `exec` fails at a limit without a reason | An issue |
 
-Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person sees in a message goes on the manual page of the command. One that nobody notices becomes an issue.
+Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person hears about goes on the manual page of the command. One that nobody notices becomes an issue.
 
 ## One page for each condition
 
@@ -103,7 +103,7 @@ The response is what the National Aeronautics and Space Administration calls a f
 
 ## Scores
 
-The scores follow the space industry's standard for failure analysis, from the European Cooperation for Space Standardization (ECSS) ([1](#sources)). It lets each project say what the severities mean, and judge the probability when it has no failure data. The descriptions in both tables are afakt's own.
+The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-30-02C from the European Cooperation for Space Standardization (ECSS) ([1](#sources)). It lets each project say what the severities mean, and judge the probability when it has no failure data. The descriptions in both tables are afakt's own.
 
 | Severity | Name in the standard | The worst realistic harm |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ The scores follow the space industry's standard for failure analysis, from the E
 | Probability | Name in the standard | How often it happens in ordinary use |
 | --- | --- | --- |
 | 4 | Probable | Again and again, or always in a known situation |
-| 3 | Occasional | It has happened, or can happen from time to time |
+| 3 | Occasional | It has happened, or somebody expects it from time to time |
 | 2 | Remote | It could happen, but nobody has seen it in use |
 | 1 | Extremely remote | Only after something unusual, such as a failing disk, or a guard with a test prevents it |
 

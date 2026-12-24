@@ -21,7 +21,7 @@ The timer checks every two minutes after the last run finishes. To select a rele
 
 Compose replaces the container during an update. Expect a short interruption. If startup or saving the version fails, the updater starts the previous image from local storage and waits for health. It records the failed tag and pin status in `failed-tag`. Automatic updates wait for a newer dev version. Changing, adding or removing a pin lets the updater try the selected release. To retry the same release manually, remove `failed-tag` after fixing the problem.
 
-If the previous image doesn't start either, for example because the failed release changed the database, the journal says `Server is down`. The updater then installs the next newer release by itself. It does the same for any server that fails its health check or has no container. Without a newer release, each run fails without a change. To keep a server stopped, first run `systemctl stop afakt-update.timer`.
+If the previous image doesn't start either, for example because the failed release changed the database, the journal says `Server is down`. The updater then installs the next newer release by itself. It does the same for any server whose health check hasn't passed or that has no container. Without a newer release, each run fails without a change. To keep a server stopped, first run `systemctl stop afakt-update.timer`.
 
 The updater stops if a server that passes its health check runs another image than the one in `.env`. That happens after a change by hand, or when something interrupts an update after the new server started. Check the journal. To go back to the version in `.env`, run `docker compose up -d --pull never --wait server` in the install directory.
 
