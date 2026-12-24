@@ -156,7 +156,9 @@ func TestCompileOrderIndependent(t *testing.T) {
 		}
 
 		if got := next.RecordFolders(); !slices.Equal(got, wantFolders) {
-			t.Fatalf("compile %d: RecordFolders differ: got %v, want %v", attempt+1, got, wantFolders)
+			t.Fatalf(
+				"compile %d: RecordFolders differ: got %v, want %v", attempt+1, got, wantFolders,
+			)
 		}
 	}
 }
