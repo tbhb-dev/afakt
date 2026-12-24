@@ -16,18 +16,20 @@ import (
 // Options is one request to renew. As for publish, the key isn't a flag.
 type Options struct {
 	Dir, Root, PreviousRoot string
-	Stdout                  io.Writer
+	Stdout, Stderr          io.Writer
 	Getenv                  func(string) string
 }
 
 // NewCmdRenew constructs the renew command.
 func NewCmdRenew(deps factory.Factory, run func(Options) error) *cobra.Command {
 	opts := Options{
-		Dir: "", Root: "", PreviousRoot: "", Stdout: deps.Stdout, Getenv: deps.Getenv,
+		Dir: "", Root: "", PreviousRoot: "",
+		Stdout: deps.Stdout, Stderr: deps.Stderr, Getenv: deps.Getenv,
 	}
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "renew", "Sign the list again before it expires"
-	cmd.Long = "Sign the list again before it expires, with the Ed25519 key in RELEASE_LIST_KEY."
+	cmd.Long = "Sign the list again before it expires, with the Ed25519 key in RELEASE_LIST_KEY.\n" +
+		"Then remove the files that no reader can still need."
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(*cobra.Command, []string) error { return run(opts) }
 
