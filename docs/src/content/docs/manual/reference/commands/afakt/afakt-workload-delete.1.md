@@ -7,7 +7,7 @@ sidebar:
 description: Stop a workload and delete its files.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -53,7 +53,7 @@ A workload is lost when the program that runs its virtual machine is gone, such 
 : The workload and its files no longer exist.
 
 `1`
-: The deletion failed, or no local workload has that ID.
+: The deletion failed, or no local workload has that ID. If the workload stopped but some of its files are still there, such as a file that someone locked in Finder, the error says which folder they're in and why. Correct the cause and run the command again.
 
 ## Examples
 

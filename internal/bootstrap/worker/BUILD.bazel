@@ -24,6 +24,7 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = [
+        "checkpoint_test.go",
         "create_test.go",
         "vz_darwin_test.go",
         "workload_test.go",
@@ -45,10 +46,16 @@ go_test(
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
     ] + select({
+        "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/vmprovider",
+        ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmprovider",
+        ],
+        "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/vmprovider",
         ],
         "//conditions:default": [],
