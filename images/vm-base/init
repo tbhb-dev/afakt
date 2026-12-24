@@ -66,6 +66,6 @@ cp /guest /new/sbin/afakt-guest-init
 # Containers get this folder as /.afakt.
 mkdir -p /new/usr/lib/afakt/container/bin
 cp /launch /new/usr/lib/afakt/container/bin/afakt-launch
-cp /usr/bin/catatonit /new/sbin/catatonit
+cp /usr/bin/catatonit /new/usr/lib/afakt/container/bin/catatonit
 for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
 exec switch_root /new /sbin/afakt-guest-init

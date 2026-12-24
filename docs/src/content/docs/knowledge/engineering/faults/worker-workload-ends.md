@@ -6,7 +6,7 @@ x-afakt-id: 01mafn09x3e70rm56pkqh2yyt5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  at: "2026-12-24T01:50:00Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
@@ -42,7 +42,7 @@ Anything that reads the record believes that the workload is ready. Severity is 
 
 ## Cause
 
-The supervisor [crashed](supervisor-crash.md), the guest [stopped answering](guest-stops-answering.md), or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
+The supervisor [crashed](supervisor-crash.md), the guest closed its connection, or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
 
 ## Prevention
 
