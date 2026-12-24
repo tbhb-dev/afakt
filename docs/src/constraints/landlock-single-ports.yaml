@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.kernel.org/userspace-api/landlock.html
+    title: Landlock, landlock_net_port_attr
+x-afakt-id: 01majwd6bsff7s25wjh0kj7gan
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: requires a separate rule in Landlock for each network port
+x-afakt-consequence: Programs that listen on a random port need a rule for every port that Linux could give them.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A new version of Landlock
