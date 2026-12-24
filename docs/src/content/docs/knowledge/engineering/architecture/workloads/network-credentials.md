@@ -213,7 +213,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-unavailable`, `tool-missing` | A renewal needs the store or the vendor's tool, and it's missing |
+| 503 `secret-store-unavailable`, `tool-missing` (proposed) | A renewal needs the store or the vendor's tool, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
 Codes with `profile-` are a proposal. When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it.
@@ -226,7 +226,7 @@ The harness gets the `401`, and the server [checks the stored value](../secrets/
 
 **During a renewal,** requests go on with the current version of the sign-in while it's valid. Otherwise, they wait for up to 60 seconds. [Rotation and versions](../secrets/rotation.md#sign-ins-that-change-in-use) describes how the server renews a sign-in, and what it does [after a crash](../secrets/rotation.md#after-a-crash).
 
-**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile fail until then. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
+**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile fail until then, and so do those with another profile that uses the same secret. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
 
 ## Spending
 
@@ -238,7 +238,7 @@ With an API key, each request costs money. The gateway adds up the cost from the
 
 ## Git
 
-A workload reads its repository from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it. The [building block view](../05-building-block-view.md) calls the same part the forge broker.
+A workload reads its repository from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it. The [building block view](../05-building-block-view.md) calls the same part the forge broker, and leaves open whether a workload may fetch through it.
 
 **The guest runs plain Git without a token.** For the forge's host, the proxy ends the encrypted session, as for a model. It then sends the request to the server, which adds the token (proposed).
 
