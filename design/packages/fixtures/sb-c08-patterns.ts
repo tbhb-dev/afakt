@@ -45,17 +45,6 @@ export const commands = [
   ['Actions', 'Stop', 'Trace reconnect'],
   ['Actions', 'Deploy', 'Flight controls', 'Release manager required'],
 ]
-export const symptoms = [
-  'Replay · Writer stalled',
-  'Migration · Checkpoint missing',
-  'Playback · Queue blocked',
-]
-export const modes = [
-  'Ⅱ Shelved',
-  'Suppressed by design',
-  'Out of service',
-  '⊘ Disabled',
-]
 export const tasks = [
   { title: issue.title, points: 5 },
   { title: 'Verify winter routes', points: 3 },

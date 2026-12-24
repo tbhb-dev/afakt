@@ -15,18 +15,6 @@ import (
 	"testing"
 )
 
-// socketFolder returns a private folder whose path is short enough for a socket.
-func socketFolder(t *testing.T) string {
-	t.Helper()
-
-	//nolint:usetesting // Bazel's own folder is too long for a socket.
-	folder, err := os.MkdirTemp("/tmp", "afakt")
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
-
-	return folder
-}
-
 // leaveSocket leaves a socket file behind, as a killed server does.
 func leaveSocket(t *testing.T, path string) {
 	t.Helper()

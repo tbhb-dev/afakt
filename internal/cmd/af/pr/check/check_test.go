@@ -5,6 +5,7 @@ package check_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -32,6 +33,8 @@ type scenario struct {
 	diff, fail, format  string   // The changed Go files, what fails, and the output mode.
 	pages               string   // The changed docs pages.
 	args, want, without []string // The arguments, and what the log does and doesn't hold.
+	commits             string   // The pushed commit and HEAD.
+	stderr              io.Writer
 	log                 *bytes.Buffer
 }
 
@@ -50,9 +53,9 @@ func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args
 	line := name + " " + strings.Join(args, " ")
 
 	for prefix, answer := range map[string]string{
-		"git merge-base": "base\n", "git diff -z": s.diff, "bash ": "only:p\n",
-		"git diff --name-only": s.pages,
-		"bazelisk query":       "//p:p_test\n//q:q_test\n", "bazelisk info": "logs\n",
+		"git merge-base": "base\n", "git rev-parse": s.commits, "bash ": "only:p\n",
+		"git diff -z": s.diff, "git diff --name-only HEAD": s.diff, "git diff --name-only base": s.pages,
+		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "logs\n",
 	} {
 		if strings.HasPrefix(line, prefix) {
 			_, _ = io.WriteString(stdout, answer)
@@ -83,7 +86,11 @@ func run(t *testing.T, test scenario) (string, error) {
 		return cmdutil.OutputMode{Format: test.format, Agent: false}, nil
 	}
 	//nolint:exhaustruct_v5 // The command reads these alone.
-	deps := factory.Factory{Stdout: test.log, Stderr: io.Discard, Getenv: os.Getenv}
+	deps := factory.Factory{
+		Stdout: test.log,
+		Stderr: cmp.Or(test.stderr, io.Discard),
+		Getenv: os.Getenv,
+	}
 	cmd := check.NewCmdCheck(deps, mode, test.part(sizePart), test.part(coveragePart), test.exec)
 	cmd.SetArgs(test.args)
 	err := cmd.ExecuteContext(t.Context())
@@ -135,8 +142,8 @@ func TestCheck(t *testing.T) {
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
 		"unformatted Go": {
-			diff: goFile, args: []string{hookFlag},
-			fail: "golangci_fmt_tool", want: []string{"FAIL Go formatting\n"},
+			diff: goFile, args: []string{hookFlag}, fail: "golangci_fmt_tool",
+			want: []string{"FAIL Go formatting\n", "FAIL no other edits\n", "push again:\np/p.go"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -150,6 +157,39 @@ func TestCheck(t *testing.T) {
 				if strings.Contains(got, text) != slices.Contains(test.want, text) {
 					t.Errorf("%q is missing or unwanted in:\n%s", text, got)
 				}
+			}
+		})
+	}
+}
+
+// The checks see only the files that are checked out, so the hook skips other pushes.
+func TestHookSkips(t *testing.T) {
+	for name, test := range map[string]struct {
+		branch, commits, want string
+		skipped               bool
+	}{
+		"a tag":               {"refs/tags/v1", "a\na", "pushes a tag", true},
+		"another commit":      {"refs/heads/b", "a\nb", "what's checked out", true},
+		"what's checked out":  {"refs/heads/b", "a\na", "", false},
+		"without a push (CI)": {"", "", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("PRE_COMMIT_REMOTE_BRANCH", test.branch)
+			t.Setenv("PRE_COMMIT_TO_REF", strings.TrimPrefix(test.branch, "refs/heads/"))
+
+			var log bytes.Buffer
+
+			//nolint:exhaustruct_v5 // The case names what it changes.
+			got, err := run(t, scenario{
+				args: []string{hookFlag}, commits: test.commits, stderr: &log,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if strings.Contains(got, "PASS size") == test.skipped ||
+				!strings.Contains(log.String(), test.want) {
+				t.Errorf("skipped is not %t:\n%s%s", test.skipped, got, log.String())
 			}
 		})
 	}

@@ -10,15 +10,28 @@ repo_files()
 
 go_test(
     name = "bundle_test",
-    srcs = ["bundle_test.go"],
+    srcs = [
+        "bundle_test.go",
+        "programs_test.go",
+    ],
     data = [
         "//:bundle",
+        "//cmd/afakt",  # keep: the test runs the three programs
+        "//cmd/afakt-workload",  # keep
         "//cmd/afakt-workload:sign.sh",
+        "//cmd/afaktup",  # keep
         "//images/vm-base:vz.plist",
     ],
     env = {
         "BUNDLE_PACKER": "$(rootpath //:bundle)",
         "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
+        "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
+        "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
+        "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
     },
     rundir = ".",
+    deps = [
+        "//internal/support/files",
+        "//internal/support/program",
+    ],
 )
