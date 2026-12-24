@@ -15,7 +15,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/supervisor",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api/guest/v1",
         "//internal/adapter/inbound/guestconn",
         "//internal/support/guestconn",
+        "//internal/support/wire",
     ],
 )
