@@ -30,7 +30,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 2 | 2 | Read in code | No |
 
-Ctrl-C cleans up after itself. A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
+Ctrl-C cleans up after itself, and so does a `create` that fails before the supervisor starts, such as [on a full disk](mac-disk-full.md). A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
 
 ## Effect
 

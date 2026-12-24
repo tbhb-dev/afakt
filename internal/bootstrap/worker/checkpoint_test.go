@@ -28,10 +28,17 @@ const intoPush = 200 * time.Millisecond
 
 var errPush = errors.New("the Git server is away")
 
+// supervised is a guest whose session sees its supervisor exit.
+type supervised interface {
+	port.Guest
+
+	Done() <-chan struct{}
+}
+
 // checkpointed provides a real guest handle, whose stand-in guest is healthy,
 // and takes its pushes.
 type checkpointed struct {
-	port.Guest
+	supervised
 
 	push func(context.Context) error
 }
@@ -68,6 +75,7 @@ type checkpointCase struct {
 	archive io.Writer
 	ttl     time.Duration
 	revoke  bool
+	crash   bool // The supervisor exits during the push.
 	want    error
 	kept    bool
 }
@@ -78,11 +86,12 @@ func TestCheckpointKeepsUnpushedWork(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]checkpointCase{
-		"push works":          {pushed, nil, 0, false, nil, false},
-		"push fails":          {refused, nil, 0, false, errPush, true},
-		"expires in the push": {hanging, nil, intoPush, false, context.Canceled, true},
-		"revoked in the push": {hanging, nil, 0, true, context.Canceled, false},
-		"archive fails":       {pushed, io.Discard, 0, false, workload.ErrArchiveTooLarge, true},
+		"push works":          {pushed, nil, 0, false, false, nil, false},
+		"push fails":          {refused, nil, 0, false, false, errPush, true},
+		"expires in the push": {hanging, nil, intoPush, false, false, context.Canceled, true},
+		"revoked in the push": {hanging, nil, 0, true, false, context.Canceled, false},
+		"crash in the push":   {hanging, nil, 0, false, true, context.Canceled, true},
+		"archive fails":       {pushed, io.Discard, 0, false, false, workload.ErrArchiveTooLarge, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -96,7 +105,14 @@ func checkCheckpoint(t *testing.T, test checkpointCase) {
 
 	const work = "a day of work"
 
-	fake := checkpointed{Guest: adopted(t), push: test.push}
+	guest, end := adopted(t)
+	fake := checkpointed{supervised: guest, push: func(ctx context.Context) error {
+		if test.crash {
+			end()
+		}
+
+		return test.push(ctx)
+	}}
 	disk := fake.WorkDisk()
 	check(t, os.WriteFile(disk, []byte(work), 0o600))
 
@@ -129,10 +145,10 @@ func checkCheckpoint(t *testing.T, test checkpointCase) {
 }
 
 // adopted returns the handle of a workload with a stand-in supervisor, which
-// accepts one stop, reports a save and ends.
+// accepts one stop, reports a save and ends. The returned function ends it before.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func adopted(t *testing.T) port.Guest {
+func adopted(t *testing.T) (supervised, func()) {
 	t.Helper()
 
 	// t.TempDir is too long for a socket address under Bazel.
@@ -156,6 +172,8 @@ func adopted(t *testing.T) port.Guest {
 	t.Cleanup(func() { _ = lock.Close() })
 	check(t, syscall.Flock(int(lock.Fd()), syscall.LOCK_EX))
 
+	end := func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }
+
 	var config net.ListenConfig
 
 	listener, err := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
@@ -172,11 +190,17 @@ func adopted(t *testing.T) port.Guest {
 		_, _ = io.ReadFull(conn, request)
 		_, _ = conn.Write([]byte{request[32], 's'})
 		_ = conn.Close()
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+
+		end()
 	}()
 
-	guest, err := provider.Adopt("one")
+	adopted, err := provider.Adopt("one")
 	check(t, err)
 
-	return guest
+	guest, ok := adopted.(supervised)
+	if !ok {
+		t.Fatal("the guest doesn't tell when its supervisor exits")
+	}
+
+	return guest, end
 }

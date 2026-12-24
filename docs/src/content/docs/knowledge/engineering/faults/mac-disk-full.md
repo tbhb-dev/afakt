@@ -17,6 +17,8 @@ x-afakt-fault-evidence: assumed
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedFirstWrite"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
@@ -56,7 +58,7 @@ None from afakt. macOS warns when space runs low. If a workload's main process e
 
 ### What afakt does
 
-The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. afakt does nothing about the full disk itself.
+The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. afakt does nothing about the full disk itself.
 
 ### What to do
 

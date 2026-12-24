@@ -70,7 +70,7 @@ The command doesn't get any input, and no command shows its output yet.
 : `afakt` created the workload. Its command might already have ended.
 
 `1`
-: The workload didn't start. If the virtual machine said why it couldn't start the container, the error has that reason.
+: The workload didn't start. If the virtual machine said why it couldn't start the container, the error has that reason. If the workload's supervisor had started, the error also has the path of its log, which [stays for a while](afakt-workload.1.md#files). The workload's folder is gone, or the error says which command deletes it.
 
 ## Examples
 

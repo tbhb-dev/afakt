@@ -71,10 +71,10 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 `run` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
 `2`
-: A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
+: A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
 
 `126`
 : The command exists but can't run.

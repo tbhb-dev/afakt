@@ -23,13 +23,17 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestKillReportsFilesLeft"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedDeletionKeepsLog"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedStartReportsLeftovers"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [Kill, removeFiles, filesLeft]
   - file: internal/adapter/outbound/vmprovider/lost.go
-    names: [watch]
+    names: [watch, removeLocal]
 ---
 
 # afakt can't delete a workload's files
@@ -54,13 +58,13 @@ None.
 
 ## Detection
 
-`delete` returns 1, and `run --rm` returns 125 in place of the command's status. Both print the folder that's still there, the reason, and the command that deletes the rest. `list` warns about the folder. If `run --rm` ends before its workload does, only the supervisor's log has the error.
+`delete` returns 1, and `run --rm` returns 125 in place of the command's status. Both print the folder that's still there, the reason, and the command that deletes the rest. `list` warns about the folder. If `run --rm` ends before its workload does, only the supervisor's log has the error. After a second Ctrl-C, `run --rm` prints the same error but returns 2.
 
 ## Handling
 
 ### What afakt does
 
-It stops the workload and deletes what it can. Then it reports the rest, without another try.
+It stops the workload and deletes what it can. Then it reports the rest, without another try. It deletes the supervisor's log after the other files, and the folder last. While any other file stays, someone can read the reason in the log, and `delete` finds the workload until nothing remains.
 
 ### What to do
 

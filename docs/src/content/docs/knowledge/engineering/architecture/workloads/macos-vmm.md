@@ -181,7 +181,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | `~/Library/Application Support/dev.afakt/` | Configuration, and the templates of the disks |
 | `state/ID/` in that folder | Disks and configuration for one local workload, along with the logs of its main processes |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
-| `~/Library/Logs/dev.afakt/` | One log for each supervisor |
+| `~/Library/Logs/dev.afakt/` | One log for each supervisor, and the last 5 of failed starts |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
 | `afakt/ID/` in the user's folder for temporary files | The control socket of a workload |
 

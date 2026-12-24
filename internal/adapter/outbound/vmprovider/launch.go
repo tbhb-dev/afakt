@@ -71,8 +71,7 @@ func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 		return err
 	}
 
-	// Report an incomplete folder or an unfit image here: a local supervisor's
-	// log doesn't last.
+	// Report an incomplete folder or an unfit image here, before a VM boots.
 	return plan.makeImage(ctx, dir)
 }
 

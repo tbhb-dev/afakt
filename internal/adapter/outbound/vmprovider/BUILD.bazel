@@ -18,6 +18,7 @@ go_library(
         "discover.go",
         "disks.go",
         "doc.go",
+        "failed.go",
         "guest.go",
         "images.go",
         "launch.go",
@@ -75,6 +76,7 @@ go_test(
     srcs = [
         "adopt_test.go",
         "disks_test.go",
+        "failed_test.go",
         "follow_test.go",
         "guestinput_test.go",
         "images_test.go",

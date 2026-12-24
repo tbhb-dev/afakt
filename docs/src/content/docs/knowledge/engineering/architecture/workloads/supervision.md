@@ -304,7 +304,7 @@ From then on, the supervisor refuses calls with a lower generation. Any old work
 | --- | --- | --- |
 | Main processes, with launches | On the host. Each run of a container starts a new file | Until some time after the termination |
 | Commands from `exec` | In the guest, up to 16 MiB each | 10 minutes after the command ends, and at the latest until the next boot |
-| The supervisor itself | On the host, in the user's folder for logs. On macOS, that's `~/Library/Logs/dev.afakt/` | Until a `delete` |
+| The supervisor itself | On the host, in the user's folder for logs. On macOS, that's `~/Library/Logs/dev.afakt/` | Until a `delete`. The last 5 of failed starts stay |
 
 - **The host keeps the logs of main processes,** because people read the output of a job after its virtual machine is gone. A guest also can't change what it has already sent.
 - **The format** is that of [Kubernetes' container runtimes](https://kubernetes.io/docs/concepts/cluster-administration/logging/). Each line has a time, the stream, and a mark for partial lines before its text.
