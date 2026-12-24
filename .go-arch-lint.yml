@@ -212,6 +212,7 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   jwt: {in: github.com/golang-jwt/jwt/v5}
   semver: {in: golang.org/x/mod/semver}
+  failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -353,7 +354,7 @@ deps:
 
   s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
-  s_faults: {mayDependOn: [s_errs, s_faults]}
+  s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
