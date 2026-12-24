@@ -28,7 +28,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 4 | 8, critical | Read in code | No |
 
-This fault is retired: `create` fetches its images itself, so it can't happen anymore. The rest of the page describes versions that ran a script with `oras` and `jq`.
+This fault can't happen anymore, because `create` fetches its images itself. The rest of the page describes versions that ran a script with `oras` and `jq`.
 
 ## Effect
 

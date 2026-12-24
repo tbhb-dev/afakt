@@ -21,6 +21,7 @@ design_project(
         "QueueTrend.tsx",
         "ScreenState.tsx",
         "StoryExamples.tsx",
+        "alarms.ts",
         "detail.ts",
         "fixtures.ts",
         "index.ts",

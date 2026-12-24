@@ -316,3 +316,31 @@ func TestLimit(t *testing.T) {
 		t.Errorf("kept %q", kept.String())
 	}
 }
+
+func TestReplace(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	path := filepath.Join(folder, "file")
+
+	for _, want := range []string{"old", "new"} {
+		err := files.Replace(path, []byte(want))
+		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
+
+		if err != nil || readErr != nil || string(got) != want {
+			t.Fatalf("Replace: %q, %v, %v", got, err, readErr)
+		}
+	}
+
+	// A file can't take the place of the folder, and there's no such folder as "no".
+	for _, path := range []string{folder, filepath.Join(folder, "no", "file")} {
+		if files.Replace(path, nil) == nil {
+			t.Errorf("Replace wrote %s", path)
+		}
+	}
+
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(folder), ".new-*"))
+	if err != nil || len(left) > 0 {
+		t.Errorf("Replace left %v: %v", left, err)
+	}
+}

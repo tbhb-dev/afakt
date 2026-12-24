@@ -18,7 +18,9 @@ sidebar: {label: Watchdog, order: 7}
 
 <!-- cspell:words WATCHDOG SIGQUIT launchd -->
 
-The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer. Nobody has built it yet.
+The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer.
+
+**Only the check exists so far.** The package `internal/bootstrap/watchdog` [looks at the server once](#one-check) and writes down what it saw. The server's `/healthz` names its process. Everything else on this page is a plan, and the program around the check comes next.
 
 Decisions exist for these points, and the rest of this page is a proposal:
 
@@ -51,17 +53,33 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 **Computers with a worker need a watchdog too (proposed).** `afakt-worker` is a program of its own, also next to a server. The server notices when a worker on another computer hangs, but it can't restart that worker. Running workloads go on during the restart, because each one has its own supervisor.
 
+## One check
+
+According to the plan, the service manager starts `afakt-watchdog` 15 seconds after its last run ended. A check asks `/healthz` and waits up to 5 seconds for the answer. Then it looks at the process that answered last:
+
+| State | Meaning |
+| --- | --- |
+| `answers` | `/healthz` answered with status 200 and a process ID |
+| `silent` | No answer, but the process runs. This is the first or second miss in a row. |
+| `hangs` | The third miss in a row, or a later one |
+| `paused` | No answer, because a signal or a debugger has stopped the process |
+| `down` | The process is gone, or no server has ever answered. A new one may be starting. |
+
+**Only a process that runs can miss a check.** A server that crashed, or never started, is `down` and never `hangs`. Any other result than a miss starts the count again. After a gap of more than 45 seconds, the computer probably slept, and earlier misses don't count either. Nor do they if somebody set the clock back.
+
+**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record ends the check with an error, and the watchdog can't continue until somebody deletes the file.
+
 ## What it checks
 
 | Question | Asks | If the answer is no |
 | --- | --- | --- |
-| Is the server alive? | `/healthz`, every 10 seconds | After a minute, it restarts the server |
+| Is the server alive? | `/healthz`, 15 seconds after the last check | After three misses in a row, it has the service manager restart the server |
 | Can the server work? | `/readyz`, every 10 seconds | After 5 minutes, it raises an alarm. It doesn't restart anything, and doesn't start an agent. |
-| Is the worker alive? | The worker's own `/healthz` | After a minute, it restarts the worker, and tells the server |
+| Is the worker alive? | The worker's own `/healthz` | After a minute, it has the service manager restart the worker, and tells the server |
 
 **Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. Its alarm goes [only to the operator](../alarms/index.md#while-the-server-is-down) for now. Later, once a real outage has shown the need, the watchdog could also start an agent at the server's request, because the server can't do that itself without its database or Temporal.
 
-**`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../../../../../rules/engineering/go/service.yaml) says. It also fails if the fault manager itself hangs, because nothing in the process could react then.
+**`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../../../../../rules/engineering/go/service.yaml) says. The plan has one exception. Once there's a fault manager, `/healthz` also fails if that hangs, because nothing in the process could react then.
 
 **The answer includes the process ID:** `{"status":"ok","pid":71234}`. The server gives it without asking any other service. With this ID, the watchdog can tell a server that hangs from one that has ended or is still starting.
 
@@ -69,8 +87,10 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 ## Restart steps
 
-1. **It saves the evidence.** On Linux and macOS it sends the signal `SIGQUIT`, and a Go program then [writes what each part is doing, and ends](https://pkg.go.dev/os/signal). Windows needs another way.
-2. **After 10 seconds, if the server is still there,** it ends it by force.
+The service manager does each restart, at the watchdog's request. It also sends every signal.
+
+1. **It saves the evidence.** On Linux and macOS it has the service manager send the signal `SIGQUIT`, and a Go program then [writes what each part is doing, and ends](https://pkg.go.dev/os/signal). Windows needs another way.
+2. **After 10 seconds, if the server is still there,** the service manager ends it by force.
 3. **The service manager starts it again.** The watchdog never starts the server itself, so there's only one that does.
 4. **Once the server is ready, it hears why** from the watchdog. The fault then shows in the history, as `server-hangs`.
 
