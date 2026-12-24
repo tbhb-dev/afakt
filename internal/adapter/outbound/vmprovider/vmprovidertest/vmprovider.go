@@ -84,7 +84,7 @@ type guest struct {
 }
 
 // Launch creates a guest whose lifetime is independent of the launch call. As the
-// macOS provider does, it adopts the live guest of a labelled workload.
+// local provider does, it adopts the live guest of a labelled workload.
 //
 //nolint:ireturn // VMProvider returns the guest port.
 func (d *VMProvider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {

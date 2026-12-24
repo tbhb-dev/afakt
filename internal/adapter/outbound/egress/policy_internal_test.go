@@ -11,6 +11,21 @@ import (
 	"testing"
 )
 
+// The built-in list refuses loopback before the host's networks are read, so
+// only checkOwn shows that a nil own lists the interfaces.
+func TestNilOwnListsInterfaces(t *testing.T) {
+	t.Parallel()
+
+	loopback := netip.MustParseAddr("127.0.0.1")
+
+	for name, policy := range map[string]*Policy{"zero value": new(Policy), "NewPolicy(nil)": NewPolicy(nil)} {
+		err := policy.checkOwn(loopback, loopback)
+		if !errors.Is(err, ErrDenied) {
+			t.Errorf("%s: checkOwn = %v, want ErrDenied", name, err)
+		}
+	}
+}
+
 func TestParseNetworks(t *testing.T) {
 	t.Parallel()
 

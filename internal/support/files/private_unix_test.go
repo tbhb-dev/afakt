@@ -6,9 +6,12 @@
 package files_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"go.tbhb.dev/afakt/internal/support/files"
 )
@@ -41,5 +44,30 @@ func TestMakePrivate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestOwnedDir(t *testing.T) {
+	t.Parallel()
+
+	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
+
+	err := errors.Join(files.OwnedDir(dir), os.Symlink(dir, link))
+
+	orphan := files.OwnedDir(filepath.Join(dir, "no", "parent"))
+	if err != nil || files.OwnedDir(link) == nil || !errors.Is(orphan, os.ErrNotExist) {
+		t.Fatal("expected refusal of a symbolic link and of a missing parent", err, orphan)
+	}
+
+	// Only the file system's own description says what's allocated.
+	described, err := fs.Stat(fstest.MapFS{}, ".")
+	if err != nil || files.Used(described) != 0 {
+		t.Fatal("expected no use for an entry without a description", err)
+	}
+
+	//nolint:gosec // Check that a directory open to others fails.
+	err = os.Chmod(dir, 0o755)
+	if err != nil || !errors.Is(files.OwnedDir(dir), os.ErrPermission) {
+		t.Fatal("expected refusal of a shared directory", err)
 	}
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider
 
 import (
@@ -19,7 +21,7 @@ const followDelay = time.Second
 // Attached is a new workload whose main process this command waits for. It is
 // that process's [port.Process] once [Attached.Follow] has been called.
 type Attached struct {
-	*process
+	*guestProcess
 
 	life *os.File // The supervisor reads the other end, which ends when we exit.
 }
@@ -47,10 +49,10 @@ func (p Provider) Run(
 	// A lost workload keeps its disks, unless the caller wants none of them.
 	handle.keep.Store(!client.Remove)
 
-	proc := new(process)
+	proc := new(guestProcess)
 	proc.g, proc.done = handle, make(chan struct{})
 
-	return &Attached{process: proc, life: lifeEnd}, nil
+	return &Attached{guestProcess: proc, life: lifeEnd}, nil
 }
 
 // Follow copies everything the main process prints, from its start, out of the
