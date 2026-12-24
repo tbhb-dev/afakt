@@ -46,3 +46,39 @@ const { toc, entry } = Astro.locals.starlightRoute
       .then(() => observer.observe(band))
   }
 </script>
+
+<script>
+  // Keep the current entry of each list in view. This scrolls only the list, because scrollIntoView can move the page too.
+  function reveal(list: Element | null, current: string) {
+    const entry = list?.querySelector(current)?.getBoundingClientRect()
+    if (!list || !entry) return
+    const box = list.getBoundingClientRect()
+    const bottom = Math.min(box.bottom, window.innerHeight)
+    if (entry.top >= box.top && entry.bottom <= bottom) return
+    list.scrollTop += (entry.top + entry.bottom - box.top - bottom) / 2
+  }
+
+  // Starlight restores which groups were open, so the group of the current page can be closed.
+  const sidebar = document.getElementById("starlight__sidebar")
+  const revealPage = () => {
+    const page = '[aria-current="page"]'
+    for (let group = sidebar?.querySelector(page)?.closest("details"); group; group = group.parentElement?.closest("details")) group.open = true
+    reveal(sidebar, page)
+  }
+  revealPage()
+  sidebar?.addEventListener("toggle", event => {
+    if (event.newState === "open") revealPage()
+  })
+
+  const contents = document.querySelector("starlight-toc")
+  if (contents) {
+    const revealHeading = () => reveal(contents.closest(".right-sidebar"), 'starlight-toc [aria-current="true"]')
+    new MutationObserver(revealHeading).observe(contents, { attributeFilter: ["aria-current"], subtree: true })
+    revealHeading()
+  }
+
+  const menu = document.querySelector<HTMLDetailsElement>("#starlight__mobile-toc")
+  menu?.addEventListener("toggle", () => {
+    if (menu.open) reveal(menu.querySelector(".dropdown"), '[aria-current="true"]')
+  })
+</script>

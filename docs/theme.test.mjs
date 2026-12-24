@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
+import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
@@ -355,6 +356,95 @@ try {
       assert.equal(color, values[mode]["docs.diagram." + slot.toLowerCase()], `${mode} ${rule}`)
     }
   }
+
+  // The start page shows at once and stays, and its Markdown copy and llms.txt link to the same pages.
+  await page.goto(base)
+  assert.equal(await page.locator("h1").textContent(), "afakt documentation")
+  assert.equal(page.url(), base)
+  assert.equal(await page.locator('meta[http-equiv="refresh"]').count(), 0)
+  assert.equal(await nav.count(), 0, "The start page has no breadcrumbs")
+  await page.addScriptTag({ content: axe.source })
+  await checkAccessibility()
+  const commands = "/manual/reference/commands/afakt/"
+  const destinations = [
+    "/manual/explanation/workloads/", "/manual/explanation/workloads/storage/",
+    ...["afakt-workload.1", "afakt-workload-run.1", "afakt-workload-exec.1"].map(name => `${commands}${name}/`),
+    ...["afakt.1", "afakt-server.1", "afakt-worker.1", "afakt-secret.1", "afakt-config.1", "afakt.toml.5"].map(name => `${commands}${name}/`),
+    "/manual/reference/commands/afaktup/afaktup.1/",
+    "/knowledge/terms/", "/knowledge/engineering/faults/", "/knowledge/engineering/rules/",
+    "/knowledge/engineering/architecture/", "/knowledge/engineering/architecture/workloads/", "/knowledge/design/",
+  ]
+  const get = async path => {
+    const response = await page.request.get(new URL(path, base).href)
+    assert.ok(response.ok(), path)
+    return response.text()
+  }
+  const startPage = await get("/")
+  const linked = {
+    "/": await page.locator(".sl-markdown-content dt a").evaluateAll(links => links.map(link => link.pathname)),
+  }
+  for (const copy of ["/index.md", "/llms.txt"]) {
+    linked[copy] = [...(await get(copy)).matchAll(/^- \[[^\]]+\]\(([^)]+)\): \S/gm)].map(([, url]) => new URL(url, base).pathname)
+  }
+  for (const [from, paths] of Object.entries(linked)) {
+    assert.deepEqual(paths.map(path => path.replace(/index\.md$/, "")), destinations, from)
+    // The preview server answers with the start page when a page doesn't exist.
+    for (const path of paths) assert.notEqual(await get(path), startPage, `${from} links to ${path}`)
+  }
+  assert.match(await get("/llms.txt"), /^# afakt documentation\n\n> \S.+\n\n## Workloads\n\n- \[/)
+  const order = ["afakt secret", "afakt version", "afakt.toml", "afaktup", "afaktup version"]
+  const names = await page.locator('#starlight__sidebar a[href^="/manual/reference/commands/"]').allTextContents()
+  assert.deepEqual(names.map(name => name.trim()).filter(name => order.includes(name)), order)
+
+  // The current entry of the sidebar and of the contents list is in view, and only the list scrolls for it.
+  const reader = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  reader.on("pageerror", error => errors.push(error.message))
+  const inView = (list, entry) => reader.waitForFunction(([list, entry]) => {
+    const outer = document.querySelector(list).getBoundingClientRect()
+    const inner = document.querySelector(`${list} ${entry}`)?.getBoundingClientRect()
+    return inner?.height > 0 && inner.top >= outer.top && inner.bottom <= Math.min(outer.bottom, window.innerHeight)
+  }, [list, entry], { timeout: 5000 })
+  const sidebar = ["#starlight__sidebar", '[aria-current="page"]']
+  const long = new URL("knowledge/engineering/architecture/workloads/vm-control-api/", base).href
+  const toEnd = () => reader.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await reader.goto(long)
+  await inView(...sidebar)
+  assert.equal(await reader.evaluate(() => window.scrollY), 0, "The page doesn't move on load")
+  await toEnd()
+  await reader.waitForFunction(() => document.querySelector(".right-sidebar").scrollTop > 0)
+  await inView(".right-sidebar", 'starlight-toc [aria-current="true"]')
+
+  // A group that the reader closes stays closed, until a page inside it loads.
+  const group = reader.locator("#starlight__sidebar details", { has: reader.locator(`a[href="${new URL(long).pathname}"]`) }).last()
+  const isOpen = () => group.evaluate(node => node.open)
+  await group.locator(":scope > summary").click()
+  await reader.evaluate(() => window.scrollTo(0, 0))
+  await reader.locator('starlight-toc a[href="#_top"][aria-current="true"]').waitFor()
+  assert.equal(await isOpen(), false, "The reader's closed group stays closed")
+  await reader.reload()
+  await inView(...sidebar)
+  assert.equal(await isOpen(), true, "A reload opens the group of the current page")
+  await reader.goto(new URL("knowledge/engineering/architecture/01-introduction-and-goals/", base).href)
+  await inView(...sidebar)
+  assert.equal(await isOpen(), false, "Another page leaves the closed group alone")
+  await reader.goto(long)
+  await inView(...sidebar)
+
+  await reader.setViewportSize({ width: 390, height: 844 })
+  await reader.goto(long)
+  await reader.locator("button.sl-menu-button").click()
+  await inView(...sidebar)
+  await reader.keyboard.press("Escape")
+  await reader.locator(".main-frame:not([inert])").waitFor()
+  await toEnd()
+  await reader.locator('mobile-starlight-toc a[aria-current="true"]:not([href="#_top"])').waitFor({ state: "attached" })
+  await reader.locator("#starlight__mobile-toc > summary").click()
+  await inView("mobile-starlight-toc .dropdown", '[aria-current="true"]')
+
+  // Browsers keep a file for a year, so its name has to change with its contents. Expressive Code's hashes are shorter.
+  assert.match(readFileSync("dist/_headers", "utf8"), /^\/_astro\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m)
+  const unhashed = readdirSync("dist/_astro").filter(name => !/\.[\w-]{8}(_\w+)?\.\w+$|^ec\.\w{5}\.\w+$/.test(name))
+  assert.deepEqual(unhashed, [])
   assert.deepEqual(errors, [], "Pages load without script errors")
 } finally {
   await browser.close()
