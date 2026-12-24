@@ -1,18 +1,18 @@
 ---
 description: Where afakt's architecture decisions are recorded, and the decisions the destination design rests on.
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Architecture decisions
 type: Architecture Overview
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T16:47:31Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:a0ecb0699f263ff2
+    at: "2026-12-24T01:10:00Z"
 sidebar: {order: 9}
 ---
 
@@ -29,7 +29,7 @@ afakt records each decision as its own file, as the [decision records standard](
 - Only Windows worker hosts get a privileged helper. Linux workers run without root.
 - s6 is the guest's `PID 1`.
 - A workload is one microVM with one or more containers in it. The containers share its network and workspace, and they start and end with it.
-- The server's in-process worker enrolls and holds its identity like any remote worker.
+- A worker is always the program `afakt-worker`. The server never starts one. On the server's own machine, a worker joins with a grant and gets its identity like any other.
 - A workspace parks once its workload has been idle for the park delay. Parking ends the workload, and resuming the workspace makes a new one.
 
 ## Network and credentials
@@ -51,5 +51,5 @@ afakt records each decision as its own file, as the [decision records standard](
 ## Changes and releases
 
 - A guest doesn't push. Agents may make checkpoint commits in the workspace, and afakt makes the one signed commit outside the guest.
-- One `afakt` binary serves every server, worker, and client role. `afakt-workload` is its own binary. It runs the VMs and the egress floor, and starts `afakt-workload-proxy` beside each one.
+- `afakt`, `afakt-server`, and `afakt-worker` are three programs, so the command that people use contains no server code. `afakt-workload` is a program of its own too. It runs the VMs and the egress floor, and starts `afakt-workload-proxy` beside each one.
 - afakt builds its own guest kernel.
