@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mak76y9kexf8nj8wt85jgx2j
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the profile of a launch has a rule for a tool call
+  system: server
+  shall: apply that rule without asking the operator
+x-afakt-reason: Someone who has decided once which calls may go ahead can leave the job alone.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  allowed:
+    method: test
+    level: whole
+    shows: A call that a rule allows runs, and the operator doesn't get a question.
+  refused:
+    method: test
+    level: whole
+    shows: A call that a rule refuses doesn't run, and the operator doesn't get a question.

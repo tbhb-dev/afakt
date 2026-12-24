@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugin",
+    srcs = [
+        "otlp.go",
+        "ttrpc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/tracing/plugin",
+    importpath = "github.com/containerd/containerd/v2/pkg/tracing/plugin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/pkg/deprecation",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services/warning",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/otelttrpc",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp",
+        "//vendor/go.opentelemetry.io/otel/propagation",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
+    ],
+)

@@ -512,10 +512,13 @@ exports_files(
     ],
 )
 
-# For the gobco_test targets.
+# For the gobco_test targets, and the VM image's check of containerd's version.
 exports_files(
     ["go.mod"],
-    visibility = ["//internal/domain:__pkg__"],
+    visibility = [
+        "//images/vm-base:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
 )
 
 test_suite(

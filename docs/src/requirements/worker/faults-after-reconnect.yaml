@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mak76ybaeq9sz6sc293b2ahb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the worker connects to the server again
+  system: worker
+  shall: report every fault that hasn't ended
+x-afakt-reason: A fault that began without a connection can still keep jobs from starting.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  two-faults:
+    method: test
+    level: part
+    shows: Of two faults that start without a connection, one ends. After the worker connects, the server shows only the other as active.

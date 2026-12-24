@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "traversal",
+    srcs = ["traversal.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/internal/traversal",
+    importpath = "github.com/containerd/containerd/v2/core/internal/traversal",
+    visibility = ["//vendor/github.com/containerd/containerd/v2/core:__subpackages__"],
+)
