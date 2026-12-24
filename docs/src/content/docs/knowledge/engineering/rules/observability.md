@@ -85,7 +85,7 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Configuration standard](configuration.md)
+- [Configuration standard](../../../../../rules/engineering/configuration.yaml)
 - [Go standard](../../../../../rules/engineering/go.yaml)
 - [Observability architecture](../architecture/observability/index.md)
 - [Repository instructions](../../../../../../../AGENTS.md)

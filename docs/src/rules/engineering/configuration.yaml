@@ -1,0 +1,338 @@
+---
+type: Rules
+title: Configuration
+description: Configuration layers, their permissions, and how the tool reports where a setting came from.
+x-afakt-id: 01mamhckajeeabf60hm9tzb6dk
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers macOS, Linux, and Windows. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values. Rule IDs use the prefix `configuration`.
+x-afakt-rules:
+  configuration-001:
+    level: must
+    rule: For a client, apply defaults, system file, user file, committed repository file, repository-local file, worktree file, environment, and changed flags in order. Later layers win.
+    reason: A person can tell which value applies, and a source closer to the command can replace a more general one.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: On Linux, the port in each file replaces the one from the file before it, and on every system the port in a variable replaces the one from a file, and a changed flag replaces both.
+      - method: inspection
+        shows: For the other settings and systems too, the code applies the files in the order of the rule, then the variable, then the changed flag, and a value from an earlier step never stops a later one.
+  configuration-002:
+    level: must
+    rule: Take layer 1 values from the schema embedded in the binary.
+    reason: A default doesn't depend on the host.
+    verification:
+      - method: inspection
+        shows: Every default is in the schema that the build embeds, and the code doesn't work one out from a file, a variable, or the host.
+  configuration-003:
+    level: must
+    rule: Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. On Linux, read all absolute entries from last to first so the first entry with a value for a key supplies its value. On macOS, read layer 2 from `/Library/Application Support/dev.afakt/config.toml`. On Windows, use `%ProgramData%\afakt\config.toml` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) instead.
+    reason: Hosts with and without an override find the same file.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: With more than one folder in `XDG_CONFIG_DIRS`, Linux skips a relative one and takes each key from the first file that has it, and Windows finds the file in its known folder.
+      - method: inspection
+        shows: Without an absolute folder in `XDG_CONFIG_DIRS`, the loader reads `config.toml` in `/etc/xdg/afakt`, and on macOS it reads the one in `/Library/Application Support/dev.afakt`, two folders that a test can't write to.
+  configuration-004:
+    level: must
+    rule: Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On macOS, ignore `XDG_*` and read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. On Windows, read `%APPDATA%\afakt\config.toml` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) instead.
+    reason: The user file has a predictable location on each system.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: Linux reads the user file from `XDG_CONFIG_HOME`, or from `.config` in the home folder if that path is relative, macOS reads its own folder and no `XDG_*` one, and Windows finds the file in its known folder.
+      - method: inspection
+        shows: On Linux, an `XDG_CONFIG_HOME` that's unset or empty leads to `.config` in the home folder, as a relative one does.
+  configuration-005:
+    level: must
+    rule: Accept in layer 4 only keys explicitly marked safe for repository configuration.
+    reason: A committed file can't change a setting that nobody reviewed as repository-safe.
+    verification:
+      - method: inspection
+        shows: The definition of each key that the committed file can set says that the key is safe there, and the loader refuses any key without that mark.
+  configuration-006:
+    level: must
+    rule: Read layer 5 from `COMMON/afakt/config.toml` so that every worktree of one repository sees it.
+    reason: One file sets a value for all linked checkouts.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: In a linked worktree, the port in `afakt/config.toml` of the common Git directory replaces the committed one.
+      - method: inspection
+        shows: In an ordinary checkout, whose `.git` folder is also the common directory, the loader reads `afakt/config.toml` in `.git`.
+  configuration-007:
+    level: must
+    rule: Read layer 6 from `GITDIR/afakt/config.worktree.toml` so that it applies to one worktree.
+    reason: Each worktree has its own values.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: Started in a linked worktree, the loader prefers the port in that worktree's `config.worktree.toml` to the one that all worktrees share.
+      - method: inspection
+        shows: The main worktree has values of its own too, from `.git/afakt/config.worktree.toml`.
+  configuration-008:
+    level: must
+    rule: Read layer 7 through the binding registered for each environment name and no other, and tell unset, empty, zero, and malformed values apart.
+    reason: An unregistered or empty variable can't override a setting.
+    verification:
+      - method: inspection
+        shows: Each name that the code looks up has a registered binding, an unset or empty variable leaves the value of the layer below alone, zero replaces it, and a malformed value is an error.
+  configuration-009:
+    level: must
+    rule: Read layer 8 from the registered flags that the invocation changed and from no others.
+    reason: A parser default can't hide a lower layer.
+    verification:
+      - method: test
+        program: //internal/cmdutil/service:service_test
+        shows: A service without options takes its port and an address from the variables, and an option replaces only its own setting.
+      - method: inspection
+        shows: The command passes `--no-user-config` on only if the person typed it, because its default would hide the variable.
+  configuration-010:
+    level: must
+    rule: For clients, pass `load` the worktree root (`ROOT`), absolute Git directory (`GITDIR`), and common directory (`COMMON`), or none, from one walk to the nearest `.git` entry.
+    reason: Every client command and hook finds the same layers 4 to 6.
+    verification:
+      - method: inspection
+        shows: One function walks up to the nearest `.git` entry and gives the loader all three directories or none, and no client command or hook looks for them on its own.
+  configuration-011:
+    level: must
+    rule: For clients, skip layers 4 to 6 outside Git or inside a Git directory, and fail on unreadable or invalid Git metadata.
+    reason: A command reads each repository file from its own place and reports a broken checkout.
+    verification:
+      - method: inspection
+        shows: If a command starts outside a checkout or inside a Git directory, the loader opens none of the three repository files, and a `.git` entry that it can't read or follow is an error.
+  configuration-012:
+    level: must
+    rule: Ignore `GIT_DIR`, `GIT_WORK_TREE`, and `GIT_COMMON_DIR` during discovery.
+    reason: An inherited Git override can't move the repository layers.
+    verification:
+      - method: inspection
+        shows: The code that looks for the checkout goes by the folders on disk, and none of the three variables is in it.
+  configuration-013:
+    level: must
+    rule: When `AFAKT_CONFIG` is nonempty, use it to replace layers 2 to 6 for a client or layers 2 and 3 for a server or worker.
+    reason: An isolated run reads the file it names.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: With `AFAKT_CONFIG` set, the values in the system and user files have no effect.
+      - method: inspection
+        shows: With `AFAKT_CONFIG` set, the loader doesn't open the repository files either, and an empty value has no effect.
+  configuration-014:
+    level: must
+    rule: When `--no-user-config` or `AFAKT_NO_USER_CONFIG` is true, skip only the system and user files (layers 2 and 3) for clients, servers, and workers.
+    reason: Agent and CI runs get an isolated host configuration.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: With the flag or the variable, the user file has no effect, while the loader still reads the repository files and the one from `AFAKT_CONFIG`.
+      - method: inspection
+        shows: With the flag or the variable, the loader doesn't open the system file either.
+  configuration-015:
+    level: must
+    rule: Reject in layer 4 any secret and any reference to one, including a credential path or nested entry, before merging.
+    reason: A committed file doesn't store a credential or a pointer to one.
+    verification:
+      - method: inspection
+        shows: The loader refuses the committed file before it takes any value from it if a key at any depth is for a secret, a `secret:NAME` reference, or the path of a credential file.
+  configuration-016:
+    level: must
+    rule: Give a raw secret no file binding, so that layers 2, 3, 5, and 6 hold credential references and credential paths.
+    reason: A raw secret stays out of every file on disk.
+    verification:
+      - method: inspection
+        shows: In the schema, each key about a secret takes the path of a file or a `secret:NAME` reference, and none takes the secret itself.
+  configuration-017:
+    level: must
+    rule: Treat a replacement file, or its resolved target, inside a checkout as tracked for permissions, even when Git doesn't track it.
+    reason: A symlink or untracked file can't bypass the committed-layer limits.
+    verification:
+      - method: inspection
+        shows: If the path in `AFAKT_CONFIG` or the target of a link there is inside a checkout, the loader refuses in it whatever it refuses in the committed file, and the answer doesn't depend on whether Git tracks the file.
+  configuration-018:
+    level: must
+    rule: Reject a symlink redirect in the committed configuration path.
+    reason: The committed file is the file in the checkout.
+    verification:
+      - method: inspection
+        shows: If `.afakt` or its `config.toml` is a link, the loader ends with an error before it opens the file.
+  configuration-019:
+    level: must
+    rule: Reject a file that selects another layer. Reject a file that changes its own permissions or supplies process context.
+    reason: A file can't widen its own authority.
+    verification:
+      - method: inspection
+        shows: The schema has no key that selects a layer, that widens what a file can set, or that describes the process, such as its working directory, and any such key is an error.
+  configuration-020:
+    level: must
+    rule: Reject an unknown or forbidden key in every layer, including a key that a later layer shadows.
+    reason: A bad key stays an error when a later layer overrides it.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: An unknown key in the file from `AFAKT_CONFIG` is an error even if a flag sets the port, and so is a `[server]` table in the committed file.
+      - method: inspection
+        shows: An unknown key is an error in the committed file too, and so is each other key that this file can't set, such as an address or `[storage]`.
+  configuration-021:
+    level: must
+    rule: Merge maps recursively by literal key and replace lists, including with an empty list, and scalars.
+    reason: The result of a merge follows from the types alone.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: The keys of all system files add up, a table keeps the defaults of the keys that a file leaves out, and a list in a file replaces the default one.
+      - method: inspection
+        shows: An empty list in a file leaves the setting empty, and doesn't bring back the list from the layer below.
+  configuration-022:
+    level: must
+    rule: Record the layer and the normalized source for each winning leaf value.
+    reason: A reader can find the input that supplied any setting.
+    verification:
+      - method: inspection
+        shows: Beside each value, the loaded configuration has the layer that it came from and the path, variable, or flag there.
+  configuration-023:
+    level: must
+    rule: Make `config show` report each requested key's value and origin and mask every secret.
+    reason: Inspection explains a value without exposing a secret.
+    verification:
+      - method: inspection
+        shows: For each key in the request, `config show` prints the value and where it comes from, and a fixed mask if the key is for a secret.
+  configuration-024:
+    level: must
+    rule: Make `config check` check offline and report the source, key, and fix for each failure.
+    reason: A user can correct a file without a service call.
+    verification:
+      - method: inspection
+        shows: The code of `config check` doesn't open a connection, and prints for each problem the file or variable, the key, and what to change.
+  configuration-025:
+    level: must
+    rule: Load the configuration once per work command.
+    reason: A command works from one immutable snapshot.
+    verification:
+      - method: inspection
+        shows: Each command that does work calls the loader in one place, and the rest of it takes the result and doesn't change it.
+  configuration-026:
+    level: must
+    rule: Embed one registry in each binary. Give one entry with a kind and an owner to every environment variable that afakt reads or supplies to a run.
+    reason: A reader can trace each name to the code responsible for it.
+    verification:
+      - method: inspection
+        shows: A file that the build embeds lists each variable that the code reads or sets for a run once, with its kind and the part of afakt that owns it.
+  configuration-027:
+    level: must
+    rule: Route every environment read through the configuration loader.
+    reason: A direct read can bypass validation and precedence.
+    verification:
+      - method: inspection
+        shows: Outside tests, no code but the loader reads a variable, whether with `os.Getenv`, `os.LookupEnv`, `os.Environ`, or a function such as `os.UserHomeDir`, and a program's entry point only hands the lookup to the loader.
+  configuration-028:
+    level: must
+    rule: Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. Linux servers often lack a system keychain, so they can specify a secret file by path.
+    reason: Copying a configuration file mustn't copy the secret.
+    verification:
+      - method: inspection
+        shows: The code gets each secret from the file or the store entry that its setting names, and a configuration file has no key for the text of one.
+  configuration-029:
+    level: must
+    rule: Allow a raw secret in the environment only when the registry marks the name as raw and records why. The first exception is `AFAKT_TOKEN` for CI jobs that can't share a file.
+    reason: Child processes can inherit credentials from the environment.
+    verification:
+      - method: inspection
+        shows: Each variable that contains a secret itself has a mark for that in the registry, with a reason, and every other variable about a secret contains a path or a reference.
+  configuration-030:
+    level: must
+    rule: Reject credentials in URL settings in every layer before merging.
+    reason: A URL can expose credentials wherever the tool displays the setting.
+    verification:
+      - method: inspection
+        shows: A password, token, or key in a URL is an error in each file, variable, and flag, even if a later layer has another URL for the same setting.
+  configuration-031:
+    level: must
+    rule: For a server or worker, apply only defaults, system file, user file, environment, and changed flags in order. Later layers win.
+    reason: Starting a service in a checkout must never let that checkout control the service.
+    verification:
+      - method: inspection
+        shows: If the server or the worker starts inside a checkout, the loader opens none of the checkout's three files.
+  configuration-032:
+    level: must
+    rule: On Linux, follow the [Linux directories](../../content/docs/knowledge/engineering/guides/configuration.md#linux-directories) table.
+    reason: A person finds data, state, logs, and sockets where other Linux programs put theirs.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: The folders for data, state, logs, cache, and sockets follow the `XDG_*` variables, their defaults, and the variables of `systemd`, a missing runtime folder leads to one warning, and a socket path of more than 107 bytes is an error.
+      - method: inspection
+        shows: Code that creates one of these folders gives it the mode `0700`, and contexts are in the folder of the user file.
+  configuration-033:
+    level: must
+    rule: Read layer 4 from `ROOT/.afakt/config.toml`.
+    reason: Everyone who has the checkout finds its shared settings in the same place.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: The port in `.afakt/config.toml` at the root of a checkout replaces the one from the user file.
+      - method: inspection
+        shows: If a command starts in a subfolder, the loader still takes the file at the root of the checkout.
+  configuration-034:
+    level: must
+    rule: Never load the configuration for help or version.
+    reason: A person with a broken configuration can still read both.
+    verification:
+      - method: test
+        program: //test/e2e/afakt:afakt_test
+        shows: With a broken file in `AFAKT_CONFIG`, `afakt --version`, `afakt config --help`, and the same two options of `afakt-server` print their text and succeed.
+      - method: inspection
+        shows: The `version` command and the help of every other command print their text without a call of the loader.
+  configuration-035:
+    level: must
+    rule: Fail if the file specified by `AFAKT_CONFIG` is missing, unreadable, or invalid.
+    reason: An isolated run doesn't go on with settings that nobody chose for it.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: A file that isn't there, that isn't `TOML`, or that has a port out of range is an error.
+      - method: inspection
+        shows: If the process has no permission to read the file, the loader returns an error, and doesn't go on as if there were no file.
+  configuration-036:
+    level: must
+    rule: Let a changed `--no-user-config` flag take precedence over `AFAKT_NO_USER_CONFIG`.
+    reason: A person can decide for one command, whatever the environment says.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: Where the flag and the variable disagree, the user file has an effect only if the flag is false.
+  configuration-037:
+    level: must
+    rule: On macOS, default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Without `server.socket`, put the server's socket in `run/server.sock` in the default folder, which neither setting moves. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*`. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit.
+    reason: A person finds data, logs, and the cache where other macOS programs put theirs.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: The folders for state, the server's database, and its socket are the ones in the rule, and only `AFAKT_STORAGE_ASSETS` moves the database.
+      - method: test
+        program: //internal/bootstrap/localworkload:localworkload_test
+        shows: A local workload has its data, state, logs, and cache in these folders whatever `XDG_STATE_HOME` says, and its sockets stay in one place whatever `TMPDIR` says.
+      - method: inspection
+        shows: The database file in `run` is `server.db`, and the control socket of a local workload is `afakt/ID/control` in the folder that macOS gives the user for temporary files.
+  configuration-038:
+    level: must
+    rule: On Windows, save contexts beside the user file. Use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections.
+    reason: Disks and other large data stay on the computer, even if the user's profile is on a network share.
+    verification:
+      - method: test
+        program: //internal/config:config_test
+        shows: Data, `state`, `cache`, and `logs` are in the known folder for local data, whatever `LOCALAPPDATA` and the `XDG_*` variables say.
+      - method: inspection
+        shows: Contexts are in the folder of the user file, and a local connection between programs of afakt is a named pipe.
+  configuration-039:
+    level: must
+    rule: On Windows, keep service state in `%ProgramData%\afakt\state` and service logs in `%ProgramData%\afakt\logs` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders).
+    reason: An operator finds what a service wrote beside its system file.
+    verification:
+      - method: inspection
+        shows: The code that runs as a Windows service writes its state and its logs to the two folders that the loader builds from `FOLDERID_ProgramData`.
+x-afakt-exceptions:
+  - Help and version skip configuration file discovery.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/configuration.md

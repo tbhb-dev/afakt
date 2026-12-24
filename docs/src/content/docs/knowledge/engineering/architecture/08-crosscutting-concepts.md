@@ -76,7 +76,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 ## Configuration
 
-The [configuration standard](../rules/configuration.md) sets the rules this section applies.
+The [configuration standard](../../../../../rules/engineering/configuration.yaml) sets the rules this section applies.
 
 afakt's configuration comes in kinds: process config, secrets, per-launch config from profiles pinned in the launch spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
 

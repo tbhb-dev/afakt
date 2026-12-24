@@ -53,5 +53,5 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Configuration standard](configuration.md)
+- [Configuration standard](../../../../../rules/engineering/configuration.yaml)
 - [Repository instructions](../../../../../../../AGENTS.md)

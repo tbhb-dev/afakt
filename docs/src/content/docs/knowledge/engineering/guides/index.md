@@ -15,3 +15,5 @@ The [rules](/knowledge/engineering/rules/) say what to do and how to verify it. 
 
 - [How to check Go code](go.md): which checks read which code, and how to lint only your changed packages.
 - [How to test Go code](go-testing.md): properties, real boundaries, time, and coverage.
+- [How to name the unit of a database column](database.md): suffixes for durations, sizes, money, and other numbers.
+- [Configuration folders and environment names](configuration.md): the layers and folders, with every variable that afakt reads.
