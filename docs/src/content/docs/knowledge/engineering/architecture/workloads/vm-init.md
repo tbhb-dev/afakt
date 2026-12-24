@@ -33,7 +33,7 @@ afakt uses [s6](https://skarnet.org/software/s6/) for it. s6 is a small set of p
 
 [Workload model](model.md) defines the terms on this page.
 
-![The initial RAM disk hands over to s6-svscan, which is PID 1. Below it are a logger and one s6-supervise for each service. Two one-time steps run first: early, and then bpf. After bpf comes containerd. The guest agent and the services of add-ons start after containerd. The containers belong to the shims from containerd, and not to s6.](./vm-init.d2)
+![The initial RAM disk hands over to s6-svscan, which is PID 1. Below it are a logger and one s6-supervise for each service. The one-time step early runs first, and then the step bpf. After bpf comes containerd. The guest agent and the services of add-ons start after containerd. The containers belong to the shims from containerd, and not to s6.](./vm-init.d2)
 
 ## Programs
 
@@ -157,7 +157,7 @@ These settings differ from the defaults, which are for servers:
 
 - **At most one start each second, and without a limit on the number.** The host alone counts the starts of the guest agent, giving up after the third in 10 minutes (proposed). afakt doesn't leave that decision to the guest.
 - **Dependencies are for starting and stopping only.** When containerd restarts, s6 doesn't restart the guest agent.
-- **s6 doesn't notice a program that hangs.** A hung guest agent stays silent, and [silence doesn't end a session](supervision.md#unresponsive-guest). Calls fail at their time limits until somebody stops the workload.
+- **s6 doesn't notice a program that hangs.** A hung guest agent doesn't answer, and [silence doesn't end a session](supervision.md#unresponsive-guest). Calls fail at their time limits until somebody stops the workload.
 
 ### Guest agent crashes
 
@@ -204,7 +204,7 @@ The choice of the init matters less than this order. In tests, the host cut the 
 | Answer, then let the init stop everything | 22 | Every disk needed a repair. In the later runs, the file was gone |
 | End the processes, unmount, sync, then answer | 104 | Every disk was clean, and nothing was missing |
 
-![The host starts its timer and sends the shutdown request to the guest agent. The guest agent sends TERM to the containers. After the grace period it forcibly ends what's left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. After that, it asks s6 to power off, which stops the services in reverse order. The host destroys the virtual machine after the power-off, or 5 seconds later at the latest.](./vm-init-shutdown.d2)
+![The host starts its timer and sends the shutdown request to the guest agent. The guest agent sends the containers the signal to end. After the grace period it forcibly ends what's left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. After that, it asks s6 to power off, which stops the services in reverse order. The host destroys the virtual machine after the power-off, or 5 seconds later at the latest.](./vm-init-shutdown.d2)
 
 | Step | What the guest agent does |
 | --- | --- |

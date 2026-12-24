@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mamaf9x5e1g8sh85nhsh0tvt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the container image of a new workload isn't on the computer, and the command can't download it
+  system: create command
+  shall: fail with an error that has the image's name and says how to get the image
+x-afakt-reason: The person may only need a connection for a moment, or a sign-in to the registry.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  offline-flag:
+    method: test
+    level: part
+    shows: With `--offline` and an image that isn't on the computer, `create` fails before a virtual machine starts. The error has the image's name, and says to run `create` once without the flag.
+  needs-a-sign-in:
+    method: test
+    level: part
+    shows: The registry refuses the download without a sign-in. The error has the image's name, and says how to sign in.

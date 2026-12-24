@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: afakt prints text from a workload in a message of its own
   system: workload commands
-  shall: show each control character, each control sequence, and each character that turns the direction of text as visible text, also with `-t` and in `shell`
+  shall: show each control character, control sequence, and invisible formatting character as visible text, also with `-t` and in `shell`
 x-afakt-reason: Otherwise a workload gets around the rule for its output through an error message.
 x-afakt-relations:
   derived-from:
@@ -22,3 +22,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A filename that turns the direction of text appears in an error with that character as visible text.
+  invisible-character:
+    method: test
+    level: part
+    shows: A filename with a zero-width space appears in an error with that character as visible text.

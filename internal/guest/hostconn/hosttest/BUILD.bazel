@@ -16,6 +16,7 @@ go_library(
 go_test(
     name = "hosttest_test",
     srcs = [
+        "create_test.go",
         "exec_test.go",
         "flood_test.go",
         "host_test.go",
