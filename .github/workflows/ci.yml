@@ -65,6 +65,11 @@ jobs:
       - name: Turn on Go coverage
         # The repository's .bazelrc imports the file, so no later step names it.
         run: echo 'common --config=cover' | sudo tee /etc/afakt-ci.bazelrc
+      # Before the long tests, so that a leak shows early. The log is redacted.
+      - name: Scan the new commits for secrets
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
+          --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
         run: bazel fetch --config=ci "$GO_ACTION_ENV" //...

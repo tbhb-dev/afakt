@@ -29,8 +29,8 @@ if [[ -n $test_mode ]]; then
   # The range is the only thing that varies between runs, so it is the test's
   # cache key: Bazel reruns the scan only when the range changes.
   range=${GITLEAKS_HISTORY_RANGE:-}
-  if [[ ! $range =~ ^[0-9a-f]{40,64}\.\.[0-9a-f]{40,64}$ ]]; then
-    echo "gitleaks_history: FAIL: set GITLEAKS_HISTORY_RANGE to BASE..HEAD as full commit IDs (bazel test --test_env=GITLEAKS_HISTORY_RANGE=...), got '$range'" >&2
+  if [[ ! $range =~ ^[0-9a-f]{40,64}(\^1)?\.\.[0-9a-f]{40,64}$ ]]; then
+    echo "gitleaks_history: FAIL: set GITLEAKS_HISTORY_RANGE to BASE..HEAD as full commit IDs, where BASE may end in ^1 (bazel test --test_env=GITLEAKS_HISTORY_RANGE=...), got '$range'" >&2
     exit 1
   fi
   revs=$range
@@ -50,6 +50,12 @@ if [[ -n $test_mode ]]; then
     workspace=$(dirname "$link")
   fi
   cd "$workspace"
+  # A push can name a base of zeros, or one that's gone.
+  shallow=$(git rev-parse --is-shallow-repository)
+  if [[ $shallow == false ]] && ! git rev-parse --verify --quiet "${revs%%..*}^{commit}" >/dev/null; then
+    revs=${revs##*..}
+    echo "gitleaks_history: the base of $range is not a commit in this clone, so the scan reads every commit up to the head"
+  fi
   set -- "--log-opts=--diff-merges=first-parent $revs" "$@"
 else
   cd "${BUILD_WORKSPACE_DIRECTORY:?run this target with bazel run}"
@@ -58,6 +64,13 @@ else
     set -- "--log-opts=--diff-merges=first-parent $revs" "$@"
   fi
 fi
+
+# Git reads attributes from the empty tree. Otherwise gitleaks silently skips
+# each file that .gitattributes marks -diff, such as go.sum, the lockfiles, or
+# whatever a pull request marks. The empty input comes through stdin, because
+# git.exe on Windows may not open /dev/null as a path.
+GIT_ATTR_SOURCE=$(git hash-object -t tree --stdin </dev/null)
+export GIT_ATTR_SOURCE
 
 staged=
 for arg in "$@"; do

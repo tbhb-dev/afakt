@@ -530,7 +530,12 @@ gitleaks_history_test(
         tags = PROOF_TAGS,
     )
     for scenario in [
+        "test_hidden_secret",
+        "test_merge_secret",
+        "test_missing_base",
+        "test_removed_secret",
         "test_secret",
+        "test_shallow",
         "test_unset",
     ]
 ]
@@ -696,7 +701,12 @@ PROOF_REASONS = {
     "proof_history_no_commits": "gitleaks_history: FAIL: the repository has no commits",
     "proof_history_other_branch": "leaks found: [1-9]",
     "proof_history_range_base_secret_full": "leaks found: [1-9]",
+    "proof_history_range_test_hidden_secret": "leaks found: [1-9]",
+    "proof_history_range_test_merge_secret": "leaks found: [1-9]",
+    "proof_history_range_test_missing_base": "leaks found: [1-9]",
+    "proof_history_range_test_removed_secret": "leaks found: [1-9]",
     "proof_history_range_test_secret": "leaks found: [1-9]",
+    "proof_history_range_test_shallow": "check out with full history",
     "proof_history_range_test_unset": "gitleaks_history: FAIL: set GITLEAKS_HISTORY_RANGE to BASE..HEAD",
     "proof_history_secret": "leaks found: [1-9]",
     "proof_history_staged_secret": "leaks found: [1-9]",

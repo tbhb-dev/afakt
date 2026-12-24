@@ -18,14 +18,24 @@ commit() {{
   git -C "$repo" add -A
   git -C "$repo" commit -q --allow-empty -m "$1"
 }}
+add_key() {{
+  # Assembled here, so no key sits in this repository's history.
+  printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+}}
+remove_key() {{
+  rm "$repo/creds.txt"
+  commit removed
+}}
+set_range() {{
+  export GITLEAKS_HISTORY_RANGE="$1..$(git -C "$repo" rev-parse HEAD)"
+}}
 case {scenario} in
   clean)
     echo hello >"$repo/a.txt"
     commit clean
     ;;
   secret)
-    # Assembled here, so no key sits in this repository's history.
-    printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+    add_key
     commit secret
     ;;
   other_branch)
@@ -34,7 +44,7 @@ case {scenario} in
     echo hello >"$repo/a.txt"
     commit clean
     git -C "$repo" checkout -q -b other
-    printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+    add_key
     commit secret
     git -C "$repo" checkout -q -
     ;;
@@ -42,10 +52,9 @@ case {scenario} in
     echo hello >"$repo/a.txt"
     commit base
     if [[ {scenario} == range_base_secret ]]; then
-      printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+      add_key
       commit secret
-      rm "$repo/creds.txt"
-      commit removed
+      remove_key
     fi
     git -C "$repo" branch -m base
     git -C "$repo" checkout -q -b pr
@@ -78,28 +87,86 @@ case {scenario} in
   test_clean|test_secret|test_old_secret|test_unset)
     # gitleaks_history_test: the range is the second commit of the repository.
     if [[ {scenario} == test_old_secret ]]; then
-      printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+      add_key
       commit old_secret
-      rm "$repo/creds.txt"
-      commit removed
+      remove_key
     fi
     echo hello >"$repo/a.txt"
     commit base
     if [[ {scenario} == test_secret ]]; then
-      printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+      add_key
     else
       echo change >>"$repo/a.txt"
     fi
     commit change
     if [[ {scenario} != test_unset ]]; then
-      export GITLEAKS_HISTORY_RANGE="$(git -C "$repo" rev-parse HEAD~1)..$(git -C "$repo" rev-parse HEAD)"
+      set_range "$(git -C "$repo" rev-parse HEAD~1)"
     fi
+    ;;
+  test_removed_secret)
+    # As on a pull request: the branch adds and removes the key, and the base
+    # is the first parent of the merge.
+    echo hello >"$repo/a.txt"
+    commit base
+    git -C "$repo" checkout -q -b pr
+    add_key
+    commit secret
+    remove_key
+    git -C "$repo" checkout -q -
+    git -C "$repo" merge -q --no-ff pr -m merge
+    set_range "$(git -C "$repo" rev-parse HEAD)^1"
+    ;;
+  test_merge_secret)
+    # Neither parent of the merge holds the key.
+    echo hello >"$repo/a.txt"
+    commit base
+    base=$(git -C "$repo" rev-parse HEAD)
+    git -C "$repo" checkout -q -b pr
+    echo change >>"$repo/a.txt"
+    commit change
+    git -C "$repo" checkout -q -
+    git -C "$repo" merge -q --no-ff --no-commit pr
+    add_key
+    commit merge
+    remove_key
+    set_range "$base"
+    ;;
+  test_hidden_secret)
+    # The change to a.txt gives gitleaks a commit to count, so the check for
+    # zero commits can't be what fails.
+    echo hello >"$repo/a.txt"
+    echo 'creds.txt -diff' >"$repo/.gitattributes"
+    commit base
+    base=$(git -C "$repo" rev-parse HEAD)
+    echo change >>"$repo/a.txt"
+    add_key
+    commit secret
+    remove_key
+    set_range "$base"
+    ;;
+  test_missing_base)
+    # As on a push that creates a branch.
+    add_key
+    commit secret
+    remove_key
+    set_range 0000000000000000000000000000000000000000
+    ;;
+  test_shallow)
+    echo hello >"$repo/a.txt"
+    commit base
+    base=$(git -C "$repo" rev-parse HEAD)
+    echo change >>"$repo/a.txt"
+    commit change
+    # --no-local makes --depth work on a path. A file:// URL breaks on Windows.
+    git clone -q --depth=1 --no-local "$repo" "$TEST_TMPDIR/shallow"
+    repo="$TEST_TMPDIR/shallow"
+    set_range "$base"
     ;;
   staged_clean | staged_secret)
     echo hello >"$repo/a.txt"
     commit base
     if [[ {scenario} == staged_secret ]]; then
-      printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >"$repo/creds.txt"
+      add_key
     else
       echo change >"$repo/creds.txt"
     fi
@@ -144,7 +211,7 @@ gitleaks_history_scenario_test = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
-        "scenario": attr.string(mandatory = True, values = ["clean", "corrupt", "no_commits", "no_content", "other_branch", "range_added", "range_base_secret", "range_binary", "range_corrupt", "range_rename_added", "secret", "staged_clean", "staged_secret", "test_clean", "test_old_secret", "test_secret", "test_unset"]),
+        "scenario": attr.string(mandatory = True, values = ["clean", "corrupt", "no_commits", "no_content", "other_branch", "range_added", "range_base_secret", "range_binary", "range_corrupt", "range_rename_added", "secret", "staged_clean", "staged_secret", "test_clean", "test_hidden_secret", "test_merge_secret", "test_missing_base", "test_old_secret", "test_removed_secret", "test_secret", "test_shallow", "test_unset"]),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
         "subject_args": attr.string_list(doc = "Arguments passed to the subject."),
     },
