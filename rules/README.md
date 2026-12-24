@@ -11,7 +11,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | docs | `@afakt_rules//docs:defs.bzl` | `standards_docs` and `arc42_docs` |
 | shell | `@afakt_rules//shell:defs.bzl` | Bash launchers and tool runfiles |
 | format | `@afakt_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |
-| lint | `@afakt_rules//lint:defs.bzl` | `gitleaks_test`, `gitleaks_history`, `gitleaks_history_test`, `ryl_test`, `tombi_test`, `rumdl_test`, `editorconfig_checker_test`, `actionlint_test`, `zizmor_test`, `shellcheck_test`, `shfmt_test`, `bats_test`, `codeowners_test`, `vale_test`, `vale_files`, `vale_sync`, `cspell_test`, `design_test`, `designs_index`, `designs_index_test`, and the generic `tree_check_test` |
+| lint | `@afakt_rules//lint:defs.bzl` | `gitleaks_test`, `gitleaks_history`, `gitleaks_history_test`, `ryl_test`, `tombi_test`, `rumdl_test`, `editorconfig_checker_test`, `actionlint_test`, `zizmor_test`, `shellcheck_test`, `shfmt_test`, `bats_test`, `codeowners_test`, `vale_test`, `vale_sync`, `cspell_test`, `design_test`, `designs_index`, `designs_index_test`, and the generic `tree_check_test` |
 | quality | `@afakt_rules//quality:defs.bzl` | `mutation_gate_test` and its `MutationReportInfo` |
 | repo | `@afakt_rules//repo:defs.bzl` | `repo_files`, `repo_layout_test` |
 | runtime | `@afakt_rules//runtime:defs.bzl` | the pinned Python runtime (python-build-standalone and uv) that the Python-based checks share |
@@ -117,7 +117,7 @@ To test a change, use the Bazel server that's already running. Run `bazelisk tes
 
 Both targets accept a trailing straight or curly apostrophe and `s` only when they accept the base word. cspell ignores the suffix and still checks the base. Vale adds the shared `afakt_rules` vocabulary alongside the configured vocabularies in its scratch copy and gives each accepted expression an optional possessive suffix. A misspelled base is a finding in both. Project configs, dictionaries, and pinned Vale packages continue to apply.
 
-For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a local rules checkout using [cspell's configuration imports](https://cspell.org/docs/Configuration/imports). The automatic Vale vocabulary applies to `vale_test` and `vale_files`. `vale_files` is a `bazel run` target for the pre-push hook and manual runs: it stages the pushed commit's changed pages (or given tracked working-tree files) with only their `baseline` lines, then runs `vale.sh --allow-empty`. prek runs pre-push hooks for the first ref of a push only, so CI's `vale_test` covers the rest. `vale_sync` continues to sync style packages for editors. Vale's [vocabulary format](https://docs.vale.sh/keys/vocabularies) describes how to add local terms.
+For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a local rules checkout using [cspell's configuration imports](https://cspell.org/docs/Configuration/imports). The automatic Vale vocabulary applies to `vale_test`. `vale_sync` continues to sync style packages for editors. Vale's [vocabulary format](https://docs.vale.sh/keys/vocabularies) describes how to add local terms.
 
 `vale_test` fails on every alert at the config's `MinAlertLevel` or above, a warning too.
 

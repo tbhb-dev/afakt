@@ -135,10 +135,10 @@ repos:
       - id: vale
         name: vale
         language: system
-        entry: mise exec -- bazelisk run //:vale_files --
-        stages: [pre-push]
-        always_run: true
+        entry: mise exec -- bazelisk test //:vale_test
         pass_filenames: false
+        files: (\.mdx?|^docs/src/(requirements|constraints|needs)/.*\.yaml)$
+        stages: [pre-push]
         require_serial: true
 
       - id: pyrefly
