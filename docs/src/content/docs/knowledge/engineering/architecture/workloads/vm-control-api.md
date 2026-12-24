@@ -854,7 +854,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | Message in a tunnel | 32 KiB | Session ends |
 | HTTP/2 frame | 16 KiB. The host announces that as `SETTINGS_MAX_FRAME_SIZE`, or else honest traffic goes over it | Session ends |
 | Headers of a stream | 8 frames (`HEADERS` and `CONTINUATION`) and 32 KiB | Session ends |
-| New connections | 10 a second, and 4 at a time that haven't authenticated (proposed) | More have to wait. On macOS, the host closes them |
+| New connections | 10 a second, and 4 at a time that haven't authenticated (proposed) | The host closes more at once, on every system |
 | Frames without data | 4,096 a second | Session ends |
 | New streams | 512 a second | Session ends |
 | `RST_STREAM`, `SETTINGS`, `PING` | 1,056, 16, and 32 a second | Session ends |
