@@ -43,10 +43,13 @@ def _go_fix_test_impl(ctx):
         },
         is_executable = True,
     )
-    runfiles = ctx.runfiles(
-        files = [module.manifest] + module.files + ctx.files.proxy,
-        transitive_files = sdk_files(ctx),
-    )
+    if not patterns:
+        runfiles = ctx.runfiles()
+    else:
+        runfiles = ctx.runfiles(
+            files = [module.manifest] + module.files + ctx.files.proxy,
+            transitive_files = sdk_files(ctx),
+        )
     executable, runfiles = shell_executable(ctx, script, runfiles)
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
