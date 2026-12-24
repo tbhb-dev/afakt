@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rekord",
+    srcs = ["rekord.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/types/rekord",
+    importpath = "github.com/sigstore/rekor/pkg/types/rekord",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+        "//vendor/github.com/sigstore/rekor/pkg/types",
+    ],
+)

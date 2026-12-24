@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ed25519",
+    srcs = ["ed25519.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/ed25519",
+    importpath = "golang.org/x/crypto/ed25519",
+    visibility = ["//visibility:public"],
+)

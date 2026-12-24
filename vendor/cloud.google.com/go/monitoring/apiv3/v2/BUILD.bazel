@@ -5,7 +5,6 @@ vendored_library(
     srcs = [
         "alert_policy_client.go",
         "auxiliary.go",
-        "auxiliary_go123.go",
         "doc.go",
         "group_client.go",
         "helpers.go",

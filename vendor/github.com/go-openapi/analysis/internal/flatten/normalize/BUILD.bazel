@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "normalize",
+    srcs = ["normalize.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/analysis/internal/flatten/normalize",
+    importpath = "github.com/go-openapi/analysis/internal/flatten/normalize",
+    visibility = ["//vendor/github.com/go-openapi/analysis:__subpackages__"],
+    deps = ["//vendor/github.com/go-openapi/spec"],
+)

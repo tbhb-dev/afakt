@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dilithium",
+    srcs = [
+        "amd64.go",
+        "amd64.s",
+        "arm64.go",
+        "arm64.s",
+        "field.go",
+        "generic.go",
+        "ntt.go",
+        "pack.go",
+        "params.go",
+        "poly.go",
+        "stubs_amd64.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/sign/internal/dilithium",
+    importpath = "github.com/cloudflare/circl/sign/internal/dilithium",
+    visibility = ["//vendor/github.com/cloudflare/circl/sign:__subpackages__"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/sign/internal/dilithium/params",
+    ] + select({
+        "@rules_go//go/platform:amd64": [
+            "//vendor/golang.org/x/sys/cpu",
+        ],
+        "//conditions:default": [],
+    }),
+)

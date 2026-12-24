@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mldsa65",
+    srcs = ["dilithium.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/sign/mldsa/mldsa65",
+    importpath = "github.com/cloudflare/circl/sign/mldsa/mldsa65",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/sign",
+        "//vendor/github.com/cloudflare/circl/sign/internal/dilithium",
+        "//vendor/github.com/cloudflare/circl/sign/mldsa/mldsa65/internal",
+    ],
+)

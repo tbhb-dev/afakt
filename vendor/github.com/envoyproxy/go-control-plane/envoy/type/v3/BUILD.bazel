@@ -17,6 +17,8 @@ vendored_library(
         "ratelimit_strategy.pb.validate.go",
         "ratelimit_unit.pb.go",
         "ratelimit_unit.pb.validate.go",
+        "scope.pb.go",
+        "scope.pb.validate.go",
         "semantic_version.pb.go",
         "semantic_version.pb.validate.go",
         "token_bucket.pb.go",

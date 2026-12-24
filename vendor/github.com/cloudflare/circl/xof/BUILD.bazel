@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xof",
+    srcs = ["xof.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/xof",
+    importpath = "github.com/cloudflare/circl/xof",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/internal/sha3",
+        "//vendor/github.com/cloudflare/circl/xof/k12",
+        "//vendor/golang.org/x/crypto/blake2b",
+        "//vendor/golang.org/x/crypto/blake2s",
+    ],
+)

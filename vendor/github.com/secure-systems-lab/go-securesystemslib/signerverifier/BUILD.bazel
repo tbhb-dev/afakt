@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "signerverifier",
+    srcs = [
+        "ecdsa.go",
+        "ed25519.go",
+        "rsa.go",
+        "signerverifier.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/secure-systems-lab/go-securesystemslib/signerverifier",
+    importpath = "github.com/secure-systems-lab/go-securesystemslib/signerverifier",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/secure-systems-lab/go-securesystemslib/cjson"],
+)

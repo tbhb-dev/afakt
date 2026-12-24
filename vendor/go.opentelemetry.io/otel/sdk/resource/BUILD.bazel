@@ -36,7 +36,7 @@ vendored_library(
         "//vendor/go.opentelemetry.io/otel/sdk",
         "//vendor/go.opentelemetry.io/otel/sdk/internal/attrnorm",
         "//vendor/go.opentelemetry.io/otel/sdk/internal/x",
-        "//vendor/go.opentelemetry.io/otel/semconv/v1.43.0:v1_43_0",
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.45.0:v1_45_0",
     ] + select({
         "@rules_go//go/platform:aix": [
             "//vendor/golang.org/x/sys/unix",
