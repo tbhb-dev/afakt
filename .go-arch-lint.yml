@@ -335,7 +335,8 @@ deps:
   apigen_command: {mayDependOn: [apigen, apigen_command]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   api: {mayDependOn: [api]}
-  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
+  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
+                        s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, config, cmdutil, cmdutiltest, domain]
@@ -366,7 +367,7 @@ deps:
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
   afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
-  cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
+  cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]

@@ -164,7 +164,12 @@ func serve(
 
 	endpoints := []endpoint{{"tcp", address, mux}}
 	if cfg.Server.Socket != "" {
-		endpoints = append(endpoints, endpoint{"unix", cfg.Server.Socket, mux})
+		socket, err := socketEndpoint(cfg, mux)
+		if err != nil {
+			return err
+		}
+
+		endpoints = append(endpoints, socket)
 	}
 
 	return serveAll(ctx, log, endpoints, checks)

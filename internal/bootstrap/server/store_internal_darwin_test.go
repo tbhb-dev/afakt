@@ -55,3 +55,22 @@ func TestMacSecretSurvivesRestart(t *testing.T) {
 		t.Errorf("relative override: %v", err)
 	}
 }
+
+func TestMacDefaultSocket(t *testing.T) {
+	home := socketFolder(t)
+	t.Chdir(home)
+
+	env := map[string]string{"HOME": home, "AFAKT_NO_USER_CONFIG": "true"}
+	cfg, err := config.LoadFlags(nil, func(name string) (string, bool) {
+		value, ok := env[name]
+
+		return value, ok
+	}, 0, io.Discard)
+	requireOK(t, err)
+	checkListeners(t, cfg, 2)
+
+	folder, err := os.Stat(filepath.Join(home, "Library/Application Support/dev.afakt/run"))
+	if err != nil || folder.Mode().Perm() != folderMode {
+		t.Errorf("folder after the start: %v, %v", folder, err)
+	}
+}

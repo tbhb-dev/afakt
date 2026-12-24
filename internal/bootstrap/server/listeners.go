@@ -10,13 +10,42 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/config"
 )
+
+const unixNetwork = "unix"
 
 type endpoint struct {
 	network, address string
 	handler          http.Handler
+}
+
+func (e endpoint) listen(ctx context.Context) (net.Listener, error) {
+	if e.network == unixNetwork {
+		return listenSocket(ctx, e.address)
+	}
+
+	var lc net.ListenConfig
+
+	return lc.Listen(ctx, e.network, e.address) //nolint:wrapcheck // The caller adds the address.
+}
+
+// socketEndpoint prepares afakt's own folder when the socket is in it. It leaves
+// any other folder alone, such as /tmp.
+func socketEndpoint(cfg config.Config, handler http.Handler) (endpoint, error) {
+	socket := cfg.Server.Socket
+
+	if filepath.Dir(socket) == filepath.Clean(cfg.Folders.Runtime) {
+		err := config.PrepareDirectory(cfg.Folders.Runtime)
+		if err != nil {
+			return endpoint{}, fmt.Errorf("prepare the socket's folder: %w", err)
+		}
+	}
+
+	return endpoint{unixNetwork, socket, handler}, nil
 }
 
 func serveAll(
@@ -25,11 +54,9 @@ func serveAll(
 	endpoints []endpoint,
 	checks httpapi.Checks,
 ) error {
-	var lc net.ListenConfig
-
 	listeners := make([]net.Listener, 0, len(endpoints))
 	for _, target := range endpoints {
-		listener, err := lc.Listen(ctx, target.network, target.address)
+		listener, err := target.listen(ctx)
 		if err != nil {
 			for _, opened := range listeners {
 				_ = opened.Close()

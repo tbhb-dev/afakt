@@ -9,7 +9,7 @@ import (
 	"cmp"
 	"context"
 	"embed"
-	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -41,6 +41,12 @@ func TestScripts(t *testing.T) {
 
 		service := new(serviceProcess)
 		env.Values["service"] = service
+
+		err := service.makeHome(env)
+		if err != nil {
+			return err
+		}
+
 		env.Defer(service.kill)
 
 		label := cmp.Or(version, "dev") + "\n"
@@ -80,8 +86,29 @@ func scriptService(script *testscript.TestScript) *serviceProcess {
 type serviceProcess struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
-	logs   io.Reader
-	stderr bytes.Buffer
+	home   string
+	ended  <-chan error // Gets the result of reading the rest of the log.
+	stderr *bytes.Buffer
+}
+
+// makeHome gives the server a home. On a Mac, the server keeps its database and
+// socket there. A socket's path has a limit, and the script's folder is too long.
+func (s *serviceProcess) makeHome(env *testscript.Env) error {
+	parent := "/tmp"
+	if runtime.GOOS == "windows" {
+		parent = env.WorkDir
+	}
+
+	home, err := os.MkdirTemp(parent, "afakt")
+	if err != nil {
+		return fmt.Errorf("home: %w", err)
+	}
+
+	s.home = home
+
+	env.Defer(func() { _ = os.RemoveAll(home) })
+
+	return nil
 }
 
 func (s *serviceProcess) kill() {
@@ -116,7 +143,7 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 	const shutdownTimeout = 12 * time.Second
 
 	timer := time.AfterFunc(shutdownTimeout, s.cancel)
-	_, readErr := io.Copy(io.Discard, s.logs)
+	readErr := <-s.ended
 	waitErr := s.cmd.Wait()
 	timedOut := !timer.Stop()
 
@@ -152,8 +179,7 @@ func (s *serviceProcess) start(
 	cmd.Dir = script.MkAbs(".")
 	cmd.Env = []string{
 		"AFAKT_CONFIG=" + script.Getenv("AFAKT_CONFIG"),
-		// On a Mac, the server keeps its database under HOME.
-		"HOME=" + script.MkAbs("home"),
+		"HOME=" + s.home,
 	}
 
 	logs, err := cmd.StderrPipe()
@@ -168,33 +194,24 @@ func (s *serviceProcess) start(
 		script.Fatalf("start: %v", err)
 	}
 
-	s.cmd, s.cancel = cmd, cancel
+	s.cmd, s.cancel, s.stderr = cmd, cancel, new(bytes.Buffer)
 
-	s.stderr.Reset()
-	s.logs = io.TeeReader(logs, &s.stderr)
-	checkHealth(ctx, script, args[0], s.logs)
+	entry, ended, err := testkit.AwaitTCP(io.TeeReader(logs, s.stderr))
+	if err != nil {
+		script.Fatalf("%s startup: %v", args[0], err)
+	}
+
+	s.ended = ended
+
+	checkHealth(ctx, script, args[0], entry)
 }
 
 func checkHealth(
 	ctx context.Context,
 	script *testscript.TestScript,
 	service string,
-	logs io.Reader,
+	entry testkit.ServiceLog,
 ) {
-	var entry struct {
-		Service string `json:"service"`
-		Source  string `json:"source"`
-		Address string `json:"address"`
-	}
-
-	decoder := json.NewDecoder(logs)
-	for entry.Address == "" {
-		err := decoder.Decode(&entry)
-		if err != nil {
-			script.Fatalf("%s startup: %v", service, err)
-		}
-	}
-
 	if entry.Service != service || entry.Source != "--port" {
 		script.Fatalf("unexpected config %+v", entry)
 	}

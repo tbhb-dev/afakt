@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/config"
@@ -114,5 +115,46 @@ func TestMacNoHome(t *testing.T) {
 	_, err = config.LoadFlags(nil, lookup, 8080, io.Discard)
 	if err == nil {
 		t.Error("loaded the host's files without a home")
+	}
+}
+
+func TestMacSocket(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	settings := filepath.Join(t.TempDir(), "config.toml")
+	folder := "/" + macUserDir + "/run/server.sock"
+	// The longest path that fits has 103 bytes.
+	fits := "/" + strings.Repeat("h", 102-len(folder))
+
+	for _, test := range []struct{ home, file, want string }{
+		{"/home", "", "/home" + folder},
+		{"/home", "socket=''", "/home" + folder},
+		{"/home", "socket='/tmp/own.sock'", "/tmp/own.sock"},
+		{"/home", "unauthenticated_binds=['loopback']", ""},
+		{"", "", ""},
+		{fits, "", fits + folder},
+		{fits + "h", "", ""},
+	} {
+		err := os.WriteFile(settings, []byte("[server]\n"+test.file), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		env := map[string]string{homeEnv: test.home, configEnv: settings}
+		cfg, err := config.LoadFlags(nil, func(name string) (string, bool) {
+			value, ok := env[name]
+
+			return value, ok
+		}, 8080, io.Discard)
+
+		err = errors.Join(err, cfg.Server.Validate())
+		if err != nil || cfg.Server.Socket != test.want {
+			t.Errorf("%+v: got %q, %v", test, cfg.Server.Socket, err)
+		}
+
+		cfg.Server.Socket = "/" + strings.Repeat("s", 103)
+		if err := cfg.Server.Validate(); test.want != "" && !errors.Is(err, os.ErrInvalid) {
+			t.Errorf("104 bytes: %v", err)
+		}
 	}
 }

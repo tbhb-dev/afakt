@@ -133,6 +133,7 @@ func (c *Config) loadFolders(changed map[string]string, lookup func(string) (str
 	}
 
 	c.Folders, err = resolveFolders(lookup, c.Folders.Assets, false)
+	c.setSocket()
 
 	return err
 }
