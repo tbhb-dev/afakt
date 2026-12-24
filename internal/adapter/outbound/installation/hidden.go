@@ -26,7 +26,7 @@ func (i Installation) Hidden(path string) string {
 			continue
 		}
 
-		listed = listed || same(folder, i.Commands)
+		listed = listed || sameFile(folder, i.Commands)
 
 		if first == "" {
 			// With a folder in the name, this looks only there.
@@ -35,7 +35,7 @@ func (i Installation) Hidden(path string) string {
 	}
 
 	switch {
-	case same(first, filepath.Join(i.Commands, i.driver.Executable(afakt))):
+	case sameFile(first, filepath.Join(i.Commands, i.driver.Executable(afakt))):
 		return ""
 	case !listed:
 		return i.Commands + " isn't on PATH: add it in your shell's profile"
@@ -46,8 +46,8 @@ func (i Installation) Hidden(path string) string {
 	}
 }
 
-// same reports whether both paths lead to one file or folder.
-func same(one, other string) bool {
+// sameFile reports whether both paths lead to one file or folder.
+func sameFile(one, other string) bool {
 	oneInfo, oneErr := os.Stat(one)
 	otherInfo, otherErr := os.Stat(other)
 

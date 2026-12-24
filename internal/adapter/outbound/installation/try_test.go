@@ -14,8 +14,6 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
-const programMode = 0o700
-
 // A script stands for a program, so that no test starts a copy of itself.
 type script struct {
 	body string

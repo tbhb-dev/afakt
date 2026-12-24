@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package supervisor keeps the only session of a VM's guest, from the sign-in
-// to its end. It's the same on each system.
+// to its end. It's the same on each system. Once the guest has signed in, it has
+// 20 seconds to set its clock and to start its container.
 package supervisor
 
 import (
@@ -15,17 +16,25 @@ import (
 	"sync/atomic"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/wire"
 )
 
-// signInLimit is how long Start waits for the guest's sign-in.
-const signInLimit = time.Minute
+const (
+	// signInLimit is how long Start waits for the guest's sign-in.
+	signInLimit = time.Minute
+	// containerLimit is how long the rest of Start may take: the clock, and then
+	// the container.
+	containerLimit = 20 * time.Second
+)
 
 var (
 	errRefused   = errors.New("the guest and its supervisor refused each other's certificates")
 	errVMEnded   = errors.New("the VM ended before its guest signed in")
 	errNoAttempt = errors.New("none")
+	errMainLost  = errors.New("the guest lost track of the workload's main process")
 	errNoTunnel  = errors.New("the guest may not connect to anything")
 )
 
@@ -34,10 +43,18 @@ type Config struct {
 	Host *shared.Host
 	// SignedIn is called once, when the guest has signed in.
 	SignedIn func()
+	Create   guestv1.ContainerCreateParams
+	// OnAttach, if set, makes the main process wait for the first Attach. It
+	// then starts only if OnAttach returns true.
+	OnAttach func() bool
+	// Exited gets the main process's exit code, once. It can come before Start
+	// returns. It mustn't block, or call Close.
+	Exited func(code int)
 }
 
 // Guest is a guest that has signed in.
 type Guest struct {
+	config  Config
 	port    *guestPort
 	running sync.WaitGroup // what Close waits for
 
@@ -49,47 +66,41 @@ type Guest struct {
 	failed  error
 	last    atomic.Pointer[error] // why the newest connection ended
 
-	ended chan struct{}
-	why   error // set before ended closes
+	ending sync.Once
+	ended  chan struct{}
+	why    error // set before ended closes
 }
 
-// Start waits for the guest to sign in on listener, and closes listener then.
+// Start waits for the guest to sign in on listener, and makes its container.
 // ctx only limits that. The guest then stays until Close. After an error,
-// nothing stays.
+// nothing stays, and listener is closed.
 func Start(ctx context.Context, listener net.Listener, config Config) (*Guest, error) {
 	guest := &Guest{ //nolint:exhaustruct_v5 // the rest starts at zero
-		settled: make(chan struct{}), ended: make(chan struct{}),
+		config: config, settled: make(chan struct{}), ended: make(chan struct{}),
 	}
 	guest.last.Store(&errNoAttempt)
 	guest.port = newPort(listener, func() { guest.settle(nil, errVMEnded) })
 
 	guest.running.Go(func() {
-		session := guestconn.Config{ //nolint:exhaustruct_v5 // no container exits yet
+		session := guestconn.Config{
 			Dial: func(context.Context, string, uint16) (guestconn.Conn, error) {
 				return nil, errNoTunnel
 			},
-			Ready: func(control *guestconn.Control) { guest.settle(control, nil) },
-			Ended: guest.attempted,
+			Ready:  func(control *guestconn.Control) { guest.settle(control, nil) },
+			Exited: guest.exited,
+			Ended:  guest.attempted,
 		}
 		err := guestconn.Serve(context.WithoutCancel(ctx), guest.port, config.Host, session)
 		// This only counts if Serve couldn't start.
 		guest.settle(nil, cmp.Or(err, errVMEnded))
 	})
 
-	err := guest.signIn(ctx)
+	err := guest.start(ctx)
 	if err != nil {
 		guest.Close()
 
 		return nil, err
 	}
-
-	guest.running.Go(func() {
-		<-guest.control.Done()
-
-		guest.why = guest.control.Err()
-		close(guest.ended)
-	})
-	config.SignedIn()
 
 	return guest, nil
 }
@@ -106,6 +117,44 @@ func (g *Guest) Close() {
 	_ = g.port.Close()
 
 	g.running.Wait()
+}
+
+// start takes a new guest from its sign-in to its container.
+func (g *Guest) start(ctx context.Context) error {
+	err := g.signIn(ctx)
+	if err != nil {
+		return err
+	}
+
+	g.running.Go(func() {
+		<-g.control.Done()
+		g.end(g.control.Err())
+	})
+	g.config.SignedIn()
+
+	ctx, cancel := context.WithTimeout(ctx, containerLimit)
+	defer cancel()
+
+	err = g.syncClock(ctx)
+	if err != nil {
+		return fmt.Errorf("the guest's clock isn't set: %w", err)
+	}
+
+	err = g.call(ctx, "container.create", g.config.Create)
+	if err == nil && g.config.OnAttach == nil {
+		//nolint:exhaustruct_v5 // only the name, so its output goes nowhere
+		err = g.call(
+			ctx,
+			"container.start",
+			guestv1.ContainerStartParams{Name: g.config.Create.Name},
+		)
+	}
+
+	if err != nil {
+		return fmt.Errorf("container did not start: %w", err)
+	}
+
+	return nil
 }
 
 // signIn waits for the first result of the sign-in, and returns its error.
@@ -145,10 +194,61 @@ func (g *Guest) settle(control *guestconn.Control, failure error) {
 func (g *Guest) attempted(reason error) {
 	switch {
 	case errors.Is(reason, shared.ErrRefused):
-		g.settle(nil, errRefused)
+		// TLS can quote what the guest offered.
+		g.settle(nil, fmt.Errorf("%w: %s", errRefused, wire.Quote(reason.Error())))
 	case guestconn.IsViolation(reason):
 		g.settle(nil, fmt.Errorf("the guest's sign-in failed: %w", reason))
 	default:
 		g.last.Store(&reason)
 	}
+}
+
+// syncClock sets the guest's clock. A late guest gets the newer time.
+func (g *Guest) syncClock(ctx context.Context) error {
+	for {
+		//nolint:exhaustruct_v5 // no _meta
+		err := g.call(ctx, "syncClock", guestv1.SyncClockParams{
+			Now: time.Now().UTC().Format(time.RFC3339Nano),
+		})
+		if !late(err) || ctx.Err() != nil {
+			return err
+		}
+	}
+}
+
+// late reports whether a call ran out of time, on either end.
+func late(err error) bool {
+	answer, ok := errors.AsType[*guestconn.GuestError](err)
+
+	return errors.Is(err, context.DeadlineExceeded) ||
+		ok && answer.Code == guestv1.ErrorCodeDeadlineExceeded
+}
+
+// call runs one method in the guest. If the session is over, the error says why.
+func (g *Guest) call(ctx context.Context, name string, params any) error {
+	err := g.control.Call(ctx, name, params, nil)
+	if errors.Is(err, guestconn.ErrSessionEnded) {
+		return g.control.Err() //nolint:wrapcheck // the callers add context
+	}
+
+	return err //nolint:wrapcheck // the callers add context
+}
+
+// exited hears how the main process ended. Only a lost one has no code.
+func (g *Guest) exited(params guestv1.ContainerExitedParams) {
+	if params.Code == nil {
+		g.end(errMainLost)
+
+		return
+	}
+
+	g.config.Exited(*params.Code)
+}
+
+// end closes Ended. The first reason stays.
+func (g *Guest) end(why error) {
+	g.ending.Do(func() {
+		g.why = why
+		close(g.ended)
+	})
 }

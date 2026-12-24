@@ -122,6 +122,8 @@ components:
   driver_programs: {in: internal/driver/programs}
   driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
+  driver_service: {in: internal/driver/service}
+  driver_service_host: {in: internal/driver/service/host}
   driver_diskspace: {in: internal/driver/diskspace}
   driver_diskspace_host: {in: internal/driver/diskspace/host}
   driver_linux_diskspace: {in: internal/driver/linux/diskspace}
@@ -232,6 +234,7 @@ vendors:
   jwt: {in: github.com/golang-jwt/jwt/v5}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
+  rapid: {in: pgregory.net/rapid}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -290,7 +293,7 @@ deps:
   bundle_e2e: {mayDependOn: [s_files, s_program]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
-  domain: {mayDependOn: [domain]}
+  domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
@@ -299,7 +302,7 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
-  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, api]}
+  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api]}
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, guest, s_guestconn, api]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
@@ -340,6 +343,8 @@ deps:
   driver_programs_host:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
+  driver_service: {mayDependOn: [driver_service]}
+  driver_service_host: {mayDependOn: [driver_service]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
@@ -474,7 +479,8 @@ deps:
                   out_secretprovider_claudecode, driver_files_host, out_serverapi, in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
-  boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
+  boot_workload:
+    mayDependOn: [in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_process]
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, s_files, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, out_vmprovider, s_faults, s_files, s_program, boot_localworkload]

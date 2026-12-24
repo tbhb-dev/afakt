@@ -84,7 +84,7 @@ Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux
 | A server in hosted mode dies. | Another server takes its owner leases. | Recommended: a lease Time To Live (TTL) of 15 s with renewal every 5 s and a 3 s margin. |
 | A worker stops sending heartbeats. | Proposed: the launch ends `lost` with `worker-lost`. | Proposed: 10 minutes without a heartbeat. `launch-stuck` at 20 minutes. |
 | The server goes down. | A probe outside the server raises the alarm. | Proposed: the probe fails for 5 minutes, and the operator acknowledges within 5 minutes. |
-| A detector raises an alarm. | The first responder in its chain takes a turn within its priority's window. | Proposed windows. Target: every active alarm has a detector. |
+| A detector raises an alarm. | The first responder in its chain takes a turn within the window of the alarm's level. | Proposed windows. Target: every active alarm has a detector. |
 
 ### Start fast
 

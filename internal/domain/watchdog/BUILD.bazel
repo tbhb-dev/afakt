@@ -15,7 +15,18 @@ go_library(
 
 go_test(
     name = "watchdog_test",
-    srcs = ["watchdog_test.go"],
+    srcs = [
+        "property_test.go",
+        "watchdog_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
     visibility = ["//internal/domain:__pkg__"],
-    deps = [":watchdog"],
+    deps = [
+        ":watchdog",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

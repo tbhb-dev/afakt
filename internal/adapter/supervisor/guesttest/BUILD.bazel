@@ -18,6 +18,7 @@ go_test(
     srcs = ["guest_test.go"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//api/guest/v1",
         "//internal/adapter/inbound/guestconn",
         "//internal/adapter/supervisor",
         "//internal/guest/hostconn",

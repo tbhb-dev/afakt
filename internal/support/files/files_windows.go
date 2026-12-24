@@ -151,6 +151,9 @@ func OwnedDir(folder string) error {
 	return MakePrivate(folder)
 }
 
+// CheckOwnedDir fails, because this package can't tell who can open a folder on Windows.
+func CheckOwnedDir(string) error { return errors.ErrUnsupported }
+
 // SocketOwner fails, because this package can't tell the user of a socket on Windows.
 func SocketOwner(string) (int, error) { return 0, errors.ErrUnsupported }
 
