@@ -47,15 +47,29 @@ type console struct {
 	screen             string // What the person has seen.
 }
 
-func openConsole(t *testing.T) *console {
+// openTerminal returns both ends of a new pseudo-terminal. On macOS, an open can
+// fail with errno -6 while others open one too, so it tries again.
+func openTerminal(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
 
 	keyboard, terminal, err := pty.Open()
-	if errors.Is(err, pty.ErrUnsupported) {
-		t.Skip(err)
+	for tries := 0; err != nil && tries < 100; tries++ {
+		if errors.Is(err, pty.ErrUnsupported) {
+			t.Skip(err)
+		}
+
+		keyboard, terminal, err = pty.Open()
 	}
 
 	check(t, err)
+
+	return keyboard, terminal
+}
+
+func openConsole(t *testing.T) *console {
+	t.Helper()
+
+	keyboard, terminal := openTerminal(t)
 
 	before, err := term.GetState(int(terminal.Fd()))
 	check(t, err)
@@ -163,15 +177,32 @@ func (c *console) types(parts ...string) <-chan error {
 	return typed
 }
 
-// reads checks what the next program reads, with a limit on the time.
-func (c *console) reads(t *testing.T, want string) {
+// next returns the next input of a terminal. A read can end early without any.
+func (c *console) next(t *testing.T, terminal *os.File) string {
 	t.Helper()
 
 	buf := make([]byte, 1000)
 
-	count, err := host.Read(int(c.terminal.Fd()), 5*time.Second, buf)
-	if got := string(buf[:count]); got != want || err != nil {
-		t.Fatalf("the next program read %q, want %q: %v", got, want, err)
+	for c.deadline.Err() == nil {
+		count, err := host.Read(int(terminal.Fd()), time.Second, buf)
+		check(t, err)
+
+		if count > 0 {
+			return string(buf[:count])
+		}
+	}
+
+	t.Fatal("nothing to read")
+
+	return ""
+}
+
+// reads checks what the next program reads.
+func (c *console) reads(t *testing.T, want string) {
+	t.Helper()
+
+	if got := c.next(t, c.terminal); got != want {
+		t.Fatalf("the next program read %q, want %q", got, want)
 	}
 }
 
