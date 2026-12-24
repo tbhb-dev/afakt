@@ -206,7 +206,7 @@ packages=()
 while IFS= read -r path; do
   case $path in
   # The linters' configuration, versions and rules, and this script.
-  .bazelrc | .golangci.yml | lint.bzl | files.bzl | rules/go/* | .github/lint-packages.sh)
+  .bazelrc | .bazelversion | rules/preset.bazelrc | .golangci.yml | lint.bzl | files.bzl | rules/go/* | .github/lint-packages.sh)
     everything "$path changed"
     ;;
   vendor/*) continue ;;
@@ -218,6 +218,7 @@ while IFS= read -r path; do
   packages+=("$(package_of "$path")")
 done <"$changed"
 
-list=$(printf '%s\n' "${packages[@]}" | LC_ALL=C sort -u | paste -sd, -)
+# The bash of macOS calls an empty array unset.
+list=$(printf '%s\n' ${packages[@]+"${packages[@]}"} | LC_ALL=C sort -u | paste -sd, -)
 echo "lint-packages: checking $list" >&2
 echo "only:$list"

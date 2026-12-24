@@ -119,8 +119,8 @@ echo >>vendor/dep/dep.go
 expect only: HEAD
 
 # New module in go.mod: only root package.
-sed -i.bak '/example.com\/dep2 v1.0.0/a\	example.com/new v0.1.0' go.mod
-rm -f go.mod.bak
+awk '{print} /example.com\/dep2 v1.0.0/{print "\texample.com/new v0.1.0"}' go.mod >go.mod.new
+mv go.mod.new go.mod
 expect only: HEAD
 
 # New version of a module: root package plus direct importers only.
@@ -135,7 +135,8 @@ expect only:,b HEAD
 
 # Indirect-to-direct promotion with the same version: only root package.
 sed -i.bak '/example.com\/ind/d' go.mod
-sed -i.bak '/example.com\/dep2 v1.0.0/a\	example.com/ind v0.4.0' go.mod
+awk '{print} /example.com\/dep2 v1.0.0/{print "\texample.com/ind v0.4.0"}' go.mod >go.mod.new
+mv go.mod.new go.mod
 rm -f go.mod.bak
 expect only: HEAD
 
