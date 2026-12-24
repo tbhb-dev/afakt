@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -257,21 +256,36 @@ func TestCancel(t *testing.T) {
 	})
 }
 
+// unanswered expects that each of these calls has ended without an answer.
+func unanswered(t *testing.T, calls []chan error) {
+	t.Helper()
+
+	for number, done := range calls {
+		if len(done) == 0 {
+			t.Fatal("a call still waits:", number)
+		}
+
+		err := <-done
+		if !errors.Is(err, guestconn.ErrNoAnswer) {
+			t.Errorf("call %d: %v", number, err)
+		}
+	}
+}
+
 // A guest that's silent for 200 calls and then answers them all keeps its
-// session. Meanwhile, the calls cost the host no goroutine.
-//
-//nolint:paralleltest // it counts goroutines
+// session. Meanwhile, each call has ended, and the host keeps nothing of it.
 func TestLateAnswers(t *testing.T) {
+	t.Parallel()
+
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 		health := func() chan error { return machine.call(t.Context(), "health", struct{}{}) }
 
-		synctest.Wait()
-
-		before := runtime.NumGoroutine()
+		calls := make([]chan error, 0, 200)
 
 		for range 199 { // each waits for 2 seconds, so more than ten run at once
-			health()
+			calls = append(calls, health())
+
 			time.Sleep(150 * time.Millisecond)
 		}
 
@@ -279,12 +293,15 @@ func TestLateAnswers(t *testing.T) {
 		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
 		defer cancel()
 
-		err := <-machine.call(limited, "exec", []string{strings.Repeat("a", 40<<10)})
+		calls = append(calls, machine.call(limited, "exec", []string{strings.Repeat("a", 40<<10)}))
 
+		time.Sleep(11 * time.Second)
 		synctest.Wait()
 
-		if now := runtime.NumGoroutine(); now != before || !errors.Is(err, guestconn.ErrNoAnswer) {
-			t.Errorf("%d goroutines, and %d before the calls: %v", now, before, err)
+		unanswered(t, calls)
+
+		if kept := machine.control.Kept(); kept != 0 {
+			t.Error("kept:", kept)
 		}
 
 		for range 200 {
@@ -295,7 +312,7 @@ func TestLateAnswers(t *testing.T) {
 
 		machine.send(t, machine.receive(t), healthy)
 
-		err = errors.Join(<-next, machine.reason())
+		err := errors.Join(<-next, machine.reason())
 		if err != nil {
 			t.Error(err)
 		}

@@ -41,7 +41,7 @@ Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appe
 
 Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk.
 
-Each `PAGE` is an absolute path or a path relative to the current folder. The command still checks every page, then reports only the findings that concern those pages. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
+Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still checks every page, then reports only the findings that concern those pages. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
 
 The report goes to standard output, with the number of errors, advice, and checked pages. In text, the findings are in groups by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
 
@@ -69,7 +69,7 @@ The report goes to standard output, with the number of errors, advice, and check
 : Write `human`, `plain`, or `json`. Without one of these options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, and `plain` otherwise, even in a terminal.
 
 `--format hook`
-: Answer the post-edit hook of Claude Code. See [Hook answers](#hook-answers). Don't combine it with another option or a `PAGE`, or set it in `AFAKT_OUTPUT`.
+: Answer the post-edit hook of a harness. See [Hook answers](#hook-answers). Don't combine it with another option or a `PAGE`, or set it in `AFAKT_OUTPUT`.
 
 ## Rules
 
@@ -91,21 +91,59 @@ One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `f
 
 ## Hook answers
 
-`--format hook` is for a `PostToolUse` hook that runs after Claude Code's `Edit` or `Write` tool. Standard input has the hook's JSON object. The command reads `hook_event_name` and `tool_input.file_path` from it, and ignores the other fields. A relative `file_path` starts at the current folder.
+`--format hook` is for a `PostToolUse` hook, which runs after a tool of Claude Code, Codex, or Antigravity. Standard input has the hook's JSON object. The command refuses a terminal as standard input, and ignores fields that this page doesn't name.
 
-It checks every page on disk in the Git checkout that contains the file, without base checks. That can be another worktree than the current one. One JSON object goes to standard output, with the text for the agent in `additionalContext`:
+| | Claude Code and Codex | Antigravity |
+| --- | --- | --- |
+| Input | `hook_event_name`, `cwd`, `tool_input.file_path`, `duration_ms` | `hookEventName`, `cwd`, `toolCall.args.Path`, `result`, `error` |
+| Text for the agent | `additionalContext` | `overwriteResult`, after the tool's own `result` |
+
+Only Claude Code sends `duration_ms`. An object in `toolCall` marks a call from Antigravity.
+
+### What counts as changed
+
+With a file in the call, that file is the change. A relative path starts at `cwd`. The command checks the Git checkout that contains the file, which can be another worktree than the current one.
+
+Shell commands and patches don't say which files they changed. The command then takes the checkout that contains `cwd`, and looks for files and folders under `docs/src` with a modification time in the last 5 seconds. With `duration_ms`, it also goes back over the time that the tool ran. Removed pages count too.
+
+### Text
+
+The command checks every page on disk in that checkout. It skips base checks. One JSON object goes to standard output, and the text in it tells the agent about all pages, not only about the changed ones:
 
 - The first line has the number of errors on all pages.
-- Findings that concern the edited page follow in full, errors before advice.
+- Findings that concern a changed page follow in full, errors before advice.
 - After them come the number of errors on other pages, up to 10 of those pages, and the command that shows them. The answer leaves out advice on other pages.
-- `no mistakes` means that no page has an error, and that the edited page has no advice.
+- `no mistakes` means that no page has an error, and that the changed pages have no advice.
 - If the check fails, the text says so and gives the reason.
 
-The answer is `{}` if there's no `file_path`, or if the file isn't under `docs/src` in a Git checkout.
-
-The text stops at 4,000 bytes, after a whole finding, and counts the findings that it leaves out. Those counts include older mistakes, because the command doesn't know which edit caused a finding.
+The text has at most 4,000 bytes. It stops after a whole finding, counts the findings that it leaves out, and also leaves out long paths of pages or of the checkout if they don't fit. The counts include older mistakes, because the command doesn't know which change caused a finding.
 
 An answer covers only the rules on this page. For example, `bazel test //docs:cue_test` checks the names and values of frontmatter fields.
+
+### No answer
+
+The answer is `{}` if nothing under `docs/src` in a Git checkout changed. For Antigravity, it's also `{}` if `result` is missing or `error` has text, because `overwriteResult` replaces the tool's output.
+
+The command can't see these changes, so no answer comes for them:
+
+- In Codex and Antigravity, a command changes a page and then runs for more than 5 seconds.
+- In Claude Code, a shell command fails. Its `PostToolUse` hook doesn't run then.
+- A command goes on in the background, or a file keeps an old modification time.
+
+The next answer in that checkout counts the errors of such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
+
+### Setup
+
+The hook needs `af` on the `PATH` of the harness. Install it from a checkout of `main`:
+
+```sh
+mkdir -p ~/.local/bin
+bazelisk run --run_under='install -m 0755' //cmd/af -- ~/.local/bin/af
+```
+
+Repeat this for each new rule. An older `af` can say `no mistakes` where CI finds one.
+
+Codex skips a hook until you trust it. In a linked worktree, Codex can read the hook from the main checkout.
 
 ## Exit status
 
@@ -118,7 +156,7 @@ An answer covers only the rules on this page. For example, `bazel test //docs:cu
 `2`
 : Something interrupted the check, such as Ctrl+C.
 
-With `--format hook`, the status is `0` after every valid call, also when there are errors or the check fails, because Claude Code gives status `2` a meaning of its own. Input that isn't the JSON of a `PostToolUse` hook, another option, or a `PAGE` gives `1`.
+With `--format hook`, the status is `0` after every valid call, also when there are errors or the check fails, because Claude Code and Codex give status `2` a meaning of its own. Input that isn't the JSON of a `PostToolUse` hook, another option, or a `PAGE` gives `1`.
 
 ## Examples
 
@@ -144,6 +182,12 @@ Show the findings that concern one page.
 af kb check docs/src/content/docs/manual/explanation/workloads/index.md
 ```
 
+Build `af` and check one page from `docs/src`.
+
+```sh
+bazelisk run //cmd/af -- kb check content/docs/manual/explanation/workloads/index.md
+```
+
 Check what's staged for the next commit.
 
 ```sh
@@ -156,6 +200,14 @@ Answer the hook of an edit that broke a link.
 $ echo '{"hook_event_name":"PostToolUse","tool_input":{"file_path":"docs/src/content/docs/a.md"}}' |
     af kb check --format hook
 {"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\n","hookEventName":"PostToolUse"}}
+```
+
+Answer Antigravity after a command that removed a page. The command's own output, `removed`, stays in front.
+
+```console
+$ echo '{"hookEventName":"PostToolUse","cwd":".","toolCall":{"name":"run_command"},"result":"removed"}' |
+    af kb check --format hook
+{"overwriteResult":"removed\n\naf kb check: no mistakes on any of 846 pages.\n"}
 ```
 
 The same broken-link finding in the `findings` array of a JSON report looks like this.
