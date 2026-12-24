@@ -20,12 +20,12 @@ func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Ans
 		return none, fmt.Errorf("load repository: %w", err)
 	}
 
-	_, now, _, err := loadViews(ctx, root, tree, "", false)
+	loaded, err := loadViews(ctx, root, tree, "", false)
 	if err != nil {
 		return none, err
 	}
 
-	answer, err := kbquery.Run(kbquery.Input{Corpus: now, Filters: filters})
+	answer, err := kbquery.Run(kbquery.Input{Corpus: loaded.now, Filters: filters})
 
 	return answer, errors.Join(err)
 }

@@ -105,6 +105,23 @@ af kb check --format hook
 stdout '^{"overwriteResult":"removed\\n\\naf kb check: 2 errors .*link.broken: .*"}$'
 ! stderr .
 
+# Schemas that this af can't compile, such as newer ones: the answer says why.
+cp docs/cue/schema.cue schema.txt
+cp newer.txt docs/cue/schema.cue
+stdin first.json
+af kb check --format hook
+stdout 'af kb check failed, so nothing checked your change: compile schemas: invalid schema: parse docs/cue/schema.cue: '
+stdout 'Run `bazel test //docs:kb_check_test` instead'
+! stdout 'no mistakes'
+! stderr .
+
+# A file outside the knowledge base doesn't need them.
+stdin outside.json
+af kb check --format hook
+stdout '^{}$'
+! stderr .
+cp schema.txt docs/cue/schema.cue
+
 # Only the option selects this format.
 env AFAKT_OUTPUT=hook
 stdin first.json
@@ -112,6 +129,18 @@ stdin first.json
 ! stdout .
 stderr 'usage'
 
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {}
+#Record: {}
+generic: {}
+pages: {Index: {}, Standard: {}}
+records: {}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
 -- docs/src/content/docs/first.md --
 ---
 title: First
@@ -136,6 +165,10 @@ title: Other
 ---
 -- docs/src/pages/faults/index.astro --
 <p>Faults</p>
+-- newer.txt --
+package docs
+
+generic: ~syntax of a later version
 -- clean.txt --
 ---
 title: Clean

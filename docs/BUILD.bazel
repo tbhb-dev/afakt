@@ -19,7 +19,11 @@ repo_files()
 tree_check_test(
     name = "kb_check_test",
     size = "small",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        ":schema",
+        ":shared_cue_schema",
+    ],
     min_files = 1,
     output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]* pages?\. Skipped base checks\.$",
     tool = "//cmd/af",

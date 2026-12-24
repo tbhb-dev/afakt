@@ -43,6 +43,8 @@ Use the direct command to check the repository's knowledge base pages and record
 
 Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still checks every page, then reports only the findings that concern those pages. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
 
+The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define which field holds the status of a page. If one of the two shared files is missing, or `af` can't compile the schemas, the check fails. The base commit is an exception, because nobody can repair it: without usable schemas, its pages have no status.
+
 The report goes to standard output, with the number of errors, advice, and checked pages. In text, the findings are in groups by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
 
 ## Options
@@ -114,7 +116,7 @@ The command checks every page on disk in that checkout. It skips base checks. On
 - Findings that concern a changed page follow in full, errors before advice.
 - After them come the number of errors on other pages, up to 10 of those pages, and the command that shows them. The answer leaves out advice on other pages.
 - `no mistakes` means that no page has an error, and that the changed pages have no advice.
-- If the check fails, the text says so and gives the reason.
+- If the check fails, the text says so and gives the reason. For example, an older `af` may be unable to compile the schemas of a newer checkout.
 
 The text has at most 4,000 bytes. It stops after a whole finding, counts the findings that it leaves out, and also leaves out long paths of pages or of the checkout if they don't fit. The counts include older mistakes, because the command doesn't know which change caused a finding.
 
@@ -141,7 +143,7 @@ mkdir -p ~/.local/bin
 bazelisk run --run_under='install -m 0755' //cmd/af -- ~/.local/bin/af
 ```
 
-Repeat this for each new rule. An older `af` can say `no mistakes` where CI finds one.
+Repeat this for each new rule, and when the answer says that `af` can't compile the schemas. An older `af` can say `no mistakes` where CI finds one.
 
 Codex skips a hook until you trust it. In a linked worktree, Codex can read the hook from the main checkout.
 
