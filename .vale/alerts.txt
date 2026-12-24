@@ -45,7 +45,6 @@
 1 docs/src/content/docs/knowledge/engineering/faults/database-silent.md
 5 docs/src/content/docs/knowledge/engineering/faults/guest-stops-answering.md
 1 docs/src/content/docs/knowledge/engineering/faults/image-program-missing.md
-3 docs/src/content/docs/knowledge/engineering/faults/index.md
 4 docs/src/content/docs/knowledge/engineering/faults/main-output-stream-breaks.md
 1 docs/src/content/docs/knowledge/engineering/faults/migration-interrupted.md
 1 docs/src/content/docs/knowledge/engineering/faults/nats-down.md
