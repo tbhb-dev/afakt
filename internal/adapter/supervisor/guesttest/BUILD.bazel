@@ -20,6 +20,7 @@ go_test(
     deps = [
         "//api/guest/v1",
         "//internal/adapter/inbound/guestconn",
+        "//internal/adapter/outbound/egress",
         "//internal/adapter/supervisor",
         "//internal/guest/hostconn",
         "//internal/support/guestconn",

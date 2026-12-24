@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	"go.tbhb.dev/afakt/internal/guest/runtime"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
@@ -37,6 +38,11 @@ type Config struct {
 	// Nothing starts anymore when Run calls it, but what has started can still
 	// run, also what a canceled start left behind.
 	Save func(grace time.Duration) error
+	// Network gives programs the names, and sends their connections to dial. It
+	// runs once, before the container is made, and lasts until ctx ends. Nil is
+	// the guest's own network, which needs lo to be up already. Tests set it,
+	// because that one needs root.
+	Network func(ctx context.Context, names []string, dial capture.DialFunc) error
 }
 
 // Run signs in once, and serves the host's calls until the session is over. It
@@ -65,11 +71,17 @@ func Run(ctx context.Context, config Config) error {
 	}
 	workload.Exited = func(params guestv1.ContainerExitedParams) { report(session, params) }
 
+	// The network outlasts the call that starts it. Nothing here waits for the
+	// connections that it has captured.
+	network, stop := context.WithCancel(ctx)
+	defer stop()
+
 	//nolint:wrapcheck // It says what ended the session.
 	return session.Serve(ctx, hostconn.Calls{
 		Health: health, SyncClock: config.syncClock,
-		ContainerCreate: workload.ContainerCreate, ContainerStart: workload.ContainerStart,
-		Exec: workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
+		ContainerCreate: config.networkFirst(network, tunnels(session)),
+		ContainerStart:  workload.ContainerStart,
+		Exec:            workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
 		Attach: nil, // Each process gets its streams when it starts.
 	})
 }

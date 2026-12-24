@@ -22,8 +22,11 @@ go_test(
         "flood_test.go",
         "host_test.go",
         "input_test.go",
+        "network_linux_test.go",
         "tunnel_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
@@ -39,6 +42,7 @@ go_test(
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/pkg/cio",
             "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/guest/agent",
@@ -46,6 +50,7 @@ go_test(
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/pkg/cio",
             "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+            "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],
     }),
