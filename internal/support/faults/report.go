@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package faults
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"time"
+)
+
+// State is what the code that met a fault does about it.
+type State string
+
+const (
+	// Handling means that the code is still trying, within its limits.
+	Handling State = "handling"
+	// Unresolved means that the code gave up.
+	Unresolved State = "unresolved"
+	// Ended means that a later try worked.
+	Ended State = "ended"
+)
+
+// Report is one change in the state of a fault.
+type Report struct {
+	Fault     Fault
+	Subject   string // What has the fault, such as a registry's host.
+	State     State
+	Since     time.Time // When the code first met the fault.
+	Tries     int       // How many tries there were so far.
+	LastError string    // The text of the last error with this fault, without the fault's name and the subject.
+	Source    string    // The operation that met the fault.
+}
+
+// Reporter takes reports. It can't fail, and never waits for a network.
+type Reporter interface {
+	Report(ctx context.Context, report Report)
+}
+
+// history keeps the faults that the tries met, and reports what became of them.
+type history struct {
+	opts  Options
+	tries int       //exhaustruct:optional
+	open  []*Report //exhaustruct:optional
+}
+
+// meet keeps the fault that err names. It returns the report of a new one, and nil otherwise.
+func (h *history) meet(err error) *Report {
+	named, ok := errors.AsType[*faultError](err)
+	if !ok {
+		return nil
+	}
+
+	subject := cmp.Or(named.subject, h.opts.Subject)
+
+	for _, known := range h.open {
+		if known.Fault == named.fault && known.Subject == subject {
+			known.LastError = named.err.Error()
+
+			return nil
+		}
+	}
+
+	report := &Report{
+		Fault: named.fault, Subject: subject, State: Handling, Since: time.Now(),
+		Tries: h.tries, LastError: named.err.Error(), Source: h.opts.Operation,
+	}
+	h.open = append(h.open, report)
+
+	return report
+}
+
+// retry notes that another try follows err.
+func (h *history) retry(ctx context.Context, err error) {
+	if report := h.meet(err); report != nil {
+		h.report(ctx, report, Handling)
+	}
+}
+
+// finish notes that err is the last result. Only a try that worked shows that the faults are over.
+func (h *history) finish(ctx context.Context, err error) {
+	h.meet(err)
+
+	state := Unresolved
+	if err == nil {
+		state = Ended
+	}
+
+	for _, report := range h.open {
+		h.report(ctx, report, state)
+	}
+}
+
+func (h *history) report(ctx context.Context, report *Report, state State) {
+	// A caller that canceled wants no more news of a failure.
+	if h.opts.Reporter == nil || (state != Ended && errors.Is(ctx.Err(), context.Canceled)) {
+		return
+	}
+
+	report.State, report.Tries = state, h.tries
+	h.opts.Reporter.Report(ctx, *report)
+}

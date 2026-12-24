@@ -28,15 +28,24 @@ go_library(
     srcs = [
         "catalog.gen.go",
         "faults.go",
+        "report.go",
+        "retry.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/support/faults",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/support/errs"],
+    deps = [
+        "//internal/support/errs",
+        "//vendor/github.com/failsafe-go/failsafe-go",
+        "//vendor/github.com/failsafe-go/failsafe-go/retrypolicy",
+    ],
 )
 
 go_test(
     name = "faults_test",
-    srcs = ["faults_test.go"],
+    srcs = [
+        "faults_test.go",
+        "retry_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":faults",

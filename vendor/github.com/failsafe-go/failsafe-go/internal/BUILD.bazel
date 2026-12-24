@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "budget.go",
+        "execution.go",
+        "prioritizer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/failsafe-go/failsafe-go/internal",
+    importpath = "github.com/failsafe-go/failsafe-go/internal",
+    visibility = ["//vendor/github.com/failsafe-go/failsafe-go:__subpackages__"],
+    deps = [
+        "//vendor/github.com/failsafe-go/failsafe-go",
+        "//vendor/github.com/failsafe-go/failsafe-go/budget",
+        "//vendor/github.com/failsafe-go/failsafe-go/common",
+        "//vendor/github.com/failsafe-go/failsafe-go/priority",
+    ],
+)

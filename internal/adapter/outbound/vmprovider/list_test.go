@@ -43,8 +43,8 @@ func TestList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// "one" is running, then its command ends, then it loses its supervisor. The
-	// later listings show that the earlier ones removed nothing.
+	// "one" is running, then its command ends, then its supervisor does. The later
+	// listings show that the earlier ones removed nothing.
 	for _, step := range []struct {
 		want string
 		next func()
@@ -58,7 +58,7 @@ func TestList(t *testing.T) {
 			}
 		}},
 		{"one exited 7", end},
-		{"one lost 7", func() {}},
+		{"one exited 7", func() {}},
 	} {
 		found, skipped, err := provider.List()
 
@@ -73,12 +73,18 @@ func TestList(t *testing.T) {
 		step.next()
 	}
 
-	checkDamagedExit(t, provider)
+	checkOlder(t, provider)
 }
 
-// checkDamagedExit holds "older", and gives it an exit record that can't be read.
-func checkDamagedExit(t *testing.T, provider Provider) {
+// checkOlder views "older" without an exit record. Then it holds it, and gives it
+// a record that can't be read.
+func checkOlder(t *testing.T, provider Provider) {
 	t.Helper()
+
+	view, err := provider.View("older")
+	if err != nil || view.State != workload.LocalLost || view.ExitCode != nil {
+		t.Fatalf("view without a saved status: %+v, %v", view, err)
+	}
 
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
@@ -90,7 +96,7 @@ func checkDamagedExit(t *testing.T, provider Provider) {
 		defer func() { _ = lock.Close() }()
 	}
 
-	err := errors.Join(createErr, lockErr,
+	err = errors.Join(createErr, lockErr,
 		os.WriteFile(filepath.Join(dir, exitedRecord), []byte("?"), privateFile))
 	view, viewErr := provider.View("older")
 
