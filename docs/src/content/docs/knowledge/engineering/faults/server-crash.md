@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T03:58:53Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
@@ -37,7 +37,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, th
 
 ## Effect
 
-No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_STORAGE_ASSETS`. No afakt command stores anything there yet. Severity is 2.
+No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_STORAGE_ASSETS`. None of the commands in afakt store anything there yet. Severity is 2.
 
 ## Cause
 

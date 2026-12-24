@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "deque.go",
+        "elf.go",
+        "endian_be.go",
+        "endian_le.go",
+        "errors.go",
+        "feature.go",
+        "io.go",
+        "math.go",
+        "nil.go",
+        "output.go",
+        "prog.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cilium/ebpf/internal",
+    importpath = "github.com/cilium/ebpf/internal",
+    visibility = ["//vendor/github.com/cilium/ebpf:__subpackages__"],
+    deps = ["//vendor/github.com/cilium/ebpf/internal/platform"],
+)

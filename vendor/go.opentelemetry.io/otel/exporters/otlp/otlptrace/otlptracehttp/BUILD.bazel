@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "otlptracehttp",
+    srcs = [
+        "client.go",
+        "doc.go",
+        "exporter.go",
+        "options.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp",
+    importpath = "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/counter",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/observ",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/otlpconfig",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/otlpjson",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/retry",
+        "//vendor/go.opentelemetry.io/proto/otlp/collector/trace/v1:trace",
+        "//vendor/go.opentelemetry.io/proto/otlp/trace/v1:trace",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

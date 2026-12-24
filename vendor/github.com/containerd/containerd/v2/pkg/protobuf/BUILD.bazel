@@ -2,16 +2,9 @@ load("//:vendor.bzl", "vendored_library")
 
 vendored_library(
     name = "protobuf",
-    srcs = [
-        "compare.go",
-        "timestamp.go",
-    ],
+    srcs = ["timestamp.go"],
     importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/protobuf",
     importpath = "github.com/containerd/containerd/v2/pkg/protobuf",
     visibility = ["//visibility:public"],
-    deps = [
-        "//vendor/github.com/google/go-cmp/cmp",
-        "//vendor/google.golang.org/protobuf/proto",
-        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
-    ],
+    deps = ["//vendor/google.golang.org/protobuf/types/known/timestamppb"],
 )
