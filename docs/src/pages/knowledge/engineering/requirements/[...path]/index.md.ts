@@ -28,7 +28,7 @@ export async function GET({ props }: APIContext<InferGetStaticPropsType<typeof g
   const { sentence, reason, badge, part, origins, verifications } = await requirement(props.entry)
   return page(sentence, reason, [
     `**Status:** ${badge.label}`,
-    `**Part of afakt:** ${part.map(({ title, href }) => link(title, href)).join(" › ")}`,
+    `**Part of afakt:** ${part.map(({ title, page }) => link(title, page)).join(" › ")}`,
     `## Why\n\n${reason}`,
     `**Comes from:**\n\n${origins.map(({ kind, text, href }) => `- ${kind}: ${link(text, href)}`).join("\n")}`,
     `## Verification\n\n${verifications.map(({ shows, how }) => `- ${shows} (${how})`).join("\n") || "Nobody has written how to verify this yet."}`,

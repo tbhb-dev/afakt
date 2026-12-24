@@ -6,7 +6,7 @@ sidebar:
 description: "The host can stop a virtual machine without help from its guest."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsmfdstqq2bfpkm0q2w
 x-afakt-label: C9
 x-afakt-tested: partial
@@ -22,6 +22,10 @@ x-afakt-code:
     names: [stop]
   - file: internal/adapter/outbound/vmprovider/stop_darwin.go
     names: [end, signal]
+x-afakt-values:
+  - text: one second
+    file: internal/adapter/outbound/vmprovider/stop_darwin.go
+    code: "answerLimit = time.Second"
 x-afakt-requirements:
   - id: ends-silent-supervisor
     text: The command ends a supervisor that doesn't answer a stop.
@@ -55,7 +59,7 @@ x-afakt-requirements:
 
 ## How it works
 
-The supervisor stops the virtual machine itself when the user runs `delete`, and doesn't ask the guest to shut down. After a second without an answer from the supervisor, `afakt` ends it. The virtual machine then ends too.
+The supervisor stops the virtual machine itself when the user runs `delete`, and doesn't ask the guest to shut down. After one second without an answer from the supervisor, `afakt` ends it. The virtual machine then ends too.
 
 Before `afakt` ends a supervisor, it compares the process ID and start time with its record. It doesn't signal a later process that has the same ID.
 
