@@ -13,6 +13,10 @@ import (
 // MaxMessage is the most bytes of one control message.
 const MaxMessage = 64 << 10
 
+// CACertificatePath is where a container finds the certificate of its
+// workload's authority, if the host sent one.
+const CACertificatePath = "/.afakt/ca/afakt.pem"
+
 const messageHeader = 4
 
 // ErrMalformed reports a message or a frame that breaks the format.
