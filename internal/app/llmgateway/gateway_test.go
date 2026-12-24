@@ -125,7 +125,7 @@ func (b *backing) ask(
 	}
 
 	for _, private := range []string{token, errDatabase.Error()} {
-		if strings.Contains(line+body, private) {
+		if strings.Contains(body, private) || strings.Contains(line, token) {
 			t.Errorf("%q is in the answer %q or the log %q", private, body, line)
 		}
 	}
@@ -151,7 +151,9 @@ func (b *backing) wantRefusal(t *testing.T, profile, message, want string, pause
 		}
 	}
 
-	if !strings.Contains(line, " profile="+logged+" ") ||
+	// Only a refusal that's afakt's own failure has its cause in the log.
+	if strings.Contains(line, " error=") != strings.HasPrefix(want, "503") ||
+		!strings.Contains(line, " profile="+logged+" ") ||
 		!strings.Contains(line, " reason="+code+" outcome=refused ") {
 		t.Errorf("log %q", line)
 	}

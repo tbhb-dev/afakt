@@ -15,6 +15,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -36,6 +37,8 @@ var (
 	ErrNoAnswer = errors.New("no answer from the guest")
 	// ErrSessionEnded is a call that the end of its session cut off.
 	ErrSessionEnded = errors.New("guest session ended")
+
+	errParams = errors.New("not the params of container.create")
 )
 
 // GuestError is the guest's answer to a call that failed. Its Message is text
@@ -110,6 +113,10 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	callID := newID("c")
 
 	request, err := encode(callID, name, params)
+	if err == nil && name == "container.create" {
+		err = c.checkCreate(params)
+	}
+
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
@@ -255,6 +262,30 @@ func (a answer) into(result any) error {
 	}
 
 	return a.err
+}
+
+// checkCreate refuses what the guest would, and what doesn't fit the schema,
+// which the guest doesn't check. The rules come first: an empty certificate is
+// missing from the JSON, and the validator quotes one that's too long.
+func (c *Control) checkCreate(params any) error {
+	create, ok := params.(guestv1.ContainerCreateParams)
+	if !ok {
+		return errParams
+	}
+
+	err := guestrules.ContainerCreate(create)
+	if err != nil {
+		return err //nolint:wrapcheck // Call adds context
+	}
+
+	body, err := json.Marshal(create)
+	if err == nil {
+		_, err = wirecheck.Decode[guestv1.ContainerCreateParams](
+			c.checker, "ContainerCreateParams", body,
+		)
+	}
+
+	return err
 }
 
 // encode makes the request, within the size of one message.

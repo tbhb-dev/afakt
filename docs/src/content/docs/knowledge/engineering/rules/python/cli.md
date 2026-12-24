@@ -6,7 +6,7 @@ title: Python command-line tool standard
 description: Build each Python command-line tool from one entry point, injected streams, lazy commands, and one error boundary.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Python command-line tool standard
@@ -46,4 +46,4 @@ This standard has no exceptions.
 
 - [Python standard](index.md)
 - [Language choice standard](../language-choice.md)
-- [Go command-line tool standard](../go/cli.md)
+- [Go command-line tool standard](../../../../../../rules/engineering/go/cli.yaml)
