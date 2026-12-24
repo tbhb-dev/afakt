@@ -53,6 +53,7 @@ go_test(
         "socket_unix_internal_test.go",
         "store_internal_darwin_test.go",
         "store_internal_test.go",
+        "temporal_internal_test.go",
     ],
     embed = [":server"],
     tags = ["no-remote-cache-upload"],

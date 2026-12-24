@@ -13,10 +13,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -216,63 +212,6 @@ func (g *guest) Dial(ctx context.Context, portNumber uint16) (net.Conn, error) {
 	return g.call(ctx, "DialPort", req)
 }
 
-func (g *guest) WatchPorts(ctx context.Context) (<-chan workload.PortEvent, error) {
-	var req rpc.Request
-
-	conn, err := g.call(ctx, "WatchPorts", req)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	data, err := os.ReadFile(filepath.Join(g.dir, "internal"))
-	if err != nil {
-		_ = conn.Close()
-
-		return nil, errors.Join(err)
-	}
-
-	internal := strings.Fields(string(data))
-
-	events := make(chan workload.PortEvent)
-	go g.forwardPorts(ctx, conn, events, internal)
-
-	return events, nil
-}
-
-func (g *guest) forwardPorts(
-	ctx context.Context,
-	conn *stream,
-	events chan<- workload.PortEvent,
-	internal []string,
-) {
-	defer close(events)
-	defer func() { _ = conn.Close() }()
-
-	for {
-		frame, err := rpc.Read(conn.Conn)
-		if err != nil {
-			return
-		}
-
-		if slices.Contains(internal, strconv.FormatUint(frame.Offset, 10)) {
-			continue
-		}
-
-		event := portChange(frame)
-		if event == nil {
-			return
-		}
-
-		select {
-		case events <- event:
-		case <-ctx.Done():
-			return
-		case <-g.done:
-			return
-		}
-	}
-}
-
 type guestProcess struct {
 	g      *guest
 	execID string
@@ -389,21 +328,4 @@ func (g *guest) Exec(
 	exit, err := proc.Wait()
 
 	return exit, errors.Join(err)
-}
-
-//nolint:ireturn // PortEvent is the domain event union.
-func portChange(frame rpc.Frame) workload.PortEvent {
-	const maxPort = 65535
-	if frame.Offset > maxPort {
-		return nil
-	}
-
-	switch frame.Kind {
-	case "listening":
-		return workload.PortListening{Port: uint16(frame.Offset)}
-	case "closed":
-		return workload.PortClosed{Port: uint16(frame.Offset)}
-	default:
-		return nil
-	}
 }

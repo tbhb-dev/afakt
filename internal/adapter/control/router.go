@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"time"
@@ -51,7 +52,8 @@ func (e *Error) Error() string {
 // Router serves one JSON-RPC request per authenticated control connection and,
 // for exec (with a tunnel) or attach, bridges raw tunnel frames both ways.
 type Router struct {
-	Backend      Backend
+	Backend Backend
+	// WriteTimeout is for the reply alone. Output waits for its reader.
 	WriteTimeout time.Duration
 	checker      *wirecheck.Checker
 }
@@ -93,7 +95,8 @@ func (r *Router) Serve(ctx context.Context, conn net.Conn) {
 	msg, merr := json.Marshal(makeReply(req.Id, result, err))
 
 	if merr != nil || conn.SetWriteDeadline(time.Now().Add(timeout)) != nil ||
-		shared.WriteMessage(conn, msg) != nil || err != nil || tunnel == nil {
+		shared.WriteMessage(conn, msg) != nil || err != nil || tunnel == nil ||
+		conn.SetWriteDeadline(time.Time{}) != nil {
 		if tunnel != nil {
 			_ = tunnel.Close()
 		}
@@ -101,7 +104,7 @@ func (r *Router) Serve(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	bridge(ctx, conn, tunnel, timeout)
+	bridge(ctx, conn, tunnel)
 }
 
 func makeReply(reqID string, result any, err error) any {
@@ -186,7 +189,9 @@ func toError(err error) guestv1.Error {
 	return guestv1.Error{Code: code, Message: msg, Data: guestv1.ErrorData{Reason: reason}}
 }
 
-func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel, writeTimeout time.Duration) {
+// bridge passes the frames on until the command has ended or its reader is
+// gone. A reader that pauses makes the command wait.
+func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel) {
 	defer context.AfterFunc(ctx, func() { _ = tunnel.Close(); _ = conn.Close() })()
 
 	var done sync.WaitGroup
@@ -196,7 +201,15 @@ func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel, writeTimeout time
 
 		for {
 			frame, err := shared.ReadInput(conn)
-			if err != nil || tunnel.WriteFrame(frame) != nil {
+			if err != nil {
+				return
+			}
+
+			// A command that takes no more input still has output, so only the
+			// end of its reader ends it.
+			if tunnel.WriteFrame(frame) != nil {
+				_, _ = io.Copy(io.Discard, conn)
+
 				return
 			}
 		}
@@ -204,8 +217,7 @@ func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel, writeTimeout time
 
 	for {
 		frame, err := tunnel.ReadFrame()
-		if err != nil || conn.SetWriteDeadline(time.Now().Add(writeTimeout)) != nil ||
-			shared.WriteFrame(conn, frame) != nil {
+		if err != nil || shared.WriteFrame(conn, frame) != nil {
 			break
 		}
 	}

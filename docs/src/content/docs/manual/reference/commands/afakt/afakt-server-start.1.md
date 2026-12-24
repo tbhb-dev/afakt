@@ -136,6 +136,9 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `AFAKT_NO_USER_CONFIG`
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
+`OTEL_TRACES_EXPORTER`
+: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last few seconds. Without the variable, or with `none`, it sends no traces.
+
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
 
