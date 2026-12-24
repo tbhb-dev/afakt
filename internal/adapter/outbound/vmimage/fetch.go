@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/opencontainers/go-digest"
 	"oras.land/oras-go/v2/registry/remote"
 	"oras.land/oras-go/v2/registry/remote/auth"
 	"oras.land/oras-go/v2/registry/remote/retry"
@@ -128,6 +129,37 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 	}
 
 	return desc, replace(path, []byte(desc.Digest.String()))
+}
+
+// cachedDescriptor describes the manifest that ref names by its digest, if the
+// cache holds it undamaged. The registry then doesn't have to be asked, and may
+// no longer have it.
+func (p *pull) cachedDescriptor(ctx context.Context, ref string) (ocispec.Descriptor, bool) {
+	var desc ocispec.Descriptor
+
+	if !validDigest.MatchString(ref) {
+		return desc, false
+	}
+
+	entry := Cache{Dir: p.Cache}.entry(ref)
+
+	info, err := os.Stat(entry)
+	if err != nil || info.Size() > manifestLimit {
+		return desc, false
+	}
+
+	var blob Blob
+
+	blob.Digest, blob.Size = ref, info.Size()
+
+	if verify(ctx, entry, blob) != nil {
+		return desc, false
+	}
+
+	desc.MediaType = ocispec.MediaTypeImageManifest
+	desc.Digest, desc.Size = digest.Digest(ref), info.Size()
+
+	return desc, true
 }
 
 // place puts the verified content of desc at dest, from the cache or else from

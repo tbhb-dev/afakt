@@ -37,6 +37,8 @@ Starts a new workload and waits until it can run commands. The workload's ID goe
 
 The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only what changed. When standard error is a terminal, it shows the progress of each download there.
 
+The virtual machine's image belongs to the installed `afakt`: each version boots the one that it was tested with, and a newer one comes with an update of `afakt`. If neither the cache nor the registry has that image anymore, `create` fails and says to install a newer `afakt`.
+
 A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
 
 That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.

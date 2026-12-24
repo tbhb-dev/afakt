@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"oras.land/oras-go/v2/errdef"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
@@ -174,39 +176,20 @@ func cachedBlob(digest string) string {
 
 // source says where the images come from. The zero value is the public registry.
 type source struct {
-	prefix  string // Ends the repository names with "-vm-base-ARCH" and "-base-NAME".
+	prefix  string // Ends the repository names of the base images with "-base-NAME".
+	vm      string // Only tests set another VM image than the pinned one.
 	fetcher vmimage.Fetcher
 }
 
 // fetchImages fills dir, a private folder, and returns the image that the
 // guest runs.
 func (plan boot) fetchImages(ctx context.Context, dir string, from source) (string, error) {
-	prefix := cmp.Or(from.prefix, publicImages)
-	arch := runtime.GOARCH
 	fetcher := from.fetcher
 	fetcher.Cache = plan.Cache
 
-	reference := vmReference(prefix, arch)
-
-	vmDigest, vmLayer, err := fetcher.Archive(ctx, reference, arch, dir)
+	err := fetchVM(ctx, dir, from.vm, fetcher)
 	if err != nil {
-		return "", fmt.Errorf("fetch workload images: %w", err)
-	}
-
-	// Kept with the workload, for "afakt workload view".
-	record := strings.TrimSuffix(reference, ":latest") + "@" + vmDigest
-
-	err = os.WriteFile(filepath.Join(dir, vmImageFile), []byte(record), privateFile)
-	if err != nil {
-		return "", errors.Join(err)
-	}
-
-	// The VM image stays in the cache while the workload uses it.
-	uses := cachedBlob(vmDigest) + "\n" + cachedBlob(vmLayer)
-
-	err = os.WriteFile(filepath.Join(dir, imagecache.UsesFile), []byte(uses), privateFile)
-	if err != nil {
-		return "", errors.Join(err)
+		return "", err
 	}
 
 	for _, template := range []string{scratchDisk, "workspace.ext4", "workspaces"} {
@@ -224,10 +207,48 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 		)
 	}
 
-	digest, err := fetcher.Image(ctx, baseReference(prefix, base), arch, filepath.Join(dir, "oci"))
+	reference := baseReference(cmp.Or(from.prefix, publicImages), base)
+
+	digest, err := fetcher.Image(ctx, reference, runtime.GOARCH, filepath.Join(dir, "oci"))
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
 	}
 
 	return base + "@" + digest, nil
+}
+
+// fetchVM puts the files of the VM image into dir, with the records of what it
+// fetched. An empty reference means the image that this build is pinned to.
+func fetchVM(ctx context.Context, dir, reference string, fetcher vmimage.Fetcher) error {
+	if reference == "" {
+		pinned, err := vmimage.Pinned(runtime.GOARCH)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		reference = pinned
+	}
+
+	manifest, layer, err := fetcher.Archive(ctx, reference, runtime.GOARCH, dir)
+	if errors.Is(err, errdef.ErrNotFound) {
+		return fmt.Errorf("the registry no longer has the VM image that this afakt boots, "+
+			"%s: install a newer afakt: %w", reference, err)
+	}
+
+	if err != nil {
+		return fmt.Errorf("fetch workload images: %w", err)
+	}
+
+	// Kept with the workload, for "afakt workload view".
+	err = os.WriteFile(filepath.Join(dir, vmImageFile), []byte(reference), privateFile)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	// The VM image stays in the cache while the workload uses it.
+	uses := cachedBlob(manifest) + "\n" + cachedBlob(layer)
+
+	return errors.Join(
+		os.WriteFile(filepath.Join(dir, imagecache.UsesFile), []byte(uses), privateFile),
+	)
 }
