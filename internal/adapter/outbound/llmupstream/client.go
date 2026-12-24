@@ -40,6 +40,9 @@ var (
 	errUnframed = errors.New("response body has no length and no chunks")
 )
 
+// tls returns a pointer.
+var _ error = (*tls.CertificateVerificationError)(nil)
+
 // Dial opens the network connection to an address.
 type Dial func(ctx context.Context, network, address string) (net.Conn, error)
 
@@ -141,6 +144,11 @@ func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, 
 	err = secured.HandshakeContext(dialing)
 	if err != nil {
 		_ = raw.Close()
+
+		// The text of this error quotes the certificate, so it ends here.
+		if _, refused := errors.AsType[*tls.CertificateVerificationError](err); refused {
+			err = port.ErrModelCertificate
+		}
 
 		return nil, fmt.Errorf("handshake with the model provider: %w", err)
 	}

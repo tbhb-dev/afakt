@@ -8,7 +8,10 @@ repo_files()
 
 exports_files(
     ["sign.sh"],
-    visibility = ["//test/e2e/bundle:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
 )
 
 go_library(

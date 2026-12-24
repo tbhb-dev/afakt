@@ -15,10 +15,17 @@ const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute 
 }
 const crumbs = Astro.props.inBand && route.breadcrumbs
 const tabs = Astro.props.inBand && route.tabs
+// The search shows the section of each result. A page at the top has none.
+const section = crumbs && crumbs.length > 1 ? {
+  "data-pagefind-meta": "section[data-section]",
+  "data-section": crumbs.slice(0, -1).map(({ label }) => label).join(" › "),
+} : {}
 const { state, updated } = Astro.props.inBand ? attributes(route.entry.data) : {}
 // A page made from data can set `header` in its frontmatter: a short note beside the date and status, and a lead below them.
 const { note, lead }: { note?: string; lead?: string } = (Astro.props.inBand && route.entry.data.header) || {}
 const day = updated && new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(updated + "T00:00:00Z"))
+// The converter of the Markdown copies reads the status and date from the page.
+const shown = (state || updated) && JSON.stringify({ status: state?.label, "status-meaning": state?.meaning, updated })
 const schema = crumbs && {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -32,7 +39,7 @@ const schema = crumbs && {
 ---
 
 {crumbs && (
-  <nav class="breadcrumbs" aria-label="Breadcrumbs">
+  <nav class="breadcrumbs" aria-label="Breadcrumbs" {...section}>
     <ol>
       {crumbs.map(({ label, href }, index) => (
         <li aria-current={index === crumbs.length - 1 ? "page" : undefined}>
@@ -46,7 +53,7 @@ const schema = crumbs && {
 )}
 {Astro.props.inBand && <Title />}
 {(state || updated || note) && (
-  <dl class="page-attributes">
+  <dl class="page-attributes" data-attributes={shown}>
     {updated && (
       <div>
         <dt>Updated</dt>

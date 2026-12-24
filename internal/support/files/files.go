@@ -71,23 +71,22 @@ func Place(from, to string) error {
 }
 
 // Replace writes data to path for this account alone. A reader sees the old file
-// or the whole new one. A run that stops here can leave a hidden .tmp file, which
-// nothing takes for the real one.
+// or the whole new one. The name of the temporary file starts with a dot and has
+// no known ending, so launchd and systemd never load one that a crash left behind.
 func Replace(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".replace-*.tmp")
+	// CreateTemp makes a private file.
+	file, err := os.CreateTemp(filepath.Dir(path), ".new-*")
 	if err != nil {
 		return wrap("replace", err)
 	}
 
-	_, err = file.Write(data)
+	defer func() { _ = os.Remove(file.Name()) }() // Nothing is left after the rename.
 
-	err = errors.Join(err, file.Sync(), file.Close())
+	_, written := file.Write(data)
+
+	err = errors.Join(written, file.Sync(), file.Close())
 	if err == nil {
 		err = os.Rename(file.Name(), path)
-	}
-
-	if err != nil {
-		err = errors.Join(err, os.Remove(file.Name()))
 	}
 
 	return wrap("replace", err)

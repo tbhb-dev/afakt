@@ -32,6 +32,7 @@ test('the strip, the navigation, and the panel lose and regain the alarms togeth
     expect(text).not.toMatch(/\d|Nobody|Now/)
   }
   expect(area()).toContain('?')
+  getByRole('button', { name: /Factory.*Alarms unknown/ })
 
   fireEvent.click(getByText('Retry coverage'))
   expect(strip.textContent).toBe('Now 1')

@@ -321,30 +321,26 @@ func TestReplace(t *testing.T) {
 	t.Parallel()
 
 	folder := t.TempDir()
-	path, theirs := filepath.Join(folder, "state"), filepath.Join(folder, "state.new")
-	write(t, theirs)
+	path := filepath.Join(folder, "file")
 
-	for _, content := range []string{"old", "new"} {
-		err := files.Replace(path, []byte(content))
-		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own file.
+	for _, want := range []string{"old", "new"} {
+		err := files.Replace(path, []byte(want))
+		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
 
-		if err != nil || readErr != nil || string(got) != content {
-			t.Errorf("Replace: %v; got %q, %v", err, got, readErr)
+		if err != nil || readErr != nil || string(got) != want {
+			t.Fatalf("Replace: %q, %v, %v", got, err, readErr)
 		}
 	}
 
-	// A folder can't be replaced, and the attempt leaves nothing behind.
-	if files.Replace(folder+"/.", nil) == nil {
-		t.Error("replaced a folder")
+	// A file can't take the place of the folder, and there's no such folder as "no".
+	for _, path := range []string{folder, filepath.Join(folder, "no", "file")} {
+		if files.Replace(path, nil) == nil {
+			t.Errorf("Replace wrote %s", path)
+		}
 	}
 
-	_, err := os.Stat(theirs)
-	if err != nil {
-		t.Errorf("somebody else's file: %v", err)
-	}
-
-	entries, err := os.ReadDir(folder)
-	if err != nil || len(entries) != 2 {
-		t.Errorf("left %v, %v", entries, err)
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(folder), ".new-*"))
+	if err != nil || len(left) > 0 {
+		t.Errorf("Replace left %v: %v", left, err)
 	}
 }

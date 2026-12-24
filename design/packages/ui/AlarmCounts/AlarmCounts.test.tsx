@@ -9,7 +9,7 @@ const text = (counts?: { now: number; today: number | null | undefined }) =>
 test('missing counts are unknown, never zero', () => {
   expect(text()).toContain('Alarms unknown')
   expect(text()).not.toMatch(/\d|Nobody/)
-  for (const today of [undefined, null, NaN, -1])
+  for (const today of [undefined, null, NaN, -1, 1.5])
     expect(text({ now: 0, today })).toContain('Alarms unknown')
 })
 

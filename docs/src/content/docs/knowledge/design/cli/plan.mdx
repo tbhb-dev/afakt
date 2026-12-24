@@ -36,7 +36,7 @@ func (s *Session) Secret(ctx context.Context, prompt string) ([]byte, error)
 func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool) (bool, error)
 ```
 
-`Confirm` uses the supplied default on Enter. For a destructive action, pass `false` and stop on refusal. `Secret` uses afakt's raw reader on `golang.org/x/term`. It joins lines inside a bracketed paste and offers a finish key when the terminal lacks that feature. It caps input at 32 KiB, interrupts a pending read on `Ctrl+C` and returns `context.Cause(ctx)` on cancellation. It flushes input before restoring terminal settings on every exit. Keep this reader for [hidden input](/knowledge/design/cli/prompts/) throughout.
+`Confirm` uses the supplied default on Enter. For a destructive action, pass `false` and stop on refusal. `Secret` uses afakt's raw reader on `golang.org/x/term`. It joins lines inside a bracketed paste and offers a finish key when the terminal lacks that feature. It caps input at 32 KiB, interrupts a pending read on `Ctrl+C` and returns `context.Cause(ctx)` on cancellation. On every exit it discards pending input, within [these limits](/knowledge/design/cli/prompts/#reading-a-wrapped-token), before restoring terminal settings. Keep this reader for [hidden input](/knowledge/design/cli/prompts/) throughout.
 
 For unattended runs, `afakt secret create claude-code-oauth-token primary --stdin` reads the token directly. A profile can select it with `--secret primary`. Replace the value with `afakt secret rotate primary`.
 

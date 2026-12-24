@@ -24,7 +24,7 @@ BUNDLE_AGE = timedelta(days=14)
 # A release pushes its Git tag last, so a younger package may still get one.
 UNTAGGED_AGE = timedelta(days=1)
 # Git tags have a + before the commit and registry tags a _.
-RELEASE = re.compile(r"v\d+\.\d+\.0-dev\.(\d+)[+_][0-9a-f]{7,40}")
+RELEASE = re.compile(r"v\d+\.\d+\.0-dev\.(\d+)[+_]([0-9a-f]{7,40})")
 
 
 def output(*args: str) -> str:
@@ -73,7 +73,8 @@ def prune(
     for version in versions(path):
         names = set(version["metadata"]["container"]["tags"])
         created = datetime.fromisoformat(version["created_at"])
-        # A re-run that uploads the same content again only moves updated_at.
+        # This may not move when a re-run uploads the same content again. In the
+        # image packages, it always equals created_at.
         updated = datetime.fromisoformat(version["updated_at"])
         stale = (
             bool(names)
