@@ -103,6 +103,7 @@ func TestURLErrors(t *testing.T) {
 		{"https://proxy/https://u:pw@host/x", hiddenURL},
 		{"nats://u:pw@a,nats://u:pw@b: refused", "nats://[hidden]: refused"},
 		{"file:///tmp/a#1?b@c is gone", "file:///tmp/a#1?b@c is gone"},
+		{"file:///a,https://u:pw@host is gone", "file://[hidden] is gone"},
 		{"oci://u:pw@host/x@sha256:abc", "oci://host/x@sha256:abc"},
 		{"oci://host:5000/x@sha256:abc is gone", "oci://host:5000/x@sha256:abc is gone"},
 		{"oci://[::1]:5000/x@sha256:abc", "oci://[::1]:5000/x@sha256:abc"},

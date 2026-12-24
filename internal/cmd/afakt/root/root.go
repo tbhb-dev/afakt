@@ -129,7 +129,7 @@ func cutURLs(text string) string {
 		found := urls.FindStringSubmatch(match)
 		scheme, address, end := found[1], found[2], found[3]
 
-		if scheme == "file" {
+		if scheme == "file" && !strings.Contains(address, "://") {
 			return match
 		}
 
