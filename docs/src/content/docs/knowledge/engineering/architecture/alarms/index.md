@@ -86,6 +86,8 @@ The server decides from facts when an agent hands over, and how sure the agent f
 
 The [watchdog](../fdir/watchdog.md) raises an alarm of its own, and starts an agent. If the whole computer is down, the [observer](../fdir/observer.md) raises the alarm from another one. Both send it to the operator [without the server](delivery.md#who-sends).
 
+**In [safe mode](../fdir/responses.md#safe-mode), or without its database, the server can't start an agent.** It asks the watchdog to start one (proposed). It can still send to the operator, because it also has the open alarms in memory and doesn't use Temporal for them.
+
 **Every alarm that was open before remains open.** Once the server is back, it reads them from the database and checks each condition again.
 
 ## What's settled
@@ -93,9 +95,9 @@ The [watchdog](../fdir/watchdog.md) raises an alarm of its own, and starts an ag
 - Agents get an alarm before the operator, except for `now`. Then both get it at the same moment.
 - The levels are now, today, and summary.
 - The level is always `now` in the five cases.
-- Repair comes first, with a time limit. Damage that's happening gets protection and an alarm at once.
+- Repair comes first.
 - The operator can shelve an alarm. Quiet hours and an away mode shelve alarms automatically, and never change their level.
-- No alarm wakes the operator at night.
+- No alarm wakes the operator at night, whatever its level. They chose this knowing [its price](delivery.md#quiet-hours-and-away-mode).
 - Alarms arrive as text messages and phone calls for now. Later, an iOS app takes the place of the text messages.
 - [Alarm definitions](definitions.md) are YAML records in this repository. Each one links to a page with its procedure.
 
@@ -106,6 +108,7 @@ Everything else on these pages is a proposal.
 | Choice | Recommendation |
 | --- | --- |
 | Which service sends text messages and makes calls | A free plan that does both, if a test shows that it's reliable. Otherwise a paid provider with self-written code. |
+| What the first version leaves out | The trial period, the limit for each hour, and the monthly questions, until there are enough alarms for them to matter |
 | Which other alarms are `now` | None until one of them turns out to be urgent |
 
 ## Today

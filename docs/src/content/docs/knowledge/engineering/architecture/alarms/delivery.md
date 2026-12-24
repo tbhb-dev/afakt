@@ -16,7 +16,7 @@ sidebar: {label: Delivery, order: 1}
 
 # Alarm delivery to the operator
 
-An agent gets an alarm inside afakt. The operator may be somewhere else, so theirs has to leave the computer. The maintainer has decided on the channels. The times on this page are proposals.
+An agent gets an alarm inside afakt. The operator may be somewhere else, so theirs has to leave the computer. The maintainer has decided on text messages and calls, on shelving, and on quiet hours and an away mode that shelve every alarm. Everything else on this page is a proposal.
 
 ## Text first, then a call
 
@@ -85,7 +85,7 @@ Alarms come from three programs, and each can send them without the others:
 | [`afakt-watchdog`](../fdir/watchdog.md) | That the server is down or can't work |
 | [`afakt-observer`](../fdir/observer.md) | That the server's computer is down |
 
-Each has its own access to the service, and a copy of the quiet hours and the away mode. The server sends them a new copy after each change. An old copy counts until its end, and then only the quiet hours remain.
+Each has its own access to the service, and a copy of the quiet hours and the away mode. The watchdog reads them from a file that the server writes. The observer gets them with each [heartbeat](../fdir/observer.md#how-it-works), so it still only listens. If the server goes down, they go on with the last copy.
 
 **They share one small Go interface.** An adapter for each service satisfies it, and later the iOS app becomes another one.
 
@@ -93,8 +93,11 @@ Each has its own access to the service, and a copy of the quiet hours and the aw
 type Notifier interface {
 	Notify(ctx context.Context, message Message) (Receipt, error)
 	Answer(ctx context.Context, receipt Receipt) (Answer, error)
+	Check(ctx context.Context) error
 }
 ```
+
+`Message` says whether it's a text or a call. `Check` is for the daily test of the access. Text messages have no threads, so an answer by text starts with the number of the alarm, such as `A-17 ok`.
 
 To get an answer, the program queries the service. The service never calls afakt, because that would need an address that's open to the internet.
 
@@ -105,11 +108,11 @@ To get an answer, the program queries the service. The service never calls afakt
 Nobody notices a broken alarm path until it's needed. Earlier detection comes from two checks:
 
 - **Every day,** each program checks its access to the service, without sending a message.
-- **Every month,** a test alarm goes the whole way to the operator's phone, but never in quiet hours. If nobody answers it, that's an alarm of the level `today`.
+- **Every month,** a test alarm goes the whole way to the operator's phone, but never in quiet hours. If nobody answers it, the alarm system may not work. That's the third of the [five cases](index.md#levels), so its level is `now`, and an agent looks into it at once.
 
 ## Requirements for the iOS app
 
-The app also handles approvals, and has no design yet. For alarms, it has to:
+The app also handles approvals, and has no design yet. For alarms, these are the proposed requirements:
 
 - show a notification, also while the server is down,
 - acknowledge and shelve from the notification,

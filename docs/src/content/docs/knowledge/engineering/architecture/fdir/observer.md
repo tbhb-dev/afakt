@@ -20,7 +20,7 @@ Nothing on the server's computer can raise an alarm when that computer is off. F
 
 ## How it works
 
-1. **Every minute, the [watchdog](watchdog.md) sends a heartbeat.** It contains the time, the version, and the state of the server.
+1. **Every minute, the [watchdog](watchdog.md) sends a heartbeat.** It contains the time, the version, the state of the server, and the operator's [quiet hours and away mode](../alarms/delivery.md#quiet-hours-and-away-mode).
 2. **If none comes for five minutes, the observer raises one alarm.** It doesn't repeat the alarm for the same outage.
 3. **When the heartbeat is back, the observer says so,** and ends the alarm.
 

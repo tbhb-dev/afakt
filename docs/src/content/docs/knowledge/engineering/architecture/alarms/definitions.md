@@ -20,7 +20,7 @@ Each alarm has a record in this repository, and a page with its procedure. The s
 
 ## The record
 
-The record is a YAML file. The fields are a proposal:
+The record is a YAML file. Like every record, it has a type, an ID, and a title. The other fields are a proposal:
 
 | Field | Says |
 | --- | --- |
@@ -28,6 +28,7 @@ The record is a YAML file. The fields are a proposal:
 | `faults` | Which [faults](../fdir/responses.md#the-fault-catalog) can lead to it |
 | `after` | How long the fault manager may try to repair it first. Zero means at once. |
 | `agent-time` | How long the agent has before the operator hears about it |
+| `agent-tries` | How often the agent may try |
 | `actions` | What the agent may do without asking |
 | `ends-when` | Which check shows that the condition is over |
 | `procedure` | Which page says what to do |
@@ -43,13 +44,16 @@ The procedure is a page in the knowledge base, next to the [fault pages](../../f
 ## An example
 
 ```yaml
+type: Alarm
+x-afakt-id: 01ma5t0c5ze1hr1n5ga6m2d8yk
 title: A worker's disk is full
 level: today
-faults: [disk-full]
+faults: [mac-disk-full]
 after: 15m
 agent-time: 2h
+agent-tries: 3
 actions: [delete-unused-images, pause-worker]
-ends-when: disk-full
+ends-when: mac-disk-full
 procedure: free-disk-space
 ```
 
