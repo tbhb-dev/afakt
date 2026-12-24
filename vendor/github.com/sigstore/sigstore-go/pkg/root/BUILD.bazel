@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "root",
+    srcs = [
+        "certificate_authority.go",
+        "signing_config.go",
+        "timestamping_authority.go",
+        "trusted_material.go",
+        "trusted_root.go",
+        "trusted_root_create.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/pkg/root",
+    importpath = "github.com/sigstore/sigstore-go/pkg/root",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/trustroot/v1:trustroot",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/tuf",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/sigstore/timestamp-authority/v2/pkg/verification",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

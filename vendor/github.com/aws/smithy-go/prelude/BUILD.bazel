@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "prelude",
+    srcs = ["prelude.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/prelude",
+    importpath = "github.com/aws/smithy-go/prelude",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/aws/smithy-go"],
+)

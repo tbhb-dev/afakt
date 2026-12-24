@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "releasebundle",
+    srcs = [
+        "releasebundle.go",
+        "trust.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/releaselist",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/bundle",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/root",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/tuf",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/verify",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/fetcher",
+    ],
+)
+
+go_test(
+    name = "releasebundle_test",
+    srcs = [
+        "export_test.go",
+        "releasebundle_test.go",
+        "trust_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":releasebundle"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/adapter/outbound/releaselist",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1:bundle",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1:rekor",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/root",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/testing/ca",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/tlog",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+    ],
+)

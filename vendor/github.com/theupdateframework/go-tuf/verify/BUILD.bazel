@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "verify",
+    srcs = [
+        "db.go",
+        "errors.go",
+        "verify.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/theupdateframework/go-tuf/verify",
+    importpath = "github.com/theupdateframework/go-tuf/verify",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/cjson",
+        "//vendor/github.com/theupdateframework/go-tuf/data",
+        "//vendor/github.com/theupdateframework/go-tuf/internal/roles",
+        "//vendor/github.com/theupdateframework/go-tuf/pkg/keys",
+    ],
+)

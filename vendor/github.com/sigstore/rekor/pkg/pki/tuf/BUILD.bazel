@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tuf",
+    srcs = ["tuf.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/pki/tuf",
+    importpath = "github.com/sigstore/rekor/pkg/pki/tuf",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/rekor/pkg/pki/identity",
+        "//vendor/github.com/sigstore/rekor/pkg/util/jcs",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/theupdateframework/go-tuf/data",
+        "//vendor/github.com/theupdateframework/go-tuf/pkg/keys",
+        "//vendor/github.com/theupdateframework/go-tuf/verify",
+    ],
+)

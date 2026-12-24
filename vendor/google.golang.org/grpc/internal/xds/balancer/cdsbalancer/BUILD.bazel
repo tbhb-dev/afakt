@@ -19,7 +19,6 @@ vendored_library(
         "//vendor/google.golang.org/grpc/experimental/balancer/hostname",
         "//vendor/google.golang.org/grpc/experimental/balancer/weight",
         "//vendor/google.golang.org/grpc/grpclog",
-        "//vendor/google.golang.org/grpc/internal/balancer/nop",
         "//vendor/google.golang.org/grpc/internal/envconfig",
         "//vendor/google.golang.org/grpc/internal/grpclog",
         "//vendor/google.golang.org/grpc/internal/hierarchy",

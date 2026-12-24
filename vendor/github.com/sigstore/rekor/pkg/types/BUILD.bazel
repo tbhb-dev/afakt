@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "types",
+    srcs = [
+        "entries.go",
+        "error.go",
+        "test_util.go",
+        "types.go",
+        "versionmap.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/types",
+    importpath = "github.com/sigstore/rekor/pkg/types",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/strfmt",
+        "//vendor/github.com/go-viper/mapstructure/v2:mapstructure",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+        "//vendor/github.com/sigstore/rekor/pkg/internal/log",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/pkitypes",
+        "//vendor/github.com/sigstore/rekor/pkg/util/jcs",
+    ],
+)
