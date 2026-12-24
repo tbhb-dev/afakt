@@ -61,6 +61,7 @@ type Control struct {
 	checker *wirecheck.Checker
 	end     func(error) // ends the session
 	exited  func(guestv1.ContainerExitedParams)
+	execs   *execRegistry
 
 	// outbox has no buffer, so that a message which the writer didn't take never
 	// reaches the guest.
@@ -92,7 +93,7 @@ type answer struct {
 // writes, and another one reads.
 func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 	control := &Control{ //nolint:exhaustruct_v5 // the mutex starts at zero
-		checker: s.server.checker, end: s.end, exited: s.server.config.Exited,
+		checker: s.server.checker, end: s.end, exited: s.server.config.Exited, execs: s.execs,
 		pending: map[string]*call{}, starts: map[string]bool{},
 		outbox: make(chan []byte), slots: make(chan struct{}, maxCalls),
 		done: make(chan struct{}),
