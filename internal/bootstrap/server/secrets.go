@@ -63,7 +63,7 @@ func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 	}
 
 	//nolint:wrapcheck // Callers wrap with server context.
-	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
 }
 
 // lockVia takes the lock over the direct address, or else over the only one.

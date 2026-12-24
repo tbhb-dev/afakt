@@ -13,6 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
+const databaseFile = "server.db"
+
 func openStore(ctx context.Context, state string) (sqlite.Store, error) {
 	path := ":memory:"
 
@@ -26,7 +28,7 @@ func openStore(ctx context.Context, state string) (sqlite.Store, error) {
 			return sqlite.Store{}, fmt.Errorf("create workload state: %w", err)
 		}
 
-		path = filepath.Join(state, "server.db")
+		path = filepath.Join(state, databaseFile)
 	}
 
 	store, err := sqlite.Open(ctx, path)

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -107,6 +108,41 @@ func openStore(t *testing.T, path string) sqlite.Store {
 	})
 
 	return store
+}
+
+func TestCopy(t *testing.T) {
+	t.Parallel()
+
+	folder := filepath.Join(t.TempDir(), "with space, #1 and 100%20")
+	from, target := filepath.Join(folder, "from.db"), filepath.Join(folder, "it's new.db")
+
+	err := os.Mkdir(folder, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = sqlite.Copy(t.Context(), from, target)
+
+	made, _ := os.ReadDir(folder)
+	if err == nil || strings.Contains(err.Error(), "mode=") || len(made) != 0 {
+		t.Errorf("without a database: %v, and it made %v", err, made)
+	}
+
+	_, created := storetest.OpenSQL(t, "sqlite", from).
+		ExecContext(t.Context(), "CREATE TABLE kept (id integer)")
+	copied := sqlite.Copy(t.Context(), from, target)
+	_, used := storetest.OpenSQL(t, "sqlite", target).
+		ExecContext(t.Context(), "INSERT INTO kept VALUES (1)")
+
+	err = errors.Join(created, copied, used)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = sqlite.Copy(t.Context(), from, target)
+	if err == nil {
+		t.Error("it replaced a file")
+	}
 }
 
 func TestMigrations(t *testing.T) {

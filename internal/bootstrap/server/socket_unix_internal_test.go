@@ -7,7 +7,9 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"io/fs"
@@ -16,12 +18,15 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 )
 
@@ -189,15 +194,26 @@ func TestStatusCount(t *testing.T) {
 
 	wantStatus(t, socket, os.Getpid(), 0)
 
+	finish := halfWebhook(t, tcp)
+	wantStatus(t, socket, os.Getpid(), 1)
+	finish()
+	wantStatus(t, socket, os.Getpid(), 0)
+}
+
+// halfWebhook returns once the server works on a webhook that has sent half its
+// body. The function that it returns sends the rest, and expects the answer. The
+// server allows five seconds for both.
+func halfWebhook(t *testing.T, tcp string) func() {
+	t.Helper()
+
 	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", tcp)
 	if err != nil {
 		t.Fatal(err)
 
-		return
+		return nil
 	}
 
-	defer func() { _ = conn.Close() }()
-
+	t.Cleanup(func() { _ = conn.Close() })
 	requireOK(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
 	answers := bufio.NewReader(conn)
@@ -222,7 +238,141 @@ func TestStatusCount(t *testing.T) {
 
 	_, err = io.WriteString(conn, "{}")
 	requireOK(t, err)
+
+	return func() { expect("{}", http.StatusUnauthorized) }
+}
+
+//nolint:paralleltest // The signal reaches the server of each test in this process.
+func TestSIGHUPWaitsForRequest(t *testing.T) {
+	// This also keeps a signal after the server's end from ending the test.
+	hangups := make(chan os.Signal, 1)
+	signal.Notify(hangups, syscall.SIGHUP)
+	t.Cleanup(func() { signal.Stop(hangups) })
+
+	socket := filepath.Join(socketFolder(t), "server.sock")
+	addresses := make(chan string, 2)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	ended := make(chan error, 1)
+
+	go func() {
+		ended <- serve(t.Context(), log, listenerConfig("127.0.0.1", socket), nil,
+			[]byte("signing-key"), nil, new(secrets.Creator), new(httpapi.Requests))
+	}()
+
+	tcp := <-addresses
+	if other := <-addresses; tcp == socket {
+		tcp = other
+	}
+
+	finish := halfWebhook(t, tcp)
+
+	for range 2 {
+		requireOK(t, syscall.Kill(os.Getpid(), syscall.SIGHUP))
+		<-hangups
+	}
+
+	status, body := caller(t, "tcp", tcp)("GET /api/v1/health", "")
+	if status != http.StatusOK {
+		t.Errorf("another request after SIGHUP: %d %s", status, body)
+	}
+
 	wantStatus(t, socket, os.Getpid(), 1)
-	expect("{}", http.StatusUnauthorized)
-	wantStatus(t, socket, os.Getpid(), 0)
+	finish()
+
+	select {
+	case err := <-ended:
+		requireOK(t, err)
+	case <-time.After(10 * time.Second):
+		t.Error("the server still runs without a request")
+	}
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+
+	data, err := os.ReadFile(path) // #nosec G304 -- In a test's own folder.
+	requireOK(t, err)
+
+	return data
+}
+
+func TestTry(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = filepath.Join(socketFolder(t), "run")
+	path := filepath.Join(cfg.Folders.Store, databaseFile)
+	previous, folder := path+".previous", filepath.Join(cfg.Folders.Store, "try")
+
+	addresses := make(chan string, 2)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	discard := slog.New(slog.DiscardHandler)
+
+	requireOK(t, Try(t.Context(), discard, cfg))
+
+	left, err := os.ReadDir(cfg.Folders.Store)
+	if err != nil || len(left) != 0 {
+		t.Errorf("a try without a database left %v, %v", left, err)
+	}
+
+	// Another server runs, and a killed try left its folder.
+	cfg.Server.Socket = filepath.Join(cfg.Folders.Store, "server.sock")
+	serveSecrets(t, log, addresses, cfg.Server.Socket, nil)
+	requireOK(t, os.MkdirAll(filepath.Join(folder, databaseFile), folderMode))
+
+	database, version := earlierDatabase(t, path)
+	tryUnfinished(t, database, path, func() { requireOK(t, Try(t.Context(), discard, cfg)) })
+	wantStatus(t, cfg.Server.Socket, os.Getpid(), 0)
+
+	var kept, tables int
+
+	const query = `SELECT version, (SELECT count(*) FROM sqlite_schema WHERE name = 'unfinished')
+		FROM schema_migrations`
+	requireOK(t, storetest.OpenSQL(t, "sqlite", previous).
+		QueryRowContext(t.Context(), query).Scan(&kept, &tables))
+
+	if kept != version || tables != 0 {
+		t.Errorf("the copy has migration %d and %d unfinished tables, want %d and 0",
+			kept, tables, version)
+	}
+
+	// A version that can't use the database keeps the earlier copy.
+	_, err = database.ExecContext(t.Context(), "UPDATE schema_migrations SET version = 999")
+	requireOK(t, err)
+
+	before := readFile(t, previous)
+
+	ctx, cancel := context.WithTimeout(t.Context(), tryLimit/2)
+	defer cancel()
+
+	err = Try(ctx, discard, cfg)
+	if err == nil || !strings.Contains(err.Error(), "999") {
+		t.Errorf("a newer database: %v", err)
+	}
+
+	_, err = os.Lstat(folder)
+	if !errors.Is(err, fs.ErrNotExist) || !bytes.Equal(before, readFile(t, previous)) {
+		t.Errorf("the failed try left its folder or changed the copy: %v", err)
+	}
+}
+
+// tryUnfinished checks that try leaves the file of a database alone while another
+// connection has an unfinished change.
+func tryUnfinished(t *testing.T, database *sql.DB, path string, try func()) {
+	t.Helper()
+
+	change, err := database.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	_, err = change.ExecContext(t.Context(), "CREATE TABLE unfinished (id integer)")
+	requireOK(t, err)
+
+	before := readFile(t, path)
+
+	try()
+
+	if !bytes.Equal(before, readFile(t, path)) {
+		t.Error("the try changed the database")
+	}
+
+	requireOK(t, change.Rollback())
 }

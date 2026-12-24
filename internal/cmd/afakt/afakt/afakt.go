@@ -33,8 +33,8 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
-		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run, WorkerRun: worker.Run,
-		LocalWorkloads: localworkload.Workloads{},
+		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run, ServerTry: server.Try,
+		WorkerRun: worker.Run, LocalWorkloads: localworkload.Workloads{},
 	})
 
 	return root.Execute(ctx, cmd, args)

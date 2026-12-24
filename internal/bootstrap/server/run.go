@@ -13,7 +13,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
@@ -46,17 +48,26 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
-	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
-	if err != nil {
-		return err
-	}
-
 	lock, err := lockServer(ctx, log, cfg)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
 	defer func() { _ = lock.Release() }()
+
+	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots)
+}
+
+// runLocked is the part of run that needs the lock. The caller releases it.
+func runLocked(
+	ctx context.Context, log *slog.Logger, cfg config.Config, lock port.ServerLock,
+	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
+	dial llmupstream.Dial, roots *x509.CertPool,
+) error {
+	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
+	if err != nil {
+		return err
+	}
 
 	var store postgres.Store
 
@@ -167,6 +178,8 @@ func runServer(
 	return nil
 }
 
+// serve ends when ctx does. After SIGHUP, it ends at the first moment without a
+// request.
 func serve(
 	ctx context.Context,
 	log *slog.Logger,
@@ -177,6 +190,9 @@ func serve(
 	creator *secrets.Creator,
 	requests *httpapi.Requests,
 ) error {
+	ctx, stop := drainOnHangup(ctx, requests)
+	defer stop()
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
@@ -211,6 +227,33 @@ func serve(
 	}
 
 	return serveAll(ctx, log, endpoints, checks)
+}
+
+// drainOnHangup returns a context that also ends at the first moment without a
+// request after SIGHUP. More such signals do nothing. The function that it returns
+// ends the context and the watch for signals.
+func drainOnHangup(
+	ctx context.Context, requests *httpapi.Requests,
+) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+
+	// Started with nohup, the server outlives its terminal.
+	if signal.Ignored(syscall.SIGHUP) {
+		return ctx, cancel
+	}
+
+	hangups := make(chan os.Signal, 1)
+	signal.Notify(hangups, syscall.SIGHUP)
+
+	go func() {
+		select {
+		case <-hangups:
+			requests.Drain(cancel)
+		case <-ctx.Done():
+		}
+	}()
+
+	return ctx, func() { signal.Stop(hangups); cancel() }
 }
 
 func serviceChecks(

@@ -73,7 +73,7 @@ The server exits. afakt has no command that repairs the database.
 
 ### What to do
 
-If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand. On PostgreSQL, the error says what to set.
+If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. If the version that failed ran with `--try` before, `server.db.previous` beside the database is a copy from before the update. It lacks what the server stored after the try. Go back to it as in [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), but with a version that doesn't fail. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand. On PostgreSQL, the error says what to set.
 
 ### Not built yet
 

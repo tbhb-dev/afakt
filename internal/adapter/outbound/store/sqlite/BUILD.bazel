@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "sqlite",
     srcs = [
+        "copy.go",
         "doc.go",
         "lock.go",
         "migration.go",
@@ -38,6 +39,12 @@ go_library(
         "//vendor/github.com/golang-migrate/migrate/v4/database/sqlite",
         "//vendor/modernc.org/sqlite",
     ],
+)
+
+filegroup(
+    name = "migrations",
+    srcs = glob(["migrations/*.sql"]),
+    visibility = ["//internal/bootstrap/server:__pkg__"],
 )
 
 go_test(
