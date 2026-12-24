@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/list"
@@ -41,5 +42,34 @@ func TestRunCutsOnlyTheImage(t *testing.T) {
 	want := "an-id-that-stays-whole  exited  7     regis...  "
 	if err != nil || !strings.Contains(out.String(), want) {
 		t.Fatalf("narrow table: %q, %v", out.String(), err)
+	}
+}
+
+type lost struct{ factory.LocalWorkloads }
+
+func (lost) List(context.Context) ([]workload.Local, error) {
+	code := 7
+
+	return []workload.Local{
+		{ID: "a", State: workload.LocalLost, ExitCode: nil, Image: "", CreatedAt: time.Now()},
+		{ID: "b", State: workload.LocalLost, ExitCode: &code, Image: "", CreatedAt: time.Now()},
+	}, nil
+}
+
+// The main process of a lost workload has ended, with or without a known status.
+func TestRunShowsUnknownStatus(t *testing.T) {
+	t.Parallel()
+
+	var out, errs strings.Builder
+
+	var opts list.Options
+
+	opts.Limit, opts.Out, opts.Errors = 2, &out, &errs
+
+	err := list.Run(t.Context(), lost{LocalWorkloads: nil}, opts)
+
+	if err != nil || !strings.Contains(out.String(), "a   lost   unknown  ") ||
+		!strings.Contains(out.String(), "b   lost   7  ") {
+		t.Fatalf("table: %q, %v", out.String(), err)
 	}
 }

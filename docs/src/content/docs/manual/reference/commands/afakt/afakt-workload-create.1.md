@@ -63,7 +63,7 @@ The command gets no input, and no command shows its output yet.
 : The workload was created. Its command might already have ended.
 
 `1`
-: The workload didn't start.
+: The workload didn't start. If the virtual machine said why it couldn't start the container, the error has that reason.
 
 ## Examples
 

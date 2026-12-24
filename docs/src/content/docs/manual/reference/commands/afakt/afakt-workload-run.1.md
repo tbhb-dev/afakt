@@ -71,7 +71,7 @@ If `run` is gone before the command ends, the command is stopped. That happens w
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
 
 `125`
-: `afakt` failed. For example, the workload didn't start, someone deleted it, or the command line is wrong.
+: `afakt` failed. For example, the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason.
 
 `126`
 : The command can't be executed.
