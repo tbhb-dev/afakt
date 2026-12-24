@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "entries",
+    srcs = [
+        "create_log_entry_parameters.go",
+        "create_log_entry_responses.go",
+        "entries_client.go",
+        "get_log_entry_by_index_parameters.go",
+        "get_log_entry_by_index_responses.go",
+        "get_log_entry_by_uuid_parameters.go",
+        "get_log_entry_by_uuid_responses.go",
+        "search_log_query_parameters.go",
+        "search_log_query_responses.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/generated/client/entries",
+    importpath = "github.com/sigstore/rekor/pkg/generated/client/entries",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/errors",
+        "//vendor/github.com/go-openapi/runtime",
+        "//vendor/github.com/go-openapi/runtime/client",
+        "//vendor/github.com/go-openapi/strfmt",
+        "//vendor/github.com/go-openapi/swag/conv",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+    ],
+)

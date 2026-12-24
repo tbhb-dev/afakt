@@ -6,9 +6,13 @@ vendored_library(
         "callback_serializer.go",
         "event.go",
         "pubsub.go",
+        "refcounted.go",
     ],
     importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/grpcsync",
     importpath = "google.golang.org/grpc/internal/grpcsync",
     visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
-    deps = ["//vendor/google.golang.org/grpc/internal/buffer"],
+    deps = [
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/buffer",
+    ],
 )

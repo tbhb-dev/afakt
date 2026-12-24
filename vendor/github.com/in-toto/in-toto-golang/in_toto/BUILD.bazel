@@ -1,0 +1,81 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "in_toto",
+    srcs = [
+        "attestations.go",
+        "certconstraint.go",
+        "envelope.go",
+        "hashlib.go",
+        "keylib.go",
+        "match.go",
+        "model.go",
+        "rulelib.go",
+        "runlib.go",
+        "util.go",
+        "util_unix.go",
+        "util_windows.go",
+        "verifylib.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/in-toto/in-toto-golang/in_toto",
+    importpath = "github.com/in-toto/in-toto-golang/in_toto",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/in-toto/attestation/go/v1:go",
+        "//vendor/github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/common",
+        "//vendor/github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/v0.1:v0_1",
+        "//vendor/github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/v0.2:v0_2",
+        "//vendor/github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/v1:slsa_provenance",
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/cjson",
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/dsse",
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/signerverifier",
+        "//vendor/github.com/shibumi/go-pathspec",
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:js": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)

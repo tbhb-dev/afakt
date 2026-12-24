@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "v0_0_1",
+    srcs = ["entry.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/types/hashedrekord/v0.0.1",
+    importpath = "github.com/sigstore/rekor/pkg/types/hashedrekord/v0.0.1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/strfmt",
+        "//vendor/github.com/go-openapi/swag/conv",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+        "//vendor/github.com/sigstore/rekor/pkg/internal/log",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/pkitypes",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/x509",
+        "//vendor/github.com/sigstore/rekor/pkg/types",
+        "//vendor/github.com/sigstore/rekor/pkg/types/hashedrekord",
+        "//vendor/github.com/sigstore/rekor/pkg/util",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/options",
+    ],
+)

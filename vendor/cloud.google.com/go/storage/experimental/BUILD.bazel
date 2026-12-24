@@ -2,7 +2,10 @@ load("//:vendor.bzl", "vendored_library")
 
 vendored_library(
     name = "experimental",
-    srcs = ["experimental.go"],
+    srcs = [
+        "buffer_pool.go",
+        "experimental.go",
+    ],
     importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/storage/experimental",
     importpath = "cloud.google.com/go/storage/experimental",
     visibility = ["//visibility:public"],

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "verifier",
+    srcs = ["verifier.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor-tiles/v2/pkg/types/verifier",
+    importpath = "github.com/sigstore/rekor-tiles/v2/pkg/types/verifier",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/sigstore/rekor-tiles/v2/pkg/generated/protobuf"],
+)

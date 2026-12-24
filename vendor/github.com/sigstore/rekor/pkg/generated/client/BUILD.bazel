@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "client",
+    srcs = ["rekor_client.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/generated/client",
+    importpath = "github.com/sigstore/rekor/pkg/generated/client",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/runtime",
+        "//vendor/github.com/go-openapi/runtime/client",
+        "//vendor/github.com/go-openapi/strfmt",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/client/entries",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/client/index",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/client/pubkey",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/client/tlog",
+    ],
+)

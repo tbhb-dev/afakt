@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "dilithium.go",
+        "mat.go",
+        "pack.go",
+        "params.go",
+        "rounding.go",
+        "sample.go",
+        "vec.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/sign/mldsa/mldsa65/internal",
+    importpath = "github.com/cloudflare/circl/sign/mldsa/mldsa65/internal",
+    visibility = ["//vendor/github.com/cloudflare/circl/sign/mldsa/mldsa65:__subpackages__"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/internal/sha3",
+        "//vendor/github.com/cloudflare/circl/sign/internal/dilithium",
+        "//vendor/github.com/cloudflare/circl/simd/keccakf1600",
+    ],
+)

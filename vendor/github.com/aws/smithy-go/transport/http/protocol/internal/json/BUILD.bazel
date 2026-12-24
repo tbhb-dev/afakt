@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "json",
+    srcs = [
+        "error.go",
+        "ext.go",
+        "parser.go",
+        "scanner.go",
+        "shape_deserializer.go",
+        "shape_serializer.go",
+        "stack.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/transport/http/protocol/internal/json",
+    importpath = "github.com/aws/smithy-go/transport/http/protocol/internal/json",
+    visibility = ["//vendor/github.com/aws/smithy-go/transport/http/protocol:__subpackages__"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go",
+        "//vendor/github.com/aws/smithy-go/document",
+        "//vendor/github.com/aws/smithy-go/document/json",
+        "//vendor/github.com/aws/smithy-go/encoding",
+        "//vendor/github.com/aws/smithy-go/internal/serde",
+        "//vendor/github.com/aws/smithy-go/time",
+        "//vendor/github.com/aws/smithy-go/traits",
+        "//vendor/github.com/aws/smithy-go/transport/http/protocol/internal/json/internal/stdlib",
+    ],
+)

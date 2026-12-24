@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "log",
+    srcs = ["logger.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/internal/log",
+    importpath = "github.com/sigstore/rekor/pkg/internal/log",
+    visibility = ["//vendor/github.com/sigstore/rekor/pkg:__subpackages__"],
+)

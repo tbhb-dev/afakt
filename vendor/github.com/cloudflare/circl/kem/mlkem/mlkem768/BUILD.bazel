@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mlkem768",
+    srcs = ["kyber.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/kem/mlkem/mlkem768",
+    importpath = "github.com/cloudflare/circl/kem/mlkem/mlkem768",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/internal/sha3",
+        "//vendor/github.com/cloudflare/circl/kem",
+        "//vendor/github.com/cloudflare/circl/pke/kyber/kyber768",
+    ],
+)
