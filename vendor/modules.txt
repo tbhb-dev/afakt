@@ -80,6 +80,101 @@ codeberg.org/miekg/dns/pkg/pool
 codeberg.org/miekg/dns/rdata
 codeberg.org/miekg/dns/svcb
 codeberg.org/miekg/dns/svcb/svcbutil
+# cuelang.org/go v0.18.1
+## explicit; go 1.26.0
+cuelang.org/go/cue
+cuelang.org/go/cue/ast
+cuelang.org/go/cue/ast/astutil
+cuelang.org/go/cue/build
+cuelang.org/go/cue/cuecontext
+cuelang.org/go/cue/errors
+cuelang.org/go/cue/format
+cuelang.org/go/cue/inject/embed
+cuelang.org/go/cue/literal
+cuelang.org/go/cue/parser
+cuelang.org/go/cue/scanner
+cuelang.org/go/cue/stats
+cuelang.org/go/cue/token
+cuelang.org/go/encoding/ini
+cuelang.org/go/encoding/json
+cuelang.org/go/encoding/jsonschema
+cuelang.org/go/encoding/jsonschema/internal/structbuilder
+cuelang.org/go/encoding/openapi
+cuelang.org/go/encoding/protobuf
+cuelang.org/go/encoding/protobuf/jsonpb
+cuelang.org/go/encoding/protobuf/pbinternal
+cuelang.org/go/encoding/protobuf/textproto
+cuelang.org/go/encoding/toml
+cuelang.org/go/encoding/xml/koala
+cuelang.org/go/internal
+cuelang.org/go/internal/anyhash
+cuelang.org/go/internal/anyunique
+cuelang.org/go/internal/astinternal
+cuelang.org/go/internal/cli
+cuelang.org/go/internal/core/adt
+cuelang.org/go/internal/core/compile
+cuelang.org/go/internal/core/convert
+cuelang.org/go/internal/core/debug
+cuelang.org/go/internal/core/dep
+cuelang.org/go/internal/core/export
+cuelang.org/go/internal/core/layer
+cuelang.org/go/internal/core/runtime
+cuelang.org/go/internal/core/subsume
+cuelang.org/go/internal/core/toposort
+cuelang.org/go/internal/core/walk
+cuelang.org/go/internal/cuedebug
+cuelang.org/go/internal/cueexperiment
+cuelang.org/go/internal/cueversion
+cuelang.org/go/internal/encoding
+cuelang.org/go/internal/encoding/json
+cuelang.org/go/internal/encoding/yaml
+cuelang.org/go/internal/encoding/yaml/goccy
+cuelang.org/go/internal/encoding/yaml/yamlbase
+cuelang.org/go/internal/filetypes
+cuelang.org/go/internal/iterutil
+cuelang.org/go/internal/mod/modfiledata
+cuelang.org/go/internal/mod/semver
+cuelang.org/go/internal/pkg
+cuelang.org/go/internal/pretty
+cuelang.org/go/internal/source
+cuelang.org/go/internal/task
+cuelang.org/go/internal/value
+cuelang.org/go/mod/module
+cuelang.org/go/pkg
+cuelang.org/go/pkg/crypto/ed25519
+cuelang.org/go/pkg/crypto/hmac
+cuelang.org/go/pkg/crypto/md5
+cuelang.org/go/pkg/crypto/sha1
+cuelang.org/go/pkg/crypto/sha256
+cuelang.org/go/pkg/crypto/sha512
+cuelang.org/go/pkg/encoding/base64
+cuelang.org/go/pkg/encoding/csv
+cuelang.org/go/pkg/encoding/hex
+cuelang.org/go/pkg/encoding/json
+cuelang.org/go/pkg/encoding/openapi
+cuelang.org/go/pkg/encoding/toml
+cuelang.org/go/pkg/encoding/yaml
+cuelang.org/go/pkg/html
+cuelang.org/go/pkg/list
+cuelang.org/go/pkg/math
+cuelang.org/go/pkg/math/bits
+cuelang.org/go/pkg/net
+cuelang.org/go/pkg/path
+cuelang.org/go/pkg/regexp
+cuelang.org/go/pkg/strconv
+cuelang.org/go/pkg/strings
+cuelang.org/go/pkg/struct
+cuelang.org/go/pkg/text/tabwriter
+cuelang.org/go/pkg/text/template
+cuelang.org/go/pkg/time
+cuelang.org/go/pkg/tool
+cuelang.org/go/pkg/tool/cli
+cuelang.org/go/pkg/tool/exec
+cuelang.org/go/pkg/tool/file
+cuelang.org/go/pkg/tool/http
+cuelang.org/go/pkg/tool/os
+cuelang.org/go/pkg/uuid
+cuelang.org/go/tools/flow
 # cyphar.com/go-pathrs v0.2.1
 ## explicit; go 1.18
 cyphar.com/go-pathrs
@@ -535,6 +630,9 @@ github.com/cncf/xds/go/xds/data/orca/v3
 github.com/cncf/xds/go/xds/service/orca/v3
 github.com/cncf/xds/go/xds/type/matcher/v3
 github.com/cncf/xds/go/xds/type/v3
+# github.com/cockroachdb/apd/v3 v3.2.4-0.20261022180432-e9c7a71a8579
+## explicit; go 1.17
+github.com/cockroachdb/apd/v3
 # github.com/containerd/btrfs/v2 v2.0.0
 ## explicit; go 1.19
 github.com/containerd/btrfs/v2
@@ -982,6 +1080,9 @@ github.com/ebitengine/purego/objc
 ## explicit; go 1.13
 github.com/emicklei/go-restful/v3
 github.com/emicklei/go-restful/v3/log
+# github.com/emicklei/proto v1.14.3
+## explicit; go 1.12
+github.com/emicklei/proto
 # github.com/emirpasic/gods v1.18.1
 ## explicit; go 1.2
 github.com/emirpasic/gods/containers
@@ -1239,7 +1340,7 @@ github.com/go-sql-driver/mysql/internal/compression
 ## explicit; go 1.18
 github.com/go-viper/mapstructure/v2
 github.com/go-viper/mapstructure/v2/internal/errors
-# github.com/goccy/go-yaml v1.19.2
+# github.com/goccy/go-yaml v1.19.3-0.20260407131736-edee2f91616c
 ## explicit; go 1.21.0
 github.com/goccy/go-yaml
 github.com/goccy/go-yaml/ast
@@ -1510,6 +1611,9 @@ github.com/mistifyio/go-zfs/v3
 # github.com/mitchellh/copystructure v1.2.0
 ## explicit; go 1.15
 github.com/mitchellh/copystructure
+# github.com/mitchellh/go-wordwrap v1.0.1
+## explicit; go 1.14
+github.com/mitchellh/go-wordwrap
 # github.com/mitchellh/mapstructure v1.5.0
 ## explicit; go 1.14
 github.com/mitchellh/mapstructure
@@ -1603,8 +1707,8 @@ github.com/oklog/ulid/v2
 github.com/olivere/elastic/v7
 github.com/olivere/elastic/v7/config
 github.com/olivere/elastic/v7/uritemplates
-# github.com/opencontainers/go-digest v1.0.0
-## explicit; go 1.13
+# github.com/opencontainers/go-digest v1.0.1-0.20261015205711-63db54280247
+## explicit; go 1.18
 github.com/opencontainers/go-digest
 github.com/opencontainers/go-digest/digestset
 # github.com/opencontainers/image-spec v1.1.1
@@ -1640,7 +1744,7 @@ github.com/pelletier/go-toml/v2
 github.com/pelletier/go-toml/v2/internal/parserbridge
 github.com/pelletier/go-toml/v2/internal/tracker
 github.com/pelletier/go-toml/v2/unstable
-# github.com/petermattis/goid v0.0.0-20240813172612-4fcff4a6cae7
+# github.com/petermattis/goid v0.0.0-20260716134002-a9b348f0a2b9
 ## explicit; go 1.17
 github.com/petermattis/goid
 # github.com/pjbgf/sha1cd v0.6.0
@@ -1683,6 +1787,18 @@ github.com/prometheus/otlptranslator
 github.com/prometheus/procfs
 github.com/prometheus/procfs/internal/fs
 github.com/prometheus/procfs/internal/parsers
+# github.com/protocolbuffers/txtpbfmt v0.0.0-20261013103202-7c8a61a7a736
+## explicit; go 1.19
+github.com/protocolbuffers/txtpbfmt/ast
+github.com/protocolbuffers/txtpbfmt/config
+github.com/protocolbuffers/txtpbfmt/impl
+github.com/protocolbuffers/txtpbfmt/logger
+github.com/protocolbuffers/txtpbfmt/parser
+github.com/protocolbuffers/txtpbfmt/printer
+github.com/protocolbuffers/txtpbfmt/quote
+github.com/protocolbuffers/txtpbfmt/sort
+github.com/protocolbuffers/txtpbfmt/unquote
+github.com/protocolbuffers/txtpbfmt/wrap
 # github.com/rcrowley/go-metrics v0.0.0-20250401214520-65e299d6c5c9
 ## explicit
 github.com/rcrowley/go-metrics
@@ -1695,7 +1811,7 @@ github.com/robfig/cron
 # github.com/robfig/cron/v3 v3.0.1
 ## explicit; go 1.12
 github.com/robfig/cron/v3
-# github.com/rogpeppe/go-internal v1.16.0
+# github.com/rogpeppe/go-internal v1.16.1-0.20261005065351-38c169d642f5
 ## explicit; go 1.25
 github.com/rogpeppe/go-internal/diff
 github.com/rogpeppe/go-internal/imports
@@ -1895,8 +2011,8 @@ github.com/temporalio/tchannel-go/tnet
 github.com/temporalio/tchannel-go/tos
 github.com/temporalio/tchannel-go/trand
 github.com/temporalio/tchannel-go/typed
-# github.com/tetratelabs/wazero v1.11.0
-## explicit; go 1.24.0
+# github.com/tetratelabs/wazero v1.12.0
+## explicit; go 1.25.0
 github.com/tetratelabs/wazero
 github.com/tetratelabs/wazero/api
 github.com/tetratelabs/wazero/experimental
@@ -1914,7 +2030,6 @@ github.com/tetratelabs/wazero/internal/engine/wazevo/ssa
 github.com/tetratelabs/wazero/internal/engine/wazevo/wazevoapi
 github.com/tetratelabs/wazero/internal/expctxkeys
 github.com/tetratelabs/wazero/internal/filecache
-github.com/tetratelabs/wazero/internal/fsapi
 github.com/tetratelabs/wazero/internal/ieee754
 github.com/tetratelabs/wazero/internal/internalapi
 github.com/tetratelabs/wazero/internal/leb128
@@ -2620,7 +2735,7 @@ golang.org/x/crypto/ssh
 golang.org/x/crypto/ssh/agent
 golang.org/x/crypto/ssh/internal/bcrypt_pbkdf
 golang.org/x/crypto/ssh/knownhosts
-# golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4
+# golang.org/x/exp v0.0.0-20261120130654-b6de8d37927a
 ## explicit; go 1.26.0
 golang.org/x/exp/maps
 # golang.org/x/exp/typeparams v0.0.0-20260908205506-85c1c2202aba
@@ -2686,6 +2801,10 @@ golang.org/x/term
 ## explicit; go 1.26.0
 golang.org/x/text/cases
 golang.org/x/text/currency
+golang.org/x/text/encoding
+golang.org/x/text/encoding/internal
+golang.org/x/text/encoding/internal/identifier
+golang.org/x/text/encoding/unicode
 golang.org/x/text/feature/plural
 golang.org/x/text/internal
 golang.org/x/text/internal/catmsg
@@ -2695,6 +2814,7 @@ golang.org/x/text/internal/language/compact
 golang.org/x/text/internal/number
 golang.org/x/text/internal/stringset
 golang.org/x/text/internal/tag
+golang.org/x/text/internal/utf8internal
 golang.org/x/text/language
 golang.org/x/text/message
 golang.org/x/text/message/catalog

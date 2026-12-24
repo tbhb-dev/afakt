@@ -17,7 +17,7 @@ x-afakt-fault-evidence: assumed
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedFirstWrite"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]

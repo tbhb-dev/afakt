@@ -6,23 +6,15 @@ package main
 
 import (
 	"context"
-	"log"
 	"os"
 
-	"go.tbhb.dev/afakt/internal/bootstrap/workload"
+	afaktworkload "go.tbhb.dev/afakt/internal/cmd/afakt-workload/afakt-workload"
 )
 
 var version = "dev"
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		_, _ = os.Stdout.WriteString(version + "\n")
-
-		return
-	}
-
-	err := workload.Run(context.Background(), os.Args[1:])
-	if err != nil {
-		log.Fatal(err)
-	}
+	// Other programs cancel their context on a signal. This one owns a running
+	// workload, and the code that runs the workload decides how a signal ends it.
+	os.Exit(afaktworkload.Main(context.Background(), version, os.Args[1:], os.Stdout, os.Stderr))
 }

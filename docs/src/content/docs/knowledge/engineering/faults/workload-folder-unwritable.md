@@ -15,9 +15,9 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedFirstWrite"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedStartReportsLeftovers"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestCreateReportsFilesLeft"
     shows: stand-in

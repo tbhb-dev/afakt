@@ -39,7 +39,9 @@ func loopback(t *testing.T) *net.TCPListener {
 }
 
 // Both the guest session and the destination use real sockets.
-func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
+func tunnelSession(
+	t *testing.T, changes ...func(*guestconn.Config),
+) (*hostconn.Session, *net.TCPListener) {
 	t.Helper()
 
 	host, guest, err := shared.New()
@@ -65,6 +67,10 @@ func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
 
 			return conn, err //nolint:wrapcheck // test dialer
 		},
+	}
+
+	for _, change := range changes {
+		change(&config)
 	}
 
 	go func() { served <- guestconn.Serve(ctx, listener, host, config) }()

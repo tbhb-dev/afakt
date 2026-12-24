@@ -23,9 +23,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestKillReportsFilesLeft"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedDeletionKeepsLog"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedDeletionKeepsLog"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedStartReportsLeftovers"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]

@@ -21,11 +21,11 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchGivesReason"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedStartKeepsLog"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartKeepsLog"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestFailedStartsKeepFewLogs"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartsKeepFewLogs"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/failed_test.go#TestSlowStartKeepsLog"
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestSlowStartKeepsLog"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
@@ -36,7 +36,7 @@ x-afakt-code:
     names: [launchLimit, removeFiles, guestReason]
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
     names: [refused]
-  - file: internal/adapter/outbound/vmprovider/failed.go
+  - file: internal/adapter/outbound/vmprovider/launch.go
     names: [failed, keepLog]
 ---
 

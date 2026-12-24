@@ -6,10 +6,14 @@ sidebar:
 description: "What a supervisor writes about its workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
+x-afakt-values:
+  - text: 1 MiB
+    file: internal/adapter/outbound/vmprovider/provider.go
+    code: bootLog = 1 << 20
 x-afakt-relations:
   protected-by:
     - ../controls/control-key.md
