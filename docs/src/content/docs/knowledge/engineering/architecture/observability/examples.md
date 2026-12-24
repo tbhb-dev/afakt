@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 2}
 
 # Good and bad telemetry
 
-These examples go with the [observability standard](../../../../../../rules/engineering/observability.yaml) and [How afakt records telemetry](instrumentation.md). Nobody has built the shared wrappers yet. Once they exist, each pair becomes a test case for its check.
+These examples go with the [observability standard](../../../../../../rules/engineering/observability.yaml) and [How afakt records telemetry](instrumentation.md). `faults.Call` and `faults.Retry` exist, but they don't record anything yet. Nobody has built the other shared wrappers. Once they all work, each pair becomes a test case for its check.
 
 ## An error that goes up
 
@@ -70,10 +70,13 @@ if err != nil {
 }
 ```
 
-**Good:** `Retry` records it all, in the right way.
+**Good:** `Retry` records it all, in the right way (proposed).
 
 ```go
-return faults.Retry(ctx, faults.ImageRegistryUnreachable, registry, pull)
+return faults.Retry(ctx, faults.Options{
+	Operation: "image.pull", Subject: registry, Limit: time.Hour, Tries: 3,
+	Fault: faults.ImageRegistryUnreachable, Reporter: reporter,
+}, pull)
 ```
 
 **Check:** `depguard` refuses the OpenTelemetry packages outside the wrappers.
