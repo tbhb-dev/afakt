@@ -52,7 +52,7 @@ tokens_json: "tokens.json\ndesign/packages/tokens"
 cliprompt: "internal/support/cliprompt\nPrompts & spinners"
 cliout: "internal/support/cliout\nProfiles, styles, tables, errors"
 clitokens: "internal/support/clitokens\nPalette and marks\n(stdlib only)"
-charm_tui: "bubbletea/v2\nbubbles/v2/spinner\nx/term"
+xterm: "x/term"
 charm_style: "lipgloss/v2\ncolorprofile\nx/term"
 
 cmd -> cmdutil: "report errors"
@@ -62,11 +62,11 @@ cmd -> cliout: "render"
 cliprompt -> cliout: "progress style"
 tokens_json -> clitokens: "generate"
 cliout -> clitokens: "palette & marks"
-cliprompt -> charm_tui: "wraps"
+cliprompt -> xterm: "reads keys"
 cliout -> charm_style: "wraps"
 ```
 
-A command that only imports `cliout` can format output without depending on Bubble Tea. The dependency runs from `cliprompt` to `cliout`. Both packages exclude `cmdutil` from their imports.
+A command that only imports `cliout` can format output without the prompt reader. The dependency runs from `cliprompt` to `cliout`, and `cliprompt` imports nothing from Charm. Both packages exclude `cmdutil` from their imports.
 
 ## Go interfaces and Charm module mapping
 
@@ -207,17 +207,17 @@ func (s *Session) Spin(
 ) error
 ```
 
-`WaitEnter` checks the same interaction flag as `Confirm`, writes to `stderr` and waits for Enter or cancellation. For [progress](/knowledge/design/cli/waiting-and-progress/), wrap `charm.land/bubbletea/v2` (`v2.4.1`) and `charm.land/bubbles/v2/spinner` (`v2.2.2`). Run the work once. Disable terminal input for the spinner. Clear it before reporting the outcome.
+`WaitEnter` checks the same interaction flag as `Confirm`, writes to `stderr` and waits for Enter or cancellation. For [progress](/knowledge/design/cli/waiting-and-progress/), draw the spinner with the session's own reader on `golang.org/x/term`, as `Secret` does. The comparison of prompt libraries kept that reader, because Bubble Tea would save 35 of about 280 lines and add 13 modules with about 51,000 lines. Run the work once. Disable terminal input for the spinner. Clear it before reporting the outcome.
 
 - Suppress progress in quiet and JSON modes by calling `fn(ctx)` directly.
-- After 200 ms, if work continues and `caps.Animate` is false, print one static line. Skip Bubble Tea on this path.
+- After 200 ms, if work continues and `caps.Animate` is false, print one static line.
 - With animation enabled, show a spinner after that delay. Keep motion under `NO_COLOR` unless a separate rule disables it.
 
-Leave `charm.land/huh/v2` out until a command needs a form or picker. Its `v2.0.3` spinner even hides and shows the cursor and probes the background in `runAccessible`. The session can avoid that work and the extra dependencies below.
+Leave `charm.land/huh/v2` and `charm.land/bubbles/v2` out until a command needs a form or picker. Its `v2.0.3` spinner even hides and shows the cursor and probes the background in `runAccessible`. The session can avoid that work and the extra dependencies below.
 
 ## Architecture lint rule (`.go-arch-lint.yml` and `.golangci.yml`)
 
-Because `.go-arch-lint.yml` sets `allow.depOnAnyVendor: false`, declaring Charm modules as named vendors and granting `canUse` only to `s_cliout` and `s_cliprompt` refuses Charm imports everywhere else in the repository (`tbhb-dev/afakt#977` V1).
+Because `.go-arch-lint.yml` sets `allow.depOnAnyVendor: false`, declaring Charm modules as named vendors and granting `canUse` only to `s_cliout` refuses Charm imports everywhere else in the repository (`tbhb-dev/afakt#977` V1).
 
 ```yaml
 components:
@@ -231,15 +231,11 @@ vendors:
       - charm.land/lipgloss/v2
       - charm.land/lipgloss/v2/table
       - github.com/charmbracelet/colorprofile
-  charm_tui:
-    in:
-      - charm.land/bubbletea/v2
-      - charm.land/bubbles/v2/spinner
 
 deps:
   s_clitokens: {mayDependOn: [s_clitokens]}
   s_cliout: {mayDependOn: [s_clitokens, s_cliout], canUse: [charm_style, term]}
-  s_cliprompt: {mayDependOn: [s_cliout, s_cliprompt], canUse: [charm_tui, term]}
+  s_cliprompt: {mayDependOn: [s_cliout, s_cliprompt], canUse: [term]}
 ```
 
 Extend the existing `mayDependOn` lists in the same changes that introduce the imports. Preserve the other grants.
@@ -256,7 +252,7 @@ The sign-in plan grants `term` to `s_cliprompt` and adds the grants for its init
 Add two guards alongside `.go-arch-lint.yml`.
 
 1. **`.golangci.yml` `depguard` (`all files`).** Deny `charm.land/lipgloss/v2/compat` everywhere with a message explaining its `init()` side effects.
-2. **`arch_violation_test.sh`.** Add negative fixtures confirming that importing `charm.land/lipgloss/v2` from `internal/cmd/afakt/workload/list` or `charm.land/bubbletea/v2` from `internal/support/cliout` fails `go_arch_lint_test`.
+2. **`arch_violation_test.sh`.** Add negative fixtures confirming that importing `charm.land/lipgloss/v2` from `internal/cmd/afakt/workload/list` or from `internal/support/cliprompt` fails `go_arch_lint_test`.
 
 ## Token generation from `tokens.json`
 
@@ -278,14 +274,14 @@ The original plan records checks on `2026-12-24` against [Dependencies standard]
 
 ### Dependency criteria (`tbhb-dev/afakt#941`)
 
-All five modules are non-fork repositories maintained by Charm (a company), use tagged releases with GitHub Actions CI (`build.yml`, `lint.yml`), have zero open OSV advisories, publish an organization security policy (`vt100@charm.sh`), and appear in GitHub's official `cli/cli` `go.mod`.
+Each module checked is a non-fork repository maintained by Charm (a company), with tagged releases, GitHub Actions CI (`build.yml`, `lint.yml`), zero open OSV advisories and an organization security policy (`vt100@charm.sh`). Each appears in GitHub's official `cli/cli` `go.mod`.
 
 | Module | Version (released) | Active 12m contributors | Other well-known user (`012`) | License closure (`013`) | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `charm.land/lipgloss/v2` | `v2.1.1` (2026-11-15) | 2+ humans with 5+ commits | `goreleaser/goreleaser` | `MIT`, `BSD-3-Clause` | Pure styling and `table` |
 | `github.com/charmbracelet/colorprofile` | `v0.4.3` (2026-03-09) | Maintained by Charm | `goreleaser/goreleaser` | `MIT` | Color profile detection |
-| `charm.land/bubbletea/v2` | `v2.4.1` (2026-12-16) | 2+ humans with 5+ commits | `cli/cli` | `MIT`, `BSD-3-Clause` | Lazy loading omits test-only `cvt` |
-| `charm.land/bubbles/v2` | `v2.2.2` (2026-11-20) | 4 humans with 5+ commits | `cli/cli` | `MIT`, `BSD-3-Clause` | Only `spinner` imported first |
+| `charm.land/bubbletea/v2` (not used) | `v2.4.1` (2026-12-16) | 2+ humans with 5+ commits | `cli/cli` | `MIT`, `BSD-3-Clause` | Lazy loading omits test-only `cvt` |
+| `charm.land/bubbles/v2` (deferred) | `v2.2.2` (2026-11-20) | 4 humans with 5+ commits | `cli/cli` | `MIT`, `BSD-3-Clause` | Only `spinner` imported first |
 | `charm.land/huh/v2` (deferred) | `v2.0.3` (2026-03-10) | Maintained by Charm | `cli/cli` | `MIT`, `BSD-3-Clause` | Pulls archived `mitchellh/hashstructure/v2` |
 
 ### Modules, lines, binary size, and start time (`tbhb-dev/afakt#969`)
@@ -296,7 +292,7 @@ Built on Linux amd64 with Go 1.27.5 (`-ldflags="-s -w"` for stripped binary size
 | --- | --- | --- | --- | --- | --- |
 | Baseline (Cobra `v1.10.2` only) | 0 | 0 | 0 | 2.45 MiB | 4.13 ms |
 | + `lipgloss/v2` + `colorprofile` (`cliout`) | 12 | 15 | 41,712 | 3.89 MiB (+1.44 MiB) | 4.67 ms (+0.54 ms) |
-| + `bubbletea/v2` + `bubbles/v2/spinner` (`cliprompt`) | 15 | 20 | 61,733 | 4.05 MiB (+1.60 MiB) | 4.39 ms (+0.26 ms) |
+| + `bubbletea/v2` + `bubbles/v2/spinner` (not used) | 15 | 20 | 61,733 | 4.05 MiB (+1.60 MiB) | 4.39 ms (+0.26 ms) |
 | + `bubbles/v2/textinput` (excluded) | 16 | 25 | 63,060 | 4.10 MiB (+1.65 MiB) | 5.72 ms (+1.59 ms) |
 | + `huh/v2` (deferred) | 21 | 38 | 72,076 | 4.11 MiB (+1.66 MiB) | 5.68 ms (+1.55 ms) |
 
@@ -332,6 +328,6 @@ The sign-in plan includes the initial session and its callers. They can run befo
 | --- | --- | --- |
 | 1. Tokens and rules | Generate `clitokens`, add marks, and check contrast. In this first code change, amend [Human command-line experience](/knowledge/design/rules/ux-cli-human/) to cover color alone under `NO_COLOR`, plain unattended runs in `CI` and linear output with terminal prompts under `ACCESSIBLE`. | `//design/packages/tokens:contrast`, `clitokens_sync_test`, docs, and architecture tests |
 | 2. Output for sign-in | Add `cliout.Detect` and `Printer` for styles, marks, hints, and errors. Restrict Lip Gloss and color profiles to `cliout`. | Unit tests, golden output, architecture, and import violation tests |
-| 3. Pauses and progress | Extend the sign-in session with `WaitEnter` and `Spin`. Restrict Bubble Tea and Bubbles to `cliprompt`. | Idle pipe, pseudo-terminal and static progress tests |
+| 3. Pauses and progress | Extend the sign-in session with `WaitEnter` and `Spin`, on the session's own reader. `cliprompt` imports nothing from Charm. | Idle pipe, pseudo-terminal and static progress tests |
 | 4. Sign-in output | Wire the factory, `cmdutil.Exit` and sign-in commands to the printers and progress methods. Add each caller's import grant with its first import. | Command tests for interactive sign-in, `--secret`, `--stdin`, automation, and hints. Measure startup against `tbhb-dev/afakt#969`. |
 | Later, after sign-in | Add `Table` and `Detail` with the workload list and view changes. Grant the leaves access to `cliout`. | Narrow terminals, complete piped records, and escaped cells |
