@@ -24,7 +24,7 @@ import (
 // The waits between tries are random, and a seed doesn't fix them. So tries take whole minutes, and limits and cancels
 // come a little after a whole minute, where no wait can end. Then the length of a wait never changes a result.
 const (
-	mostTries = 6                // The waits between so many tries take 16 seconds at most.
+	mostTries = 6                // The waits between so many tries take less than 10 seconds.
 	hour      = 60 * time.Minute // Longer than any limit here.
 	never     = -1
 )
