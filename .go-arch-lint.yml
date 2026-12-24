@@ -75,6 +75,8 @@ components:
   cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
   cmd_apigen: {in: cmd/apigen}
+  faultgen: {in: internal/cmd/faultgen/faultgen}
+  cmd_faultgen: {in: cmd/faultgen}
   api: {in: api/**}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
@@ -138,6 +140,7 @@ components:
   # support, one each
   s_cliprompt: {in: internal/support/cliprompt}
   s_errs: {in: internal/support/errs}
+  s_faults: {in: internal/support/faults/**}
   s_safego: {in: internal/support/safego}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
@@ -340,6 +343,7 @@ deps:
 
   s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
+  s_faults: {mayDependOn: [s_errs, s_faults]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
@@ -362,12 +366,14 @@ deps:
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}
   cmd_apigen: {mayDependOn: [apigen_command]}
+  faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
+  cmd_faultgen: {mayDependOn: [faultgen]}
   api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
                         s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, config, cmdutil, cmdutiltest, service, domain]
+                  afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra]
   afakt_factory: {mayDependOn: [service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
