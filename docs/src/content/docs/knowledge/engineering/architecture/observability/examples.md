@@ -16,9 +16,9 @@ sidebar: {label: Examples, order: 2}
 
 # Good and bad telemetry
 
-These examples go with the [observability standard](../../rules/observability.md) and [Telemetry in code](instrumentation.md). Nobody has built the shared wrappers yet. Once they exist, each pair becomes a test case for its check.
+These examples go with the [observability standard](../../rules/observability.md) and [How afakt records telemetry](instrumentation.md). Nobody has built the shared wrappers yet. Once they exist, each pair becomes a test case for its check.
 
-## An error on its way up
+## An error that goes up
 
 **Bad:** it's logged here, and again by each caller. The message has the ID in it, so no query finds all cases.
 
@@ -47,7 +47,7 @@ if err != nil {
 slog.Info("workload started in " + dir)
 ```
 
-**Good:** the logger comes from the caller, the context has the trace, and the ID is an attribute.
+**Good:** the logger comes from the caller, and the context has the trace. The ID is an attribute.
 
 ```go
 s.log.InfoContext(ctx, "workload started", "afakt.workload.id", id)
@@ -57,7 +57,7 @@ s.log.InfoContext(ctx, "workload started", "afakt.workload.id", id)
 
 ## A call to another service
 
-**Bad:** a span, a metric, and a retry by hand, and the span fails even if the second try works.
+**Bad:** this code makes a span and a metric by hand, and retries by hand too. The span fails even if the second try works.
 
 ```go
 ctx, span := tracer.Start(ctx, "pull "+image)
@@ -70,7 +70,7 @@ if err != nil {
 }
 ```
 
-**Good:** `Retry` records all of it, in the right way.
+**Good:** `Retry` records it all, in the right way.
 
 ```go
 return faults.Retry(ctx, faults.ImageRegistryUnreachable, registry, pull)
@@ -80,7 +80,7 @@ return faults.Retry(ctx, faults.ImageRegistryUnreachable, registry, pull)
 
 ## A command
 
-**Bad:** the arguments may hold a secret, and if the server is away, nobody ever sees this.
+**Bad:** the arguments may contain a secret. If the server is away, nobody ever sees this.
 
 ```go
 ctx, span := tracer.Start(ctx, strings.Join(os.Args, " "))
@@ -97,7 +97,7 @@ return s.client.CreateWorkload(ctx, spec)
 
 ## A flag
 
-**Bad:** it's plain text, so each command checks it by itself, and nobody knows if it's safe to record.
+**Bad:** it's plain text. That means each command checks it by itself, and nobody knows if it's safe to record.
 
 ```go
 format := cmd.Flags().String("format", "", "Output format")
@@ -115,14 +115,14 @@ cmd.Flags().Var(&format, "format", "Output format")
 
 ## A workflow
 
-**Bad:** after a restart, Temporal runs this code again, and it counts and logs the launch twice.
+**Bad:** after a restart, Temporal runs this code again. That counts and logs the launch twice.
 
 ```go
 launches.Add(context.Background(), 1)
 slog.Info("launch started")
 ```
 
-**Good:** Temporal's logger is silent while the code runs again, and the interceptor counts.
+**Good:** the Temporal logger is silent while the code runs again, and the interceptor counts.
 
 ```go
 workflow.GetLogger(ctx).Info("launch started")
@@ -169,13 +169,13 @@ s.log.InfoContext(ctx, "workload ended", "afakt.workload.id", id, "exit_code", e
 
 ## Telemetry from a workload
 
-**Bad:** the worker believes what the workload says about itself, so one workload can pretend to be another.
+**Bad:** the worker believes what the workload says about itself, so one workload can pass for another.
 
 ```go
 return collector.Send(ctx, received)
 ```
 
-**Good:** the worker knows whose connection it is, and writes that over the claim.
+**Good:** the worker knows who owns the connection, and writes that over the claim.
 
 ```go
 return collector.Send(ctx, received.From(connection.WorkloadID()))

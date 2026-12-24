@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Observability architecture
 
-Logs, traces, and metrics show what afakt did, and why. They're a part of the product: agents read them to find out why something failed, and the web UI shows them as evidence. All of them use OpenTelemetry. Most of this isn't built yet. [Today](#today) says what exists.
+Logs, traces, and metrics show what afakt did, and why. They're a part of the product: agents read them to find out why something failed, and the web UI shows them as evidence. They all use OpenTelemetry. Most of this isn't built yet. [Today](#today) says what exists.
 
 ## The whole in five minutes
 
@@ -27,11 +27,11 @@ Logs, traces, and metrics show what afakt did, and why. They're a part of the pr
 
 The rules are in the [observability standard](../../rules/observability.md), and in the ones for [Go](../../rules/go/observability.md), [Python](../../rules/python/observability.md), and [TypeScript](../../rules/typescript/observability.md).
 
-## Four kinds of records
+## Kinds of records
 
-They answer different questions, so they take different ways. None of them is a copy of another. The trace ID connects them.
+They answer different questions, so they take different ways. None of the four is a copy of another. The trace ID connects them.
 
-| Record | Answers | Where it goes | May it get lost? |
+| Record | Answers | Where it goes | Is loss allowed? |
 | --- | --- | --- | --- |
 | Telemetry | What happened, and how long did it take? | The collector | Yes, a little |
 | Fault report | What's wrong now, and who has to act? | The server's fault manager | No, each process repeats it |
@@ -42,11 +42,11 @@ The fault manager is the planned part of the server that collects faults, and st
 
 ## Where telemetry and fault management meet
 
-- **A fault report never travels as telemetry.** Otherwise, losing the collector would hide every other fault.
-- **A detector looks at the thing itself if it can.** For a full disk, it asks the system, and not yesterday's metrics. It reads telemetry only for what shows up nowhere else, such as a pattern across several computers.
+- **afakt never sends a fault report as telemetry.** Otherwise, losing the collector would hide every other fault.
+- **A detector looks at the thing itself if it can.** For a full disk, it asks the system, and not yesterday's metrics. It reads telemetry only for what shows up nowhere else, such as a pattern across different computers.
 - **Without telemetry, such a detector says that it doesn't know.** It never says that all is well.
-- **A fault report has the trace ID.** An agent that gets an alarm goes from there to the logs and spans.
-- **A number alone never starts a recovery.** "Launches take twice as long" starts an investigation, because it doesn't say what's wrong.
+- **A fault report has the trace ID.** From it, an agent that gets an alarm goes to the logs and spans.
+- **A number alone never starts a recovery.** If launches take twice as long, that starts an investigation, because the number doesn't say what's wrong.
 
 | While telemetry is down | |
 | --- | --- |
@@ -63,9 +63,9 @@ The fault manager is the planned part of the server that collects faults, and st
 | Harnesses in a workload | An address on the worker, which passes it on | The worker. It replaces whatever the workload claims |
 | The web UI | The server | The server, from the session |
 | `afakt` commands that use the server | The server, over the connection that they already have | The server, from the sign-in |
-| `afakt` with `--local`, and its supervisor | [A file on the computer](instrumentation.md#commands), and a collector if the person has set one | |
+| `afakt` with `--local`, and its supervisor | [A file on the computer](instrumentation.md#commands), or a collector instead if the person has set one | |
 
-**Telemetry from a workload can't be trusted.** It may be false, too much, or contain a secret. The worker limits its size and rate. Prompts and tool output are left out unless the agent's profile asks for them. No detector may start a recovery from it.
+**afakt can't trust telemetry from a workload.** It may be false or contain a secret, and there may be too much of it. The worker accepts only the fields that afakt knows, and limits the size, the rate, and the number of metric series for each workload. Prompts and tool output stay out unless the agent's profile enables them. No detector may start a recovery from it.
 
 **A model request doesn't get afakt's trace ID,** because that would tell the vendor something about afakt. The gateway records a span of its own.
 
@@ -79,12 +79,12 @@ The fault manager is the planned part of the server that collects faults, and st
 
 Agents, the web UI, and detectors use one interface in the server for both, with an adapter for each store. They never talk to a store directly, so afakt checks who may read what in one place.
 
-**If the store or the stack is away,** the collector keeps the data on disk, up to a limit. After that, it drops debug logs from harnesses first (proposed). It never drops the server's own records before those. It counts what it drops, and that count is what a detector looks at.
+**If the store or the stack is away,** the collector keeps the data on disk, up to a limit. After that, it drops debug logs from harnesses first (proposed), and it never drops the server's own records before those. It counts what it drops. A detector looks at that count.
 
 ## What's settled
 
 - Telemetry is OpenTelemetry, and a part of the product in both modes.
-- afakt contains no code under the AGPL, so it can't bring Grafana, Loki, Tempo, or Mimir along.
+- afakt contains no code under the Affero General Public License (AGPL), so it can't bring Grafana, Loki, Tempo, or Mimir along.
 - In hosted mode, telemetry goes to the operator's own stack.
 - The trace ID is the only ID of a request, and responses have it as `Afakt-Trace-Id`.
 - Harnesses send their telemetry to afakt.
@@ -99,10 +99,10 @@ Everything else on these pages is a proposal.
 | Which store embedded mode uses | VictoriaLogs for logs and spans, and VictoriaMetrics for metrics, as two programs that the server starts. Nobody has tested them on all three systems yet. |
 | Whether the collector is the official one, linked into the server | Yes. It adds about 18 MB, and its latest version conflicts with a library of the built-in Temporal. |
 
-**None of these has to be decided before the code gets its wrappers.** Those only need an address to send to. Adding them later to finished code would be much more work.
+**Nobody has to decide any of these before the code gets its wrappers.** Those only need an address to send to. Adding them later to finished code would be much more work.
 
 ## Today
 
-- The server has one address for traces, `POST /v1/traces`. It logs the name of the first span, and drops the rest.
+- The server doesn't take in telemetry from other programs.
 - Logs go to standard error with Go's `slog`. Some calls use the global logger.
-- afakt's own code creates no spans and no metrics.
+- afakt's own code doesn't create spans or metrics.

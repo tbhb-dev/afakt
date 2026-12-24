@@ -3,7 +3,7 @@ type: Standard
 id: go-observability
 practice: software-development
 title: Go observability standard
-description: Rules for logs, traces, and metrics in Go services and commands, including the log export to Loki.
+description: Rules for logs, traces, and metrics in Go services and commands, including the export of logs.
 status: active
 owner: tools
 updated: "2026-12-23"
@@ -25,7 +25,7 @@ This standard applies to Go services and command-line tools in this repository t
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `go-observability-001` | `must` | Log through an injected `*slog.Logger` and pass the active `context.Context` with `LogAttrs` or the `*Context` methods. | Context lets the handler add the trace and span IDs to the record. | Pull request review |
+| `go-observability-001` | `must` | Log through an injected `*slog.Logger` and pass the active `context.Context` with `LogAttrs` or the `*Context` methods. Workflow code uses `workflow.GetLogger` instead. | Context lets the handler add the trace and span IDs to the record. | Pull request review |
 | `go-observability-002` | `must` | Build the logger on the `otelslog` bridge and export logs with `OTLP` to the collector. | Each service sends logs the same way, and a log line links to its trace. | Pull request review |
 | `go-observability-003` | `must` | Never log raw `argv`, raw configuration values, credentials, file paths, request bodies, or signatures. Record the value of a flag, an argument, or a setting only through its type, as `observability-018` says. Cap and sanitize each request-supplied value you do log. | A sender can't leak a secret or forge a log line. | Pull request review |
 | `go-observability-004` | `must` | Take the log handler, `TracerProvider`, and `MeterProvider` from the caller. Don't read the environment or set a global provider outside `main`. Fall back to a no-op provider when one is nil. | Tests and libraries don't depend on ambient state, and a missing collector doesn't cost the program anything. | Pull request review |
@@ -52,5 +52,5 @@ This standard has no exceptions.
 - [Standard for writing standards](../standards.md)
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
-- [Telemetry in code](../../architecture/observability/instrumentation.md)
+- [How afakt records telemetry](../../architecture/observability/instrumentation.md)
 - [Go testing standard](testing.md)
