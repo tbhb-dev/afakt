@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	maxNewSecret   = 64 << 10 // The body, with the value in base64.
+	maxRequest     = 64 << 10 // For a new secret, this has the value in base64.
 	maxSecretValue = 32 << 10
 	// A vendor's check takes up to 2 minutes, and the answer needs time after it.
 	newSecretLimit  = 3 * time.Minute
@@ -30,7 +30,7 @@ const (
 )
 
 var (
-	errInvalidRequest  = errors.New("invalid-request")
+	errInvalidRequest  = errors.New(badRequest)
 	errRequestTooLarge = errors.New("request-too-large")
 
 	_ error = (*http.MaxBytesError)(nil) // Tells errortype how net/http uses it.
@@ -86,6 +86,21 @@ func RegisterNewSecret(
 	return nil
 }
 
+// readBody reads the body of a request that takes no query. Without that check, a
+// request for a dry run would create something.
+func readBody(writer http.ResponseWriter, request *http.Request) ([]byte, error) {
+	raw, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, maxRequest))
+	if _, large := errors.AsType[*http.MaxBytesError](err); large {
+		return nil, errRequestTooLarge
+	}
+
+	if err != nil || request.URL.RawQuery != "" {
+		return nil, errInvalidRequest
+	}
+
+	return raw, nil
+}
+
 // readNewSecret returns errors that hold nothing of the request, because the text of
 // a decoder can quote the value.
 func readNewSecret(
@@ -93,14 +108,9 @@ func readNewSecret(
 ) (secrets.NewSecret, error) {
 	var asked secrets.NewSecret
 
-	// Without this, a request for a dry run would create the secret.
-	if request.URL.RawQuery != "" {
-		return asked, errInvalidRequest
-	}
-
-	raw, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, maxNewSecret))
-	if _, large := errors.AsType[*http.MaxBytesError](err); large {
-		return asked, errRequestTooLarge
+	raw, err := readBody(writer, request)
+	if err != nil {
+		return asked, err
 	}
 
 	body, decodeErr := wirecheck.Decode[serverv1.NewSecret](checker, "NewSecret", raw)
@@ -108,7 +118,7 @@ func readNewSecret(
 	asked.Value = port.NewSecretValue(value)
 
 	switch {
-	case errors.Join(err, decodeErr, valueErr) != nil:
+	case errors.Join(decodeErr, valueErr) != nil:
 		return asked, errInvalidRequest
 	case len(value) == 0:
 		return asked, secrets.ErrEmptyValue
