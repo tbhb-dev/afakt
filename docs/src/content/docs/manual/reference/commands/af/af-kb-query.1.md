@@ -111,7 +111,7 @@ List every policy.
 
 ```console
 $ af kb query type:Policy
-1 result. Read 877 files.
+1 result. Read 880 files.
 Constitution of the factory
   Policy, no ID
   docs/src/content/docs/knowledge/policies/factory-constitution.md
@@ -122,7 +122,7 @@ Search for a type that no file has.
 
 ```console
 $ af kb query type:Polcy
-0 results. Read 877 files.
+0 results. Read 880 files.
 No file has type:Polcy.
 ```
 
