@@ -96,7 +96,7 @@ The token is never in a log or the workload either. It reads every package that 
 
 A model request has an entry of its own in the gateway's log, with the ID of its grant. Entries never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
 
-## Gateway profiles
+## LLM profiles
 
 A **profile** pairs one of the gateway's LLM providers with one secret of the type that it takes. `claude-code:primary` and `claude-code:secondary` use the same LLM provider with two secrets. A profile stores the secret's ID, and the gateway refuses a pair that doesn't fit. Profiles with the same secret share its rate limit and its spending cap, because the vendor counts them together too.
 

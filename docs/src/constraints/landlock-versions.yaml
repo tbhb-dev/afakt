@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.kernel.org/userspace-api/landlock.html
+    title: Landlock, earlier versions
+x-afakt-id: 01majv3faqfzdb0sre3km6xkeh
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: doesn't provide every limit of Landlock in older kernels
+x-afakt-consequence: Limits on signals need version 6 of Landlock, sockets with a path need 9, and UDP needs 10. A kernel with an older version leaves that access open.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A new version of Landlock

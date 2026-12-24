@@ -5,6 +5,7 @@ package hostconn_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -148,4 +149,51 @@ func echoed(t *testing.T, session *hostconn.Session) {
 	if err != nil || string(got) != "ping" {
 		t.Errorf("received %q: %v", got, err)
 	}
+}
+
+// On a pipe, the host's alert and the guest's first write block each other, so
+// only the end of ctx gets the guest back before the handshake's time limit.
+func TestConnectEndsWithItsContext(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		host, guest, hostErr := shared.New()
+		_, other, otherErr := shared.New()
+
+		err := errors.Join(hostErr, otherErr)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The right host, and another workload's certificate.
+		guest.ClientCertificate, guest.ClientKey = other.ClientCertificate, other.ClientKey
+
+		near, far := net.Pipe()
+		refused := make(chan error)
+
+		go func() {
+			_, err := host.Accept(context.Background(), far)
+			refused <- err
+		}()
+
+		ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+		defer cancel()
+
+		began := time.Now()
+
+		_, err = hostconn.Connect(ctx, hostconn.Config{
+			Guest:        guest,
+			Dial:         func(context.Context) (net.Conn, error) { return near, nil },
+			SequenceFile: filepath.Join(t.TempDir(), "sequence"),
+		})
+
+		waited := time.Since(began)
+		if !errors.Is(err, context.DeadlineExceeded) || waited != 250*time.Millisecond {
+			t.Errorf("connect returned after %v: %v", waited, err)
+		}
+
+		if <-refused == nil {
+			t.Error("the host took the guest")
+		}
+	})
 }
