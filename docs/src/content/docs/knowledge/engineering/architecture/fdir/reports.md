@@ -106,7 +106,8 @@ Only afakt's own long-running processes report. Each reports on itself and on wh
 
 It runs inside the server's process, so it's gone only when the server is.
 
-- **Workers and supervisors go on.** They handle their own faults, and never need the fault manager's permission for work that's running. Each keeps its reports, at most 100 (proposed), and drops ended ones first. After reconnecting, it sends a complete list of its current faults. A restriction then ends even without its own report.
+- **Workers and supervisors go on.** They handle their own faults, and never need the fault manager's permission for work that's running. Each keeps its reports, at most 100 (proposed), and drops ended ones first. If it has to drop others too, the next complete list repairs the loss.
+- **After reconnecting, each sends a complete list of its current faults.** The list replaces only the earlier reports from that same source. A restriction that rests on another source's report, or that a person has to end, stays.
 - **The server starts it first,** before anything that accepts work. New work has to wait until it's ready.
 - **It doesn't need the database to decide,** because the database may be what's failing. The current faults are in memory, and come back with the reports after a restart. The database has the history for people and agents. While it's down, the history has a gap, and the server's log has the reports.
 - **If it crashes, the server stops with it,** and the computer's service manager starts the server again. If it hangs, `/healthz` fails, and the [watchdog](watchdog.md) restarts the server.

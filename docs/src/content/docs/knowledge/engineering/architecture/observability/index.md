@@ -3,7 +3,7 @@ type: Index
 title: Observability architecture
 description: How afakt records what it does, where the records go in each mode, and who reads them, for people and agents who build it.
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, observability, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -42,7 +42,7 @@ The [fault manager](../fdir/index.md) is the planned part of the server that col
 
 ## Where telemetry and fault management meet
 
-- **afakt never sends a fault report as telemetry.** Otherwise, losing the collector would hide every other fault.
+- **afakt never sends a [fault report](../fdir/reports.md) as telemetry.** Otherwise, losing the collector would hide every other fault.
 - **A [detector](../fdir/detectors.md) looks at the thing itself if it can.** For a full disk, it asks the system, and not yesterday's metrics. It reads telemetry only for what shows up nowhere else, such as a pattern across different computers.
 - **Without telemetry, such a detector says that it doesn't know.** It never says that all is well.
 - **A fault report has the trace ID.** From it, an agent that gets an alarm goes to the logs and spans.

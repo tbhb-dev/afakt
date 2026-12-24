@@ -95,6 +95,18 @@ It runs as close to the fault as possible. The subsystem that handles the fault 
 
 Such a number is a [measure](../08-crosscutting-concepts.md#observability). It starts an investigation, and never an automatic response. The investigation is a [triage](../../../processes/fault-management/triage-a-failure.md), and ends with a new fault, a detector for a known one, or a defect.
 
+## When nothing moves
+
+Errors and silence aren't the only ways to fail. Every part can answer, without any error, and still nothing moves, because they're all waiting. A detector for this reports `nothing-starts` (proposed) when it finds three conditions together:
+
+- **Work is waiting.** Without this, a quiet night looks like a fault.
+- **There's room for it,** and no [restriction](responses.md#restrictions) holds it back. Without this, a full computer looks like one.
+- **No work has started for a fixed time,** such as three minutes (proposed).
+
+**It belongs one level above the queue that it watches,** because a queue that's stuck can't notice that.
+
+**It can't say what the cause is.** Unlike slow launches, though, it's more than a symptom, because people can see that nothing starts at all. The response is an alarm. With it, the fault manager saves what each waiting part is waiting for, and for how long. Each wait has to say that (`fault-handling-024`).
+
 ## Faults that nobody notices
 
 Each fault page says how afakt notices the fault: `code`, `detector`, `level-above`, or `outside`. The list can be empty, and then only a person can notice it. afakt can't see those faults by itself, and the index of faults shows them.

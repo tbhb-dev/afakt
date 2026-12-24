@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 9}
 
 # Good and bad fault handling
 
-These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-faults-package), which nobody has built yet. Once it exists, each pair becomes a test case. The check has to refuse the bad one, and accept the good one.
+These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-faults-package), which nobody has built yet. Once it exists, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
 
 ## In a subsystem of the server
 
@@ -107,18 +107,18 @@ if guest.Ping(ctx) != nil {
 }
 ```
 
-**Good:** only a guest that doesn't answer ends the work, and not a call that somebody canceled. `Stop` needs a fault, and refuses one that has no reason for it in the catalog.
+**Good:** `exec` waits for a limited time, and then returns an error with the name of the fault. The workload goes on, because [silence alone doesn't end it](../../faults/guest-stops-answering.md).
 
 ```go
 err := faults.Retry(ctx, faults.GuestStopsAnswering, subject, guest.Ping)
-if faults.Is(err, faults.GuestStopsAnswering) {
-	return errors.Join(err, machine.Stop(faults.GuestStopsAnswering))
+if err != nil {
+	return err // Names the fault.
 }
 
-return err
+return guest.Exec(ctx, command)
 ```
 
-**Rules:** 002, 003, and 012. The bad one doesn't compile.
+**Rules:** 002, 003, 007, and 012. The bad one doesn't compile, because `Stop` needs a fault with a reason for it in the catalog.
 
 ## In a workflow
 

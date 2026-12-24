@@ -6,15 +6,13 @@ title: Configuration standard
 description: Configuration layers, their permissions, and how the tool reports where a setting came from.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    surface: sdk-cli
+    at: "2026-12-24T05:37:04Z"
 ---
 
 # Configuration standard
@@ -78,7 +76,7 @@ Ignore relative XDG paths. Create missing directories with mode `0700`. An expli
 | Cached images | `$XDG_CACHE_HOME/afakt` | `~/.cache/afakt` |
 | Sockets | `$XDG_RUNTIME_DIR/afakt` | The `run` subdirectory of the state directory |
 
-For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY` and `RUNTIME_DIRECTORY` for state, logs and sockets respectively. Without a log directory, logs follow the state directory. When neither runtime variable supplies an absolute path, warn once on first socket use. Limit Linux socket paths to 107 bytes. The unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
+For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY` and `RUNTIME_DIRECTORY` for state, logs, and sockets respectively. Without a log directory, logs follow the state directory. When neither runtime variable supplies an absolute path, warn once on first socket use. Limit Linux socket paths to 107 bytes. The unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
 
 ## How it's checked
 
@@ -146,6 +144,7 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `CLAUDECODE` | `CLAUDECODE` | Command override | `af` client | Agent output mode | No |
 | `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
+| – | `OTEL_EXPORTER_OTLP_ENDPOINT` | Command override | Client, server, and worker | Collector that gets all telemetry instead (`observability-004`) | No |
 | – | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
 | – | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
 

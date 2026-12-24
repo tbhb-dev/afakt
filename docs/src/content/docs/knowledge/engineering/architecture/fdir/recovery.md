@@ -21,7 +21,7 @@ afakt tries to fix a fault by itself before it asks for help. That goes for a fa
 1. **The subsystem tries,** within its limits. The [fault handling standard](../../rules/fault-handling.md) has the rules.
 2. **The fault manager contains it,** if new work would make it worse or fail. It [restricts](responses.md#restrictions) that work, and only while it's needed.
 3. **The fault manager starts a recovery action,** the one that interrupts the least, and if that doesn't help, it takes the next one.
-4. **A check says if it worked.** If so, the restriction ends, and nobody gets an alarm.
+4. **A check says if it worked.** If so, the restriction ends, and nobody gets an alarm, except for [damage that's happening right now](#when-it-stops).
 5. **An alarm goes to an agent** when the fault manager runs out of actions. The agent may do more than the fault manager, and asks a person last.
 
 A restriction only gains time. It doesn't fix anything.

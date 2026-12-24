@@ -38,7 +38,7 @@ These pages describe how afakt handles [faults](/knowledge/engineering/faults/) 
 
 On one Mac, within two minutes, there are three failures: two [guests stop answering](../../faults/guest-stops-answering.md), and a new workload [fails to start](../../faults/guest-boot-fails.md).
 
-1. Each supervisor turns its machine off and reports the fault. The worker tries the new workload again, and then reports that too.
+1. Each supervisor reports the fault, and its workload goes on. The worker tries the new workload again, and then reports that too.
 2. One fault can cause all three, according to the fault catalog: [the Mac is short of memory](../../faults/mac-memory-short.md). It's only a probable cause, because the reports so far don't include that.
 3. The fault manager stops new workloads on that Mac, and has the detector for short memory check right away. It says that the fault is there.
 4. New workloads start on other workers. On this Mac, afakt can't free anything without ending someone's work, so there's no action to try.

@@ -30,7 +30,7 @@ Most of afakt's work runs in Temporal workflows. The [fault handling standard](.
 
 ## Who reports
 
-Workflow code can't call the [`Reporter`](reports.md) itself. Temporal runs that code again after a restart, so it would report again. Instead, two wrappers do it, one around activities, and one around workflows. Each worker sets them up once, as Temporal interceptors, so nobody has to remember them.
+Workflow code can't call the [`Reporter`](reports.md) itself. Temporal runs that code again after a restart, so it would report again. Instead, two wrappers do it, one around activities, and one around workflows. Each worker sets them up once, as Temporal interceptors, next to the ones for [telemetry](../observability/instrumentation.md#the-wrappers). Nobody has to remember them.
 
 | Wrapper | Sees | Reports |
 | --- | --- | --- |
@@ -55,9 +55,11 @@ return faults.Wrap(faults.GuestBootFails, workloadID, err)
 | --- | --- | --- |
 | Someone is waiting for it | Cleans up, and ends with an error that has the name of the fault | `workload create` |
 | It can wait | Asks the fault manager every minute (proposed) if it may go on, until its own deadline | A scheduled agent launch |
-| It has to finish | Reports `unresolved`, and then tries again at a slow, fixed interval, as `fault-handling-008` allows | Destroying a virtual machine |
+| It has to finish | Reports `unresolved`, and then starts the cleanup again at a slow, fixed interval, as `fault-handling-008` says | Destroying a virtual machine |
 
 Waiting is what Temporal is good at. A waiting workflow doesn't need a process, and a restart doesn't end it.
+
+**A cleanup that has to finish runs as one activity with its own limits.** The workflow starts it again only after the activity has given up, so no activity retries forever, and rules 003 to 005 and 018 hold.
 
 The last row changes something. Today, the cleanup after a failed create tries forever. Only the log says so.
 
