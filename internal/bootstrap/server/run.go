@@ -120,7 +120,7 @@ func runServer(
 	service *secrets.Service,
 	creator *secrets.Creator,
 ) error {
-	srv, err := startTemporal(ctx, cfg.Addresses)
+	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
 		return err
 	}

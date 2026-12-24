@@ -267,7 +267,7 @@ deps:
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
 
-  out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, api, s_files, s_guestrules, s_wirecheck]
