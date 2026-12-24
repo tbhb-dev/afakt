@@ -55,6 +55,8 @@ func TestSilence(t *testing.T) {
 	other := httptest.NewServer(http.HandlerFunc(stay))
 	t.Cleanup(other.Close)
 
+	leave := http.RedirectHandler(other.URL, http.StatusFound).ServeHTTP
+
 	for name, item := range map[string]struct {
 		limit  time.Duration
 		answer http.HandlerFunc
@@ -69,9 +71,7 @@ func TestSilence(t *testing.T) {
 			}
 		}, "xxxxxxxx", nil},
 		"before the answer": {limit, stay, "", faults.ErrSilent},
-		"after a redirect": {
-			limit, http.RedirectHandler(other.URL, http.StatusFound).ServeHTTP, "", faults.ErrSilent,
-		},
+		"after a redirect": {limit, leave, "", faults.ErrSilent},
 		"in the body": {limit, func(writer http.ResponseWriter, req *http.Request) {
 			send(writer, "x")
 			<-req.Context().Done()
