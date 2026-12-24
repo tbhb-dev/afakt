@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "patricia",
+    srcs = [
+        "children.go",
+        "patricia.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/tchap/go-patricia/v2/patricia",
+    importpath = "github.com/tchap/go-patricia/v2/patricia",
+    visibility = ["//visibility:public"],
+)

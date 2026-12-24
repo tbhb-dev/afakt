@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-cni",
+    srcs = [
+        "cni.go",
+        "deprecated.go",
+        "errors.go",
+        "helper.go",
+        "mutex.go",
+        "mutex_deadlocks.go",
+        "namespace.go",
+        "namespace_opts.go",
+        "opts.go",
+        "result.go",
+        "testutils.go",
+        "types.go",
+        "types_others.go",
+        "types_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/go-cni",
+    importpath = "github.com/containerd/go-cni",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containernetworking/cni/libcni",
+        "//vendor/github.com/containernetworking/cni/pkg/invoke",
+        "//vendor/github.com/containernetworking/cni/pkg/types",
+        "//vendor/github.com/containernetworking/cni/pkg/types/100",
+        "//vendor/github.com/containernetworking/cni/pkg/version",
+        "//vendor/github.com/sasha-s/go-deadlock",
+    ],
+)

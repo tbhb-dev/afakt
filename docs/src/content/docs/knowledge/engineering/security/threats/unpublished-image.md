@@ -6,7 +6,7 @@ sidebar:
 description: "A workload boots an image that someone else put in afakt's registry."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsnef5v1196za3y5h7b
 x-afakt-label: R4
 x-afakt-threat-severity: medium
@@ -27,12 +27,14 @@ x-afakt-relations:
 
 ## Attack
 
-Someone gets write access to afakt's image repositories, or to the account behind them, and moves the `latest` tag to an image of their own. Each `create` or `run` after that boots their kernel and system disk.
+Someone gets write access to afakt's image repositories, or to the account behind them, and moves the `latest` tag of a container image to one of their own. Each `create` or `run` after that starts their container.
+
+The VM image is harder to replace. An installed `afakt` ignores its tag, so their kernel and system disk only get to a Mac if a new version of `afakt` pins them.
 
 ## Controls
 
-`afakt` resolves `latest` to a digest. It then checks each part of what it downloads against that digest, and checks the cached copy again before each boot ([C10](../controls/image-digests.md)).
+`afakt` has the VM image's digest built in, and resolves the container image's `latest` tag to one. It checks each part of a download against these digests, and the cached copy again before each boot ([C10](../controls/image-digests.md)).
 
 ## Residual
 
-The digest comes from the same registry as the image. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. The image controls the guest. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights. That includes `oras-go` and the Go packages for JSON and `tar` files. It also includes the code that makes a disk from the container image.
+The container image's digest comes from the same registry. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. Their image controls the container. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights. That includes `oras-go` and the Go packages for JSON and `tar` files. It also includes the code that makes a disk from the container image.

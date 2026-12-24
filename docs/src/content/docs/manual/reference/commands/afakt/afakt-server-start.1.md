@@ -38,13 +38,17 @@ afakt server start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on port 8080 of `127.0.0.1`, unless you choose another port or [address](afakt.toml.5.md#the-server-table).
 
-The routes for secrets answer only on the Unix socket that the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table) names, and only to the user that runs the server. Without that key, the server has no socket. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
+The server can also listen on a Unix socket, which only your user can open. On a Mac, it does so by default, at the path under [Files](#files). On Linux and Windows, it needs the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table).
+
+The routes for secrets answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
 
 Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store can't be reached during recovery, the server logs a warning and continues.
 
+A server that's killed leaves its socket file behind. On Linux and macOS, the next server replaces that file if nothing answers on it, and if both the file and its folder are yours and the folder has mode `0700`. In any other folder, such as `/tmp`, it keeps the file and exits with an error, and you have to delete the file. If a program answers on the socket, the new server exits with `server-already-running`.
+
 You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
 
-The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. If another server is updating the database, it waits up to one minute for that. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual.
+The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
 
 With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start at the same time, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 
@@ -147,7 +151,10 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/server.db`
 : The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory.
 
-Only `AFAKT_STORAGE_ASSETS` moves the database on a Mac, to `run/server.db` in the folder that it names. A `storage.assets` in a configuration file doesn't. Each folder has its own database, so after you change the variable, the server doesn't show the records that it kept in the previous folder. To run a second server beside the first, give it another folder.
+`~/Library/Application Support/dev.afakt/run/server.sock`
+: The default socket on a Mac. There's none if `HOME` isn't an absolute path, if the path would be longer than 103 bytes, or if `unauthenticated_binds` doesn't have `unix`.
+
+Only `AFAKT_STORAGE_ASSETS` moves the database on a Mac, to `run/server.db` in the folder that it names. A `storage.assets` in a configuration file doesn't. Each folder has its own database, so after you change the variable, the server doesn't show the records that it kept in the previous folder. The variable doesn't move the socket. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
 
 On Linux and macOS, the server refuses a database folder that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them.
 

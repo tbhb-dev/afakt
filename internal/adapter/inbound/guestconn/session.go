@@ -23,9 +23,6 @@ import (
 const (
 	// helloTimeout runs from the accepted certificate to the end of hello's body.
 	helloTimeout = 2 * time.Second
-	// writeTimeout is how long one write may wait for a guest to read.
-	writeTimeout = 10 * time.Second
-	pingInterval = 5 * time.Second
 	// The page's limits on open streams and on what one of them can send ahead.
 	maxStreams   = 144
 	streamWindow = 64 << 10
@@ -97,9 +94,9 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 			MaxReadFrameSize:              maxFrameBytes,
 			MaxReceiveBufferPerStream:     streamWindow,
 			MaxReceiveBufferPerConnection: maxUnacknowledgedBytes, // all streams' windows
-			SendPingTimeout:               pingInterval,
-			PingTimeout:                   pingInterval,
-			WriteByteTimeout:              writeTimeout,
+			// Silence doesn't end a session: the guest is on the same computer,
+			// which can be busy or asleep, and it connects only once.
+			SendPingTimeout: 0,
 		},
 	}
 	// Serve ends once the connection is closed.
@@ -161,9 +158,6 @@ func (s *session) reason() error {
 // hello accepts the first hello of a connection. After a bad one, the
 // connection runs into its deadline.
 func (s *session) hello(writer http.ResponseWriter, request *http.Request) {
-	// net/http's own writer, on the handler's goroutine, so this can't fail.
-	_ = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(writeTimeout))
-
 	if !s.greeted.CompareAndSwap(false, true) {
 		writer.WriteHeader(http.StatusConflict)
 

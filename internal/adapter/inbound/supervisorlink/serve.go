@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package supervisorlink takes model requests from the supervisors on this
+// computer. It serves one route over HTTP/2 on a Unix socket that's already open.
+package supervisorlink
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"regexp"
+	"time"
+)
+
+const (
+	// maxStreams is for each connection. The model proxy takes as many of a
+	// workload's connections, with one request at a time on each.
+	maxStreams = 16
+	// requestTimeout limits a request until its handler starts.
+	requestTimeout = 10 * time.Second
+	idleTimeout    = 5 * time.Minute
+	stopTimeout    = 2 * time.Second
+
+	modelHost = "llm.afakt.internal"
+)
+
+var workloadID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// Gateway answers a workload's model request through an LLM profile.
+type Gateway interface {
+	// Serve reads a request from message and answers writer. The profile is
+	// unchecked. Neither reads nor writes have a time limit, and message has no
+	// limit on its size, so Serve sets its own. It returns soon after ctx ends.
+	Serve(ctx context.Context, writer http.ResponseWriter, message io.Reader,
+		workloadID, profile string)
+}
+
+// Serve answers the supervisors that connect to listener until ctx ends, and
+// closes listener. It closes each connection that own doesn't accept, and
+// without own, every one.
+//
+// The end of ctx also ends the open requests. Serve then gives their handlers 2
+// seconds to return, and returns an error if that isn't enough.
+func Serve(
+	ctx context.Context, log *slog.Logger, listener net.Listener,
+	own func(net.Conn) bool, gateway Gateway,
+) error {
+	guarded := &ownListener{Listener: listener, own: own, refused: func() {
+		log.WarnContext(ctx, "closed a connection that isn't from this user")
+	}}
+
+	return serve(ctx, log, guarded, gateway, requestTimeout)
+}
+
+func serve(
+	ctx context.Context, log *slog.Logger, listener net.Listener,
+	gateway Gateway, timeout time.Duration,
+) error {
+	var protocols http.Protocols
+
+	protocols.SetUnencryptedHTTP2(true)
+
+	//nolint:exhaustruct_v5 // Go's defaults for the rest.
+	streams := http.HTTP2Config{MaxConcurrentStreams: maxStreams}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/llm/requests", handler(gateway))
+
+	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
+		Handler:           mux,
+		Protocols:         &protocols,
+		HTTP2:             &streams,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		ReadHeaderTimeout: requestTimeout,
+		ReadTimeout:       timeout,
+		WriteTimeout:      timeout,
+		IdleTimeout:       idleTimeout,
+	}
+	defer func() { _ = server.Close() }() // Cuts what Shutdown left open.
+
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+
+	log.InfoContext(ctx, "listening for supervisors")
+
+	select {
+	case err := <-done:
+		return fmt.Errorf("serve supervisors: %w", err)
+	case <-ctx.Done():
+	}
+
+	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
+	defer cancel()
+
+	err := server.Shutdown(drain)
+
+	<-done //nolint:errcheck // Shutdown closed the listener, so its error says nothing new.
+
+	if err != nil {
+		return fmt.Errorf("stop serving supervisors: %w", err)
+	}
+
+	return nil
+}
+
+func handler(gateway Gateway) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		// The gateway can wait minutes for a secret before it reads, and for the
+		// model before it writes, so it sets its own limits. This is net/http's
+		// writer in the handler's goroutine, so neither call can fail.
+		control := http.NewResponseController(writer)
+		_ = control.SetReadDeadline(time.Time{})
+		_ = control.SetWriteDeadline(time.Time{})
+
+		header := request.Header
+
+		for name, valid := range map[string]func(string) bool{
+			"Content-Type":      func(value string) bool { return value == "message/http" },
+			"X-Forwarded-Host":  func(value string) bool { return value == modelHost },
+			"Afakt-Workload-Id": workloadID.MatchString,
+			"Afakt-Profile":     func(string) bool { return true }, // The gateway checks it.
+		} {
+			if values := header.Values(name); len(values) != 1 || !valid(values[0]) {
+				http.Error(writer, name+" has to appear once, with a valid value",
+					http.StatusBadRequest)
+
+				return
+			}
+		}
+
+		gateway.Serve(request.Context(), writer, request.Body,
+			header.Get("Afakt-Workload-Id"), header.Get("Afakt-Profile"))
+	}
+}
+
+// ownListener passes on only the connections that own accepts.
+type ownListener struct {
+	net.Listener
+
+	own     func(net.Conn) bool
+	refused func()
+}
+
+//nolint:wrapcheck // A listener's errors pass unchanged.
+func (l *ownListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+
+		if l.own != nil && l.own(conn) {
+			return conn, nil
+		}
+
+		_ = conn.Close()
+
+		l.refused()
+	}
+}

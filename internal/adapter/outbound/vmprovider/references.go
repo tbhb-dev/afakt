@@ -31,10 +31,8 @@ func NormalizeImage(raw string) (string, error) {
 	return ref.String(), nil
 }
 
-// vmReference names the newest published VM archive for arch.
-func vmReference(prefix, arch string) string { return prefix + "-vm-base-" + arch + ":latest" }
-
-// baseReference names the newest published base image of a distribution.
+// baseReference names the newest published base image of a distribution. Unlike
+// the VM image, it's an ordinary container image that fits every afakt.
 func baseReference(prefix, base string) string { return prefix + "-base-" + base + ":latest" }
 
 // builtInBase says which published base image a workload's image name asks for,

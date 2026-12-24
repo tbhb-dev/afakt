@@ -9,8 +9,11 @@ export function HoverCard({
   children,
   defaultOpen,
 }: {
+  /** The link's text. The link goes to this text as a fragment of the page. */
   label: string
+  /** The card's content. */
   children: React.ReactNode
+  /** Starts with the card open. */
   defaultOpen?: boolean
 }) {
   return (

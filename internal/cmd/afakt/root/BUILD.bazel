@@ -27,6 +27,7 @@ go_library(
 go_test(
     name = "root_test",
     srcs = [
+        "errors_test.go",
         "root_test.go",
         "workload_test.go",
     ],

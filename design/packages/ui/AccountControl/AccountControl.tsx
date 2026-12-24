@@ -11,8 +11,11 @@ export type Account =
   | { state: 'signed-out' | 'signing-in' | 'expired' | 'unavailable' }
 
 export function AccountControl({ account, onLogin, onLogout }: {
+  /** Whose session it is, or why there is none. */
   account: Account
+  /** Runs when a reader selects the login button. */
   onLogin: () => void
+  /** Runs when a reader selects Log out in the account menu. */
   onLogout: () => void
 }) {
   if (account.state === 'signed-in') {

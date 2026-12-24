@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "keyprovider-config",
+    srcs = ["config.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/config/keyprovider-config",
+    importpath = "github.com/containers/ocicrypt/config/keyprovider-config",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "validation",
+    srcs = ["validate.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/tags.cncf.io/container-device-interface/internal/validation",
+    importpath = "tags.cncf.io/container-device-interface/internal/validation",
+    visibility = ["//vendor/tags.cncf.io/container-device-interface:__subpackages__"],
+    deps = ["//vendor/tags.cncf.io/container-device-interface/internal/validation/k8s"],
+)

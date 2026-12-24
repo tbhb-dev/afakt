@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-events",
+    srcs = [
+        "broadcast.go",
+        "channel.go",
+        "errors.go",
+        "event.go",
+        "filter.go",
+        "queue.go",
+        "retry.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/docker/go-events",
+    importpath = "github.com/docker/go-events",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/sirupsen/logrus"],
+)

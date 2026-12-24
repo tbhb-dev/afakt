@@ -6,7 +6,7 @@ x-afakt-id: 01mahxmpxbfrhvmbef3av5z7cg
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T06:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: retry
@@ -15,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestFollowRedials"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/run_test.go#TestReplayOffset"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestFollow"
@@ -58,11 +60,11 @@ The client recognizes a read failure as an early end. A person normally sees onl
 
 ### What afakt does
 
-The client waits one second and calls the guest again from its next offset. The supervisor also resumes its own follower. If opening a new stream fails, the client reports the error and stops waiting. The supervisor keeps trying while the session is open.
+The client waits one second and calls the guest again from its next offset. The supervisor also resumes its own follower. If opening a new stream fails, the client tries again every second for as long as the supervisor runs. The supervisor keeps trying while the session is open.
 
 ### What to do
 
-Wait for output to continue. If `run` returns an error, check the state of the workload before repeating the command.
+Wait for output to continue. While `run` waits, `list` shows whether the workload still runs. If `run` returns an error, check the state of the workload before repeating the command.
 
 ### Not built yet
 

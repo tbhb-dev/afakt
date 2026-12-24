@@ -5,8 +5,8 @@ description: Running workloads need more memory than the Mac has, so everything 
 x-afakt-id: 01maff46v6fsa8dw6fymcwfcmp
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: computer-affected
 x-afakt-fault-response: none
@@ -20,7 +20,7 @@ x-afakt-relations:
   can-cause: [guest-stops-answering.md, guest-boot-fails.md, supervisor-crash.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [configuration, defaultMemory]
+    names: [machine, defaultMemory]
 ---
 
 # The Mac runs short of memory

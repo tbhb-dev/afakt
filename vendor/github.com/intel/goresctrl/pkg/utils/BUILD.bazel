@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "utils",
+    srcs = [
+        "idset.go",
+        "json.go",
+        "msr.go",
+        "sort.go",
+        "sysfs.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/intel/goresctrl/pkg/utils",
+    importpath = "github.com/intel/goresctrl/pkg/utils",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/intel/goresctrl/pkg/path",
+        "//vendor/sigs.k8s.io/yaml",
+    ],
+)

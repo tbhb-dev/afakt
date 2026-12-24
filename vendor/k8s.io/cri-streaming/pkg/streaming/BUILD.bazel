@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "streaming",
+    srcs = [
+        "doc.go",
+        "errors.go",
+        "request_cache.go",
+        "server.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/cri-streaming/pkg/streaming",
+    importpath = "k8s.io/cri-streaming/pkg/streaming",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/emicklei/go-restful/v3:go-restful",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/k8s.io/cri-api/pkg/apis/runtime/v1:runtime",
+        "//vendor/k8s.io/cri-streaming/pkg/streaming/portforward",
+        "//vendor/k8s.io/cri-streaming/pkg/streaming/remotecommand",
+        "//vendor/k8s.io/utils/clock",
+    ],
+)

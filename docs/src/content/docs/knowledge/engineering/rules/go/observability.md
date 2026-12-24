@@ -6,7 +6,7 @@ title: Go observability standard
 description: Rules for logs, traces, and metrics in Go services and commands, including the export of logs.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 # Go observability standard
@@ -49,7 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
 - [How afakt records telemetry](../../architecture/observability/instrumentation.md)

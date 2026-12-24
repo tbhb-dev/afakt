@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "blockcipher",
+    srcs = [
+        "blockcipher.go",
+        "blockcipher_aes_ctr.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/blockcipher",
+    importpath = "github.com/containers/ocicrypt/blockcipher",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containers/ocicrypt/utils",
+        "//vendor/github.com/opencontainers/go-digest",
+    ],
+)

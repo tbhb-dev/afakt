@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "spdy",
+    srcs = [
+        "connection.go",
+        "roundtripper.go",
+        "upgrade.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/streaming/pkg/httpstream/spdy",
+    importpath = "k8s.io/streaming/pkg/httpstream/spdy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/moby/spdystream",
+        "//vendor/golang.org/x/net/proxy",
+        "//vendor/k8s.io/klog/v2:klog",
+        "//vendor/k8s.io/streaming/pkg/httpstream",
+        "//vendor/k8s.io/streaming/pkg/runtime",
+        "//vendor/k8s.io/utils/net",
+    ],
+)
