@@ -206,7 +206,7 @@ func (w *Workload) ContainerStart(
 	if params.Tunnel != nil {
 		var err error
 
-		creator, err = main.record(w.Logs, value(params.TaskId))
+		creator, err = main.record(w.Logs, value(params.TaskId), nil)
 		if err != nil {
 			return result, err
 		}

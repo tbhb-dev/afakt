@@ -26,7 +26,8 @@ import (
 type recordingGuest struct {
 	port.Guest
 
-	sent chan workload.Signal
+	sent    chan workload.Signal
+	waiting chan struct{} // Closed once the caller waits for its command.
 }
 
 type recordingProcess struct {
@@ -42,6 +43,14 @@ func (g *recordingGuest) Start(
 	proc, err := g.Guest.Start(ctx, cmd, stdout, stderr)
 
 	return recordingProcess{Process: proc, guest: g}, errors.Join(err)
+}
+
+func (p recordingProcess) Wait() (workload.Exit, error) {
+	close(p.guest.waiting)
+
+	exit, err := p.Process.Wait()
+
+	return exit, errors.Join(err)
 }
 
 func (p recordingProcess) Signal(sig workload.Signal) error {
@@ -62,6 +71,7 @@ func newExecGuest(t *testing.T) (*recordingGuest, connector) {
 
 	recording := new(recordingGuest)
 	recording.Guest, recording.sent = guest, make(chan workload.Signal, 4)
+	recording.waiting = make(chan struct{})
 
 	return recording, func(context.Context) (port.Guest, error) { return recording, nil }
 }
@@ -162,6 +172,12 @@ func (test interruptCase) check(t *testing.T) {
 	go func() {
 		buffered := bufio.NewReader(reader)
 		ready, _ := buffered.ReadString('\n')
+
+		// The output can arrive before Start has returned. An interrupt then
+		// only says that the command may have started.
+		if ready != "" {
+			<-guest.waiting
+		}
 
 		started = time.Now()
 

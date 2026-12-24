@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -207,30 +206,6 @@ func (g *guest) Exec(
 	return result, nil
 }
 
-func (*guest) Dial(
-	context.Context,
-	uint16,
-) (net.Conn, error) {
-	return nil, workload.ErrUnsupported
-}
-
-func (*guest) ExtractGit(
-	context.Context,
-	string,
-	io.Writer,
-) error {
-	return workload.ErrUnsupported
-}
-
-func (*guest) ExtractArchive(
-	context.Context,
-	int64,
-	io.Writer,
-) error {
-	return workload.ErrUnsupported
-}
-
-func (*guest) WorkDisk() string                     { return "" }
 func (g *guest) Shutdown(ctx context.Context) error { return g.Kill(ctx) }
 func (g *guest) Kill(context.Context) error {
 	g.mu.Lock()

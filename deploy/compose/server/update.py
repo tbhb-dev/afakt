@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Reconcile an existing, healthy Compose deployment."""
+"""Reconcile an existing Compose deployment."""
 
 # ruff: noqa: INP001
 import logging
@@ -116,6 +116,32 @@ def rotate_images(previous: str, target: str, directory: Path) -> None:
         LOG.exception("Could not rotate local server images")
 
 
+def check_healthy(container: str, previous: str) -> bool:
+    status = run(
+        "docker",
+        "inspect",
+        "-f",
+        "{{.Config.Image}} {{.State.Health.Status}}",
+        container,
+    )
+    image, health = status.split()
+    if health != "healthy":
+        return False
+    if image != IMAGE + previous:
+        msg = "Healthy server's image differs from .env"
+        raise RuntimeError(msg)
+    return True
+
+
+def check_rollback(container: str, previous: str) -> None:
+    # Refuse to replace a container whose rollback image is missing or retagged.
+    running = run("docker", "inspect", "-f", "{{.Image}}", container)
+    cached = run("docker", "image", "inspect", "-f", "{{.Id}}", IMAGE + previous)
+    if running != cached:
+        msg = "Local rollback image differs from running server"
+        raise RuntimeError(msg)
+
+
 def update() -> None:
     tag, source = desired()
     target = tag.replace("+", "_")
@@ -126,25 +152,15 @@ def update() -> None:
         msg = "Expected one unquoted registry tag in .env"
         raise ValueError(msg)
     container = run("docker", "compose", "ps", "-q", "server")
-    status = run(
-        "docker",
-        "inspect",
-        "-f",
-        "{{.Config.Image}} {{.State.Health.Status}}",
-        container,
-    )
-    if status != f"{IMAGE}{previous} healthy":
-        msg = "Expected healthy server matching .env"
+    healthy = container != "" and check_healthy(container, previous)
+    skip = blocked(tag, source) or target == previous
+    if not healthy and (skip or version(tag) <= version(previous.replace("_", "+"))):
+        msg = "Server isn't healthy, and there's no newer release to try"
         raise RuntimeError(msg)
-    if blocked(tag, source) or target == previous:
+    if skip:
         return
-
-    # Refuse to replace a container whose rollback image is missing or retagged.
-    running = run("docker", "inspect", "-f", "{{.Image}}", container)
-    cached = run("docker", "image", "inspect", "-f", "{{.Id}}", IMAGE + previous)
-    if running != cached:
-        msg = "Local rollback image differs from running server"
-        raise RuntimeError(msg)
+    if healthy:
+        check_rollback(container, previous)
 
     verify(tag)
     LOG.info("Updating server to %s", tag)
@@ -163,6 +179,9 @@ def update() -> None:
             LOG.exception("Update failed, restoring %s", previous)
             try:
                 start(previous)
+            except UPDATE_ERRORS as error:
+                msg = f"Server is down: {tag} failed, and so did restoring {previous}"
+                raise RuntimeError(msg) from error
             finally:
                 marker.replace(FAILED)
             raise
