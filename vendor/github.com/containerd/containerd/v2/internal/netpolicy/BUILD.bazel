@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "netpolicy",
+    srcs = ["netpolicy.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/netpolicy",
+    importpath = "github.com/containerd/containerd/v2/internal/netpolicy",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/callscreen",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+    ],
+)
