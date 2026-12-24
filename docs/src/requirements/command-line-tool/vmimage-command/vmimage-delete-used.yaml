@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z5e98asgh0gtap8w09
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload uses a VM image
+  system: vmimage command
+  shall: refuse to delete the image
+x-afakt-reason: The workload can't start again without the image.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  names-the-workload:
+    method: test
+    level: part
+    shows: Deleting an image in use fails, and the error has the ID of the workload.
