@@ -49,7 +49,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
             }
 
             proxy = container "Workload proxy" "afakt-workload-proxy, the confined child of each workload supervisor. Reads everything the guest sends and can't open a file, a socket or a program. On macOS a custom sandbox profile confines it." "Go" {
-                hop = component "Hop server" "Ends the guest's TLS 1.3 session, checks its proof and serves HTTP/2: egress, control and tunnels." "Go"
+                hop = component "Hop server" "Ends the guest's TLS 1.3 session, checks its client certificate and serves HTTP/2: egress, control and tunnels." "Go"
                 doors = component "Doors" "Handle llm.afakt.internal and mcp.afakt.internal and pass each request to the supervisor." "Go"
             }
 

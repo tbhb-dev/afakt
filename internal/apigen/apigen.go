@@ -12,10 +12,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/url"
 	"path"
 	"slices"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/google/jsonschema-go/jsonschema"
 
 	legacy "encoding/json" // The validator knows exact numbers only as this package's Number.
 )
@@ -79,7 +80,7 @@ func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 
 // merge returns the linted definitions of one folder under their names.
 func merge(api fs.FS, folder string) (map[string]any, error) {
-	compiler, rules, err := linter(api)
+	rules, err := linter(api)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +90,7 @@ func merge(api fs.FS, folder string) (map[string]any, error) {
 		return nil, fmt.Errorf("%w: no schemas in %s", errRefused, folder)
 	}
 
-	all, err := collect(api, compiler, rules, files)
+	all, err := collect(api, rules, files)
 	if err != nil {
 		return nil, err
 	}
@@ -106,20 +107,24 @@ func encode(folder string, document map[string]any) ([]byte, error) {
 	return data, nil
 }
 
-// collect lints the files, merges their definitions and compiles each one.
-func collect(
-	api fs.FS,
-	compiler *jsonschema.Compiler,
-	rules *jsonschema.Schema,
-	files []string,
-) (map[string]any, error) {
-	all, places := map[string]any{}, []string{}
+// collect lints the files, merges their definitions and resolves each file.
+func collect(api fs.FS, rules *jsonschema.Resolved, files []string) (map[string]any, error) {
+	all, sources := map[string]any{}, map[string]*jsonschema.Schema{}
 
 	for _, file := range files {
-		found, err := check(api, compiler, rules, file)
+		document, err := check(api, rules, file)
 		if err != nil {
 			return nil, err
 		}
+
+		// The validator's decoder refuses some numbers that lint.json allows, such as a length of 1e1 and a default of
+		// 1e400. References and patterns hold no numbers, so this copy has a zero for each.
+		sources[host+file], err = parse(file, document, json.WithMarshalers(json.MarshalFunc(zero)))
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errRefused, err)
+		}
+
+		found, _ := document["$defs"].(map[string]any) // lint.json requires an object.
 
 		for _, name := range slices.Sorted(maps.Keys(found)) {
 			if all[name] != nil {
@@ -127,18 +132,49 @@ func collect(
 			}
 
 			all[name] = found[name]
-			places = append(places, host+file+defs+name)
 		}
 	}
 
-	for _, place := range places { // Compilation resolves references and parses patterns.
-		_, err := compiler.Compile(place)
+	return all, resolve(sources)
+}
+
+// resolve finds the target of each reference and compiles each pattern. The sources are under their addresses, and a
+// reference can reach only them.
+func resolve(sources map[string]*jsonschema.Schema) error {
+	var (
+		options  jsonschema.ResolveOptions
+		siblings []string // What the current source loaded, because an error in a sibling doesn't name it.
+	)
+
+	options.Loader = func(address *url.URL) (*jsonschema.Schema, error) {
+		source, ok := sources[address.String()]
+		if !ok {
+			return nil, fmt.Errorf("no schema file is %s: %w", address, fs.ErrNotExist)
+		}
+
+		siblings = append(siblings, address.String())
+
+		return source.CloneSchemas(), nil
+	}
+
+	for _, address := range slices.Sorted(maps.Keys(sources)) {
+		siblings = nil
+
+		_, err := sources[address].Resolve(&options)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", errRefused, err)
+			slices.Sort(siblings)
+
+			return fmt.Errorf(
+				"%w: resolve %s, siblings loaded %q: %w",
+				errRefused,
+				address,
+				siblings,
+				err,
+			)
 		}
 	}
 
-	return all, nil
+	return nil
 }
 
 // join checks what lint.json can't state, and points each reference at the merged definitions. A type that contains
@@ -188,6 +224,11 @@ func walk(node any, prefix string, visit func(name string) error) error {
 		return visit(name)
 	}
 
+	err := texts(schema)
+	if err != nil {
+		return err
+	}
+
 	properties, _ := schema["properties"].(map[string]any)
 	if prefix == openAPI {
 		goType(schema)
@@ -203,7 +244,7 @@ func walk(node any, prefix string, visit func(name string) error) error {
 	}
 
 	for _, key := range slices.Sorted(maps.Keys(properties)) {
-		err := walk(properties[key], prefix, visit)
+		err = walk(properties[key], prefix, visit)
 		if err != nil {
 			return err
 		}
@@ -211,6 +252,23 @@ func walk(node any, prefix string, visit func(name string) error) error {
 
 	if items, ok := schema["items"]; ok {
 		return walk(items, prefix, visit)
+	}
+
+	return nil
+}
+
+// texts checks that the enum of a string holds only strings. lint.json asks for that too, but the validator takes a
+// number that is out of its range, such as 1e9999999, for a string.
+func texts(schema map[string]any) error {
+	if schema["type"] != "string" {
+		return nil
+	}
+
+	values, _ := schema["enum"].([]any)
+	for _, value := range values {
+		if _, ok := value.(string); !ok {
+			return fmt.Errorf("%w: enum value %v isn't a string", errRefused, value)
+		}
 	}
 
 	return nil
@@ -230,34 +288,28 @@ func goType(schema map[string]any) {
 	}
 }
 
-// linter returns a compiler that reads nothing outside api/, and the compiled rules of lint.json.
-func linter(api fs.FS) (*jsonschema.Compiler, *jsonschema.Schema, error) {
-	compiler := jsonschema.NewCompiler()
-	compiler.UseLoader(jsonschema.SchemeURLLoader{}) // No scheme has a loader.
-
-	err := load(api, compiler, "lint.json")
-	if err != nil {
-		return nil, nil, err
-	}
-
-	rules, err := compiler.Compile(host + "lint.json")
-	if err != nil {
-		return nil, nil, fmt.Errorf("compile lint.json: %w", err)
-	}
-
-	return compiler, rules, nil
-}
-
-// check lints one schema file and returns its definitions. It reads the file again, because the caller rewrites the
-// references and the compiler's copy has to keep them.
-func check(
-	api fs.FS, compiler *jsonschema.Compiler, rules *jsonschema.Schema, file string,
-) (map[string]any, error) {
-	err := load(api, compiler, file)
+// linter returns the rules of lint.json, which can refer only to themselves.
+func linter(api fs.FS) (*jsonschema.Resolved, error) {
+	document, err := read(api, "lint.json")
 	if err != nil {
 		return nil, err
 	}
 
+	schema, err := parse("lint.json", document)
+	if err != nil {
+		return nil, err
+	}
+
+	rules, err := schema.Resolve(nil)
+	if err != nil {
+		return nil, fmt.Errorf("resolve lint.json: %w", err)
+	}
+
+	return rules, nil
+}
+
+// check lints one schema file and returns it.
+func check(api fs.FS, rules *jsonschema.Resolved, file string) (map[string]any, error) {
 	document, err := read(api, file)
 	if err != nil {
 		return nil, err
@@ -272,9 +324,7 @@ func check(
 		return nil, fmt.Errorf("%w: %s: $id must be %s", errRefused, file, host+file)
 	}
 
-	found, _ := document["$defs"].(map[string]any) // lint.json requires an object.
-
-	return found, nil
+	return document, nil
 }
 
 func read(api fs.FS, file string) (map[string]any, error) {
@@ -292,20 +342,27 @@ func read(api fs.FS, file string) (map[string]any, error) {
 	return document, nil
 }
 
-// load gives one file to the compiler, under the address that its name makes.
-func load(api fs.FS, compiler *jsonschema.Compiler, file string) error {
-	document, err := read(api, file)
-	if err != nil {
-		return err
+// parse gives a document to the validator's own decoder.
+func parse(
+	file string,
+	document map[string]any,
+	options ...json.Options,
+) (*jsonschema.Schema, error) {
+	var schema jsonschema.Schema
+
+	data, err := json.Marshal(document, options...)
+	if err == nil {
+		err = schema.UnmarshalJSON(data)
 	}
 
-	err = compiler.AddResource(host+file, document)
 	if err != nil {
-		return fmt.Errorf("add %s: %w", file, err)
+		return nil, fmt.Errorf("parse %s: %w", file, err)
 	}
 
-	return nil
+	return &schema, nil
 }
+
+func zero(legacy.Number) ([]byte, error) { return []byte("0"), nil }
 
 // number keeps a number as its text, because a float64 rounds large integers.
 func number(decoder *jsontext.Decoder, value *any) error {
