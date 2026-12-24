@@ -46,7 +46,7 @@ It shows these fields:
 : What the state means. A `lost` workload can't run commands, and only [`delete`](afakt-workload-delete.1.md) works on it. `view` and `list` still show it.
 
 `Exit status`
-: The exit status of the main process of an `exited` or `lost` workload, or `unknown` if `afakt` couldn't save or read it. For other workloads, `view` leaves this line out.
+: The exit status of the main process of an `exited` workload. It's `unknown` for a `lost` one, or if `view` can't read it. For other workloads, `view` leaves this line out.
 
 `Created`
 : The time of the workload's creation, in UTC, and how long ago that was.

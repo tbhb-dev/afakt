@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhxgfmw8mfdhekkgbjnc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a new launch repeats one that ended as `lost`
+  system: server
+  shall: show the ID of the new launch with the old one
+x-afakt-reason: Whoever waits for the first launch otherwise sees an end and misses the result.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  follow-the-retry:
+    method: test
+    level: part
+    shows: A launch is `lost`, and a second one repeats it. A request for the first one returns `lost` and the ID of the second.
