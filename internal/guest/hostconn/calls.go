@@ -10,31 +10,41 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/safego"
 	"go.tbhb.dev/afakt/internal/support/wire"
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 )
+
+// The methods that admission counts on their own.
+const methodHealth, methodShutdown guestv1.Method = "health", "shutdown"
 
 const (
 	// shutdownLinger is how long the session stays after the answer to
 	// shutdown, so that the answer leaves before the guest powers off.
 	shutdownLinger = time.Second
 	// maxCalls is the most calls that run at once: the most that the host's
-	// max_calls can be.
+	// max_calls can be. Calls of health are counted on their own, with the same
+	// limit.
 	maxCalls = 16
 	// maxGraceMs is the longest grace_ms of the schema of shutdown.
 	maxGraceMs = 60_000
+	// maxText is the most bytes of an error's text that the host gets. The
+	// schema allows as many characters.
+	maxText = 2048
 
-	// The time limits of the methods: a default, and the most.
+	// The time limits of the methods: a default, and the most. The default of 0
+	// is none, so that the call waits for a paused guest.
+	unlimited       = time.Duration(0)
 	quick, quickest = time.Second, 5 * time.Second
-	start, slowest  = 10 * time.Second, time.Minute
-	long, longest   = 10 * time.Minute, time.Hour
+	slowest         = time.Minute
+	longest         = time.Hour
+	save            = 10 * time.Second
 	shutdownLimit   = 70 * time.Second
 )
 
@@ -115,15 +125,15 @@ func bind[P, R any](
 
 func (c Calls) table() map[guestv1.Method]method {
 	return map[guestv1.Method]method{
-		"health":           bind(quick, quickest, c.Health, nil),
+		methodHealth:       bind(quick, quickest, c.Health, nil),
 		"syncClock":        bind(quick, quickest, c.SyncClock, nil),
-		"container.create": bind(long, longest, c.ContainerCreate, guestrules.ContainerCreate),
-		"container.start":  bind(start, slowest, c.ContainerStart, guestrules.ContainerStart),
-		"exec":             bind(start, slowest, c.Exec, guestrules.Exec),
-		"attach":           bind(quick, quickest, c.Attach, guestrules.Attach),
-		"signal":           bind(quick, quickest, c.Signal, guestrules.Signal),
+		"container.create": bind(unlimited, longest, c.ContainerCreate, guestrules.ContainerCreate),
+		"container.start":  bind(unlimited, slowest, c.ContainerStart, guestrules.ContainerStart),
+		"exec":             bind(unlimited, slowest, c.Exec, guestrules.Exec),
+		"attach":           bind(unlimited, quickest, c.Attach, guestrules.Attach),
+		"signal":           bind(unlimited, quickest, c.Signal, guestrules.Signal),
 		// The grace period comes on top of the default.
-		"shutdown": bind(start, shutdownLimit, c.Shutdown, checkGrace),
+		methodShutdown: bind(save, shutdownLimit, c.Shutdown, checkGrace),
 	}
 }
 
@@ -145,7 +155,7 @@ type server struct {
 	unsaved error // why it failed; read once running is done
 
 	mu   sync.Mutex
-	open map[guestv1.RequestId]bool // the calls that run now
+	open map[guestv1.RequestId]guestv1.Method // the calls that run now
 }
 
 // Serve answers the host's calls, which run beside each other. It returns nil
@@ -155,7 +165,9 @@ type server struct {
 func (s *Session) Serve(ctx context.Context, calls Calls) error {
 	ctx, cancel := context.WithCancel(ctx)
 	//nolint:exhaustruct_v5 // zero is right
-	server := &server{session: s, table: calls.table(), open: map[guestv1.RequestId]bool{}}
+	server := &server{
+		session: s, table: calls.table(), open: map[guestv1.RequestId]guestv1.Method{},
+	}
 	stop := context.AfterFunc(ctx, s.end)
 
 	err := server.read(ctx)
@@ -198,11 +210,11 @@ func (s *server) read(ctx context.Context) error {
 
 // call starts one call, or refuses it.
 func (s *server) call(ctx context.Context, request guestv1.Request) {
-	shutdown := request.Method == "shutdown"
+	shutdown := request.Method == methodShutdown
 
 	work, timeout, err := s.prepare(request)
 	if err == nil {
-		err = s.admit(request.Id, shutdown)
+		err = s.admit(request.Id, request.Method)
 	}
 
 	if err != nil {
@@ -218,7 +230,7 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 	}
 
 	s.running.Go(func() {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
+		ctx, cancel := limit(ctx, timeout)
 		defer cancel()
 
 		result, err := await(context.WithValue(ctx, requestKey{}, request.Id), work)
@@ -237,21 +249,39 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 	})
 }
 
+// limit is ctx with a call's time limit, if it has one.
+func limit(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout == 0 {
+		return context.WithCancel(ctx)
+	}
+
+	return context.WithTimeout(ctx, timeout)
+}
+
 // admit counts a call as running, or refuses it.
-func (s *server) admit(call guestv1.RequestId, shutdown bool) error {
+func (s *server) admit(call guestv1.RequestId, name guestv1.Method) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.open[call] {
+	if s.open[call] != "" {
 		return failure(guestv1.ErrorCodeInvalidRequest, "duplicate_id", errRunning)
 	}
 
+	// Health has a count of its own, so that commands don't hold it up.
+	running := 0
+
+	for _, other := range s.open {
+		if other != methodShutdown && (other == methodHealth) == (name == methodHealth) {
+			running++
+		}
+	}
+
 	// A save is never refused as one call too many.
-	if !shutdown && len(s.open) >= maxCalls {
+	if name != methodShutdown && running >= maxCalls {
 		return failure(guestv1.ErrorCodeResourceExhausted, "too_many_calls", errBusy)
 	}
 
-	s.open[call] = true
+	s.open[call] = name
 
 	return nil
 }
@@ -311,7 +341,9 @@ func await(ctx context.Context, work run) (any, error) {
 		// A panic here would end the guest, and leave the call open.
 		defer func() {
 			if value := recover(); value != nil {
-				slog.Error("call panicked", "panic", value, "stack", string(debug.Stack()))
+				// The value can hold a secret, so neither the log nor the host gets it.
+				slog.ErrorContext(ctx, "call panicked",
+					"type", fmt.Sprintf("%T", value), "place", safego.Place())
 
 				got = outcome{nil, errPanic}
 			}
@@ -352,8 +384,7 @@ func (s *server) answer(request guestv1.RequestId, result any, failed error) err
 }
 
 // encode builds the response to one request, and returns the error that it
-// reports. The host gets an error's reason, and never its text, which can hold
-// paths of the guest.
+// reports. The host gets the error's text too, as valid UTF-8 and cut to maxText.
 func encode(request guestv1.RequestId, result any, failed error) ([]byte, error) {
 	if failed == nil {
 		var message []byte
@@ -375,7 +406,8 @@ func encode(request guestv1.RequestId, result any, failed error) ([]byte, error)
 	known := failure(guestv1.ErrorCodeInternal, "internal", failed)
 	errors.As(failed, &known) // leaves it as it is without one
 
-	text := strings.ReplaceAll(known.Reason, "_", " ")
+	text := strings.ToValidUTF8(failed.Error(), "\uFFFD")
+	text = strings.ToValidUTF8(text[:min(len(text), maxText)], "") // drops half a character
 	message, err := json.Marshal(guestv1.ErrorResponse{
 		Id: request, Jsonrpc: guestv1.VersionN20,
 		Error: guestv1.Error{

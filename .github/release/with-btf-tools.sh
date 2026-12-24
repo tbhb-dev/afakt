@@ -9,7 +9,9 @@ set -euo pipefail
 arch=${1:?guest architecture}
 shift
 : "${1:?Bazel command}"
-work=$(mktemp -d "${RUNNER_TEMP:?}/btf.XXXXXXXX")
+# The path is in the kernel's action key, so a random one would never hit the cache.
+work=${RUNNER_TEMP:?}/btf
+mkdir "$work"
 trap 'rm -rf "$work"' EXIT
 stage_package() {
   curl -fsSL --retry 3 "$mirror/pool/$1" -o "$work/package.deb"

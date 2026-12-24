@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jsonpb",
+    srcs = [
+        "decoder.go",
+        "encoder.go",
+        "jsonpb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/protobuf/jsonpb",
+    importpath = "cuelang.org/go/encoding/protobuf/jsonpb",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/ast/astutil",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/encoding/protobuf/pbinternal",
+        "//vendor/github.com/cockroachdb/apd/v3:apd",
+    ],
+)

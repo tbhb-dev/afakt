@@ -8,18 +8,14 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const eventBuffer = 2
-
-// VMProvider simulates a guest per workload. Tests inject port observations through Events.
+// VMProvider simulates a guest per workload.
 type VMProvider struct {
-	Events chan workload.PortEvent
 	mu     sync.Mutex        //exhaustruct:optional
 	guests map[string]*guest //exhaustruct:optional
 	start  func(context.Context, workload.Command, io.Writer, io.Writer) (*process, error)
@@ -28,7 +24,6 @@ type VMProvider struct {
 // NewFake echoes stdin and returns the configured exit code without running commands.
 func NewFake(code int) *VMProvider {
 	return &VMProvider{
-		Events: make(chan workload.PortEvent, eventBuffer),
 		start: func(ctx context.Context, _ workload.Command, out, _ io.Writer) (*process, error) {
 			reader, writer := io.Pipe()
 			proc := &process{
@@ -211,69 +206,6 @@ func (g *guest) Exec(
 	return result, nil
 }
 
-func (g *guest) WatchPorts(ctx context.Context) (<-chan workload.PortEvent, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-
-	err := g.Health(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	events := make(chan workload.PortEvent)
-
-	g.workers.Go(func() {
-		defer close(events)
-
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-g.done:
-				return
-			case event, ok := <-g.Events:
-				if !ok {
-					return
-				}
-
-				select {
-				case events <- event:
-				case <-ctx.Done():
-					return
-				case <-g.done:
-					return
-				}
-			}
-		}
-	})
-
-	return events, nil
-}
-
-func (*guest) Dial(
-	context.Context,
-	uint16,
-) (net.Conn, error) {
-	return nil, workload.ErrUnsupported
-}
-
-func (*guest) ExtractGit(
-	context.Context,
-	string,
-	io.Writer,
-) error {
-	return workload.ErrUnsupported
-}
-
-func (*guest) ExtractArchive(
-	context.Context,
-	int64,
-	io.Writer,
-) error {
-	return workload.ErrUnsupported
-}
-
-func (*guest) WorkDisk() string                     { return "" }
 func (g *guest) Shutdown(ctx context.Context) error { return g.Kill(ctx) }
 func (g *guest) Kill(context.Context) error {
 	g.mu.Lock()

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
@@ -219,9 +220,6 @@ func liveSupervisor(dir string) (bool, error) {
 }
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }
-
-// WorkDisk is the file with the guest's workspace. A shutdown keeps it.
-func (handle *guest) WorkDisk() string { return filepath.Join(handle.dir, workDisk) }
 
 // Shutdown keeps the guest's folder, so only a caller that needs nothing in it
 // may delete it. It joins a shutdown that's already running.
@@ -684,7 +682,8 @@ func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
 // imageSource is where a boot gets its images, with progress for the caller.
 func (p Provider) imageSource() source {
 	images := p.images
-	images.fetcher.Progress = p.Progress
+	images.fetcher.Progress = new(vmimage.Progress)
+	images.fetcher.Progress.Out = p.Progress
 
 	return images
 }

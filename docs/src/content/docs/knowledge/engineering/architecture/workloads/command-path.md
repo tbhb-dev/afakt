@@ -6,13 +6,13 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T06:45:00Z"
+  at: "2026-12-24T10:45:00Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:35:53Z"
+      effort: high
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 26}
 ---
@@ -63,7 +63,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 
 After the second check, `Adopt` checks the lock again. It reads the key from `spec` and makes the handle that the rest of the command uses.
 
-`exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` calls `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of one without a supervisor with `DiscardLost`.
+`exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` and `run` call `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of one without a supervisor with `DiscardLost`.
 
 ## Connect to the supervisor
 
@@ -87,7 +87,7 @@ For `R`, the supervisor opens a stream to the guest. Then it copies bytes in bot
 
 Each virtual machine has one vsock connection. At boot, the guest dials the host on port 29173. The supervisor accepts one connection within a minute and then closes the port. A second connection from the guest fails.
 
-`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks whether the guest answers, and logs when that changes. Neither end closes the connection because the other one is silent. If the supervisor's process ends, macOS ends the virtual machine with it.
+`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks whether the guest answers, and logs when that changes. Neither end closes the connection because the other one is silent, so commands wait. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then. If the supervisor's process ends, macOS ends the virtual machine with it.
 
 **Frames.** Every message on a stream is a 4-byte length, in big-endian order, and then a protobuf message of at most 65,536 bytes. It has three fields: `kind`, `data`, and `offset`.
 
@@ -115,6 +115,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 
 - **A signal is a call of its own.** `Signal` asks containerd to signal the process. `afakt` retries for up to a second, because containerd may not have the process yet.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
+- **While the request is still on its way,** the same signals end `exec` and `shell` at once, and close the connection. Until the request is through, `shell` keeps the terminal out of raw mode, so that Ctrl-C still sends a signal.
 - **The end of the input is a call to containerd too.** The guest makes it after it has written the input to the pipe. A command with a terminal doesn't get an end of input this way.
 - **The terminal size** goes with the start of the command. It doesn't change after that.
 
@@ -124,7 +125,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
-| Opening a stream while the guest is silent | 10 seconds | `openLimit` in `vmprovider` |
+| Opening a stream to the guest, with the wait for a free place when 16 others are opening | 10 seconds | `openLimit` in `vmprovider` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
 | One frame | 65,536 bytes | `maxFrame` in `rpc` |
