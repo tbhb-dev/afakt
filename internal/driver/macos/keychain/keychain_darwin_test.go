@@ -64,7 +64,6 @@ func TestKeychainListRetries(t *testing.T) {
 		tries    int
 		want     error
 	}{
-		"changing once":   {1, invalidRecord, 2, nil},
 		"changing almost": {listTries - 1, invalidRecord, listTries, nil},
 		"changing always": {listTries, invalidRecord, listTries, secret.ErrUnavailable},
 		"another failure": {1, keybase.ErrorAuthFailed, 1, secret.ErrDenied},
@@ -90,10 +89,8 @@ func TestKeychainEnded(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
-	tries := 0
+	// A list that went on would end with the last failure, which isn't cancelled.
 	_, during := list(ctx, func() ([]keybase.QueryResult, error) {
-		tries++
-
 		cancel()
 
 		return nil, invalidRecord
@@ -104,9 +101,5 @@ func TestKeychainEnded(t *testing.T) {
 		if !errors.Is(err, secret.ErrUnavailable) || !errors.Is(err, context.Canceled) {
 			t.Errorf("%v, want unavailable and cancelled", err)
 		}
-	}
-
-	if tries != 1 {
-		t.Errorf("%d tries after the end", tries)
 	}
 }

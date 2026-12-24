@@ -32,9 +32,7 @@ import (
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	values := secretstore.New(host.New(), log)
-
-	return run(ctx, log, cfg, values, secretProviders(), dialPublic, nil)
+	return run(ctx, log, cfg, secretstore.New(host.New(), log), secretProviders(), dialPublic, nil)
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the

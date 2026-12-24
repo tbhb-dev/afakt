@@ -5,10 +5,12 @@
 package secretstore
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"maps"
 	"slices"
@@ -91,7 +93,7 @@ func TestStore(t *testing.T) {
 			driver := newMemory(limit)
 
 			return secretstoretest.Fixture{
-				Store:  newStore(driver, slog.New(slog.DiscardHandler)),
+				Store:  New(driver, slog.New(slog.DiscardHandler)),
 				Lock:   func(*testing.T) { driver.failure = secret.ErrLocked },
 				Unlock: func(*testing.T) { driver.failure = nil },
 			}
@@ -106,7 +108,7 @@ func TestCorruptItem(t *testing.T) {
 		driver := newMemory(0)
 		driver.items["key"] = []byte(item)
 
-		value, err := newStore(driver, slog.New(slog.DiscardHandler)).Get(t.Context(), "key")
+		value, err := New(driver, slog.New(slog.DiscardHandler)).Get(t.Context(), "key")
 		if !errors.Is(err, port.ErrSecretStoreDenied) || value != nil {
 			t.Errorf("Get of %q = %d bytes, %v, want denied", item, len(value), err)
 		}
@@ -128,7 +130,7 @@ func TestErrors(t *testing.T) {
 	} {
 		driver := newMemory(0)
 		driver.failure = cause
-		values, ctx := newStore(driver, slog.New(slog.DiscardHandler)), t.Context()
+		values, ctx := New(driver, slog.New(slog.DiscardHandler)), t.Context()
 
 		_, get := values.Get(ctx, "key")
 		_, list := values.List(ctx, "")
@@ -152,7 +154,7 @@ func TestCancellation(t *testing.T) {
 	t.Parallel()
 
 	driver := newMemory(0)
-	values := newStore(driver, slog.New(slog.DiscardHandler))
+	values := New(driver, slog.New(slog.DiscardHandler))
 	ctx, cancel := context.WithCancel(t.Context())
 
 	// The caller gives up during the call, and the driver returns that error.
@@ -194,9 +196,8 @@ func TestUnanswered(t *testing.T) {
 	driver := slow{newMemory(0), make(chan []byte)}
 	// Nobody answers before the test ends.
 	driver.before = func(context.Context) { <-t.Context().Done() }
-	logged := make(lines, 1)
-	values := newStore(driver, slog.New(slog.NewTextHandler(logged, nil)))
-	values.limit = 100 * time.Millisecond
+	logged, log := io.Pipe()
+	values := &store{driver, slog.New(slog.NewTextHandler(log, nil)), 100 * time.Millisecond}
 	value := []byte("made-up")
 
 	_, listed := values.List(t.Context(), "")
@@ -212,19 +213,10 @@ func TestUnanswered(t *testing.T) {
 		t.Errorf("the late item has %d bytes", len(item))
 	}
 
-	line := <-logged
-	if !strings.Contains(line, "key=key ") || strings.Contains(line, "made-up") {
-		t.Errorf("the late Put logged %q, want the key without the value", line)
+	line, err := bufio.NewReader(logged).ReadString('\n')
+	if err != nil || !strings.Contains(line, "key=key ") || strings.Contains(line, "made-up") {
+		t.Errorf("the late Put logged %q, %v, want the key without the value", line, err)
 	}
-}
-
-// lines hands over each line of a log.
-type lines chan string
-
-func (l lines) Write(line []byte) (int, error) {
-	l <- string(line)
-
-	return len(line), nil
 }
 
 func TestPanic(t *testing.T) {
@@ -233,7 +225,7 @@ func TestPanic(t *testing.T) {
 	driver := newMemory(0)
 	driver.before = func(context.Context) { panic("made-up value") }
 
-	_, err := newStore(driver, slog.New(slog.DiscardHandler)).Get(t.Context(), "key")
+	_, err := New(driver, slog.New(slog.DiscardHandler)).Get(t.Context(), "key")
 	if !errors.Is(err, port.ErrSecretStoreUnavailable) || strings.Contains(err.Error(), "made-up") {
 		t.Fatalf("Get = %v, want unavailable without the panic's value", err)
 	}

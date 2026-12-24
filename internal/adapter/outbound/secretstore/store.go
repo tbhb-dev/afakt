@@ -34,10 +34,6 @@ type store struct {
 //
 //nolint:ireturn // Callers get the port.
 func New(driver secret.Driver, log *slog.Logger) port.SecretValueStore {
-	return newStore(driver, log)
-}
-
-func newStore(driver secret.Driver, log *slog.Logger) *store {
 	return &store{driver: driver, log: log, limit: promptLimit}
 }
 
@@ -172,24 +168,20 @@ func translate(err error) error {
 		return nil
 	}
 
-	var kind error
-
 	switch {
 	case errors.Is(err, secret.ErrNotFound):
-		kind = port.ErrSecretNotFound
+		return failure{kind: port.ErrSecretNotFound, cause: err}
 	case errors.Is(err, secret.ErrExists):
-		kind = port.ErrSecretExists
+		return failure{kind: port.ErrSecretExists, cause: err}
 	case errors.Is(err, secret.ErrLocked):
-		kind = port.ErrSecretStoreLocked
+		return failure{kind: port.ErrSecretStoreLocked, cause: err}
 	case errors.Is(err, secret.ErrDenied):
-		kind = port.ErrSecretStoreDenied
+		return failure{kind: port.ErrSecretStoreDenied, cause: err}
 	case errors.Is(err, secret.ErrUnavailable):
-		kind = port.ErrSecretStoreUnavailable
+		return failure{kind: port.ErrSecretStoreUnavailable, cause: err}
 	case errors.Is(err, secret.ErrTooLarge):
-		kind = port.ErrSecretTooLarge
-	default:
-		return fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, err)
+		return failure{kind: port.ErrSecretTooLarge, cause: err}
 	}
 
-	return failure{kind: kind, cause: err}
+	return fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, err)
 }

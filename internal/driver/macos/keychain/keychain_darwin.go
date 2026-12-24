@@ -39,10 +39,7 @@ const (
 // that list leaves out the default keychain, a new item can't be found.
 type Keychain struct{}
 
-var (
-	_ secret.Driver = Keychain{}
-	_ error         = keybase.Error(0) // errortype can't tell how it's used otherwise.
-)
+var _ error = keybase.Error(0) // errortype can't tell how it's used otherwise.
 
 // New returns the driver.
 func New() Keychain { return Keychain{} }
@@ -57,12 +54,8 @@ func DisablePrompts() error {
 // default of macOS.
 func (Keychain) Put(ctx context.Context, key string, value []byte) error {
 	return onItem(ctx, key, func(item keybase.Item) error {
-		if value == nil {
-			value = []byte{} // The library leaves out nil.
-		}
-
 		item.SetLabel(key)
-		item.SetData(value)
+		item.SetData(append([]byte{}, value...)) // The library leaves out nil.
 
 		return keybase.AddItem(item)
 	})
@@ -147,34 +140,22 @@ func onItem(ctx context.Context, key string, use func(keybase.Item) error) error
 
 // list returns the keys that query finds. An item that another program deletes
 // meanwhile makes macOS report an invalid record, and a new query then works.
-func list(
-	ctx context.Context, query func() ([]keybase.QueryResult, error),
-) ([]string, error) {
-	var err error
-
-	for range listTries {
+func list(ctx context.Context, query func() ([]keybase.QueryResult, error)) ([]string, error) {
+	found, err := query()
+	for try := 1; try < listTries && errors.Is(err, keybase.Error(C.errSecInvalidRecord)); try++ {
 		if ctx.Err() != nil {
 			return nil, ended(ctx)
 		}
 
-		var found []keybase.QueryResult
-
 		found, err = query()
-		if err == nil {
-			keys := make([]string, len(found))
-			for i, item := range found {
-				keys[i] = item.Account
-			}
-
-			return keys, nil
-		}
-
-		if !errors.Is(err, keybase.Error(C.errSecInvalidRecord)) {
-			break
-		}
 	}
 
-	return nil, failure(err)
+	keys := make([]string, len(found))
+	for i, item := range found {
+		keys[i] = item.Account
+	}
+
+	return keys, failure(err)
 }
 
 // unlocked fails unless the default keychain is open and ctx goes on. macOS would
