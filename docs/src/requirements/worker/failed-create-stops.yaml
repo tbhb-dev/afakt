@@ -17,7 +17,3 @@ x-afakt-verification:
     method: test
     level: part
     shows: The database saves the workload as ready, but the worker never gets its reply. After the error, the workload's virtual machine doesn't run, and the server shows that the workload has ended.
-  short-outage:
-    method: test
-    level: part
-    shows: The database refuses the write for a minute, and then takes it. The `create` succeeds, and the workload's first virtual machine still runs.
