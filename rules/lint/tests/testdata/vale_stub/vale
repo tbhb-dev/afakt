@@ -2,11 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Stands in for Vale. It prints the last line of the file it should lint: as a
-# warning when that names a skipped rule, and otherwise as an alert.
+# Stands in for Vale. It prints the last line of the file in the folder it should
+# lint: as a warning when that names a skipped rule, and otherwise as an alert.
+# When vale.sh asks which files it reads, it names that file.
 set -euo pipefail
 
-line="$(tail -n 1 "${*: -1}")"
+file="$(find . -type f)"
+if [[ "$1" == */vale.reads/* ]]; then
+	echo "${file#./}:1:1:reads.File:read"
+	exit 1
+fi
+line="$(tail -n 1 "$file")"
 if [[ "$line" == *Skipped* ]]; then
 	echo "$line" >&2
 else

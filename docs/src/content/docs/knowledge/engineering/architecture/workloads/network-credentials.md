@@ -333,14 +333,14 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway runs on a Mac only, and no workload uses it yet.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half isn't connected. Build it on `internal/adapter/inbound/llmproxy` and `internal/adapter/outbound/llmlink`.
+- **The LLM gateway runs on a Mac only, and no workload uses it yet.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `newModelProxy` in `internal/bootstrap/workload`, and no supervisor calls it yet.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
 The first agent in a workload is going to need these parts (planned):
 
 - **It runs with `--local`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
-- **The supervisor connects to `link.sock`,** and checks that the server runs as its own user before it sends anything. There's no launch token.
+- **The supervisor connects to `link.sock`.** Before each connection, it checks that the folder and the socket belong to its own user, and that nobody else can open the folder. Before it sends anything, it checks that the server runs as that user, too. There's no launch token.
 - **Each request has the LLM profile** that a person chose for the workload.
 
 ## Open questions
