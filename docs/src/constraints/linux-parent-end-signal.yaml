@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html
+    title: PR_SET_PDEATHSIG(2const)
+x-afakt-id: 01majwd6bje8xtrrfz9k2z87nj
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: doesn't provide a signal for the end of a parent process, only for the end of the thread that started the program
+x-afakt-consequence: A program with this signal ends together with that thread, even while the rest of the parent runs on.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A new way in Linux to tie a program to its parent

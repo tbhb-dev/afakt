@@ -103,6 +103,8 @@ components:
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
+  driver_secret: {in: internal/driver/secret}
+  driver_macos: {in: internal/driver/macos}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -115,6 +117,7 @@ components:
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_registryhttp: {in: internal/adapter/outbound/registryhttp}
   out_bundlefetch: {in: internal/adapter/outbound/bundlefetch}
+  out_egress: {in: internal/adapter/outbound/egress}
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
@@ -183,6 +186,7 @@ vendors:
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   jwt: {in: github.com/golang-jwt/jwt/v5}
+  semver: {in: golang.org/x/mod/semver}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -244,7 +248,7 @@ deps:
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
-  control: {mayDependOn: [control]}
+  control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
   in_httpapi: {mayDependOn: [s_errs, domain, app, api], canUse: [xsys]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
@@ -267,9 +271,12 @@ deps:
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
-  out_vendortool: {mayDependOn: [out_vendortool, s_process]}
+  out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
+  driver_secret: {mayDependOn: [driver_macos, driver_secret]}
+  driver_macos: {mayDependOn: [driver_macos]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
+  out_egress: {mayDependOn: [out_egress]}
   out_bundlefetch:
     mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
     canUse: [oci_registry]
@@ -294,7 +301,7 @@ deps:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
   out_cloudhypervisor_boot:
-    mayDependOn: [out_cloudhypervisor, out_vmimage, domain, guest]
+    mayDependOn: [out_cloudhypervisor, out_vmimage, out_imagedisk, domain, guest]
     canUse: [oci_registry, xsys]
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}

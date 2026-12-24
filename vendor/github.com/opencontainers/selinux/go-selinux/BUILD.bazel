@@ -14,10 +14,14 @@ vendored_library(
     visibility = ["//visibility:public"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//vendor/github.com/cyphar/filepath-securejoin/pathrs-lite",
+            "//vendor/github.com/cyphar/filepath-securejoin/pathrs-lite/procfs",
             "//vendor/github.com/opencontainers/selinux/pkg/pwalkdir",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
+            "//vendor/github.com/cyphar/filepath-securejoin/pathrs-lite",
+            "//vendor/github.com/cyphar/filepath-securejoin/pathrs-lite/procfs",
             "//vendor/github.com/opencontainers/selinux/pkg/pwalkdir",
             "//vendor/golang.org/x/sys/unix",
         ],

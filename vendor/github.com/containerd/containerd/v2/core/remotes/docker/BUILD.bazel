@@ -11,6 +11,7 @@ vendored_library(
         "handler.go",
         "httpreadseeker.go",
         "pusher.go",
+        "referrers.go",
         "registry.go",
         "resolver.go",
         "resolver_unix.go",
@@ -38,6 +39,7 @@ vendored_library(
         "//vendor/github.com/moby/locker",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/golang.org/x/sync/errgroup",
         "//vendor/golang.org/x/sync/semaphore",
     ] + select({
         "@rules_go//go/platform:windows": [

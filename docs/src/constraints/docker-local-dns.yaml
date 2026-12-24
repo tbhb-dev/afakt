@@ -7,7 +7,7 @@ x-afakt-id: 01majv3fb0e819y6vsp4hk0agf
 x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: Docker
-  fact: forbids a loopback address as the DNS server of a container
+  fact: doesn't provide containers with a DNS server on a loopback address from the system's settings
 x-afakt-consequence: Docker uses public DNS servers in its place. Questions from containers then go past a DNS server on the same system.
 x-afakt-platforms:
   - macOS

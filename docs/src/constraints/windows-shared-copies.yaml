@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning
+    title: Block cloning on ReFS
+x-afakt-id: 01majwd6c3e5z871vmgyw7vp7b
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Windows
+  fact: allows copies that share their data only within one ReFS volume
+x-afakt-consequence: On other volumes, afakt has to copy the data of each disk.
+x-afakt-platforms:
+  - Windows
+x-afakt-look-again: A new release of Windows
