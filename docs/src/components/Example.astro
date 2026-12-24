@@ -49,11 +49,4 @@ const code = Astro.props.source
     color: var(--afakt-color-fg-default);
     overflow: auto;
   }
-  /* On a phone, an example takes most of the page's margin, because its content needs the width. */
-  @media (width < 50rem) {
-    .afakt-example {
-      margin-inline: calc(var(--afakt-space-16) - var(--afakt-docs-content-pad-x));
-      padding: var(--afakt-space-16);
-    }
-  }
 </style>
