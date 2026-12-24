@@ -36,10 +36,10 @@ var (
 )
 
 type tunnelEntry struct {
-	path          string
-	open, expired bool
-	input         bool // the stream of the command's input
-	exec          *Exec
+	path  string
+	input bool // the stream of the command's input
+	exec  *Exec
+	limit *time.Timer // for opening it, once the call is answered
 }
 
 type execRegistry struct {
@@ -47,44 +47,46 @@ type execRegistry struct {
 	tunnels map[string]*tunnelEntry
 }
 
-func (r *execRegistry) claim(id, path string) (*tunnelEntry, int) {
+// claim takes the stream with this ID and path, which the guest can open once.
+// It returns nil for any other.
+func (r *execRegistry) claim(id, path string) *tunnelEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	entry, ok := r.tunnels[id]
-	switch {
-	case !ok:
-		return nil, 0
-	case entry.path != path:
-		return nil, http.StatusBadRequest
-	case entry.open:
-		return nil, http.StatusConflict
-	case entry.expired:
-		return nil, http.StatusNotFound
+	if !ok || entry.path != path {
+		return nil
 	}
 
-	entry.open = true
+	r.drop(id, entry)
 
-	return entry, http.StatusOK
+	return entry
 }
 
-// expire refuses the stream with this ID from now on, unless it's open.
+// expire refuses the stream with this ID from now on. It reports false if the
+// guest couldn't open it anymore already.
 func (r *execRegistry) expire(id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	entry, ok := r.tunnels[id]
-	if !ok || entry.open {
-		return false
+	if ok {
+		r.drop(id, entry)
 	}
 
-	entry.expired = true
-
-	return true
+	return ok
 }
 
-// awaitStreams starts the time that the guest has to open the streams in the
-// params of a call that it answered.
+func (r *execRegistry) drop(id string, entry *tunnelEntry) {
+	delete(r.tunnels, id)
+
+	if entry.limit != nil {
+		entry.limit.Stop()
+	}
+}
+
+// awaitStreams starts the time that the guest has to open each stream in the
+// params of a call that it answered, which it hasn't opened yet.
 func (c *Control) awaitStreams(params any) {
 	var tunnel *guestv1.ExecTunnel
 
@@ -104,8 +106,10 @@ func (c *Control) awaitStreams(params any) {
 	c.execs.mu.Lock()
 	defer c.execs.mu.Unlock()
 
-	if entry, ok := c.execs.tunnels[tunnel.Id]; ok {
-		time.AfterFunc(openTimeout, entry.exec.expire)
+	for _, id := range []string{tunnel.Id, tunnel.InputId} {
+		if entry, ok := c.execs.tunnels[id]; ok {
+			entry.limit = time.AfterFunc(openTimeout, func() { entry.exec.expire(id, entry.input) })
+		}
 	}
 }
 
@@ -199,13 +203,15 @@ func (e *Exec) Close() error {
 	return nil
 }
 
-// expire gives up on the streams that the guest hasn't opened. A command goes on
+// expire gives up on a stream that the guest hasn't opened. A command goes on
 // without its input.
-func (e *Exec) expire() {
-	if e.execs.expire(e.Tunnel.Id) {
-		e.stop(ErrNotOpened)
-	} else if e.execs.expire(e.Tunnel.InputId) {
+func (e *Exec) expire(id string, input bool) {
+	switch {
+	case !e.execs.expire(id):
+	case input:
 		e.endInput(ErrNotOpened)
+	default:
+		e.stop(ErrNotOpened)
 	}
 }
 
@@ -220,15 +226,9 @@ func (e *Exec) stop(err error) {
 }
 
 func (s *session) execStream(writer http.ResponseWriter, request *http.Request) {
-	entry, status := s.execs.claim(request.Header.Get(tunnelHeader), request.URL.Path)
-
-	if status == 0 {
-		s.end(ErrStream)
-		panic(http.ErrAbortHandler)
-	}
-
-	if status != http.StatusOK || entry == nil {
-		refuse(writer, status)
+	entry := s.execs.claim(request.Header.Get(tunnelHeader), request.URL.Path)
+	if entry == nil {
+		refuse(writer, http.StatusNotFound)
 
 		return
 	}
