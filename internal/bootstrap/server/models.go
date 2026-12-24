@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 var errAPISocket = errors.New("server.socket has the same path")
@@ -32,14 +33,19 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 	// Without both parts, the service is empty, and no number.
 	host, service, _ := net.SplitHostPort(address)
 
-	port, err := strconv.ParseUint(service, 10, 16)
+	number, err := strconv.ParseUint(service, 10, 16)
 	if err != nil {
 		return nil, fmt.Errorf("dial %q: %w", address, err)
 	}
 
 	var policy egress.Config // Its zero value is the strictest.
 
-	return egress.New(policy).Dial(ctx, host, uint16(port)) //nolint:wrapcheck // Has the address.
+	conn, err := egress.New(policy).Dial(ctx, host, uint16(number))
+	if denied, ok := errors.AsType[*egress.DeniedError](err); ok {
+		return nil, &port.ModelAddressError{Name: host, Kind: denied.Kind}
+	}
+
+	return conn, err //nolint:wrapcheck // Has the address.
 }
 
 // newGateway returns what answers model requests with the secrets of profiles. Without
