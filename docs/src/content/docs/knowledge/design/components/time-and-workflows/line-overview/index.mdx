@@ -1,10 +1,10 @@
 ---
 type: Component Reference
 title: Line overview
-description: Use stops for ordered transitions such as release stages or moves across a planning board.
+description: Use stops for the ordered stages of a workflow.
 tags: [design-system, components, time-and-workflows]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -13,7 +13,7 @@ import issueRouteSource from "@afakt/ui/line-overview/IssueRoute.example.tsx?raw
 import StaleRoute from "@afakt/ui/line-overview/StaleRoute.example.tsx"
 import staleRouteSource from "@afakt/ui/line-overview/StaleRoute.example.tsx?raw"
 
-Use stops for ordered transitions such as release stages or moves across a planning board. Show a document hierarchy or a set of related records as links without a travel order.
+Use stops for the ordered stages of a workflow. Show a document hierarchy or a set of related records as links without a travel order.
 
 <Example source={issueRouteSource}>
   <IssueRoute client:visible />
@@ -21,7 +21,7 @@ Use stops for ordered transitions such as release stages or moves across a plann
 
 ## When to use
 
-Locate the blocked step in an ordered workflow.
+Locate the blocked step in an ordered workflow. The overview has fixed stops for six workflows: `issue`, `pr`, `build`, `plan`, `incident`, and `change`.
 
 ## Anatomy
 
@@ -39,11 +39,11 @@ Give a table with one row per step. Include step name, queue count, oldest wait,
 
 Show the key when the view opens. In compact diagrams put faults upper left, waiting count upper right, and oldest wait lower right. Allow space for three digits and a unit. Label each value in a text row. Use a solid actual path, dashed unknown with text, and explicitly labelled conditional branches. Avoid drawing a connector over a label.
 
-List branches by origin. Mark the last stage on exit. Link moving records or their count. Anchor retries and credit to their actual endpoints. See issue and review routes.
+List branches by origin. Mark the last stage on exit. A handoff shows the stage a record left and the next stage as plain text, so link the record beside the overview. Anchor retries and credit to their actual endpoints. See issue and review routes.
 
 ### Route examples
 
-In both modes, use square stages with a state chip. Draw a bold solid connector for a confirmed traversal, a thin solid connector for a possible move, and a dashed connector for an unconfirmed move. Mark the current stage with neutral ink. In a container narrower than 53rem, as in this frame on most screens, the overview stacks its rows and hides the route map with its connectors.
+In both modes, use square stages with a state chip. Draw a bold solid connector for a confirmed traversal, a thin solid connector for a possible move, and a dashed connector for an unconfirmed move. The current stage uses the accent color. In a container narrower than 53rem, as in this frame on most screens, the overview stacks its rows and hides the route map with its connectors.
 
 <Example source={staleRouteSource}>
   <StaleRoute client:visible />

@@ -4,7 +4,7 @@ title: Withheld alarms
 description: Review alarms withheld from announcements.
 tags: [design-system, components, status]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -14,7 +14,7 @@ import withheldByHandlingSource from "@afakt/ui/WithheldAlarms/WithheldByHandlin
 Review alarms withheld from announcements.
 
 <Example source={withheldByHandlingSource}>
-  <WithheldByHandling client:visible />
+  <WithheldByHandling client:only="react" />
 </Example>
 
 ## When to use

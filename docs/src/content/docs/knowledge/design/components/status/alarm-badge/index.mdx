@@ -4,7 +4,7 @@ title: Alarm badge
 description: Show priority, condition, and handling together.
 tags: [design-system, components, status]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -33,7 +33,7 @@ Set active and acknowledged independently. Keep the text steady. The exclamation
 
 Follow the [common contract](/knowledge/design/components/#common-contract).
 
-Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number and word in speech and in grayscale. Hide redundant glyphs from speech. Keep counts separate (“P2 Medium · hosts 4”). For suppressed rules replace active color with a muted solid outline. Show Ⅱ Shelved until with time zone or ⊘ Disabled inline, with reason, actor, and restore action in detail.
+Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number and word in speech and in grayscale. Hide redundant glyphs from speech. Keep counts separate (“P2 Medium · hosts 4”). For suppressed rules replace active color with a muted solid outline. `handling` prints only its words, such as Shelved or Disabled. To show Ⅱ Shelved until with a time zone, or ⊘ Disabled, pass that text as `mode` instead. Set `shelved` too for a shelved alarm. Pass the reason and actor as `ruleDetails`, which opens with the restore action.
 
 <Example source={alarmBadgeHandlingSource}>
   <AlarmBadgeHandling client:visible />
