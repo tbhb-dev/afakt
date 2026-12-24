@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider //nolint:testpackage // Exercise the private stop fallback.
 
 import (
@@ -17,6 +19,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+// Tells the errortype analyzer that syscall.Errno is compared by value.
+var _ error = syscall.Errno(0)
 
 // closeAfter accepts one connection, reads count bytes of it and ends it. Go can
 // leak an accepted descriptor on macOS to a child that another test starts, so
@@ -104,10 +109,10 @@ func fillQueue(t *testing.T, listener *net.UnixListener) int {
 	}
 
 	for count := range 1024 {
-		conn, err := net.DialUnix("unix", nil, &net.UnixAddr{
-			Name: listener.Addr().String(), Net: "unix",
+		conn, err := net.DialUnix(unixNet, nil, &net.UnixAddr{
+			Name: listener.Addr().String(), Net: unixNet,
 		})
-		if errors.Is(err, syscall.ECONNREFUSED) {
+		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EAGAIN) {
 			return count
 		}
 

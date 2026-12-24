@@ -15,14 +15,14 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopFallback"
+  - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [stop, connect]
-  - file: internal/adapter/outbound/vmprovider/stop_darwin.go
+  - file: internal/adapter/outbound/vmprovider/stop.go
     names: [end, Discard]
 ---
 

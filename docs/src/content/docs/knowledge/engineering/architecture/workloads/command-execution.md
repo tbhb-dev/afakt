@@ -286,7 +286,7 @@ afakt workload fs read W /etc/os-release -c db
 - **It runs as the run user.** Changing a file that belongs to root takes `debug`.
 - **It also works with a stopped container,** as long as the virtual machine runs. In an ended workload, it needs a `start`.
 
-[VM control API](vm-control-api.md#files-and-git) has the calls and their limits. There's no verb yet that watches a folder.
+[VM control API](vm-control-api.md#files-and-repository-operations) has the calls and their limits. There's no verb yet that watches a folder.
 
 ## Changes
 
@@ -329,7 +329,7 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Detach from a command](#detach-from-a-command) says |
 | **The server restarts** | The same |
 | **The worker restarts** | Nothing. The supervisor has its own connection to the server |
-| **The guest agent crashes** | In the first version, the workload is `lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#when-the-guest-agent-crashes) |
+| **The guest agent crashes** | In the first version, the workload is `lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#guest-agent-crashes) |
 | **The connection to the guest breaks** | The client waits. After 30 seconds, the workload is `lost`, and `exec` exits with 125 |
 | **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137 |
 | **containerd has no record of the command** | The guest agent adds an `exit` with `lost`, and `exec` exits with 125 |

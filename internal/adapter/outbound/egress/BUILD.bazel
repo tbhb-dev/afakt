@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "egress",
     srcs = [
+        "dialer.go",
         "doc.go",
         "policy.go",
     ],
@@ -19,6 +20,7 @@ go_library(
 go_test(
     name = "egress_test",
     srcs = [
+        "dialer_internal_test.go",
         "policy_internal_test.go",
         "policy_test.go",
     ],
