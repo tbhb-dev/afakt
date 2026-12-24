@@ -119,7 +119,8 @@ func TestDisconnect(t *testing.T) {
 	_ = lifeEnd.Close()
 	<-removed
 
-	if first, second := <-signals, <-signals; first != workload.Terminate || second != workload.Kill {
+	if first, second := <-signals, <-signals; first != workload.Terminate ||
+		second != workload.Kill {
 		t.Fatal(first, second)
 	}
 }
@@ -306,7 +307,8 @@ func TestPrepareGivesReason(t *testing.T) {
 		var plan boot
 
 		err := plan.prepare(host, attachment{})
-		if err == nil || !strings.HasPrefix(err.Error(), want.Error()+text) || len(err.Error()) > 300 {
+		if err == nil || !strings.HasPrefix(err.Error(), want.Error()+text) ||
+			len(err.Error()) > 300 {
 			t.Errorf("%s: %.99v", refused, err)
 		}
 	}
