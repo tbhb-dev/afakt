@@ -175,9 +175,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: "@afakt_rules_go//tests/self:go_test_sleep_test"
-        shows: No test of the rules module calls `time.Sleep` outside a bubble without a comment that gives the reason.
+        shows: No test file that `GO_SRCS` in `rules/go/tests/self/BUILD.bazel` lists calls `time.Sleep` outside a bubble without a comment that gives a reason.
       - method: inspection
-        shows: In every other Go module, a `time.Sleep` in a test runs inside a `synctest.Test` bubble, or a comment beside it gives `go-testing-024` and the reason, and the test has a deadline.
+        shows: In every Go module, `rules/go` included, a `time.Sleep` in a test runs inside a `synctest.Test` bubble, or a comment beside it gives `go-testing-024` and the actual reason, and the test has a deadline.
       - method: inspection
         shows: In the rules module, `GO_SRCS` in `tests/self/BUILD.bazel` names each test file.
   go-testing-025:
@@ -188,8 +188,6 @@ x-afakt-rules:
       - method: test
         program: af pr coverage
         shows: Tests run at least 80% of the lines that the change adds or edits and that can run, or there are fewer than ten of those.
-      - method: inspection
-        shows: For a change in `rules/go`, which the program skips, the report of `bazelisk coverage` shows the same share.
   go-testing-026:
     level: must
     rule: Run branch and condition coverage for production packages outside `internal/domain` whose tests can run without executable `runfiles`.

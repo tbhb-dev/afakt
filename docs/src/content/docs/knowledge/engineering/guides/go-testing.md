@@ -97,7 +97,7 @@ Each test writes a `go.cover` file. The last command compares these files with t
 
 A test binary that starts itself again as a child doesn't count yet, and neither does a program that a test starts. A block can be on the list although a test runs it.
 
-`af pr coverage` skips `rules/go`. For a change there, run this in `rules/go`, with the package that you changed, and look for `DA:` lines that end in `,0`:
+The 80% don't apply to `rules/go`, because `.gitattributes` leaves that folder out of `af pr coverage`. To find untested lines there, run this in `rules/go`, with the package that you changed, and look for `DA:` lines that end in `,0`:
 
 ```sh
 bazelisk coverage --combined_report=lcov --instrumentation_filter=//private //private/report:report_test

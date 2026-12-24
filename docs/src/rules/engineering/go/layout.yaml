@@ -58,10 +58,10 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`revive` finds a package comment in each package that has more than tests."
+        shows: "`revive` finds a package comment in each package that the test gets from its `srcs` and that has more than tests. In a pull request, it reads only the changed packages."
       - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
-        shows: "`revive` finds one in each package of the rules module, too."
+        shows: "`revive` finds one in each package that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists, if it has more than tests."
       - method: inspection
         shows: The package comment tells a reader something about the package that its name doesn't.
   go-layout-008:
@@ -93,4 +93,6 @@ x-afakt-rules:
         program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
         shows: The `go.mod` of the rules module has a `require` line for each module that its code imports.
       - method: inspection
-        shows: Outside `rules/go`, each module that a change imports has a `require` line in the importing module's `go.mod`, no `go.mod` outside the root and the fixtures has a `replace` line, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.
+        shows: Outside `rules/go`, each module that a change imports has a `require` line in the importing module's `go.mod`, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.
+      - method: inspection
+        shows: Neither `rules/go/go.mod`, where `go_mod_tidy_test` accepts a `replace` line, nor another `go.mod` outside the root and the fixtures has one.
