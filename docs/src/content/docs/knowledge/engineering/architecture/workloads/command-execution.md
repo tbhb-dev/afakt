@@ -210,7 +210,7 @@ The commands for agents show something else than these:
 | You press the detach keys | It goes on |
 | The connection breaks, or the terminal closes | It goes on. This is true for `exec` and `shell` |
 | You press Ctrl-C with a terminal | The program gets `INT` from its terminal, as usual |
-| You press Ctrl-C without a terminal | `afakt` sends `INT`. A second Ctrl-C leaves, and the command goes on |
+| You press Ctrl-C without a terminal | `afakt` sends `INT`. After 3 seconds, or at a second Ctrl-C, it ends the command and the programs that the command started (proposed) |
 | The input ends, as in `echo hi \| afakt workload exec -i …` | `afakt` closes the command's input. Most programs end then |
 
 **The end of a connection never closes the input.** Only `[255, 0]` does. A program that reads from its input doesn't notice that its client is gone, and waits.
@@ -230,7 +230,7 @@ The commands for agents show something else than these:
 
 ## Signals and exit codes
 
-`kill --exec` and the client can send `INT`, `TERM`, `HUP`, `WINCH`, and `KILL`. They go to the first process of the command, and not to its children. With a terminal, Ctrl-C reaches the program in the foreground and its children, as usual. A signal is a call of its own. It works without a connected client.
+`kill --exec` and the client can send `INT`, `TERM`, `HUP`, `WINCH`, and `KILL`. They go to the first process of the command, and not to its children. Only a [Ctrl-C without a terminal](#detach-from-a-command) also ends the children (proposed). With a terminal, Ctrl-C reaches the program in the foreground and its children, as usual. A signal is a call of its own. It works without a connected client.
 
 | Exit code of `afakt workload exec` | Meaning |
 | --- | --- |

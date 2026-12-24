@@ -16,13 +16,13 @@ import (
 const (
 	separator   = string(filepath.Separator)
 	othersWrite = 0o022
+	maxLinks    = 40 // As many as Linux follows.
 )
 
 // trustedPath returns the absolute path without its symbolic links. It refuses a path
-// that a user other than root and this one could lead somewhere else, now or later. The
-// caller has opened the path before, so its links don't form a loop.
+// that a user other than root and this one could lead somewhere else, now or later.
 func trustedPath(path string) (string, error) {
-	current, rest := separator, strings.Split(path, separator)
+	current, rest, links := separator, strings.Split(path, separator), 0
 
 	for len(rest) > 0 {
 		next := filepath.Join(current, rest[0])
@@ -42,6 +42,10 @@ func trustedPath(path string) (string, error) {
 			current = next
 
 			continue
+		}
+
+		if links++; links > maxLinks {
+			return "", fmt.Errorf("%q has too many links: %w", path, os.ErrInvalid)
 		}
 
 		target, err := os.Readlink(next)

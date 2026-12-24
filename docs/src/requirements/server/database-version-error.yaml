@@ -16,4 +16,4 @@ x-afakt-verification:
   both-databases:
     method: test
     level: part
-    shows: With a higher version number in an SQLite or a PostgreSQL database, the error says that a newer afakt has changed the database, and has both version numbers.
+    shows: A newer afakt has removed a column that this version needs. With SQLite and with PostgreSQL alike, the error says that a newer afakt has changed the database, and has both version numbers.

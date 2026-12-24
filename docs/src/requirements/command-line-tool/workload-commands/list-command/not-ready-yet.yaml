@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqytsec4vsqfq12gx0vmc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person lists workloads
+  system: list command
+  shall: show which running workloads don't take commands yet
+x-afakt-reason: A workload is `running` while it still boots, so a person can't tell from that word whether `exec` works.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  still-booting:
+    method: test
+    level: part
+    shows: The list has two running workloads, and one of them still boots. It says so for that one only.

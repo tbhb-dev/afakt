@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maka348hf3w8vkayde246tp9
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: the time to live that a person gave a workload is over
+  when: the time since the creation of a workload, with the computer's sleep, reaches the time to live that a person gave
   system: supervisor
-  shall: end the workload and keep its workspace
+  shall: end the workload and keep its workspace, and with `--local` its other files too
 x-afakt-reason: A job that hangs, or a workload that someone forgot, otherwise holds its memory until the computer restarts.
 x-afakt-relations:
   derived-from:
@@ -17,4 +17,8 @@ x-afakt-verification:
   no-terminal:
     method: test
     level: whole
-    shows: A workload with a limit of one minute ends after that minute without any `afakt` command running, and the files in `/workspace` are still there.
+    shows: A workload with a limit of one minute ends after that minute without any `afakt` command running, and the files in `/workspace` are still there. With `--local`, those in `/tmp` are too.
+  sleep-counts:
+    method: test
+    level: whole
+    shows: A workload has a limit of one hour. After two hours of sleep, it ends within a minute.

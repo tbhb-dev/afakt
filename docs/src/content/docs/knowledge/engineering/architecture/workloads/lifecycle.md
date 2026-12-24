@@ -355,7 +355,7 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 
 **The record stays.** It's how afakt answers what ran, with which image, and how it ended. `view` shows a `terminated` workload, and `list -a` includes it.
 
-**`prune` terminates workloads at once:** all `exited` workloads of the caller in the current project. It asks first, unless there's `--yes`. `--filter` narrows the choice, and can occur more than once:
+**`prune` terminates workloads at once:** all workloads of the caller in the current project whose main processes ended by themselves. A workload that somebody stopped stays (proposed). It asks first, unless there's `--yes`. `--filter` narrows the choice, and can occur more than once:
 
 | Filter | Workloads |
 | --- | --- |
