@@ -58,7 +58,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`revive` finds a package comment in each package that the test gets from its `srcs` and that has more than tests. In a pull request, it reads only the changed packages."
+        shows: "`revive` finds a package comment in each package with more than tests that the test reads from its `srcs`, which in a pull request are only the changed ones."
       - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
         shows: "`revive` finds one in each package that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists, if it has more than tests."

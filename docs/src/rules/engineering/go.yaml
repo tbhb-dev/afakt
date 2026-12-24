@@ -74,14 +74,14 @@ x-afakt-rules:
         shows: The targets that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists have no finding under the rules module's own, shorter list of linters.
       - method: test
         program: bazel build
-        shows: The root module compiles. `//:nogo` runs in the build of each of its Go targets outside `vendor/`, and a finding fails that build.
+        shows: The root module compiles, and `//:nogo`, which runs in the build of each of its Go targets outside `vendor/`, finds nothing.
       - method: test
         program: "@afakt_rules_go//tests/self:deadcode_test"
         shows: Each function in the targets that `GO_TARGETS` lists has a caller in a program or a test.
       - method: inspection
         shows: "Each Go module outside the fixtures has a lint test and a dead-code test whose `srcs` reach all its Go targets, and its `.golangci.yml` has `default: all` and turns on every `govet` analyzer with strict shadowing."
       - method: inspection
-        shows: In each Go module outside the fixtures, `go_sdk.nogo` in `MODULE.bazel` includes every Go target outside `vendor/`, so that `nogo` runs in its Bazel build.
+        shows: In each Go module outside the fixtures, `nogo` runs whenever Bazel builds a Go target outside `vendor/`, because `go_sdk.nogo` in `MODULE.bazel` includes that target.
   go-007:
     level: must
     rule: Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers under `tools/lint` registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `rules/lint/ast_grep/rules/`.
