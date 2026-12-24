@@ -34,14 +34,14 @@ function History({
   }
   return (
     <Screen
-      counts={{ 'Active alarms': Number(alarm) }}
+      counts={{ now: Number(alarm), today: 0 }}
       title="Verify coastal replay"
     >
       <section className="cell">
         <div className="row">
-          {alarm ? <AlarmBadge priority={1} count="1 runner" cause="Replay stopped" /> : <StateChip state="Watch" />}
+          {alarm ? <AlarmBadge level="now" state="open" /> : <StateChip state="Watch" />}
           {alarm
-            ? 'Restore the runner now'
+            ? '1 runner · Replay stopped · Restore the runner now'
             : 'Trace missing · Attach the signed trace'}{' '}
           by <Time iso={sample.due} />
         </div>

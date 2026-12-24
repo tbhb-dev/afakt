@@ -1,0 +1,55 @@
+/* The attribute in each selector outranks `.strip span` and `.designed svg`, which set their own colors. */
+.alarm-level[data-level] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--afakt-space-4);
+  color: var(--afakt-color-alarm-now-fg);
+  font-weight: var(--afakt-font-weight-semibold);
+}
+.alarm-level[data-level='today'] {
+  color: var(--afakt-color-alarm-today-fg);
+}
+.alarm-level[data-level] svg {
+  flex-shrink: 0;
+  color: inherit;
+}
+.alarm-badge[data-level] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--afakt-space-4);
+  padding: var(--afakt-space-2) var(--afakt-space-8);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-alarm-now-border);
+  border-radius: var(--afakt-shape-control-corner);
+  color: var(--afakt-color-alarm-now-fg);
+  font: var(--afakt-text-label-small);
+  font-weight: var(--afakt-font-weight-semibold);
+  white-space: nowrap;
+}
+.alarm-badge[data-level='today'] {
+  border-color: var(--afakt-color-alarm-today-border);
+  color: var(--afakt-color-alarm-today-fg);
+}
+.alarm-badge .alarm-level[data-level] {
+  color: inherit;
+}
+.alarm-badge[data-level='now'][data-state='open'] {
+  background: var(--afakt-color-alarm-now-solid);
+  color: var(--afakt-color-alarm-now-on-solid);
+}
+.alarm-badge[data-level='today'][data-state='open'] {
+  background: var(--afakt-color-alarm-today-solid);
+  color: var(--afakt-color-alarm-today-on-solid);
+}
+.alarm-badge[data-level='now'][data-state='acknowledged'] {
+  background: var(--afakt-color-alarm-now-subtle);
+}
+.alarm-badge[data-level='today'][data-state='acknowledged'] {
+  background: var(--afakt-color-alarm-today-subtle);
+}
+.alarm-badge[data-level][data-state='shelved'] {
+  border-style: dashed;
+}
+.alarm-badge[data-level][data-state='closed'] {
+  border-style: none;
+  color: var(--afakt-color-fg-muted);
+}
