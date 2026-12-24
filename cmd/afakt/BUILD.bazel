@@ -24,7 +24,10 @@ go_binary(
         "//conditions:default": "on",
     }),
     tags = ["no-remote-cache-upload"],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 

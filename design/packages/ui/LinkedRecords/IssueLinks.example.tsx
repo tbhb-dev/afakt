@@ -12,7 +12,6 @@ export default function IssueLinks() {
   return (
     <div className="designed">
       <LinkedRecords
-        alarm={false}
         stale={false}
         inspect={index => console.log('inspect', index)}
         items={[
