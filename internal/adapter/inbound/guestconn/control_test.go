@@ -481,11 +481,13 @@ func TestStuckReady(t *testing.T) {
 	})
 }
 
+const accepted = `{"jsonrpc":"2.0","id":"ID","result":{"started":true}}`
+
 const refused = `{"jsonrpc":"2.0","id":"ID","error":{"code":-32003,` +
 	`"message":"a","data":{"reason":"not_ready"}}}`
 
 // A call of exec waits for a paused guest, as long as its caller and the session
-// last.
+// last. The host keeps nothing of a session that has ended.
 func TestCallWaits(t *testing.T) {
 	t.Parallel()
 
@@ -498,7 +500,7 @@ func TestCallWaits(t *testing.T) {
 
 		machine.receive(t)
 
-		lost := machine.call(t.Context(), "exec", struct{}{})
+		lost := machine.call(t.Context(), "container.start", started)
 
 		machine.receive(t)
 		time.Sleep(10 * time.Minute)
@@ -518,6 +520,13 @@ func TestCallWaits(t *testing.T) {
 		err = <-lost
 		if !errors.Is(err, guestconn.ErrNoAnswer) || !errors.Is(err, guestconn.ErrSessionEnded) {
 			t.Error("lost:", err)
+		}
+
+		<-machine.control.Done()
+
+		err = <-machine.call(t.Context(), "container.start", started)
+		if kept := machine.control.Kept(); kept != 0 || !errors.Is(err, guestconn.ErrNotSent) {
+			t.Errorf("after the end: %v, kept: %d", err, kept)
 		}
 	})
 }
@@ -716,6 +725,8 @@ func TestManyCommands(t *testing.T) {
 
 			switch turn % 3 {
 			case 0:
+				machine.send(t, callID, accepted)
+				machine.send(t, callID, refused) // a second reply, so the exit still comes
 				machine.send(t, callID, exited)
 				<-machine.exited
 			case 1:
@@ -725,6 +736,8 @@ func TestManyCommands(t *testing.T) {
 				cancel()
 				synctest.Wait()
 				machine.send(t, callID, refused) // late
+				machine.send(t, callID, exited)  // It may still come.
+				<-machine.exited
 			}
 
 			cancel()

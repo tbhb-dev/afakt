@@ -93,10 +93,12 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
-func (Workloads) Create(ctx context.Context, image string, command []string) (string, error) {
+func (Workloads) Create(
+	ctx context.Context, opts workload.LocalOptions, command []string,
+) (string, error) {
 	return create(
 		ctx,
-		image,
+		opts,
 		command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			_, err := local.Launch(ctx, spec)
@@ -108,8 +110,8 @@ func (Workloads) Create(ctx context.Context, image string, command []string) (st
 
 // Run boots a workload with command as its main process and waits for it.
 // remove deletes the workload afterwards. Without it, the new ID goes to stderr.
-func (Workloads) Run(ctx context.Context, image string, command []string, remove bool,
-	stdout, stderr io.Writer,
+func (Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
+	remove bool, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
 
@@ -125,7 +127,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 	launching, stop := hangup(ctx)
 	defer stop()
 
-	_, err := create(launching, image, command,
+	_, err := create(launching, opts, command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -187,7 +189,7 @@ func finished(err error) bool {
 }
 
 // create prepares a new workload that runs command, and launch boots it.
-func create(ctx context.Context, image string, command []string,
+func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
 	err := checkCommand(command)
@@ -215,14 +217,14 @@ func create(ctx context.Context, image string, command []string,
 		return "", err
 	}
 
-	return start(local, image, command, launch)
+	return start(local, opts, command, launch)
 }
 
 // start gives the new workload an ID and launches it.
-func start(local vmprovider.Provider, image string, command []string,
+func start(local vmprovider.Provider, opts workload.LocalOptions, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
-	ref, err := resolveImage(image, local.Assets)
+	ref, err := resolveImage(opts.Image, local.Assets)
 	if err != nil {
 		return "", err
 	}

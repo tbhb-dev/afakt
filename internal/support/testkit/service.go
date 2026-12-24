@@ -61,6 +61,7 @@ func Get(ctx context.Context, address, path string) (string, error) {
 		return "", fmt.Errorf("request %s: %w", path, err)
 	}
 
+	//nolint:forbidigo // Only tests use testkit, and they can connect as they like.
 	var client http.Client
 
 	answer, err := client.Do(request)
