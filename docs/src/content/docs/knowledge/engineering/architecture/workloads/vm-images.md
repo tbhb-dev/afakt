@@ -376,7 +376,7 @@ A program that runs during a build can request every token that its job may have
 - **The set comes with a signed list of software** and a signed statement of the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
 - **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host can get them without an account.
-- **Each set stays in the registry for 30 days, and one that a version of afakt boots stays for good.** Publishing the same set again restarts the 30 days. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
+- **Each set stays in the registry for 30 days, and one that a version of afakt boots always stays.** Publishing the same set again restarts the 30 days. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
 
 ## Tests
 
