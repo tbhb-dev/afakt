@@ -222,10 +222,7 @@ func (s *Session) finish(ctx context.Context, action workload.Action) error {
 	case s.guest == nil:
 	case keep:
 		err = errors.Join(err, s.guest.Shutdown(ctx))
-
-		if disk, ok := s.guest.(interface{ WorkDisk() string }); ok {
-			s.kept = disk.WorkDisk()
-		}
+		s.kept = s.guest.WorkDisk()
 	default:
 		err = errors.Join(err, s.guest.Kill(cleanup))
 	}

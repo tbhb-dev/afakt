@@ -16,7 +16,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/checkpoint_test.go#TestCheckpointKeepsUnpushedWork"
+  - test: "internal/bootstrap/worker/checkpoint_test.go#TestCheckpointKeepsUnpushedWork"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
