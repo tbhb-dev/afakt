@@ -493,6 +493,38 @@ mobile-starlight-toc .toggle {
   --pagefind-ui-border-width: var(--afakt-docs-stroke-rule);
 }
 
+/* Pagefind lists a page's fields as chips at the end of a result. Show only the section, as text below the title. */
+#starlight__search .pagefind-ui__result-inner > .pagefind-ui__result-title {
+  order: -2;
+}
+
+#starlight__search .pagefind-ui__result-tags {
+  order: -1;
+  /* Cover the line between the title and the section. */
+  margin-block-start: calc(-1 * var(--afakt-docs-stroke-rule));
+  padding-block-start: 0;
+  padding-inline-start: var(--sl-search-result-pad-inline-start);
+}
+
+#starlight__search .pagefind-ui__result-tag {
+  padding: 0;
+  color: var(--sl-color-gray-3);
+  background: none;
+}
+
+#starlight__search .pagefind-ui__result-tag:not([data-pagefind-ui-meta="section"]) {
+  display: none;
+}
+
+/* The list is still last in the document, so Starlight rounds its bottom corners. Round the block that shows last instead. */
+#starlight__search .pagefind-ui__result-inner > :not(.pagefind-ui__result-title) ~ .pagefind-ui__result-tags {
+  border-radius: 0;
+}
+
+#starlight__search .pagefind-ui__result-inner > :not(.pagefind-ui__result-title):has(+ .pagefind-ui__result-tags) {
+  border-radius: 0 0 var(--sl-search-corners) var(--sl-search-corners);
+}
+
 .sl-markdown-content :is(pre, th, td, hr):not(:where(.not-content *)),
 .sl-markdown-content blockquote:not(:where(.not-content *)),
 starlight-file-tree ul,
