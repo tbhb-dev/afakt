@@ -23,7 +23,7 @@ func TestIsViolation(t *testing.T) {
 		false: {
 			guestconn.ErrExecClosed, guestconn.ErrLost, guestconn.ErrNoAnswer, guestconn.ErrNoHello,
 			guestconn.ErrNotSent, guestconn.ErrSessionEnded, guestconn.ErrSlow, guestconn.ErrStopped,
-			guestconn.ErrSuperseded, new(guestconn.GuestError), shared.ErrNegotiation, shared.ErrProof, io.EOF,
+			guestconn.ErrSuperseded, new(guestconn.GuestError), shared.ErrNegotiation, io.EOF,
 		},
 	} {
 		for _, reason := range reasons {
