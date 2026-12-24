@@ -12,7 +12,7 @@ export default { title: 'Research/Run grids' }
 const runs = Array.from({ length: 10000 }, (_, id) => ({ id, count: id % 5 }))
 type Run = (typeof runs)[number]
 const alarm = (run: Run) => (
-  <AlarmBadge priority={2} cause="Timeout" count={run.count + ' retries'} />
+  <><AlarmBadge level="today" state="open" /> Timeout · {run.count} retries</>
 )
 
 function Sample({ children }: { children: (rows: Run[]) => React.ReactNode }) {

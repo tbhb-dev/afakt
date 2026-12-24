@@ -51,7 +51,7 @@ export function Chat({
   return (
     <Frame
       title={terminal ? 'Recorded calls' : 'Replay audit'}
-      counts={{ 'Active alarms': Number(alarm) }}
+      counts={{ now: 0, today: Number(alarm) }}
     >
       <div className="pairing">
         <div className="stack">
@@ -89,13 +89,9 @@ export function Chat({
               </React.Fragment>
             ))}
             {alarm && (
-              <div className="warn">
+              <div className="row">
                 Event · Release monitor · <Stamp />
-                <AlarmBadge
-                  priority={2}
-                  cause="Lease renewal due"
-                  count="Signing"
-                />
+                <AlarmBadge level="today" state="open" /> Signing · Lease renewal due
               </div>
             )}
             {text && <p>Agent · <RecordText>{text}</RecordText></p>}

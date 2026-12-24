@@ -42,7 +42,7 @@ function Notices({
   return (
     <Screen
       title="Navigation · Notices"
-      counts={{ 'Active alarms': Number(!!hits) }}
+      counts={{ now: Number(!!hits), today: 0 }}
     >
       {out && (
         <section className="cell">
@@ -54,7 +54,7 @@ function Notices({
       <div role="alert">
         <RecordText>{hits > 0 &&
           !ack &&
-          'P1 High · Route updates stopped · Switch to standby now'}</RecordText>
+          'Now · Route updates stopped · Switch to standby now'}</RecordText>
       </div>
       <div className="pairing">
         <form
@@ -118,7 +118,7 @@ function Notices({
       </div>
       <div className="row">
         <Button onClick={() => push(hits + 1)}>
-          {hits ? 'Repeat incident' : 'Receive P1 High'}
+          {hits ? 'Repeat incident' : 'Receive alarm'}
         </Button>
         <label>
           <span className="reticle">
@@ -138,11 +138,7 @@ function Notices({
             'Urgent update · Unlock to view'
           ) : (
             <>
-              <AlarmBadge
-                priority={1}
-                count="INC-42"
-                cause="Route updates stopped"
-              />
+              <div className="row"><AlarmBadge level="now" state={ack ? 'acknowledged' : 'open'} /> <RecordText>INC-42 · Route updates stopped</RecordText></div>
               <Count label="Reports" n={hits} />
               {ack ? (
                 'Mina acknowledged the alarm · Switch still required'
@@ -168,7 +164,7 @@ export const FieldError = () => <Notices initialError initialOut={false} />
 export const SavedTrace = () => <Notices initialSaved initialOut={false} />
 export const ReceiptHistory = () => <Notices initialHistory initialOut={false} />
 export const EventWatchAndDecision = () => <Notices initialOut={false} />
-export const NewHighAlarm = () => <Notices initialHits={1} />
+export const NewAlarm = () => <Notices initialHits={1} />
 export const RepeatedIncident = () => <Notices initialHits={5} />
 export const LockedPreview = () => <Notices initialHits={1} initialLocked />
 export const Acknowledged = () => <Notices initialHits={3} initialAck />

@@ -68,7 +68,7 @@ export const areas = {
   Planning: ['Initiatives', 'Cycles', 'Boards', 'Issues'],
   Factory: [
     'Overview',
-    'Active alarms',
+    'Alarms',
     'Decisions',
     'Loops',
     'History',

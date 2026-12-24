@@ -24,4 +24,4 @@ x-afakt-verification:
   unrelated-tables:
     method: test
     level: part
-    shows: If the only table is `customers`, the server refuses it too, and doesn't add tables of its own.
+    shows: If the only table is `customers`, the server refuses it too. A dump before and one after the start are the same.

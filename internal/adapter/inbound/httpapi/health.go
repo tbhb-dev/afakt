@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 )
@@ -35,7 +36,7 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 // RegisterAPI exposes the control room API alongside the service probes.
 func RegisterAPI(ctx context.Context, mux *http.ServeMux, checks Checks) {
 	if len(checks) > 0 {
-		mux.HandleFunc("GET /api/v1/health", checks.Health(ctx))
+		mux.HandleFunc("GET /api/v1/health", checks.Health(ctx, http.StatusOK))
 
 		return
 	}
@@ -60,8 +61,11 @@ func ServeListener(
 ) error {
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)
-	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
-	mux.HandleFunc("GET /readyz", checks.Health(ctx))
+	mux.HandleFunc(
+		"GET /healthz",
+		jsonResponse(fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())),
+	)
+	mux.HandleFunc("GET /readyz", checks.Health(ctx, http.StatusServiceUnavailable))
 	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
 		Handler:           http.MaxBytesHandler(mux, maxBody),
 		ConnContext:       withCaller,
@@ -102,8 +106,9 @@ func ServeListener(
 // Checks probes only configured external clients.
 type Checks map[string]func(context.Context) bool
 
-// Health reports each check. Only /readyz fails when one does, or when the service stops.
-func (checks Checks) Health(service context.Context) http.HandlerFunc {
+// Health reports each check. It answers with the status notReady when one fails, or when the
+// service stops.
+func (checks Checks) Health(service context.Context, notReady int) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		states := map[string]bool{}
 		ready := service.Err() == nil
@@ -119,8 +124,8 @@ func (checks Checks) Health(service context.Context) http.HandlerFunc {
 
 		writer.Header().Set("Content-Type", "application/json")
 
-		if !ready && request.URL.Path == "/readyz" {
-			writer.WriteHeader(http.StatusServiceUnavailable)
+		if !ready {
+			writer.WriteHeader(notReady)
 		}
 
 		if len(states) > 0 {
