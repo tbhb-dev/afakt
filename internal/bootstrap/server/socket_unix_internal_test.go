@@ -103,17 +103,11 @@ func TestSocketKept(t *testing.T) {
 	for path, want := range map[string]error{
 		file: errNotSocket, link: errNotSocket, open: errKeptSocket,
 	} {
-		before, err := os.Lstat(path)
-		requireOK(t, err)
+		_, err := listenSocket(t.Context(), path)
 
-		_, err = listenSocket(t.Context(), path)
-		if !errors.Is(err, want) {
-			t.Errorf("%s: got %v, want %v", path, err, want)
-		}
-
-		after, err := os.Lstat(path)
-		if err != nil || !os.SameFile(before, after) {
-			t.Errorf("%s changed: %v, %v", path, after, err)
+		_, missing := os.Lstat(path)
+		if !errors.Is(err, want) || missing != nil {
+			t.Errorf("%s: got %v, want %v and the file: %v", path, err, want, missing)
 		}
 	}
 

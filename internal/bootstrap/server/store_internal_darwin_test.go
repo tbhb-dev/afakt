@@ -61,11 +61,8 @@ func TestMacDefaultSocket(t *testing.T) {
 	t.Chdir(home)
 
 	env := map[string]string{"HOME": home, "AFAKT_NO_USER_CONFIG": "true"}
-	cfg, err := config.LoadFlags(nil, func(name string) (string, bool) {
-		value, ok := env[name]
-
-		return value, ok
-	}, 0, io.Discard)
+	lookup := func(name string) (string, bool) { return env[name], env[name] != "" }
+	cfg, err := config.LoadFlags(nil, lookup, 0, io.Discard)
 	requireOK(t, err)
 	checkListeners(t, cfg, 2)
 

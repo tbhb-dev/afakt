@@ -94,14 +94,11 @@ func clearSocket(ctx context.Context, path string) error {
 // removeSocket deletes the refused socket only where no other user can have put
 // something else in its place.
 func removeSocket(path string, refused fs.FileInfo) error {
-	folder, err := os.Lstat(filepath.Dir(path))
-	if err != nil {
-		return fmt.Errorf("inspect the socket's folder: %w", err)
-	}
+	folder, folderErr := os.Lstat(filepath.Dir(path))
 
 	current, err := os.Lstat(path)
-	if err != nil {
-		return fmt.Errorf("inspect the socket: %w", err)
+	if err != nil || folder == nil || current == nil {
+		return fmt.Errorf("inspect the socket: %w", errors.Join(folderErr, err))
 	}
 
 	private := folder.IsDir() && folder.Mode().Perm() == folderMode && owned(folder)
@@ -112,12 +109,7 @@ func removeSocket(path string, refused fs.FileInfo) error {
 		return errKeptSocket
 	}
 
-	err = os.Remove(path)
-	if err != nil {
-		return fmt.Errorf("remove the leftover socket: %w", err)
-	}
-
-	return nil
+	return os.Remove(path) //nolint:wrapcheck // The error has the path.
 }
 
 func owned(info fs.FileInfo) bool {

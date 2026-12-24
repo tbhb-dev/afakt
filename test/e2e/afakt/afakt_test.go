@@ -9,7 +9,6 @@ import (
 	"cmp"
 	"context"
 	"embed"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -36,17 +35,24 @@ func TestScripts(t *testing.T) {
 	t.Parallel()
 
 	params, binary := testkit.CommandScripts(t, "afakt", os.Getenv("AFAKT_TEST_BINARY"), scripts)
+
+	if runtime.GOOS != "windows" {
+		// A socket's path has a limit, and Bazel's own folder is too long for it.
+		root, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { _ = os.RemoveAll(root) })
+
+		params.WorkdirRoot = root
+	}
+
 	params.Setup = func(env *testscript.Env) error {
 		env.Setenv("AFAKT_NO_USER_CONFIG", "true")
 
 		service := new(serviceProcess)
 		env.Values["service"] = service
-
-		err := service.makeHome(env)
-		if err != nil {
-			return err
-		}
-
 		env.Defer(service.kill)
 
 		label := cmp.Or(version, "dev") + "\n"
@@ -86,29 +92,8 @@ func scriptService(script *testscript.TestScript) *serviceProcess {
 type serviceProcess struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
-	home   string
 	ended  <-chan error // Gets the result of reading the rest of the log.
 	stderr *bytes.Buffer
-}
-
-// makeHome gives the server a home. On a Mac, the server keeps its database and
-// socket there. A socket's path has a limit, and the script's folder is too long.
-func (s *serviceProcess) makeHome(env *testscript.Env) error {
-	parent := "/tmp"
-	if runtime.GOOS == "windows" {
-		parent = env.WorkDir
-	}
-
-	home, err := os.MkdirTemp(parent, "afakt")
-	if err != nil {
-		return fmt.Errorf("home: %w", err)
-	}
-
-	s.home = home
-
-	env.Defer(func() { _ = os.RemoveAll(home) })
-
-	return nil
 }
 
 func (s *serviceProcess) kill() {
@@ -179,7 +164,8 @@ func (s *serviceProcess) start(
 	cmd.Dir = script.MkAbs(".")
 	cmd.Env = []string{
 		"AFAKT_CONFIG=" + script.Getenv("AFAKT_CONFIG"),
-		"HOME=" + s.home,
+		// On a Mac, the server keeps its database and socket under HOME.
+		"HOME=" + script.MkAbs("home"),
 	}
 
 	logs, err := cmd.StderrPipe()

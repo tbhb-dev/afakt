@@ -5,7 +5,6 @@ package testkit_test
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -13,42 +12,38 @@ import (
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
-const tcp = "127.0.0.1:4242"
+const (
+	start = `{"service":"server"}` + "\n"
+	tcp   = `{"service":"server","address":"127.0.0.1:4242"}` + "\n"
+	unix  = `{"service":"server","address":"/tmp/server.sock"}` + "\n"
+)
 
 func TestAwaitTCP(t *testing.T) {
 	t.Parallel()
 
-	for _, order := range [][]string{{"", tcp, "/tmp/server.sock"}, {"/tmp/server.sock", tcp}} {
-		// A pipe has no buffer, so each write waits for a reader.
+	for _, log := range []string{start + tcp + unix, start + unix + tcp} {
+		// A pipe has no buffer, so the write waits until someone read all of it.
 		reader, writer := io.Pipe()
 		written := make(chan error, 1)
 
-		go func() { written <- writeLog(writer, order) }()
+		go func() {
+			_, err := io.WriteString(writer, log)
+			written <- errors.Join(err, writer.Close())
+		}()
 
 		entry, ended, err := testkit.AwaitTCP(reader)
-		if err != nil || entry.Address != tcp || entry.Service != "server" {
-			t.Fatalf("order %q: %+v, %v", order, entry, err)
+		if err != nil || entry.Service != "server" || entry.Address != "127.0.0.1:4242" {
+			t.Fatalf("%s: got %+v, %v", log, entry, err)
 		}
 
 		err = errors.Join(<-written, <-ended)
 		if err != nil {
-			t.Errorf("order %q: rest of the log: %v", order, err)
+			t.Errorf("%s: %v", log, err)
 		}
 	}
 
-	_, _, err := testkit.AwaitTCP(strings.NewReader(`{"address":"/tmp/server.sock"}`))
+	_, _, err := testkit.AwaitTCP(strings.NewReader(unix))
 	if err == nil {
 		t.Error("found a TCP address in a log without one")
 	}
-}
-
-func writeLog(writer io.WriteCloser, addresses []string) error {
-	for _, address := range addresses {
-		_, err := fmt.Fprintf(writer, "{\"service\":\"server\",\"address\":%q}\n", address)
-		if err != nil {
-			return fmt.Errorf("write: %w", err)
-		}
-	}
-
-	return writer.Close() //nolint:wrapcheck // The test prints it.
 }

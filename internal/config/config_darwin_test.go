@@ -135,26 +135,25 @@ func TestMacSocket(t *testing.T) {
 		{fits, "", fits + folder},
 		{fits + "h", "", ""},
 	} {
-		err := os.WriteFile(settings, []byte("[server]\n"+test.file), 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-
 		env := map[string]string{homeEnv: test.home, configEnv: settings}
-		cfg, err := config.LoadFlags(nil, func(name string) (string, bool) {
-			value, ok := env[name]
+		lookup := func(name string) (string, bool) { return env[name], env[name] != "" }
+		written := os.WriteFile(settings, []byte("[server]\n"+test.file), 0o600)
 
-			return value, ok
-		}, 8080, io.Discard)
+		cfg, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
 
-		err = errors.Join(err, cfg.Server.Validate())
+		err = errors.Join(written, err, cfg.Server.Validate())
 		if err != nil || cfg.Server.Socket != test.want {
 			t.Errorf("%+v: got %q, %v", test, cfg.Server.Socket, err)
 		}
+	}
 
-		cfg.Server.Socket = "/" + strings.Repeat("s", 103)
-		if err := cfg.Server.Validate(); test.want != "" && !errors.Is(err, os.ErrInvalid) {
-			t.Errorf("104 bytes: %v", err)
-		}
+	server := config.Server{
+		API: "127.0.0.1", Socket: "/" + strings.Repeat("s", 103),
+		UnauthenticatedBinds: []string{"loopback", "unix"},
+	}
+
+	err := server.Validate()
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("104 bytes: %v", err)
 	}
 }

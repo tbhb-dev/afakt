@@ -23,7 +23,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/bootstrap/server/listeners.go
-    names: [socketEndpoint]
+    names: [prepareFolder]
   - file: internal/bootstrap/server/socket_unix.go
     names: [clearSocket, removeSocket]
 ---
