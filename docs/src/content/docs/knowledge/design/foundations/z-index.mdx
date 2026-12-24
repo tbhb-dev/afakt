@@ -4,7 +4,7 @@ title: Z-index
 description: Stack controls so people can see their work.
 tags: [design-system, design-language]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 Stack controls so people can see their work. Stacking order determines which control can cover another. It never indicates urgency.
@@ -21,7 +21,7 @@ Use the same order on every screen. Each layer can cover only earlier layers wit
 | `layer.panel` | 3 | Keep the [side panel](/knowledge/design/components/overlays/side-panel/) beside or inline with its selection. A preview leaves focus on the selector. Open moves focus to the heading. Back restores the selector. On phones, detail sheets can cover content below the strip. |
 | `layer.scrim` | 4 | Dim the page behind the active dialog. |
 | `layer.dialog` | 5 | Open one [modal dialog](/knowledge/design/patterns/dialogs/) or modal sheet on request. Make the background inert, focus the heading or a safe first control, and contain focus inside the modal. |
-| `layer.popover` | 6 | Anchor popovers and [term help](/knowledge/design/components/overlays/tooltip-and-term-help/) to their triggers. Don’t move focus for help, sidebar tooltips{/* link: components-sidebar "sidebar tooltips" */}, and unpinned [chart tooltips](/knowledge/design/data/visualization/interactivity/). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
+| `layer.popover` | 6 | Anchor popovers and [term help](/knowledge/design/components/overlays/tooltip-and-term-help/) to their triggers. Don’t move focus for help, sidebar tooltips, and unpinned [chart tooltips](/knowledge/design/data/visualization/interactivity/). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
 | `layer.menu` | 7 | Open the [More action list](/knowledge/design/patterns/overflow-content/) over its record. Focus the first enabled button. Tab reaches the other actions. |
 | `layer.tooltip` | 8 | Keep the tooltip beside its trigger. |
 | `layer.toast` | 9 | Place a toast, a brief [confirmation](/knowledge/design/patterns/notifications/), beside its command. Announce it without moving focus. |
