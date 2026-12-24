@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: Prune old images
+on:
+  schedule:
+    # Each hour takes the next of the five packages. Listing one can take 90
+    # requests, and the whole repository has 1,000 per hour.
+    - cron: "27 * * * *"
+
+permissions: {}
+
+jobs:
+  prune:
+    name: List the old images of one package
+    if: github.repository == 'tbhb-dev/afakt'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    concurrency: prune-images
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
+        with:
+          version: 1.5.0
+      - name: List the old images and their signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Nobody can make a deleted signature again. So this only lists what
+          # would go, until the operator has seen the list and agreed. Deleting
+          # also needs `packages: write` above.
+          python3 .github/release/prune_bases.py --dry-run
