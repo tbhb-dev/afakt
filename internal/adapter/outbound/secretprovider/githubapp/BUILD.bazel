@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "githubapp",
-    srcs = ["githubapp.go"],
+    srcs = [
+        "githubapp.go",
+        "provider.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubapp",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -19,10 +22,15 @@ go_library(
 
 go_test(
     name = "githubapp_test",
-    srcs = ["githubapp_test.go"],
+    srcs = [
+        "account_test.go",
+        "githubapp_test.go",
+        "provider_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":githubapp"],
     visibility = ["//:__pkg__"],
     deps = [
-        ":githubapp",
         "//internal/domain/port",
         "//vendor/github.com/golang-jwt/jwt/v5:jwt",
     ],
