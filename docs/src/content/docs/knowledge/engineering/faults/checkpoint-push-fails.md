@@ -2,7 +2,7 @@
 type: Fault
 title: A checkpoint can't push its work
 description: The Git server refuses or misses the push of a workload's work, so the only copy is on the workload's disk.
-x-afakt-id: 01makd7zn5073bcnfbthhyqy54
+x-afakt-id: 01makmsb67e84vjc1e5vgdb00q
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6

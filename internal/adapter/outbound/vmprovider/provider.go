@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,7 +37,11 @@ const (
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
 	ownerLock   = "owner"
+	bootLog     = 1 << 20 // More than a supervisor logs until the container runs.
 )
+
+// errContainer starts the line in the supervisor's log that has the guest's reason.
+var errContainer = errors.New("container did not start")
 
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
@@ -64,6 +69,7 @@ type guest struct {
 	socket   string
 	key      []byte
 	done     chan struct{}
+	failure  error       // Why the container didn't start, once done is closed.
 	dialed   func()      // Set only by tests, to delay a request.
 	keep     atomic.Bool // Only a kill deletes the folder of an unmanaged guest.
 	left     error       // Why files stayed. Set before done closes.
@@ -276,6 +282,10 @@ func (handle *guest) ready(ctx context.Context) error {
 
 		select {
 		case <-handle.done:
+			if handle.failure != nil {
+				return handle.failure
+			}
+
 			return workload.ErrStopped
 		case <-ctx.Done():
 			_ = handle.Kill(context.WithoutCancel(ctx))
@@ -541,15 +551,36 @@ func (handle *guest) monitor(dir string) {
 	close(handle.done)
 }
 
-// reap waits for the spawned supervisor and removes its boot assets.
-func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock) {
+// reap waits for the spawned supervisor and removes its boot assets. log is nil
+// for a managed one.
+func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.File) {
 	_ = cmd.Wait()
+
+	// The open file outlasts a supervisor that deletes its own log.
+	if log != nil {
+		handle.failure = guestReason(log)
+		_ = log.Close()
+	}
 
 	handle.removeFiles(dir)
 
 	_ = lock.Close()
 
 	close(handle.done)
+}
+
+// guestReason finds in a supervisor's log why the container didn't start.
+func guestReason(log io.ReaderAt) error {
+	data, _ := io.ReadAll(io.NewSectionReader(log, 0, bootLog))
+
+	_, reason, found := strings.Cut(string(data), errContainer.Error()+": ")
+	if !found {
+		return nil
+	}
+
+	reason, _, _ = strings.Cut(reason, "\n")
+
+	return fmt.Errorf("%w: %s", errContainer, reason)
 }
 
 func (handle *guest) adoptKey(dir string, plan boot) error {
@@ -612,12 +643,12 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	cmd.Stderr = os.Stderr
 	p.inherit(cmd, lock)
 
+	var output *os.File
 	if handle.owner.Generation == 0 {
-		output, err := handle.openSupervisorLog()
+		output, err = handle.openSupervisorLog()
 		if err != nil {
 			return err
 		}
-		defer func() { _ = output.Close() }()
 
 		cmd.Stdout, cmd.Stderr = output, output
 	}
@@ -626,6 +657,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	err = cmd.Start()
 	if err != nil {
+		_ = output.Close() // It fails for a managed one, which has none.
 		_ = os.Remove(handle.logPath)
 
 		_ = os.RemoveAll(dir)
@@ -634,7 +666,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	}
 
 	handle.child = cmd.Process
-	go handle.reap(cmd, dir, lock)
+	go handle.reap(cmd, dir, lock, output)
 
 	return nil
 }
@@ -726,7 +758,7 @@ func (handle *guest) openSupervisorLog() (*os.File, error) {
 	defer func() { _ = folder.Close() }()
 
 	output, err := folder.OpenFile(
-		filepath.Base(handle.logPath), os.O_CREATE|os.O_WRONLY|os.O_APPEND, privateFile,
+		filepath.Base(handle.logPath), os.O_CREATE|os.O_RDWR|os.O_APPEND, privateFile,
 	)
 
 	return output, errors.Join(err)

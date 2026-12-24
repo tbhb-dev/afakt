@@ -6,7 +6,7 @@ x-afakt-id: 01maj9n74kf5f9trazmtd03kgv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T20:32:05Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Examples, order: 9}
 ---
@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 9}
 
 # Good and bad fault handling
 
-These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-faults-package), which nobody has built yet. Once it exists, each pair becomes a test case. The check has to refuse the bad one, and accept the good one.
+These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-faults-package), which nobody has built yet. Once it exists, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
 
 ## In a subsystem of the server
 
@@ -77,6 +77,22 @@ return provider.Launch(ctx, permit, spec)
 
 **Rule:** 013. The bad one doesn't compile.
 
+## When something waits
+
+**Bad:** it may wait forever, and nobody can see what for.
+
+```go
+<-guest.Ready()
+```
+
+**Good:** `WaitFor` has a limit, the fault if the limit passes, and a fixed text that says what it waits for.
+
+```go
+return faults.WaitFor(ctx, faults.GuestBootFails, subject, limit, "the guest's first answer", guest.Ready())
+```
+
+**Rule:** 024. A lint rule refuses other waits. Only a reviewer sees if the text says enough.
+
 ## In a worker
 
 **Bad:** the folder may hold someone's work, and the code drops the real error.
@@ -107,18 +123,18 @@ if guest.Ping(ctx) != nil {
 }
 ```
 
-**Good:** only a guest that doesn't answer ends the work, and not a call that somebody canceled. `Stop` needs a fault, and refuses one that has no reason for it in the catalog.
+**Good:** `exec` waits for a limited time, and then returns an error with the name of the fault. The workload goes on, because [silence alone doesn't end it](../../faults/guest-stops-answering.md).
 
 ```go
 err := faults.Retry(ctx, faults.GuestStopsAnswering, subject, guest.Ping)
-if faults.Is(err, faults.GuestStopsAnswering) {
-	return errors.Join(err, machine.Stop(faults.GuestStopsAnswering))
+if err != nil {
+	return err // Names the fault.
 }
 
-return err
+return guest.Exec(ctx, command)
 ```
 
-**Rules:** 002, 003, and 012. The bad one doesn't compile.
+**Rules:** 002, 003, 007, and 012. The bad one doesn't compile, because `Stop` needs a fault with a reason for it in the catalog.
 
 ## In a workflow
 

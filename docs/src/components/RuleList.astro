@@ -1,0 +1,151 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import Prose from "./Prose.astro"
+import "./filter.css"
+import { ruleCount } from "../records/count"
+import { verificationLabel, type topic, type unconverted } from "../records/rules"
+
+interface Props {
+  topics: Awaited<ReturnType<typeof topic>>[]
+  remaining: Awaited<ReturnType<typeof unconverted>>
+}
+const { topics, remaining } = Astro.props
+---
+<div class="rule-catalog" data-rule-catalog>
+  <search class="catalog-filter not-content" aria-label="Filter rules" hidden>
+    <form>
+      <div class="rule-choices">
+        <label>Topic
+          <select name="topic">
+            <option value="">Any</option>
+            {topics.map(({ path, title }) => <option value={path}>{title}</option>)}
+          </select>
+        </label>
+        <label>Level
+          <select name="level">
+            <option value="">Any</option>
+            <option value="must">must</option>
+            <option value="should">should</option>
+          </select>
+        </label>
+        <label>Verified by
+          <select name="verification">
+            <option value="">Any</option>
+            <option value="program">Program</option>
+            <option value="review">Review</option>
+            <option value="review-only">Review only</option>
+          </select>
+        </label>
+      </div>
+      <div class="filter-result">
+        <p role="status">{ruleCount(topics.reduce((count, topic) => count + topic.rules.length, 0))}</p>
+        <button type="reset" hidden>Clear filters</button>
+      </div>
+    </form>
+  </search>
+  {topics.map(({ path, href, title, rules }) => (
+    <section data-topic={path}>
+      <h2><a {href}>{title}</a></h2>
+      <ul class="rule-rows">
+        {rules.map(rule => {
+          const methods = new Set(rule.verification.map(({ method }) => method))
+          return (
+            <li data-rule={rule.id} data-level={rule.level} data-program={String(methods.has("test"))} data-review={String(methods.has("inspection"))}>
+              <div class="rule-meta">
+                <a href={rule.href}><code>{rule.id}</code></a>
+                <span class="page-status-badge">{rule.level}</span>
+                {(["test", "inspection"] as const).filter(method => methods.has(method)).map(method =>
+                  <span class="page-status-badge">{verificationLabel[method]}</span>)}
+              </div>
+              <p><Prose parts={rule.rule} /></p>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  ))}
+  {remaining.length > 0 && (
+    <section>
+      <h2>Topics that are still pages</h2>
+      <ul>{remaining.map(({ title, href }) => <li><a {href}>{title}</a></li>)}</ul>
+    </section>
+  )}
+</div>
+<script>
+  import { ruleCount } from "../records/count"
+
+  for (const catalog of document.querySelectorAll<HTMLElement>("[data-rule-catalog]")) {
+    const search = catalog.querySelector<HTMLElement>("search")!
+    const form = search.querySelector("form")!
+    const selects = [...form.querySelectorAll("select")]
+    const [topic, level, verification] = selects
+    const status = search.querySelector<HTMLElement>('[role="status"]')!
+    const reset = search.querySelector("button")!
+    const groups = [...catalog.querySelectorAll<HTMLElement>("[data-topic]")].map(section => ({
+      section, rows: [...section.querySelectorAll<HTMLElement>("[data-rule]")],
+    }))
+
+    function apply() {
+      let count = 0
+      for (const { section, rows } of groups) {
+        let visible = 0
+        for (const row of rows) {
+          const program = row.dataset.program === "true"
+          const review = row.dataset.review === "true"
+          const matches = {
+            "": true, program, review, "review-only": review && !program,
+          }
+          row.hidden = Boolean((topic!.value && topic!.value !== section.dataset.topic) ||
+            (level!.value && level!.value !== row.dataset.level) ||
+            !matches[verification!.value as keyof typeof matches])
+          if (!row.hidden) visible++
+        }
+        section.hidden = visible === 0
+        count += visible
+      }
+      status.textContent = count ? ruleCount(count) : "No rules match"
+      reset.hidden = !selects.some(select => select.value)
+    }
+
+    function restore() {
+      const query = new URL(location.href).searchParams
+      for (const select of selects) {
+        const value = query.get(select.name) ?? ""
+        select.value = [...select.options].some(option => option.value === value) ? value : ""
+      }
+      apply()
+    }
+
+    function save() {
+      const url = new URL(location.href)
+      for (const { name, value } of selects) {
+        if (value) url.searchParams.set(name, value)
+        else url.searchParams.delete(name)
+      }
+      history.replaceState(history.state, "", url)
+      apply()
+    }
+
+    form.addEventListener("submit", event => event.preventDefault())
+    form.addEventListener("change", save)
+    form.addEventListener("reset", event => {
+      event.preventDefault()
+      for (const select of selects) select.value = ""
+      save()
+    })
+    addEventListener("popstate", restore)
+    restore()
+    search.hidden = false
+  }
+</script>
+<style>
+  .rule-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--afakt-docs-content-title-gap); }
+  .rule-catalog [hidden] { display: none; }
+  .rule-catalog section { margin-block-start: var(--afakt-docs-content-gap-y); }
+  .rule-rows { list-style: none; padding: 0; }
+  .rule-rows li { padding-block: var(--afakt-docs-content-title-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
+  .rule-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-popover-gap); }
+  .rule-meta code { overflow-wrap: anywhere; }
+</style>

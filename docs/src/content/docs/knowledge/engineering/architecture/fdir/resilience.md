@@ -54,7 +54,9 @@ afakt doesn't need a separate one. The [fault handling standard](../../rules/fau
 | --- | --- | --- |
 | Closed | None, or `handling` | A try |
 | Open | `unresolved` | An error at once, with the name of the fault |
-| Half open | `unresolved`, and the next slow check is due | One call goes through as the check, without a permit, because a restriction would stop it too. The others get the error. |
+| Half open | `unresolved`, and the next slow check is running | The same error, until the check says that the condition has ended |
+
+**The check that closes it runs by itself,** at a slow interval, and only reads. It never waits for someone to launch something, because a restriction would refuse that launch.
 
 **All callers share it,** because it belongs to the fault and its subject. If one finds that the registry is down, the next one doesn't have to.
 
@@ -87,7 +89,7 @@ A bulkhead keeps one kind of work from using up what the others need. At sea, it
 
 ## The library
 
-The shared code [`faults`](reports.md#the-faults-package) uses [failsafe-go](https://failsafe-go.dev/) (proposed) for the patterns, and adds the catalog and the reports. The library has all five, has listeners for every change of state, and an MIT license. Its version is still under 1.0, and because of that only `faults` may import it, which makes a replacement of the library cheap.
+The shared code [`faults`](reports.md#the-faults-package) uses [failsafe-go](https://failsafe-go.dev/) (proposed) for the patterns, and adds the catalog, the reports, and the [telemetry](../observability/instrumentation.md#the-wrappers). The library has all five, has listeners for every change of state, and an MIT license. Its version is still under 1.0, and because of that only `faults` may import it, which makes a replacement of the library cheap.
 
 One call goes through the patterns in this order, from the outside in: retry, breaker, bulkhead, timeout.
 

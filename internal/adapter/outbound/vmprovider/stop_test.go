@@ -300,7 +300,7 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 	attached := Attached{guestProcess: new(guestProcess), life: nil}
 	attached.g = new(guest)
 	attached.g.dir, attached.g.done = dir, make(chan struct{})
-	attached.g.reap(cmd, dir, lock)
+	attached.g.reap(cmd, dir, lock, nil)
 
 	checkFilesLeft(t, attached.Remove(t.Context()), dir)
 }

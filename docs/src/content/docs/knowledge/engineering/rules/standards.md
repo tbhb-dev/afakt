@@ -6,7 +6,7 @@ title: Standard for writing standards
 description: Specify how to write rules that authors can follow and reviewers can check.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -80,7 +80,7 @@ This standard has no exceptions.
 - [Observability standard](observability.md)
 - [Releases and versioning standard](releases-and-versioning.md)
 - [Security standard](security.md)
-- [Shell standard](shell.md)
+- [Shell standard](../../../../../rules/engineering/shell.yaml)
 - [Time standard](time.md)
 
 ### Go
