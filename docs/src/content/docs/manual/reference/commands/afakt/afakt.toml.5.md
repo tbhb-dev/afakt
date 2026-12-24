@@ -104,7 +104,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API, and the [routes for secrets](afakt-server-start.1.md#description). On a Mac, the default is `~/Library/Application Support/dev.afakt/run/server.sock`, and [afakt-server-start(1)](afakt-server-start.1.md#files) says when there's none. On Linux and Windows, there's no socket without this key. The path can take at most 107 bytes on Linux and 103 on a Mac. On both, only your user can open the socket.
+: An absolute path to a Unix socket that serves the same API, and the [routes for secrets and the server's status](afakt-server-start.1.md#description). On a Mac, the default is `~/Library/Application Support/dev.afakt/run/server.sock`, and [afakt-server-start(1)](afakt-server-start.1.md#files) says when there's none. On Linux and Windows, there's no socket without this key. The path can take at most 107 bytes on Linux and 103 on a Mac. On both, only your user can open the socket.
 
 `unauthenticated_binds`
 : The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Without `unix`, the server has no default socket and none for model requests, and it refuses to start if `socket` has a path. Whatever the list says, the server refuses a public address.

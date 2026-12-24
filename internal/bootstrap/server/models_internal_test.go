@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
@@ -192,6 +193,11 @@ func TestModelRequests(t *testing.T) {
 		together[index] = ask(http.StatusOK, "one ")
 	}
 
+	_, busy := send("GET /api/v1/server", "")
+	if !strings.Contains(busy, `"requests":16,`) {
+		t.Errorf("the status during 16 answers: %s", busy)
+	}
+
 	finish(t, next, together[:]...)
 
 	cut, stopped := ask(http.StatusOK, "one "), make(chan error, 1)
@@ -234,6 +240,43 @@ func TestModelRequests(t *testing.T) {
 		strings.Contains(logs.String(), routeValue) {
 		t.Errorf("the cut: %v, then values %v, list %s, log %s", cutErr, keys, list, &logs)
 	}
+}
+
+// A restart that waits for the server's work also waits for the answers of models.
+func TestModelRequestsCount(t *testing.T) {
+	t.Parallel()
+
+	var requests httpapi.Requests
+
+	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+
+	store, err := openStore(t.Context(), state)
+	requireOK(t, err)
+
+	defer func() { requireOK(t, store.Close()) }()
+
+	next, dial, roots := standIn(t)
+	service := secrets.New(store, values, store, &fakeLock{nil}, log, defaultDeployment)
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Link = filepath.Join(state, "link.sock")
+
+	gateway := newGateway(log, store, service, dial, roots)
+	defer startModels(t.Context(), log, cfg, gateway, &requests)()
+
+	ask := supervisor(t, cfg.Folders.Link)
+	answer := ask(http.StatusOK, "one ")
+	during := requests.Running()
+
+	finish(t, next, answer)
+
+	if after := requests.Running(); during != 1 || after != 0 {
+		t.Errorf("%d requests during the answer and %d after it, want 1 and 0", during, after)
+	}
+
+	requests.Drain(func() {})
+	close(next) // The provider would answer at once.
+	ask(http.StatusServiceUnavailable, "the server is about to stop")
 }
 
 // A server that can't listen also closes link.sock before it waits for a save.
@@ -315,7 +358,7 @@ func TestNoModels(t *testing.T) {
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
 		gateway := newGateway(log, sqlite.Store{}, nil, dialPublic, nil)
-		stop := startModels(t.Context(), log, cfg, gateway)
+		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests))
 
 		_, err := os.Lstat(test.link)
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||
