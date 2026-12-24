@@ -117,6 +117,7 @@ components:
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
   driver_programs: {in: internal/driver/programs}
+  driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
   driver_macos: {in: internal/driver/macos}
   driver_files_host: {in: internal/driver/files/host}
@@ -127,6 +128,7 @@ components:
   driver_macos_terminal: {in: internal/driver/macos/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_macos_programs: {in: internal/driver/macos/programs}
+  driver_windows_programs: {in: internal/driver/windows/programs}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -315,6 +317,8 @@ deps:
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
   driver_programs: {mayDependOn: [driver_programs]}
+  driver_programs_host:
+    mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
   driver_macos: {mayDependOn: [driver_macos]}
   driver_files_host: {mayDependOn: [driver_linux_files, driver_macos_files]}
@@ -323,6 +327,9 @@ deps:
   driver_macos_terminal: {canUse: [xsys]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
+  driver_windows_programs:
+    mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
+    canUse: [xsys]
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
@@ -369,7 +376,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
-  s_program: {mayDependOn: [s_files, s_program]}
+  s_program: {mayDependOn: [s_files, s_process, s_program]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
@@ -440,7 +447,7 @@ deps:
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
-    mayDependOn: [domain, config, out_vmprovider, s_files, boot_localworkload]
+    mayDependOn: [domain, config, out_vmprovider, s_files, s_program, boot_localworkload]
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}

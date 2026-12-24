@@ -36,11 +36,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Recover | 1 | 1 | 1 | Reproduced | Stand in |
 
-afakt keeps downloaded images between workloads. A failing disk or another program can damage a downloaded part, or cut it short. This page doesn't cover the disk that afakt makes from those parts and keeps in the cache's `images` folder. afakt doesn't check that one.
+afakt keeps downloaded images between workloads. A failing disk or another program can damage a downloaded part, or cut it short. The disk that afakt makes from those parts has [a page of its own](image-disk-damaged.md).
 
 ## Effect
 
-`create` or `run` downloads the damaged part again, so it takes longer. Severity is 1. A damaged disk in the `images` folder does more harm: new workloads don't start, or programs in them fail.
+`create` or `run` downloads the damaged part again, so it takes longer. Severity is 1.
 
 ## Cause
 
@@ -62,7 +62,7 @@ None. A terminal shows the progress of the new download.
 
 ### What to do
 
-You don't have to do anything about a damaged download. If new workloads don't start, or programs in them fail, delete the files in `~/Library/Caches/dev.afakt/images/` while no workload is running. The next `create` makes them again.
+You don't have to do anything.
 
 ### Not built yet
 

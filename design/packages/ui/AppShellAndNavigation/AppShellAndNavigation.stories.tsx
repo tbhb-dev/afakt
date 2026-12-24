@@ -18,17 +18,17 @@ export const SkipLinkFocus = () => (
 export const CoverageUnknown = () => (
   <Workspace home="Factory / Overview" unavailable />
 )
-export const ActivePriority = () => (
-  <Workspace home="Factory / Overview" initialAlarm="Active" />
+export const OpenAlarm = () => (
+  <Workspace home="Factory / Overview" initialAlarm="open" />
 )
-export const AcknowledgedPriority = () => (
-  <Workspace home="Factory / Overview" initialAlarm="Acknowledged" />
+export const AcknowledgedAlarm = () => (
+  <Workspace home="Factory / Overview" initialAlarm="acknowledged" />
 )
 export const AlarmSheet = () => (
   <Workspace
     home="Factory / Overview"
-    initialAlarm="Active"
-    initialPanel="Active alarms"
+    initialAlarm="open"
+    initialPanel="Alarms"
   />
 )
 export const AccountAndBuild = () => (
@@ -46,7 +46,7 @@ export const ArticleHeading = () => <Workspace home="Knowledge / Runbooks" />
 export const DetailRoute = () => <Workspace home="Factory / Proof" detail />
 
 export const AlarmDuringSession = () => (
-  <Workspace home="Intent / Sessions" initialAlarm="Active" collapsed />
+  <Workspace home="Intent / Sessions" initialAlarm="open" collapsed />
 )
 
 export const ClosedArea = () => (
