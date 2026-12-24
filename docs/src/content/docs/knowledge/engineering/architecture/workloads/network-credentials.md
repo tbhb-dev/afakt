@@ -114,7 +114,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 | Harness | Settings |
 | --- | --- |
-| Claude Code | `ANTHROPIC_BASE_URL=https://llm.afakt.internal`. A placeholder in `CLAUDE_CODE_OAUTH_TOKEN`, or in `ANTHROPIC_API_KEY` for an API key |
+| Claude Code | `ANTHROPIC_BASE_URL=https://llm.afakt.internal`, and `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION=1`, because the gateway refuses a compressed stream. A placeholder in `CLAUDE_CODE_OAUTH_TOKEN`, or in `ANTHROPIC_API_KEY` for an API key |
 | Codex with a sign-in | In `config.toml`: `openai_base_url` with the path `/backend-api/codex`, `chatgpt_base_url` with `/backend-api`, and `cli_auth_credentials_store = "file"`. An `auth.json` with placeholders, as described after this table |
 | Codex with an API key | `openai_base_url` with the path `/v1`, and the placeholder stored with `codex login --with-api-key` |
 | Gemini's command-line tool, which no image of afakt has yet | `GOOGLE_GEMINI_BASE_URL=https://llm.afakt.internal`, and a placeholder in `GEMINI_API_KEY` |
@@ -333,7 +333,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway runs on a Mac only, and no workload uses it yet.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `newModelProxy` in `internal/bootstrap/workload`, and no supervisor calls it yet.
+- **The LLM gateway runs on a Mac only, and no workload uses it yet.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is in `internal/bootstrap/workload`, and no supervisor calls it yet: `newModelProxy` is the proxy, `newModelDialer` connects the guest to it, and `allowModel` adds the name, the certificate, and the settings to a new container.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
 The first agent in a workload is going to need these parts (planned):
