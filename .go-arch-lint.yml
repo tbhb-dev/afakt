@@ -324,7 +324,9 @@ deps:
   out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
-  out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
+  out_secretstore:
+    mayDependOn: [domain, driver_secret, out_secretstore, out_secretstoretest, s_safego]
+    canUse: [cgo]
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
