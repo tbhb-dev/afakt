@@ -325,7 +325,7 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
-  s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, xsys, pty]}
+  s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}

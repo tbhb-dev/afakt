@@ -27,8 +27,9 @@ type handler func(key) (bool, error)
 // reader reads the keys of one prompt.
 type reader struct {
 	fd int
-	// read waits for input for a limited time and reads once. It returns 0 bytes
-	// when none came, and no bytes with an error. It's readFor outside tests.
+	// read waits for input at fd for a limited time and reads once. It returns 0
+	// bytes when none came or a signal arrived, and no bytes with an error. The
+	// caller supplies it, because each system waits for a terminal in its own way.
 	read    func(fd int, wait time.Duration, buf []byte) (int, error)
 	decoder decoder
 	buf     [4096]byte
