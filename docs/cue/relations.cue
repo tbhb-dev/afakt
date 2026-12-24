@@ -63,7 +63,8 @@ relations: {
 	}}
 	"handled-by": {says: "is handled by", back: "Handles", pairs: {
 		"Alarm": ["Procedure"]
-	}}
+		"Fault": ["System"]
+	}, one: ["Fault"]}
 	"suppressed-by": {says: "is hidden while this is active:", back: "Hides", pairs: {
 		"Alarm": ["Alarm"]
 	}}

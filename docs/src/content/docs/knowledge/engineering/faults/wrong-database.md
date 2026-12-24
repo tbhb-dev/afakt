@@ -6,8 +6,7 @@ x-afakt-id: 01mafp273hexqs2cxkphe1gb8j
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
@@ -18,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrations"
     shows: real-service
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
     names: [CheckRecorded]
@@ -31,9 +32,9 @@ x-afakt-code:
 
 # The server gets another program's database
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | None | 4 | 2 | 8, critical | Reproduced | Real service |
+| [Server](../../../../../systems/server.yaml) | None | 4 | 2 | 8, critical | Reproduced | Real service |
 
 Someone gives the server a wrong PostgreSQL address, or shares one database between programs. The server recognizes its own database by two table names, `events` and `schema_migrations`. Other programs use those names too.
 

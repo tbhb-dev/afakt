@@ -6,8 +6,7 @@ x-afakt-id: 01mafp26xhfqgs2hrd03g5tstx
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: listen
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/bootstrap/server/listeners.go
     names: [serveAll]
@@ -25,9 +26,9 @@ x-afakt-code:
 
 # A killed server leaves its socket file behind
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | No |
 
 The server can also listen on a Unix socket, which is a file. A normal stop removes the file. A killed server can't.
 
