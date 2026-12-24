@@ -81,8 +81,8 @@ change .github/release/with-btf-tools.sh binary kernel amd64_image arm_image
 # The host's code boots the kernel, but it isn't in the image.
 change internal/adapter/outbound/cloudhypervisor/vm.go kernel gazelle
 change internal/adapter/outbound/cloudhypervisor/vm_test.go kernel gazelle
-# A program beside the image that isn't in it.
-change images/vm-base/main.go gazelle
+# A test beside the image that isn't in it.
+change images/vm-base/containerd_osv_test.go gazelle
 change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change internal/adapter/outbound/vmimage/images.txt boot

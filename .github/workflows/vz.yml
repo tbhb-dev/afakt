@@ -3,8 +3,8 @@
 
 ---
 # Boots vm-base under Virtualization.framework on a self-hosted Apple silicon
-# runner and runs the workload smoke test (images/vm-base/main.go). GitHub's
-# hosted macOS runners can't start a vz guest.
+# runner and runs the tests of its limits and of the drivers. GitHub's hosted
+# macOS runners can't start a vz guest.
 #
 # It's an end-to-end test of pushes to main, and the runner group accepts this
 # workflow only there. Respond when main goes red. A run that has started
@@ -16,7 +16,7 @@ on:
 
 permissions: {}
 
-# An explicit bash adds pipefail, so a failed boot.sh fails its tee step.
+# An explicit bash adds pipefail.
 defaults:
   run:
     shell: bash
@@ -86,15 +86,13 @@ jobs:
         with:
           name: vz-inputs
           path: ${{ runner.temp }}/vz-inputs
-      - name: Boot vm-base and run the workload smoke test
+      - name: Boot vm-base and run the limits test
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
-          outputs=$(bash images/vm-base/built.sh //images/vm-base:vm-base \
-            //images/vm-base/limits:limits_test)
-          { read -r worker && read -r limits; } <<<"$outputs"
-          bash images/vm-base/boot.sh "$worker" images/vm-base/vz.plist \
-            "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift "$limits" | tee "$RUNNER_TEMP/boot.log"
+          limits=$(bash images/vm-base/built.sh //images/vm-base/limits:limits_test)
+          bash images/vm-base/boot.sh images/vm-base/vz.plist \
+            "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift "$limits"
       - name: Run the workload supervisor tests
         # A failed boot step must not hide what these tests find.
         if: ${{ !cancelled() }}
@@ -117,17 +115,3 @@ jobs:
           binary=$(bash images/vm-base/built.sh --jobs=2 \
             //internal/adapter/outbound/vz/boottest:boottest_test)
           bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary"
-      - name: Record the boot time
-        if: always()
-        run: |
-          {
-            echo '### vz boot'
-            echo
-            echo 'Socket: seconds to the guest vsock connection. Health: time to the first Health reply.'
-            echo
-            echo '| Boot | Socket (s) | Health |'
-            echo '| --- | --- | --- |'
-            awk '$1 == "Socket" && $2 != "" {s[++i] = $2} $1 == "Health" && $2 != "" {h[++j] = $2}
-              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", (n == 1 ? "user" : "root"), s[n], h[n]}' \
-              "$RUNNER_TEMP/boot.log"
-          } >> "$GITHUB_STEP_SUMMARY"
