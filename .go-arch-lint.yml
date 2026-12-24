@@ -167,6 +167,7 @@ vendors:
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
     in:
+      - github.com/distribution/reference
       - oras.land/oras-go/v2
       - oras.land/oras-go/v2/**
       - github.com/opencontainers/image-spec/**

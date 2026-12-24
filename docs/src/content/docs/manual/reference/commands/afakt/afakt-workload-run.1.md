@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
 ```
 
 ## Description
@@ -56,6 +56,9 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 : The main process and its arguments, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
 
 ## Options
+
+`--image REF`
+: Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).
 
 `--local`
 : Run the workload on this Mac, without a server. Required.
@@ -92,6 +95,12 @@ Run a command and don't keep anything:
 
 ```sh
 afakt workload run --local --rm -- sh -c 'echo hi; exit 7'
+```
+
+Run a command in Debian:
+
+```sh
+afakt workload run --local --rm --image debian:stable -- apt --version
 ```
 
 Keep the workload, and its ID, to look at what the command left:
