@@ -4,6 +4,7 @@
 package cmdutil
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,6 +24,12 @@ type ModeError struct {
 
 func (e *ModeError) Error() string { return e.Err.Error() }
 func (e *ModeError) Unwrap() error { return e.Err }
+
+// StartDir returns the folder where somebody typed the command. bazelisk run
+// starts a program in its runfiles folder, and gives that folder in a variable.
+func StartDir(getenv func(string) string) string {
+	return cmp.Or(getenv("BUILD_WORKING_DIRECTORY"), ".")
+}
 
 // Escape makes text from outside safe for a terminal: it spells out control,
 // format and other unprintable characters.
