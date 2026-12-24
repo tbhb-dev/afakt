@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-import { ORIGIN } from "./src/origin.mjs"
 import { satteri } from "@astrojs/markdown-satteri"
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
@@ -47,7 +46,7 @@ export default {
     routeMiddleware: "./src/design-tabs.ts",
     plugins: [
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, sidebar, terms,
-      asMarkdown({ origin: ORIGIN, registry }),
+      asMarkdown({ registry }),
     ],
   }))],
 }

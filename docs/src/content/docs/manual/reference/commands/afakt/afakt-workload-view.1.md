@@ -32,7 +32,7 @@ afakt workload view --local [--show-command] [--json | --plain | --format FORMAT
 
 ## Description
 
-Shows what this Mac knows about one workload, without asking the virtual machine. It changes nothing, starts and stops nothing, and doesn't wait for a workload to boot.
+Shows what this Mac knows about one workload, without asking the virtual machine. It doesn't change, start, or stop the workload, and doesn't wait for a workload to boot.
 
 It shows these fields:
 
@@ -61,7 +61,7 @@ It shows these fields:
 : `none` when you gave `create` no command. Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
 
 `Disks`
-: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. Each shows the space that it really uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
+: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. Each shows the space that it uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
 
 `Folder`
 : The folder with the workload's files.
@@ -123,7 +123,7 @@ The JSON leaves out each field that `view` doesn't know. `view` also reports a f
 ## Exit status
 
 `0`
-: `view` showed the workload, even when some of its records are damaged.
+: `view` showed the workload, even with damaged records.
 
 `1`
 : There's no workload with that ID, `view` couldn't show it, or an option was wrong.

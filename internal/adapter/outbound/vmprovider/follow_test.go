@@ -169,11 +169,57 @@ func TestFollowEndsWithSupervisor(t *testing.T) {
 	}
 
 	_ = listener.Close()
+	err = os.WriteFile(handle.logPath, []byte(endedLine), privateFile)
 
 	end()
 
-	_, err = attached.Wait()
-	if out.String() != "step 1\n" || !errors.Is(err, workload.ErrStopped) {
-		t.Fatalf("printed %q: %v", out, err)
+	_, waitErr := attached.Wait()
+	if out.String() != "step 1\n" || !gaveReason(waitErr) || err != nil {
+		t.Fatalf("printed %q: %v, %v", out, waitErr, err)
+	}
+}
+
+const endedLine = "serve: the workload ended: the VM failed\n"
+
+func gaveReason(err error) bool {
+	return errors.Is(err, workload.ErrStopped) &&
+		err.Error() == "the workload ended: the VM failed: workload stopped"
+}
+
+// A command whose supervisor ends gets the reason, and so does a later one. The
+// connection breaks first. A killed supervisor gives no reason.
+func TestCommandGetsReason(t *testing.T) {
+	t.Parallel()
+
+	for name, log := range map[string]string{"reason": endedLine, "kill": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, listener, end := followed(t)
+
+			var command workload.Command
+
+			proc, startErr := handle.Start(t.Context(), command, io.Discard, io.Discard)
+			conn, err := listener.Accept()
+
+			if errors.Join(startErr, err) != nil {
+				t.Fatal(startErr, err)
+			}
+
+			err = errors.Join(
+				os.WriteFile(handle.logPath, []byte(log), privateFile), conn.Close(),
+			)
+
+			time.Sleep(answerLimit / 10)
+			end()
+
+			_, running := proc.Wait()
+			_, later := handle.Start(t.Context(), command, io.Discard, io.Discard)
+
+			if err != nil || gaveReason(running) != (log != "") ||
+				gaveReason(later) != (log != "") || errors.Is(running, errCut) != (log == "") {
+				t.Fatalf("running: %v, later: %v, %v", running, later, err)
+			}
+		})
 	}
 }

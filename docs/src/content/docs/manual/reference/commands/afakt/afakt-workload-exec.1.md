@@ -10,10 +10,9 @@ status: stable
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: claude-code:2.1.354
+    harness: claude-code
     model: anthropic:claude-opus-5-6
-    surface: cli
-    at: "2026-12-22T16:10:00Z"
+    at: "2026-12-24T15:05:21Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -35,13 +34,13 @@ afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 
 Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
 
-`exec` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. While the images download, `exec` fails with `still booting`, so try again later. While the virtual machine boots, `exec` waits for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+`exec` needs a running workload. A lost workload can't run one, and the error gives the reason, if afakt knows it, and the `delete` command that removes it. While the images download, `exec` fails with `still booting`, so try again later. While the virtual machine boots, `exec` waits for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` then waits until it answers, and the workload keeps running. Press Ctrl-C to stop waiting.
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
 
-`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and what they print later is lost. The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
+`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and you don't see what they print later. The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
 
 The command doesn't receive your environment variables. It reads an empty input unless you give `-i`.
 
@@ -71,7 +70,7 @@ If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the worklo
 
 `exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or its main process has ended. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
+`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or its main process has ended. If the workload ends by itself, the status is also 1, and the error has the reason. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
 
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 

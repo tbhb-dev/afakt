@@ -42,7 +42,7 @@ The server can also listen on a Unix socket, which only your user can open. On a
 
 The routes for secrets and LLM profiles answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
 
-`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it stores nothing. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
+`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
 
 An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, by its ID or its name. It also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. After that, model requests use the loaded secret without asking you.
 
@@ -60,7 +60,7 @@ With `--postgres-url`, the server brings the database up to date before it liste
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
-`GET /readyz` returns status 200 when the server is ready. `GET /healthz` returns status 200 while the server can handle a request, and its JSON names the server's process ID as `pid`.
+`GET /readyz` returns status 200 when the server is ready. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
 The `afakt workload` commands don't use the server yet. They run workloads on this computer with `--local`.
 
@@ -184,7 +184,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The socket for model requests on a Mac. There's none if `AFAKT_STORAGE_ASSETS`, or `HOME` when that has no value, isn't an absolute path, or if `unauthenticated_binds` doesn't have `unix`. The server also runs without it, and logs a warning, if the path would be longer than 103 bytes, or if `socket` has the same path. With PostgreSQL behind a connection pooler, there's none either, because the server then has no lock.
 
 `~/Library/Application Support/dev.afakt/run/sign-ins/`
-: The server keeps a Claude token in a private folder here while `claude` checks it, and then deletes that folder. After a crash, the next start deletes it. If another user could change `sign-ins` or a folder above it, the server logs a warning and doesn't create secrets. Then, or with `--postgres-url`, it also leaves what a crash left there. A warning names the folder, so that you can delete it.
+: The server keeps a Claude token in a private folder here while `claude` checks it, and then deletes that folder. After a crash, the next start deletes it. If another user could change `sign-ins` or a folder above it, the server logs a warning and doesn't create secrets. Then, or with `--postgres-url`, it also leaves what a crash left there. A warning gives the path of the folder, so that you can delete it.
 
 Only `AFAKT_STORAGE_ASSETS` moves the database, `link.sock`, and `sign-ins` on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
 
