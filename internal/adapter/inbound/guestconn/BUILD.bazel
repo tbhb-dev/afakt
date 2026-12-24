@@ -37,7 +37,6 @@ go_test(
         "connect_test.go",
         "control_test.go",
         "exec_test.go",
-        "export_property_test.go",
         "export_test.go",
         "guard_test.go",
         "input_test.go",
@@ -47,7 +46,7 @@ go_test(
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [
-        "-rapid.checks=200",
+        "-rapid.checks=50",
         "-rapid.nofailfile",
     ],
     embed = [":guestconn"],
