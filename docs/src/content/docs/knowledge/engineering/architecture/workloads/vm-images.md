@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:31:42Z"
+  at: "2026-12-24T13:20:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -14,7 +14,7 @@ generated:
       effort: high
       surface: sdk-cli
       session: sha-256-64:40fe36395eecdd5b
-      at: "2026-12-24T08:31:42Z"
+      at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
 ---
@@ -446,7 +446,7 @@ The signature must come from this identity alone. afakt has both values built in
 
 | Path in the cache | Contents |
 | --- | --- |
-| `blobs/sha256/HASH` | Each file, by digest. [Container images](container-images.md) use the same folder |
+| `blobs/HASH` | Each file, by digest. [Container images](container-images.md) use the same folder |
 | `partial/HASH` | Unfinished downloads |
 | `guest/HASH.json` | One for each complete set. Records its version and arrival time as well as the file digests |
 | `templates/` | Unpacked templates, one for each size |
@@ -557,11 +557,11 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
 - **CI builds the images for arm64 and amd64 before a merge** when a change reaches what they contain. It only boots the amd64 kernel there. The image for Hyper-V is first built on `main`.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
-- **`create` usually fails without a connection,** even if the VM image is in the cache, because it asks the registry which container image a tag names. It only works with a cached image that `--image` names by digest. tbhb-dev/afakt#645 changes that and adds `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
+- **`create` usually fails without a connection,** even if the VM image is in the cache, because it asks the registry which container image a tag names. It only works with a cached image that `--image` names by digest. tbhb-dev/afakt#645 changes that and adds `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, only the [cleanup](container-images.md#cache) removes images, once the cache is over its limit. Each has about 89 MB.
 - **To boot an image of your own on a Mac,** set `AFAKT_STORAGE_ASSETS` to a folder with the unpacked archive, `scratch`, `workspace.ext4`, `oci/`, and `digest`. The file `digest` contains the digest of the container image in `oci/`. `images/vm-base/supervisor-test.sh` fills such a folder. On Linux, `images/vm-base/test-amd64.sh` builds an image from the checkout and boots it.
 - **The `runc` binary comes from its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
 - **afakt builds containerd itself,** both the daemon and the shim, from the Go module that the guest's client uses. One update of `go.mod` changes all three. [Container processes](container-init.md#in-the-first-iteration) has the parts that are left out. In the base, `/usr/share/afakt/containerd.tsv` records each program's version, license, and SHA-256.
-- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/sbin`, beside `afakt-guest-init`. afakt doesn't start either program yet.
+- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. Nothing starts `catatonit` yet.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **The build compresses the initrd** because the host doesn't add anything to it yet.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.

@@ -10,8 +10,8 @@ repo_files()
 go_test(
     name = "boottest_test",
     srcs = [
-        "checkpoint_test.go",
         "create_test.go",
+        "retention_test.go",
         "vz_darwin_test.go",
         "workload_test.go",
     ],

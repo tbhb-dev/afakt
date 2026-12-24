@@ -5,16 +5,14 @@ description: The connection between the host and the guest, its calls, streams, 
 x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T06:45:00Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T13:20:00Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 ---
@@ -107,7 +105,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 {"jsonrpc": "2.0", "id": "c_01JFQ3K6Y8T2M4N6P8R0S2V4W6", "method": "exec",
  "params": {"_meta": {"timeout_ms": 10000}, "id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6",
             "command": {"args": ["make", "test"]},
-            "tunnel": {"id": "t_01JFQ3K7A1B2C3D4E5F6G7H8J9", "offset": 0, "role": "writer"}}}
+            "tunnel": {"id": "t_01JFQ3K7A1B2C3D4E5F6G7H8J9", "input_id": "t_01JFQ3K7K2M3N4P5Q6R7S8T9V0", "offset": 0}}}
 {"jsonrpc": "2.0", "id": "c_01JFQ3K6Y8T2M4N6P8R0S2V4W6",
  "result": {"exec_id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6", "started": true}}
 {"jsonrpc": "2.0", "method": "taskExited",
@@ -710,7 +708,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 ### Shutdown
 
-**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
+**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
 
 - **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
 - **An error means that the save isn't confirmed,** because a disk couldn't be unmounted or a write failed. The code is `-32603`, with the reason `save_failed` (proposed). The host ends the machine anyway.
@@ -989,7 +987,7 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 | `ExecTunnel` | `id`, `input_id`, and `offset`. For tasks |
 | `PortTunnel`, `TransferTunnel` | `id` only |
 | `Command` | `args`, `env`, and `dir` |
-| `TtySize` | `Width` and `Height`, each 1 to 65,535 |
+| `TtySize` | `width` and `height`, each 1 to 65,535 |
 | `PortRanges`, `GuestPorts` | Up to 256 ports or ranges, and the object `ports` around them |
 
 ## Versions
@@ -1128,13 +1126,13 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 | Streams | [`github.com/hashicorp/yamux`](https://github.com/hashicorp/yamux) instead of HTTP/2, with one stream for each call |
 | Messages | Protocol Buffers with three fields, up to 65,536 bytes. No hello |
 | Calls | `Health`, `SyncClock`, `PrepareWorkspace`, `EnsureImage`, `RunContainer`, `Exec`, `Signal`, `DialPort`, `WatchPorts`, `ExtractChanges`, and `Shutdown` |
-| After a break | The host ends the virtual machine. The guest dials again, but the host has closed its port. Silence alone doesn't break the connection |
+| After a break | The host ends the virtual machine. The guest dials again, but the host has closed its port. [Silence alone](../../faults/guest-stops-answering.md) doesn't break the connection |
 | Concurrent calls | 16, and a running command counts (tbhb-dev/afakt#632). The next one fails without a reason |
 | Who reads the guest's messages | The supervisor itself. There's no proxy yet |
 
 On the main branch, these parts of the new protocol are still unused: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
-At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet.
+At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
 - **A task's output:** the guest sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, the stream ends without an exit code. A reader that pauses holds up its stream, without a time limit, and gets all of the output.
 - **A task's input:** on a second stream, the guest takes the command's input, the end of the input, and terminal sizes.

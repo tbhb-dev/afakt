@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsxexc9nrvc2c1bb06d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 14}
 ---
@@ -248,9 +248,9 @@ At a `start` of an `exited` workload, steps 2 and 3 find everything there alread
 - **A workload has two writable disks,** a work disk and a scratch disk, with 2 GiB each. The guest's own files are on scratch too.
 - **A full scratch disk stops commands** for the whole workload. [Issue 646](https://github.com/tbhb-dev/afakt/issues/646) tracks this, and the system disk solves it.
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.
-- **`/workspace` is empty at the start.** Results are in `/result` instead of `/output`.
+- **`/workspace` is empty at the start.** Keep results there, because `/output` doesn't exist yet and commands can't open `/result`.
 - **`/dev/shm` has 64 MiB.**
-- **Volumes, `/input`, `/context`, `/.afakt`, and suspending** don't exist yet. Neither does a `start` of an ended workload.
+- **Volumes, `/input`, `/context`, and suspending** don't exist yet. Neither does a `start` of an ended workload.
 
 [Workload storage](../../../../manual/explanation/workloads/storage.md) describes the disks of local workloads today. The system disk comes after networking, and the sizes follow it.
 

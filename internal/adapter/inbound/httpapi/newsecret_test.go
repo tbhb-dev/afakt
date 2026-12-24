@@ -49,7 +49,7 @@ func start(t *testing.T, network string, uid int, creator fakeCreator) *server {
 	t.Helper()
 
 	return serve(t, network, func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
-		return httpapi.RegisterNewSecret(ctx, mux, log, creator, uid)
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", uid)
 	})
 }
 
@@ -260,7 +260,7 @@ func TestNewSecretOutlastsLimits(t *testing.T) {
 	requireOK(t, srv.stop())
 
 	if status != http.StatusCreated || string(got.Value.Reveal()) != madeUp || !got.SkipCheck ||
-		got.Actor != "uid:"+strconv.Itoa(os.Geteuid()) {
+		got.Record.ProjectID != "project" || got.Actor != "uid:"+strconv.Itoa(os.Geteuid()) {
 		t.Errorf("got %d %s, and the creator got %+v", status, text, got)
 	}
 }
