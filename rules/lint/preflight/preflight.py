@@ -423,7 +423,7 @@ async def check(name: str, revisions: Revisions, scratch: Path) -> None:
             draft = await asyncio.to_thread(DRAFT.read_bytes)
             await run(*BAZEL_RUN, "@afakt_rules//lint:gitleaks_text", stdin=draft)
         case "gitleaks-history":
-            # Only the commits of this branch. CI scans the full history on main.
+            # Only the commits of this branch. CI scans the new commits too.
             await run(
                 *BAZEL_RUN,
                 "//:gitleaks_history",

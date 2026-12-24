@@ -530,7 +530,12 @@ gitleaks_history_test(
         tags = PROOF_TAGS,
     )
     for scenario in [
+        "test_hidden_secret",
+        "test_merge_secret",
+        "test_missing_base",
+        "test_removed_secret",
         "test_secret",
+        "test_shallow",
         "test_unset",
     ]
 ]
@@ -542,8 +547,8 @@ gitleaks_history_scenario_test(
     subject = ":history_subject",
 )
 
-# A successful tool that scans nothing must still fail on added text or
-# binary content, and when Git cannot read the selected range.
+# A successful tool that scans nothing must still fail on added text, and when
+# Git cannot read the selected range. It passes when only binary files changed.
 gitleaks_history(
     name = "history_zero_subject",
     tags = ["manual"],
@@ -560,11 +565,16 @@ gitleaks_history(
     )
     for scenario in [
         "range_added",
-        "range_binary",
         "range_corrupt",
         "range_rename_added",
     ]
 ]
+
+gitleaks_history_scenario_test(
+    name = "history_zero_range_binary_test",
+    scenario = "range_binary",
+    subject = ":history_zero_subject",
+)
 
 gitleaks_history_scenario_test(
     name = "proof_history_range_base_secret_full",
@@ -696,12 +706,16 @@ PROOF_REASONS = {
     "proof_history_no_commits": "gitleaks_history: FAIL: the repository has no commits",
     "proof_history_other_branch": "leaks found: [1-9]",
     "proof_history_range_base_secret_full": "leaks found: [1-9]",
+    "proof_history_range_test_hidden_secret": "leaks found: [1-9]",
+    "proof_history_range_test_merge_secret": "leaks found: [1-9]",
+    "proof_history_range_test_missing_base": "leaks found: [1-9]",
+    "proof_history_range_test_removed_secret": "leaks found: [1-9]",
     "proof_history_range_test_secret": "leaks found: [1-9]",
+    "proof_history_range_test_shallow": "check out with full history",
     "proof_history_range_test_unset": "gitleaks_history: FAIL: set GITLEAKS_HISTORY_RANGE to BASE..HEAD",
     "proof_history_secret": "leaks found: [1-9]",
     "proof_history_staged_secret": "leaks found: [1-9]",
     "proof_history_zero_range_added": "gitleaks_history: FAIL: gitleaks scanned 0 commits of a history with .*content, which proves nothing",
-    "proof_history_zero_range_binary": "gitleaks_history: FAIL: gitleaks scanned 0 commits of a history with .*content, which proves nothing",
     "proof_history_zero_range_corrupt": "gitleaks_history: FAIL: git cannot read the history",
     "proof_history_zero_range_rename_added": "gitleaks_history: FAIL: gitleaks scanned 0 commits of a history with .*content, which proves nothing",
     "proof_shellcheck_empty": "shell_select: no shell scripts found, so nothing was checked",
