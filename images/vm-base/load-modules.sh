@@ -7,9 +7,15 @@ set -eu
 test -s SHA256SUMS
 sha256sum -c SHA256SUMS
 release=$(uname -r)
+# The host can name the packs that its workload needs. Otherwise, load them all.
+wanted=$(sed -n 's/.* afakt\.packs=\([^ ]*\).*/\1/p' proc/cmdline)
 while read -r _ archive; do
   name=${archive##*/}
   pack=${name%.cpio.gz}
+  case ",${wanted:-$pack}," in
+  *",$pack,"*) ;;
+  *) continue ;;
+  esac
   dir=$PWD/run/$pack
   mkdir "$dir"
   gzip -dc "$archive" >"$dir/modules.cpio"
@@ -28,4 +34,5 @@ while read -r _ archive; do
     sbin/modprobe -d "$dir/root" "$module"
   done <"$tree/list"
 done <SHA256SUMS
+for pack in $(echo "$wanted" | tr , ' '); do test -d "run/$pack"; done
 echo 1 >proc/sys/kernel/modules_disabled
