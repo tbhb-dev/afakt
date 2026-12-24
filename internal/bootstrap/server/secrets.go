@@ -129,7 +129,13 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 //
 //nolint:ireturn // A nil interface is what turns creation off.
 func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secrets.Homes {
-	if cfg.PostgresURL != "" || cfg.Folders.Store == "" {
+	if cfg.Folders.Store == "" {
+		return nil
+	}
+
+	if cfg.PostgresURL != "" {
+		warnLeft(ctx, log, cfg.Folders.Store)
+
 		return nil
 	}
 
@@ -142,6 +148,7 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 
 	if err != nil {
 		log.WarnContext(ctx, "the server can't create secrets", "error", err)
+		warnLeft(ctx, log, cfg.Folders.Store)
 
 		return nil
 	}
@@ -152,6 +159,17 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 	}
 
 	return homes
+}
+
+// warnLeft names the folder for vendors' tools if a crash left something there that this
+// server doesn't delete.
+func warnLeft(ctx context.Context, log *slog.Logger, store string) {
+	folder := filepath.Join(store, signInFolder)
+
+	left, _ := os.ReadDir(folder) // Usually, there's no such folder.
+	if len(left) > 0 {
+		log.WarnContext(ctx, "an old sign-in is left and can hold a token", "folder", folder)
+	}
 }
 
 // watchLock polls lock.Held at interval, also when idle, and cancels the server

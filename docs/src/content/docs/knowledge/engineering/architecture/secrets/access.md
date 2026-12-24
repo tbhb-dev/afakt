@@ -117,13 +117,13 @@ The routes start with `/api/v1` (proposed).
 | `POST /secrets/{id}/reveal` | `reveal` |
 | `POST /image-tokens` | A private image, by its name |
 
-With `?dry_run=true` (proposed), a request only checks the caller, the options, the vendor's tool, and the store.
+With `?dry_run=true`, a request only checks the caller, the options, the vendor's tool, and the store. Only `POST /secrets` takes it today.
 
 ### Creating a secret
 
-**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes only a Claude token. For any other type, the answer is `type-unavailable`. The route refuses any query for now, also `dry_run`.
+**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes only a Claude token. For any other type, the answer is `type-unavailable`.
 
-1. `POST /secrets?dry_run=true` (proposed) has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
+1. `POST /secrets?dry_run=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
 2. The command runs that program. Then the person pastes the value.
 3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check.
 
