@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ioutil",
+    srcs = [
+        "read_closer.go",
+        "write_closer.go",
+        "writer_group.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/ioutil",
+    importpath = "github.com/containerd/containerd/v2/pkg/ioutil",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,8 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ieee754",
+    srcs = ["ieee754.go"],
+    importpath = "github.com/tetratelabs/wazero/internal/ieee754",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+)

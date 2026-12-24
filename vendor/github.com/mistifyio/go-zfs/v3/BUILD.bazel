@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-zfs",
+    srcs = [
+        "error.go",
+        "utils.go",
+        "utils_notsolaris.go",
+        "utils_solaris.go",
+        "zfs.go",
+        "zpool.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/mistifyio/go-zfs/v3",
+    importpath = "github.com/mistifyio/go-zfs/v3",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/google/uuid"],
+)

@@ -47,7 +47,11 @@ assert.match(check([change("A", "", page("2026-12-22"))], "2026-12-21")[0], /lat
 // A page with the knowledge base's fields has its date in generated.at.
 const shared = at => `---\ntitle: Page\ngenerated: {by: a/b, at: "${at}"}\nx-afakt-relations:\n  part_of: [index.md]\n---\n\nText.\n`
 assert.equal(updated(shared("2026-12-20T23:00:00Z")), "2026-12-20")
-assert.match(check([change("M", shared("2026-12-19T00:00:00Z"), shared("2026-12-19T00:00:00Z") + "New.\n")])[0], /move updated past/)
+assert.match(check([change("M", shared("2026-12-19T00:00:00Z"), shared("2026-12-19T00:00:00Z") + "New.\n")])[0], /move generated\.at past 2026-12-19/)
+assert.match(check([change("A", "", shared("2026-12-22T00:00:00Z"))])[0], /generated\.at 2026-12-22 is later than/)
+// Where a page has both, updated is its date.
+const both = shared("2026-12-21T00:00:00Z").replace("---\n", '---\nupdated: "2026-12-19"\n')
+assert.match(check([change("M", both, both + "New.\n")])[0], /move updated past 2026-12-19/)
 // The older list of contributors has no single date.
 assert.equal(updated('---\ngenerated:\n  - at: "2026-12-20T00:00:00Z"\n---\n'), undefined)
 

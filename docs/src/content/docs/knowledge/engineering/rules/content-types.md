@@ -6,7 +6,7 @@ title: Content types
 description: Reusable design templates, checks, and directory indexes for consuming repositories.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-24"
 ---
 
 # Content types
@@ -100,4 +100,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

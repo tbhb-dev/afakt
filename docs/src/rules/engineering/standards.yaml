@@ -1,0 +1,128 @@
+---
+type: Rules
+title: Standards
+description: Specify how to write rules that authors can follow and reviewers can check.
+x-afakt-id: 01makj05c3eek9kshrc4dn3v3x
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every rules file in `docs/src/rules/` and any remaining Markdown standard under `docs/src/content/docs/knowledge/`.
+x-afakt-rules:
+  standards-001:
+    level: must
+    rule: Use the six standard section headings (Purpose, Scope, Rules, How it's checked, Exceptions, Related) in the same order on any Markdown standard page.
+    reason: Readers can find the same information in the same place on each page.
+    verification:
+      - method: test
+        program: //docs/src/content/docs/knowledge/engineering/rules:standards_docs_test
+        shows: Every Engineering standard in Markdown has the six section headings in the standard order.
+      - method: test
+        program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
+        shows: The checker finds the same headings on the Design pages.
+  standards-002:
+    level: must
+    rule: Assign each rule a unique ID in the form `<topic>-NNN`, where `<topic>` is the file's path below its area with hyphens and `NNN` is a three-digit number.
+    reason: A reference identifies one rule within the standards collection.
+    verification:
+      - method: test
+        program: //docs:records_test
+        shows: The prefix of each ID in a rules file is the file's path below its area, and no two rules share an ID.
+      - method: test
+        program: //docs/src/content/docs/knowledge/engineering/rules:standards_docs_test
+        shows: On an Engineering page in Markdown, each ID has the page's `id` as its prefix and three digits at the end, without a repeat.
+      - method: test
+        program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
+        shows: The IDs on the Design pages pass the same check.
+  standards-003:
+    level: must
+    rule: Reserve a rule ID for the same rule throughout the standard's history.
+    reason: An existing reference keeps its meaning when a rule changes or retires.
+    verification:
+      - method: test
+        program: //docs:records_test
+        shows: No rule in a rules file has an ID from an `x-afakt-retired-rules` list.
+      - method: test
+        program: //docs/src/content/docs/knowledge/engineering/rules:standards_docs_test
+        shows: The table of an Engineering page in Markdown has no ID that the page lists as retired.
+      - method: test
+        program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
+        shows: The Design pages have no retired ID in their tables either.
+      - method: inspection
+        shows: Each ID that a change keeps has the same obligation as in the previous version, and each ID that it removes is in the file's list of retired IDs.
+  standards-004:
+    level: must
+    rule: Write each rule as one checkable statement.
+    reason: A reviewer can give each obligation its own verdict.
+    verification:
+      - method: inspection
+        shows: Each rule makes one demand, and a reader can tell from the evidence whether a change meets it.
+  standards-005:
+    level: must
+    rule: Give each rule a level of `must` or `should`.
+    reason: The level tells readers whether the rule is mandatory or recommended.
+    verification:
+      - method: test
+        program: //docs:records_test
+        shows: Each rule in a rules file has one of the two levels.
+      - method: test
+        program: //docs/src/content/docs/knowledge/engineering/rules:standards_docs_test
+        shows: The level column of an Engineering page in Markdown has no other value.
+      - method: test
+        program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
+        shows: The Design pages use the same two values.
+  standards-006:
+    level: must
+    rule: Give each rule a reason for the obligation it states.
+    reason: Readers can judge whether a proposed change preserves the rule's purpose.
+    verification:
+      - method: test
+        program: //docs:records_test
+        shows: Each rule in a rules file has a reason on one line.
+      - method: test
+        program: //docs/src/content/docs/knowledge/engineering/rules:standards_docs_test
+        shows: No row on an Engineering page in Markdown has an empty reason.
+      - method: test
+        program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
+        shows: The reason column of the Design pages has text in every row.
+      - method: inspection
+        shows: Each reason says what the rule prevents or makes possible, and does more than repeat the rule.
+  standards-007:
+    level: must
+    rule: "Identify how each rule is verified in its `verification` list: cite the program that checks it, or state what a reviewer inspects."
+    reason: Authors can find the check and see what evidence to provide.
+    verification:
+      - method: test
+        program: //docs:records_test
+        shows: Each rule in a rules file has a `verification` list with a program label or a sentence to inspect by.
+      - method: test
+        program: //docs/src/content/docs/knowledge/engineering/rules:standards_docs_test
+        shows: The `enforced_by` column of an Engineering page in Markdown cites a check or a manual step in every row.
+      - method: test
+        program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
+        shows: Every row on the Design pages cites one too.
+      - method: inspection
+        shows: Each cited program fails when code breaks the rule, and each inspection says what to read and what settles the verdict.
+  standards-008:
+    level: must
+    rule: "Record an inline exception as `ast-grep-ignore: <rule-id> -- <reason>`."
+    reason: A reader can trace each departure to one rule and the reason for it.
+    verification:
+      - method: test
+        program: //docs:records_test
+        shows: Each inline exception that a rules file quotes has a rule ID and a reason.
+      - method: test
+        program: //docs/src/content/docs/knowledge/engineering/rules:standards_docs_test
+        shows: Each exception that an Engineering page in Markdown quotes passes the same check.
+      - method: test
+        program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
+        shows: The exceptions on the Design pages pass it too.
+      - method: inspection
+        shows: In the changed source code, each inline exception has a rule ID, then `--` and the reason.
+  standards-009:
+    level: should
+    rule: Split a rule that needs both a program and an inspection, unless the two judge one demand.
+    reason: A rule with two ways to verify it often makes two demands, and a reader can't tell which one a passing program covers.
+    verification:
+      - method: inspection
+        shows: Each rule that has both a program and an inspection makes one demand, and both of them judge it.
+x-afakt-exceptions:
+  - A `must` rule requires compliance unless an applicable exception allows a departure. A `should` rule allows a departure when the author explains the reason.
+  - Record each exception with its rule ID, scope, and reason in `x-afakt-exceptions`, or under Exceptions on a Markdown standard. A Markdown standard without exceptions says so there.

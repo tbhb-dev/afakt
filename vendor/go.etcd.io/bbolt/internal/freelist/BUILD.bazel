@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "freelist",
+    srcs = [
+        "array.go",
+        "freelist.go",
+        "hashmap.go",
+        "shared.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.etcd.io/bbolt/internal/freelist",
+    importpath = "go.etcd.io/bbolt/internal/freelist",
+    visibility = ["//vendor/go.etcd.io/bbolt:__subpackages__"],
+    deps = ["//vendor/go.etcd.io/bbolt/internal/common"],
+)

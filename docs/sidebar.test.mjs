@@ -32,7 +32,8 @@ function check(dir) {
   const config = join(dir, "_sidebar.yaml")
   const custom = existsSync(config) && parse(readFileSync(config, "utf8"))?.link === true &&
     existsSync(join(dir.replace("/content/docs", "/pages"), "index.astro"))
-  if (dir !== root && pages.length > 0 && !manual && !custom && !isComponent(dir, pages)) {
+  if (custom) return
+  if (dir !== root && pages.length > 0 && !manual && !isComponent(dir, pages)) {
     const index = pages.find(e => /^index\.mdx?$/.test(e.name))
     if (!index) {
       // The two CLI rules form a group without a separate overview page.

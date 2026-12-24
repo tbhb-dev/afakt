@@ -130,6 +130,17 @@ func writeIDs(out io.Writer, found []workload.Local) error {
 	return nil
 }
 
+func exitStatus(item workload.Local) string {
+	switch {
+	case item.ExitCode != nil:
+		return strconv.Itoa(*item.ExitCode)
+	case item.State == workload.LocalLost:
+		return "unknown"
+	}
+
+	return "-"
+}
+
 func writeTable(opts Options, found []workload.Local) error {
 	const gap, image, least, mark = 2, 3, 8, "..."
 
@@ -137,13 +148,9 @@ func writeTable(opts Options, found []workload.Local) error {
 	rows[0] = []string{"ID", "STATE", "EXIT", "IMAGE", "AGE"}
 
 	for _, item := range found {
-		status := "-"
-		if item.ExitCode != nil {
-			status = strconv.Itoa(*item.ExitCode)
-		}
-
 		rows = append(rows, []string{
-			cmdutil.Escape(item.ID), string(item.State), status, cmdutil.Escape(item.Image),
+			cmdutil.Escape(item.ID), string(item.State), exitStatus(item),
+			cmdutil.Escape(item.Image),
 			cmdutil.Age(time.Since(item.CreatedAt)),
 		})
 	}

@@ -82,7 +82,7 @@ func (plan boot) stageImages() (boot, error) {
 
 // Unmanaged digest fixtures supply their own complete offline assets.
 func (plan boot) offline() bool {
-	return !plan.Managed && strings.Contains(plan.Spec.ImageRef, "@sha256:")
+	return !plan.Managed && strings.HasPrefix(plan.Spec.ImageRef, "alpine@sha256:")
 }
 
 // prepareAssets fetches and verifies the images for the workload directory dir.
@@ -186,6 +186,11 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 	fetcher := from.fetcher
 	fetcher.Cache = plan.Cache
 
+	imageRef, err := plan.fetchContainer(ctx, fetcher, prefix, arch, dir)
+	if err != nil {
+		return "", err
+	}
+
 	reference := vmReference(prefix, arch)
 
 	vmDigest, vmLayer, err := fetcher.Archive(ctx, reference, arch, dir)
@@ -216,18 +221,33 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 		}
 	}
 
+	return imageRef, nil
+}
+
+// fetchContainer gets the container image before the VM archive so an invalid,
+// missing, private, or wrong-architecture image fails quickly.
+func (plan boot) fetchContainer(
+	ctx context.Context, fetcher vmimage.Fetcher, prefix, arch, dir string,
+) (string, error) {
 	base, builtIn := builtInBase(plan.Spec.ImageRef)
+	name, target := base, baseReference(prefix, base)
+
 	if !builtIn {
-		// The operator's own layout holds any other image.
-		return plan.Spec.ImageRef, errors.Join(
-			os.Symlink(filepath.Join(plan.Assets, "oci"), filepath.Join(dir, "oci")),
-		)
+		if !strings.Contains(plan.Spec.ImageRef, "/") {
+			// The operator's own layout holds any other local fixture.
+			return plan.Spec.ImageRef, errors.Join(
+				os.Symlink(filepath.Join(plan.Assets, "oci"), filepath.Join(dir, "oci")),
+			)
+		}
+
+		name, _, _ = strings.Cut(plan.Spec.ImageRef, "@")
+		target = plan.Spec.ImageRef
 	}
 
-	digest, err := fetcher.Image(ctx, baseReference(prefix, base), arch, filepath.Join(dir, "oci"))
+	digest, err := fetcher.Image(ctx, target, arch, filepath.Join(dir, "oci"))
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
 	}
 
-	return base + "@" + digest, nil
+	return name + "@" + digest, nil
 }

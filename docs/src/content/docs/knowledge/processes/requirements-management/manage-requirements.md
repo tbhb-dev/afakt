@@ -6,7 +6,7 @@ x-afakt-id: 01maggj3w0fqzaj07hs1x7dbjn
 x-afakt-procedure-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:54:14Z"
+  at: "2026-12-24T05:54:25Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -29,7 +29,7 @@ A requirement says in one sentence what a part of afakt must do, and gives the r
 Use something else in these cases:
 
 - **You don't know who needs it.** Use [Manage needs](manage-needs.md) first.
-- **Only somebody who builds afakt would notice.** Add a rule to a [standards page](../../engineering/rules/index.md).
+- **Only somebody who builds afakt would notice.** Add a rule to a [standards page](/knowledge/engineering/rules/).
 
 ## What you need
 

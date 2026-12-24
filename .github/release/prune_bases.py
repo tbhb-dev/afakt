@@ -2,38 +2,52 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Keep ten development versions per workload base, ordered by main commit count."""
+"""Delete development images 30 days after their last publication.
+
+An image that main ever pinned in an images.txt stays for good, because an
+installed afakt can still boot it.
+"""
 
 import argparse
 import json
 import re
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from prune import output
+from prune import RELEASE, output
 
-# The Linux boot test boots these by digest, however old they get.
-PINS = (
-    Path(__file__).parents[2]
-    / "internal/adapter/outbound/cloudhypervisor/boottest/images.txt"
-)
+PINS = ":(glob)**/images.txt"
+MAX_AGE = timedelta(days=30)
 
 
-def expired(versions: list[dict[str, Any]]) -> list[int]:
-    pattern = re.compile(r"v\d+\.\d+\.0-dev\.(\d+)_[0-9a-f]{7,40}")
-    builds = {}
-    for version in versions:
-        tags = version["metadata"]["container"]["tags"]
-        for tag in tags:
-            if match := pattern.fullmatch(tag):
-                builds[tag] = int(match[1])
-    old = set(sorted(builds, key=builds.get, reverse=True)[10:])
-    pinned = set(re.findall(r"sha256:[0-9a-f]{64}", PINS.read_text()))
+def pinned() -> set[str]:
+    """Return every digest that a pin file on main has ever had."""
+    if output("git", "rev-parse", "--is-shallow-repository").strip() != "false":
+        msg = "The Git history is incomplete and may lack a pin. Deleting nothing."
+        raise SystemExit(msg)
+    # A run for an older commit doesn't have the newest pin yet.
+    output("git", "fetch", "--quiet", "origin", "main")
+    log = ("git", "log", "--first-parent", "--format=", "--patch", "FETCH_HEAD")
+    pins = set(re.findall(r"sha256:[0-9a-f]{64}", output(*log, "--", PINS)))
+    if not pins:
+        msg = "No images.txt on main ever pinned an image. Deleting nothing."
+        raise SystemExit(msg)
+    return pins
+
+
+def expired(versions: list[dict[str, Any]], pins: set[str], now: datetime) -> list[int]:
     stale = []
     for version in versions:
-        tags = set(version["metadata"]["container"]["tags"])
+        tags = version["metadata"]["container"]["tags"]
+        # Publishing the same bytes again only moves updated_at.
+        updated = datetime.fromisoformat(version["updated_at"])
         # Untagged platform manifests and indexes with other tags may still be in use.
-        if tags and tags <= old and version["name"] not in pinned:
+        if (
+            tags
+            and all(RELEASE.fullmatch(tag) for tag in tags)
+            and updated < now - MAX_AGE
+            and version["name"] not in pins
+        ):
             stale.append(version["id"])
     return stale
 
@@ -51,9 +65,11 @@ def main() -> None:
         ),
     )
     image = parser.parse_args().image
+    pins = pinned()
     path = f"/orgs/tbhb-dev/packages/container/afakt-{image}/versions"
-    pages = json.loads(output("gh", "api", "--paginate", "--slurp", path))
-    for identifier in expired([version for page in pages for version in page]):
+    listing = output("gh", "api", "--paginate", "--slurp", f"{path}?per_page=100")
+    versions = [version for page in json.loads(listing) for version in page]
+    for identifier in expired(versions, pins, datetime.now(UTC)):
         output("gh", "api", "-X", "DELETE", f"{path}/{identifier}")
 
 

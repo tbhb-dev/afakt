@@ -6,7 +6,7 @@ title: Markdown links
 description: How the Markdown link check resolves relative and in-page links, and how exclusions work.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-24"
 ---
 
 # Markdown links
@@ -75,4 +75,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

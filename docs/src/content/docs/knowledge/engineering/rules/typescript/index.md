@@ -8,7 +8,7 @@ sidebar:
 description: Strictly typed, linted, formatted, and reproducible TypeScript projects.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # TypeScript standard
@@ -56,7 +56,7 @@ Otherwise this standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript layout and build](layout.md)
 - [TypeScript testing](testing.md)
 - [TypeScript boundaries](boundaries.md)

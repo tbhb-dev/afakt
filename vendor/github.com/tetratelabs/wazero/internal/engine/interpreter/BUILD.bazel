@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "interpreter",
+    srcs = [
+        "compiler.go",
+        "format.go",
+        "interpreter.go",
+        "operations.go",
+        "signature.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/engine/interpreter",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/api",
+        "//vendor/github.com/tetratelabs/wazero/experimental",
+        "//vendor/github.com/tetratelabs/wazero/internal/expctxkeys",
+        "//vendor/github.com/tetratelabs/wazero/internal/filecache",
+        "//vendor/github.com/tetratelabs/wazero/internal/internalapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/leb128",
+        "//vendor/github.com/tetratelabs/wazero/internal/moremath",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasm",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasmdebug",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasmruntime",
+    ],
+)
