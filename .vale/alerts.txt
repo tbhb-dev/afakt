@@ -74,7 +74,7 @@
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-delete.1.md
 2 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-exec.1.md
 3 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-list.1.md
-7 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-run.1.md
+2 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-run.1.md
 3 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-view.1.md
 6 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload.1.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt.toml.5.md
