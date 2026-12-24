@@ -269,9 +269,11 @@ pytest_test(
     srcs = [
         ".github/actions/affected-targets/action.yml",
         ".github/release/bundle.py",
+        ".github/release/latest-build.sh",
         ".github/release/prune.py",
         ".github/release/prune_bases.py",
         ".github/release/push-built.sh",
+        ".github/release/push-tag.sh",
         ".github/release/sign-image.sh",
         ".github/release/version.sh",
         "test_workflow_bases.py",
@@ -330,6 +332,7 @@ pytest_test(
     name = "release_bundle_test",
     srcs = [
         ".github/release/bundle.py",
+        ".github/workflows/prune.yml",
         ".github/workflows/release.yml",
         "LICENSE",
         "test_release_bundles.py",
@@ -368,6 +371,7 @@ sh_test(
     srcs = [".github/release/images_test.sh"],
     args = ["$(rootpath //images/vm-base:program_packages)"],
     data = [
+        ".github/release/latest-build.sh",
         ".github/release/module_signatures.py",
         ".github/release/prepare-vm-base.sh",
         ".github/release/push-built.sh",
@@ -377,6 +381,22 @@ sh_test(
         ".github/release/version.sh",
         "//images/vm-base:program_packages",
     ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_hold_test",
+    size = "small",
+    srcs = [".github/release/hold_test.sh"],
+    data = [".github/release/hold.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_push_tag_test",
+    size = "small",
+    srcs = [".github/release/push-tag_test.sh"],
+    data = [".github/release/push-tag.sh"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 

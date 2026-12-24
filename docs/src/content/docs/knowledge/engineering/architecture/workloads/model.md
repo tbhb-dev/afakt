@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrped3v7j98jabr98qy
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T01:58:00Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      effort: high
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 1}
 ---
@@ -245,7 +245,7 @@ The type sets the defaults and can't change later.
 | `agent` | One. Its command comes from the launch | When the launch has ended | `never` | `strict` |
 | `job` | One or more, each with its command | When every main container has ended | `never` | `standard` |
 | `app` | One or more | At a stop | `always` | `standard` |
-| `temporal-worker` (proposed) | One, with a [Temporal worker](https://docs.temporal.io/workers) | At a stop | `always` | `standard` |
+| `temporal-worker` (proposed, `worker` in the code) | One, with a [Temporal worker](https://docs.temporal.io/workers) | At a stop | `always` | `standard` |
 
 An `empty` or `agent` workload can omit `containers`. afakt then adds one named `main`.
 
