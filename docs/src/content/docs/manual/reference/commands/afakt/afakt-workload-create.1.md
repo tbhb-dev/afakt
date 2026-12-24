@@ -7,7 +7,7 @@ sidebar:
 description: Create a workload and print its ID.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -35,9 +35,9 @@ afakt workload create --local [-- COMMAND [ARG...]]
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use, so a later workload downloads only what changed. When standard error is a terminal, it shows the progress of each download there.
+The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only what changed. When standard error is a terminal, it shows the progress of each download there.
 
-A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache in between.
+A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
 
 That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
 
@@ -45,7 +45,7 @@ Each time, `create` sets the mode of the workloads folder, its state folder, and
 
 A `COMMAND` becomes the workload's main process. `create` prints the workload's ID after the command starts, and doesn't wait for it to finish. A command that fails, or that isn't found, still leaves a workload, which `delete` removes. When the command ends, the workload is `exited`, and `exec` reports the exit status. That status is 127 for a command that isn't found and 126 for one that can't be executed.
 
-The command gets no input, and no command shows its output yet.
+The command doesn't get any input, and no command shows its output yet.
 
 ## Arguments
 
@@ -60,7 +60,7 @@ The command gets no input, and no command shows its output yet.
 ## Exit status
 
 `0`
-: The workload was created. Its command might already have ended.
+: `afakt` created the workload. Its command might already have ended.
 
 `1`
 : The workload didn't start.

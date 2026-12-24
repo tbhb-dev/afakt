@@ -14,37 +14,54 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 )
 
+const (
+	tooLarge      = http.StatusRequestEntityTooLarge
+	unprocessable = http.StatusUnprocessableEntity
+	unavailable   = http.StatusServiceUnavailable
+	cancelled     = string(port.SecretCancelled)
+)
+
 var errNotAllowed = errors.New("not-allowed")
 
-// RegisterSecrets adds the routes of secrets. They answer only a caller that
-// came through a Unix socket of ServeListener and runs as the user uid.
-func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Service, uid int) {
-	handle := func(pattern string, read func(*http.Request) (any, error)) {
-		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
-			var body any
+// secretHandler returns a status and a body, or an error for secretProblem.
+type secretHandler func(http.ResponseWriter, *http.Request) (int, any, error)
 
-			err := errNotAllowed
+// secretRoutes returns what adds one route. It checks the caller before anything else.
+func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, secretHandler) {
+	return func(pattern string, answer secretHandler) {
+		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
+			status, body, err := 0, any(nil), errNotAllowed
 			if caller, known := request.Context().Value(callerKey{}).(int); known && caller == uid {
-				body, err = read(request)
+				status, body, err = answer(writer, request)
+			} else {
+				// Without this, net/http reads the body before it sends the answer.
+				writer.Header().Set("Connection", "close")
 			}
 
-			status := http.StatusOK
 			if err != nil {
 				status, body = secretProblem(request.Context(), log, err)
 			}
 
+			writer.Header().Set("Cache-Control", "no-store")
 			writer.Header().Set("Content-Type", "application/json")
 			writer.WriteHeader(status)
 			// The caller has gone if this fails.
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
 	}
+}
 
-	handle("GET /api/v1/secrets", func(r *http.Request) (any, error) {
+// RegisterSecrets adds the routes of secrets. They answer only a caller that
+// came through a Unix socket of ServeListener and runs as the user uid.
+func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Service, uid int) {
+	handle := secretRoutes(mux, log, uid)
+
+	handle("GET /api/v1/secrets", func(_ http.ResponseWriter, r *http.Request) (int, any, error) {
 		records, err := service.List(r.Context())
 
 		body := serverv1.SecretList{Secrets: make([]serverv1.Secret, 0, len(records))}
@@ -52,32 +69,76 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Serv
 			body.Secrets = append(body.Secrets, secretBody(record))
 		}
 
-		return body, err //nolint:wrapcheck // No answer holds the text of an error.
+		return http.StatusOK, body, err //nolint:wrapcheck // No answer holds an error's text.
 	})
-	handle("GET /api/v1/secrets/{id}", func(r *http.Request) (any, error) {
+	handle("GET /api/v1/secrets/{id}", func(
+		_ http.ResponseWriter, r *http.Request,
+	) (int, any, error) {
 		record, err := service.View(r.Context(), r.PathValue("id"))
 
-		return secretBody(record), err
+		return http.StatusOK, secretBody(record), err
 	})
 }
 
-// secretProblem answers an error in words that hold nothing of the error's text.
-func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
-	switch {
-	case errors.Is(err, errNotAllowed):
-		return http.StatusForbidden, serverv1.Error{
-			Code:    "not-allowed",
-			Message: "secrets are served only on the server's Unix socket, to its own user",
-		}
-	case errors.Is(err, secret.ErrNotFound), errors.Is(err, typeid.ErrID):
-		return http.StatusNotFound,
-			serverv1.Error{Code: "secret-not-found", Message: "no such secret"}
-	default:
-		log.ErrorContext(ctx, "secret request failed", "error", err)
+// The first match counts. An ended context comes before the store that it stopped. A
+// code without a cause comes only from a provider's error.
+//
+//nolint:gochecknoglobals // Go has no constant slices.
+var secretProblems = []struct {
+	cause         error
+	status        int
+	code, message string
+}{
+	{errNotAllowed, http.StatusForbidden, "not-allowed", "secrets are served only on " +
+		"the server's Unix socket, to its own user"},
+	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
+	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
+	{errInvalidRequest, http.StatusBadRequest, "invalid-request", "the request isn't valid"},
+	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
+	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
+	{port.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
+	{secret.ErrInvalidName, unprocessable, "invalid-name", "a name has 1 to 63 lowercase " +
+		"letters, digits, and hyphens, and starts with a letter"},
+	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
+	{secrets.ErrTypeUnavailable, unprocessable, "type-unavailable", "no provider has this type"},
+	{secrets.ErrEmptyValue, unprocessable, "value-invalid", "this isn't a whole secret value"},
+	{nil, unprocessable, "value-refused", "the vendor refuses the value"},
+	{nil, unprocessable, "tool-missing", "the vendor's tool isn't installed"},
+	{nil, unprocessable, "tool-untested", "afakt doesn't accept this version of the tool"},
+	{nil, unprocessable, "tool-failed", "the vendor's tool failed"},
+	{nil, http.StatusBadGateway, "check-failed", "the server couldn't check the value"},
+	{secrets.ErrAuditUnavailable, unavailable, "audit-unavailable", "the audit log failed"},
+	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the store is locked"},
+	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "the store refused access"},
+	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
+	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
+	{port.ErrSecretStoreUnavailable, unavailable, "secret-store-unavailable", "the store failed"},
+}
 
-		return http.StatusInternalServerError,
-			serverv1.Error{Code: "internal-error", Message: "the server's log says what failed"}
+// secretProblem answers an error in words that hold nothing of the error's text,
+// except the detail of a provider's error, which is in afakt's own words.
+func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
+	provider, isProvider := errors.AsType[*port.SecretError](err)
+	status := http.StatusInternalServerError
+	body := serverv1.Error{Code: "internal-error", Message: "the server's log says what failed"}
+
+	for _, known := range secretProblems {
+		if errors.Is(err, known.cause) || isProvider && known.code == string(provider.Code) {
+			status, body = known.status, serverv1.Error{Code: known.code, Message: known.message}
+
+			break
+		}
 	}
+
+	if isProvider && provider.Detail != "" {
+		body.Message = provider.Detail
+	}
+
+	if status >= http.StatusInternalServerError && body.Code != cancelled {
+		log.ErrorContext(ctx, "secret request failed", "error", err)
+	}
+
+	return status, body
 }
 
 func secretBody(record secret.Secret) serverv1.Secret {

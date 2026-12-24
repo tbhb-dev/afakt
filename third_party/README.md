@@ -14,7 +14,7 @@ Run `bash third_party/vendor.sh bazelisk` from the root. The script runs
 in the separate `rules/go` workspace so it can regenerate BUILD files even
 after `go mod vendor` removes them. The root workspace needs those files to build
 the `nogo` analyzers. The script removes upstream `AGENTS.md` and `CLAUDE.md`
-files so dependency updates do not introduce instructions for this workspace.
+files so dependency updates don't introduce instructions for this workspace.
 
 It writes the version of containerd that `go.mod` requires to
 `vendor/containerd.bzl`. Containerd's programs report that version. Gazelle
