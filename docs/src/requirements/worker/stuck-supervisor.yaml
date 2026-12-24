@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mak76yageaystrh25nvrf4k0
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a supervisor doesn't answer the request to end its workload within one second
+  if: a supervisor doesn't confirm within one second that it has the request to end its workload
   system: worker
   shall: end the workload without the supervisor within five seconds of the request
 x-afakt-reason: A supervisor that hangs would otherwise keep a job running that the operator has stopped.
@@ -20,4 +20,8 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: With a supervisor that doesn't answer, the virtual machine ends within five seconds in each of 20 tries, also during a start.
+    shows: With a supervisor that doesn't confirm the request, the virtual machine ends within five seconds in each of 20 tries, also during a start.
+  slow-end:
+    method: test
+    level: whole
+    shows: A supervisor confirms the request, and its workload needs 20 seconds of its grace period. The worker doesn't cut it off.

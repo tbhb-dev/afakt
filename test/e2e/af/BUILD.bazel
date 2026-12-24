@@ -11,15 +11,32 @@ repo_files()
 go_test(
     name = "af_test",
     srcs = ["af_test.go"],
-    data = ["//cmd/af"],  # keep: scripts are embedded
+    # keep: scripts are embedded
+    data = [
+        "//:.pre-commit-config.yaml",
+        "//cmd/af",
+    ] + select({
+        "@platforms//os:linux": ["@prek_linux//:prek"],
+        "@platforms//os:macos": ["@prek_mac//:prek"],
+        "//conditions:default": [],
+    }),
     embedsrcs = [
         "testdata/kb-check.txt",
+        "testdata/kb-check-hook.txt",
         "testdata/usage.txt",
         "testdata/version.txt",
         "testdata/pr-size.txt",
         "testdata/pr-check.txt",
+        "testdata/pr-check-hook.txt",
     ],
-    env = {"AF_TEST_BINARY": "$(rootpath //cmd/af)"},
+    env = {
+        "AF_TEST_BINARY": "$(rootpath //cmd/af)",
+        "PRECOMMIT_CONFIG": "$(rootpath //:.pre-commit-config.yaml)",
+    } | select({
+        "@platforms//os:linux": {"PREK_TEST_BINARY": "$(rootpath @prek_linux//:prek)"},
+        "@platforms//os:macos": {"PREK_TEST_BINARY": "$(rootpath @prek_mac//:prek)"},
+        "//conditions:default": {},
+    }),
     rundir = ".",
     deps = [
         "//internal/support/testkit",

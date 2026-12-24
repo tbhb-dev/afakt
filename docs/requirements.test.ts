@@ -7,6 +7,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
+import { filterStatus, listNote } from "./src/records/count.ts"
 import { matches, read, write } from "./src/records/filter.ts"
 import { inline, inlineMarkdown } from "./src/records/inline.ts"
 import { sentence } from "./src/records/sentence.ts"
@@ -32,6 +33,22 @@ for (const [filter, want] of [
 const filter = { q: "a b", from: ["Need", "Threat"], status: ["draft"] }
 assert.deepEqual(read(write(filter)), filter)
 assert.equal(write({ ...all, q: "  " }), "")
+
+for (const [counts, want] of [
+  [[18, 2, 51], "18 rules in 2 topics, and 51 topics with a page of their own"],
+  [[1, 1, 1], "1 rule in 1 topic, and 1 topic with a page of its own"],
+  [[18, 2, 0], "18 rules in 2 topics"],
+  [[0, 0, 2], "0 rules in 0 topics, and 2 topics with a page of their own"],
+] as const) assert.equal(listNote(...counts), want)
+for (const [counts, want] of [
+  [[18, 18], "18 rules in this list"],
+  [[15, 18], "15 of the 18 rules in this list"],
+  [[1, 18], "1 of the 18 rules in this list"],
+  [[0, 18], "None of the 18 rules in this list match"],
+  [[1, 1], "1 rule in this list"],
+  [[0, 1], "The only rule in this list doesn't match"],
+  [[0, 0], "0 rules in this list"],
+] as const) assert.equal(filterStatus(...counts), want)
 
 // The real docs folder, because the address of a system's page comes from its file.
 const content = resolve("docs/src/content/docs")

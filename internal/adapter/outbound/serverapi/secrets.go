@@ -28,10 +28,10 @@ func (c *Client) CreateSecret(
 ) (serverv1.Secret, error) {
 	var record serverv1.Secret
 
+	encoded := base64.StdEncoding.EncodeToString(value)
 	//nolint:errchkjson // Text and booleans always encode.
 	body, _ := json.Marshal(serverv1.NewSecret{
-		Name: name, Type: kind, SkipCheck: &skipCheck,
-		Value: base64.StdEncoding.EncodeToString(value),
+		Name: name, Type: kind, SkipCheck: &skipCheck, Value: &encoded,
 	})
 	err := c.do(ctx, call{http.MethodPost, "/secrets", body, createLimit, maxAnswer}, &record)
 

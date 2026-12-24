@@ -75,7 +75,23 @@ def test_pin_and_resume(calls: list[str]) -> None:
     update.PIN.unlink()
     worker.update()
     assert worker.BINARY.read_text() == NEW
-    assert calls == ["verify", "pid", "start", "pid", "pid"]
+    assert calls == ["verify", "start", "pid", "pid"]
+
+
+@pytest.mark.parametrize("stopped", ["", "0"])
+def test_repair_stopped_worker(
+    calls: list[str], monkeypatch: pytest.MonkeyPatch, stopped: str
+) -> None:
+    def control(action: str) -> str:
+        if action == "pid":
+            return "123" if "start" in calls else stopped
+        calls.append(action)
+        return ""
+
+    monkeypatch.setattr(worker, "service", control)
+    worker.update()
+    assert worker.BINARY.read_text() == NEW
+    assert calls == ["verify", "start"]
 
 
 @pytest.mark.parametrize("failure", ["invalid pin", "blob", "verify-blob", "version"])
@@ -101,15 +117,16 @@ def test_rejected_update(
 
 
 @pytest.mark.parametrize("windows", [True, False])
+@pytest.mark.parametrize("pids", [["2", "0", "3", "3"], ["0", "0"]])
 def test_rollback(
-    calls: list[str], monkeypatch: pytest.MonkeyPatch, *, windows: bool
+    calls: list[str], monkeypatch: pytest.MonkeyPatch, pids: list[str], *, windows: bool
 ) -> None:
     monkeypatch.setattr(worker, "WINDOWS", windows)
-    pids = iter(["1", "2", "0", "3", "3"])
+    remaining = iter(pids)
 
     def control(action: str) -> str:
         if action == "pid":
-            return next(pids)
+            return next(remaining)
         calls.append(action + worker.BINARY.read_text())
         return ""
 
