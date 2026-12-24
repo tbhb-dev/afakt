@@ -7,7 +7,8 @@ import { dirname, resolve } from 'node:path'
 import test from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
-const site = '../docs/src/content/docs/knowledge/design/components'
+const pages = '../docs/src/content/docs/knowledge/design'
+const site = `${pages}/components`
 
 // Follow local barrels. UI uses PascalCase for components and lower case for helpers.
 function* components(file) {
@@ -102,7 +103,7 @@ test('docs-site component pages follow the tabbed layout', () => {
 
 // Pattern pages on the docs site keep the Storybook headings, with Examples optional.
 test('docs-site pattern pages follow the pattern layout', () => {
-  const folder = '../docs/src/content/docs/knowledge/design/patterns'
+  const folder = `${pages}/patterns`
   const files = readdirSync(folder).filter(file => file.endsWith('.mdx') && file !== 'index.mdx')
   assert.ok(files.length, 'no pattern pages on the docs site')
   for (const file of files) {
@@ -113,6 +114,26 @@ test('docs-site pattern pages follow the pattern layout', () => {
     const examples = source.match(/^<Example /gm)?.length ?? 0
     assert.equal(examples, headings.includes('Examples') ? 1 : 0, `${file} has one lead Example, under Examples`)
     if (examples) assert.match(source.split('## Examples\n')[1].split('\n## ')[0], /^<Example /m, file)
+  }
+})
+
+test('the alarm pattern links to the architecture for levels, states, and shelving', () => {
+  const source = read(`${pages}/patterns/alarms.mdx`)
+  for (const target of ['#levels', '#the-life-of-an-alarm', 'delivery/#shelving']) {
+    assert.ok(source.includes(`](/knowledge/engineering/architecture/alarms/${target})`), target)
+  }
+})
+
+const oldAlarmWords = /\bP[123] (high|medium|low)\b|[▲◆●] P[123]\b|\[P[123]\]|\balarm[-.]?(high|medium|low)\b|\b(high|medium|low)[- ](priority )?alarm|\balarm priorit|suppressed by design|alarm flood/i
+const oldAlarmLines = (file, source) => source.split('\n')
+  .flatMap((line, index) => oldAlarmWords.test(line) ? [`${file}:${index + 1}: ${line.trim()}`] : [])
+
+test('alarms have levels, not priorities', () => {
+  assert.deepEqual(oldAlarmLines('page.mdx', 'Now\n  P1 High\nToday'), ['page.mdx:2: P1 High'])
+  for (const folder of ['packages', 'docs', 'storybook', pages]) {
+    const files = readdirSync(folder, { recursive: true }).filter(file => /\.(tsx?|css|json|mjs|mdx)$/.test(file) && !file.includes('node_modules'))
+    assert.ok(files.length, folder)
+    assert.deepEqual(files.flatMap(file => oldAlarmLines(`${folder}/${file}`, read(`${folder}/${file}`))), [])
   }
 })
 
