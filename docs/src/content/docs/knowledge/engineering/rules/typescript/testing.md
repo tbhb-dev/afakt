@@ -6,7 +6,7 @@ title: TypeScript testing standard
 description: Check TypeScript behavior at the smallest boundary that can expose a failure.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # TypeScript testing standard
@@ -49,7 +49,7 @@ Otherwise this standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [Web standard](../web.md)
 - [TypeScript boundaries standard](boundaries.md)

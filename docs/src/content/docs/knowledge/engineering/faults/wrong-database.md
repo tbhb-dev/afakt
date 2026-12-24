@@ -1,31 +1,27 @@
 ---
 type: Fault
 title: The server gets another program's database
-description: The server takes the database for its own. It can change it, or say that someone should delete it.
+description: The server takes the database for its own, and can change it.
 x-afakt-id: 01mafp273hexqs2cxkphe1gb8j
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: open-database
-x-afakt-fault-leads-to: work-lost
+x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
-x-afakt-fault-severity: 4
+x-afakt-fault-severity: 3
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 8
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
-x-afakt-tests:
-  - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrations"
-    shows: real-service
+x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [CheckRecorded]
-  - file: internal/adapter/outbound/store/records/store.go
-    names: [ErrOutdated]
+    names: [Dirty, ErrTooNew]
   - file: internal/adapter/outbound/store/postgres/store.go
-    names: [migrateDatabase]
+    names: [compare, recordedVersion, migrateDatabase]
   - file: internal/adapter/outbound/store/postgres/migrate.go
     names: [migrate, apply]
 ---
@@ -34,24 +30,24 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 4 | 2 | 8, critical | Reproduced | Real service |
+| [Server](../../../../../systems/server.yaml) | None | 3 | 2 | 6, critical | Reproduced | No |
 
-Someone gives the server a wrong PostgreSQL address, or shares one database between programs. The server recognizes its own database by two table names, `events` and `schema_migrations`. Other programs use those names too.
+Someone gives the server a wrong PostgreSQL address, or shares one database between programs. The server recognizes its own database only by the table `schema_migrations` and the number in it. Other programs use that name too.
 
 ## Effect
 
 What happens depends on what the other program keeps there:
 
-- **A table named `events`.** The server stops, says that the database is an old afakt one, and advises you to delete it.
-- **Its own `schema_migrations` table, at a low number.** The server runs its next step there and fails. That changes the other program's record, and that program may then refuse to start.
-- **The same table at number 8.** The server starts, but it has none of its own tables.
-- **Neither table.** The server adds its tables next to the other program's.
+- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its next step there and fails. That changes the other program's record, and that program may then refuse to start.
+- **The same table at afakt's newest number.** The server starts, but it has none of its own tables.
+- **The same table at a higher number than afakt knows, or with other columns.** The server stops without a change to the database.
+- **No such table.** The server adds its tables next to the other program's.
 
-Severity is 4 because following the server's own advice loses data.
+Severity is 3 because a person has to repair the other program's record.
 
 ## Cause
 
-A mistake in the address, or a shared database. A test with the real server and PostgreSQL 18 reproduced each case, before the server's way of running the steps changed. The new code has the same cases. Nobody deleted anything in the test. The probability is a guess, because nobody has counted.
+A mistake in the address, or a shared database. The real server with PostgreSQL 18 reproduced each case at `579dec05`. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
@@ -59,7 +55,7 @@ None. The server's manual page doesn't say that afakt needs a database of its ow
 
 ## Detection
 
-In the first two cases, the server stops with an error that blames afakt's own database. It doesn't show an error in the last two.
+If the server stops, its error blames afakt's own database, such as `Dirty database version 4` or `the database is newer than this afakt`. With other columns, it says only `cannot open PostgreSQL database`, which comes from reading the code. If the server starts, it doesn't show an error.
 
 ## Handling
 
@@ -69,7 +65,7 @@ It doesn't notice that the database belongs to something else.
 
 ### What to do
 
-Don't delete the database, even if the error says so. Find out which program uses it, and give afakt an empty one. If the number in `schema_migrations` changed, put back the other program's own value.
+Don't delete the database. Find out which program uses it, and give afakt an empty one. If the number in `schema_migrations` changed, put back the other program's own value.
 
 ### Not built yet
 

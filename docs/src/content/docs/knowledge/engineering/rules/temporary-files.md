@@ -6,7 +6,7 @@ title: Temporary files
 description: Temporary file paths and the shell source check.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-24"
 ---
 
 # Temporary files
@@ -35,4 +35,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

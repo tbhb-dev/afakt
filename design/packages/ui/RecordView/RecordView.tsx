@@ -25,8 +25,11 @@ export type Evidence = {
   consequence?: string
 }
 export type ViewProps = {
+  /** The record to show. An alarm also reads two of its `values`: `priority`, which starts with `P1`, `P2`, or `P3`, and `time left`. */
   record: Evidence
+  /** Marks the record as the selected one. */
   selected?: boolean
+  /** Whether the reader can take the action. Otherwise the buttons are off, and a note names the `role`. */
   authorized?: boolean
 }
 export type Layout = 'card' | 'citation' | 'detail' | 'list-row' | 'session-panel-entry'
@@ -89,11 +92,17 @@ function Review({ record: r, action, role, authorized, onAcknowledge }: ViewProp
 }
 
 type Props = ViewProps & {
+  /** The form of the record. Only `detail` shows the `action`. */
   layout: Layout
+  /** The header of the record's column in the `list-row` layout. */
   label: string
+  /** The names of the `values` to show, in order. The `citation` layout shows the first one. */
   fields: string[]
+  /** More classes for the frame. */
   className: string
+  /** The name of the action. The `detail` layout requires it, and `Approve or reject` gives two buttons. */
   action?: string
+  /** The role that the action requires, for readers without it. */
   role?: string
 }
 

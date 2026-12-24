@@ -2,6 +2,7 @@ import React from 'react'
 import { Timeline } from '../Timeline/Timeline'
 
 export function AlarmJournal({ events }: {
+  /** The alarm events, in any order. The journal shows the newest first. `time` is in ISO 8601 format. */
   events: {
     id: string
     time: string

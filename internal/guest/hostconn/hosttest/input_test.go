@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	"go.tbhb.dev/afakt/internal/guest/tasklog"
@@ -218,6 +219,12 @@ func TestInputAfterExit(t *testing.T) {
 	}
 
 	idle.exit()
+
+	for err = nil; err == nil; time.Sleep(time.Millisecond) { // The guest ends the input.
+		err = idle.exec.Resize(guestv1.TtySize{Width: 1, Height: 1})
+	}
+
+	_ = idle.exec.Close() // Nothing else ends the unread output.
 
 	if <-idle.done == nil { // Both streams have ended.
 		t.Error("the unread output arrived")

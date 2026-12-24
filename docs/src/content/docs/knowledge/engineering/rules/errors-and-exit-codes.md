@@ -6,7 +6,7 @@ title: Errors and exit codes standard
 description: Set the shared exit classes, one meaning per code, the field name for an exit status, and the error line format.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 # Errors and exit codes standard
@@ -44,7 +44,7 @@ Reviewers compare each changed command with this page. For each documented failu
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Go standard](go/index.md)
 - [Command-line UX for agents](../../design/rules/ux-cli-agent.md)
 - [Human command-line experience](../../design/rules/ux-cli-human.md)

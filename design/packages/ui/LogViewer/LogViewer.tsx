@@ -8,10 +8,15 @@ import './LogViewer.css'
 
 export type LogLine = { iso: string; message: string; error?: boolean }
 type Props = {
+  /** The lines, oldest first. `iso` is the time in ISO 8601 format, and `message` can contain ANSI colors. `error` marks a line for the First error button. */
   lines: LogLine[]
+  /** Shows that the log is loading in place of the lines. */
   loading?: boolean
+  /** The message to show in place of the lines. */
   error?: string
+  /** The search text to start with. */
   initialSearch?: string
+  /** Starts by following the newest line. */
   initialFollow?: boolean
 }
 

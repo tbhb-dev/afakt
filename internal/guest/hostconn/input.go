@@ -22,6 +22,9 @@ import (
 // before the input stream ends, so that the host knows why it did.
 const exitLinger = 250 * time.Millisecond
 
+// resizeTimeout is how long a process may take to apply a window size.
+const resizeTimeout = 2 * time.Second
+
 // serveInput opens the stream of a command's input, and passes on what arrives
 // until the stream or the command ends. sent closes once the output's stream
 // has ended. Only the host's message ends the input itself.
@@ -31,7 +34,7 @@ func (s *Session) serveInput(
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	timer := time.AfterFunc(execTimeout, cancel)
+	timer := time.AfterFunc(openTimeout, cancel)
 	body, err := s.post(ctx, "/v1/execs/"+taskID, tunnelID, http.NoBody)
 
 	timer.Stop()
@@ -145,7 +148,7 @@ func (r *resizer) set(ctx context.Context, process Process, message []byte) erro
 		next := r.newest.Swap(nil)
 
 		// A size that arrived before a cut counts too.
-		limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), execTimeout)
+		limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), resizeTimeout)
 		defer cancel()
 
 		//nolint:gosec // The range is checked above. A size that fails isn't worth the input.

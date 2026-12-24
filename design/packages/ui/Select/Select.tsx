@@ -10,10 +10,14 @@ export function Select({
   placeholder = 'Choose host',
   invalid,
   ...props
-}: React.ComponentProps<typeof R.Root> & {
+}: Omit<React.ComponentProps<typeof R.Root>, 'children'> & {
+  /** The choices, in order. Each text is both the label and the value. */
   options: string[]
+  /** The control's name for a screen reader. It isn't visible. */
   label?: string
+  /** The text to show before a reader chooses. */
   placeholder?: string
+  /** Marks the control as invalid. */
   invalid?: boolean
 }) {
   return (

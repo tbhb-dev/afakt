@@ -7,7 +7,12 @@ type Zone = 'local' | 'UTC'
 const ZoneContext = createContext<{ zone: Zone; setZone: (z: Zone) => void }>({ zone: 'local', setZone: () => {} })
 const KEY = 'afakt.time-zone'
 
-export function TimeZoneProvider({ children, initial }: { children: React.ReactNode; initial?: Zone }) {
+export function TimeZoneProvider({ children, initial }: {
+  /** The content whose times share the zone. */
+  children: React.ReactNode
+  /** The zone to start in. Without it, the provider uses the zone that this browser saved last, and then local time. */
+  initial?: Zone
+}) {
   const [zone, setZoneState] = useState<Zone>(() => initial ?? ((typeof localStorage !== 'undefined' && (localStorage.getItem(KEY) as Zone)) || 'local'))
   const setZone = (z: Zone) => { setZoneState(z); try { localStorage.setItem(KEY, z) } catch {} }
   useEffect(() => { if (initial) setZoneState(initial) }, [initial])
@@ -33,7 +38,12 @@ export function formatTime(iso: string, zone: Zone, opts: { date?: boolean } = {
 // and the browser formats it after hydration.
 const never = () => () => {}
 
-export function Time({ iso, date = false }: { iso: string; date?: boolean }) {
+export function Time({ iso, date = false }: {
+  /** The time, in ISO 8601 format. */
+  iso: string
+  /** Shows the date before the time. */
+  date?: boolean
+}) {
   const { zone } = useTimeZone()
   const inBrowser = useSyncExternalStore(never, () => true, () => false)
   return <time dateTime={iso} title={iso}>{inBrowser ? formatTime(iso, zone, { date }) : iso}</time>
