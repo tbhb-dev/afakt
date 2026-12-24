@@ -82,7 +82,7 @@ x-afakt-rules:
         shows: Each Go module has a `govulncheck_test` and a `go_mod_scan_test` whose `srcs` reach all its Go targets, and a CI job runs both.
   go-security-010:
     level: must
-    rule: Don't import cryptographic building blocks (`crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/rc4`, `crypto/md5`, `crypto/sha1`, `crypto/hmac`, `crypto/hkdf`, `crypto/pbkdf2`, `crypto/rsa`, `crypto/dsa`, `crypto/ecdsa`, `crypto/ecdh`, `crypto/elliptic`, `crypto/ed25519`, `crypto/mlkem`, `golang.org/x/crypto`, `encoding/asn1`), `C`, or `unsafe` outside tests. Use a maintained library, or add the package to the list in `.golangci.yml` with a reason. `crypto/rand`, `crypto/sha256`, `crypto/tls`, and `crypto/x509` remain free for random names, checksums, and TLS configuration.
+    rule: Don't import cryptographic building blocks (`crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/rc4`, `crypto/md5`, `crypto/sha1`, `crypto/hmac`, `crypto/hkdf`, `crypto/pbkdf2`, `crypto/rsa`, `crypto/dsa`, `crypto/ecdsa`, `crypto/ecdh`, `crypto/elliptic`, `crypto/ed25519`, `crypto/mlkem`, `golang.org/x/crypto`, `encoding/asn1`), `C`, or `unsafe` outside tests. Use a maintained library, or add the package to the list in `.golangci.yml` with a reason. `crypto/rand`, `crypto/sha256`, `crypto/tls`, and `crypto/x509` remain free for random names, checksums, and the configuration of Transport Layer Security (TLS).
     reason: "Hand-built cryptography and unsafe memory access pose high risks, and imports don't show everything: a hand-made protocol built on SHA-256 still gets through, and reviewers have to catch it."
     verification:
       - method: test
