@@ -321,7 +321,7 @@ deps:
     canUse: [sqlite, migrate]
   out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx, migrate]}
   out_records: {mayDependOn: [domain], canUse: [migrate]}
-  out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
+  out_storetest: {mayDependOn: [s_errs, domain, s_testkit], canUse: [rapid]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
   out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
