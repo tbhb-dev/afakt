@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: Of two faults that start without a connection, one ends. After the worker connects, the server shows only the other as active.
+  before-the-disconnect:
+    method: test
+    level: part
+    shows: The server also shows a fault that began before the connection broke and hasn't ended.

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka3484ephbjg2nj58h3f1n
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the computer sleeps while a workload runs
+  system: supervisor
+  shall: continue the workload after the computer wakes
+x-afakt-reason: People close their laptops every day. A sleep lasts much longer than the 30 seconds after which a workload without a connection shuts itself down.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  one-hour:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: After an hour of sleep, a command from before goes on with the same process ID, `/proc/sys/kernel/random/boot_id` has the same value, and a new `exec` succeeds.

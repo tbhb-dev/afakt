@@ -7,7 +7,7 @@ sidebar:
 description: Run a command in a workload and return its exit status.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -35,7 +35,7 @@ afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 
 Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
 
-`exec` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+`exec` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` then waits until it answers, and the workload keeps running. Press Ctrl-C to stop waiting.
 
@@ -72,7 +72,7 @@ An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the comma
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 
 `125`
-: The command couldn't be set up.
+: The launcher couldn't set up the command.
 
 `126`
 : The program exists, but can't run.
