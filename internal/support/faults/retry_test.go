@@ -231,7 +231,8 @@ func TestLimitEndsNoFault(t *testing.T) {
 			t.Errorf("got %v, want the plain deadline error", err)
 		}
 
-		if len(seen.lines) != 2 || seen.lines[1] != "unresolved image-registry-unreachable 2 connection refused" {
+		if len(seen.lines) != 2 ||
+			seen.lines[1] != "unresolved image-registry-unreachable 2 connection refused" {
 			t.Errorf("got the reports %q, want the fault unresolved", seen.lines)
 		}
 	})
