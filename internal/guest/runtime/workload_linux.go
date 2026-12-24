@@ -83,10 +83,8 @@ func (w *Workload) ContainerCreate(
 	case w.container != nil:
 		return result, refused(guestv1.ErrorCodeAlreadyExists, "container_exists")
 	// A task's streams don't reach the host yet.
-	case params.Tty:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "tty_unsupported")
-	case params.Stdin:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "stdin_unsupported")
+	case params.Tty || params.Stdin:
+		return result, refused(guestv1.ErrorCodeInvalidParams, "streams_unsupported")
 	}
 
 	if !w.prepared {
@@ -196,7 +194,7 @@ func (w *Workload) ContainerStart(
 	case w.process != nil:
 		return result, refused(guestv1.ErrorCodeFailedPrecondition, "container_started")
 	case params.Tunnel != nil || params.TtySize != nil:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "tunnel_unsupported")
+		return result, refused(guestv1.ErrorCodeInvalidParams, "streams_unsupported")
 	}
 
 	// The task's input and output go here, in place of NullIO.

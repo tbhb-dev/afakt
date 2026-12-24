@@ -44,8 +44,6 @@ linked_test(
         "go.tbhb.dev/afakt/api/guest/v1",
         "go.tbhb.dev/afakt/internal/support/errs",
         "go.tbhb.dev/afakt/internal/support/guestconn",
-        "go.tbhb.dev/afakt/internal/support/wire",
-        "go.tbhb.dev/afakt/internal/support/wire/guestrules",
     ],
     allowed_prefixes = [
         "github.com/cespare/xxhash/",
@@ -65,6 +63,7 @@ linked_test(
         "go.opentelemetry.io/",
         "go.tbhb.dev/afakt/internal/domain/",
         "go.tbhb.dev/afakt/internal/guest/",
+        "go.tbhb.dev/afakt/internal/support/wire",
         "golang.org/x/net/",
         "golang.org/x/sync/",
         "golang.org/x/sys/",

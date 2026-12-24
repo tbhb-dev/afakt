@@ -96,8 +96,8 @@ const (
 func workload(t *testing.T) (*Workload, *first, chan guestv1.ContainerExitedParams) {
 	t.Helper()
 
-	daemon := new(first)
-	daemon.exited = make(chan client.ExitStatus, 1)
+	//nolint:exhaustruct_v5 // Nothing has happened yet.
+	daemon := &first{exited: make(chan client.ExitStatus, 1)}
 	ended := make(chan guestv1.ContainerExitedParams, 1)
 
 	root := t.TempDir()
@@ -169,9 +169,9 @@ func TestContainer(t *testing.T) {
 	got = append(got, unsupported, failed, repeated, changed)
 
 	if !slices.Equal(got, []string{
-		"no_such_container", "unknown_user", "tty_unsupported", "stdin_unsupported",
+		"no_such_container", "unknown_user", "streams_unsupported", "streams_unsupported",
 		"<nil>", "<nil>", "container_exists", //nolint:goconst // What each call returned.
-		"tunnel_unsupported", "<nil>", "<nil>", "container_started",
+		"streams_unsupported", "<nil>", "<nil>", "container_started",
 	}) || !started.Started || again.Started || exit.Code == nil || *exit.Code != 127 {
 		t.Fatal(got, started, again, exit)
 	}
