@@ -20,6 +20,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
 )
 
 type (
@@ -72,7 +73,8 @@ func (l layout) image(
 	cfg.Config.User, cfg.Config.WorkingDir = "1000:1000", "/workspace"
 
 	for _, name := range names {
-		path, desc, diffID := blob(t, gzipped, []entry{file(name, arch)})
+		entries := []imagedisktest.Entry{imagedisktest.File(name, arch)}
+		path, desc, diffID := blob(t, gzipped, entries)
 
 		data, err := os.ReadFile(filepath.Clean(path))
 		if err != nil {
@@ -228,7 +230,7 @@ func TestOpenRemovesOnlyStalePartialFiles(t *testing.T) {
 
 		_, kept = os.Stat(stale)
 
-		return io.NopCloser(bytes.NewReader(pack(t, nil))), err
+		return io.NopCloser(bytes.NewReader(imagedisktest.Pack(t, nil))), err
 	})
 
 	open(t, dir)

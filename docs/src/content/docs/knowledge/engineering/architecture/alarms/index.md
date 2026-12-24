@@ -115,4 +115,4 @@ Everything else on these pages is a proposal.
 
 afakt has no alarms. Failures show in logs, in `GET /readyz`, and in the output of the command that failed.
 
-The [design system](/knowledge/design/patterns/alarms/) has displays for alarms with the priorities high, medium, and low. They have to change to these levels.
+The [design system](/knowledge/design/patterns/alarms/) has displays for the two levels and the five states. No screen shows real alarms yet.

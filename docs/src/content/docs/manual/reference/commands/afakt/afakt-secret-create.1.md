@@ -108,7 +108,7 @@ Created codex-primary (codex-login, version 1).
 
 ```console
 $ afakt secret create anthropic-api-key anthropic-ci --expires 2027-06-30
-Paste the API key (it stays hidden):
+Paste the API key (it stays hidden), then press Ctrl+D:
 Checking the key with one short request, which costs about 0.1 cents.
 Created anthropic-ci (anthropic-api-key, version 1).
 It expires on 2027-06-30.
@@ -119,7 +119,7 @@ Create a Claude token on a server without a browser:
 ```console
 $ ssh -t build.example.com afakt secret create claude-code-oauth-token claude-primary
 Run this on a computer with a browser: claude setup-token
-Paste the token (it stays hidden):
+Paste the token (it stays hidden), then press Ctrl+D:
 Checking the token with one short request, which uses a little of your plan.
 Created claude-primary (claude-code-oauth-token, version 1).
 It expires on about 2027-12-23.

@@ -11,13 +11,15 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
 )
 
 func TestPublishLeavesOnlyAWholeDisk(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	path, desc, diffID := blob(t, gzipped, []entry{file("name", "data")})
+	entries := []imagedisktest.Entry{imagedisktest.File("name", "data")}
+	path, desc, diffID := blob(t, gzipped, entries)
 	good := imagedisk.Blob(t.Context(), path, desc, diffID)
 	desc.Size++
 	lying := imagedisk.Blob(t.Context(), path, desc, diffID)
