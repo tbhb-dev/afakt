@@ -9,10 +9,13 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
+
+const signInLimit = time.Minute
 
 // guestPort is the VM's port. guestconn.Serve ends its session when its listener
 // closes, so this one hides that the VM's port has closed until Close.
@@ -76,23 +79,24 @@ func (s *signIn) failed(reason error) {
 	s.last = reason
 }
 
-// wait returns the session's control stream. signing is ctx with the time limit.
-func (s *signIn) wait(ctx, signing context.Context) (*guestconn.Control, error) {
+// wait returns the session's control stream. It waits up to signInLimit.
+func (s *signIn) wait(ctx context.Context) (*guestconn.Control, error) {
+	limit := time.NewTimer(signInLimit)
+	defer limit.Stop()
+
 	select {
 	case first := <-s.outcome:
 		return first.control, first.err
-	case <-signing.Done():
-	}
-
-	err := fmt.Errorf("stopped waiting for the guest to sign in: %w", signing.Err())
-	if ctx.Err() == nil {
+	case <-ctx.Done():
+		s.settle(nil, fmt.Errorf("stopped waiting for the guest to sign in: %w", ctx.Err()))
+	case <-limit.C:
 		s.mu.Lock()
-		err = fmt.Errorf("no sign-in from the guest within a minute: the VM image may not belong "+
-			"to this afakt, or the computer is busy (last attempt: %w)", s.last)
+		last := s.last
 		s.mu.Unlock()
-	}
 
-	s.settle(nil, err)
+		s.settle(nil, fmt.Errorf("no sign-in from the guest within a minute: the VM image may not "+
+			"belong to this afakt, or the computer is busy (last attempt: %w)", last))
+	}
 
 	first := <-s.outcome // the guest may have signed in just before
 
