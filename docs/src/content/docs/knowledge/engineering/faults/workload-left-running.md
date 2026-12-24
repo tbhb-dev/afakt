@@ -6,8 +6,7 @@ x-afakt-id: 01maff46vbexhrhfshxan2pd9j
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T18:18:04Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
@@ -17,6 +16,7 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-memory-short.md, mac-disk-full.md]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
@@ -25,9 +25,9 @@ x-afakt-code:
 
 # Someone leaves a workload running
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 1 | 4 | 4 | Read in code | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 4 | 4 | Read in code | No |
 
 A workload runs until someone deletes it, and nobody may remember to.
 

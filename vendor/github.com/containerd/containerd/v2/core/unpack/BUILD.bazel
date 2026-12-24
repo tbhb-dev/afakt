@@ -23,6 +23,5 @@ vendored_library(
         "//vendor/github.com/opencontainers/image-spec/identity",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/golang.org/x/sync/errgroup",
-        "//vendor/golang.org/x/sync/semaphore",
     ],
 )

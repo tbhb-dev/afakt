@@ -6,8 +6,7 @@ x-afakt-id: 01maff46v6f80v7nf6fh6dtjx7
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T18:18:04Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
     names: [createDisk, diskSize]
@@ -27,9 +28,9 @@ x-afakt-code:
 
 # The Mac's disk fills up
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 4 | 2 | 8, critical | Assumed | No |
+| [afakt](../../../../../systems/afakt.yaml) | None | 4 | 2 | 8, critical | Assumed | No |
 
 Each workload has two disks that can grow to 2 GiB each. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
 

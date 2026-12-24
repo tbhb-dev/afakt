@@ -232,6 +232,7 @@ func TestExecErrors(t *testing.T) {
 	check("/v1/execs/ok", good.Tunnel.Id, http.StatusOK)
 	check("/v1/execs/ok", good.Tunnel.Id, http.StatusConflict)
 	check("/v1/execs/gone", closed.Tunnel.Id, http.StatusNotFound)
+	check("/v1/execs/gone", closed.Tunnel.InputId, http.StatusNotFound)
 	check("/v1/execs/x", "t_00000000000000000000000000", 0)
 
 	if !errors.Is(<-ended, guestconn.ErrStream) {
@@ -244,7 +245,8 @@ func TestExecErrors(t *testing.T) {
 	} {
 		vCtrl, vClient, vEnded := tcpExec(t)
 		exec := vCtrl.OpenExec("v")
-		_ = postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body)).Body.Close()
+		// Closing the answer early would reset the stream before all of body is sent.
+		resp := postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body))
 
 		if name == "data after exit" {
 			_, _ = exec.ReadFrame()
@@ -253,5 +255,7 @@ func TestExecErrors(t *testing.T) {
 		if !errors.Is(<-vEnded, guestconn.ErrViolation) {
 			t.Fatalf("%s: want ErrViolation", name)
 		}
+
+		_ = resp.Body.Close()
 	}
 }

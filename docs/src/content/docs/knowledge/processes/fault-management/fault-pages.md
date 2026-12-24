@@ -50,7 +50,6 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | Field | Contents |
 | --- | --- |
 | `x-afakt-fault-status` | `wip`, `draft`, `approved`, or `retired`. Retire a fault only when the condition can't happen anymore, such as when afakt stops using a service. Good handling isn't a reason. |
-| `x-afakt-fault-area` | `workloads`, `launches`, `llm-gateway`, `workers`, or `server` |
 | `x-afakt-fault-step` | The step that fails, such as `fetch` or `boot` |
 | `x-afakt-fault-dormant` | `true` if the code is in place but nothing in afakt starts it yet. Leave it out otherwise. |
 | `x-afakt-fault-leads-to` | The worst [outcome](#outcomes) |
@@ -60,7 +59,18 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. If the evidence comes from more than one test or commit, say which claim each one supports. |
 | `x-afakt-tests` | Tests in the repository that cause the fault. `shows` says what the test used: `stand-in`, `real-guest`, `real-service`, or `manual`. An empty list is a gap. |
 | `x-afakt-code` | The files and functions where it happens |
-| `x-afakt-relations` | `can-cause` lists the faults that this one can set off. Optional. |
+| `x-afakt-relations` | `handled-by` names the [system](#the-system) that handles the fault, by its file in `docs/src/systems/`. `can-cause` lists the faults that this one can set off, and it's optional. |
+
+## The system
+
+A fault belongs to the system whose code gives the [response](#responses), or would have to if the response is `none`. If more than one does, choose the lowest system that contains them all.
+
+- **Inside afakt:** when a [supervisor crashes](../../engineering/faults/supervisor-crash.md), `exec`, `shell`, and `delete` have to deal with it. The fault belongs to the workload commands, and not to the supervisor.
+- **Outside afakt:** when [the Mac's disk fills up](../../engineering/faults/mac-disk-full.md), `create` could refuse to start, and a running supervisor could warn. Only afakt as a whole contains both.
+
+Leave out a system that only passes on an error. Leave out code that nothing starts yet too, unless the fault is dormant.
+
+Is the system missing? Use an existing file in `docs/src/systems/` as a guide. Give the new system its own `x-afakt-id`, a title, a description, and a status. Set `type` to `System` and use `part-of` to name its parent.
 
 ## Outcomes
 

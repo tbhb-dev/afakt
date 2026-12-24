@@ -6,7 +6,7 @@ sidebar:
 description: "afakt checks each image against a digest before every boot."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsmepnb18m6ytn926ab
 x-afakt-label: C10
 x-afakt-tested: partial
@@ -17,7 +17,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
     names: [Place, give, verify]
   - file: internal/adapter/outbound/vmimage/archive.go
-    names: [unpack]
+    names: [Unpack]
 x-afakt-requirements:
   - id: cached-copy
     text: The command replaces a cached part that doesn't match its digest with a new download.
