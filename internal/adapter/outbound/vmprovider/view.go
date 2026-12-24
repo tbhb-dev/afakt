@@ -40,11 +40,12 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 		return view, err
 	case err != nil:
 		damage(&view, ownerLock, err)
-	case lost:
-		p.viewExit(&view)
-		view.State = workload.LocalLost
 	default:
 		p.viewExit(&view)
+
+		if lost && view.ExitCode == nil {
+			view.State = workload.LocalLost
+		}
 	}
 
 	viewBoot(&view, dir)
