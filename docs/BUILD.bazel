@@ -496,6 +496,17 @@ js_test(
 )
 
 js_test(
+    name = "marks_test",
+    size = "small",
+    data = PAGES + [
+        ":dist",
+        ":node_modules/parse5",
+        ":node_modules/yaml",
+    ],
+    entry_point = "marks.test.mjs",
+)
+
+js_test(
     name = "status_test",
     data = [
         ":node_modules/@afakt/starlight-theme",
