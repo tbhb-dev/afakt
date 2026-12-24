@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-runhcs",
+    srcs = [
+        "doc.go",
+        "runhcs.go",
+        "runhcs_create.go",
+        "runhcs_create-scratch.go",
+        "runhcs_delete.go",
+        "runhcs_exec.go",
+        "runhcs_kill.go",
+        "runhcs_list.go",
+        "runhcs_pause.go",
+        "runhcs_ps.go",
+        "runhcs_resize-tty.go",
+        "runhcs_resume.go",
+        "runhcs_start.go",
+        "runhcs_state.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/pkg/go-runhcs",
+    importpath = "github.com/Microsoft/hcsshim/pkg/go-runhcs",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/hcsshim/internal/runhcs",
+            "//vendor/github.com/containerd/go-runc",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "api",
+    srcs = [
+        "features.go",
+        "wasm.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/api",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/tetratelabs/wazero/internal/internalapi"],
+)

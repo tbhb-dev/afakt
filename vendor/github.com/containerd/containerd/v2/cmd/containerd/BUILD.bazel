@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_binary", "vendored_library")
+
+vendored_library(
+    name = "containerd_lib",
+    srcs = ["main.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/cmd/containerd",
+    importpath = "github.com/containerd/containerd/v2/cmd/containerd",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/cmd/containerd/builtins",
+        "//vendor/github.com/containerd/containerd/v2/cmd/containerd/command",
+    ],
+)
+
+vendored_binary(
+    name = "containerd",
+    embed = [":containerd_lib"],
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "create",
+    srcs = ["create.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containernetworking/cni/pkg/types/create",
+    importpath = "github.com/containernetworking/cni/pkg/types/create",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containernetworking/cni/pkg/types",
+        "//vendor/github.com/containernetworking/cni/pkg/types/020",
+        "//vendor/github.com/containernetworking/cni/pkg/types/040",
+        "//vendor/github.com/containernetworking/cni/pkg/types/100",
+        "//vendor/github.com/containernetworking/cni/pkg/types/internal",
+    ],
+)

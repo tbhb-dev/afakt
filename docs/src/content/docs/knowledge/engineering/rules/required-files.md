@@ -6,7 +6,7 @@ title: Required files
 description: How the required files check compares a consumer repository with the baseline manifest.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-24"
 ---
 
 # Required files
@@ -45,4 +45,4 @@ Use the preceding manifest exceptions.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

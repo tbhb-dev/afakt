@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "format",
+    srcs = [
+        "doc.go",
+        "format.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/pkg/cimfs/format",
+    importpath = "github.com/Microsoft/hcsshim/pkg/cimfs/format",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+        ],
+        "//conditions:default": [],
+    }),
+)
