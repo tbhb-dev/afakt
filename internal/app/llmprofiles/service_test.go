@@ -32,6 +32,8 @@ type memoryStore struct {
 	readErr  error
 	listErr  error
 	writeErr error
+
+	secretErr error // What reading a secret's record says.
 }
 
 func newFixture(t *testing.T) (*memoryStore, *Service, string, string) {
@@ -46,6 +48,10 @@ func newFixture(t *testing.T) (*memoryStore, *Service, string, string) {
 }
 
 func (m *memoryStore) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
+	if m.secretErr != nil {
+		return secret.Secret{}, m.secretErr
+	}
+
 	if rec, ok := m.secrets[secretID]; ok {
 		return rec, nil
 	}

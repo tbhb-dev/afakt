@@ -67,6 +67,7 @@ components:
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
+  workload_entry: {in: internal/cmd/afakt-workload/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
@@ -263,7 +264,7 @@ deps:
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
 
-  out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, api, s_files, s_guestrules, s_wirecheck]
@@ -340,7 +341,8 @@ deps:
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
 
-  cmd_workload: {mayDependOn: [boot_workload]}
+  cmd_workload: {mayDependOn: [workload_entry]}
+  workload_entry: {mayDependOn: [boot_workload, workload_entry]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}

@@ -334,6 +334,8 @@ func proxy(t *testing.T) *app.Session {
 		ProxyIdle: time.Minute,
 	}
 
+	spec.DeclaredPorts = []uint16{80}
+
 	session, err := app.Create(t.Context(), &fake, &fake, "lease", 3, spec, limits)
 	if err != nil || session == nil {
 		t.Errorf("missing session: %v", err)
@@ -341,11 +343,9 @@ func proxy(t *testing.T) *app.Session {
 		return nil
 	}
 
-	session.Observe(workload.PortListening{Port: 80})
-
 	_, err = session.Open(t.Context(), 80, false)
 	if err == nil {
-		t.Fatal("discovery granted access")
+		t.Fatal("declaring the port granted access")
 	}
 
 	check(t, session.Authorize(80))

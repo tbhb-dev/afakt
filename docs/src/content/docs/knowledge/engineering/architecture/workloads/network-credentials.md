@@ -82,7 +82,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | --- | --- | --- |
 | Written by | Proxy | Harness |
 | `Authorization` | Launch token | Placeholder |
-| Other headers | `X-Forwarded-Host` with the name that the harness connected to, `Afakt-Profile` with the launch's LLM profile, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Expect` and headers for the connection itself |
+| Other headers | `X-Forwarded-Host` with the name that the harness connected to, `Afakt-Workload-Id` with the workload's ID, `Afakt-Profile` with the launch's LLM profile, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Expect` and headers for the connection itself |
 | Format | HTTP/2 | [`message/http`](https://www.rfc-editor.org/rfc/rfc9112#section-10.1) |
 
 **Only the outer `X-Forwarded-Host` counts.** The proxy always writes it itself, from the name that it has checked. A harness can put a header with the same name into its own request. That one is part of the inner request, where the gateway doesn't look for it.
@@ -199,12 +199,15 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 400 `ambiguous-credential` | More than one credential, or one in the wrong field |
 | 400 `oauth-capability-missing` | A request with a Claude sign-in doesn't have the entry for it in `anthropic-beta` |
 | 401 `unknown-credential` | It isn't the placeholder of this launch |
-| 401 `secret-needs-rotation` | The secret expired, the provider revoked it, or it's missing |
-| 401 `secret-not-found` | Somebody deleted the secret during the launch |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
 | 403 `launch-not-running` | The workload doesn't have a running launch |
 | 403 `route-refused` | A route that the gateway knows and never forwards |
+| 403 `profile-invalid`, `profile-not-found` | The LLM profile's name is malformed, or no profile has it |
 | 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
+| 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
+| 403 `secret-missing` | The secret store doesn't have the secret's value |
+| 403 `secret-not-found` | Somebody deleted the secret |
+| 403 `secret-refused` | The provider answered `401`. The message names the LLM profile |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 404 `route-not-allowed` | The route isn't on the list |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
@@ -214,16 +217,20 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-unavailable`, `tool-missing` (proposed) | A renewal needs the store or the vendor's tool, and it's missing |
+| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | A person has to open the secret store, it refused access, or afakt can't get the secret for another reason |
+| 503 `audit-unavailable` | afakt can't write to its audit log |
+| 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
-Codes with `profile-` are a proposal. When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Only a wrong placeholder gets a `401`. The answers about the LLM profile, its secret, the secret store, and the audit log have `X-Should-Retry: false`.
+
+When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it. Only a `401` becomes `secret-refused`, and the log keeps the provider's status.
 
 ## Broken secrets
 
 A guest can provoke a `401` from a provider with a strange request. One refused request isn't enough to call a secret broken.
 
-The harness gets the `401`, and the server [checks the stored value](../secrets/rotation.md#refused-requests). If the vendor refuses the value, the secret gets the state `needs-rotation`. New launches with the LLM profile fail, and an alarm tells the operator, who has to [rotate the secret](../secrets/rotation.md#rotation-by-a-person). For an API key without credit, the operator adds credit instead.
+The harness gets a `403` with `secret-refused`, and the server [checks the stored value](../secrets/rotation.md#refused-requests). If the vendor refuses the value, the secret gets the state `needs-rotation`. New launches with the LLM profile fail, and an alarm tells the operator, who has to [rotate the secret](../secrets/rotation.md#rotation-by-a-person). For an API key without credit, the operator adds credit instead.
 
 **During a renewal,** requests go on with the current version of the sign-in while it's valid. Otherwise, they wait for up to 60 seconds. [Rotation and versions](../secrets/rotation.md#sign-ins-that-change-in-use) describes how the server renews a sign-in, and what it does [after a crash](../secrets/rotation.md#after-a-crash).
 
@@ -300,7 +307,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
-| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, without another prompt or audit record. A new version of the secret ends this pause at once |
+| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, which says so, without another prompt or audit record. A new version of the secret ends this pause at once |
 | The provider is down | Its error goes to the harness |
 | Somebody deletes the secret | Requests that the gateway has already sent finish, and new ones fail. See [Deletion](../secrets/rotation.md#deletion) |
 | An operator blocks the workload's egress | Model requests stop too (proposed). See [Containment](containment.md) |

@@ -168,35 +168,43 @@ func TestSilence(t *testing.T) {
 	}
 }
 
+// Two images share one line.
 func TestProgress(t *testing.T) {
 	t.Parallel()
 
-	var out bytes.Buffer
+	var (
+		out  bytes.Buffer
+		line Progress
+	)
 
-	progress := &meter{out: &out, label: "image", total: 0, done: 0, drawn: time.Time{}}
+	line.Out = &out
+	first := &meter{line: &line, total: 0, done: 0}
+	second := &meter{line: &line, total: 0, done: 0}
 	source := io.MultiReader(strings.NewReader("sizes"), iotest.ErrReader(wrap(errRaw)))
-	body := &transfer{ctx: t.Context(), body: io.NopCloser(source), meter: progress}
+	body := &transfer{ctx: t.Context(), body: io.NopCloser(source), meter: first}
 
-	// Nothing is written before the size of the image is known.
-	progress.add(1)
-	progress.finish()
-	progress.total = 2e6
+	// Nothing is written before the size of an image is known.
+	first.move(1, true)
+	line.Finish()
+	first.begin(2e6)
 
 	_, err := io.ReadAll(body)
 	if err == nil || strings.Contains(err.Error(), "hunter2") || body.Close() != nil {
 		t.Fatalf("transfer: %v", err)
 	}
 
-	if out.String() != "\rFetching image: 0.0 of 2.0 MB" {
+	want := "\rFetching images: 0.0 of 2.0 MB"
+	if out.String() != want {
 		t.Fatalf("progress at the failure: %q", out.String())
 	}
 
-	progress.add(3e6)
-	progress.finish()
+	second.begin(4e6)
+	second.move(1e6, false)
+	first.move(2e6, true) // Too soon after the last time to redraw.
+	line.Finish()
 
-	// The line never passes the total, and it ends once.
-	want := "\rFetching image: 0.0 of 2.0 MB\rFetching image: 2.0 of 2.0 MB\n"
+	want += "\rFetching images: 3.0 of 6.0 MB\n"
 	if out.String() != want {
-		t.Fatalf("progress: %q", out.String())
+		t.Fatalf("progress: %q, want %q", out.String(), want)
 	}
 }
