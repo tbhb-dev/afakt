@@ -14,6 +14,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/support/cliprompt",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/driver/terminal/host"],
 )
 
 go_test(
@@ -21,7 +22,9 @@ go_test(
     srcs = [
         "decoder_internal_test.go",
         "reader_internal_test.go",
+        "terminal_internal_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":cliprompt"],
+    deps = ["//internal/driver/terminal/host"],
 )
