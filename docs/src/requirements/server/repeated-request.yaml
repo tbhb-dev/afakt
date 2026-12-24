@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhv1fyyt0xp8nt5ej188
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a client repeats a launch request with the same idempotency key
+  system: server
+  shall: return the first launch
+x-afakt-reason: A client that loses the answer can't know whether its request arrived.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/decide-spending.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  lost-answer:
+    method: test
+    level: part
+    shows: The connection breaks before the answer. The client repeats the request, gets the ID of the first launch, and the server has one launch.

@@ -38,4 +38,4 @@ x-afakt-verification:
   terminate:
     method: test
     level: whole
-    shows: After a `SIGTERM` to `exec`, neither the command nor a program that it started runs any more.
+    shows: A script writes a file when it gets a `SIGTERM`, and goes on. Four seconds after a `SIGTERM` to `exec`, the file is there, and neither the script nor a program that it started runs any more.

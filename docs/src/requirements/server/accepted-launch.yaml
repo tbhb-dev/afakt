@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhtye2990fcx1m36sp9c
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server accepts a launch request
+  system: server
+  shall: answer with the ID of the launch, and show the launch and its state from then on
+x-afakt-reason: Without a record, a lost launch looks like one that nobody asked for.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  server-ends:
+    method: test
+    level: whole
+    shows: The server ends right after its answer. After a restart, a request for that ID returns the launch with its state.
+  before-the-worker:
+    method: test
+    level: part
+    shows: While every worker is off, the new launch is in the list as `queued`.

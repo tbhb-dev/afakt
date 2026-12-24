@@ -43,3 +43,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A character that turns the direction of text appears as visible text.
+  delete-character:
+    method: test
+    level: part
+    shows: A delete character (`0x7f`) appears as visible text. Persian words with a zero-width non-joiner stay unchanged.
