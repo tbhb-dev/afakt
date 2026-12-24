@@ -6,8 +6,7 @@ x-afakt-id: 01maff46v6fsa8dw6fymcwfcmp
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-24T01:50:00Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: computer-affected
 x-afakt-fault-response: none
@@ -17,6 +16,7 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [guest-stops-answering.md, guest-boot-fails.md, supervisor-crash.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
@@ -25,9 +25,9 @@ x-afakt-code:
 
 # The Mac runs short of memory
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 2 | 2 | 4 | Assumed | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
 Every workload can use up to 6 GiB of memory and 4 CPUs. `create` and `run` start another one without counting those that already run. The run path comes from reading the code.
 

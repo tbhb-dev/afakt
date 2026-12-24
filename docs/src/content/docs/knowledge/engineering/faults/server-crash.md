@@ -6,8 +6,7 @@ x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:27:00Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T04:03:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
@@ -17,6 +16,7 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
   can-cause: [socket-left-behind.md, migration-interrupted.md, restart-during-create.md]
 x-afakt-code:
   - file: internal/bootstrap/server/run.go
@@ -29,9 +29,9 @@ x-afakt-code:
 
 # The server process crashes
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | Panic | 2 | 2 | 4 | Assumed | No |
+| [Server](../../../../../systems/server.yaml) | Panic | 2 | 2 | 4 | Assumed | No |
 
 By default, one process runs the API, the built-in Temporal, the message bus, and the database. If one of them crashes, the others stop too.
 

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vendortool
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"golang.org/x/mod/semver"
+
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/driver/secret"
+)
+
+// Vendor describes a program and the versions that afakt accepts.
+type Vendor struct {
+	Name        string
+	Folders     []string
+	Answer      *regexp.Regexp
+	Oldest      string
+	Before      string
+	Requirement string
+}
+
+// Find locates the first installed program and checks it before use.
+func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
+	untested := fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before)
+	if !secret.GroupsSupported || filepath.Base(v.Name) != v.Name {
+		return Tool{path: ""}, failure(ctx, port.SecretToolUntested, untested)
+	}
+
+	for _, folder := range v.Folders {
+		if !filepath.IsAbs(folder) {
+			return Tool{path: ""}, failure(ctx, port.SecretToolUntested, untested)
+		}
+
+		path := filepath.Join(folder, v.Name)
+		_, err := os.Lstat(path)
+
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			continue
+		case err == nil:
+			tool, ok := v.check(ctx, home, path)
+			if ok && ctx.Err() == nil {
+				return tool, nil
+			}
+		}
+
+		return Tool{path: ""}, failure(ctx, port.SecretToolUntested, untested)
+	}
+
+	detail := fmt.Sprintf("%s not found in %s", v.Name, strings.Join(v.Folders, ", "))
+
+	return Tool{path: ""}, failure(ctx, port.SecretToolMissing, detail)
+}
+
+func (v Vendor) check(ctx context.Context, home, path string) (Tool, bool) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return Tool{path: ""}, false
+	}
+
+	info, err := os.Stat(resolved)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 ||
+		!secret.VerifySignature(ctx, resolved, v.Requirement) {
+		return Tool{path: ""}, false
+	}
+
+	tool := Tool{path: resolved}
+	out, status, err := tool.Output(ctx, home, nil, "--version")
+
+	return tool, err == nil && status == 0 && v.accepts(strings.TrimSpace(string(out)))
+}
+
+func (v Vendor) accepts(answer string) bool {
+	if v.Answer == nil || !semver.IsValid(v.Oldest) || !semver.IsValid(v.Before) {
+		return false
+	}
+
+	match := v.Answer.FindStringSubmatch(answer)
+	if len(match) < 2 || match[0] != answer {
+		return false
+	}
+
+	version := "v" + strings.TrimPrefix(match[1], "v")
+
+	return semver.IsValid(version) && semver.Compare(version, v.Oldest) >= 0 &&
+		semver.Compare(version, v.Before) < 0
+}

@@ -6,8 +6,7 @@ x-afakt-id: 01mafn09x3e70rm56pkqh2yyt5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:27:00Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T04:03:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
@@ -18,6 +17,7 @@ x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/worker.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/workflow/activities/create.go
@@ -28,9 +28,9 @@ x-afakt-code:
 
 # A worker's workload ends by itself
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 3 | 2 | 6, critical | Reproduced | No |
+| [Worker](../../../../../systems/worker.yaml) | None | 3 | 2 | 6, critical | Reproduced | No |
 
 Once a workload has started, the worker records it as `idle` and stops watching it. Its virtual machine can end later.
 

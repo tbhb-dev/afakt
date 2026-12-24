@@ -6,8 +6,7 @@ x-afakt-id: 01maff46v6e04st7rhdtmpfez4
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:23Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: recover
@@ -20,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/failure_test.go#TestSilence"
     shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/failure.go
     names: [silence]
@@ -29,9 +30,9 @@ x-afakt-code:
 
 # The image download is too slow
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Recover | 2 | 2 | 4 | Read in code | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Recover | 2 | 2 | 4 | Read in code | Stand in |
 
 On a slow connection, `create` and `run` take a long time. It goes on for as long as bytes arrive, and fails when none arrive for 30 seconds.
 
