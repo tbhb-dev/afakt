@@ -482,7 +482,8 @@ func TestCallWaits(t *testing.T) {
 		cancel()
 
 		got, err := <-answered, <-canceled
-		if got != nil || !errors.Is(err, guestconn.ErrNoAnswer) || !errors.Is(err, context.Canceled) {
+		unanswered := errors.Is(err, guestconn.ErrNoAnswer) && errors.Is(err, context.Canceled)
+		if got != nil || !unanswered {
 			t.Error("answered, and canceled:", got, err)
 		}
 
