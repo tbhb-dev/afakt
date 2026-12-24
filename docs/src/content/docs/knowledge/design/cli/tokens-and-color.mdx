@@ -26,7 +26,7 @@ Web backgrounds vary in tint, so `color.fg.muted` uses `role.gray.12` to keep 4.
 
 Require contrast of at least 4.5:1 for text and marks in the generated palette. Compare the ratios before rounding. Measure selected text against the selected fill and other text against the terminal canvas. The terminal sets the actual colors for inherited text.
 
-**Proposed warning color.** On light terminals, use `color.alarm.medium.fg` (step 12). Step 11 reaches only 4.497:1 on `#fcfcfd`. Keep step 11 on dark terminals and for red and plum marks in both modes. Put the message beside the mark in the default foreground.
+**Warning color.** On light terminals, use `color.alarm.medium.fg` (step 12). Step 11 reaches only 4.497:1 on `#fcfcfd`. Keep step 11 on dark terminals and for red and plum marks in both modes. Put the message beside the mark in the default foreground.
 
 | Terminal role | Source token | Light hex (on `#fcfcfd`) | Dark hex (on `#111113`) | Where it applies |
 | --- | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ The neutral check follows [Quiet routine work](/knowledge/design/foundations/pri
 
 Check each stream before choosing colors. A nonempty `NO_COLOR` skips color detection and leaves prompts, symbols and motion under the [usual terminal rules](/knowledge/design/cli/plain-mode/).
 
-**Proposed time limit.** Give an Operating System Command (OSC) 11 background query at most 50 ms. Cache the result for that terminal for the invocation. On timeout or an invalid reply, use the 16-color American National Standards Institute (ANSI) palette.
+**Time limit.** Give an Operating System Command (OSC) 11 background query at most 50 ms. Skip the query over SSH, because the prompt or the shell can read a late reply as typed input. Cache the result for that terminal for the invocation. On timeout or an invalid reply, use the 16-color American National Standards Institute (ANSI) palette.
 
 Query only for interactive output with 256 colors or true color, when the input and output share a terminal. Finish before a prompt starts. Skip the query during package initialization, for fast paths such as `afakt --version` and when another reader owns input.
 

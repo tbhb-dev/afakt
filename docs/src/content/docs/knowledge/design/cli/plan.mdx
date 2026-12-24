@@ -114,7 +114,7 @@ var (
 
 ### `internal/support/cliout`
 
-- **Wraps.** `charm.land/lipgloss/v2` (`v2.1.1`, with `charm.land/lipgloss/v2/table` later) and `github.com/charmbracelet/colorprofile` (`v0.4.3`), plus `golang.org/x/term` (`v0.48.0`, already in `go.mod`) for terminal and width queries.
+- **Wraps.** `charm.land/lipgloss/v2` (`v2.1.1`, with `charm.land/lipgloss/v2/table` later) and `github.com/charmbracelet/colorprofile` (`v0.4.3`), plus `golang.org/x/term` (`v0.49.0`, already in `go.mod`) for terminal and width queries.
 - **Never imports.** `charm.land/lipgloss/v2/compat`, whose `init()` calls `lipgloss.HasDarkBackground(os.Stdin, os.Stdout)` and would add startup latency and ambient I/O to every command.
 
 ```go
@@ -169,7 +169,7 @@ func (p *Printer) ErrorLine(code, message, nextCommand string) error
 
 Apply [plain mode and accessibility](/knowledge/design/cli/plain-mode/) before probing. Skip prompts and styling in CI, in JSON mode, or without terminal input. Keep JSON output structured. A nonempty `NO_COLOR` sets `ProfileNone` and skips the color probe. It leaves `interactive`, `Unicode`, `Animate` and width alone. A nonempty `ACCESSIBLE` selects static lines and words for marks. It preserves eligible line prompts.
 
-**Proposed probe limit.** Give the [background query](/knowledge/design/cli/tokens-and-color/) 50 ms per terminal, once per invocation. Use a read with a deadline and restore input before handing it to the session. Skip the query if the reader can't enforce a deadline. On timeout use the 16-color palette. Avoid the two-second wait in `lipgloss.HasDarkBackground`.
+**Probe limit.** Give the [background query](/knowledge/design/cli/tokens-and-color/) 50 ms per terminal, once per invocation, and skip it over SSH. Use a read with a deadline and restore input before handing it to the session. Skip the query if the reader can't enforce a deadline. On timeout use the 16-color palette. Avoid the two-second wait in `lipgloss.HasDarkBackground`.
 
 ### Later table support in `cliout`
 
@@ -268,7 +268,7 @@ Generate `internal/support/clitokens/tokens_gen.go` from `design/packages/tokens
 - Marks `internal/support/clitokens/tokens_gen.go` as `linguist-generated` in `.gitattributes`.
 - Adds a Bazel diff test (`clitokens_sync_test`) so any change to `tokens.json` that affects terminal roles fails CI until `tokens_gen.go` regenerates.
 - Extends `//design/packages/tokens:contrast` to check generated foregrounds on light (`#ffffff`, `#fcfcfd`) and dark (`#000000`, `#111113`, `#1e1e1e`) canvases. Check selected text on its own fill. Compare the unrounded result against 4.5:1.
-- Uses neutral `color.state.ended.fg` for completion. For warnings, the [proposed light color](/knowledge/design/cli/tokens-and-color/) uses step 12 because step 11 misses 4.5:1. Keep step 11 for dark terminals.
+- Uses neutral `color.state.ended.fg` for completion. For warnings, the [light warning color](/knowledge/design/cli/tokens-and-color/) uses step 12 because step 11 misses 4.5:1. Keep step 11 for dark terminals.
 
 The executable uses compiled constants without parsing a token file at startup.
 
@@ -320,7 +320,7 @@ Test both styled and plain output deterministically without relying on the host 
 ## Integration with command helpers
 
 - Keep flag registration and mode resolution in `internal/cmdutil/output.go` (`ux-cli-agent-001`). Have the command factory resolve terminal input and the capabilities of each output stream. Construct a printer per stream and pass the interaction decision to `cliprompt.New`.
-- In `internal/cmdutil/exit.go`, give `cmdutil.Exit` a printer for `stderr`. Call `ErrorLine` with the code, message and `hint(err)`. Supply the recovery command in the hint when one exists. Append it once, on the same line in both human and plain text (`ux-cli-human-011`). Keep JSON diagnostics and exit classes intact.
+- In `internal/cmdutil/exit.go`, give `cmdutil.Exit` a printer for `stderr`. Call `ErrorLine` with the code, message and `hint(err)`. Supply the recovery command in the hint when one exists. Append it once, on the same line in both human and plain text (`ux-cli-human-011`). Keep JSON diagnostics and exit classes intact. `cmdutil.Exit` also serves `af`, `afaktup` and the release tools, so each of them gains Lip Gloss, about 1.4 MiB.
 - Keep `cmdutil.Escape`, `WriteJSON` and `Age` independent of styling. Callers escape untrusted values before passing them to a printer. This avoids an import cycle.
 - When adding tables, replace `factory.ReadOutput` with the factory's terminal capabilities and replace `text/tabwriter` in workload list and view in one change. Remove the old width calculations.
 
