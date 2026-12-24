@@ -125,11 +125,9 @@ func TestLaunchLog(t *testing.T) {
 	for failures, want := range map[int32]string{
 		1: "^" + fault + `"handling".*\n` + fault + `"ended".*\nsupervisor\n$`, 99: "^$",
 	} {
-		var (
-			asked atomic.Int32 // The two images arrive at the same time.
-			spec  workload.WorkloadSpec
-			log   []byte
-		)
+		var asked atomic.Int32 // The two images arrive at the same time.
+
+		var spec workload.WorkloadSpec
 
 		reg := newFixtureRegistry(t)
 		reg.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
@@ -148,9 +146,7 @@ func TestLaunchLog(t *testing.T) {
 		_, err := provider.Launch(t.Context(), spec)
 
 		logs, _ := filepath.Glob(filepath.Join(provider.Logs, "*"))
-		for _, path := range logs {
-			log, _ = os.ReadFile(path) //nolint:gosec // Inside the test directory.
-		}
+		log, _ := os.ReadFile(strings.Join(logs, "")) // At most one.
 
 		named := err != nil && strings.Contains(err.Error(), "image-registry-unreachable: ")
 		if !regexp.MustCompile(want).Match(log) || named != (len(logs) == 0) {

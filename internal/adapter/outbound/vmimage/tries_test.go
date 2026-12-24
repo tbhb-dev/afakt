@@ -91,7 +91,7 @@ func TestRegistryFails(t *testing.T) {
 		subject := "image-registry-unreachable " + fix.registry.Host()
 
 		synctest.Test(t, func(t *testing.T) {
-			var reports, want recorder
+			var reports recorder
 
 			asked, start := 0, time.Now()
 			fix.fetcher.Reporter = &reports
@@ -105,9 +105,8 @@ func TestRegistryFails(t *testing.T) {
 			_, named := faults.Of(err)
 			took := time.Since(start)
 
-			if tries > 1 {
-				want = recorder{"handling " + subject + " 1", "unresolved " + subject + " 3"}
-			}
+			// One try has no reports, and three have both.
+			want := recorder{"handling " + subject + " 1", "unresolved " + subject + " 3"}[:tries-1]
 
 			if err == nil || named != (tries > 1) || asked != tries ||
 				!slices.Equal(reports, want) ||
@@ -124,7 +123,6 @@ type layerScript struct {
 	partial, layer  string // The file that keeps the bytes, and the digest.
 	answers, served []string
 	came, failed    int
-	refused         bool
 	wrong           string
 	reports         recorder
 	err             error
@@ -134,7 +132,7 @@ type layerScript struct {
 func (l *layerScript) check(asked string) {
 	kept, _ := os.ReadFile(l.partial)
 	if len(kept) != l.came || asked != "" && asked != fmt.Sprintf("bytes=%d-23", l.came) ||
-		l.refused || l.failed == 3 {
+		slices.Contains(l.served, denied) || l.failed == 3 {
 		l.wrong = fmt.Sprintf("%d of %d bytes are there, range %q", len(kept), l.came, asked)
 	}
 }
@@ -158,7 +156,6 @@ func (l *layerScript) next(req *http.Request) string {
 	}
 
 	l.served = append(l.served, answer)
-	l.refused = answer == denied
 	l.failed += map[string]int{silent: 1, broken: 1, cut: 1, busy: 1}[answer]
 
 	return answer
@@ -214,7 +211,7 @@ func TestDownloadAnySequence(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		got := fix.download(t, rapid.SliceOfN(answers, 0, 8).Draw(run, "answers"))
 		_, named := faults.Of(got.err)
-		worked := got.failed < 3 && !got.refused
+		worked := got.failed < 3 && !slices.Contains(got.served, denied)
 
 		if got.wrong != "" || named != (got.failed == 3) || (got.err == nil) != worked {
 			run.Fatalf("answers %v, wrong %q, error %v", got.served, got.wrong, got.err)
@@ -239,14 +236,10 @@ func TestSavedDamage(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		// By digest, afakt asks the registry only for the damaged part.
+		fix.reference = fix.registry.Host() + "/" + imageRepo + "@" + fix.manifest.Digest.String()
 		fix.fetcher.Reporter = &reports
-		fix.fetcher.Transport = scripted{fix.registry, func(req *http.Request) string {
-			if strings.HasSuffix(req.URL.Path, fix.layer.Digest.String()) {
-				return answer
-			}
-
-			return good
-		}}
+		fix.fetcher.Transport = scripted{fix.registry, func(*http.Request) string { return answer }}
 		err = fix.image(t.Context(), t)
 		_, named := faults.Of(err)
 
