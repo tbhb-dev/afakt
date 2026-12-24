@@ -57,6 +57,7 @@ See the [full draft](docs/src/content/docs/knowledge/policies/factory-constituti
 Keep credentials and private infrastructure details out of this public repository. Run the root checks and the tests for each rules module you change before pushing.
 
 - Build with `bazel build //...` and test with `bazel test //...`.
+- Check the knowledge base with `bazel test //docs:kb_check_test`.
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
 

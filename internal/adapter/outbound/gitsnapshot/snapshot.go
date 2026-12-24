@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package gitsnapshot provides read-only views of Git repository files.
+// Package gitsnapshot provides read-only views of repository files.
 package gitsnapshot
 
 import (
@@ -22,10 +22,10 @@ import (
 )
 
 // Snapshot records the file names visible in a repository source at open time.
-// Worktree and index contents are read on demand.
+// Contents are read on demand.
 type Snapshot struct {
 	root         string
-	objectPrefix string // empty for the worktree
+	objectPrefix string // empty for files read from disk
 	files        map[string]bool
 }
 
@@ -88,6 +88,46 @@ func MergeBase(ctx context.Context, root, rev string) (string, error) {
 	}
 
 	return strings.TrimSuffix(string(data), "\n"), nil
+}
+
+// OpenDir lists regular files in a directory without consulting Git.
+func OpenDir(ctx context.Context, root string) (*Snapshot, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("open directory: %w", err)
+	}
+	defer func() { _ = dir.Close() }()
+
+	snapshot := &Snapshot{root: root, objectPrefix: "", files: make(map[string]bool)}
+
+	err = fs.WalkDir(dir.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return fmt.Errorf("visit %q: %w", name, err)
+		}
+
+		if ctx.Err() != nil {
+			return fmt.Errorf("visit %q: %w", name, ctx.Err())
+		}
+
+		if entry.Name() == ".git" {
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+
+			return nil
+		}
+
+		if entry.Type().IsRegular() {
+			snapshot.files[name] = true
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("walk directory %q: %w", root, err)
+	}
+
+	return snapshot, errors.Join(ctx.Err())
 }
 
 // OpenWorktree lists tracked and nonignored untracked files on disk.

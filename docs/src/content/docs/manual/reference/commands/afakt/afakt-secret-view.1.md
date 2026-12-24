@@ -68,7 +68,7 @@ One object with `schema_version`, which is `v1`, and `secret`, which has these f
 | `account` | `email`, `plan`, and `suffix` for a sign-in, `client_id` and `app` for a GitHub App (proposed), or `null` for a type without this information |
 | `expires_at`, `expiry` | A time or `null`, and `exact`, `estimated`, `unknown`, or `none` |
 | `created_at`, `rotated_at`, `last_used_at`, `last_revealed_at` | Times, such as `2026-12-22T18:40:11Z`, or `null` |
-| `used_by` | The gateway profiles and settings that refer to the secret |
+| `used_by` | The LLM profiles and settings that refer to the secret |
 
 ## Exit status
 

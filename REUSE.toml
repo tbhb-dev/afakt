@@ -8,6 +8,7 @@ path = [
   "go.mod",
   "internal/adapter/outbound/gitsnapshot/testdata/fuzz/**",
   "internal/adapter/outbound/kbmarkdown/testdata/fuzz/**",
+  "internal/adapter/outbound/secretprovider/githubapp/testdata/fuzz/**",
   "internal/adapter/outbound/vmprovider/testdata/fuzz/**",
   "internal/guest/proxy/testdata/fuzz/**",
   "internal/guest/rpc/testdata/fuzz/**",

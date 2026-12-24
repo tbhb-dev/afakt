@@ -156,7 +156,7 @@ func TestRebuildRefuses(t *testing.T) {
 
 		if refused.Code != test.code || refused.Status != test.status ||
 			answer.Code != test.status ||
-			answer.Header().Get("Afakt-Gateway-Error") != test.code {
+			answer.Header().Get("Afakt-Llm-Gateway-Error") != test.code {
 			t.Errorf("%s: %v, status %d", name, refused, answer.Code)
 		}
 	}
@@ -168,7 +168,7 @@ func TestRefusalHasAnthropicsShape(t *testing.T) {
 	_, answer := refuse(t, strings.NewReader(inner("GET", "/", "", "")))
 
 	const want = `{"type":"error","error":{"type":"not_found_error",` +
-		`"message":"afakt gateway: route-not-allowed: this route isn't allowed"}}` + "\n"
+		`"message":"afakt LLM gateway: route-not-allowed: this route isn't allowed"}}` + "\n"
 
 	if answer.Body.String() != want || answer.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("headers %v, body %s", answer.Header(), answer.Body)
