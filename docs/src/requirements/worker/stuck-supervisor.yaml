@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mak76yageaystrh25nvrf4k0
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a supervisor doesn't answer the request to end its workload within one second
+  system: worker
+  shall: end the workload without the supervisor within five seconds of the request
+x-afakt-reason: A supervisor that hangs would otherwise keep a job running that the operator has stopped.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  no-answer:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With a supervisor that doesn't answer, the virtual machine ends within five seconds in each of 20 tries, also during a start.
