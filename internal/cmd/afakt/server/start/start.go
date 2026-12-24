@@ -14,5 +14,5 @@ import (
 // NewCmdStart resolves explicit flags before running the server.
 func NewCmdStart(deps factory.Factory, run service.Runner) *cobra.Command {
 	return service.NewCmdStart("start", service.Server,
-		service.Configured(service.ServerPort, deps.Streams, run))
+		service.Configured(service.ServerPort, deps.Version, deps.Streams, run))
 }

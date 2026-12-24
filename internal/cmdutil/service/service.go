@@ -87,13 +87,15 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 }
 
 // Configured returns a handler that reads the configuration and runs the
-// service in this process.
-func Configured(port uint16, streams Streams, run Runner) Handler {
+// service in this process. version is the version of the program.
+func Configured(port uint16, version string, streams Streams, run Runner) Handler {
 	return func(cmd *cobra.Command, options map[string]string) error {
 		cfg, err := config.LoadFlags(options, streams.LookupEnv, port, streams.Stderr)
 		if err != nil {
 			return cmd.FlagErrorFunc()(cmd, err)
 		}
+
+		cfg.Version = version
 
 		return run(cmd.Context(), slog.New(slog.NewJSONHandler(streams.Stderr, nil)), cfg)
 	}

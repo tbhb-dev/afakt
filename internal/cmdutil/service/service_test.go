@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	version    = "v1.2.3"
 	password   = "made-up-value"
 	credential = "postgres://u:" + password + "@db"
 )
@@ -50,8 +51,8 @@ func start(t *testing.T, env map[string]string, err error, args ...string) resul
 		return err
 	}
 
-	got.status = service.Main(t.Context(), service.Server, "v1.2.3", args, streams,
-		service.Configured(service.ServerPort, streams, run))
+	got.status = service.Main(t.Context(), service.Server, version, args, streams,
+		service.Configured(service.ServerPort, version, streams, run))
 	got.stdout, got.stderr = stdout.String(), stderr.String()
 
 	return got
@@ -61,7 +62,8 @@ func TestOptions(t *testing.T) {
 	t.Parallel()
 
 	env := make(map[string]string)
-	if got := start(t, env, nil); got.status != 0 || got.cfg.Port != service.ServerPort {
+	if got := start(t, env, nil); got.status != 0 || got.cfg.Port != service.ServerPort ||
+		got.cfg.Version != version {
 		t.Errorf("without options: %+v", got)
 	}
 

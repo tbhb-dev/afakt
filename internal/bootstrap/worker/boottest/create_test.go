@@ -150,7 +150,7 @@ func TestWorkloadCreate(t *testing.T) {
 
 	defer func() { _ = store.Close() }()
 
-	srv := temporalserver.Start()
+	srv := temporalserver.Start("test")
 	defer srv.Stop()
 
 	conn := srv.GetDefaultClient()

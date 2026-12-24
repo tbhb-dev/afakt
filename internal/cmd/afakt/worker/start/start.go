@@ -14,5 +14,5 @@ import (
 // NewCmdStart resolves explicit flags before running the worker.
 func NewCmdStart(deps factory.Factory, run service.Runner) *cobra.Command {
 	return service.NewCmdStart("start", service.Worker,
-		service.Configured(service.WorkerPort, deps.Streams, run))
+		service.Configured(service.WorkerPort, deps.Version, deps.Streams, run))
 }
