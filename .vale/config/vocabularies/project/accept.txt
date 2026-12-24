@@ -93,3 +93,5 @@ MAESTRO
 microVMs?
 VMMs?
 [Cc]ommitter
+Cloud Hypervisor
+[Tt]erminat(e|es|ed|ing)

@@ -4,10 +4,14 @@
 AMTR
 Bazel
 btrfs
+Bubblewrap
+catatonit
 containerd
+containerd's
 GitHub
 gVisor
 initrd
+Kata
 pnpm
 Renovate
 runc
