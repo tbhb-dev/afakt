@@ -6,7 +6,6 @@ package faults
 import (
 	"context"
 	"errors"
-	"net"
 	"time"
 
 	"github.com/failsafe-go/failsafe-go"
@@ -111,11 +110,14 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 }
 
 // outOfTime says whether err comes from the deadline of ctx. A connection with the same deadline can notice it before
-// ctx does, and has an error of its own.
+// ctx does, and has an error of its own. ErrSilent isn't one, because it says nothing about the deadline.
 func outOfTime(ctx context.Context, err error) bool {
 	deadline, _ := ctx.Deadline()
-	failed, isNet := errors.AsType[net.Error](err)
-	timeout := errors.Is(err, context.DeadlineExceeded) || isNet && failed.Timeout()
+	failed, ok := errors.AsType[interface {
+		error
+		Timeout() bool
+	}](err)
+	timeout := errors.Is(err, context.DeadlineExceeded) || ok && failed.Timeout()
 
 	return timeout && !time.Now().Before(deadline)
 }

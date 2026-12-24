@@ -20,6 +20,7 @@ type Dial func(ctx context.Context) (net.Conn, error)
 
 // Client is a [port.ModelLink] for one workload and its LLM profile.
 type Client struct {
+	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 	transport  *http.Transport
 	workloadID string
 	profile    string
@@ -27,6 +28,8 @@ type Client struct {
 
 // New returns a client that names the workload and profile in each request.
 // Requests share a connection, and a new one is dialed once the server has closed it.
+//
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func New(dial Dial, workloadID, profile string) *Client {
 	var protocols http.Protocols
 
