@@ -6,8 +6,7 @@ x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-24T01:50:00Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
@@ -19,6 +18,7 @@ x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestSupervisePausedGuest"
     shows: stand-in
 x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/guest/rpc/session.go
@@ -29,9 +29,9 @@ x-afakt-code:
 
 # A workload's guest stops answering
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 4 | 2 | 8, critical | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
 

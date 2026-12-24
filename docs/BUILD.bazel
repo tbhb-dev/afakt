@@ -368,7 +368,7 @@ js_test(
 js_test(
     name = "faults_test",
     size = "small",
-    data = PAGES + [":node_modules/yaml"],
+    data = PAGES + RECORDS + [":node_modules/yaml"],
     entry_point = "faults.test.mjs",
 )
 

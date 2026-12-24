@@ -6,7 +6,7 @@ title: Page and record relations
 description: How to express typed links in document metadata.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 # Page and record relations
@@ -35,7 +35,7 @@ x-afakt-relations:
 
 Resolve file targets relative to the referring file. The shorthand `.` selects its directory's `index.md`, `..` selects the parent's, and `../..` selects the grandparent's. Name the file explicitly for other directories.
 
-Use an external HTTPS URL only when the relation permits URL targets. Refer to repository pages by file path.
+Use an external HTTPS URL only when the relation permits URL targets. Refer to repository pages by path.
 
 Choose the direction from the source type in the table. A procedure names its process, and a control names the threat it mitigates. Describe details of individual links in the body. A retired document may name its replacement. For security pages, the terminal status is `deprecated`.
 
@@ -72,6 +72,7 @@ CUE validates the names and target formats. The following registry identifies th
 | `can-break` | can break | Can be broken by | Fault | Requirement | No |
 | `detects` | goes off for | Detected by | Alarm | Fault | No |
 | `handled-by` | is handled by | Handles | Alarm | Procedure | No |
+| `handled-by` | is handled by | Handles | Fault | System | Yes |
 | `suppressed-by` | is hidden while this is active: | Hides | Alarm | Alarm | No |
 | `mitigates` | makes less likely or less harmful | Mitigated by | Security Control | Threat, URL | No |
 | `satisfies` | makes true | Satisfied by | Security Control | Host Guarantee, URL | No |
