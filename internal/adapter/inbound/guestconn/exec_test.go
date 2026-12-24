@@ -46,7 +46,11 @@ func tcpExec(t *testing.T) (*guestconn.Control, *http.ClientConn, chan error) {
 		panic(err)
 	}
 
-	sec, _ := guest.Connect(t.Context(), raw)
+	sec, err := guest.Connect(t.Context(), raw)
+	if err != nil || sec == nil {
+		t.Fatal("the guest's handshake:", err)
+	}
+
 	//nolint:exhaustruct_v5 // fields that matter
 	transport := &http.Transport{
 		Protocols: h2c(),
