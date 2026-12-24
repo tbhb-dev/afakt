@@ -85,6 +85,10 @@ func TestHang(t *testing.T) {
 	server := serve(t, http.StatusOK, good)
 	expect(t, server, folder, "", "answers", "answers")
 
+	// So does the answer of a newer server, with a field that this one doesn't know.
+	newer := serve(t, http.StatusOK, strings.Replace(good, "{", `{"mode":"safe",`, 1))
+	expect(t, newer, folder, "answers", "answers")
+
 	// Only a 200 that names a process counts as an answer.
 	for _, wrong := range []*httptest.Server{
 		serve(t, http.StatusInternalServerError, good),

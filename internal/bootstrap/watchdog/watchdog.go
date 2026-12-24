@@ -149,17 +149,12 @@ func ask(ctx context.Context, server netip.AddrPort) int {
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	// The whole answer of the server's /healthz. A field that's missing here would
-	// make every server look like one that hangs.
+	// A newer server can send more fields, and it doesn't hang.
 	var answer struct {
-		Status string `json:"status"`
-		PID    int    `json:"pid"`
+		PID int `json:"pid"`
 	}
 
-	decoder := json.NewDecoder(io.LimitReader(response.Body, maxAnswer))
-	decoder.DisallowUnknownFields()
-
-	err = decoder.Decode(&answer)
+	err = json.NewDecoder(io.LimitReader(response.Body, maxAnswer)).Decode(&answer)
 	if err != nil || response.StatusCode != http.StatusOK {
 		return 0
 	}
