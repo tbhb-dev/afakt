@@ -15,13 +15,12 @@ Interactive prompts help a person finish a multi-step task in one command when s
 
 ## Flag parity and refusal rules
 
-Never require an interactive terminal for any operation.
+Prompt only in human mode with terminal input and terminal error output. Check [the interaction rules](/knowledge/design/cli/plain-mode/) before reading a byte. A nonempty `NO_COLOR` leaves that decision alone. Plain mode, JSON output, CI, and agent runs skip all questions.
 
-- **Provide a flag for every prompt.** Any value or choice that a prompt collects must also accept a long flag or argument, such as `--yes`, `--secret NAME`, or `--no-sign-in`.
-- **Check terminal streams before prompting.** Prompt only in interactive human mode when `stdin` and `stderr` both connect to a terminal and the environment doesn't set an agent or Continuous Integration (CI) marker.
-- **Write prompts to `stderr`.** Read answers from `stdin` and leave `stdout` clean for results.
-- **Fail fast when prompting isn't available.** Return status `1` (`confirmation-required` or `interactive-required`) with the exact flag to pass instead of hanging on an open pipe.
-- **Treat cancellation as exit status `2`.** User interruption (`Ctrl+C`), end of input, or a declined destructive confirmation returns status `2` (`interrupted` or `confirmation-declined`) with zero writes.
+- **Separate the streams.** Ask on `stderr`, read from `stdin` and reserve `stdout` for results.
+- **Accept answers up front.** Use `--yes` for consent and `--secret NAME` to select a stored secret. To supply a new token, pipe it to `afakt secret create claude-code-oauth-token primary --stdin`. Only that explicit request to read a value lets the command wait for it on a pipe.
+- **Explain a missing answer.** If a required prompt can't run, exit with status `1` (`confirmation-required` or `interactive-required`). Give the command with the missing flag.
+- **Respect cancellation.** On `Ctrl+C`, end of input or refusal of a destructive action, exit with status `2` before writing any changes.
 
 ## Prompt kinds
 
@@ -29,8 +28,8 @@ Never require an interactive terminal for any operation.
 | --- | --- | --- |
 | Safe confirmation (`[Y/n]`) | Pressing Enter accepts the safe continuation. | Offering a helpful next step, such as starting a missing provider sign-in. |
 | Destructive confirmation (`[y/N]`) | Pressing Enter declines. Never bind destructive consent to bare Enter. | Deleting a workload or revoking a credential that has no undo. |
-| Pause (`Press Enter`) | Waits for one Enter press before continuing. | Handing control back after a browser or external tool finishes, such as reading a copied token from the clipboard. |
-| Secret input | Suppresses echo (`term.ReadPassword`). Never writes characters or asterisks to terminal history. | Pasting a token or API key when clipboard reading isn't used. |
+| Pause (`Press Enter`) | Wait for Enter on a terminal. | Resume after a manual step. Skip the pause in unattended runs. |
+| Secret input | Hide all input, including its length. | Paste a token or key directly into the terminal. |
 | Text input | Single-line input with optional validation and visible format hint. | Naming a new profile or resource interactively. |
 | Selection | Short list of labeled choices, with arrow keys and a numbered fallback in accessible mode. | Picking among a small set of providers or existing records. |
 
@@ -44,37 +43,45 @@ Delete local workload wl-01j9 and its disks? You can't undo this change. [y/N]
 
 If the caller declines or sends end of input, don't write a receipt and exit with status `2`. If the command runs with `--dry-run`, preview the deletion and never prompt. Reject `--yes` combined with `--dry-run`.
 
-## Multi-step interactive flows
+## Hidden input during sign-in
 
-Keep a guided flow linear and calm so the terminal transcript reads from top to bottom. Combine confirmation, external tool handoff, verification, receipts, and the next command to try.
+The sign-in code supplies `Confirm` and `Secret` in `internal/support/cliprompt`. Both use the command's session. The [support plan](/knowledge/design/cli/plan/) adds styling, progress and a separate `WaitEnter` method. Save `huh` for a command that needs a form or a picker.
 
 ```text
 $ afakt llm profile create claude-code primary
 No Claude sign-in found. Sign in now? [Y/n] y
-  (provider sign-in runs in the terminal and opens the browser)
-Copy the token, then press Enter to read and clear the clipboard.
-! A clipboard manager may retain a copy. Paste at the prompt instead with --paste.
+Run claude setup-token in another terminal.
+Paste the token (input stays hidden).
+Checking token...
 ✓ Token verified.
-✓ Saved in your keychain as "primary". Expires Dec 23, 2027.
+✓ Saved secret "primary".
 ✓ Profile claude-code:primary is ready.
 Try it: afakt workload run --local --llm claude-code:primary -- claude
 ```
 
-When the caller passes `--secret primary` or runs without a terminal, the command skips every prompt and uses the provided flag directly.
+With `--secret primary`, the profile uses the stored credential. To replace its value, run `afakt secret rotate primary`.
+
+### Reading a wrapped token
+
+`Secret` reads raw terminal input with `golang.org/x/term`. It recognizes the boundaries of a bracketed paste and joins lines inside it. On terminals without those boundaries, show which key ends input. Treat newlines inside a token as wrapping.
+
+Limit input to 32 KiB. Excess input returns `ErrTooLong` without a partial token. Stop the read without waiting for another key on `Ctrl+C` (`ErrCanceled`) or context cancellation (`context.Cause(ctx)`). On every exit, flush pending input before restoring the terminal so the shell can't read leftover bytes.
+
+The standard helpers miss parts of this contract. `term.Terminal` drops input beyond 4,096 characters, can't interrupt a pending read on cancellation and treats `Ctrl+C` like `Ctrl+D`. `term.ReadPassword` stops at the first newline and can leave part of a credential for the shell.
 
 ## Accessible prompt mode
 
-When `ACCESSIBLE` has a nonempty value, switch all prompts to line-oriented text input on `stderr`:
+When `ACCESSIBLE` has a nonempty value, write each question on its own line on `stderr`. Read the answer from terminal `stdin`.
 
 - Render choices as numbered lines instead of cursor-driven menus.
 - Don't emit cursor movement, screen clearing, or partial-line overwrites.
-- Keep hidden secret entry masked at the operating-system terminal layer so passwords never echo.
+- Keep the same hidden reader for secrets.
 
 {/* vale ai-tells.ColonUsage = NO */}
 {/* vale ai-tells.DoubleHyphen = NO */}
 {/* vale project.Acronyms = NO */}
 <DoDont rule="Give every prompt a flag and a clean non-interactive error">
-  <Fragment slot="do">`error: interactive-required: No Claude sign-in found and stdin isn't a terminal. Pass --secret NAME or run interactively.`</Fragment>
+  <Fragment slot="do">`error: interactive-required: No terminal for token entry. Pipe the token to afakt secret create claude-code-oauth-token primary --stdin`</Fragment>
   <Fragment slot="dont">Waiting forever on stdin when invoked from a script.</Fragment>
 </DoDont>
 {/* vale project.Acronyms = YES */}

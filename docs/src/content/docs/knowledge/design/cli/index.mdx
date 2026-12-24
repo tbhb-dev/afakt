@@ -13,6 +13,8 @@ The command line shares the design language of the web and native apps. Normal o
 
 Commands import afakt's own terminal support packages instead of calling a third-party terminal library directly. One visual layer keeps colors, symbols, prompts, waits, tables, and errors consistent across `afakt`, `af`, and `afaktup`.
 
+Sign-in supplies the first confirmation and hidden token prompts. The support packages build on that session. Set `NO_COLOR` to suppress color while retaining terminal prompts. Commands skip prompts and styling in CI, in JSON mode, or without terminal input. JSON keeps its structured format.
+
 ## Topics
 
 | Topic | What it settles |

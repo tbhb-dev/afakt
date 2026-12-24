@@ -22,20 +22,22 @@ Follow `ux-cli-agent-001` in descending priority. Conflicting explicit flags (`-
 
 ## Capability matrix
 
-Style, animation, Unicode symbols, and interactive prompts depend on specific conditions. Every condition below turns off its listed features, even when a caller requests `--format human` where noted.
+Resolve format first, then apply every restriction that matches. An explicit human format can't make a pipe interactive or enable prompts in CI. JSON keeps its schema even when all display features are off.
 
-| Condition | Color and escape styling | Spinners and progress animation | Interactive prompts | Unicode symbols | Width wrapping |
+A prompt requires human mode and terminals on both `stdin` and `stderr`. Nonempty `NO_COLOR` affects only the palette. It leaves questions, emphasis, marks, width, and motion alone. It doesn't override a refusal to prompt.
+
+| Condition | Color | Spinners and progress animation | Interactive prompts | Unicode symbols | Width wrapping |
 | --- | --- | --- | --- | --- | --- |
 | Redirected `stdout` | Off on `stdout` | Depends on `stderr` | Depends on `stdin` and `stderr` | Plain text on `stdout` | Off (full records) |
 | Redirected `stderr` | Off on `stderr` | Off (static lines) | Refused | Plain text on `stderr` | Off on `stderr` |
-| Redirected `stdin` | Unchanged | Unchanged | Refused (never waits on a pipe) | Unchanged | Unchanged |
-| `--json` or `AFAKT_OUTPUT=json` | Off on both streams | Off (suppressed) | Refused | Plain JSON only | Off |
-| `--plain` or `AFAKT_OUTPUT=plain` | Off on both streams | Off (static lines) | Refused | Plain-text fallbacks | Off (full records) |
-| Nonempty `NO_COLOR` | Off on both streams | Allowed on terminal `stderr` (plain text) | Allowed on terminal `stdin` and `stderr` | Allowed if UTF-8 terminal | Allowed on terminal |
+| Redirected `stdin` | Off | Off (static lines) | Refused | Plain text | Off |
+| Resolved JSON mode | Off on both streams | Off (suppressed) | Refused | Plain JSON only | Off |
+| Resolved plain mode | Off on both streams | Off (static lines) | Refused | Plain-text fallbacks | Off (full records) |
+| Nonempty `NO_COLOR` | Off on both streams | Unchanged | Unchanged | Unchanged | Unchanged |
 | `TERM=dumb` or empty `TERM` | Off on both streams | Off (static lines) | Line-only on a terminal, or refused | Plain-text fallbacks | Off |
-| CI (`CI` nonempty, such as `GITHUB_ACTIONS`) | Off by default | Off (static lines) | Refused | Plain-text fallbacks | Off |
+| Nonempty `CI` | Off | Off (static lines) | Refused | Plain-text fallbacks | Off |
 | Agent marker (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`) | Off on both streams (even with `--format human`) | Off (suppressed or static) | Refused | Plain-text fallbacks | Off |
-| Screen reader (`ACCESSIBLE` nonempty) | Off by default | Off (static lines, no cursor moves) | Line-oriented accessible prompts on a terminal | Plain-text words | Off |
+| Screen reader (`ACCESSIBLE` nonempty) | Off | Off (static lines, no cursor moves) | Line-oriented accessible prompts on a terminal | Plain-text words | Off |
 | Reduced motion (`REDUCED_MOTION` or `PREFERS_REDUCED_MOTION` nonempty) | Unchanged | Off (static lines) | Unchanged | Unchanged | Unchanged |
 
 ## Stream independence
@@ -45,7 +47,9 @@ Check `stdout` and `stderr` independently (`ux-cli-human-015`). When a person ru
 - `stdout` points to a file instead of a terminal. The file receives plain, unwrapped, unstyled rows with zero escape codes.
 - `stderr` still connects to the terminal, so warnings, truncation hints, or error lines still display on screen.
 
-Global overrides (`--json`, `--plain`, `NO_COLOR`, `TERM=dumb`, agent markers, CI, and `ACCESSIBLE`) suppress styling on both streams together.
+A redirected `stdout` selects plain mode by default. With explicit human mode, `stderr` can still show terminal features when input and error output both use a terminal. With no terminal input or in CI, use plain output and skip questions. A command that takes `--stdin` can still read the requested data.
+
+The first code change in the [support plan](/knowledge/design/cli/plan/) updates `ux-cli-human` with the rules for `NO_COLOR`, `CI` and `ACCESSIBLE`.
 
 ## Screen readers and linear transcripts
 
@@ -54,7 +58,7 @@ Terminal screen readers read output line by line as bytes arrive. Cursor-up sequ
 - **No cursor redraws.** When `ACCESSIBLE` is nonempty, never emit `HideCursor`, `ShowCursor`, alternate-screen switches, or carriage-return spinners.
 - **Meaning in words.** Pair every status change with a spoken word (`ok`, `error`, `warning`) so nothing relies on color or glyph recognition (`ux-cli-human-019`).
 - **One announcement per change.** Emit one line when an operation begins and one line when it finishes.
-- **Line-based prompts.** Present choices as numbered options and read full lines from `stdin`, keeping secret entry masked through the OS terminal rather than drawing custom mask characters.
+- **Line-based prompts.** Present choices as numbered options and read full lines from `stdin`, using the same [hidden reader](/knowledge/design/cli/prompts/) for secrets.
 
 ## Related
 

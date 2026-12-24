@@ -20,25 +20,25 @@ Follow [Loading](/knowledge/design/patterns/loading/) and [Motion](/knowledge/de
 | Duration and knowledge | Indicator on interactive terminal `stderr` | Indicator when animation is off |
 | --- | --- | --- |
 | Under 200 ms | None. Print only the final result or receipt. | None |
-| Over 200 ms, unknown total | Quiet single-line spinner with a present-participle label (`Checking token...`) | One static line (`Checking token...`) followed by the outcome line |
+| From 200 ms, unknown total | Quiet single-line spinner with a present-participle label (`Checking token...`) | One static line (`Checking token...`) followed by the outcome line |
 | Over 2 seconds, reliable total | Determinate progress bar with count and unit (`Pulling layers 3/7 · 48.2 MiB / 112.0 MiB`) | Periodic static lines at whole milestones, never carriage returns |
 
 Give a count or percentage only when the underlying source reports a reliable total. Don't invent fake progress steps or smooth across values the tool didn't observe.
 
 ## Quiet spinner behavior
 
-Keep animated waiting understated so it never draws more attention than an error or decision:
+Use `cliprompt.Session.Spin` for a wait with no known total. A terminal with `NO_COLOR` keeps the motion and label in the default foreground.
 
-- **Glyphs.** Draw a monochrome braille spinner in accent ink (`color.border.focus` in 24-bit color, cyan in 16-color `ANSI`), paired with steady body text beside it.
+- **Glyphs.** Draw a monochrome braille spinner in accent ink when available (`color.border.focus` in 24-bit color, cyan in 16-color `ANSI`), paired with steady body text beside it.
 - **Transient line.** Clear the spinner line when the step finishes and print the permanent outcome (`✓ Token verified.` or `✕ Token check failed.`) in its place.
 - **No flashing or ticking.** Keep text steady without per-second countdown ticks. If an external timeout applies, state the deadline once in the label.
 - **Cursor restoration.** Restore the terminal cursor on exit, failure, or `Ctrl+C`.
 
 ## Static fallback when animation turns off
 
-Suppress all animation, carriage returns (`\r`), and cursor-hiding escape sequences (`\x1b[?25l`) whenever any condition from [Plain mode and accessibility](/knowledge/design/cli/plain-mode/) turns animation off: redirected `stderr`, `--plain`, `--json`, `--quiet`, `TERM=dumb`, CI, agent mode, or screen-reader and reduced-motion modes.
+Suppress all animation, carriage returns (`\r`), and cursor-hiding escape sequences (`\x1b[?25l`) whenever any condition from [Plain mode and accessibility](/knowledge/design/cli/plain-mode/) turns animation off. This includes redirected `stdin` or `stderr`, `--plain`, `--json`, `--quiet`, `TERM=dumb`, CI, agent mode, or screen-reader and reduced-motion modes.
 
-In static mode, write one full line ending in a newline when a step begins and one when it finishes. Under `--quiet` or `--json`, suppress routine progress lines.
+For a slow step in static mode, write one full line after the delay and one when it finishes. Under `--quiet` or `--json`, suppress routine progress lines.
 
 ```text
 Checking token...

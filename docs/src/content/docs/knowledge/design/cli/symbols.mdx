@@ -19,7 +19,7 @@ Interactive steps and check summaries use three monochrome, single-column Unicod
 
 | Meaning | Unicode glyph | Code point | Plain-text fallback | Color role | Example |
 | --- | --- | --- | --- | --- | --- |
-| Done | `✓` | `U+2713` | `[ok]` (or `ok` for plain apply) | Done mark (neutral) | `✓ Token works.` |
+| Done | `✓` | `U+2713` | `[ok]` (or `ok` for plain apply) | Neutral (`color.state.ended.fg`) | `✓ Token works.` |
 | Failed | `✕` | `U+2715` | `error:` (or `[fail]` in checklists) | Error mark (red) | `✕ Token check failed.` |
 | Warning | `!` | `U+0021` | `!` (or `warning:`) | Warning mark (amber) | `! Token expires in 14 days.` |
 
@@ -41,9 +41,11 @@ Tables, status summaries, and live views inherit their process and priority symb
 
 ## Plain-text fallbacks
 
-Switch automatically from Unicode symbols to plain-text fallbacks when any of these conditions hold:
+A terminal keeps its marks under `NO_COLOR`. JSON omits them. Use the plain forms in the following cases.
 
-- The command runs in `--plain` mode or `AFAKT_OUTPUT=plain`.
+- The command runs in CI or agent mode.
+
+- The command resolves to plain mode or lacks terminal input.
 - The output stream isn't a terminal (redirected to a file or pipe).
 - `TERM` is `dumb` or empty.
 - The locale (`LC_ALL`, `LC_CTYPE`, or `LANG`) doesn't advertise UTF-8.
@@ -53,7 +55,7 @@ In checklist output, plain-text lines keep the same order and wording:
 
 ```text
 [ok] Token works.
-[ok] Saved in your keychain as "primary". Expires Dec 23, 2027.
+[ok] Saved secret "primary".
 [ok] Profile claude-code:primary is ready.
 ```
 
@@ -66,7 +68,7 @@ Skip emoji such as check boxes, red crosses, warning triangles, or rockets. Emoj
 {/* vale Google.Exclamation = NO */}
 {/* vale proselint.Exclamation = NO */}
 <DoDont rule="Use monochrome single-width marks paired with words">
-  <Fragment slot="do">`✓ Saved in your keychain as "primary".`</Fragment>
+  <Fragment slot="do">`✓ Saved secret "primary".`</Fragment>
   <Fragment slot="dont">`✅ Awesome! Saved in your keychain! 🎉`</Fragment>
 </DoDont>
 {/* vale proselint.Exclamation = YES */}

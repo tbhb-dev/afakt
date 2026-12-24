@@ -33,7 +33,9 @@ Report each failure once, at the process boundary on `stderr`, as one line witho
 error: <code>: <what failed>. <why it failed>. <next command>
 ```
 
-Keep the `error: <code>:` prefix in every text mode so callers and logs can match the stable code without parsing prose. When `stderr` connects to an interactive color terminal, style the segments inline without changing the plain text:
+In human and plain text, `cmdutil.Exit` appends `hint(err)` to the diagnostic on the same line. Supply a command when it can resolve the failure. Escape control characters in both the message and the hint. Leave an empty hint out and preserve the exit status.
+
+Keep the `error: <code>:` prefix in every text mode so callers and logs can match the stable code without parsing prose. When [color is available](/knowledge/design/cli/plain-mode/) on `stderr`, style the segments inline without changing the plain text:
 
 - `error:` in error ink (`role.alarm-high.11` / red)
 - `<code>` in bold or muted ink
@@ -44,31 +46,31 @@ In `--json` mode, write one compact JSON error object on `stderr` with `schema_v
 
 | Missing prerequisite | One-line diagnostic on `stderr` |
 | --- | --- |
-| Missing provider tool | `error: missing-dependency: Can't start Claude sign-in because claude isn't on PATH. Install claude, then run afakt llm profile create claude-code primary.` |
-| Missing server | `error: unavailable: Can't reach the afakt server at 127.0.0.1:8080. Start it with afakt server start, or pass --local.` |
-| Missing credentials | `error: missing-credentials: No stored token for claude-code:primary. Run afakt secret create claude-code primary.` |
-| Invalid arguments | `error: usage: --limit must be at least 1. Run afakt workload list --help.` |
+| Missing provider tool | `error: missing-dependency: Can't start Claude sign-in because claude isn't on PATH. Install claude, then run afakt llm profile create claude-code primary` |
+| Missing server | `error: unavailable: Can't reach the afakt server at 127.0.0.1:8080. Run afakt server start` |
+| Missing credentials | `error: missing-credentials: No stored token for claude-code:primary. Run afakt secret create claude-code-oauth-token primary` |
+| Invalid arguments | `error: usage: --limit must be at least 1. Run afakt workload list --help` |
 
 ## Next-step hints and renewal reminders
 
-After a setup or creation command succeeds interactively, end with one concrete command the reader can run next on `stderr`, with the command highlighted in accent ink:
+After a setup or creation command succeeds interactively, end with one concrete command the reader can run next on `stderr`, using accent ink when color is available:
 
 ```text
 ✓ Profile claude-code:primary is ready.
 Try it: afakt workload run --local --llm claude-code:primary -- claude
 ```
 
-When a stored credential approaches expiry (within 30 days), write one warning line on `stderr` with the exact renewal command:
+For an expiry warning, identify the secret and finish with `afakt secret rotate NAME` on `stderr`.
 
 ```text
-! Token for claude-code:primary expires on Dec 23, 2027 (18 days left). Renew with: afakt secret renew primary
+! Token for "primary" expires soon. Run afakt secret rotate primary
 ```
 
 {/* vale ai-tells.ColonUsage = NO */}
 {/* vale ai-tells.NounString = NO */}
 {/* vale Vale.Spelling = NO */}
 <DoDont rule="End every actionable failure with the exact next command">
-  <Fragment slot="do">`error: missing-credentials: No sign-in found for claude-code:primary. Run afakt llm profile create claude-code primary.`</Fragment>
+  <Fragment slot="do">`error: missing-credentials: No sign-in found for claude-code:primary. Run afakt llm profile create claude-code primary`</Fragment>
   <Fragment slot="dont">`error: failure: Authentication failed.`</Fragment>
 </DoDont>
 {/* vale Vale.Spelling = YES */}
