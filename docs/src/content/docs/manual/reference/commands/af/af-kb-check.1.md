@@ -43,6 +43,8 @@ Use the direct command to check the repository's knowledge base pages and record
 
 Each `PAGE` is an absolute path or a path relative to the current folder. The command still checks every page, then reports only the findings that concern those pages. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
 
+From any folder of the checkout, you can also use `bazelisk run //cmd/af -- kb check`, which builds `af` first. A relative `PAGE` or `--root` starts at the folder where you typed the command.
+
 The report goes to standard output, with the number of errors, advice, and checked pages. In text, the findings are in groups by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
 
 ## Options
@@ -142,6 +144,12 @@ Show the findings that concern one page.
 
 ```sh
 af kb check docs/src/content/docs/manual/explanation/workloads/index.md
+```
+
+Build `af` and check one page from `docs/src`.
+
+```sh
+bazelisk run //cmd/af -- kb check content/docs/manual/explanation/workloads/index.md
 ```
 
 Check what's staged for the next commit.
