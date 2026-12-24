@@ -17,6 +17,7 @@ go_library(
         "guard.go",
         "serve.go",
         "session.go",
+        "violation.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/guestconn",
     visibility = ["//:__subpackages__"],
@@ -37,11 +38,13 @@ go_test(
         "exec_test.go",
         "guard_test.go",
         "serve_test.go",
+        "violation_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":guestconn",
         "//api/guest/v1",
+        "//internal/domain/workload",
         "//internal/support/guestconn",
     ],
 )
