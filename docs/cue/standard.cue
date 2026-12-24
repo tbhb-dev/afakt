@@ -3,7 +3,7 @@
 
 package docs
 
-if frontmatter.type == "Standard" {
+pages: "Standard": {
 	frontmatter: #StandardFrontmatter
 
 	// standards-001 applies to sections, leaving subheadings to the author.

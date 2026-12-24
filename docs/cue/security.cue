@@ -107,8 +107,8 @@ import (
 
 #Assumption: {
 	#SecurityItem...
-	status~(S)!:          _
-	type!:                "Security Assumption"
+	status~(S)!: _
+	type!:       "Security Assumption"
 	"x-afakt-relations"?: #Relations & {#type: "Security Assumption", #retired: S == "deprecated"} & {
 		"relied-on-by"?: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
 	}
@@ -132,49 +132,57 @@ _securityPage: {
 	#sections: [...string]
 	frontmatter: {
 		"x-afakt-label"!: =~"^\(#prefix)[0-9]+$"
-		title!:           strings.HasSuffix(" (" + frontmatter."x-afakt-label" + ")")
-		sidebar!: order!: strconv.Atoi(strings.TrimPrefix(frontmatter."x-afakt-label", #prefix))
 		...
 	}
 	outline: {
 		preamble: []
-		headings: [{level: 1, title: frontmatter.title, blocks: [_, ...]}, ...{level: >=2}]
-		sections: [for h in outline.headings if h.level == 2 {h.title}]
 		sections: #sections
 		...
 	}
+	if frontmatter.title != _|_ {
+		frontmatter: {
+			title!: strings.HasSuffix(" (" + frontmatter."x-afakt-label" + ")")
+			sidebar!: order!: strconv.Atoi(strings.TrimPrefix(frontmatter."x-afakt-label", #prefix))
+		}
+		outline: {
+			headings: [{level: 1, title: frontmatter.title, blocks: [_, ...]}, ...{level: >=2}]
+			sections: [for h in outline.headings if h.level == 2 {h.title}]
+		}
+	}
 }
 
-if frontmatter.type == "Security Control" {
+pages: "Security Control": {
 	_securityPage & {#prefix: "C", #sections: ["How it works", "Requirements", "Limits", "Source files"]}
 	frontmatter: #Control
 }
-if frontmatter.type == "Threat" {
+pages: "Threat": {
 	_securityPage & {#prefix: "R", #sections: ["Attack", "Controls", "Residual"]}
 	frontmatter: #Threat
-	frontmatter: "x-afakt-threat-risk"!: #Risk[frontmatter."x-afakt-threat-severity"][frontmatter."x-afakt-threat-likelihood"]
+	if frontmatter.title != _|_ {
+		frontmatter: "x-afakt-threat-risk"!: #Risk[frontmatter."x-afakt-threat-severity"][frontmatter."x-afakt-threat-likelihood"]
+	}
 }
-if frontmatter.type == "Host Guarantee" {
+pages: "Host Guarantee": {
 	_securityPage & {#prefix: "G", #sections: ["Upheld by"]}
 	frontmatter: #Guarantee
 }
-if frontmatter.type == "Trust Zone" {
+pages: "Trust Zone": {
 	_securityPage & {#prefix: "Z", #sections: ["Boundaries"]}
 	frontmatter: #Zone
 }
-if frontmatter.type == "Trust Boundary" {
+pages: "Trust Boundary": {
 	_securityPage & {#prefix: "TB", #sections: ["What crosses", "What protects it"]}
 	frontmatter: #TrustBoundary
 }
-if frontmatter.type == "Threat Actor" {
+pages: "Threat Actor": {
 	_securityPage & {#prefix: "TA", #sections: ["Starts with", "Wants", "Threats"]}
 	frontmatter: #ThreatActor
 }
-if frontmatter.type == "Security Assumption" {
+pages: "Security Assumption": {
 	_securityPage & {#prefix: "A", #sections: ["If it's wrong"]}
 	frontmatter: #Assumption
 }
-if frontmatter.type == "Asset" {
+pages: "Asset": {
 	_securityPage & {#prefix: "AF", #sections: ["Location", "When it's destroyed", "Controls"]}
 	frontmatter: #Asset
 }

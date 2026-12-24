@@ -74,12 +74,12 @@ import (
 	}
 }
 
-if frontmatter.type == "Term" {
+pages: "Term": {
 	frontmatter: #TermFrontmatter
 	outline: headings: [...{level: >=2}]
 }
 
-if frontmatter.type == "Term Alias" {
+pages: "Term Alias": {
 	frontmatter: #TermAliasFrontmatter
 	if frontmatter."x-afakt-alias-kind" == "former-name" {
 		frontmatter: "x-afakt-term-alias-status"!: "retired"
