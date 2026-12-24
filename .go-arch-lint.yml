@@ -84,6 +84,8 @@ components:
   apigen: {in: internal/apigen/**}
   prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
+  supervisor: {in: internal/adapter/supervisor}
+  supervisor_guesttest: {in: internal/adapter/supervisor/guesttest}  # the supervisor against the guest's end
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
@@ -273,6 +275,9 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
+  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, api]}
+  supervisor_guesttest:
+    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, guest, s_guestconn, api]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
