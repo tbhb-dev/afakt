@@ -16,9 +16,11 @@ const { chromium } = await import("playwright")
 const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, host: "127.0.0.1" } })
 const browser = await chromium.launch()
 try {
-  const folder = "src/rules/engineering"
-  const files = readdirSync(folder, { recursive: true }).filter(file => file.endsWith(".yaml"))
-  const total = files.reduce((count, file) => count + Object.keys(parse(readFileSync(join(folder, file), "utf8"))["x-afakt-rules"]).length, 0)
+  const topicsOf = area => readdirSync(`src/rules/${area}`, { recursive: true }).filter(file => file.endsWith(".yaml"))
+    .map(file => ({ file, rules: parse(readFileSync(join("src/rules", area, file), "utf8"))["x-afakt-rules"] }))
+  const idsOf = topics => topics.flatMap(({ rules }) => Object.keys(rules)).sort()
+  const files = topicsOf("engineering")
+  const total = idsOf(files).length
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
@@ -46,7 +48,7 @@ try {
   assert.equal(Number(note.match(/, and (\d+) topics? with a page of (?:its|their) own$/)?.[1] ?? 0), remaining)
   if (remaining) assert.ok((await links.last().boundingBox()).y < (await search.boundingBox()).y)
   assert.equal(await search.getByRole("status").textContent(), `${total} rules in this list`)
-  assert.equal(await rows.count(), total)
+  assert.deepEqual((await ids()).sort(), idsOf(files))
   assert.ok(await fits())
   await accessible()
   await topic.selectOption({ label: "Shell" })
@@ -99,10 +101,9 @@ try {
   // A topic below another one has its own rules, page, and copy.
   await page.goto(list)
   await search.waitFor()
-  const rulesOf = file => Object.keys(parse(readFileSync(join(folder, file), "utf8"))["x-afakt-rules"]).sort()
   for (const [label, file] of [["Go", "go.yaml"], ["Go testing", "go/testing.yaml"]]) {
     await topic.selectOption({ label })
-    assert.deepEqual(await ids(), rulesOf(file))
+    assert.deepEqual(await ids(), idsOf(files.filter(topic => topic.file === file)))
   }
   await rows.getByRole("link", { name: "go-testing-025", exact: true }).click()
   await page.waitForURL(`${list}go/testing/#go-testing-025`)
@@ -112,13 +113,35 @@ try {
   await page.goto(`${list}go/#go-013`)
   assert.ok(await page.getByRole("heading", { name: "go-013", exact: true }).isVisible())
 
+  // Design has a list of its own, with only its rules.
+  const design = new URL("knowledge/design/rules/", server.resolvedUrls.local[0]).href
+  const designTopics = topicsOf("design")
+  await page.goto(design)
+  await search.waitFor()
+  assert.deepEqual((await ids()).sort(), idsOf(designTopics))
+  assert.equal(await page.getByRole("heading", { name: "Topics with a page of their own" }).count(), 0)
+  assert.ok(await fits())
+  await accessible()
+  // The keyboard alone filters the list and opens a rule.
+  await topic.focus()
+  await page.keyboard.press("h")
+  const human = designTopics.find(({ file }) => file === "ux-cli-human.yaml").rules
+  assert.deepEqual(await ids(), Object.keys(human).sort())
+  await verified.selectOption({ label: "Program" })
+  assert.deepEqual(await ids(), Object.keys(human).filter(id => human[id].verification.some(({ method }) => method === "test")).sort())
+  await rows.getByRole("link", { name: "ux-cli-human-029", exact: true }).press("Enter")
+  await page.waitForURL(`${design}ux-cli-human/#ux-cli-human-029`)
+  assert.ok(await page.getByRole("heading", { name: "ux-cli-human-029", exact: true }).isVisible())
+  assert.ok(await fits())
+  await accessible()
+
   const noScript = await browser.newPage({ javaScriptEnabled: false })
   await noScript.goto(`${list}?topic=shell&level=should&verification=program`)
   assert.equal(await noScript.locator("[data-rule]:visible").count(), total)
   assert.ok(await noScript.locator("search[aria-label='Filter rules']").isHidden())
 
   const source = `/${route}`
-  const copy = path => readFileSync(`dist/${route}${path}index.md`, "utf8")
+  const copy = (path, list = route) => readFileSync(`dist/${list}${path}index.md`, "utf8")
   assert.ok(copy("").includes(`---\n\n${note}\n\n`))
   if (remaining) assert.ok(copy("").indexOf("\n## Topics with a page of their own\n") < copy("").indexOf("\n## [Shell]"))
   assert.ok(copy("").includes(`- [shell-005](${source}shell/index.md#shell-005) (must) Remove scratch files on exit.`))
@@ -133,6 +156,10 @@ try {
   }
   // The other half of the old shell-005, which temporary-files-001 has now.
   assert.ok(!copy("shell/").includes("mktemp_test"))
+  const designCopy = copy("", "knowledge/design/rules/")
+  assert.deepEqual([...designCopy.matchAll(/^- \[([\w-]+)\]\(\/knowledge\/design\/rules\//gm)].map(match => match[1]).sort(), idsOf(designTopics))
+  assert.doesNotMatch(copy(""), /^- \[ux-cli-/m)
+  assert.match(copy("ux-cli-agent/", "knowledge/design/rules/"), /^## ux-cli-agent-015$/m)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

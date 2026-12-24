@@ -36,10 +36,7 @@ function check(dir) {
   if (dir !== root && pages.length > 0 && !manual && !isComponent(dir, pages)) {
     const index = pages.find(e => /^index\.mdx?$/.test(e.name))
     if (!index) {
-      // The two CLI rules form a group without a separate overview page.
-      if (dir !== join(root, "knowledge/design/rules")) {
-        failures.push(`${dir}: section has no index page`)
-      }
+      failures.push(`${dir}: section has no index page`)
     } else {
       const text = readFileSync(join(dir, index.name), "utf8")
       const head = /^---\n([\s\S]*?)\n---/.exec(text)
