@@ -42,6 +42,19 @@ func TestUpdateAvailableError(t *testing.T) {
 	}
 }
 
+func TestStartDir(t *testing.T) {
+	t.Parallel()
+
+	for value, want := range map[string]string{"": ".", "/checkout/docs": "/checkout/docs"} {
+		got := cmdutil.StartDir(func(name string) string {
+			return map[string]string{"BUILD_WORKING_DIRECTORY": value}[name]
+		})
+		if got != want {
+			t.Errorf("StartDir() with %q = %q, want %q", value, got, want)
+		}
+	}
+}
+
 func TestExit(t *testing.T) {
 	t.Parallel()
 

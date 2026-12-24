@@ -84,6 +84,29 @@ func TestCorpus(t *testing.T) {
 	}
 }
 
+//nolint:exhaustruct_v5 // Tests set only the fields under inspection.
+func TestPageDescriptions(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		title, summary, tags   any
+		wantTitle, wantSummary string
+		wantTags               []string
+	}{
+		{nil, nil, nil, "", "", nil},
+		{"Pear", "Green.", []any{"ripe", 3, "sweet"}, "Pear", "Green.", []string{"ripe", "sweet"}},
+		{3, []any{"Green"}, "red", "", "", nil},
+	} {
+		page := &kb.Page{Data: map[string]any{
+			"title": row.title, "description": row.summary, "tags": row.tags,
+		}}
+		if page.Title() != row.wantTitle || page.Description() != row.wantSummary ||
+			!slices.Equal(page.Tags(), row.wantTags) {
+			t.Errorf("%v: got %q, %q, %q", page.Data, page.Title(), page.Description(), page.Tags())
+		}
+	}
+}
+
 func TestIsRecord(t *testing.T) {
 	t.Parallel()
 
