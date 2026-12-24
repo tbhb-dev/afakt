@@ -672,7 +672,7 @@ func TestOneSession(t *testing.T) {
 		<-machine.control
 		synctest.Wait()
 
-		control := <-machine.control
+		control := <-machine.control // the chosen one's
 		after := send(t, spare, http.MethodPost, "http://host/v1/control", http.NoBody)
 
 		late, err := machine.guest.Connect(t.Context(), machine.dial())
@@ -680,12 +680,9 @@ func TestOneSession(t *testing.T) {
 			_, err = late.Read(make([]byte, 1))
 		}
 
-		if early != 0 || after != 0 || err == nil || !ended(first) || ended(chosen) {
+		others := early != 0 || after != 0 || err == nil || !ended(first) || ended(chosen)
+		if others || control == nil || len(machine.control) != 0 {
 			t.Errorf("another connection counts: %d, %d, %v", early, after, err)
-		}
-
-		if len(machine.control) != 0 || control == nil {
-			t.Error("Ready ran more than once")
 		}
 
 		superseded(t, machine, 3) // first, spare, and late

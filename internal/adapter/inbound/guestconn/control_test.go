@@ -479,16 +479,11 @@ func TestCallWaits(t *testing.T) {
 		machine.send(t, callID,
 			`{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
 
-		err := <-answered
-		if err != nil {
-			t.Error(err)
-		}
-
 		cancel()
 
-		err = <-canceled
-		if !errors.Is(err, guestconn.ErrNoAnswer) || !errors.Is(err, context.Canceled) {
-			t.Error("canceled:", err)
+		got, err := <-answered, <-canceled
+		if got != nil || !errors.Is(err, guestconn.ErrNoAnswer) || !errors.Is(err, context.Canceled) {
+			t.Error("answered, and canceled:", got, err)
 		}
 
 		_ = machine.client.Close()
@@ -595,9 +590,8 @@ func TestExitBeforeDone(t *testing.T) {
 			default:
 			}
 
-			got := <-machine.exited
-			if got.RequestId != callID {
-				t.Error("exited:", got)
+			if (<-machine.exited).RequestId != callID {
+				t.Error("exited out of order")
 			}
 		}
 
