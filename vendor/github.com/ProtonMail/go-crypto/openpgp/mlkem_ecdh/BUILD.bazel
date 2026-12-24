@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mlkem_ecdh",
+    srcs = ["mlkem_ecdh.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/mlkem_ecdh",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/mlkem_ecdh",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/aes/keywrap",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/internal/ecc",
+        "//vendor/github.com/cloudflare/circl/kem",
+        "//vendor/golang.org/x/crypto/sha3",
+    ],
+)

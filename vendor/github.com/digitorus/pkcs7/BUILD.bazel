@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkcs7",
+    srcs = [
+        "ber.go",
+        "decrypt.go",
+        "encrypt.go",
+        "kem.go",
+        "pkcs7.go",
+        "sign.go",
+        "verify.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/digitorus/pkcs7",
+    importpath = "github.com/digitorus/pkcs7",
+    visibility = ["//visibility:public"],
+)

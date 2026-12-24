@@ -13,6 +13,7 @@ vendored_library(
     deps = [
         "//vendor/github.com/ProtonMail/go-crypto/eax",
         "//vendor/github.com/ProtonMail/go-crypto/ocb",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
         "//vendor/golang.org/x/crypto/cast5",
     ],
 )

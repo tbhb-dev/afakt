@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "k12",
+    srcs = ["k12.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/xof/k12",
+    importpath = "github.com/cloudflare/circl/xof/k12",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/internal/sha3",
+        "//vendor/github.com/cloudflare/circl/simd/keccakf1600",
+    ],
+)

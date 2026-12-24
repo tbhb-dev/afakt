@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bundle",
+    srcs = [
+        "bundle.go",
+        "bundle_v2.go",
+        "options.go",
+        "signature_content.go",
+        "verification_content.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/pkg/bundle",
+    importpath = "github.com/sigstore/sigstore-go/pkg/bundle",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/in-toto/attestation/go/v1:go",
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/dsse",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1:bundle",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v2:bundle",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/dsse",
+        "//vendor/github.com/sigstore/sigstore-go/internal/certificate",
+        "//vendor/github.com/sigstore/sigstore-go/internal/limits",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/root",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/tlog",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/verify",
+        "//vendor/golang.org/x/mod/semver",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+    ],
+)
