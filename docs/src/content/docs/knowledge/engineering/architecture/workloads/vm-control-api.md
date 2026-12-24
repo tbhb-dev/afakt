@@ -66,7 +66,7 @@ The contract for that connection follows these principles:
 - **Without the right certificate, nothing gets to the HTTP/2 parser.** A handshake that fails or stalls closes this socket and has no effect on others.
 - **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
 - **`Authorization` headers have no effect** on the guest connection.
-- **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything.
+- **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything. This stops once a control stream has opened: that session is then the only one that the host serves, and it closes every other connection.
 - **Streams may open only after the hello.**
 - **The control stream is one `POST`.** A second one, or another HTTP method on that path, ends the session.
 
@@ -126,7 +126,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `timeout_ms` | 0 to 3,600,000 | The time for this call, from its arrival. 0 or a missing value means the default of the method |
+| `timeout_ms` | 0 to 3,600,000 | The time for this call, from its arrival. 0 or a missing value means the default of the method, if it has one |
 | `traceparent`, `tracestate` | Up to 55 and 512 characters | The trace that the call belongs to, as in [W3C Trace Context](https://www.w3.org/TR/trace-context/) |
 
 ### Cancel and time limits
@@ -134,8 +134,9 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 - **`$/cancelRequest {"id": "c_…"}`** cancels a call. The guest stops the work and returns `-32800`, or returns the result if the work has finished. **It never ends a task.** Only `signal` does.
 - **It doesn't detach anyone either.** Open tunnels go on.
 - **The guest never cancels anything,** because the host doesn't run calls for it. A `$/cancelRequest` from the guest counts as a dropped message.
-- **The guest ends a call after `timeout_ms`,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
+- **The guest ends a call after `timeout_ms` or the method's default,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
 - **The host waits 1 second longer** and then sends `$/cancelRequest`. A guest that never answers can't keep a caller waiting.
+- **`container.create`, `container.start`, `exec`, `attach`, and `signal` have no default** on either end. A guest that's paused for a long time can still finish them. The host stops waiting when the caller cancels, or when the session is over.
 - **A value above the ceiling** of the method fails with `-32602`.
 
 ### Errors
@@ -172,7 +173,7 @@ One reason applies to any method: `too_many_calls` (`-32004`). The guest returns
 
 ## Methods
 
-Calls go from the host to the guest, which sends the answers. After a break, the host may repeat a call according to the *Repeat* column. *By ID* means a repeat is only safe while the guest agent remembers the first call. Time limits appear as the default followed by the ceiling.
+Calls go from the host to the guest, which sends the answers. After a break, the host may repeat a call according to the *Repeat* column. *By ID* means a repeat is only safe while the guest agent remembers the first call. Time limits appear as the default followed by the ceiling. *None* is a method without a default.
 
 | Method | What it does | Repeat | Time |
 | --- | --- | --- | --- |
@@ -184,18 +185,18 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | `workspace.export` | Sends a new workspace image. Builders only | Yes | 10 min, 1 h |
 | `writeRunFiles` | Replaces `/input` and `/context` | Yes | 30 s, 5 min |
 | `extractChanges` | Sends `/output` as an archive | Yes | 10 min, 1 h |
-| `container.create` | Creates a container, and starts nothing | Yes | 10 min, 1 h |
-| `container.start` | Starts its first process | Yes | 10 s, 60 s |
+| `container.create` | Creates a container, and starts nothing | Yes | None, 1 h |
+| `container.start` | Starts its first process | Yes | None, 60 s |
 | `container.stop` | Ends its processes | Yes | Grace period and 10 s, 2 min |
 | `container.remove` | Deletes it | Yes | 60 s, 10 min |
 | `container.status` | Lists the containers and their states | Yes | 1 s, 5 s |
 | `container.update` | Changes its limits | Yes | 1 s, 5 s |
 | `container.pause`, `container.unpause` | Freezes and thaws it | Yes | 1 s, 5 s |
-| `exec` | Starts a command | Yes | 10 s, 60 s |
+| `exec` | Starts a command | Yes | None, 60 s |
 | `debug` | Starts a debug container | Yes | 10 s, 60 s |
-| `attach` | Opens another tunnel to a task | Yes | 1 s, 5 s |
+| `attach` | Opens another tunnel to a task | Yes | None, 5 s |
 | `confirmOutput` | Says how much output the host has stored | Yes | 1 s, 5 s |
-| `signal` | Sends a signal to a task | Yes, it arrives again | 1 s, 5 s |
+| `signal` | Sends a signal to a task | Yes, it arrives again | None, 5 s |
 | `top` | Lists the processes of a container | Yes | 1 s, 5 s |
 | `openPort` | Connects to a port in the guest | No | 1 s, 5 s |
 | `watchPorts`, `unwatchPorts` | Reports open ports | Yes | 1 s, 5 s |
@@ -854,7 +855,8 @@ For a workload on a server, a command or a port also has to get from the host to
 | What | Limit | Afterwards |
 | --- | --- | --- |
 | Control message | 64 KiB, 32 levels deep | Session ends |
-| Concurrent calls | `max_calls`, up to 16 | The next one gets `too_many_calls` |
+| Concurrent calls | `max_calls`, up to 16. `health` and `shutdown` don't count | The next one gets `too_many_calls` |
+| Concurrent calls of `health` | 16 | The next one gets `too_many_calls` |
 | Message in a tunnel | 32 KiB | Session ends |
 | HTTP/2 frame | 16 KiB. The host announces that as `SETTINGS_MAX_FRAME_SIZE`, or else honest traffic goes over it | Session ends |
 | Headers of a stream | 8 frames (`HEADERS` and `CONTINUATION`) and 32 KiB | Session ends |
@@ -875,7 +877,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | --- | --- | --- |
 | A control message, from its first byte to its last | None | |
 | A frame in a tunnel, from its first byte to its last | 2 s | Tunnel closes |
-| Writing a control message | None. Each call has its own limit | The call fails |
+| Writing a control message | None. A call leaves with its caller, or at its limit | The call fails |
 | Writing a frame to a tunnel, other than a task's | 2 s | Tunnel closes |
 | Writing a task's input or output | None | |
 | Between two messages | None | |
@@ -928,7 +930,7 @@ These came from running hostile guests against a prototype:
 
 - **The frame counter sits between TLS and HTTP/2.** It's a `net.Conn` that reads the 9-byte header of each frame. Go's own limits let 100,000 `SETTINGS` frames through. Because the wrapper isn't a TLS connection for Go, the server has to run with [`SetUnencryptedHTTP2(true)`](https://pkg.go.dev/net/http#Protocols.SetUnencryptedHTTP2). It only gets connections that have authenticated. HTTP/1 is off on that server.
 - **Put a lock around each deadline.** If a handler has returned, a call of [`ResponseController.SetWriteDeadline`](https://pkg.go.dev/net/http#ResponseController.SetWriteDeadline) crashes the process with Go 1.27.3. `SetReadDeadline` does the same. Every such call from another goroutine has to take a lock that it shares with the writes. Before returning, a handler sets the write deadline to now and marks the stream as closed under the lock, in that order. Later calls get an error.
-- **A control message has no deadline,** neither for reading nor for writing. After a pause, the timer of a deadline can fire although the bytes are there already. The writer waits inside `net/http`, and each call leaves at its own time limit.
+- **A control message has no deadline,** neither for reading nor for writing. After a pause, the timer of a deadline can fire although the bytes are there already. The writer waits inside `net/http`, and each call leaves with its caller, or at its limit.
 - **When a session ends, set all write deadlines to now.** Otherwise a blocked writer keeps the close waiting. Every open call has to fail over to the journal within 100 ms.
 - **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or certificate closes one connection.
 - **Build with Go 1.27.5 or newer.** Older releases of 1.27 have a [memory error in the JSON decoder](https://pkg.go.dev/vuln/GO-2026-7038).
@@ -1008,7 +1010,7 @@ The VM image does have a release of its own. [VM images](vm-images.md#contract-w
 
 ![The guest agent dials and does TLS with a certificate on each end. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
 
-**Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, a newer session takes over, or the guest breaks the protocol or goes over a limit on what it sends. Silence doesn't end it. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the workload counts as `lost`.
+**Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, a newer session takes over before the control stream has opened, or the guest breaks the protocol or goes over a limit on what it sends. Silence doesn't end it. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the workload counts as `lost`.
 
 | Who | What happens when a session ends |
 | --- | --- |
@@ -1132,7 +1134,18 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 
 On the main branch, these parts of the new protocol are still unused: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
-At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. It also sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, the stream ends without an exit code. A task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.start` takes a `tunnel` too, but no terminal size. A reader that pauses holds up its stream, without a time limit, and gets all of the output. On a second stream, it takes the command's input, the end of the input, and terminal sizes. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet. The calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`, each with its default time limit. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it. The host drops an answer that no call waits for, and doesn't count those yet. The host also takes `container.exited` from the guest. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host). When the session ends, whoever reads a command's output still gets everything that had arrived, with the exit code. Other methods and notifications are still to come.
+At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet.
+
+- **A task's output:** the guest sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, the stream ends without an exit code. A reader that pauses holds up its stream, without a time limit, and gets all of the output.
+- **A task's input:** on a second stream, the guest takes the command's input, the end of the input, and terminal sizes.
+- **Opening the streams:** a task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.start` takes a `tunnel` too, but no terminal size. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream.
+- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it, so such a call runs on and keeps its place.
+- **Checks:** the host drops an answer that no call waits for, up to the rate for dropped messages. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
+- **The end:** the session that opens its control stream first is the only one. When it ends, the exit reports that had arrived reach the supervisor before it learns of the end, and whoever reads a command's output still gets everything that had arrived, with the exit code.
+
+Other methods and notifications are still to come.
+
+When a call fails, `message` has the text of the guest's own error, cut to 2,048 bytes. A call that panics gets a fixed text. The guest's log names the type of the panic's value and the place of the panic. It leaves out the value, because that can hold a credential.
 
 Before networking, the new protocol replaces the old one in one step because networking needs it. They don't run side by side. Initially, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. After networking come the calls for files, Git, and workspaces.
 

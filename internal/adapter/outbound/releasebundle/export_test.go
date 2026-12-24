@@ -5,7 +5,6 @@ package releasebundle
 
 import (
 	"context"
-	"io"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
@@ -17,12 +16,11 @@ var TrustedRoot = trustedRoot //nolint:gochecknoglobals // It exports it to the 
 // VerifyWith is Verify with another trusted root. A virtual Sigstore issues no
 // SCT, so unless strict it does not ask for one.
 func VerifyWith(
-	trusted root.TrustedMaterial, strict bool, release releaselist.Release,
-	archive io.Reader, signature []byte,
+	trusted root.TrustedMaterial, strict bool, release releaselist.Release, signature []byte,
 ) error {
 	local := verifier{trusted: trusted, noSCT: !strict}
 
-	return local.verify(context.Background(), release, "linux_amd64", archive, signature, "")
+	return local.verify(context.Background(), release, "linux_amd64", signature, "")
 }
 
 // VerifyDigestWith exercises strict signature checking with saved trust material.

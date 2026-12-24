@@ -32,8 +32,9 @@ var (
 	ErrNoHello = errors.New("guest sent no hello in time")
 	// ErrStream is a guest that opened a stream that it may not open.
 	ErrStream = errors.New("guest opened a stream that isn't allowed")
-	// ErrSuperseded is a session that isn't the newest one.
-	ErrSuperseded = errors.New("a newer guest session took over")
+	// ErrSuperseded is a connection that lost to another one: to a newer
+	// session, or to the one whose control stream opened.
+	ErrSuperseded = errors.New("another guest session took over")
 	// ErrStopped is a session that Serve ended because it ends.
 	ErrStopped = errors.New("stopped serving the guest")
 	// ErrLost is a connection that closed for any other reason: the guest
@@ -45,15 +46,18 @@ var (
 type Config struct {
 	Dial Dial
 	// Ready gets the control stream of a session once it's open, in a goroutine
-	// of its own. Nothing waits for it to return.
+	// of its own. Nothing waits for it to return. Only one session of a Serve
+	// gets this far.
 	Ready func(*Control)
 	// Exited is told how a container's first process ended, at most once for
 	// each container.start, and before the Ended of its session. The guest isn't
-	// read until it returns, so it mustn't block or wait for a call.
+	// read until it returns, so it mustn't block, or wait for a call or for
+	// Control.Done.
 	Exited func(guestv1.ContainerExitedParams)
 	// Ended is told why each accepted connection ended. A connection that was
 	// closed because of the limits on new connections and on those without a
-	// hello gets no call. Calls can overlap.
+	// hello gets no call. Calls can overlap. A stray connection gets one too, so
+	// only Control.Done says that a session is over.
 	Ended func(reason error)
 }
 
@@ -72,6 +76,11 @@ type server struct {
 	mu      sync.Mutex
 	current *session
 	newest  int // the highest session_seq that a hello had
+	// chosen is the session whose control stream opened. It's set once, before
+	// decided ends taken.
+	chosen  *session
+	taken   context.Context //nolint:containedctx // ends as chosen is set
+	decided context.CancelFunc
 }
 
 // Serve accepts the connections of one workload's VM and serves a session on
@@ -93,6 +102,9 @@ func Serve(ctx context.Context, listener net.Listener, host *shared.Host, config
 
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
+
+	srv.taken, srv.decided = context.WithCancel(context.Background())
+	defer srv.decided()
 
 	defer func() {
 		cancel()
@@ -150,12 +162,12 @@ func (s *server) admit(now time.Time) bool {
 }
 
 // adopt makes next the workload's session, and ends the one before it. It
-// refuses a session that isn't newer.
+// refuses a session that isn't newer, and each one once another is chosen.
 func (s *server) adopt(next *session, seq int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if seq <= s.newest {
+	if seq <= s.newest || s.chosen != nil {
 		return false
 	}
 
@@ -164,6 +176,22 @@ func (s *server) adopt(next *session, seq int) bool {
 	}
 
 	s.current, s.newest = next, seq
+
+	return true
+}
+
+// choose makes next, whose control stream opens, the only session from now on.
+// It refuses one that a newer session has taken over from.
+func (s *server) choose(next *session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.current != next || s.chosen != nil {
+		return false
+	}
+
+	s.chosen = next
+	s.decided()
 
 	return true
 }
