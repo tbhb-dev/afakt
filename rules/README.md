@@ -8,7 +8,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 
 | Family | Load from | Contents |
 | --- | --- | --- |
-| docs | `@afakt_rules//docs:defs.bzl` | `standards_docs` and `arc42_docs` |
+| docs | `@afakt_rules//docs:defs.bzl` | `arc42_docs` |
 | shell | `@afakt_rules//shell:defs.bzl` | Bash launchers and tool runfiles |
 | format | `@afakt_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |
 | lint | `@afakt_rules//lint:defs.bzl` | `gitleaks_test`, `gitleaks_history`, `gitleaks_history_test`, `ryl_test`, `tombi_test`, `rumdl_test`, `editorconfig_checker_test`, `actionlint_test`, `zizmor_test`, `shellcheck_test`, `shfmt_test`, `bats_test`, `codeowners_test`, `vale_test`, `vale_sync`, `cspell_test`, `design_test`, `designs_index`, `designs_index_test`, and the generic `tree_check_test` |

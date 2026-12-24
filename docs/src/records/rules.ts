@@ -12,7 +12,6 @@ export const ruleList = {
   engineering: { title: "Rules", description: "Repository rules and how to verify them." },
   design: { title: "Design rules", description: "Rules for the design of afakt and how to verify them." },
 }
-export const remainingTitle = "Topics with a page of their own"
 export const verificationLabel = { test: "Program", inspection: "Review" } as const
 const catalog = (area: Area) => `/knowledge/${area}/rules/`
 
@@ -29,9 +28,8 @@ export async function topicPaths(area: Area) {
 /** What the list of an area shows. */
 export async function list(area: Area) {
   const sections = await Promise.all((await topics(area)).map(topic))
-  const remaining = await unconverted(area)
-  const note = listNote(sections.flatMap(({ rules }) => rules).length, sections.length, remaining.length)
-  return { ...ruleList[area], sections, remaining, note }
+  const note = listNote(sections.flatMap(({ rules }) => rules).length, sections.length)
+  return { ...ruleList[area], sections, note }
 }
 
 /** The table of contents of a topic's page. */
@@ -67,10 +65,4 @@ export async function topic({ id, data }: Rules) {
     exceptions: (data["x-afakt-exceptions"] ?? []).map(prose),
     related,
   }
-}
-
-export async function unconverted(area: Area) {
-  const entries = await getCollection("docs", ({ id, data }) => id.startsWith(catalog(area).slice(1)) && data.type === "Standard")
-  return entries.map(({ id, data }) => ({ title: data.title, href: `/${id}/` }))
-    .sort((a, b) => a.title.localeCompare(b.title) || a.href.localeCompare(b.href))
 }
