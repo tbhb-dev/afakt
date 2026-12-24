@@ -17,8 +17,11 @@ const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, ho
 const browser = await chromium.launch()
 try {
   const topicsOf = area => readdirSync(`src/rules/${area}`, { recursive: true }).filter(file => file.endsWith(".yaml"))
-    .map(file => ({ file, rules: parse(readFileSync(join("src/rules", area, file), "utf8"))["x-afakt-rules"] }))
+    .map(file => ({ file, data: parse(readFileSync(join("src/rules", area, file), "utf8")) }))
+    .map(({ file, data }) => ({ file, title: data.title, rules: data["x-afakt-rules"] }))
   const idsOf = topics => topics.flatMap(({ rules }) => Object.keys(rules)).sort()
+  // Each section of a list is a topic, and nothing else has a section.
+  const titles = topics => topics.map(({ title }) => title).sort()
   const files = topicsOf("engineering")
   const total = idsOf(files).length
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
@@ -33,6 +36,7 @@ try {
   const rows = page.locator("[data-rule]:visible")
   const ids = () => rows.evaluateAll(nodes => nodes.map(node => node.dataset.rule))
   const shell = (...numbers) => numbers.map(n => `shell-${String(n).padStart(3, "0")}`)
+  const headings = async () => (await page.locator("[data-rule-catalog] h2").allTextContents()).sort()
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
   const accessible = async () => {
     await page.evaluate(axe.source)
@@ -41,12 +45,9 @@ try {
   }
 
   await page.goto(list)
-  const links = page.locator("section", { has: page.getByRole("heading", { name: "Topics with a page of their own" }) }).getByRole("link")
-  const remaining = await links.count()
   const note = (await page.locator(".page-attributes dd").last().textContent()).trim()
-  assert.ok(note.startsWith(`${total} rules in ${files.length} topics`), note)
-  assert.equal(Number(note.match(/, and (\d+) topics? with a page of (?:its|their) own$/)?.[1] ?? 0), remaining)
-  if (remaining) assert.ok((await links.last().boundingBox()).y < (await search.boundingBox()).y)
+  assert.equal(note, `${total} rules in ${files.length} topics`)
+  assert.deepEqual(await headings(), titles(files))
   assert.equal(await search.getByRole("status").textContent(), `${total} rules in this list`)
   assert.deepEqual((await ids()).sort(), idsOf(files))
   assert.ok(await fits())
@@ -119,7 +120,7 @@ try {
   await page.goto(design)
   await search.waitFor()
   assert.deepEqual((await ids()).sort(), idsOf(designTopics))
-  assert.equal(await page.getByRole("heading", { name: "Topics with a page of their own" }).count(), 0)
+  assert.deepEqual(await headings(), titles(designTopics))
   assert.ok(await fits())
   await accessible()
   // The keyboard alone filters the list and opens a rule.
@@ -143,7 +144,8 @@ try {
   const source = `/${route}`
   const copy = (path, list = route) => readFileSync(`dist/${list}${path}index.md`, "utf8")
   assert.ok(copy("").includes(`---\n\n${note}\n\n`))
-  if (remaining) assert.ok(copy("").indexOf("\n## Topics with a page of their own\n") < copy("").indexOf("\n## [Shell]"))
+  const copied = text => [...text.matchAll(/^## (?:\[(.+)\]\(.+\)|(.+))$/gm)].map(match => match[1] ?? match[2]).sort()
+  assert.deepEqual(copied(copy("")), titles(files))
   assert.ok(copy("").includes(`- [shell-005](${source}shell/index.md#shell-005) (must) Remove scratch files on exit.`))
   assert.ok(copy("").includes(`- [shell-009](${source}shell/index.md#shell-009) (must) Explain each \`shellcheck disable\` comment.`))
   assert.match(copy("shell/"), /^## shell-005$/m)
@@ -157,6 +159,7 @@ try {
   // The other half of the old shell-005, which temporary-files-001 has now.
   assert.ok(!copy("shell/").includes("mktemp_test"))
   const designCopy = copy("", "knowledge/design/rules/")
+  assert.deepEqual(copied(designCopy), titles(designTopics))
   assert.deepEqual([...designCopy.matchAll(/^- \[([\w-]+)\]\(\/knowledge\/design\/rules\//gm)].map(match => match[1]).sort(), idsOf(designTopics))
   assert.doesNotMatch(copy(""), /^- \[ux-cli-/m)
   assert.match(copy("ux-cli-agent/", "knowledge/design/rules/"), /^## ux-cli-agent-015$/m)

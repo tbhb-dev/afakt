@@ -209,6 +209,7 @@ js_test(
         ":node_modules/remark-parse",
         ":node_modules/unified",
         ":node_modules/yaml",
+        ":schema",
         ":shared_cue_schema",
         "@afakt_rules//pins:cue",
     ],
