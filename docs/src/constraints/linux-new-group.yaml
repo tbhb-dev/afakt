@@ -8,7 +8,7 @@ x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: Linux
   fact: doesn't provide a new group to programs that already run
-x-afakt-consequence: After somebody joins the `kvm` group, a running `systemd` still starts services without it. A restart of the computer fixes that.
+x-afakt-consequence: After somebody joins the `kvm` group, a running `systemd` still starts services without it. That lasts until this `systemd` restarts, at the latest with the computer.
 x-afakt-platforms:
   - Linux
 x-afakt-look-again: A way to join a group without a restart
