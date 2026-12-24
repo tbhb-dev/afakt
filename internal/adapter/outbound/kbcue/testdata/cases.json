@@ -17,6 +17,8 @@
   {"name": "missing pages", "want": "pages", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\nrecords: {}"}},
   {"name": "pages not struct", "want": "struct", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: 1\nrecords: {}"}},
   {"name": "missing records", "want": "records", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}"}},
+  {"name": "missing #Common", "want": "#Common or #Record", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}\nrecords: {}\n#Record: {}"}},
+  {"name": "missing #Record", "want": "#Common or #Record", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}\nrecords: {}\n#Common: {}"}},
   {"name": "missing generic", "want": "generic", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\npages: {Index: {}, Standard: {}}\nrecords: {}"}},
   {"name": "incomplete page entry", "want": "pages.Bad", "set": {"docs/cue/b.cue": "package docs\npages: Bad: nope"}}
 ]

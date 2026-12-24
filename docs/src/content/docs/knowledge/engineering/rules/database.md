@@ -19,7 +19,7 @@ Use this standard to design Postgres tables that read alike across services and 
 
 ## Scope
 
-Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.md) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.
+Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](../../../../../rules/engineering/time.yaml) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.
 
 ## Rules
 
@@ -117,8 +117,8 @@ A `must` rule requires compliance unless an exception here allows a departure. A
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Naming standard](naming.md)
-- [Time standard](time.md)
+- [Naming standard](../../../../../rules/engineering/naming.yaml)
+- [Time standard](../../../../../rules/engineering/time.yaml)
 - [Security standard](security.md)
 - [Go service standard](../../../../../rules/engineering/go/service.yaml)
-- [Data formats standard](data-formats.md)
+- [Data formats standard](../../../../../rules/engineering/data-formats.yaml)

@@ -70,7 +70,7 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
-	return true, errors.Join(lock.Close())
+	return true, errors.Join(lock.Unlock())
 }
 
 // Adopt returns the guest of a running unmanaged workload. It never boots one.
@@ -83,7 +83,7 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 	if !errors.Is(err, files.ErrLocked) {
 		if err == nil {
-			err = lock.Close()
+			err = lock.Unlock()
 		}
 
 		return nil, errors.Join(workload.ErrStopped, err)
@@ -198,7 +198,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 		return errors.Join(err)
 	}
 
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Unlock() }()
 
 	_, err = os.Lstat(filepath.Join(dir, "managed"))
 	if !errors.Is(err, os.ErrNotExist) {

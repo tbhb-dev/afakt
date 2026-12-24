@@ -58,7 +58,7 @@ jobs:
     needs: [version, queue]
     strategy:
       matrix:
-        os: [ubuntu-26.04, macos-latest]
+        os: [ubuntu-26.04, xcode-27]
     runs-on: ${{ matrix.os }}
     environment: cache
     timeout-minutes: 30
@@ -69,18 +69,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Select the CI Xcode toolchain
-        if: runner.os == 'macOS'
-        run: |
-          source=/Applications/Xcode_26.6.app
-          dest=/Applications/Xcode.app
-          test -x "$source/Contents/Developer/usr/bin/xcodebuild"
-          if [[ ! "$source" -ef "$dest" ]]; then sudo ln -sfn "$source" "$dest"; fi
-          echo "DEVELOPER_DIR=$dest/Contents/Developer" >> "$GITHUB_ENV"
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
         with:
           bazelrc: |
-            build:macos --xcode_version=26.6
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
       - uses: ./.github/actions/remote-cache
         with:
