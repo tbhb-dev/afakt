@@ -17,13 +17,13 @@ Place validation errors beside the field. Confirm routine success briefly beside
 
 Log events as facts. Use Watch for conditions under observation. Ask for a decision when work can wait without risk. Send none of these through the urgent alarm channel.
 
-Only a new [alarm](/knowledge/design/patterns/alarms/) of the level `now` interrupts. [Alarm delivery](/knowledge/engineering/architecture/alarms/delivery/) says which alarms send a text message or call. Group repeats by incident. Dismiss removes a notice. Acknowledge records awareness of an alarm. The cause still needs attention.
+Only a new [alarm](/knowledge/design/patterns/alarms/) of the level `now` interrupts. [Alarm delivery](/knowledge/engineering/architecture/alarms/delivery/) says which alarms send a text message or call. There’s [one alarm for each cause](/knowledge/engineering/architecture/alarms/#from-a-fault-to-an-alarm), so show one notice for it. Dismiss removes a notice. Acknowledge records awareness of an alarm. The cause still needs attention.
 
 ### Across views
 
 Label a pushed update Event in the conversation. Link it to the same factory record and deduplicate by event identifier.
 
-**Keyboard and speech.** Let Tab reach actions and Dismiss. Announce routine results at polite priority, and a new alarm of the level `now` once at assertive priority. Never move focus or put the only recovery action in a timed message.
+**Keyboard and speech.** Let Tab reach actions and Dismiss. Announce routine results at polite priority, and a new alarm of the level `now` once at assertive priority, unless it’s shelved. Never move focus or put the only recovery action in a timed message.
 
 **Phone.** Use one compact banner before content. Open linked detail in the session sheet. Withhold private details on a locked device.
 
