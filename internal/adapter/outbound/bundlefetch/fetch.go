@@ -5,7 +5,6 @@
 package bundlefetch
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -26,11 +25,13 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
 	documentLimit = 1 << 20
 	silenceLimit  = 30 * time.Second
+	downloadLimit = 6 * time.Hour // A slow download that still moves may go on.
 	fileMode      = 0o600
 )
 
@@ -46,12 +47,29 @@ type Fetcher struct {
 func (f Fetcher) Signature(
 	ctx context.Context, release releaselist.Release, platform string,
 ) ([]byte, error) {
-	repo, desc, err := f.find(ctx, release, platform, ".sigstore.json")
+	var data []byte
+
+	listed := release.Platforms[platform]
+	err := f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+		var err error
+
+		data, err = signature(ctx, repo, listed, platform)
+
+		return err
+	})
+
+	return data, err
+}
+
+func signature(
+	ctx context.Context, repo *remote.Repository, listed releaselist.Platform, platform string,
+) ([]byte, error) {
+	desc, err := find(ctx, repo, platform, ".sigstore.json")
 	if err != nil {
 		return nil, err
 	}
 
-	if desc.Digest.String() == release.Platforms[platform].Digest {
+	if desc.Digest.String() == listed.Digest {
 		return nil, fmt.Errorf("%w: the signature has the digest of the archive", errRelease)
 	}
 
@@ -73,48 +91,63 @@ func (f Fetcher) Signature(
 func (f Fetcher) Archive(
 	ctx context.Context, release releaselist.Release, platform, path string,
 ) error {
-	repo, desc, err := f.find(ctx, release, platform, "")
-	if err != nil {
-		return err
-	}
-
 	listed := release.Platforms[platform]
-	if desc.Digest.String() != listed.Digest || desc.Size != listed.Size {
-		return mismatch(desc.Size, desc.Digest.String(), listed.Size, listed.Digest)
-	}
 
-	return save(ctx, repo, desc, path)
+	return f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+		desc, err := find(ctx, repo, platform, "")
+		if err != nil {
+			return err
+		}
+
+		if desc.Digest.String() != listed.Digest || desc.Size != listed.Size {
+			return mismatch(desc.Size, desc.Digest.String(), listed.Size, listed.Digest)
+		}
+
+		return save(ctx, repo, desc, path)
+	})
 }
 
-// find returns the layer of platform's bundle, or of the file with suffix beside it.
-func (f Fetcher) find(
-	ctx context.Context, release releaselist.Release, platform, suffix string,
-) (*remote.Repository, ocispec.Descriptor, error) {
-	var found ocispec.Descriptor
-
-	listed := release.Platforms[platform]
+// call runs try with the repository of listed, under one limit for all of its requests.
+func (f Fetcher) call(
+	ctx context.Context,
+	listed releaselist.Platform,
+	try func(context.Context, *remote.Repository) error,
+) error {
 	if listed.Size <= 0 || listed.Size == math.MaxInt64 {
-		return nil, found, errRelease
+		return errRelease
 	}
 
 	repo, err := f.repository(listed.Address)
 	if err != nil {
-		return nil, found, err
+		return err
 	}
 
+	// No fault page covers bundles, so an error has no fault.
+	return errors.Join(faults.Call(ctx, faults.Options{
+		Operation: "bundlefetch.fetch",
+		Subject:   repo.Reference.Registry,
+		Limit:     downloadLimit,
+		Tries:     1,
+	}, func(ctx context.Context) error { return try(ctx, repo) }))
+}
+
+// find returns the layer of platform's bundle, or of the file with suffix beside it.
+func find(
+	ctx context.Context, repo *remote.Repository, platform, suffix string,
+) (ocispec.Descriptor, error) {
 	manifest, err := documents(ctx, repo)
 	if err != nil {
-		return nil, found, err
+		return ocispec.Descriptor{}, err
 	}
 
 	name := "afakt-" + platform + ".tar.gz" + suffix
 
 	found, ok := layer(manifest, name)
 	if !ok {
-		return nil, found, fmt.Errorf("%w: missing %s", errRelease, name)
+		return found, fmt.Errorf("%w: missing %s", errRelease, name)
 	}
 
-	return repo, found, nil
+	return found, nil
 }
 
 func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, error) {
@@ -147,14 +180,9 @@ func (f Fetcher) repository(address string) (*remote.Repository, error) {
 		return nil, fmt.Errorf("%w: address must name a manifest digest", errRelease)
 	}
 
-	var web http.Client
-
-	base := cmp.Or(f.Transport, http.DefaultTransport)
-	web.Transport = &registryhttp.Transport{Base: base, Limit: silenceLimit}
-
 	var client auth.Client
 
-	client.Client, client.Cache = &web, auth.NewCache()
+	client.Client, client.Cache = faults.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
 	return repo, nil

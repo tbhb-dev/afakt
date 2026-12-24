@@ -54,6 +54,7 @@ type pull struct {
 	layer string // The digest of its layer.
 }
 
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func (f Fetcher) open(reference string) (*pull, error) {
 	repo, err := remote.NewRepository(reference)
 	// The parser's error repeats the reference, which may hold a password.
