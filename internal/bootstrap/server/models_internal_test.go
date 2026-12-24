@@ -334,6 +334,11 @@ func encoded() map[string][2]string {
 func TestCompressedAnswers(t *testing.T) {
 	t.Parallel()
 
+	// If the first part never arrives, the provider gives up instead of waiting for the
+	// time limit of the whole suite.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
 	next := make(chan struct{}, len(encoded())) // A failed answer leaves one behind.
 	answer := func(writer http.ResponseWriter, request *http.Request) {
 		coding := strings.Join(request.Header.Values("Accept-Encoding"), "|")
@@ -358,9 +363,11 @@ func TestCompressedAnswers(t *testing.T) {
 		_, _ = io.WriteString(writer, parts[0])
 		_ = http.NewResponseController(writer).Flush()
 
-		<-next
-
-		_, _ = io.WriteString(writer, parts[1])
+		select {
+		case <-next:
+			_, _ = io.WriteString(writer, parts[1])
+		case <-ctx.Done():
+		}
 	}
 	dial, roots := serveTLS(t, providerName, answer)
 	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)))
