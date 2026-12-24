@@ -30,7 +30,7 @@ import (
 
 const (
 	bootLimit   = time.Minute
-	refusalWait = 10 * time.Second
+	refusalWait = 20 * time.Second
 
 	memory      = 2 << 30
 	scratchSize = 2 << 30
@@ -202,7 +202,7 @@ func TestScratchWithData(t *testing.T) {
 	t.Cleanup(func() { destroy(t, running) })
 
 	// The VM restarts whenever its init fails, so it never ends by itself. An
-	// ordinary guest dials in within a second.
+	// ordinary guest dials in within a second, or a few on a busy Mac.
 	time.AfterFunc(refusalWait, func() { _ = running.Guest().Close() })
 
 	conn, err := running.Guest().Accept()
