@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "anyhash",
+    srcs = ["map.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/anyhash",
+    importpath = "cuelang.org/go/internal/anyhash",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = ["//vendor/cuelang.org/go/internal/anyunique"],
+)

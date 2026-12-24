@@ -159,7 +159,7 @@ func baseCorpus(ctx context.Context, root, base string) (*kb.Corpus, error) {
 
 type emptySchema struct{}
 
-func (emptySchema) Check(*kb.Page) []kbcheck.Failure { return nil }
+func (emptySchema) Check(*kb.Page) []kblint.Failure { return nil }
 
 type files func(string) bool
 

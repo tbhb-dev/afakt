@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["internal.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/encoding/internal",
+    importpath = "golang.org/x/text/encoding/internal",
+    visibility = ["//vendor/golang.org/x/text/encoding:__subpackages__"],
+    deps = [
+        "//vendor/golang.org/x/text/encoding",
+        "//vendor/golang.org/x/text/encoding/internal/identifier",
+        "//vendor/golang.org/x/text/transform",
+    ],
+)

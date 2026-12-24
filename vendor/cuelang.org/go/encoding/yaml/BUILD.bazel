@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "yaml",
+    srcs = ["yaml.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/yaml",
+    importpath = "cuelang.org/go/encoding/yaml",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/internal/encoding/yaml",
+        "//vendor/cuelang.org/go/internal/encoding/yaml/yamlbase",
+        "//vendor/cuelang.org/go/internal/source",
+        "//vendor/cuelang.org/go/internal/value",
+    ],
+)

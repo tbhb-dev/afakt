@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "layer",
+    srcs = ["layer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/core/layer",
+    importpath = "cuelang.org/go/internal/core/layer",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+)
