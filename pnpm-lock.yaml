@@ -203,6 +203,9 @@ importers:
       '@afakt/starlight-links':
         specifier: workspace:*
         version: link:../starlight-links
+      '@afakt/starlight-theme':
+        specifier: workspace:*
+        version: link:../starlight-theme
       yaml:
         specifier: 2.9.1
         version: 2.9.1
