@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "cliprompt",
+    srcs = [
+        "cliprompt.go",
+        "secret_other.go",
+        "secret_unix.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/support/cliprompt",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "cliprompt_test",
+    srcs = ["cliprompt_unix_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            ":cliprompt",
+            "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:darwin": [
+            ":cliprompt",
+            "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:ios": [
+            ":cliprompt",
+            "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:linux": [
+            ":cliprompt",
+            "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "//conditions:default": [],
+    }),
+)
