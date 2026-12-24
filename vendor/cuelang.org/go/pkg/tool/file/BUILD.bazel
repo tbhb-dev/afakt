@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "file",
+    srcs = [
+        "file.go",
+        "pkg.go",
+    ],
+    embedsrcs = ["pkg.cue"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/pkg/tool/file",
+    importpath = "cuelang.org/go/pkg/tool/file",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/pkg",
+        "//vendor/cuelang.org/go/internal/task",
+        "//vendor/cuelang.org/go/pkg/path",
+    ],
+)

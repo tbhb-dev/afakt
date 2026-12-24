@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "format",
+    srcs = [
+        "format.go",
+        "import.go",
+        "node.go",
+        "printer.go",
+        "style.go",
+        "style_ellipsis.go",
+        "style_inline.go",
+        "style_labels.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/cue/format",
+    importpath = "cuelang.org/go/cue/format",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/ast/astutil",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/parser",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal",
+        "//vendor/cuelang.org/go/internal/cueexperiment",
+        "//vendor/cuelang.org/go/internal/pretty",
+    ],
+)

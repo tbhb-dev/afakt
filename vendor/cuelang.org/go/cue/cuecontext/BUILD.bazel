@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cuecontext",
+    srcs = ["cuecontext.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/cue/cuecontext",
+    importpath = "cuelang.org/go/cue/cuecontext",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/inject/embed",
+        "//vendor/cuelang.org/go/internal",
+        "//vendor/cuelang.org/go/internal/core/runtime",
+        "//vendor/cuelang.org/go/internal/cuedebug",
+        "//vendor/cuelang.org/go/pkg",
+    ],
+)

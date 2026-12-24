@@ -4,14 +4,19 @@
 package hostconn_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json/v2"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
@@ -188,7 +193,8 @@ func TestCancelledByLoss(t *testing.T) {
 
 		host.calls <- "x"
 
-		host.expect(t, 1, `"code":-32006,"data":{"reason":"session_lost"},"message":"session lost"`)
+		host.expect(t, 1,
+			`"code":-32006,"data":{"reason":"session_lost"},"message":"the session was lost"`)
 		host.expect(t, 2, `"result"`)
 
 		err := <-served
@@ -230,17 +236,26 @@ func TestSlowHost(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // It replaces the program's log.
 func TestBadFunctions(t *testing.T) {
-	t.Parallel()
+	const secret = "hunter2" // of a panic
+
+	var logs bytes.Buffer
+
+	previous := slog.Default()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	synctest.Test(t, func(t *testing.T) {
 		//nolint:exhaustruct_v5 // the others are unknown
 		host, _, _ := serveCalls(t, hostconn.Calls{
 			Health: func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
-				panic("boom")
+				panic(fmt.Errorf("key %s: %w", secret, os.ErrPermission))
 			},
 			Signal: func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error) {
-				return guestv1.SignalResult{}, fmt.Errorf("open /secret: %w", os.ErrNotExist)
+				return guestv1.SignalResult{}, fmt.Errorf("write %s: %w",
+					"\xff"+strings.Repeat("é", 4000), syscall.ENOSPC)
 			},
 			Exec: func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error) {
 				id := strings.Repeat("a", shared.MaxMessage) // too large
@@ -249,17 +264,29 @@ func TestBadFunctions(t *testing.T) {
 			},
 		})
 
-		const internal = `"code":-32603,"data":{"reason":"internal"},"message":"internal"`
-
 		host.call(1, "health", `{}`)
-		host.expect(t, 1, internal)
+		host.expect(t, 1,
+			`"code":-32603,"data":{"reason":"internal"},"message":"the call panicked"}`)
+
+		logged := logs.String()
+		if strings.Contains(logged, secret) || !strings.Contains(logged, "type=*fmt.wrapError") ||
+			!strings.Contains(logged, "calls_test.go:") {
+			t.Errorf("log %s", logged)
+		}
+
 		host.call(2, "exec", command)
-		host.expect(t, 2, `"message":"result too large"`)
+		host.expect(t, 2, `"reason":"result_too_large"},"message":"the answer is too large"`)
 		host.call(3, "signal", `{"signal":"TERM","task_id":"one"}`)
 
-		got := <-host.answers
-		if strings.Contains(got, "secret") || !strings.Contains(got, internal) {
-			t.Errorf("answer %s", got)
+		var got guestv1.ErrorResponse
+
+		err := json.Unmarshal([]byte(<-host.answers), &got) // refuses invalid UTF-8
+		text := got.Error.Message
+
+		// The next character doesn't fit into the last byte.
+		if err != nil || got.Error.Data.Reason != "internal" || len(text) != 2047 ||
+			!utf8.ValidString(text) || !strings.HasPrefix(text, "write \uFFFDéé") {
+			t.Errorf("%d bytes, %+v: %v", len(text), got.Error, err)
 		}
 	})
 }

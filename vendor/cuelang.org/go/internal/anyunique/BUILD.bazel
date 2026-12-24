@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "anyunique",
+    srcs = ["unique.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/anyunique",
+    importpath = "cuelang.org/go/internal/anyunique",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+)

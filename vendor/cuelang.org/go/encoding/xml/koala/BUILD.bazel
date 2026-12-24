@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "koala",
+    srcs = ["decode.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/xml/koala",
+    importpath = "cuelang.org/go/encoding/xml/koala",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/token",
+    ],
+)
