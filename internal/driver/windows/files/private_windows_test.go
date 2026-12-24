@@ -81,7 +81,9 @@ func TestOwnedDirRefuses(t *testing.T) {
 	root := t.TempDir()
 	file, link := filepath.Join(root, "file"), filepath.Join(root, "link")
 	refused := map[string]error{
-		file: os.ErrPermission, link: os.ErrPermission, filepath.Join(root, "no", "parent"): os.ErrNotExist,
+		file:                                os.ErrPermission,
+		link:                                os.ErrPermission,
+		filepath.Join(root, "no", "parent"): os.ErrNotExist,
 	}
 
 	err := os.WriteFile(file, nil, 0o600)
