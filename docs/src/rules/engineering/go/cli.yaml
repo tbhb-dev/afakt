@@ -78,6 +78,8 @@ x-afakt-rules:
       - method: test
         program: //internal/cmdutil:cmdutil_test
         shows: "`TestCommandLayout` finds neither call in the code under `internal/cmd/`, nor in a helper that a command calls directly."
+      - method: inspection
+        shows: Where a changed command calls a helper that calls another one, or calls through an interface, neither call is anywhere down that chain.
   go-cli-009:
     level: must
     rule: Exercise each changed command as a built binary through `testscript`, and compare each stream and the exit status.

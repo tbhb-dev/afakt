@@ -14,6 +14,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`gosec` rule G101 finds nothing in the Go code, tests included, that looks like a credential."
+      - method: test
+        program: "@afakt_rules_go//:gitleaks_test"
+        shows: In the files of the rules module, `gitleaks` finds nothing that looks like a credential.
       - method: inspection
         shows: No literal in the change is a password, token, or key that a real service accepts, even if it looks like ordinary text.
   go-security-002:
@@ -45,6 +48,8 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`noctx` doesn't find an `exec.Command`, and where `gosec` rule G204 finds a program or an argument from a variable, a `nolint` comment gives the reason."
+      - method: inspection
+        shows: In `rules/go`, where neither linter runs, each child process starts with `exec.CommandContext`, a fixed program, and a list of arguments, and none is a shell that gets input.
   go-security-006:
     level: must
     rule: Build each outbound request with `http.NewRequestWithContext` and close each response body.
@@ -53,6 +58,8 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`noctx` finds a context on each outbound request, and `bodyclose` finds a call that closes each response body."
+      - method: inspection
+        shows: In `rules/go`, where neither linter runs, each outbound request comes from `http.NewRequestWithContext`, and the code closes each response body.
   go-security-007:
     level: must
     rule: Give each outbound client Transport Layer Security (TLS) 1.2 or later.
@@ -72,7 +79,7 @@ x-afakt-rules:
         program: //:golangci_lint_test
         shows: Where a file mode is above `0o600` or a folder mode above `0o750`, `gosec` rules G301, G302, and G306 find a `nolint` comment with the reason.
       - method: inspection
-        shows: A new folder has the mode `0o700`, and a new file comes from a call that sets its mode, unless a comment says why the content is public.
+        shows: A new folder has the mode `0o700`, and a new file comes from a call that sets its mode, which is `0o600` in `rules/go` too, unless a comment says why the content is public.
   go-security-009:
     level: must
     rule: Run `govulncheck_test` and `go_mod_scan_test` on every Go module.

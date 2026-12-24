@@ -14,6 +14,8 @@ x-afakt-rules:
       - method: test
         program: //:go_arch_lint_test
         shows: Each Go package belongs to a component of `.go-arch-lint.yml`, and an import from one component to another is on the first one's `mayDependOn` list.
+      - method: inspection
+        shows: In `rules/go`, which has no architecture check, the code that a change adds to a program is in the folder of its layer.
   go-boundaries-002:
     level: must
     rule: Allow command leaves to import their own domain package, `internal/cmdutil`, and their binary's factory package (`internal/cmd/<binary>/factory`). Forbid leaf-to-leaf, leaf-to-adapter, domain-to-adapter, domain-to-cmd, and adapter-to-wiring imports.
@@ -53,7 +55,7 @@ x-afakt-rules:
         program: //:go_arch_lint_test
         shows: No shared package imports a command package that its `mayDependOn` list leaves out.
       - method: inspection
-        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package outside `internal/cmdutil`, such as one in `internal/support`, has neither a command nor `cmdutil`.
+        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package outside `internal/cmdutil`, such as one in `internal/support`, has neither a command nor `cmdutil`, and no library in `rules/go` imports the package of a program.
   go-boundaries-006:
     level: must
     rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists.
@@ -63,7 +65,7 @@ x-afakt-rules:
         program: //:go_arch_lint_test
         shows: Every Go file belongs to a component, and each of its imports is on that component's `mayDependOn` or `canUse` list.
       - method: inspection
-        shows: Each component in `.go-arch-lint.yml` has the path of one package or vendor root.
+        shows: Each component in a `.go-arch-lint.yml` has the path of one package or vendor root, and the file of `rules/go` has one for each package, vendor root, and test helper there, with both lists.
   go-boundaries-007:
     level: must
     rule: Forbid production code from importing test helpers.
@@ -71,7 +73,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: bazel build
-        shows: Each production target builds, and Bazel refuses to build one that depends on a target with `testonly = True`.
+        shows: Each production target of both modules builds, and Bazel refuses to build one that depends on a target with `testonly = True`.
   go-boundaries-008:
     level: must
     rule: Forbid direct filesystem or process calls in command leaves.

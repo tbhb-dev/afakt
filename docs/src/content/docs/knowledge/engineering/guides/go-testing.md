@@ -6,7 +6,7 @@ x-afakt-id: 01makvv56cf0dab3j7g2mgm1tv
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:46:40Z"
+  at: "2026-12-24T15:00:00Z"
 ---
 
 # How to test Go code
@@ -96,6 +96,13 @@ find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec ca
 Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. Write a test for each block on its list.
 
 A test binary that starts itself again as a child doesn't count yet, and neither does a program that a test starts. A block can be on the list although a test runs it.
+
+`af pr coverage` skips `rules/go`. For a change there, run this in `rules/go`, with the package that you changed, and look for `DA:` lines that end in `,0`:
+
+```sh
+bazelisk coverage --combined_report=lcov --instrumentation_filter=//private //private/report:report_test
+cat "$(bazelisk info output_path)/_coverage/_coverage_report.dat"
+```
 
 ### Leave out code for a child process
 

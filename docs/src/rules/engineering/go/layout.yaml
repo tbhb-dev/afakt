@@ -59,6 +59,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`revive` finds a package comment in each package that has more than tests."
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: "`revive` finds one in each package of the rules module, too."
       - method: inspection
         shows: The package comment tells a reader something about the package that its name doesn't.
   go-layout-008:
@@ -70,7 +73,7 @@ x-afakt-rules:
         program: //:golangci_lint_test
         shows: Each Go file of the root module, tests included, is in a Bazel target that the linter reads.
       - method: inspection
-        shows: In `rules/go`, a `go_library` or `go_binary` names each Go file outside the fixtures, and a `go_test` names each `_test.go` file.
+        shows: In `rules/go`, a `go_library` or `go_binary` names each production file outside the fixtures, and a `go_test` names each `_test.go` file.
   go-layout-009:
     level: must
     rule: Put a package test in `<file>_test.go` beside the code it tests, and put fixtures in `testdata/` beside the test.
@@ -86,5 +89,8 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`gomoddirectives` finds no `replace` line in `go.mod`, apart from the modules on the allow list in `.golangci.yml`."
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
+        shows: The `go.mod` of the rules module has a `require` line for each module that its code imports.
       - method: inspection
-        shows: Each module that a change imports has a `require` line in the importing module's `go.mod`, no `go.mod` outside the root and the fixtures has a `replace` line, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.
+        shows: Outside `rules/go`, each module that a change imports has a `require` line in the importing module's `go.mod`, no `go.mod` outside the root and the fixtures has a `replace` line, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.

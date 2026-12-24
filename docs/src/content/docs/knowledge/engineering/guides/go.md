@@ -6,7 +6,7 @@ x-afakt-id: 01makvv54ge0gbajmwvga5cvjz
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:46:40Z"
+  at: "2026-12-24T15:00:00Z"
   x-afakt-contributors:
     - role: generated
       harness: codex:0.171.0
@@ -25,9 +25,24 @@ The [rules for Go](../../../../../rules/engineering/go.yaml) name a program for 
 The repository has two Go modules of its own: the root module, and the rules module in `rules/go`.
 
 - **Root module:** this is the only one that the targets in the root `BUILD.bazel` read. Two of them are `//:golangci_lint_test` and `//:go_arch_lint_test`.
-- **Rules module:** it has its own checks in `rules/go/tests/self`. They turn on fewer linters, and there's no architecture check. Until [`go-006`](../../../../../rules/engineering/go.yaml#go-006) and [`go-boundaries-010`](../../../../../rules/engineering/go/boundaries.yaml#go-boundaries-010) hold there, a reviewer checks the other rules by hand in that module. CI doesn't run its Gazelle, so after a change there, run `bazelisk run //:gazelle -- -mode=diff` in `rules/go`. It prints what's missing.
+- **Rules module:** it has its own checks, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`. They turn on fewer linters and formatters, and there's no architecture check. Where one of them checks a rule, the rule names it too. For the rest, the rule says what to look at.
 
 `//:nogo` isn't a test. Its analyzers run whenever Bazel compiles a package of the root module, and a finding fails the build.
+
+## Check the rules module by hand
+
+CI doesn't run these commands. Run them in `rules/go` after a change there. The first prints what's missing in a `BUILD.bazel` file. The last one runs linters from the root's `.golangci.yml`, so compare its list with the one on `main`:
+
+```sh
+bazelisk run //:gazelle -- -mode=diff
+bazelisk run @rules_go//go -- mod download
+bazelisk run --run_in_cwd //private:golangci_fmt_tool -- fmt --diff --no-config --enable goimports private tools
+bazelisk run --run_in_cwd //private:golangci_fmt_tool -- run --config ../../.golangci.yml \
+  --max-issues-per-linter 0 --max-same-issues 0 \
+  --enable-only bodyclose,cyclop,err113,errorlint,funlen,gocognit,gosec,noctx,wrapcheck ./...
+```
+
+`tests/self/BUILD.bazel` lists the targets and files that the module's own checks read. Add each new package and test there, because no check notices a missing one.
 
 ## Lint only your changed packages
 
