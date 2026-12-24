@@ -22,7 +22,8 @@ const (
 func (c *Client) ServerStatus(ctx context.Context) (port.ServerStatus, error) {
 	var status serverv1.ServerStatus
 
-	err := c.do(ctx, call{http.MethodGet, "/api/v1/server", nil, statusLimit, maxStatus, false}, &status)
+	ask := call{http.MethodGet, "/api/v1/server", nil, statusLimit, maxStatus, false}
+	err := c.do(ctx, ask, &status)
 
 	return port.ServerStatus{
 		Version: status.Version, PID: status.Pid, Requests: status.Requests,

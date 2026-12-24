@@ -289,7 +289,12 @@ func TestLostAnswer(t *testing.T) {
 	_, err := client.CreateLLMProfile(t.Context(), "claude-code", "primary", "secret_1")
 	for _, err := range []error{err, create(t, client)} {
 		requireCode(t, err, "server-stopped: ", "may have saved")
-		requireCode(t, err, "server-stopped: ", "afakt server start. Then run this command again to")
+		requireCode(
+			t,
+			err,
+			"server-stopped: ",
+			"afakt server start. Then run this command again to",
+		)
 	}
 
 	_, err = client.PrepareSecret(t.Context(), "claude", "token", false)

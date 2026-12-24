@@ -116,7 +116,8 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 	}
 
 	if ask.saves {
-		return 0, nil, stopped(" before it answered, and it may have saved your request", " to find out")
+		return 0, nil, stopped(" before it answered, and it may have saved your request",
+			" to find out")
 	}
 
 	return 0, nil, stopped(" before it answered", "")
@@ -193,32 +194,34 @@ func decode(status int, raw []byte, answer any) error {
 	// A server's text must not control the terminal.
 	words := strings.FieldsFunc(problem.Detail, unicode.IsControl)
 
-	message := strings.Join(words, " ")
-
-	for _, wrong := range problem.Errors {
-		message += hints[problem.Code+" "+wrong.Field]
+	wrong := "" // The server names one field at most.
+	if len(problem.Errors) > 0 {
+		wrong = problem.Errors[0].Field
 	}
 
-	return coded(problem.Code, message+hints[problem.Code])
+	return coded(problem.Code, strings.Join(words, " ")+hint(problem.Code, wrong))
 }
 
-const profileHint = ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
-
-// hints says what to do about an answer, by its code, or by its code and the field
-// that's wrong.
-//
-//nolint:gochecknoglobals // Go has no constant maps.
-var hints = map[string]string{
-	"profile-not-found":         profileHint,
-	"id-prefix-mismatch":        profileHint,
-	"invalid-request secret_id": ". Give one secret's whole ID, which starts with secret_",
+// hint says what to do about an error of the server, if its own text doesn't.
+func hint(code, field string) string {
+	switch {
+	case code == "profile-not-found", code == "id-prefix-mismatch":
+		return ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
+	case code == "invalid-request" && field == "secret_id":
+		return ". Give one secret's whole ID, which starts with secret_"
+	default:
+		return ""
+	}
 }
 
 func coded(code, message string) error { return &errs.CodeError{Code: code, Message: message} }
 
 func stopped(how, why string) error {
-	return coded("server-stopped", "The afakt server stopped"+how+". Start it in another terminal: "+
-		"afakt server start. Then run this command again"+why+".")
+	return coded(
+		"server-stopped",
+		"The afakt server stopped"+how+". Start it in another terminal: "+
+			"afakt server start. Then run this command again"+why+".",
+	)
 }
 
 func unreachable(more string) error {

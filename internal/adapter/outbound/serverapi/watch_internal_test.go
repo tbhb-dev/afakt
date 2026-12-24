@@ -139,71 +139,96 @@ func (s *server) busy() bool {
 	return len(s.conns) > 0 && s.conns[len(s.conns)-1].SetDeadline(time.Time{}) == nil
 }
 
+// watching is one use of Watch, and what came of it.
+type watching struct {
+	server
+
+	cancels bool          // The caller cancels the watch, and not its own context.
+	leaves  time.Duration // When the caller does so.
+
+	took  time.Duration
+	cause error
+	late  bool // A probe ran after the end.
+}
+
+func (w *watching) run(t *testing.T) {
+	t.Helper()
+
+	client := at("")
+	client.open = w.open
+
+	ctx, leave := context.WithCancelCause(t.Context())
+	defer leave(nil)
+
+	watched, cancel := client.Watch(ctx)
+	defer cancel()
+
+	start := time.Now()
+
+	select {
+	case <-watched.Done():
+	case <-time.After(w.leaves):
+		if w.cancels {
+			cancel()
+		} else {
+			leave(errStop)
+		}
+	}
+
+	<-watched.Done()
+
+	w.took, w.cause = time.Since(start), context.Cause(watched)
+
+	synctest.Wait()
+
+	probed, open := len(w.conns), w.busy()
+
+	<-time.After(5 * time.Second)
+
+	w.late = open || len(w.conns) > probed
+}
+
+// wants says how the watch has to end, and when.
+func (w *watching) wants(due time.Duration) (bool, time.Duration) {
+	failure, reported := errors.AsType[*errs.CodeError](w.cause)
+
+	switch {
+	case w.leaves > due:
+		return reported && failure.Code == "server-stopped", due
+	case w.cancels:
+		return errors.Is(w.cause, context.Canceled), w.leaves
+	default:
+		return errors.Is(w.cause, errStop), w.leaves
+	}
+}
+
 // Watch reports a server at its second miss in a row and never earlier, unless the caller
 // leaves first. The bubble also fails if a goroutine stays.
 func TestWatch(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		var (
-			fake    = server{plan: probes().Draw(run, "probes"), conns: nil, overlap: false}
-			cancels = rapid.Bool().Draw(run, "cancels")
-			// Half a millisecond keeps this apart from everything that the server does.
-			leaves = time.Duration(rapid.IntRange(0, 16_000).Draw(run, "leaves")) *
-				time.Millisecond + time.Millisecond/2
-			took  time.Duration
-			cause error
-			late  bool
-		)
+		var use watching
 
-		synctest.Test(t, func(t *testing.T) {
-			client := at("")
-			client.open = fake.open
+		use.plan = probes().Draw(run, "probes")
+		use.cancels = rapid.Bool().Draw(run, "cancels")
+		// Half a millisecond keeps this apart from everything that the server does.
+		use.leaves = time.Duration(rapid.IntRange(0, 16_000).Draw(run, "leaves"))*time.Millisecond +
+			time.Millisecond/2
 
-			ctx, leave := context.WithCancelCause(t.Context())
-			watched, cancel := client.Watch(ctx)
-			start := time.Now()
+		synctest.Test(t, use.run)
 
-			select {
-			case <-watched.Done():
-			case <-time.After(leaves):
-				if cancels {
-					cancel()
-				} else {
-					leave(errStop)
-				}
-			}
-
-			<-watched.Done()
-
-			took, cause = time.Since(start), context.Cause(watched)
-
-			synctest.Wait()
-
-			probed := len(fake.conns)
-			late = fake.busy()
-
-			<-time.After(5 * time.Second)
-
-			late = late || len(fake.conns) > probed
-
-			cancel()
-			leave(nil)
-		})
-
-		due, silent := report(fake.plan)
-		failure, reported := errors.AsType[*errs.CodeError](cause)
-
-		switch {
-		case fake.overlap, late:
-			run.Fatalf("a probe overlaps with another: %t, or outlives the watch: %t", fake.overlap, late)
-		case silent > 3*time.Second:
+		due, silent := report(use.plan)
+		if silent > 3*time.Second {
 			run.Fatalf("the server was silent for %s", silent)
-		case leaves < due && (took != leaves || cancels && !errors.Is(cause, context.Canceled) ||
-			!cancels && !errors.Is(cause, errStop)):
-			run.Fatalf("got %v after %s, want the caller's end after %s", cause, took, leaves)
-		case leaves > due && (took != due || !reported || failure.Code != "server-stopped"):
-			run.Fatalf("got %v after %s, want server-stopped after %s", cause, took, due)
+		}
+
+		if use.overlap || use.late {
+			run.Fatalf("probes overlap: %t, or outlive the watch: %t", use.overlap, use.late)
+		}
+
+		if right, at := use.wants(due); !right || use.took != at {
+			run.Fatalf("got %v after %s, want the end after %s", use.cause, use.took, at)
 		}
 	})
 }

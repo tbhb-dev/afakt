@@ -49,11 +49,11 @@ type LocalWorkloads interface {
 	View(ctx context.Context, workloadID string) (workload.LocalView, error)
 }
 
-// Data of the server's API. No value of a secret is in it.
-type (
-	Secret     = serverv1.Secret
-	LLMProfile = serverv1.LLMProfile
-)
+// Secret is the server's record of a secret, without its value.
+type Secret = serverv1.Secret
+
+// LLMProfile is the server's record of an LLM profile.
+type LLMProfile = serverv1.LLMProfile
 
 // ServerSecrets manages the secrets of the running server.
 type ServerSecrets interface {

@@ -12,13 +12,13 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 )
 
-const secretsPath = "/api/v1/secrets"
+const recordsPath = "/api/v1/secrets"
 
 // Secrets returns the records of all secrets, sorted by name.
 func (c *Client) Secrets(ctx context.Context) ([]serverv1.Secret, error) {
 	var list serverv1.SecretList
 
-	err := c.do(ctx, call{http.MethodGet, secretsPath, nil, shortLimit, maxList, false}, &list)
+	err := c.do(ctx, call{http.MethodGet, recordsPath, nil, shortLimit, maxList, false}, &list)
 
 	return list.Secrets, err
 }
@@ -35,7 +35,7 @@ func (c *Client) PrepareSecret(
 		Name: name, Type: kind, SkipCheck: &skipTool, Value: nil,
 	})
 	ask := call{
-		http.MethodPost, secretsPath + "?dry_run=true", body, prepareLimit, maxAnswer, false,
+		http.MethodPost, recordsPath + "?dry_run=true", body, prepareLimit, maxAnswer, false,
 	}
 	err := c.do(ctx, ask, &answer)
 
@@ -54,7 +54,7 @@ func (c *Client) CreateSecret(
 	body, _ := json.Marshal(serverv1.NewSecret{
 		Name: name, Type: kind, SkipCheck: &skipCheck, Value: &encoded,
 	})
-	ask := call{http.MethodPost, secretsPath, body, createLimit, maxAnswer, true}
+	ask := call{http.MethodPost, recordsPath, body, createLimit, maxAnswer, true}
 	err := c.do(ctx, ask, &record)
 
 	return record, err
