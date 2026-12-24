@@ -8,22 +8,34 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
+const configPerm, settingsPerm = 0o700, 0o600
+
+// The types of the lines that a check reads.
+const typeAssistant, typeResult = "assistant", "result"
+
+// checkLine is what a check reads from one line of Claude's stream-json output.
+//
+//nolint:tagliatelle // Claude's own names.
 type checkLine struct {
-	Type, Error    string
-	IsError        *bool `json:"is_error"`
-	NumTurns       int   `json:"num_turns"`
-	APIErrorStatus *int  `json:"api_error_status"`
+	Type           string `json:"type"`
+	Error          string `json:"error"`
+	IsError        *bool  `json:"is_error"`
+	NumTurns       int    `json:"num_turns"`
+	APIErrorStatus *int   `json:"api_error_status"`
 }
 
-// Check verifies a Claude Code OAuth token by running one minimal haiku request
-// with the token placed only in a private temporary settings.json file.
+// Check asks Claude to accept the token with one very small request. The token
+// is only in a private settings file, which is gone when Check returns.
 func (p *Provider) Check(
 	ctx context.Context, home string, value port.SecretValue,
 ) (port.SecretAccount, error) {
@@ -31,142 +43,151 @@ func (p *Provider) Check(
 
 	raw := value.Reveal()
 	defer clear(raw)
-	if err := validateToken(raw); err != nil {
+
+	err := validateToken(raw)
+	if err != nil {
 		return none, err
 	}
 
 	tool, err := p.claude.Find(ctx, home)
 	if err != nil {
-		return none, toolFailure(ctx, err, port.SecretToolMissing, port.SecretToolUntested)
+		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
 	}
 
-	cfg := filepath.Join(home, "config")
-	path := filepath.Join(cfg, "settings.json")
-	if err := writeSettings(cfg, path, raw); err != nil {
-		return none, errCode(port.SecretCheckFailed, "could not prepare Claude settings")
+	config := filepath.Join(home, "config")
+	settings := filepath.Join(config, "settings.json")
+
+	err = os.Mkdir(config, configPerm)
+	if err != nil {
+		return none, undecided("could not create a new folder for Claude's settings")
 	}
-	defer func() { _ = os.Remove(path) }()
+
+	// The folder is new, so whatever is in it came from this check.
+	defer func() { _ = os.Remove(settings) }()
+
+	err = writeSettings(settings, raw)
+	if err != nil {
+		return none, undecided("could not write Claude's settings")
+	}
 
 	out, status, err := tool.Output(ctx, home, []string{
-		"CLAUDE_CONFIG_DIR=" + cfg, "CLAUDE_CODE_TMPDIR=" + filepath.Join(home, "tmp"),
+		"CLAUDE_CONFIG_DIR=" + config, "CLAUDE_CODE_TMPDIR=" + filepath.Join(home, "tmp"),
 		"DISABLE_UPDATES=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 		"CLAUDE_CODE_MAX_RETRIES=2", "API_TIMEOUT_MS=30000",
 	}, "-p", "Say OK.", "--model", "haiku", "--tools", "", "--strict-mcp-config",
 		"--setting-sources", "user", "--no-session-persistence",
 		"--system-prompt", "Answer with OK.", "--output-format", "stream-json", "--verbose")
 	if err != nil {
-		return none, toolFailure(ctx, err)
+		return none, callFailure(ctx, port.SecretCheckFailed)
 	}
 
 	return none, parseCheck(out, status)
 }
 
-func writeSettings(dir, path string, token []byte) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	//nolint:gosec // Managed temporary config directory created above.
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	data, err := json.Marshal(struct {
-		Env map[string]string `json:"env"`
-	}{Env: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": string(token)}})
+// writeSettings refuses a file that already exists.
+func writeSettings(path string, token []byte) error {
+	data, err := json.Marshal(map[string]map[string]string{
+		"env": {"CLAUDE_CODE_OAUTH_TOKEN": string(token)},
+	})
 	defer clear(data)
-	if err == nil {
-		_, err = file.Write(data)
-	}
-	if err = errors.Join(err, file.Close()); err != nil {
-		_ = os.Remove(path)
 
-		return err
+	if err != nil {
+		return fmt.Errorf("encode settings: %w", err)
+	}
+
+	//nolint:gosec // The path is inside the private folder that Check created.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, settingsPerm)
+	if err != nil {
+		return fmt.Errorf("create settings: %w", err)
+	}
+
+	_, err = file.Write(data)
+
+	return errors.Join(err, file.Close())
+}
+
+// parseCheck decides from the whole output. Only a complete answer that fits
+// together says anything about the token.
+func parseCheck(out []byte, status int) error {
+	var categories []string
+
+	var results []checkLine
+
+	for raw := range bytes.Lines(out) {
+		line, err := decodeCheckLine(raw)
+		if err != nil {
+			return err
+		}
+
+		switch {
+		case line.Type == typeResult:
+			results = append(results, line)
+		case line.Error != "":
+			categories = append(categories, line.Error)
+		}
+	}
+
+	categories = slices.Compact(categories)
+	if len(results) != 1 || results[0].IsError == nil || len(categories) > 1 {
+		return undecided("incomplete or contradictory answer from Claude")
+	}
+
+	return evalResult(results[0], strings.Join(categories, ""), status)
+}
+
+// decodeCheckLine reads the fields only of the messages that a check uses,
+// because others can have fields with the same names and other types.
+func decodeCheckLine(raw []byte) (checkLine, error) {
+	var line checkLine
+
+	var kind struct {
+		Type string `json:"type"`
+	}
+
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return line, nil
+	}
+
+	err := json.Unmarshal(raw, &kind)
+	if err == nil && (kind.Type == typeAssistant || kind.Type == typeResult) {
+		err = json.Unmarshal(raw, &line)
+	}
+
+	if err != nil || raw[0] != '{' {
+		return line, undecided("unreadable answer from Claude")
+	}
+
+	return line, nil
+}
+
+// evalResult applies the table of answers in the architecture page on providers.
+func evalResult(result checkLine, category string, status int) error {
+	if *result.IsError {
+		return evalError(category, result.APIErrorStatus)
+	}
+
+	if status != 0 || result.NumTurns <= 0 || result.APIErrorStatus != nil || category != "" {
+		return undecided("unexpected answer from Claude")
 	}
 
 	return nil
 }
 
-func parseCheck(out []byte, status int) error {
-	var (
-		category string
-		result   *checkLine
-		results  int
-	)
-	for raw := range bytes.SplitSeq(out, []byte("\n")) {
-		msg, ok := decodeCheckLine(raw)
-		if !ok {
-			return errCode(port.SecretCheckFailed, "unreadable Claude check output")
-		}
-		if msg == nil {
-			continue
-		}
-		if msg.Type == "assistant" && msg.Error != "" {
-			if category != "" && category != msg.Error {
-				return errCode(port.SecretCheckFailed, "contradictory Claude check output")
-			}
-			category = msg.Error
-		}
-		if msg.Type == "result" {
-			results, result = results+1, msg
-		}
-	}
-	if result == nil || results != 1 || result.IsError == nil {
-		return errCode(port.SecretCheckFailed, "incomplete Claude check output")
+func evalError(category string, status *int) error {
+	refusals := []string{"authentication_failed", "oauth_org_not_allowed", "account_on_hold"}
+
+	switch {
+	case status == nil:
+		return undecided("Claude reported no status")
+	case category == "rate_limit" && *status == http.StatusTooManyRequests:
+		return nil
+	case slices.Contains(refusals, category) &&
+		(*status == http.StatusUnauthorized || *status == http.StatusForbidden):
+		return errCode(port.SecretValueRefused, "Claude refused the token")
 	}
 
-	return evalResult(result, category, status)
+	return undecided("Claude could not check the token")
 }
 
-func decodeCheckLine(raw []byte) (*checkLine, bool) {
-	line := bytes.TrimSpace(raw)
-	if len(line) == 0 {
-		return nil, true
-	}
-	var msg checkLine
-	if line[0] != '{' || json.Unmarshal(line, &msg) != nil {
-		return nil, false
-	}
-
-	return &msg, true
-}
-
-func evalResult(result *checkLine, category string, status int) error {
-	if !*result.IsError {
-		if status == 0 && result.NumTurns > 0 && result.APIErrorStatus == nil && category == "" {
-			return nil
-		}
-
-		return errCode(port.SecretCheckFailed, "unexpected Claude check result")
-	}
-	if result.APIErrorStatus == nil {
-		return errCode(port.SecretCheckFailed, "missing API error status")
-	}
-	code := *result.APIErrorStatus
-	switch category {
-	case "rate_limit":
-		if code == http.StatusTooManyRequests {
-			return nil
-		}
-	case "authentication_failed", "oauth_org_not_allowed", "account_on_hold":
-		if code == http.StatusUnauthorized || code == http.StatusForbidden {
-			return errCode(port.SecretValueRefused, "Claude refused the token")
-		}
-	}
-
-	return errCode(port.SecretCheckFailed, "Claude check could not verify the token")
-}
-
-func toolFailure(ctx context.Context, err error, pass ...port.SecretCode) error {
-	if known, ok := errors.AsType[*port.SecretError](err); ok {
-		if known.Code == port.SecretCancelled || known.Code == port.SecretTimeout {
-			return known
-		}
-		for _, code := range pass {
-			if known.Code == code {
-				return known
-			}
-		}
-	}
-
-	return callFailure(ctx, port.SecretCheckFailed)
-}
+func undecided(detail string) error { return errCode(port.SecretCheckFailed, detail) }

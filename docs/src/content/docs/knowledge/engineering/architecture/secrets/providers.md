@@ -69,7 +69,7 @@ type Person interface {
 4. Checks don't run behind a proxy yet. A local proxy to restrict connections to the vendor's hosts comes later.
 5. After the run, the server deletes the folder, but not before the store has the value.
 
-**The tool's output is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because `claude` prints the token there. At output that it doesn't recognize, it fails with `tool-failed`, and the error has only the exit status.
+**The tool's output is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because a sign-in can print a credential there. At output that it doesn't recognize, a sign-in fails with `tool-failed` and a [check](#checks) with `check-failed`. The error never quotes the output.
 
 **Ending a tool ends everything that it started,** through its process group, or a job object on Windows. A file in the folder has the tool's process ID and start time. After a crash of the server, the next start ends a tool that's still running. Then it deletes the folder, unless a [refresh](rotation.md#after-a-crash) can still use it.
 

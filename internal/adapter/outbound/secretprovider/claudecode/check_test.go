@@ -5,8 +5,7 @@ package claudecode_test
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,188 +19,209 @@ import (
 )
 
 const (
-	okLine      = `{"type":"result","is_error":false,"num_turns":1}` + "\n"
-	settingsRel = "config/settings.json"
+	okLine   = `{"type":"result","is_error":false,"num_turns":1}` + "\n"
+	apiCode  = `,"api_error_status":`
+	settings = "config/settings.json"
 )
 
-func fakeProvider(t *testing.T) *claudecode.Provider {
-	t.Helper()
-	src, err := os.ReadFile("testdata/claude.sh")
-	bin := t.TempDir()
-	//nolint:gosec // Test fixture executable copied to private temp dir.
-	if err == nil {
-		err = os.WriteFile(filepath.Join(bin, "claude"), src, 0o700)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	v := claudecode.Claude("")
-	v.Folders, v.Requirement = []string{bin}, ""
-
-	return claudecode.New(v)
-}
-
-func runCheck(t *testing.T, ctx context.Context, p *claudecode.Provider, home, tok, out string, st int) error {
-	t.Helper()
-	mustWrite(t, home, "out", out)
-	mustWrite(t, home, "status", strconv.Itoa(st))
-	_, err := safego.Run(t.Context(), func(_ context.Context) (port.SecretAccount, error) {
-		return p.Check(ctx, home, port.NewSecretValue([]byte(tok)))
-	})
-
-	return err
-}
-
-func errOut(cat, st string) string {
-	if st != "" {
-		st = `,"api_error_status":` + st
-	}
-
-	return fmt.Sprintf(`{"type":"assistant","error":%q}`+"\n"+`{"type":"result","is_error":true,"num_turns":1%s}`, cat, st)
+// failed is what claude prints for a failed request.
+func failed(category, status string) string {
+	return `{"type":"assistant","error":"` + category + `"}` + "\n" +
+		`{"type":"result","is_error":true,"num_turns":1` + status + "}\n"
 }
 
 //nolint:paralleltest // Captures slog default logger.
-func TestCheckResults(t *testing.T) {
-	p, logs, tok := fakeProvider(t), captureLogs(t), testToken()
-	ref, fail := port.SecretValueRefused, port.SecretCheckFailed
+func TestCheckAnswers(t *testing.T) {
+	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
+	refused, undecided := port.SecretValueRefused, port.SecretCheckFailed
+
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
-		n, o string
-		s    int
-		c    port.SecretCode
+		name, out string
+		status    int
+		code      port.SecretCode
 	}{
-		{"ok", okLine, 0, ""},
-		{"ok null", `{"type":"result","is_error":false,"num_turns":1,"api_error_status":null}`, 0, ""},
-		{"429", errOut("rate_limit", "429"), 1, ""},
-		{"auth 401", errOut("authentication_failed", "401"), 1, ref},
-		{"auth 403", errOut("authentication_failed", "403"), 1, ref},
-		{"org 401", errOut("oauth_org_not_allowed", "401"), 1, ref},
-		{"hold 403", errOut("account_on_hold", "403"), 1, ref},
-		{"auth no st", errOut("authentication_failed", ""), 1, fail},
-		{"auth null", errOut("authentication_failed", "null"), 1, fail},
-		{"rl 500", errOut("rate_limit", "500"), 1, fail},
-		{"bill 402", errOut("billing_error", "402"), 1, fail},
-		{"other 401", errOut("other", "401"), 1, fail},
-		{"conflict", `{"type":"assistant","error":"rate_limit"}` + "\n" + errOut("authentication_failed", "401"), 1, fail},
-		{"asst ok", `{"type":"assistant","error":"authentication_failed"}` + "\n" + okLine, 0, fail},
-		{"nonzero", okLine, 1, fail},
-		{"ok 500", `{"type":"result","is_error":false,"num_turns":1,"api_error_status":500}`, 0, fail},
-		{"0 turns", `{"type":"result","is_error":false,"num_turns":0}`, 0, fail},
-		{"no is_err", `{"type":"result","num_turns":1}`, 0, fail},
-		{"null err", `{"type":"result","is_error":null,"num_turns":1}`, 0, fail},
-		{"dup", okLine + okLine, 0, fail},
-		{"trailing", okLine + `{` + tok, 0, fail},
-		{"trunc", `{"type":"result","is_err` + tok, 0, fail},
-		{"array", `[]`, 0, fail},
-		{"empty", "", 0, fail},
+		{"accepted", okLine, 0, ""},
+		{"null status", strings.Replace(okLine, "}", apiCode+"null}", 1), 0, ""},
+		{"other message", `{"type":"system","error":{},"num_turns":""}` + "\n" + okLine, 0, ""},
+		{"quota", failed("rate_limit", apiCode+"429"), 1, ""},
+		{"refused 401", failed("authentication_failed", apiCode+"401"), 1, refused},
+		{"refused 403", failed("authentication_failed", apiCode+"403"), 1, refused},
+		{"organization", failed("oauth_org_not_allowed", apiCode+"401"), 1, refused},
+		{"on hold", failed("account_on_hold", apiCode+"403"), 1, refused},
+		{"refused, no status", failed("authentication_failed", ""), 1, undecided},
+		{"refused, null status", failed("authentication_failed", apiCode+"null"), 1, undecided},
+		{"quota, 500", failed("rate_limit", apiCode+"500"), 1, undecided},
+		{"billing", failed("billing_error", apiCode+"402"), 1, undecided},
+		{"other error", failed("other", apiCode+"401"), 1, undecided},
+		{"two errors", failed("rate_limit", "") + failed("other", ""), 1, undecided},
+		{"error and success", strings.Split(failed("other", ""), "\n")[0] + "\n" + okLine, 0, undecided},
+		{"exit status", okLine, 1, undecided},
+		{"success, 500", strings.Replace(okLine, "}", apiCode+"500}", 1), 0, undecided},
+		{"no turns", strings.Replace(okLine, "1", "0", 1), 0, undecided},
+		{"no is_error", `{"type":"result","num_turns":1}`, 0, undecided},
+		{"null is_error", strings.Replace(okLine, "false", "null", 1), 0, undecided},
+		{"two results", okLine + okLine, 0, undecided},
+		{"malformed end", okLine + "{" + token, 0, undecided},
+		{"cut off", `{"type":"result","is_err` + token, 0, undecided},
+		{"not an object", "null", 0, undecided},
+		{"no output", "", 0, undecided},
 	} {
-		t.Run(tc.n, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
-			requireCode(t, runCheck(t, t.Context(), p, home, tok, tc.o, tc.s), tc.c, tok)
-			noLeak(t, logs.String(), tok)
-			assertAbsent(t, home, settingsRel)
+			write(t, home, "out", tc.out)
+			write(t, home, "status", strconv.Itoa(tc.status))
+			requireCode(t, check(t.Context(), provider, home, token), tc.code, token)
+			noLeak(t, logs.String(), token)
+
+			if read(home, "ran") == "" || read(home, settings) != "" {
+				t.Fatal("claude did not run, or its settings are left")
+			}
 		})
 	}
 }
 
 //nolint:paralleltest // Captures slog default logger.
-func TestCheckGuards(t *testing.T) {
-	logs, tok, p := captureLogs(t), testToken(), fakeProvider(t)
-	h := t.TempDir()
-	requireCode(t, runCheck(t, t.Context(), p, h, tok, okLine, 0), "", tok)
-	assertObserved(t, h, tok)
-	assertAbsent(t, h, settingsRel)
+func TestCheckStops(t *testing.T) {
+	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
 
-	h = t.TempDir()
-	requireCode(t, runCheck(t, t.Context(), p, h, "bad", okLine, 0), port.SecretValueInvalid, "bad")
-	assertAbsent(t, h, "config", "ran")
+	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
+		file, content, token string
+		code                 port.SecretCode
+	}{
+		{"unused", "", "bad-token", port.SecretValueInvalid},
+		{settings, "keep", token, port.SecretCheckFailed},
+		{"config/other", "keep", token, port.SecretCheckFailed},
+		{"version", "1.0.0 (Claude Code)", token, port.SecretToolUntested},
+		{"block-work", "1", token, port.SecretCheckFailed},
+	} {
+		home := t.TempDir()
+		write(t, home, tc.file, tc.content)
+		requireCode(t, check(t.Context(), provider, home, tc.token), tc.code, tc.token)
+		noLeak(t, logs.String(), tc.token)
 
-	h = t.TempDir()
-	mustWrite(t, h, settingsRel, "keep")
-	requireCode(t, runCheck(t, t.Context(), p, h, tok, okLine, 0), port.SecretCheckFailed, tok)
-	if mustRead(t, h, settingsRel) != "keep" {
-		t.Fatal("overwritten")
+		_, err := os.Stat(filepath.Join(home, "work"))
+		if read(home, "ran") != "" || read(home, tc.file) != tc.content ||
+			tc.file != settings && read(home, settings) != "" ||
+			tc.code == port.SecretValueInvalid && err == nil {
+			t.Fatalf("%s: a tool ran, or files changed", tc.file)
+		}
 	}
-	assertAbsent(t, h, "ran")
 
-	m := claudecode.Claude("")
-	m.Folders = []string{t.TempDir()}
-	_, err := claudecode.New(m).Check(t.Context(), t.TempDir(), port.NewSecretValue([]byte(tok)))
-	requireCode(t, err, port.SecretToolMissing, tok)
+	missing := claudecode.Claude("")
+	missing.Folders = []string{t.TempDir()}
+	err := check(t.Context(), claudecode.New(missing), t.TempDir(), token)
+	requireCode(t, err, port.SecretToolMissing, token)
+}
 
-	h = t.TempDir()
-	mustWrite(t, h, "version", "1.0.0 (Claude Code)\n")
-	requireCode(t, runCheck(t, t.Context(), p, h, tok, okLine, 0), port.SecretToolUntested, tok)
-
-	h = t.TempDir()
-	mustWrite(t, h, "block-work", "1")
-	requireCode(t, runCheck(t, t.Context(), p, h, tok, okLine, 0), port.SecretCheckFailed, tok)
-	assertAbsent(t, h, settingsRel)
+//nolint:paralleltest // Captures slog default logger.
+func TestCheckEnds(t *testing.T) {
+	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
 
 	for _, code := range []port.SecretCode{port.SecretCancelled, port.SecretTimeout} {
-		h = t.TempDir()
-		mustWrite(t, h, "sleep", "1")
-		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		home := t.TempDir()
+		write(t, home, "sleep", "1")
+
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+
 		if code == port.SecretCancelled {
-			cancel()
+			go func() {
+				for ctx.Err() == nil && read(home, "ran") == "" {
+					time.Sleep(time.Millisecond)
+				}
+
+				cancel()
+			}()
 		}
-		requireCode(t, runCheck(t, ctx, p, h, tok, okLine, 0), code, tok)
+
+		requireCode(t, check(ctx, provider, home, token), code, token)
 		cancel()
-		assertAbsent(t, h, settingsRel)
+		noLeak(t, logs.String(), token)
+
+		if read(home, "ran") == "" || read(home, settings) != "" {
+			t.Fatal("claude did not run, or its settings are left")
+		}
 	}
-	noLeak(t, logs.String(), tok)
 }
 
-func assertObserved(t *testing.T, home, tok string) {
-	t.Helper()
-	info, err := os.Stat(filepath.Join(home, "config"))
-	if err != nil || info.Mode().Perm() != 0o700 || !strings.HasPrefix(mustRead(t, home, "seen-mode"), "-rw-------") {
-		t.Fatal("bad permissions")
+func TestCheckRun(t *testing.T) {
+	t.Parallel()
+
+	home, token := t.TempDir(), testToken()
+	write(t, home, "out", okLine)
+	requireCode(t, check(t.Context(), fakeProvider(t), home, token), "")
+
+	modes := read(home, "seen-mode")
+	if !strings.HasPrefix(modes, "drwx------") || !strings.Contains(modes, "\n-rw-------") ||
+		read(home, "seen-settings") != `{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"`+token+`"}}` {
+		t.Fatal("bad settings")
 	}
-	var payload struct{ Env map[string]string }
-	if json.Unmarshal([]byte(mustRead(t, home, "seen-settings.json")), &payload) != nil ||
-		payload.Env["CLAUDE_CODE_OAUTH_TOKEN"] != tok {
-		t.Fatal("bad settings payload")
+
+	args, env := read(home, "args"), read(home, "env")
+	noLeak(t, args+env, token, "CLAUDE_CODE_OAUTH_TOKEN")
+
+	if args != strings.Join([]string{
+		"-p", "Say OK.", "--model", "haiku", "--tools", "", "--strict-mcp-config",
+		"--setting-sources", "user", "--no-session-persistence", "--system-prompt",
+		"Answer with OK.", "--output-format", "stream-json", "--verbose\n",
+	}, "\n") {
+		t.Fatalf("bad arguments: %q", args)
 	}
-	env := mustRead(t, home, "env")
-	noLeak(t, mustRead(t, home, "args")+"\n"+env, tok, "--bare", "CLAUDE_CODE_OAUTH_TOKEN")
-	for _, w := range []string{
-		"CLAUDE_CONFIG_DIR=" + filepath.Join(home, "config"), "CLAUDE_CODE_TMPDIR=" + filepath.Join(home, "tmp"),
-		"DISABLE_UPDATES=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-		"CLAUDE_CODE_MAX_RETRIES=2", "API_TIMEOUT_MS=30000",
+
+	for _, want := range []string{
+		"CLAUDE_CONFIG_DIR=" + home + "/config\n", "CLAUDE_CODE_TMPDIR=" + home + "/tmp\n",
+		"DISABLE_UPDATES=1\n", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n",
+		"CLAUDE_CODE_MAX_RETRIES=2\n", "API_TIMEOUT_MS=30000\n",
 	} {
-		if !strings.Contains(env, w) {
-			t.Fatalf("missing env %q", w)
+		if !strings.Contains(env, want) {
+			t.Fatalf("missing in the environment: %q", want)
 		}
 	}
 }
 
-func assertAbsent(t *testing.T, home string, rels ...string) {
+// fakeProvider uses testdata/claude.sh, which reads its answers from its home
+// and records there what it got.
+func fakeProvider(t *testing.T) *claudecode.Provider {
 	t.Helper()
-	for _, rel := range rels {
-		if _, err := os.Stat(filepath.Join(home, rel)); !os.IsNotExist(err) {
-			t.Fatalf("unexpected %s: %v", rel, err)
-		}
-	}
-}
 
-func mustWrite(t *testing.T, home, rel, content string) {
-	t.Helper()
-	path := filepath.Join(home, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func mustRead(t *testing.T, home, rel string) string {
-	t.Helper()
-	//nolint:gosec // Reads test fixture output inside temp dir.
-	data, err := os.ReadFile(filepath.Join(home, rel))
+	script, err := os.ReadFile("testdata/claude.sh")
+	folder := t.TempDir()
+	//nolint:gosec // The made-up tool has to be executable.
+	err = errors.Join(err, os.WriteFile(filepath.Join(folder, "claude"), script, 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	vendor := claudecode.Claude("")
+	vendor.Folders, vendor.Requirement = []string{folder}, ""
+
+	return claudecode.New(vendor)
+}
+
+func check(ctx context.Context, provider *claudecode.Provider, home, token string) error {
+	// Run waits for Check, also when ctx ends.
+	free := context.WithoutCancel(ctx)
+	_, err := safego.Run(free, func(context.Context) (port.SecretAccount, error) {
+		return provider.Check(ctx, home, port.NewSecretValue([]byte(token)))
+	})
+
+	return err //nolint:wrapcheck // The test looks at the provider's own error.
+}
+
+func write(t *testing.T, home, name, content string) {
+	t.Helper()
+
+	path := filepath.Join(home, name)
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
+
+	err = errors.Join(err, os.WriteFile(path, []byte(content), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// read returns nothing for a missing file.
+func read(home, name string) string {
+	data, _ := os.ReadFile(filepath.Join(home, name)) //nolint:gosec // Inside the test's folder.
 
 	return string(data)
 }

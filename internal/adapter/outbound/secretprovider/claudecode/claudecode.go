@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package claudecode asks for a Claude Code OAuth token.
+// Package claudecode asks for a Claude Code OAuth token, and checks one.
 package claudecode
 
 import (
@@ -42,7 +42,7 @@ func Claude(personHome string) vendortool.Vendor {
 	}
 }
 
-// Provider creates claude-code-oauth-token secrets.
+// Provider creates and checks claude-code-oauth-token secrets.
 type Provider struct{ claude vendortool.Vendor }
 
 var _ port.SecretProvider = (*Provider)(nil)
