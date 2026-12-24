@@ -276,10 +276,9 @@ func TestPrepareGivesReason(t *testing.T) {
 	//nolint:err113 // A guest's text.
 	reason := errors.New("no /srv\x1b[2J\n" + strings.Repeat("x", 1000))
 
-	for refused, want := range map[string]string{
-		"EnsureImage":  `container did not start: EnsureImage: "no /srv\x1b[2J\nxxx`,
-		"RunContainer": `container did not start: "no /srv\x1b[2J\nxxx`,
-	} {
+	const want = `container did not start: "no /srv\x1b[2J\nxxx`
+
+	for _, refused := range []string{"EnsureImage", "RunContainer"} {
 		host := guestSession(t, func(_ net.Conn, operation string, _ rpc.Request) error {
 			switch operation {
 			case refused:

@@ -40,7 +40,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 		}
 
 		if blob.Kind != doneFrame {
-			return fmt.Errorf("%w: %s: %s", errContainer, operation, blob.Reason())
+			return fmt.Errorf("%w: %s", errContainer, blob.Reason())
 		}
 
 		fmt.Fprintln(os.Stderr, operation, time.Since(start))
