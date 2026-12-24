@@ -124,17 +124,25 @@ test('the alarm pattern links to the architecture for levels, states, and shelvi
   }
 })
 
-const oldAlarmWords = /\bP[123] (high|medium|low)\b|[▲◆●] P[123]\b|\[P[123]\]|\balarm[-.]?(high|medium|low)\b|\b(high|medium|low)[- ](priority )?alarm|\balarm priorit|suppressed by design|alarm flood/i
+// A low alarm rate and a low-water mark are ordinary words.
+const oldAlarmWords = /\bP[123] (high|medium|low)\b|[▲◆●] P[123]\b|\[P[123]\]|\balarm[-.]?(high|medium|low)\b(?![- ]water\b)|\b(high|medium|low)[- ](priority alarm|alarm(?![- ](rate|volume|load)s?\b))|\balarm priorit|suppressed by design|alarm flood/i
 const oldAlarmLines = (file, source) => source.split('\n')
   .flatMap((line, index) => oldAlarmWords.test(line) ? [`${file}:${index + 1}: ${line.trim()}`] : [])
 
 test('alarms have levels, not priorities', () => {
   assert.deepEqual(oldAlarmLines('page.mdx', 'Now\n  P1 High\nToday'), ['page.mdx:2: P1 High'])
-  for (const folder of ['packages', 'docs', 'storybook', pages]) {
+  for (const old of ['alarm-high', 'color.alarm.low.fg', 'AlarmLow', 'a low alarm', 'High alarms', 'Low alarm mark', 'high-priority alarm rate', 'alarm priority']) {
+    assert.equal(oldAlarmLines('page.mdx', old).length, 1, old)
+  }
+  for (const ordinary of ['low alarm rate', 'High alarm volume', 'alarm-low-water', 'alarm-high-water']) {
+    assert.deepEqual(oldAlarmLines('page.mdx', ordinary), [])
+  }
+  const found = ['packages', 'docs', 'storybook', pages].flatMap(folder => {
     const files = readdirSync(folder, { recursive: true }).filter(file => /\.(tsx?|css|json|mjs|mdx)$/.test(file) && !file.includes('node_modules'))
     assert.ok(files.length, folder)
-    assert.deepEqual(files.flatMap(file => oldAlarmLines(`${folder}/${file}`, read(`${folder}/${file}`))), [])
-  }
+    return files.flatMap(file => oldAlarmLines(`${folder}/${file}`, read(`${folder}/${file}`)))
+  })
+  assert.ok(!found.length, `old alarm words:\n${found.join('\n')}`)
 })
 
 test('standard components have source, stories and a docs-site page', () => {
