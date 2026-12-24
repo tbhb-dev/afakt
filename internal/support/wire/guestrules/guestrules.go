@@ -32,7 +32,7 @@ var (
 	errCode   = errors.New("code is absent for lost, and required otherwise")
 	errStatus = errors.New("truncated has only missed_bytes")
 	errNoMiss = errors.New("exit has no missed_bytes")
-	errCA     = errors.New("ca_certificate isn't one PEM certificate of an authority, and nothing else")
+	errCA     = errors.New("ca_certificate isn't just one PEM certificate of an authority")
 )
 
 // Signal checks that params names one thing to signal. It returns

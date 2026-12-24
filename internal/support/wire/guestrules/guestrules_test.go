@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -129,7 +130,7 @@ func certificate(t *testing.T, authority bool, name string) (string, string) {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
-	public, certErr := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
+	der, certErr := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 	private, keyErr := x509.MarshalPKCS8PrivateKey(key)
 
 	err = errors.Join(certErr, keyErr)
@@ -141,7 +142,7 @@ func certificate(t *testing.T, authority bool, name string) (string, string) {
 		return string(pem.EncodeToMemory(&pem.Block{Type: kind, Headers: nil, Bytes: data}))
 	}
 
-	return encode("CERTIFICATE", public), encode("PRIVATE KEY", private)
+	return encode("CERTIFICATE", der), encode("PRIVATE KEY", private)
 }
 
 // Only the certificate of an authority crosses, and never a key.
@@ -168,7 +169,7 @@ func TestCACertificate(t *testing.T) {
 		"text behind":          {good + "a", wire.ErrInvalid},
 		"a header":             {begin + "\nA: b\n\n" + body, wire.ErrInvalid},
 		"another type":         {strings.ReplaceAll(good, "CERT", "X509 CERT"), wire.ErrInvalid},
-		"no certificate in it": {strings.ReplaceAll(key, "PRIVATE KEY", "CERTIFICATE"), wire.ErrInvalid},
+		"a key as certificate": {strings.ReplaceAll(key, "PRIVATE KEY", "CERTIFICATE"), wire.ErrInvalid},
 		"too long":             {long, wire.ErrInvalid},
 		"empty":                {"", wire.ErrInvalid},
 	} {
@@ -180,8 +181,8 @@ func TestCACertificate(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, err, test.want)
 		}
 
-		// Each base64 of DER begins with MI.
-		if err != nil && (strings.Contains(err.Error(), "BEGIN") || strings.Contains(err.Error(), "MI")) {
+		text := fmt.Sprint(err) // Each base64 of DER begins with MI.
+		if strings.Contains(text, "BEGIN") || strings.Contains(text, "MI") {
 			t.Errorf("%s: the error quotes the text: %v", name, err)
 		}
 	}

@@ -11,13 +11,13 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
-	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -43,6 +43,15 @@ func authority(t *testing.T, name string) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: der}))
 }
 
+// notSent reports whether the host refused a call without quoting a certificate
+// or a key. Each base64 of DER begins with MI.
+func notSent(err error) bool {
+	text := fmt.Sprint(err)
+
+	return errors.Is(err, guestconn.ErrNotSent) &&
+		!strings.Contains(text, "BEGIN") && !strings.Contains(text, "MI")
+}
+
 // The host sends no container.create that the guest would refuse, and none that
 // doesn't fit the schema. The session goes on after each.
 func TestCreateIsChecked(t *testing.T) {
@@ -65,7 +74,7 @@ func TestCreateIsChecked(t *testing.T) {
 		return guestv1.ContainerCreateResult{Applied: params.Security}, nil
 	}
 
-	go func() { _ = session.Serve(t.Context(), hostconn.Calls(answers)) }()
+	go func() { _ = session.Serve(t.Context(), answers) }()
 
 	good, name := authority(t, ""), []string{"llm.afakt.internal"}
 
@@ -84,10 +93,10 @@ func TestCreateIsChecked(t *testing.T) {
 	} {
 		//nolint:exhaustruct_v5 // the required ones, and the two
 		params := guestv1.ContainerCreateParams{
-			Name: "a", Disk: "a", Digest: "sha256:" + strings.Repeat("0", 64), User: "1000", Hold: true,
-			Security: guestv1.Security{Exec: guestv1.TaskSecurity{Landlock: "none"}, Main: nil},
-			Names:    test.names, CaCertificate: test.certificate,
+			Name: "a", Disk: "a", Digest: "sha256:" + strings.Repeat("0", 64), User: "1000",
+			Hold: true, Names: test.names, CaCertificate: test.certificate,
 		}
+		params.Security.Exec.Landlock = guestv1.LandlockRulesNone
 
 		err := control.Call(t.Context(), "container.create", params, nil)
 
@@ -99,18 +108,13 @@ func TestCreateIsChecked(t *testing.T) {
 			continue
 		}
 
-		if !errors.Is(err, guestconn.ErrNotSent) || len(arrived) != 0 {
-			t.Fatalf("%v wasn't refused on the host: %v", test, err)
-		}
-
-		// Each base64 of DER begins with MI.
-		if text := err.Error(); strings.Contains(text, "BEGIN") || strings.Contains(text, "MI") {
-			t.Error("the error quotes the certificate:", text)
+		if !notSent(err) || len(arrived) != 0 {
+			t.Fatalf("%v wasn't refused on the host, or the error quotes it: %v", test, err)
 		}
 	}
 
 	err = control.Call(t.Context(), "container.create", struct{}{}, nil)
-	if !errors.Is(err, guestconn.ErrNotSent) {
+	if !notSent(err) {
 		t.Error("params of another type:", err)
 	}
 }

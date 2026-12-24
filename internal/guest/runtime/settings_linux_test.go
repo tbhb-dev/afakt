@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -23,28 +22,29 @@ import (
 func TestCertificateFile(t *testing.T) {
 	t.Parallel()
 
-	for _, certificate := range []string{"first boot", "second boot"} {
-		folder := t.TempDir()
-		name := filepath.Join(folder, "ca", "afakt.pem")
-
-		for _, written := range []string{"a call that failed", certificate} {
-			err := writeCertificate(folder, &written)
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		data, readErr := os.ReadFile(filepath.Clean(name))
-		file, fileErr := os.Stat(name)
-		parent, parentErr := os.Stat(filepath.Dir(name))
-
-		err := errors.Join(readErr, fileErr, parentErr)
-		if err != nil || file == nil || parent == nil {
+	mode := func(name string) os.FileMode {
+		info, err := os.Stat(name)
+		if err != nil || info == nil {
 			panic(err) // nilaway doesn't see that t.Fatal ends the test
 		}
 
-		if string(data) != certificate || file.Mode() != 0o444 || parent.Mode() != os.ModeDir|0o755 {
-			t.Errorf("%q with %v in %v", data, file.Mode(), parent.Mode())
+		return info.Mode()
+	}
+
+	for _, certificate := range []string{"first boot", "second boot"} {
+		folder := t.TempDir()
+		parent := filepath.Join(folder, "ca")
+		name := filepath.Join(parent, "afakt.pem")
+
+		err := errors.Join(writeCertificate(folder, new("a failed call")),
+			writeCertificate(folder, &certificate))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, _ := os.ReadFile(filepath.Clean(name))
+		if string(data) != certificate || mode(name) != 0o444 || mode(parent) != os.ModeDir|0o755 {
+			t.Errorf("%q with %v in %v", data, mode(name), mode(parent))
 		}
 
 		err = writeCertificate(folder, nil)
@@ -59,7 +59,8 @@ func TestCertificateNotWritten(t *testing.T) {
 	t.Parallel()
 
 	subject, daemon, _ := workload(t)
-	_, failed := call(t, subject.ContainerCreate, strings.Replace(held, "{", `{"ca_certificate":"a",`, 1))
+	params := strings.Replace(held, "{", `{"ca_certificate":"a",`, 1)
+	_, failed := call(t, subject.ContainerCreate, params)
 	_, start := call(t, subject.ContainerStart, `{"name":"main"}`)
 
 	if !strings.HasPrefix(failed, "write "+ownFolder+"/ca/afakt.pem: ") ||
@@ -82,7 +83,8 @@ func TestEnvironment(t *testing.T) {
 			"PATH=/bin A=2 B=image HOME=/home/run HOSTNAME=" + host,
 		},
 		{
-			`["B=","HOME=/own","HOSTNAME=own","C=1","C=2"]`, `["A=","C=3","D=1","HOME=/exec","D=2"]`,
+			`["B=","HOME=/own","HOSTNAME=own","C=1","C=2"]`,
+			`["A=","C=3","D=1","HOME=/exec","D=2"]`,
 			"PATH=/bin A=2 B= HOME=/own HOSTNAME=own C=2",
 			"PATH=/bin A= B= HOME=/exec HOSTNAME=own C=3 D=2",
 		},
@@ -97,12 +99,14 @@ func TestEnvironment(t *testing.T) {
 		}
 
 		params := strings.Replace(command, `["HOME=/image"]`, image, 1)
-		_, created := call(t, subject.ContainerCreate, strings.Replace(params, `["A=spec"]`, test.env, 1))
+		params = strings.Replace(params, `["A=spec"]`, test.env, 1)
+		_, created := call(t, subject.ContainerCreate, params)
 		_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
-		params = strings.Replace(fmt.Sprintf(request, "a", "exit 0"), `]}`, `],"env":`+test.command+`}`, 1)
+		params = fmt.Sprintf(request, "a", "exit 0")
+		params = strings.Replace(params, `]}`, `],"env":`+test.command+`}`, 1)
 		_, executed := call(t, subject.Exec, params)
 
-		if !slices.Equal([]string{created, started, executed}, []string{"<nil>", "<nil>", "<nil>"}) {
+		if created+started+executed != "<nil><nil><nil>" {
 			t.Fatal(created, started, executed)
 		}
 

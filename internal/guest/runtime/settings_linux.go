@@ -18,7 +18,7 @@ const (
 	// inContainer is where a container has ownFolder.
 	inContainer = "/.afakt"
 	// Everyone in the container may read the certificate, and nobody may write.
-	certificateFolderMode, certificateMode = 0o755, 0o444
+	certificateMode, certificateFolder = 0o444, 0o755
 )
 
 // writeCertificate puts the certificate of the workload's authority into folder,
@@ -29,16 +29,21 @@ func writeCertificate(folder string, certificate *string) error {
 	parent := filepath.Dir(name)
 
 	err := os.RemoveAll(parent)
-	if err == nil && certificate != nil {
-		err = os.Mkdir(parent, certificateFolderMode)
+	if err == nil && certificate == nil {
+		return nil
 	}
 
-	if err == nil && certificate != nil {
-		err = errors.Join(
-			os.WriteFile(name, []byte(*certificate), certificateMode),
-			// The umask doesn't count.
-			os.Chmod(name, certificateMode), os.Chmod(parent, certificateFolderMode),
-		)
+	if err == nil {
+		err = os.Mkdir(parent, certificateFolder) //nolint:gosec // The run user has to get in.
+	}
+
+	if err == nil {
+		err = os.WriteFile(name, []byte(*certificate), private)
+	}
+
+	if err == nil {
+		//nolint:gosec // The run user reads it, whatever the umask is.
+		err = errors.Join(os.Chmod(name, certificateMode), os.Chmod(parent, certificateFolder))
 	}
 
 	if err != nil {

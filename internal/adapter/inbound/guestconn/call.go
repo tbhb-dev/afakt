@@ -285,7 +285,7 @@ func (c *Control) checkCreate(params any) error {
 		)
 	}
 
-	return err //nolint:wrapcheck // Call adds context
+	return err
 }
 
 // encode makes the request, within the size of one message.
