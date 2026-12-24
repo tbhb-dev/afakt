@@ -19,10 +19,10 @@ storybook_fixture(
     framework = "react",
     heading = "Hello from React",
     refusals = True,
-    # The library brings Badge.tsx only as its dependency, and its copy of
-    # the story in the output tree beside the source file.
+    # The library brings Badge.tsx only as its dependency, and a read-only
+    # copy of the story, which the source file must not be copied over.
     stories = [
-        "//react/src/Badge:Badge.stories.tsx",
         "//react/src/Badge:stories",
+        "//react/src/Badge:Badge.stories.tsx",
     ],
 )
