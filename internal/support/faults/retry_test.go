@@ -75,6 +75,7 @@ func TestRetry(t *testing.T) {
 		handling    = "handling image-registry-unreachable 1 connection refused"
 		ended       = "ended image-registry-unreachable 2 connection refused"
 		gaveUp      = "unresolved image-registry-unreachable 1 connection refused"
+		unknown     = "unresolved image-registry-unreachable 2 connection refused"
 	)
 
 	for name, item := range map[string]struct {
@@ -101,7 +102,7 @@ func TestRetry(t *testing.T) {
 			handling, ended, "unresolved image-download-slow 2 connection reset",
 		}},
 		"limit in a try": {3, []error{errUnreachable, errHang}, 2, "image-download-slow: ghcr.io: " + late, []string{
-			handling, ended, "unresolved image-download-slow 2 " + late,
+			handling, unknown, "unresolved image-download-slow 2 " + late,
 		}},
 	} {
 		synctest.Test(t, func(t *testing.T) {
@@ -213,6 +214,25 @@ func TestCall(t *testing.T) {
 		err = faults.Call(t.Context(), plain, count)
 		if tries != 1 || !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("without a limit, %d tries returned %v", tries-1, err)
+		}
+	})
+}
+
+// A limit that passes says nothing about the fault that an earlier try met.
+func TestLimitEndsNoFault(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		seen, tries := &recorder{t: t, lines: nil}, 0
+		opts := options(seen, 3, limit)
+		opts.Fault = faults.Fault{}
+
+		err := faults.Retry(t.Context(), opts, replay([]error{errUnreachable, errHang}, &tries))
+		if _, named := faults.Of(err); named || !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("got %v, want the plain deadline error", err)
+		}
+
+		if len(seen.lines) != 2 || seen.lines[1] != "unresolved image-registry-unreachable 2 connection refused" {
+			t.Errorf("got the reports %q, want the fault unresolved", seen.lines)
 		}
 	})
 }

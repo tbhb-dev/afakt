@@ -41,6 +41,8 @@ type Reporter interface {
 type history struct {
 	opts  Options
 	tries int //exhaustruct:optional
+	// The limit passed in the last try, so nobody knows whether an earlier fault is over.
+	cut bool //exhaustruct:optional
 	// The fault of the last try. It has no Fault if there was none.
 	open Report //exhaustruct:optional
 }
@@ -51,7 +53,11 @@ func (h *history) note(ctx context.Context, state State, err error) {
 
 	met := h.open.Fault.name != ""
 	if met && (!isNamed || named.fault != h.open.Fault) {
-		h.report(ctx, Ended)
+		if h.cut {
+			h.report(ctx, Unresolved)
+		} else {
+			h.report(ctx, Ended)
+		}
 
 		met = false
 	}

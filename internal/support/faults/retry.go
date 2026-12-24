@@ -46,8 +46,8 @@ func Call(ctx context.Context, opts Options, try func(context.Context) error) er
 // Retry runs try until it works, within the limits, and reports each change. A second try has to be harmless.
 //
 // Only an error that names a fault (see Of) gets another try. Any other error comes back at once and unchanged, so a
-// full disk never gets the name of a fault. Once the limit has passed, an unnamed error gets the one in opts. A
-// caller's earlier deadline counts as the limit. If the caller cancels ctx, the result is context.Canceled, and nothing
+// full disk never gets the name of a fault. Once the limit has passed, an unnamed error gets the one in opts, and a
+// fault that an earlier try met is unresolved: nobody saw it end. A caller's earlier deadline counts as the limit. If the caller cancels ctx, the result is context.Canceled, and nothing
 // more is reported.
 func Retry(ctx context.Context, opts Options, try func(context.Context) error) error {
 	if ctx.Value(insideKey{}) != nil {
@@ -84,7 +84,8 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 		calls.tries++
 
 		err = try(limited)
-		if limited.Err() != nil {
+		if err != nil && limited.Err() != nil {
+			calls.cut = true
 			err = Wrap(opts.Fault, opts.Subject, err)
 		}
 
