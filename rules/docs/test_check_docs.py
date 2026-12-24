@@ -153,14 +153,39 @@ def test_arc42(tmp_path: Path) -> None:
         _w(good, f"{i:02d}-s.md", f"# {i}. S\n[Design](../../docs/d.md)\n")
     _w(good, "appendix-a.md", "---\ntitle: A\n---\n# A\nBody.\n")
     _w(good, "README.md", "# Arch\n[S1](01-s.md)\n")
-    assert check_docs.check_tree(good, "arc42", all_sec=True) == []
+    assert check_docs.check_tree(good, "arc42") == []
 
     bad = tmp_path / "bad"
     _w(bad, "01-intro.md", "# 2. Wrong\nBody.\n")
     _w(bad, "bad.md", "---\n: [\n---\n# Bad\n")
-    bad_errs = check_docs.check_tree(bad, "arc42", all_sec=True)
+    bad_errs = check_docs.check_tree(bad, "arc42")
     for m in ("section 1", "invalid YAML", "missing arc42 section 02"):
         assert any(m in e for e in bad_errs)
+
+
+def test_optional_arc42_section(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for i in range(1, 12):
+        _w(tmp_path, f"{i:02d}-s.md", f"# {i}. S\nBody.\n")
+
+    assert check_docs.check_tree(tmp_path, "arc42") == [
+        "missing arc42 section 12-*.md",
+    ]
+    args = ["--kind", "arc42", "--optional-section=12", str(tmp_path)]
+    assert check_docs.main(args) == 0
+
+    (tmp_path / "07-s.md").unlink()
+    assert check_docs.main(args) == 1
+    assert capsys.readouterr().err == "missing arc42 section 07-*.md\n"
+    _w(tmp_path, "07-s.md", "# 7. S\nBody.\n")
+
+    _w(tmp_path, "12-s.md", "# 11. Wrong\nBody.\n")
+    assert check_docs.main(args) == 1
+    assert (
+        capsys.readouterr().err
+        == "12-s.md: H1 '11. Wrong' must start with section 12\n"
+    )
 
 
 def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -188,7 +213,7 @@ def test_cue_vet_and_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(check_docs.subprocess, "run", _bad)
     arc = tmp_path / "arc"
     _w(arc, "01-intro.md", "# 1. Intro\nBody.\n")
-    errs = check_docs.check_tree(arc, "arc42", all_sec=False)
+    errs = check_docs.check_tree(arc, "arc42", required_sections=frozenset())
     assert any("bad field" in e for e in errs)
     monkeypatch.setattr(check_docs.subprocess, "run", _ok)
     assert (
