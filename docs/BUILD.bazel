@@ -216,7 +216,10 @@ js_test(
 js_test(
     name = "requirements_test",
     size = "small",
-    data = glob(["src/records/*"]) + [
+    data = glob([
+        "src/records/*",
+        "src/systems/*",
+    ]) + [
         ":node_modules/@afakt/starlight-links",
         ":node_modules/yaml",
     ],
@@ -228,8 +231,10 @@ js_test(
     size = "large",
     chdir = "docs",
     data = glob([
+        "src/content/docs/knowledge/engineering/faults/*.md",
         "src/needs/*.yaml",
         "src/requirements/**/*.yaml",
+        "src/systems/*.yaml",
     ]) + [
         ":dist",
         ":node_modules/axe-core",
@@ -273,6 +278,7 @@ js_test(
     name = "sidebar_test",
     data = PAGES + SIDEBAR_CONFIGS + [
         "src/design-tabs.ts",
+        "src/pages/knowledge/engineering/faults/index.astro",
         "src/pages/knowledge/terms/index.astro",
         ":node_modules/@astrojs/starlight",
         ":node_modules/yaml",
@@ -377,7 +383,10 @@ js_test(
 js_test(
     name = "faults_test",
     size = "small",
-    data = PAGES + [":node_modules/yaml"],
+    data = PAGES + RECORDS + [
+        "src/records/fault-cells.ts",
+        ":node_modules/yaml",
+    ],
     entry_point = "faults.test.mjs",
 )
 

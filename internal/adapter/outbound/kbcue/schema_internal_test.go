@@ -142,43 +142,38 @@ func TestCompileAndRecordFolders(t *testing.T) {
 func TestCompileOrderIndependent(t *testing.T) {
 	t.Parallel()
 
-	src := repoSchemas(t)
-	src["docs/cue/example.cue"] = mustRead(t, "testdata/example.cue")
-	names := slices.Sorted(maps.Keys(src))
+	extra := map[string][]byte{"docs/cue/example.cue": mustRead(t, "testdata/example.cue")}
+	first := compileRepo(t, extra)
+	wantPages := slices.Sorted(maps.Keys(first.pages))
+	wantFolders := first.RecordFolders()
 
-	asc := make(map[string][]byte, len(src))
-	for _, k := range names {
-		asc[k] = src[k]
+	for i := range 32 {
+		next := compileRepo(t, extra)
+		gotPages := slices.Sorted(maps.Keys(next.pages))
+		if !slices.Equal(gotPages, wantPages) || !maps.Equal(next.declared, first.declared) {
+			t.Fatalf("compile %d: pages differ: got %v, want %v", i+1, gotPages, wantPages)
+		}
+
+		if got := next.RecordFolders(); !slices.Equal(got, wantFolders) {
+			t.Fatalf("compile %d: RecordFolders differ: got %v, want %v", i+1, got, wantFolders)
+		}
 	}
+}
 
-	slices.Reverse(names)
+func TestCompileReportsFirstInvalidSource(t *testing.T) {
+	t.Parallel()
 
-	desc := make(map[string][]byte, len(src))
-	for _, k := range names {
-		desc[k] = src[k]
-	}
+	const first = "docs/cue/a-invalid.cue"
 
-	first, err := Compile(asc, nil)
-	if err != nil || first == nil {
-		t.Fatal(err)
+	files := repoSchemas(t)
+	files[first] = []byte("package docs\nbad {")
+	files["docs/cue/z-invalid.cue"] = files[first]
 
-		return
-	}
-
-	second, err := Compile(desc, nil)
-	if err != nil || second == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	gotPages, wantPages := slices.Sorted(maps.Keys(second.pages)), slices.Sorted(maps.Keys(first.pages))
-	if !slices.Equal(gotPages, wantPages) || !maps.Equal(second.declared, first.declared) {
-		t.Fatalf("pages differ: got %v, want %v", gotPages, wantPages)
-	}
-
-	if got, want := second.RecordFolders(), first.RecordFolders(); !slices.Equal(got, want) {
-		t.Fatalf("RecordFolders differ: got %v, want %v", got, want)
+	for i := range 32 {
+		_, err := Compile(files, nil)
+		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), "parse "+first+":") {
+			t.Fatalf("compile %d: want parse error for %s, got %v", i+1, first, err)
+		}
 	}
 }
 

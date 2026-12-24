@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b31qfb099t14mr1mbnj0
 x-afakt-process-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:45:44Z"
+  at: "2026-12-24T04:00:04Z"
 sidebar:
   label: Overview
   order: 0
@@ -29,7 +29,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 | --- | --- |
 | Someone builds or changes a feature | [Analyze a change](analyze-a-change.md) |
 | Someone finds a bug, or afakt fails in use | [Triage a failure](triage-a-failure.md) |
-| A change alters how afakt handles a fault | Update the response, the scores, the Prevention, Detection, and Handling sections of the fault's page in the same pull request |
+| A change alters how afakt handles a fault | Update the system, the response, the scores, the Prevention, Detection, and Handling sections of the fault's page in the same pull request |
 | An alarm goes off | Follow the alarm's own response. afakt doesn't have alarms yet. |
 
 ## Who does what
@@ -37,13 +37,13 @@ A fault is a known failure condition, such as a full disk or a database that's d
 | Who | Does |
 | --- | --- |
 | The author of a change | Analyzes it, and updates the fault pages in the same pull request |
-| The reviewer | Checks the response, the scores, and what each test shows |
+| The reviewer | Checks the system, the response, the scores, and what each test shows |
 | Whoever looks into a bug | Links it to a fault page, or says that it's only a defect |
 | The maintainer | Decides whether to accept a critical fault. Settles disagreements, such as whether something needs a fault page or only an issue |
 
 ## What comes out
 
-- [Fault pages](../../engineering/faults/index.md), one for each failure condition.
+- [Fault pages](/knowledge/engineering/faults/), one for each failure condition.
 - Issues for defects, and for handling that someone should build.
 - Tests that cause a fault and check what happens.
 

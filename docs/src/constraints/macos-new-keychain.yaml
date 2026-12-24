@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains
+    title: 'TN3137: On Mac keychain APIs and implementations'
+x-afakt-id: 01majwd6cdexzvn2neqprvp38g
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: macOS
+  fact: requires a provisioning profile in an app-like bundle to use the data protection keychain
+x-afakt-consequence: A command-line program without a bundle can only use the older file-based keychain.
+x-afakt-platforms:
+  - macOS
+x-afakt-look-again: A new major version of macOS

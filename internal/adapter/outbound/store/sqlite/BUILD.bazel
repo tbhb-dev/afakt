@@ -25,6 +25,7 @@ go_library(
         "migrations/0008_create_idempotency_keys.up.sql",
         "migrations/0009_create_secrets.up.sql",
         "migrations/0010_create_secret_audit_events.up.sql",
+        "migrations/0011_create_llm_profiles.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],

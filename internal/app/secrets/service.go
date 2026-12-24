@@ -53,6 +53,43 @@ func New(
 	return &Service{records, values, audit, lock, log, deployment, make(chan struct{}, 1)}
 }
 
+// CheckNew checks whether a name is available in its project and the value store
+// is accessible. It makes no changes and does not reserve the name.
+func (s *Service) CheckNew(ctx context.Context, record secret.Secret) error {
+	if !slices.Contains(secret.Types(), record.Type) {
+		return ErrUnknownType
+	}
+
+	err := secret.CheckName(record.Name)
+	if err != nil {
+		return fmt.Errorf("check new secret: %w", err)
+	}
+
+	done, err := s.wait(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+
+	_, err = s.storeStatus(ctx)
+	if err != nil {
+		return fmt.Errorf("check new secret: %w", err)
+	}
+
+	records, err := s.List(ctx)
+	if err != nil {
+		return fmt.Errorf("check new secret: %w", err)
+	}
+
+	for _, existing := range records {
+		if existing.ProjectID == record.ProjectID && existing.Name == record.Name {
+			return secret.ErrNameTaken
+		}
+	}
+
+	return nil
+}
+
 // Create keeps a new value and then its record, whose project, name, type and
 // expiry come from the caller.
 func (s *Service) Create(
@@ -71,13 +108,19 @@ func (s *Service) Create(
 	}
 	defer done()
 
-	err = s.checkCreate(ctx, value)
+	caps, err := s.storeStatus(ctx)
 	if err != nil {
-		return secret.Secret{}, err
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	if caps.MaxBytes > 0 && len(value) > caps.MaxBytes {
+		return secret.Secret{}, port.ErrSecretTooLarge
 	}
 
 	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
-	record.State = secret.Unchecked
+	if record.State != secret.Ready {
+		record.State = secret.Unchecked
+	}
 
 	var entry secret.AuditEntry
 
@@ -95,26 +138,7 @@ func (s *Service) Create(
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
 
-	// Without the lock, another server's Recover can have taken the value.
-	err = s.lock.Held(ctx)
-	if err != nil {
-		err = errors.Join(err, s.values.Delete(ctx, key))
-
-		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
-	}
-
-	err = s.records.InsertSecret(ctx, record)
-	if err != nil {
-		// A write can fail after it happened. What stays unknown waits for Recover.
-		_, readErr := s.records.ReadSecret(ctx, record.ID)
-		if errors.Is(readErr, secret.ErrNotFound) {
-			err = errors.Join(err, s.values.Delete(ctx, key))
-		}
-
-		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
-	}
-
-	return record, nil
+	return s.insertHeld(ctx, record, key)
 }
 
 // Grant lets one part of the server use one version of a secret for one purpose.
@@ -210,6 +234,41 @@ func (s *Service) Recover(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
+func (s *Service) insertHeld(
+	ctx context.Context,
+	record secret.Secret,
+	key string,
+) (secret.Secret, error) {
+	// Without the lock, another server's Recover can have taken the value.
+	err := s.lock.Held(ctx)
+	if err != nil {
+		err = errors.Join(err, s.values.Delete(ctx, key))
+
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	err = s.records.InsertSecret(ctx, record)
+	if err != nil {
+		// A write can fail after it happened. What stays unknown waits for Recover.
+		_, readErr := s.records.ReadSecret(ctx, record.ID)
+		if errors.Is(readErr, secret.ErrNotFound) {
+			err = errors.Join(err, s.values.Delete(ctx, key))
+		}
+
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	stored, err := s.records.ReadSecret(ctx, record.ID)
+	if err == nil {
+		return stored, nil
+	}
+
+	// The insert succeeded. Use an approximate timestamp if the read fails.
+	record.CreatedAt = time.Now().UTC()
+
+	return record, nil
+}
+
 func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 	_, err := s.records.ReadSecret(ctx, secretID)
 	if !errors.Is(err, secret.ErrNotFound) {
@@ -257,22 +316,13 @@ func (s *Service) readHeld(ctx context.Context, secretID string) (secret.Secret,
 	return s.records.ReadSecret(ctx, secretID) //nolint:wrapcheck // As above.
 }
 
-func (s *Service) checkCreate(ctx context.Context, value []byte) error {
+func (s *Service) storeStatus(ctx context.Context) (port.SecretValueStoreCapabilities, error) {
 	err := s.lock.Held(ctx)
 	if err != nil {
-		return fmt.Errorf("create secret: %w", err)
+		return port.SecretValueStoreCapabilities{}, err //nolint:wrapcheck // The caller adds the operation.
 	}
 
-	caps, err := s.values.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("create secret: %w", err)
-	}
-
-	if caps.MaxBytes > 0 && len(value) > caps.MaxBytes {
-		return port.ErrSecretTooLarge
-	}
-
-	return nil
+	return s.values.Status(ctx) //nolint:wrapcheck // The caller adds the operation.
 }
 
 func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {

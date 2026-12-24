@@ -8,7 +8,7 @@ x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: Ubuntu
   fact: allows user namespaces without root only to programs whose AppArmor profile permits them
-x-afakt-consequence: The profile for `bubblewrap` covers only `/usr/bin/bwrap`. A copy in another place can't start a sandbox.
+x-afakt-consequence: afakt uses Ubuntu's own `bubblewrap` at `/usr/bin/bwrap`, which has such a profile. A copy in another place has none.
 x-afakt-platforms:
   - Linux
 x-afakt-look-again: A new release of Ubuntu

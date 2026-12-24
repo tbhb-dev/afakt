@@ -6,8 +6,7 @@ x-afakt-id: 01maff46vbefmt8y00hx13vpgs
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:23Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: recover
@@ -22,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestSupervisorRefusesIncompleteFolder"
     shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
     names: [Place, download]
@@ -31,9 +32,9 @@ x-afakt-code:
 
 # Something damages the saved image
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Recover | 1 | 1 | 1 | Assumed | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Recover | 1 | 1 | 1 | Assumed | Stand in |
 
 afakt keeps downloaded images between workloads. A failing disk or another program can damage a saved part, or cut it short.
 
