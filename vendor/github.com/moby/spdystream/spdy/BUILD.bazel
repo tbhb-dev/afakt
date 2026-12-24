@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "spdy",
+    srcs = [
+        "dictionary.go",
+        "options.go",
+        "read.go",
+        "types.go",
+        "write.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/moby/spdystream/spdy",
+    importpath = "github.com/moby/spdystream/spdy",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "generate",
+    srcs = [
+        "config.go",
+        "generate.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/opencontainers/runtime-tools/generate",
+    importpath = "github.com/opencontainers/runtime-tools/generate",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/moby/sys/capability",
+        "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        "//vendor/github.com/opencontainers/runtime-tools/generate/seccomp",
+        "//vendor/github.com/opencontainers/runtime-tools/validate/capabilities",
+    ],
+)

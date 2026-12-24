@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ocicrypt",
+    srcs = [
+        "encryption.go",
+        "gpg.go",
+        "gpgvault.go",
+        "reader.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt",
+    importpath = "github.com/containers/ocicrypt",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/packet",
+        "//vendor/github.com/containers/ocicrypt/blockcipher",
+        "//vendor/github.com/containers/ocicrypt/config",
+        "//vendor/github.com/containers/ocicrypt/config/keyprovider-config",
+        "//vendor/github.com/containers/ocicrypt/keywrap",
+        "//vendor/github.com/containers/ocicrypt/keywrap/jwe",
+        "//vendor/github.com/containers/ocicrypt/keywrap/keyprovider",
+        "//vendor/github.com/containers/ocicrypt/keywrap/pgp",
+        "//vendor/github.com/containers/ocicrypt/keywrap/pkcs11",
+        "//vendor/github.com/containers/ocicrypt/keywrap/pkcs7",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/github.com/sirupsen/logrus",
+        "//vendor/golang.org/x/term",
+    ],
+)

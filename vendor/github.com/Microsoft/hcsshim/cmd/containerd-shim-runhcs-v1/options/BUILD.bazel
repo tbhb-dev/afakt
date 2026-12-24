@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "options",
+    srcs = [
+        "doc.go",
+        "runhcs.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/cmd/containerd-shim-runhcs-v1/options",
+    importpath = "github.com/Microsoft/hcsshim/cmd/containerd-shim-runhcs-v1/options",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

@@ -1,0 +1,53 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "server",
+    srcs = [
+        "server.go",
+        "server_linux.go",
+        "server_other.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/cmd/containerd/server",
+    importpath = "github.com/containerd/containerd/v2/cmd/containerd/server",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/diff/v1:diff",
+        "//vendor/github.com/containerd/containerd/api/services/sandbox/v1:sandbox",
+        "//vendor/github.com/containerd/containerd/api/services/snapshots/v1:snapshots",
+        "//vendor/github.com/containerd/containerd/v2/cmd/containerd/server/config",
+        "//vendor/github.com/containerd/containerd/v2/core/content/proxy",
+        "//vendor/github.com/containerd/containerd/v2/core/diff",
+        "//vendor/github.com/containerd/containerd/v2/core/diff/proxy",
+        "//vendor/github.com/containerd/containerd/v2/core/sandbox/proxy",
+        "//vendor/github.com/containerd/containerd/v2/core/snapshots/proxy",
+        "//vendor/github.com/containerd/containerd/v2/defaults",
+        "//vendor/github.com/containerd/containerd/v2/pkg/dialer",
+        "//vendor/github.com/containerd/containerd/v2/pkg/sys",
+        "//vendor/github.com/containerd/containerd/v2/pkg/timeout",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services/warning",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/backoff",
+        "//vendor/google.golang.org/grpc/credentials/insecure",
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/cgroups/v3:cgroups",
+            "//vendor/github.com/containerd/cgroups/v3/cgroup1",
+            "//vendor/github.com/containerd/cgroups/v3/cgroup2",
+            "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/cgroups/v3:cgroups",
+            "//vendor/github.com/containerd/cgroups/v3/cgroup1",
+            "//vendor/github.com/containerd/cgroups/v3/cgroup2",
+            "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        ],
+        "//conditions:default": [],
+    }),
+)

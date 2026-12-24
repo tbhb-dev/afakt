@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "100",
+    srcs = ["types.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containernetworking/cni/pkg/types/100",
+    importpath = "github.com/containernetworking/cni/pkg/types/100",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containernetworking/cni/pkg/types",
+        "//vendor/github.com/containernetworking/cni/pkg/types/040",
+        "//vendor/github.com/containernetworking/cni/pkg/types/internal",
+    ],
+)
