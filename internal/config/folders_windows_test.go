@@ -103,7 +103,8 @@ func TestKnownFolderFailure(t *testing.T) {
 				}
 				return t.TempDir(), nil
 			}, true)
-			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) || paths.SystemConfig != "" {
+			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) ||
+				paths.SystemConfig != "" {
 				t.Fatalf("failed lookup: folders %+v, error %v", paths, err)
 			}
 		})
@@ -120,7 +121,8 @@ func TestLockedServiceDirectory(t *testing.T) {
 	acl := func(args ...string) {
 		t.Helper()
 
-		if out, err := exec.CommandContext(t.Context(), "icacls.exe", args...).CombinedOutput(); err != nil {
+		if out, err := exec.CommandContext(t.Context(), "icacls.exe", args...).
+			CombinedOutput(); err != nil {
 			t.Fatalf("icacls: %v: %s", err, out)
 		}
 	}
