@@ -107,13 +107,15 @@ if guest.Ping(ctx) != nil {
 }
 ```
 
-**Good:** `Stop` needs a fault, and refuses one that has no reason for it in the catalog.
+**Good:** only a guest that doesn't answer ends the work, and not a call that somebody canceled. `Stop` needs a fault, and refuses one that has no reason for it in the catalog.
 
 ```go
 err := faults.Retry(ctx, faults.GuestStopsAnswering, subject, guest.Ping)
-if err != nil {
+if faults.Is(err, faults.GuestStopsAnswering) {
 	return errors.Join(err, machine.Stop(faults.GuestStopsAnswering))
 }
+
+return err
 ```
 
 **Rules:** 002, 003, and 012. The bad one doesn't compile.

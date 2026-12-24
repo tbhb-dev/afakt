@@ -32,7 +32,7 @@ These patterns keep a fault in one place from spreading to others. This page say
 
 **There's a deadline on every call.** It comes from the caller and shrinks on the way down, so nobody works on an answer that no one waits for anymore. In Go, that's the deadline of the `context`.
 
-**A call that may take long gets a limit on silence instead.** A download or a model's answer can take an hour and still be fine. It isn't fine if nothing arrives for 30 seconds (proposed).
+**A call that may take long also gets a limit on silence.** A download or a model's answer can take an hour and still be fine. If nothing arrives for 30 seconds (proposed), the call ends. The deadline for the whole call is wide, such as six hours.
 
 **To choose a number,** [take the slowest normal answer](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter), such as the slowest of a thousand, and add some room. Until there's data, it's a guess, and the code says so.
 
@@ -54,7 +54,7 @@ afakt doesn't need a separate one. The [fault handling standard](../../rules/fau
 | --- | --- | --- |
 | Closed | None, or `handling` | A try |
 | Open | `unresolved` | An error at once, with the name of the fault |
-| Half open | `unresolved`, and the next slow check is due | One call goes through as the check, and the others get the error |
+| Half open | `unresolved`, and the next slow check is due | One call goes through as the check, without a permit, because a restriction would stop it too. The others get the error. |
 
 **All callers share it,** because it belongs to the fault and its subject. If one finds that the registry is down, the next one doesn't have to.
 

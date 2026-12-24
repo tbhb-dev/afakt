@@ -46,7 +46,7 @@ Each subsystem registers its actions at the start. For a part on another compute
 | Restart one part | The work in that part | [Temporal turned the server's workers away](../../faults/temporal-rejects-workers.md): start them again |
 | Restart the server | Every request to it, and the model calls that go through it | [A built-in service stopped](../../faults/built-in-service-fails.md) |
 
-Running workloads keep going through any of the three, because each has a process of its own.
+Running workloads keep going through any of the three, because each has a process of its own. On each computer, the service manager starts `afakt-server` or `afakt-worker`, which become separate programs. A worker doesn't depend on the server for its restart.
 
 **Restarting the server isn't safe yet.** It clears the jobs in the built-in Temporal, which keeps them only in memory. Until that changes, this step is for the agent or person who has the alarm. A server that hangs is different, and the [watchdog](watchdog.md) restarts it.
 
@@ -88,7 +88,7 @@ Automatic recovery can do harm by itself. It can restart something forever, or d
 
 At a limit, the fault manager raises an alarm, and the restriction stays. The count for the server's restart is in a file, because it has to still be there after that restart. Erlang's supervisors have [the same kind of limit](https://www.erlang.org/doc/system/sup_princ.html): after more restarts in a short time than they allow, they give up and hand the problem one level up.
 
-**A critical fault raises its alarm at once.** Recovery starts then too.
+**Damage that's happening right now raises an alarm at once.** Recovery starts then too. How soon someone has to act on an alarm belongs to alarm management.
 
 ## Trying out a new action
 

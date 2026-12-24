@@ -56,12 +56,12 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 | Question | Asks | If the answer is no |
 | --- | --- | --- |
 | Is the server alive? | `/healthz`, every 10 seconds | After a minute, it restarts the server |
-| Can the server work? | `/readyz`, every 10 seconds | After 5 minutes, it raises an alarm and starts the agent. It doesn't restart anything. |
+| Can the server work? | `/readyz`, every 10 seconds | After 5 minutes, it raises an alarm. It doesn't restart anything, and doesn't start an agent. |
 | Is the worker alive? | The worker's own `/healthz` | After a minute, it restarts the worker, and tells the server |
 
-**Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it.
+**Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. If it can't start an agent without the database, it tells the watchdog to do it (proposed). That way, only one of them does.
 
-**`/healthz` has to mean something.** A server can answer requests while one of its parts hangs. For that reason, each part that the server can't do without, such as the fault manager, gives a regular sign of life. `/healthz` fails if one is missing. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
+**`/healthz` has to mean something.** A server can answer requests while one of its parts hangs. For that reason, each part that the server can't do without, such as the fault manager, gives a regular sign of life. If one is missing, the fault manager first restarts only that part, because a restart of the server also ends the jobs in the built-in Temporal. `/healthz` fails if that didn't help, or if the fault manager itself hangs. Its own parts aren't dependencies, so this agrees with `go-service-002`. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
 
 ## Restart steps
 
@@ -72,7 +72,7 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 **This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
 
-**The watchdog restarts the server at most once in an hour.** If the server hangs again before that, the watchdog raises an alarm and starts the agent. The count is in a file.
+**The watchdog restarts the server at most once in an hour.** If the server hangs again before that, the watchdog raises an alarm and starts the agent. The limit counts for that agent too. After it, a restart needs a person's yes. The count is in a file.
 
 **It can start in observe mode,** as [each new action](recovery.md#trying-out-a-new-action) does.
 
@@ -88,7 +88,7 @@ A person gets the alarm at the same moment, even if no agent can start.
 
 | Allowed | Actions |
 | --- | --- |
-| By itself | Read afakt's logs, state, and disk use. Restart the server. Clear afakt's caches. |
+| By itself | Read afakt's logs, state, and disk use. Restart the server, within the same limit of once in an hour. Clear afakt's caches. |
 | After a person says yes | Go back to the previous version. Stop running workloads. Change settings. |
 | Never | Delete data. Read other secrets. Change permissions or alarm definitions. Touch anything outside afakt. |
 
@@ -119,10 +119,11 @@ An update or a person may stop the server on purpose. The program that does it t
 ## Tests that have to pass
 
 - A server that hangs is running again within two minutes, and the evidence is there.
-- A part of the server that's stuck makes `/healthz` fail, even if the server still answers.
+- A part of the server that's stuck, and that a restart of this part doesn't help, makes `/healthz` fail.
 - Without a database, the watchdog raises an alarm, and doesn't restart the server.
 - A server that hangs again right after its restart leads to an alarm, and not to a second restart.
 - Running workloads go on during all this.
 - When the server can't start, an agent starts, and a person gets the alarm even if that fails.
+- The agent can't restart the server a second time in an hour without a person's yes.
 - The agent's account can't read a secret, delete data, or run a command that isn't on its list.
 - When someone ends the watchdog, it comes back. When it stays away, the server reports it.

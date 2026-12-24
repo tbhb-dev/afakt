@@ -35,7 +35,7 @@ Every subsystem of afakt that runs in the server, in a worker, or in a workload 
 | `fault-handling-005` | `must` | Retry an operation at one level only. | Retries inside retries multiply. | Pull request review |
 | `fault-handling-006` | `must` | Retry only an operation that has the same result when it runs twice. | A second try can't do harm after a first one that worked without an answer. | Pull request review |
 | `fault-handling-007` | `must` | Report `unresolved` at the limit, and refuse further work that needs what's broken, with an error that has the name of the fault. | Callers get an answer at once and don't wait for something that can't work. | Pull request review |
-| `fault-handling-008` | `must` | After giving up, keep checking at a slow, fixed interval whether the condition has ended. | The subsystem recovers without a restart. | Pull request review |
+| `fault-handling-008` | `must` | After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, the check is another try. | The subsystem recovers without a restart. | Pull request review |
 | `fault-handling-009` | `must` | Report `ended` only after a check that the condition has ended. | An action that ran isn't proof that it helped. | Pull request review |
 | `fault-handling-010` | `must` | Respond only inside the subsystem, and leave the rest to the fault manager. | This way, two subsystems can't work against each other. | Pull request review |
 | `fault-handling-011` | `must` | Never delete files that may hold someone's work as an automatic response to a fault. | Recovery can't cause the worst outcome itself. | Pull request review |
@@ -47,7 +47,7 @@ Every subsystem of afakt that runs in the server, in a worker, or in a workload 
 | `fault-handling-017` | `must` | Give each process that runs work a detector one level above it that notices when it stops responding. | A dead process can't send its own report. | Pull request review |
 | `fault-handling-018` | `must` | Give each Temporal activity a limit on tries, a total time, and the fault that a timeout stands for. | Temporal tries forever by default, and a timeout doesn't say what's wrong. | Pull request review |
 | `fault-handling-019` | `must` | Give every call that leaves the process a deadline, and pass the caller's deadline on. | A call without an answer doesn't hold up the caller forever. | Pull request review |
-| `fault-handling-020` | `must` | For a download or a stream, limit the silence, and not the total time. | A slow transfer that still moves goes on, and a dead one ends. | Pull request review |
+| `fault-handling-020` | `must` | For a download or a stream, limit the silence, and make the deadline a wide upper limit. | A slow transfer that still moves goes on, and a dead one ends. | Pull request review |
 | `fault-handling-021` | `must` | Limit the number of calls to one dependency that run and wait at once. | A slow dependency can't use up the whole process. | Pull request review |
 | `fault-handling-022` | `must` | Add a [fallback](../architecture/fdir/resilience.md#fallbacks) only if a decision record allows it. | A second way that seldom runs hides the fault, and may not work. | Pull request review |
 | `fault-handling-023` | `must` | Give each fault a [recovery action](../architecture/fdir/recovery.md), or a reason on its page why afakt can't fix it by itself. | People get an alarm only for what afakt can't fix. | Pull request review |
