@@ -157,6 +157,28 @@ def action_binary(ctx):
             return f
     return ctx.executable._golangci_lint
 
+def lint_resources(_os_name, num_inputs):
+    """What Bazel reserves for one lint action, which starts at most so many at once.
+
+    golangci-lint reads its dependencies from source, so its memory grows with
+    the action's inputs. Measured with golangci-lint 2.16.0 on Linux over
+    afakt's 241 linted targets, as the peak resident memory of the whole
+    process tree: 154 to 438 MB below 6000 inputs (most are the Go SDK's),
+    397 MB for the median target, and 2440 MB for 16804 inputs, the most. 0.15 MB
+    for each input covers all but two of them, a package with SQLite as Go
+    source and its test, which took up to 1518 MB for 6970 inputs. No action
+    used more than 1.03 cores (golangci_lint.sh sets GOMAXPROCS=1), so Bazel's
+    default of one CPU stands.
+
+    Args:
+        _os_name: The execution platform's OS, which Bazel passes.
+        num_inputs: How many input files the action has.
+
+    Returns:
+        A dict for `resource_set`, with the memory in MB.
+    """
+    return {"memory": num_inputs * 15 // 100}
+
 def _repo_relative(file):
     repo = file.owner.repo_name
     return file.short_path.removeprefix("../" + repo + "/") if repo else file.short_path
@@ -214,6 +236,7 @@ def _lint(target, ctx):
         tools = [golangci_lint, ctx.executable._report, ctx.executable._driver],
         mnemonic = "GolangciLint",
         progress_message = "Linting %{label} with golangci-lint",
+        resource_set = lint_resources,
         toolchain = GO_TOOLCHAIN,
     )
     return [report, covers]

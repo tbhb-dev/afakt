@@ -62,8 +62,8 @@ printf '%s\n' "$digest" >"$dir/digest"
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
 cp "$tests" "$dir/worker_test"
-# TestLocalControlKey writes the supervisor beside its own executable and removes
-# it afterward, so it needs a directory apart from the one above.
+# The local workload tests write the supervisor beside their own executable and
+# remove it afterward, so they need a directory apart from the one above.
 mkdir "$dir/bin"
 cp "$local_tests" "$dir/bin/localworkload_test"
 cp "$cli" "$dir/afakt"
@@ -119,7 +119,8 @@ run() {
 names=()
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial
-run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey
+run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
+  TestPinnedImage
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
 cat "$dir/test.log"
 mv "$dir/test.log" "$dir/done.log"

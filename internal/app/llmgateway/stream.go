@@ -14,7 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/support/httphead"
 )
 
 const (
@@ -33,21 +35,23 @@ const (
 type Forwarder struct {
 	provider port.ModelProvider
 	log      *slog.Logger
+	memory   *bodyMemory
 }
 
 // NewForwarder returns a forwarder.
 func NewForwarder(provider port.ModelProvider, log *slog.Logger) *Forwarder {
-	return &Forwarder{provider: provider, log: log}
+	return &Forwarder{provider, log, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
 }
 
 // Binding identifies the workload, profile and secret version approved for a request.
 type Binding struct {
 	Scope   port.ModelScope
-	Profile string
+	Profile llmprofile.Ref
 }
 
 // Forward reads the harness's request from message, sends it with token in place
-// of the harness's credential, and answers writer.
+// of the harness's credential, and answers writer. It refuses a profile of another
+// provider than Claude Code, because each request goes to Anthropic.
 //
 // ctx must end with either the caller's request or the launch. When it ends,
 // every blocked call ends too. Forward then panics with [http.ErrAbortHandler],
@@ -56,6 +60,23 @@ type Binding struct {
 func (f *Forwarder) Forward(
 	ctx context.Context, writer http.ResponseWriter, message io.Reader,
 	token string, binding Binding,
+) {
+	f.answer(ctx, writer, message, binding, func(out *callerWriter) *RefusalError {
+		if binding.Profile.Provider != llmprofile.ClaudeCode {
+			return finalRefusal(http.StatusForbidden, "provider-unsupported",
+				"the LLM gateway can't send requests for this profile's provider yet")
+		}
+
+		return f.forward(ctx, out, message, token, binding.Scope)
+	})
+}
+
+// answer runs handle, which answers the request or returns a refusal, and writes
+// the request's log line. Before it writes a refusal, it reads the rest of message,
+// because a client that still uploads would lose the answer.
+func (f *Forwarder) answer(
+	ctx context.Context, writer http.ResponseWriter, message io.Reader, binding Binding,
+	handle func(out *callerWriter) *RefusalError,
 ) {
 	out := &callerWriter{ //nolint:exhaustruct_v5 // Nothing is over or closed yet.
 		ResponseWriter: writer, control: http.NewResponseController(writer), started: time.Now(),
@@ -71,7 +92,17 @@ func (f *Forwarder) Forward(
 		out.record(ctx, f.log, binding, complete)
 	}()
 
-	f.forward(ctx, out, message, token, binding.Scope)
+	out.limit(out.control.SetReadDeadline, requestTimeout)
+
+	reply := handle(out)
+	if reply != nil {
+		out.discard(message)
+		abortOn(ctx.Err())
+
+		out.reason = reply.Code
+		reply.Write(out)
+	}
+
 	// The last bytes leave while the caller's time limit still holds.
 	abortOn(out.FlushError())
 	abortOn(ctx.Err())
@@ -79,21 +110,20 @@ func (f *Forwarder) Forward(
 	complete = true
 }
 
+// forward sends the request on and streams the answer, or returns a refusal. The
+// caller has set the read deadline.
 func (f *Forwarder) forward(
 	ctx context.Context, out *callerWriter, message io.Reader, token string, scope port.ModelScope,
-) {
-	out.limit(out.control.SetReadDeadline, requestTimeout)
+) *RefusalError {
+	reserve, release := f.memory.open(scope.WorkloadID)
+	defer release()
 
-	request, err := Rebuild(message, token)
+	request, err := Rebuild(message, token, reserve)
 
 	abortOn(ctx.Err())
 
 	if err != nil {
-		answer := refused(err)
-		out.reason = answer.Code
-		answer.Write(out)
-
-		return
+		return refused(err)
 	}
 
 	// An HTTP/1.1 server would take a later timeout for the caller leaving.
@@ -111,11 +141,7 @@ func (f *Forwarder) forward(
 
 	if err != nil {
 		// The error's text can quote the provider's bytes, so it goes nowhere.
-		answer := unreachable(err)
-		out.reason = answer.Code
-		answer.Write(out)
-
-		return
+		return unreachable(err)
 	}
 
 	header := http.Header(response.Header)
@@ -132,6 +158,8 @@ func (f *Forwarder) forward(
 	check.Relay(out, &http.Response{
 		StatusCode: response.Status, Header: header, Body: response.Body,
 	})
+
+	return nil
 }
 
 // refused is the refusal that answers a request that Rebuild didn't accept.
@@ -238,11 +266,22 @@ func (w *callerWriter) record(
 	}
 
 	log.Log(ctx, level, "model request",
-		"workload_id", binding.Scope.WorkloadID, "profile", binding.Profile,
+		"workload_id", binding.Scope.WorkloadID, "profile", binding.Profile.String(),
+		"secret_id", binding.Scope.SecretID, "secret_version", binding.Scope.SecretVersion,
 		"route", w.route, "status", w.status, "reason", w.reason,
 		"outcome", outcome, "first_byte_ms", firstByte,
 		"duration_ms", time.Since(w.started).Milliseconds(),
 		"request_bytes", w.requestBytes, "response_bytes", w.responseBytes)
+}
+
+// discard reads the rest of a refused request, under the read deadline that's set.
+func (w *callerWriter) discard(message io.Reader) {
+	_, err := io.CopyN(io.Discard, message, bodyLimit+httphead.Limit)
+	if errors.Is(err, io.EOF) {
+		// As after a whole request. Otherwise, the deadline also has to end what the
+		// server itself still reads.
+		w.limit(w.control.SetReadDeadline, 0)
+	}
 }
 
 // limit sets one of the caller's deadlines to the duration from now, or removes
