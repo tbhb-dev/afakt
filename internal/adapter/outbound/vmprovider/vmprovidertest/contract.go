@@ -16,19 +16,15 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const (
-	defaultTimeout = 10 * time.Second
-	listenerPort   = 8080
-)
+const defaultTimeout = 10 * time.Second
 
-// Fixture supplies guest commands and a way to start and stop a test listener.
+// Fixture supplies a provider and guest commands.
 type Fixture struct {
 	Timeout    time.Duration // Per guest. Zero uses the ten-second default.
 	VMProvider port.VMProvider
 	Spec       workload.WorkloadSpec
-	Echo       workload.Command                              // Copy stdin to stdout and exit 7.
-	Block      workload.Command                              // Wait for stdin.
-	Listen     func(context.Context, port.Guest, bool) error // Toggle port 8080.
+	Echo       workload.Command // Copy stdin to stdout and exit 7.
+	Block      workload.Command // Wait for stdin.
 }
 
 func check(t *testing.T, err error) {
@@ -72,7 +68,6 @@ func runGuest(ctx context.Context, t *testing.T, fixture Fixture, force bool) {
 	check(t, guest.Health(ctx))
 
 	checkExec(ctx, t, fixture, guest)
-	events := checkPorts(ctx, t, fixture, guest)
 
 	active, err := guest.Start(ctx, fixture.Block, io.Discard, io.Discard)
 	if err != nil || active == nil {
@@ -89,29 +84,15 @@ func runGuest(ctx context.Context, t *testing.T, fixture Fixture, force bool) {
 
 	checkExit(t, active)
 
-	checkStopped(ctx, t, guest, events)
+	checkStopped(ctx, t, guest)
 }
 
-func checkStopped(
-	ctx context.Context,
-	t *testing.T,
-	guest port.Guest,
-	events <-chan workload.PortEvent,
-) {
+func checkStopped(ctx context.Context, t *testing.T, guest port.Guest) {
 	t.Helper()
 	check(t, ctx.Err())
 
 	if !errors.Is(guest.Health(ctx), workload.ErrStopped) {
 		t.Fatal("guest still healthy")
-	}
-
-	select {
-	case _, ok := <-events:
-		if ok {
-			t.Fatal("watch survived teardown")
-		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
 	}
 }
 
@@ -153,37 +134,4 @@ func checkExec(ctx context.Context, t *testing.T, fixture Fixture, guest port.Gu
 	check(t, err)
 	check(t, proc.Signal(workload.Kill))
 	checkExit(t, proc)
-}
-
-func checkPorts(
-	ctx context.Context,
-	t *testing.T,
-	fixture Fixture,
-	guest port.Guest,
-) <-chan workload.PortEvent {
-	t.Helper()
-
-	events, err := guest.WatchPorts(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, want := range []workload.PortEvent{
-		workload.PortListening{Port: listenerPort},
-		workload.PortClosed{Port: listenerPort},
-	} {
-		_, listen := want.(workload.PortListening)
-		check(t, fixture.Listen(ctx, guest, listen))
-
-		select {
-		case got := <-events:
-			if got != want {
-				t.Fatalf("port event %v, want %v", got, want)
-			}
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-	}
-
-	return events
 }

@@ -47,6 +47,18 @@ final class Worker: NSObject, VZVirtioSocketListenerDelegate {
     }
 }
 
+// Without a worker, the guest itself ends the boot. Its console says how it went.
+final class GuestEnd: NSObject, VZVirtualMachineDelegate {
+    func guestDidStop(_ virtualMachine: VZVirtualMachine) { exit(0) }
+
+    func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
+        print("VM stopped:", error)
+        exit(1)
+    }
+}
+
+// The limits test needs neither a worker nor the workload's image.
+let limits = ProcessInfo.processInfo.environment["LIMITS"] == "1"
 let config = VZVirtualMachineConfiguration()
 let loader = VZLinuxBootLoader(kernelURL: file("kernel"))
 loader.initialRamdiskURL = file("initrd")
@@ -61,15 +73,19 @@ console.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil,
 config.serialPorts = [console]
 config.socketDevices = [VZVirtioSocketDeviceConfiguration()]
 config.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
-config.storageDevices = try [disk("workspace.ext4", "work"), disk("base", "base"), disk("scratch", "scratch"), disk("image", "image")]
+config.storageDevices = try [disk("workspace.ext4", "work"), disk("base", "base"), disk("scratch", "scratch")]
+if !limits { try config.storageDevices.append(disk("image", "image")) }
 try config.validate()
 let vm = VZVirtualMachine(configuration: config)
 let listener = VZVirtioSocketListener()
 let worker = Worker()
 listener.delegate = worker
+let guestEnd = GuestEnd()
+if limits { vm.delegate = guestEnd }
 worker.started = Date()
 vm.start { result in
     if case let .failure(error) = result { fatalError("boot failed: \(error)") }
+    if limits { return }
     let device = vm.socketDevices[0] as! VZVirtioSocketDevice
     device.setSocketListener(listener, forPort: 29173)
 }
