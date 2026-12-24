@@ -198,6 +198,30 @@ func acceptStop(listener *net.UnixListener, end func()) {
 	end()
 }
 
+// A VM that ended by itself is the reason, unless the guest gave its own or never
+// connected.
+func TestUnasked(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		why  error
+		exit workload.VMExitReason
+		want error
+	}{
+		"VM ended":       {io.EOF, workload.VMStopped, errVMEnded},
+		"VM failed":      {io.EOF, workload.VMFailed, errVMFailed},
+		"VM destroyed":   {io.EOF, workload.VMDestroyed, io.EOF},
+		"VM runs":        {io.EOF, "", io.EOF},
+		"guest's reason": {errContainer, workload.VMStopped, errContainer},
+		"no guest":       {errNoGuest, workload.VMFailed, errNoGuest},
+	} {
+		err := unasked(test.why, workload.VMExit{Status: 0, Reason: test.exit})
+		if err.Error() != "the workload ended: "+test.want.Error() {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // A lost workload's log says why it ended, unless someone asked for the end or
 // killed the supervisor.
 func TestEndReason(t *testing.T) {

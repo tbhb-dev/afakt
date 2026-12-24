@@ -85,37 +85,6 @@ func TestAcceptGuestTimeout(t *testing.T) {
 	}
 }
 
-// A VM that ended explains a failed boot, unless the guest gave its own reason or
-// never connected.
-func TestBootFailure(t *testing.T) {
-	t.Parallel()
-
-	for name, test := range map[string]struct {
-		exit      workload.VMExitReason
-		err, want error
-	}{
-		"VM ended":       {workload.VMStopped, net.ErrClosed, errVMEnded},
-		"VM failed":      {workload.VMFailed, net.ErrClosed, errVMFailed},
-		"VM runs":        {"", io.EOF, io.EOF},
-		"guest's reason": {workload.VMStopped, errContainer, errContainer},
-		"no guest":       {workload.VMStopped, errNoGuest, errNoGuest},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			exited := make(chan workload.VMExit, 1)
-			if test.exit != "" {
-				exited <- workload.VMExit{Status: 0, Reason: test.exit}
-			}
-
-			err := bootFailure(exited, test.err, t.Context())
-			if !errors.Is(err, test.want) {
-				t.Fatalf("got %v; want %v", err, test.want)
-			}
-		})
-	}
-}
-
 // The guest formats the scratch disk on the host's word, so the host has to look
 // at the very copy that it attaches.
 //

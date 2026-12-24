@@ -17,7 +17,7 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestAcceptGuestTimeout"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestBootFailure"
+  - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestUnasked"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestPrepareGivesReason"
     shows: stand-in
@@ -33,9 +33,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [bootLimit, Serve, bootFailure]
+    names: [bootLimit, Serve]
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [launchLimit, removeFiles, endReason]
+    names: [launchLimit, removeFiles, unasked, endReason]
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
     names: [refused]
   - file: internal/adapter/outbound/vmprovider/launch.go

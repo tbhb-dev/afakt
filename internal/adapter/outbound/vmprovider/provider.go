@@ -42,9 +42,15 @@ const (
 	reasonLog   = 1 << 16 // The end of a log, which has the reason for the end.
 )
 
-// errEnded comes before the reason in the last line of a supervisor's log, if the
-// workload ended without being asked to.
-var errEnded = errors.New("the workload ended")
+var (
+	// errEnded comes before the reason in a supervisor's log, if the workload ended
+	// without being asked to.
+	errEnded     = errors.New("the workload ended")
+	errContainer = errors.New("container did not start")
+	errNoGuest   = errors.New("the guest didn't connect")
+	errVMEnded   = errors.New("the VM ended by itself")
+	errVMFailed  = errors.New("the VM failed")
+)
 
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
@@ -586,6 +592,21 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	_ = lock.Close()
 
 	close(handle.done)
+}
+
+// unasked is the error of an end that nobody asked for. A VM that ended by itself
+// takes its guest's connection along, so it explains any other reason but the
+// guest's own and its silence.
+func unasked(why error, exit workload.VMExit) error {
+	switch {
+	case errors.Is(why, errContainer) || errors.Is(why, errNoGuest):
+	case exit.Reason == workload.VMFailed:
+		why = errVMFailed
+	case exit.Reason == workload.VMStopped:
+		why = errVMEnded
+	}
+
+	return fmt.Errorf("%w: %w", errEnded, why)
 }
 
 // endReason finds at the end of a supervisor's log why the workload ended. It
