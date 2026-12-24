@@ -335,7 +335,9 @@ deps:
     canUse: [jwt]
   out_secretprovider_claudecode:
     mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
-  out_serverapi: {mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]}
+  out_serverapi:
+    mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]
+    canUse: [rapid]  # As in domain.
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
@@ -426,12 +428,12 @@ deps:
   cmd_faultgen: {mayDependOn: [faultgen]}
   api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
-                        cmdutil, s_program, s_testkit]}
+                        cmdutil, config, out_serverapi, s_program, s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra]
-  afakt_factory: {mayDependOn: [service, cmdutil, domain], canUse: [cobra, term]}
+  afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}

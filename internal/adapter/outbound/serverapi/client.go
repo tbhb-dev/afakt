@@ -26,8 +26,9 @@ import (
 )
 
 const (
-	listLimit   = 10 * time.Second
-	createLimit = 3*time.Minute + 30*time.Second
+	shortLimit   = 10 * time.Second // For a request that waits for no person or vendor.
+	prepareLimit = 2*time.Minute + 30*time.Second
+	createLimit  = 3*time.Minute + 30*time.Second
 
 	maxAnswer = 1 << 20
 	maxList   = 16 << 20
@@ -38,11 +39,15 @@ type Client struct {
 	socket  func() (string, error)
 	uid     int // The user that the socket and the server have to belong to.
 	peerUID func(fd uintptr) (int, error)
+	open    func(context.Context) (net.Conn, error) // connect, except in a test.
 }
 
 // New returns a client. socket returns the path, or "" if there's none.
 func New(socket func() (string, error)) *Client {
-	return &Client{socket: socket, uid: os.Geteuid(), peerUID: process.PeerUID}
+	client := &Client{socket: socket, uid: os.Geteuid(), peerUID: process.PeerUID, open: nil}
+	client.open = client.connect
+
+	return client
 }
 
 // call is one request, and the limits for its answer.
@@ -51,13 +56,18 @@ type call struct {
 	body         []byte
 	limit        time.Duration
 	size         int64
+	saves        bool // Without an answer, nobody knows whether the server saved it.
 }
 
 // do sends a request and decodes its answer. No error quotes the request, or an
 // answer that the client can't read.
 func (c *Client) do(ctx context.Context, ask call, answer any) error {
-	ctx, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
-		"The afakt server took too long to answer. Its log can say why."))
+	late := "The afakt server took too long to answer. Its log can say why."
+	if ask.saves {
+		late += " It may have saved your request. Run this command again to find out."
+	}
+
+	ctx, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout", late))
 	defer cancel()
 
 	status, raw, err := c.send(ctx, ask)
@@ -73,7 +83,7 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 }
 
 func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
-	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt/api/v1"+ask.path,
+	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt"+ask.path,
 		bytes.NewReader(ask.body))
 	if err != nil {
 		return 0, nil, fmt.Errorf("make the request: %w", err)
@@ -81,7 +91,7 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 
 	request.Header.Set("Content-Type", "application/json")
 
-	conn, err := c.connect(ctx)
+	conn, err := c.open(ctx)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -105,8 +115,11 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 		}
 	}
 
-	return 0, nil, coded("server-stopped", "The afakt server stopped before it answered. "+
-		"Start it in another terminal: afakt server start. Then run this command again.")
+	if ask.saves {
+		return 0, nil, stopped(" before it answered, and it may have saved your request", " to find out")
+	}
+
+	return 0, nil, stopped(" before it answered", "")
 }
 
 // connect opens a connection to a server that runs as the client's own user. A
@@ -155,7 +168,10 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 func decode(status int, raw []byte, answer any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 
-	var problem struct{ Code, Detail string }
+	var problem struct {
+		Code, Detail string
+		Errors       []struct{ Field string }
+	}
 
 	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
 	if failed {
@@ -177,10 +193,33 @@ func decode(status int, raw []byte, answer any) error {
 	// A server's text must not control the terminal.
 	words := strings.FieldsFunc(problem.Detail, unicode.IsControl)
 
-	return coded(problem.Code, strings.Join(words, " "))
+	message := strings.Join(words, " ")
+
+	for _, wrong := range problem.Errors {
+		message += hints[problem.Code+" "+wrong.Field]
+	}
+
+	return coded(problem.Code, message+hints[problem.Code])
+}
+
+const profileHint = ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
+
+// hints says what to do about an answer, by its code, or by its code and the field
+// that's wrong.
+//
+//nolint:gochecknoglobals // Go has no constant maps.
+var hints = map[string]string{
+	"profile-not-found":         profileHint,
+	"id-prefix-mismatch":        profileHint,
+	"invalid-request secret_id": ". Give one secret's whole ID, which starts with secret_",
 }
 
 func coded(code, message string) error { return &errs.CodeError{Code: code, Message: message} }
+
+func stopped(how, why string) error {
+	return coded("server-stopped", "The afakt server stopped"+how+". Start it in another terminal: "+
+		"afakt server start. Then run this command again"+why+".")
+}
 
 func unreachable(more string) error {
 	return coded("server-unreachable", "No afakt server answers on this computer. "+
