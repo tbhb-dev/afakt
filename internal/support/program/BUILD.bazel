@@ -11,7 +11,10 @@ go_library(
     srcs = ["program.go"],
     importpath = "go.tbhb.dev/afakt/internal/support/program",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/support/files"],
+    deps = [
+        "//internal/support/files",
+        "//internal/support/process",
+    ],
 )
 
 go_test(

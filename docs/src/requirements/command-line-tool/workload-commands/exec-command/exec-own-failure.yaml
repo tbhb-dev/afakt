@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafxg3z7e4aaktcf67kfx5y2
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: afakt can't start a command or loses contact with a command
+  if: afakt itself fails to start a command, or misses a part of its output or its exit status
   system: exec command
   shall: return the exit status 125
 x-afakt-reason: With the status of an ordinary failure, a script that runs `grep` can't tell a missing word from a missing workload. The `run` command returns 125 for its own failures too.

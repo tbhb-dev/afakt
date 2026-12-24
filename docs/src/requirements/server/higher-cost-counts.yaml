@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mak76y9ce978a58n8t74yvfq
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a provider reports another cost than the server's own sum
+  when: a provider reports another cost for an API key than the server's own sum
   system: server
-  shall: compare the higher of the two with the limit
+  shall: count the higher of the two for that key, toward the limit of the key and the limit of the provider
 x-afakt-reason: A bill can arrive late, and the server's own sum can miss charges.
 x-afakt-relations:
   derived-from:
@@ -25,3 +25,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: With a limit of 10 dollars, a sum of 8 and a report of 9, the next request goes out.
+  two-keys:
+    method: test
+    level: part
+    shows: A provider has a limit of 12 dollars. For one key, the sum is 8 and the report 3. For another, the sum is 1 and the report 6. The next request gets a refusal, because 8 and 6 are more than 12.

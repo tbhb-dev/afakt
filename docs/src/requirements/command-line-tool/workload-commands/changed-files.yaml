@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person asks what changed in a workspace
   system: workload commands
-  shall: list each file that somebody added, changed, or deleted there
+  shall: list each file that commands in the workload added, changed, or deleted there, unless Git ignores it
 x-afakt-reason: People check finished work by what changed, and an agent's own summary can leave something out.
 x-afakt-relations:
   derived-from:
@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: After the workload ends, the list is the same.
+  copied-in:
+    method: test
+    level: whole
+    shows: A person copies in a folder with 1,000 files, and a command changes one of them. The list has that file, and no others.
