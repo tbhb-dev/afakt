@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -49,23 +50,27 @@ type plan struct {
 
 // GoString is how rapid prints a plan of a failed case.
 func (p plan) GoString() string {
-	text := fmt.Sprintf("%d tries in %s", p.allowed, p.limit)
+	var text strings.Builder
+
+	fmt.Fprintf(&text, "%d tries in %s", p.allowed, p.limit)
+
 	if p.deadline {
-		text += " of the caller"
+		text.WriteString(" of the caller")
 	}
 
 	if p.cancel != never {
-		text += fmt.Sprintf(", canceled after %s", p.cancel)
+		fmt.Fprintf(&text, ", canceled after %s", p.cancel)
 	}
 
 	for _, next := range p.steps {
-		text += fmt.Sprintf("; %v after %s", next.result, next.takes)
+		fmt.Fprintf(&text, "; %v after %s", next.result, next.takes)
+
 		if next.deaf {
-			text += " whatever its context says"
+			text.WriteString(" whatever its context says")
 		}
 	}
 
-	return text
+	return text.String()
 }
 
 // moments draws a time of up to 3 minutes and one of rests, or zero. A rest is shorter than the first wait, or longer
@@ -97,7 +102,8 @@ func steps(deaf *rapid.Generator[bool]) *rapid.Generator[step] {
 func plans(deaf *rapid.Generator[bool]) *rapid.Generator[plan] {
 	return rapid.Custom(func(run *rapid.T) plan {
 		return plan{
-			allowed:  rapid.OneOf(rapid.IntRange(2, mostTries), rapid.IntRange(-1, 1)).Draw(run, "allowed"),
+			allowed: rapid.OneOf(rapid.IntRange(2, mostTries), rapid.IntRange(-1, 1)).
+				Draw(run, "allowed"),
 			limit:    moments(30*time.Second, 100*time.Millisecond).Draw(run, "limit"),
 			deadline: rapid.Bool().Draw(run, "deadline"),
 			// It never comes together with the limit, unless both are there from the start.
@@ -113,28 +119,55 @@ func plans(deaf *rapid.Generator[bool]) *rapid.Generator[plan] {
 // try is what one try did.
 type try struct {
 	began  time.Duration
-	over   bool // Its context was over when it began.
-	result error
+	over   bool  // Its context was over when it began.
+	result error //exhaustruct:optional
 }
 
 // outcome is what a call did.
 type outcome struct {
-	tries    []try
-	reports  []faults.Report
-	err      error
-	took     time.Duration
-	canceled bool // The caller canceled before the call returned.
+	tries    []try           //exhaustruct:optional
+	reports  []faults.Report //exhaustruct:optional
+	err      error           //exhaustruct:optional
+	took     time.Duration   //exhaustruct:optional
+	canceled bool            //exhaustruct:optional // The caller canceled before the call returned.
 }
 
-func (o *outcome) Report(_ context.Context, report faults.Report) { o.reports = append(o.reports, report) }
+func (o *outcome) Report(_ context.Context, report faults.Report) {
+	o.reports = append(o.reports, report)
+}
 
-// last returns the result of the last try, and whether there was one.
-func (o *outcome) last() (error, bool) {
-	if len(o.tries) == 0 {
-		return nil, false
+// worked says whether there was a try, and the last one worked.
+func (o *outcome) worked() bool {
+	return len(o.tries) > 0 && o.tries[len(o.tries)-1].result == nil
+}
+
+// about is what a report is about.
+type about struct {
+	fault   faults.Fault
+	subject string
+}
+
+// met returns the faults that the tries met, and the one that the call named itself because the limit passed in a try.
+func (o *outcome) met() []about {
+	results := append(make([]error, 0, 1+len(o.tries)), o.err)
+	for _, now := range o.tries {
+		results = append(results, now.result)
 	}
 
-	return o.tries[len(o.tries)-1].result, true
+	var all []about
+
+	for _, err := range results {
+		fault, named := faults.Of(err)
+
+		switch {
+		case errors.Is(err, errElsewhere):
+			all = append(all, about{fault, "docker.io"})
+		case named:
+			all = append(all, about{fault, registry})
+		}
+	}
+
+	return all
 }
 
 // play makes the call in a bubble with its own clock, and logs what it did for a failed case.
@@ -158,11 +191,9 @@ func play(t *testing.T, run *rapid.T, called plan) *outcome {
 			defer stop()
 		}
 
-		switch called.cancel {
-		case never:
-		case 0:
+		if called.cancel == 0 {
 			cancel()
-		default:
+		} else if called.cancel != never {
 			defer time.AfterFunc(called.cancel, cancel).Stop()
 		}
 
@@ -215,10 +246,9 @@ func TestEndsOnlyAfterSuccess(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		done := play(t, run, plans(rapid.Bool()).Draw(run, "call"))
-		result, tried := done.last()
 
 		for _, report := range done.reports {
-			if report.State == faults.Ended && (!tried || result != nil) {
+			if report.State == faults.Ended && !done.worked() {
 				run.Fatalf("a fault ended, and the last try didn't work")
 			}
 		}
@@ -230,51 +260,24 @@ func TestEndsOnlyAfterSuccess(t *testing.T) {
 func TestEveryFaultGetsOneLastReport(t *testing.T) {
 	t.Parallel()
 
-	type key struct {
-		fault   faults.Fault
-		subject string
-	}
-
 	rapid.Check(t, func(run *rapid.T) {
 		done := play(t, run, plans(rapid.Bool()).Draw(run, "call"))
-		result, _ := done.last()
-		over := map[key]int{}
+		over := map[about]bool{}
 
 		for _, report := range done.reports {
-			about := key{report.Fault, report.Subject}
-			if over[about] > 0 {
+			fault := about{report.Fault, report.Subject}
+			if over[fault] {
 				run.Fatalf("a fault got a report after its last one")
 			}
 
-			if report.State != faults.Handling {
-				over[about]++
-			}
+			over[fault] = report.State != faults.Handling
 		}
 
-		want := 1
-		if done.canceled && result != nil {
-			want = 0
-		}
+		quiet := done.canceled && !done.worked()
 
-		// The call names a fault of its own if the limit passes in a try.
-		met := []error{done.err}
-		for _, now := range done.tries {
-			met = append(met, now.result)
-		}
-
-		for _, err := range met {
-			fault, named := faults.Of(err)
-			if !named {
-				continue
-			}
-
-			subject := registry
-			if errors.Is(err, errElsewhere) {
-				subject = "docker.io"
-			}
-
-			if over[key{fault, subject}] != want {
-				run.Fatalf("a fault got the wrong number of last reports")
+		for _, fault := range done.met() {
+			if over[fault] == quiet {
+				run.Fatalf("a fault got no last report, or got one after a cancel")
 			}
 		}
 	})
