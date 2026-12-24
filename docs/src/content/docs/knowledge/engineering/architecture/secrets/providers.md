@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3afama3k7xnp04ze2k
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-24T09:50:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -78,7 +78,7 @@ type SecretPreparer interface {
 1. Before the run, the server creates a folder that only its user can open, as the tool's temporary home. On Linux it's in memory, under `$XDG_RUNTIME_DIR` or the service's runtime folder. On macOS and Windows it's in the user's temporary folder on disk, where disk encryption has to protect the bytes of a deleted file.
 2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. A value goes into a file and not into a variable, with [one exception](#checks).
 3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Google [documents](https://antigravity.google/docs/cli/install) only the keyring. The variable's name is in the program itself, in versions 1.6.0 and 1.6.2.
-4. Checks don't run behind a proxy yet. A local proxy to restrict connections to the vendor's hosts comes later.
+4. **A check or a refresh may connect only to the vendor's hosts,** because the tool has the real credential. afakt doesn't enforce that yet. A local proxy for both comes later.
 5. After the run, the server deletes the folder, but not before the store has the value.
 
 **The output of a tool that the server runs is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because a sign-in can print a credential there. At output that it doesn't recognize, a sign-in fails with `tool-failed` and a [check](#checks) with `check-failed`. The error never quotes the output.
