@@ -101,3 +101,11 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A change to the approval flow has a test where a valid proof passes and one where the `BFF` refuses a missing or wrong proof.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - web.yaml
+    - typescript/boundaries.yaml
+    - typescript/testing.yaml
+    - go/service.yaml
+    - security.yaml

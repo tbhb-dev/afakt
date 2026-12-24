@@ -28,3 +28,5 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/markdown-links.md
+  see-also:
+    - standards.yaml

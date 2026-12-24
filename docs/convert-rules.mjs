@@ -20,6 +20,7 @@ const BASE_COMMIT = "ec402d3b30660c11d6a9dbd4d7bcb32a1e324d96"
 // Differences from the old rules that a pull request explained: ID, field, old value, new value, and why.
 // `check` prints the values to put here. A changed row that came from main names its commit as the reason.
 const AUTHORIZED = [
+  ["relations-001", "check", "review", "", "//docs:records_test finds the pairs that a reviewer looked for"],
   ["bazel-005", "check", ".bazelrc", "", "bazel test applies the setting in this file"],
   ["bazel-010", "rule", "Run CI checks through `bazel test` under a hard timeout shorter than the job limit, and keep every other `run:` step of a workflow, except one `bazel build` or `bazel fetch` command, on the list in `.github/outside-bazel.yml`.", "Run CI checks through `bazel test`, and keep every other `run:` step of a workflow, except one `bazel build` or `bazel fetch` command, on the list in `.github/outside-bazel.yml`.", "split into bazel-011"],
   ["bazel-010", "reason", "Bazel caches test results and reports failures before the job ends.", "Bazel caches test results, so CI repeats only the checks that a change affects.", "split into bazel-011"],
