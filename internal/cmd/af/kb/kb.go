@@ -9,18 +9,22 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/check"
+	"go.tbhb.dev/afakt/internal/cmd/af/kb/query"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
 // NewCmdKB builds the knowledge base command group.
 func NewCmdKB(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
-	load check.Load, changed check.Changed, rules *kblint.Set,
+	load check.Load, changed check.Changed, rules *kblint.Set, find query.Run,
 ) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "kb", "Check the knowledge base"
+	cmd.Use, cmd.Short = "kb", "Check and query the knowledge base"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	cmd.AddCommand(check.NewCmdCheck(deps, mode, load, changed, rules))
+	cmd.AddCommand(
+		check.NewCmdCheck(deps, mode, load, changed, rules),
+		query.NewCmdQuery(deps, mode, find),
+	)
 
 	return cmd
 }

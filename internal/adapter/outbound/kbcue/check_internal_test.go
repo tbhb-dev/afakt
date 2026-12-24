@@ -17,7 +17,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
-	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
 const (
@@ -50,18 +49,12 @@ func checkCases(tb testing.TB) []checkFixture {
 func findings(tb testing.TB, schema *Schema, page kb.Page) []string {
 	tb.Helper()
 
-	set, err := kblint.NewSet(rules.All()...)
-	if err != nil || set == nil {
-		tb.Fatal(err)
-
-		return nil
-	}
-
 	page.Kind = schema.Kind(&page)
 
-	var lines []string
+	set, failures := ruleSet(tb), schema.Check(&page)
+	lines := make([]string, 0, len(failures))
 
-	for _, item := range schema.Check(&page) {
+	for _, item := range failures {
 		rule, ok := set.Get(item.Rule)
 		if !ok || rule.Scope() != kblint.SchemaScope || item.At.End < 1 || item.Page != page.Path {
 			tb.Fatalf("incomplete finding %+v", item)
@@ -112,11 +105,14 @@ func TestCheck(t *testing.T) {
 	}
 
 	page := pageOf(pagePath, "Overview")
-	page.Data["x"] = map[any]any{1: "CUE has no text for this key"}
+	page.Data["x"] = []any{
+		map[string]any{"a.b": 1, "y": map[any]any{1: "CUE has no text for this key"}},
+	}
+	page.Fields = map[string]kb.Span{"x[0].a.b": {Start: 1, End: 2}, "x[0].y": {Start: 5, End: 9}}
 
-	got := findings(t, schema, *page)
-	if len(got) != 1 || !strings.Contains(got[0], "The page doesn't fit its schema: ") {
-		t.Errorf("key that isn't text: got %q, want one general finding", got)
+	const want = "error page.bad-value 5-9 x[0].y: x[0].y has a key that isn't text. Put quotes around it. []"
+	if got := findings(t, schema, *page); !slices.Equal(got, []string{want}) {
+		t.Errorf("key that isn't text: got %q, want %q", got, want)
 	}
 }
 
