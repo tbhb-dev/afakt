@@ -53,6 +53,7 @@ func (lost) List(context.Context) ([]workload.Local, error) {
 	return []workload.Local{
 		{ID: "a", State: workload.LocalLost, ExitCode: nil, Image: "", CreatedAt: time.Now()},
 		{ID: "b", State: workload.LocalLost, ExitCode: &code, Image: "", CreatedAt: time.Now()},
+		{ID: "c", State: workload.LocalRunning, ExitCode: nil, Image: "", CreatedAt: time.Now()},
 	}, nil
 }
 
@@ -64,12 +65,13 @@ func TestRunShowsUnknownStatus(t *testing.T) {
 
 	var opts list.Options
 
-	opts.Limit, opts.Out, opts.Errors = 2, &out, &errs
+	opts.Limit, opts.Out, opts.Errors = 3, &out, &errs
 
 	err := list.Run(t.Context(), lost{LocalWorkloads: nil}, opts)
 
-	if err != nil || !strings.Contains(out.String(), "a   lost   unknown  ") ||
-		!strings.Contains(out.String(), "b   lost   7  ") {
-		t.Fatalf("table: %q, %v", out.String(), err)
+	for _, want := range []string{"a   lost     unknown", "b   lost     7  ", "c   running  -  "} {
+		if err != nil || !strings.Contains(out.String(), want) {
+			t.Errorf("table without %q: %q, %v", want, out.String(), err)
+		}
 	}
 }
