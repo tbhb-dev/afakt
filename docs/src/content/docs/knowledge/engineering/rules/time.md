@@ -6,7 +6,7 @@ title: Time standard
 description: Store times in Coordinated Universal Time, measure durations with a monotonic clock, and show times in the operator's zone.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -52,6 +52,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Configuration standard](configuration.md)
 - [Repository instructions](../../../../../../../AGENTS.md)

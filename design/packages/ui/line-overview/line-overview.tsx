@@ -10,13 +10,19 @@ import './line-overview.css'
 export type LineOverviewSnapshot = {
   title: string
   path: string[]
-  // Waiting, oldest minutes, limit minutes, faults.
   queues: Record<string, [number, number, number, number]>
   pending?: string
   moving?: string
 }
 export function LineOverview({ workflow, snapshot, updated, stale }: {
-  workflow: Workflow; snapshot: LineOverviewSnapshot; updated?: string; stale?: boolean
+  /** The workflow whose stages and routes to draw. */
+  workflow: Workflow
+  /** Where the work is. `path` lists the stages passed so far, with the current one last. `queues` holds four numbers for each stage: how many wait, the oldest wait in minutes, the wait limit in minutes, and the faults. `pending` names a next stage that isn't confirmed, and `moving` names a stage whose handoff awaits a receipt. */
+  snapshot: LineOverviewSnapshot
+  /** When the snapshot was taken, in ISO 8601 format. */
+  updated?: string
+  /** Shows `updated` as the last good time of a stale snapshot. */
+  stale?: boolean
 }) {
   const [selected, set] = useState('')
   const id = useId()

@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01make6jtze3vbdzm5qtt740de
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: two servers open the same database at the same moment
+  system: server
+  shall: change the tables one server at a time
+x-afakt-reason: If both change the tables together, the database can end up in a state that neither server can open.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  sqlite:
+    method: test
+    level: part
+    shows: In each of 30 rounds, two processes open the same new SQLite database, and both can use it afterwards.
+  postgresql:
+    method: test
+    level: part
+    shows: In each of 30 rounds with a new PostgreSQL database, both processes can use it afterwards too.
+  existing-database:
+    method: test
+    level: part
+    shows: In each of 30 rounds, two processes of a newer version open the same database of the version before it. Both can use it afterwards, and its data is still there.
