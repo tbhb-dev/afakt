@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"hook_event_name\":\"PostToolUse\",\"cwd\":\"/repo\",\"duration_ms\":12,\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"/repo/a.md\"},\"tool_response\":{\"success\":true}}")
