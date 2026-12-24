@@ -259,7 +259,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 | Data in flight for each stream | 64 KiB |
 | Connections to the LLM gateway | 16 of the 64 streams |
 | Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
-| A write that doesn't progress | 2 seconds, then the stream ends (proposed). A model's answer has 5 minutes |
+| A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
 
 [Containment](containment.md) describes the limits on speed and on new connections, and the circuit breaker for a site that's down.
 
@@ -307,7 +307,7 @@ A build of this part needs tests that act as a hostile guest:
 - When a name changes its address after the check, the supervisor still connects to the checked one.
 - Connections to the afakt server and to another machine in the private network fail. The test does this in an idle workload as well as during a launch.
 - Landlock's port rules still work with TPROXY. Earlier tests only covered them with the capture of [Process identity](process-identity.md).
-- Network streams that flood the guest connection, or stop reading, don't hold up control messages. An earlier test with hostile guests didn't cover network streams, or the limit of 2 seconds for them.
+- Network streams that flood the guest connection, or stop reading, don't hold up control messages. An earlier test with hostile guests didn't cover network streams, or the write limit for them.
 
 Each of them runs on every hypervisor, including the one of Windows.
 
