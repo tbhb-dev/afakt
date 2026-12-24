@@ -160,9 +160,18 @@ func adopted(t *testing.T) port.Guest {
 
 	listener, err := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
 	check(t, err)
-	t.Cleanup(func() { _ = listener.Close() })
+
+	ended := make(chan struct{})
+
+	t.Cleanup(func() {
+		_ = listener.Close()
+
+		<-ended // The supervisor still uses the lock, which closes next.
+	})
 
 	go func() {
+		defer close(ended)
+
 		conn, err := listener.Accept()
 		if err != nil {
 			return
