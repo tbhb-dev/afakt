@@ -33,7 +33,8 @@ const (
 var (
 	errRefused = errors.New("supervisor refused the request")
 	// errUnheard is silence: a dial failed.
-	errUnheard = fmt.Errorf("supervisor isn't listening: %w", os.ErrDeadlineExceeded)
+	errUnheard    = fmt.Errorf("supervisor isn't listening: %w", os.ErrDeadlineExceeded)
+	errEndedFirst = errors.New("the workload ended before anyone deleted it")
 )
 
 func (handle *guest) exited(limit time.Duration) bool {
