@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The reveal button shows the value without changing focus.
+// Show reveals the token. A click on it also moves focus to the input.
 import { PasswordToggleField } from './PasswordToggleField'
 
 export default function TokenField() {
