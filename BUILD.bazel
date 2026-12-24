@@ -760,8 +760,9 @@ vale_test(
     # Pages with alerts from before the check could fail. The list only shrinks.
     baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
-    # One process needs more than two minutes, and three parts come close to one minute each.
-    shard_count = 4,
+    # One process takes a minute on a CI runner, and up to three on a busy machine.
+    # More parts than needed cost CI time, because each one prepares its own tree.
+    shard_count = 2,
 )
 
 vale_sync(
