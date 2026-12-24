@@ -15,6 +15,8 @@ signatures of an image go and stay with it. --dry-run deletes nothing.
 cosign signs an index and each of its platform manifests. A signature is two
 versions: an untagged bundle, and an index that lists the bundle and has the
 signed digest as its tag, because ghcr.io can't list what refers to an image.
+If main signs a digest again, the tag moves to the new index. The first index
+then stays for good, because only a request for each untagged version finds it.
 """
 
 import argparse
