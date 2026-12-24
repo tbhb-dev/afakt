@@ -7,7 +7,7 @@ sidebar:
 description: The programs that make up a workload on your Mac, what each one does, and why they're separate.
 tags: [afakt, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -32,7 +32,7 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 | containerd | Starts the container and each command in it |
 | Container | Holds Alpine Linux, with bash and Git, and your commands |
 
-`afakt` runs for one command at a time. All the other parts run until you delete the workload.
+`afakt` runs for one command at a time. The virtual machine and its supervisor run until you delete the workload. The container runs until its main process ends.
 
 ## How the image gets into the virtual machine
 

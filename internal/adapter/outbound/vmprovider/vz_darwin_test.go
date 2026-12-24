@@ -11,6 +11,9 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -79,6 +82,38 @@ func TestAcceptGuestTimeout(t *testing.T) {
 	conn, err := acceptGuest(listener, time.Millisecond)
 	if conn != nil || !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("boot timeout: %v, %v", conn, err)
+	}
+}
+
+// The guest formats the scratch disk on the host's word, so the host has to look
+// at the very copy that it attaches.
+//
+//nolint:paralleltest // The supervisor makes the disks in its working folder.
+func TestMachineChecksScratch(t *testing.T) {
+	var plan boot
+
+	plan.Assets = t.TempDir()
+
+	err := errors.Join(PrepareDisks(plan.Assets),
+		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(t.TempDir())
+
+	spec, err := plan.machine()
+	if err != nil || !strings.Contains(spec.CommandLine, " afakt.scratch.blank=1 ") ||
+		!strings.Contains(spec.CommandLine, " afakt.packs=fuse ") {
+		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
+	}
+
+	writeLate(t, filepath.Join(plan.Assets, scratchDisk))
+	t.Chdir(t.TempDir())
+
+	spec, err = plan.machine()
+	if !errors.Is(err, errScratch) || spec.Disks != nil {
+		t.Fatalf("a scratch disk with data: %+v, %v", spec, err)
 	}
 }
 
