@@ -7,7 +7,7 @@ sidebar:
 description: List the workloads on this Mac.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code
@@ -46,14 +46,14 @@ The table has these columns:
 : The exit status of an `exited` workload's main process. Other workloads show `-`.
 
 `IMAGE`
-: The name of the container image, without its digest. In a narrow terminal, a long name is cut short.
+: The name of the container image, without its digest. In a narrow terminal, `list` cuts a long name short.
 
 `AGE`
-: The time since the workload was created, in whole seconds (`s`), minutes (`m`), hours (`h`), or days (`d`).
+: The time since the workload's creation, in whole seconds (`s`), minutes (`m`), hours (`h`), or days (`d`).
 
-Characters that a terminal wouldn't print appear as escapes, such as `\x1b`. When there are no workloads, the table is replaced by a note on standard error.
+Characters that a terminal wouldn't print appear as escapes, such as `\x1b`. When there are no workloads, `list` prints a note on standard error instead of the table.
 
-A workload folder that can't be read, or that doesn't say which workload it belongs to, isn't listed. A warning on standard error names it.
+`list` leaves out a workload folder that it can't read, or that doesn't say which workload it belongs to. A warning on standard error names it.
 
 ## Options
 
@@ -61,7 +61,7 @@ A workload folder that can't be read, or that doesn't say which workload it belo
 : List the workloads on this Mac, without a server. Required.
 
 `-q`, `--quiet`
-: Print only the IDs, one on each line. It can't be combined with `--json`, `--plain`, or `--format`.
+: Print only the IDs, one on each line. You can't combine it with `--json`, `--plain`, or `--format`.
 
 `--limit N`
 : Show at most `N` workloads, newest first. The default is 30. When there are more, a note on standard error gives the total.
@@ -77,15 +77,15 @@ A workload folder that can't be read, or that doesn't say which workload it belo
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. A failure to list the workloads is also reported as JSON, on standard error.
+One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. `list` also reports a failure to list the workloads as JSON, on standard error.
 
 ## Exit status
 
 `0`
-: The list was written, even when it's empty.
+: `list` wrote the list, even when it's empty.
 
 `1`
-: The workloads couldn't be listed, or an option was wrong.
+: `list` couldn't list the workloads, or an option was wrong.
 
 ## Examples
 

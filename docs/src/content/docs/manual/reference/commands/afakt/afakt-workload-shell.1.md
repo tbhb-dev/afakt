@@ -7,7 +7,7 @@ sidebar:
 description: Open an interactive shell in a workload.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -35,7 +35,7 @@ afakt workload shell --local ID
 
 Opens a login shell in the workload's container and connects it to your terminal. The workload keeps running after you leave the shell. A workload whose main process has ended can't open one.
 
-`shell` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+`shell` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` then waits until it answers, and the workload keeps running. Ctrl-C goes to the shell, so it doesn't end the wait. Close the terminal to stop waiting.
 
