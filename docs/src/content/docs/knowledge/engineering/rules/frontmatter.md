@@ -51,7 +51,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
 | `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
-| `practice` | for Standard | The practice that owns the standard. |
+| `practice` | for Standard | The practice that the standard belongs to. |
 | `id` | by type | A string matching `^[a-z0-9-]+/[SR]-[0-9]{6}$`, such as `docs/S-000001` or `docs/R-000001`. Required on Spike and Research Report. A Standard instead requires its kebab-case ID. |
 | `platform` | no | A non-empty string, allowed only on Spike. |
 | `decided` | for Decision Records | The decision date as `YYYY-MM-DD`. Quote it. Other types reject this field. |

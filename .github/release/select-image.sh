@@ -13,6 +13,7 @@ vm-base-*)
   # images_test.sh checks this list against the packages that the image's programs build from.
   # go.mod stands for vendor/, and oapi-codegen writes the code of api/guest.
   set -- images/vm-base/{BUILD.bazel,build.sh,package.sh,init,load-modules.sh,services.sh} images/kernel \
+    images/vm-base/containerd{-version.sh,.toml} vendor.bzl third_party/vendor.sh \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
     cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/{typeid,workload} \
     internal/support/{guestconn,wire} api/guest ':(glob)api/*' \

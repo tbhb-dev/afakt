@@ -8,8 +8,11 @@ export function Tooltip({
   children,
   defaultOpen = false,
 }: {
+  /** The text of the tooltip. */
   text: string
+  /** The one element that the tooltip describes. */
   children: React.ReactElement
+  /** Starts with the tooltip open. */
   defaultOpen?: boolean
 }) {
   return (

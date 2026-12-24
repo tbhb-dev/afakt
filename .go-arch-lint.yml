@@ -67,6 +67,7 @@ components:
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
+  workload_entry: {in: internal/cmd/afakt-workload/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
@@ -83,6 +84,7 @@ components:
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
+  in_supervisorlink: {in: internal/adapter/inbound/supervisorlink/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
@@ -245,7 +247,7 @@ deps:
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  systems_test: {mayDependOn: [systems_test]}
+  systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
@@ -258,12 +260,15 @@ deps:
   control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
+  in_supervisorlink: {mayDependOn: [in_supervisorlink]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
 
-  out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}
-  out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
+  out_imagedisk:
+    mayDependOn: [out_imagedisk, api, s_files, s_guestrules, s_wirecheck]
+    canUse: [erofs, compress, oci_registry]
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files]
     canUse: [sqlite, migrate]
@@ -336,7 +341,8 @@ deps:
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
 
-  cmd_workload: {mayDependOn: [boot_workload]}
+  cmd_workload: {mayDependOn: [workload_entry]}
+  workload_entry: {mayDependOn: [boot_workload, workload_entry]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}

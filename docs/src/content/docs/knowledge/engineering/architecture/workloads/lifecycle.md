@@ -465,7 +465,7 @@ A workload is `lost` when afakt can't tell anymore what's in the virtual machine
 | Cause | How afakt notices |
 | --- | --- |
 | The supervisor ended without writing down how | Its lock on the workload's folder is free, and the [record of the end](supervision.md#adoption) is missing |
-| The guest stopped answering | It hasn't come back for 30 seconds |
+| The connection to the guest broke | The guest hasn't come back for 30 seconds |
 | The guest rebooted (proposed) | It returns with another boot ID |
 | The proxy or the hypervisor process ended | The supervisor sees it |
 | The host failed | Its worker finds the free lock after a restart. If the host doesn't come back, an operator removes it from the server (proposed) |

@@ -16,7 +16,7 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-workload",
     visibility = ["//:__pkg__"],
-    deps = ["//internal/bootstrap/workload"],
+    deps = ["//internal/cmd/afakt-workload/afakt-workload"],
 )
 
 go_binary(

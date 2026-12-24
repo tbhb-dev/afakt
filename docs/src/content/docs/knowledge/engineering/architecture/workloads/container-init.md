@@ -293,6 +293,7 @@ A workload has one container. `afakt-guest-init`, process 1 of the guest, starts
 - **Output** goes to a file for each command in the guest's `/run`. It stays until the guest ends.
 - **The main process and all other calls share 16 places.** [Issue 632](https://github.com/tbhb-dev/afakt/issues/632) tracks the missing error message.
 - **The main process doesn't start through the launcher.** There's no Landlock and no `catatonit`.
+- **containerd is 2.3,** which its project supports until April 2028. The daemon, the shim, and the client have the same version. The daemon has no Kubernetes plugins, and doesn't load the ones that transfer images. It doesn't load its Node Resource Interface either, which can start other programs as root. The boot test on a Mac checks this in the running daemon.
 
 ## Open questions
 
