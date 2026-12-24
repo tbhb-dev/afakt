@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "claudecode.go",
         "echo.go",
+        "memory.go",
         "request.go",
         "routes.go",
         "stream.go",
@@ -18,6 +19,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/app/llmgateway",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/support/httphead",
     ],
@@ -27,12 +29,15 @@ go_test(
     name = "llmgateway_test",
     srcs = [
         "echo_test.go",
+        "export_test.go",
+        "memory_test.go",
         "request_test.go",
         "stream_test.go",
     ],
+    embed = [":llmgateway"],
     visibility = ["//:__pkg__"],
     deps = [
-        ":llmgateway",
+        "//internal/domain/llmprofile",
         "//internal/domain/port",
     ],
 )

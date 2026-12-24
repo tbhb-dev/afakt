@@ -3,7 +3,7 @@ type: Index
 title: Secrets architecture
 description: How afakt creates, keeps, uses, and replaces secrets, for people and agents who build it.
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -13,7 +13,9 @@ sidebar: {label: Overview, order: 0}
 
 # Secrets architecture
 
-These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. Nobody has built it yet. [Later](#later) lists what it leaves out.
+These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. [Later](#later) lists what it leaves out.
+
+**Only part of it exists.** `afakt server` has the records, the audit log, and the store in the macOS keychain. Through its Unix socket, it lists secrets, shows their records, and [creates one from a Claude token](access.md#creating-a-secret). It can't create any other type, or rotate or refresh a secret, and there's no `afakt secret` command. Before you build a part, look in `internal/app/secrets`, `internal/adapter/outbound/secretprovider`, and `internal/adapter/inbound/httpapi`, which have code that the server doesn't use yet.
 
 ## The whole in five minutes
 

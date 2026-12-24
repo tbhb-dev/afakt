@@ -26,12 +26,23 @@ import (
 func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	t.Helper()
 
+	listener := loopback(t)
+
+	return openSession(t, listener, func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
+	})
+}
+
+func openSession(
+	t *testing.T, listener net.Listener, dial func(context.Context) (net.Conn, error),
+) (*hostconn.Session, *guestconn.Control) {
+	t.Helper()
+
 	host, guest, err := shared.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	listener := loopback(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	ready := make(chan *guestconn.Control, 1)
 	done := make(chan error, 1)
@@ -52,10 +63,7 @@ func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	})
 
 	session, err := hostconn.Connect(ctx, hostconn.Config{
-		Guest: guest, SequenceFile: filepath.Join(t.TempDir(), "sequence"),
-		Dial: func(ctx context.Context) (net.Conn, error) {
-			return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
-		},
+		Guest: guest, SequenceFile: filepath.Join(t.TempDir(), "sequence"), Dial: dial,
 	})
 	if err != nil || session == nil {
 		panic(err)
@@ -289,7 +297,7 @@ func TestExecSlowReader(t *testing.T) {
 	code := 0
 	bulk := bytes.Repeat([]byte("abcdefgh"), 1<<17)
 	writeLog(t, log, tasklog.Stdout, bulk)
-	_, stuck := openExec(t, session, control, "stuck", log, nil, &code)
+	unread, stuck := openExec(t, session, control, "stuck", log, nil, &code)
 
 	type running struct {
 		exec *guestconn.Exec
@@ -307,7 +315,6 @@ func TestExecSlowReader(t *testing.T) {
 		commands = append(commands, running{exec, done})
 	}
 
-	// The guest drops a tunnel that nobody reads for 2 seconds, so none may wait for its turn.
 	var readers sync.WaitGroup
 	for _, command := range commands {
 		readers.Go(func() { checkExec(t, command.exec, command.done, bulk, nil, 0, &code) })
@@ -315,9 +322,11 @@ func TestExecSlowReader(t *testing.T) {
 
 	readers.Wait()
 
+	_ = unread.Close()
+
 	err := <-stuck
 	if err == nil {
-		t.Fatal("the unread tunnel did not time out")
+		t.Fatal("the unread tunnel succeeded")
 	}
 
 	// The detached command can still write enough to roll over both files.

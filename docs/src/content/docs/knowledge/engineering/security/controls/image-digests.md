@@ -47,7 +47,7 @@ x-afakt-requirements:
 
 ## How it works
 
-`afakt` resolves the `latest` tag once, and fetches by digest from then on. Before the boot, it checks each manifest, the VM archive, each file in that archive, and each part of the container image.
+Each `afakt` names its VM image by digest. For the container image, `afakt` resolves a tag once and fetches by digest from then on, so it doesn't matter if somebody moves the tag during a download. Before the boot, it checks each manifest, the VM archive, each file in that archive, and each part of the container image.
 
 It checks each cached part again on every use, and fetches a damaged one again. It removes a VM archive from the cache if its files fail their checks.
 
@@ -62,7 +62,7 @@ It checks each cached part again on every use, and fetches a damaged one again. 
 
 ## Limits
 
-- The digest comes from the same registry as the image. It doesn't show who published the image.
+- The digest of the container image comes from the same registry as the image. It doesn't show who published the image.
 - A file named `digest` in the folder where `afakt` keeps its disks turns these checks off. Tests that prepare their own images use it.
 - CI signs the images, and `afakt` doesn't check the signature.
 - The guest mounts a disk that the Mac made from the container image and kept in the cache. A later workload with the same layers uses that file without another check of it or of the layers.
