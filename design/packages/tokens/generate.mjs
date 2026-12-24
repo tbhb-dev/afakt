@@ -6,12 +6,12 @@ import * as radix from '@radix-ui/colors'
 const { base, role, semantic } = JSON.parse(fs.readFileSync('tokens.json'))
 // SHA-256 of JSON.stringify on the approved palette files, including alpha steps.
 const hashes = {
-  light: '33ffb170486133e2b43f197bcb392e0ce40c51df78b2dd92e039b34936f1031a',
-  dark: 'ecb09cab2511a61ff7c6d7846080e9022cd556951818557f922c4a1ef6aec536',
+  light: '303ec4d2093c8185629aa8beb5f25c33d784fdcbb98a5f284c292e17a0d01107',
+  dark: 'd6746414438ed0564c29f9694ed687b16e96a387e6205d0bac1464379a50b2d2',
 }
 function palette(mode) {
   const result = {}
-  for (const name of 'slate cyan red amber plum blue teal iris brown grass sky indigo violet'.split(' ')) {
+  for (const name of 'slate cyan red amber blue teal iris brown grass sky indigo violet'.split(' ')) {
     const scale = result[name] = {}
     for (const alpha of ['', 'A']) {
       const colors = radix[name + (mode === 'dark' ? 'Dark' : '') + alpha]

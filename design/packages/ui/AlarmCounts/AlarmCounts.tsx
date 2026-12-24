@@ -1,25 +1,23 @@
 import React from 'react'
+import { LevelMark, type AlarmLevel } from '../AlarmBadge/AlarmBadge'
+import { StateChip } from '../StateChip/StateChip'
+import './AlarmCounts.css'
 
-export function AlarmCounts({ alarms }: {
-  /** The alarms to count. Each area gets its counts by priority, and how many nobody has acknowledged. */
-  alarms: { area: string; priority: 1 | 2 | 3; acknowledged: boolean }[]
+const levels = ['now', 'today'] as const
+
+export function AlarmCounts({ counts }: {
+  /** How many alarms that aren't closed each level has. Leave it out when the data is missing, so that nobody reads it as zero. */
+  counts?: Record<AlarmLevel, number>
 }) {
-  const areas = new Map<string, { counts: number[]; pending: number }>()
-  for (const alarm of alarms) {
-    const area = areas.get(alarm.area) ?? { counts: [0, 0, 0], pending: 0 }
-    area.counts[alarm.priority - 1]++
-    if (!alarm.acknowledged) area.pending++
-    areas.set(alarm.area, area)
-  }
+  const known = levels.every(level => Number.isInteger(counts?.[level]) && counts[level] >= 0) // null >= 0 is true.
+  const shown = levels.filter(level => counts?.[level] > 0)
   return (
-    <div role="status">
-      {!areas.size && 'No alarms'}
-      {Array.from(areas, ([name, { counts, pending }]) => (
-        <span key={name}>
-          <strong>{name}</strong> · P1 {counts[0]} · P2 {counts[1]} · P3 {counts[2]} ·{' '}
-          {pending ? pending + ' unacknowledged' : 'All acknowledged'}{' '}
-        </span>
-      ))}
+    <div role="status" className="alarm-counts">
+      {!known ? <StateChip state="Unknown">Alarms unknown</StateChip>
+        : !shown.length ? 'Nobody has to act'
+          : shown.map(level => (
+            <span key={level}><LevelMark level={level} /> <b>{counts[level]}</b></span>
+          ))}
     </div>
   )
 }

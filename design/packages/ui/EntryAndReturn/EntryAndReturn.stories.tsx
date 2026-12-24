@@ -6,6 +6,8 @@ import { Count, Work, Sheet } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
 import { RangeIndicator } from '../RangeIndicator/RangeIndicator'
 import { Sparkline } from '../Sparkline/Sparkline'
+import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
+import { AlarmCounts } from '../AlarmCounts/AlarmCounts'
 import { AppShell } from '../AppShell/AppShell'
 import { Time } from '../Time/Time'
 import { SbC10PatternsRecords as records, SbC10PatternsObserved as observed, SbC10PatternsAt as at, SbC10PatternsHomes as homes } from '@afakt/fixtures'
@@ -38,7 +40,8 @@ function EntryExample({
   const [name, title, description, id] = homes[layer],
     factory = layer === 3,
     active = mode === 'Active',
-    missing = ['Loading', 'Unknown'].includes(mode)
+    missing = ['Loading', 'Unknown'].includes(mode),
+    counts = missing ? undefined : { now: Number(active), today: 0 }
   const root = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(
     () => mount(root.current?.querySelector('.strip') ?? null),
@@ -64,7 +67,7 @@ function EntryExample({
         showHeading={false}
         key={layer}
         defaultCurrent={['Catalog', 'Conversation', 'Issues', 'Pull requests', 'Hosts', 'Overview', 'Reading a document'][layer]}
-        counts={{}}
+        counts={counts}
       >
         {factory && strip &&
           createPortal(
@@ -82,14 +85,7 @@ function EntryExample({
               >
                 Factory
               </Button>
-              <Button onClick={() => open('Active alarms')}>
-                {missing ? (
-                  'Active alarms · ' + mode
-                ) : (
-                  <Count label="Active alarms" n={Number(active)} />
-                )}{' '}
-                · Goal 0
-              </Button>
+              <Button onClick={() => open('Alarms')}>Alarms</Button>
               <Button onClick={() => open('Queue')}>
                 Oldest queue · {missing ? mode : '18 min'} / 20 min
               </Button>
@@ -113,10 +109,10 @@ function EntryExample({
             <>
               <div role="alert">
                 {active && (
-                  <>
-                    <Count label="Active alarms" n={1} /> <RecordText>P1 High · Polar
+                  <div className="row">
+                    <AlarmBadge level="now" state="open" /> <RecordText>Polar
                     flights lost tracking · 2 min left · Switch receiver</RecordText>
-                  </>
+                  </div>
                 )}
               </div>
               <div role="status">
@@ -124,7 +120,6 @@ function EntryExample({
                   ? 'Production coverage · ' + mode
                   : !active && (
                       <>
-                        <Count label="Alarms" n={0} /> ·{' '}
                         <Count label="Running" n={3} /> · Next check{' '}
                         <Time iso={at(5)} />
                       </>
@@ -450,8 +445,8 @@ function EntryExample({
                     Switch to standby
                   </Button>
                 </>
-              ) : panel === 'Active alarms' && !active ? (
-                mode
+              ) : panel === 'Alarms' && !active ? (
+                <AlarmCounts counts={counts} />
               ) : panel === 'Queue' ? (
                 <RangeIndicator
                   name="Queue"
@@ -472,7 +467,7 @@ function EntryExample({
                       records[
                         panel === 'Raw trace'
                           ? 3
-                          : panel === 'Active alarms'
+                          : panel === 'Alarms'
                             ? 5
                             : id
                       ]
@@ -507,7 +502,7 @@ export const Commands = () => <EntryExample initialPanel="Commands" />
 export const Notifications = () => <EntryExample initialPanel="Notifications" />
 export const Activity = () => <EntryExample initialPanel="Activity" />
 export const AccessDenied = () => <EntryExample initialPanel="Access denied" />
-export const ActiveAlarms = () => <EntryExample initialPanel="Active alarms" />
+export const Alarms = () => <EntryExample initialPanel="Alarms" />
 export const Queue = () => <EntryExample initialPanel="Queue" />
 export const Merges = () => <EntryExample initialPanel="Merges" />
 

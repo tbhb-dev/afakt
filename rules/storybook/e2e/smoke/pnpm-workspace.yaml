@@ -4,5 +4,14 @@ packages:
 
 allowBuilds: {}
 
+# svgo 4.1.0, the newest, asks for css-what 7 and css-select 6, and css-select 6
+# for domutils 3. The fixes are only in css-what 8.1.0 and domutils 4.1.0
+# (GHSA-2xp8-p559-r942, GHSA-42h4-gpjh-8xhf, and seven more). css-select 7 asks
+# for both new majors. Drop both overrides once svgo asks for css-select 7 and
+# css-what 8.
+overrides:
+  css-select@<7.0.0: 7.0.0
+  css-what@<8.1.0: 8.1.0
+
 # Lock refreshes use the same 5-day cooldown as version bumps.
 minimumReleaseAge: 7200

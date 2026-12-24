@@ -32,7 +32,7 @@ Each row has equal weight. **2** means direct support, **1** needs integration o
 - **[TanStack Table v8](https://tanstack.com/table/v8/docs/guide/column-pinning)** supplies sorted and filtered models and pin offsets. Pair with [TanStack Virtual](https://tanstack.com/table/v8/docs/guide/virtualization). Native checkboxes support Space, but afakt must supply grid roles, roving focus, virtual indices, and announcements. A native table alone doesn’t provide that interaction model.
 - **[React Data Grid](https://github.com/Comcast/react-data-grid)** supplies frozen columns, virtualization, SelectColumn, Shift+Space selection and grid roles. Own filtering and apply sort changes externally. Read numeric row height from computed tokens, audit the package’s style sheet, and verify sort announcements across recycled rows. The evaluated release is a beta.
 
-All four accept React cells. Sort and filter by priority or count before rendering AlarmBadge. Keep any acknowledgement state outside recycled cells.
+All four accept React cells. Sort and filter by level or count before rendering AlarmBadge. Keep any acknowledgement state outside recycled cells.
 
 ## Cost and release evidence
 

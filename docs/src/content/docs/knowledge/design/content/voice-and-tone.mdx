@@ -4,7 +4,7 @@ title: Voice and tone
 description: Write as a calm colleague.
 tags: [design-system, content-engineering]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
@@ -25,12 +25,12 @@ When danger threatens, start with the harm. Give the time left. Match the [messa
 {/* vale project.Acronyms = NO */}
 <DoDont rule="Lead with the harm and give the time left">
   <Fragment slot="do">
-    <AlarmBadge priority={1} count="1 alarm" cause="Release uploads stop" />
+    <AlarmBadge level="now" state="open" /> Release uploads stop.
     Nov 3, 2026, 09:40 UTC−05:00 (25 min left). The artifact store is 96% full. Remove expired preview artifacts.
     <Button>View storage usage</Button>
   </Fragment>
   <Fragment slot="dont">
-    <AlarmBadge priority={1} count="1 alarm" cause="Heads up! Storage is almost full." />
+    <AlarmBadge level="now" state="open" /> Heads up, storage is almost full.
   </Fragment>
 </DoDont>
 {/* vale project.Acronyms = YES */}

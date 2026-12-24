@@ -11,7 +11,7 @@ const surfaces = Object.keys(semantic.color.surface)
   .filter(key => /^(canvas|level-|field-|control|selected|overlay)/.test(key))
   .map(key => 'color.surface.' + key)
 const tinted = ['color.state.decision.subtle', 'color.accent.subtle', 'color.highlight.bg',
-  'color.alarm.high.subtle', 'color.alarm.medium.subtle', 'color.alarm.low.subtle',
+  'color.alarm.now.subtle', 'color.alarm.today.subtle',
   'diff.added.bg', 'diff.removed.bg', 'diff.added.emphasis', 'diff.removed.emphasis']
 const failures = new Set()
 for (const mode of ['light', 'dark']) {
