@@ -115,6 +115,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 
 - **A signal is a call of its own.** `Signal` asks containerd to signal the process. `afakt` retries for up to a second, because containerd may not have the process yet.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
+- **While the request is still on its way,** the same signals end `exec` and `shell` at once, and close the connection. `shell` puts the terminal into raw mode only after that.
 - **The end of the input is a call to containerd too.** The guest makes it after it has written the input to the pipe. A command with a terminal doesn't get an end of input this way.
 - **The terminal size** goes with the start of the command. It doesn't change after that.
 
