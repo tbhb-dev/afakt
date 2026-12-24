@@ -31,7 +31,7 @@ To tell, ask: could this still happen if afakt's code did what its authors meant
 | **A limit that afakt enforces and reports** | afakt refuses a command that's too long | The manual |
 | **A limit that afakt enforces and doesn't report** | `exec` fails at a limit without a reason | An issue |
 
-Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person gets told about goes on the manual page of the command. One that nobody notices becomes an issue.
+Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person learns about goes on the manual page of the command. One that nobody notices becomes an issue.
 
 ## One page for each condition
 
@@ -105,7 +105,7 @@ The response is what the National Aeronautics and Space Administration calls a f
 
 ## Scores
 
-The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-30-02C ([1](#sources)). It lets each project say what the severities mean, and judge the probability when it has no failure data. The descriptions in both tables are afakt's own.
+The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-30-02C from the European Cooperation for Space Standardization (ECSS) ([1](#sources)). It lets each project say what the severities mean, and judge the probability when it has no failure data. The descriptions in both tables are afakt's own.
 
 | Severity | Name in the standard | The worst realistic harm |
 | --- | --- | --- |
@@ -116,8 +116,8 @@ The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-
 
 | Probability | Name in the standard | How often it happens in ordinary use |
 | --- | --- | --- |
-| 4 | Probable | Regularly, or always in a known situation |
-| 3 | Occasional | It has happened, or will from time to time |
+| 4 | Probable | Again and again, or always in a known situation |
+| 3 | Occasional | It has happened, or somebody expects it from time to time |
 | 2 | Remote | It could happen, but nobody has seen it in use |
 | 1 | Extremely remote | Only after something unusual, such as a failing disk, or a guard with a test prevents it |
 
@@ -151,5 +151,5 @@ The table at the top of each page repeats the fields. When you change a field, c
 
 ## Sources
 
-1. European Cooperation for Space Standardization. *Space product assurance: Failure modes, effects (and criticality) analysis (FMEA/FMECA)*. [ECSS-Q-ST-30-02C](https://ecss.nl/standard/ecss-q-st-30-02c-failure-modes-effects-and-criticality-analysis-fmeafmeca/), 6 March 2009. Clause 4.2 covers severity, 5.2 covers probability and criticality, and 5.3 says which items are critical.
-2. National Aeronautics and Space Administration. *Fault Management Handbook*. [NASA-HDBK-1002, Draft 2](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf), 2 April 2012. See “Failure Response” in the definitions.
+1. European Cooperation for Space Standardization. *Space product assurance: Failure modes, effects (and criticality) analysis (FMEA/FMECA)*. [ECSS-Q-ST-30-02C](https://ecss.nl/standard/ecss-q-st-30-02c-failure-modes-effects-and-criticality-analysis-fmeafmeca/), March 6, 2009. Clause 4.2 covers severity, 5.2 covers probability and criticality, and 5.3 says which items are critical.
+2. National Aeronautics and Space Administration. *Fault Management Handbook*. [NASA-HDBK-1002, Draft 2](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf), April 2, 2012. See “Failure Response” in the definitions.

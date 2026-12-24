@@ -27,6 +27,7 @@ design_project(
         "//design/packages/ui/AccountControl",
         "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/AlarmCounts",
+        "//design/packages/ui/AlarmList",
         "//design/packages/ui/AlertDialog",
         "//design/packages/ui/AppShell",
         "//design/packages/ui/ApprovalRequest",

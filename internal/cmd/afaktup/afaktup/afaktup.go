@@ -33,7 +33,10 @@ func Main(ctx context.Context, version string, args []string, stdout, stderr io.
 		return cmdutil.Exit(err, stderr, mode)
 	}
 
-	deps := factory.Factory{Stdout: stdout, Stderr: stderr, Version: cmp.Or(version, "dev")}
+	deps := factory.Factory{
+		Stdout: stdout, Stderr: stderr, Version: cmp.Or(version, "dev"),
+		Getenv: nil, Check: nil, // No command in the tree uses them yet.
+	}
 	cmd := root.NewCmdRoot(deps)
 	cmd.SetArgs(append([]string{}, args...))
 

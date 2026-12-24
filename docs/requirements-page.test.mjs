@@ -131,7 +131,7 @@ try {
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
   assert.match(copy("command-line-tool/"), /^## Workload commands\n\n[\s\S]*^### Delete command\n\n- \[/m)
-  assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/\)/)
+  assert.match(copy(""), /\]\(\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/index\.md\)/)
   assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
   assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## macOS allows 103 bytes for the path of a Unix socket\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
@@ -157,11 +157,10 @@ try {
     assert.deepEqual(paths.sort(), want, id)
     assert.equal((await section.locator(".page-status-badge").textContent()).toLowerCase(), status, id)
     const copied = sections.find(text => text.toLowerCase().startsWith(`${title.toLowerCase()}\n`))
-    assert.deepEqual([...copied.matchAll(/\]\(https:\/\/docs\.afakt\.dev([^)]+)\)$/gm)].map(([, path]) => path).sort(), want, id)
+    assert.deepEqual([...copied.matchAll(/\]\(([^)]+)index\.md\)$/gm)].map(([, path]) => path).sort(), want, id)
   }
 
   // What each system should show, from the fault files and the systems themselves.
-  const origin = "https://docs.afakt.dev"
   const capital = text => text === "afakt" ? text : text[0].toUpperCase() + text.slice(1)
   const systems = new Map(globSync("src/systems/*.yaml").map(file => [file, record(file)]))
   const lineage = file => {
@@ -188,12 +187,12 @@ try {
   }))
   groups.push({ level: 2, title: "Retired", system: null, faults: listed(all.filter(fault => fault.retired)) })
   const copied = path => readFileSync(`dist${path}index.md`, "utf8")
-  const rowsOf = text => [...text.matchAll(/^\| \[[^\]]*\]\(https:\/\/docs\.afakt\.dev([^)]+)\)( \(not in use yet\))? \|/gm)].map(([, path, note = ""]) => path + note)
+  const rowsOf = text => [...text.matchAll(/^\| \[[^\]]*\]\(([^)]+)index\.md\)( \(not in use yet\))? \|/gm)].map(([, path, note = ""]) => path + note)
 
   const faultsCopy = copied("/knowledge/engineering/faults/")
   assert.deepEqual(faultsCopy.split(/^(?=##+ )/m).slice(1).map(text => {
     const [, level, title, url] = /^(#+) (?:\[([^\]]+)\]\(([^)]+)\)|Retired)/.exec(text)
-    return { level: level.length, title: title ?? "Retired", system: url ? url.replace(origin, "") : null, faults: rowsOf(text) }
+    return { level: level.length, title: title ?? "Retired", system: url ? url.replace(/index\.md$/, "") : null, faults: rowsOf(text) }
   }), groups)
   const faultsPage = new URL("/knowledge/engineering/faults/", list).href
   await page.goto(faultsPage)
