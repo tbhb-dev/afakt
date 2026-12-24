@@ -78,6 +78,9 @@ func WriteJSON(out io.Writer, value any) error {
 // says that items are missing when shown is less than total. If not even that
 // output without items fits, WriteBounded still writes it.
 //
+// WriteBounded finds the number of items by halving. So encode has to return the
+// same bytes each time, and below total, more items must never take fewer bytes.
+//
 //nolint:wrapcheck // The command wraps its own encoding errors and write errors.
 func WriteBounded(
 	out io.Writer, total, limit int, encode func(shown int) ([]byte, error),
@@ -108,6 +111,15 @@ func WriteBounded(
 	_, err = out.Write(data)
 
 	return err
+}
+
+// Plural adds an s to a word unless the count is one.
+func Plural(count int, word string) string {
+	if count == 1 {
+		return word
+	}
+
+	return word + "s"
 }
 
 // Age shows how long ago something happened, in its largest whole unit.

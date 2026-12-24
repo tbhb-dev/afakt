@@ -34,7 +34,7 @@ A good library for one operating system is welcome. That system's driver uses it
 
 ## Show the evidence
 
-Put the evidence for each rule into the pull request, with the date when you looked. Look each version up in [OSV](https://osv.dev/). The [known vulnerabilities standard](../rules/vulnerabilities.md) sets how fast to fix what a scan finds.
+Put the evidence for each rule into the pull request, with the date when you looked. Look each version up in [OSV](https://osv.dev/). The [known vulnerabilities standard](../../../../../rules/engineering/vulnerabilities.yaml) sets how fast to fix what a scan finds.
 
 afakt has no program that watches a project between two updates. For `dependencies-022`, look again when Renovate proposes one.
 
