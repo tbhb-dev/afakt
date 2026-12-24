@@ -16,8 +16,8 @@ x-afakt-verification:
   no-key:
     method: test
     level: whole
-    shows: A request without a key is refused, and the workload runs on.
+    shows: The supervisor refuses a request without a key, and the workload runs on.
   wrong-key:
     method: test
     level: part
-    shows: A request with a wrong key is refused.
+    shows: The supervisor refuses a request with a wrong key.

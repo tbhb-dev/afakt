@@ -20,4 +20,4 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: Two workloads have different virtual machines and different writable disks.
+    shows: The virtual machine and the writable disks of one workload differ from those of another.
