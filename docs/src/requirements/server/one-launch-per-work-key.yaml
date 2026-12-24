@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mak76y9wed8t0qsmjrtwf3d8
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a project already has a launch with the same work key that hasn't ended
+  if: a new request has the work key of a launch in the same project that hasn't ended
   system: server
-  shall: refuse the second launch as a duplicate
+  shall: refuse the request as a duplicate, unless it repeats an earlier one with the same idempotency key
 x-afakt-reason: Callers don't know about each other, and doing the same change twice costs twice as much.
 x-afakt-relations:
   derived-from:

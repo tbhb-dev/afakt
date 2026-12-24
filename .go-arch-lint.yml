@@ -128,6 +128,9 @@ components:
   driver_files_host: {in: internal/driver/files/host}
   driver_linux_files: {in: internal/driver/linux/files}
   driver_macos_files: {in: internal/driver/macos/files}
+  driver_terminal_host: {in: internal/driver/terminal/host}
+  driver_linux_terminal: {in: internal/driver/linux/terminal}
+  driver_macos_terminal: {in: internal/driver/macos/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_macos_programs: {in: internal/driver/macos/programs}
   driver_windows_programs: {in: internal/driver/windows/programs}
@@ -329,6 +332,9 @@ deps:
   driver_windows_diskspace: {mayDependOn: [driver_windows_diskspace], canUse: [xsys]}
   driver_macos: {mayDependOn: [driver_macos]}
   driver_files_host: {mayDependOn: [driver_linux_files, driver_macos_files]}
+  driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal]}
+  driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
+  driver_macos_terminal: {canUse: [xsys]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
   driver_windows_programs:
@@ -368,7 +374,7 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
-  s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults]}
   s_safego: {mayDependOn: [s_safego]}

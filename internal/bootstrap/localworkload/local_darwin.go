@@ -312,11 +312,15 @@ func enter(ctx context.Context, workloadID string) (port.Guest, error) {
 	}
 
 	if ended {
-		return nil, fmt.Errorf("workload %q: its main process has ended with status %d: %w",
-			workloadID, status, workload.ErrStopped)
+		return nil, hasEnded(workloadID, status)
 	}
 
 	return guest, nil
+}
+
+func hasEnded(workloadID string, status int) error {
+	return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
+		workloadID, status, workload.ErrStopped)
 }
 
 //nolint:ireturn // The provider returns the Guest port.
@@ -327,6 +331,11 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	}
 
 	if lost {
+		status, ended, _ := local.Exited(workloadID)
+		if ended {
+			return nil, hasEnded(workloadID, status)
+		}
+
 		return nil, fmt.Errorf("workload %q is lost: its supervisor is gone: run "+
 			"'afakt workload delete --local %s' to delete it and its data: %w",
 			workloadID, workloadID, workload.ErrStopped)
@@ -361,7 +370,7 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 	return guest, nil
 }
 
-// lookup says whether the workload with this ID is lost.
+// lookup says whether the supervisor of the workload with this ID is gone.
 func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, error) {
 	local, err := provider(ctx)
 	if err != nil {
@@ -437,8 +446,8 @@ func (Workloads) Exec(
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
 
-// Delete stops a running local workload, or discards a lost one. Either way,
-// its folder and disks are removed.
+// Delete stops a local workload whose supervisor runs, or discards one without.
+// Either way, its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	local, lost, err := lookup(ctx, workloadID)
 	if err != nil {
@@ -448,7 +457,7 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	if lost {
 		err = local.DiscardLost(workloadID)
 		if err != nil {
-			return fmt.Errorf("delete lost workload %q: %w", workloadID, err)
+			return fmt.Errorf("delete workload %q: %w", workloadID, err)
 		}
 
 		return nil

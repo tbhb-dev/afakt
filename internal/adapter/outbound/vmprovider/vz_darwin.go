@@ -181,7 +181,7 @@ func Serve() error {
 			if plan.Client.Remove {
 				stopping.request(true, nil)
 			}
-		})
+		}, stopping.stop)
 	}
 
 	ready := make(chan struct{})
