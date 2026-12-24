@@ -16,6 +16,8 @@ const allowRelativeAssets = true
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)
 
+func checkDirectory(string) error { return nil }
+
 func (f *Folders) platform(lookup func(string) (string, bool), includeLocal bool) error {
 	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override == "" {
 		f.Store = ""
