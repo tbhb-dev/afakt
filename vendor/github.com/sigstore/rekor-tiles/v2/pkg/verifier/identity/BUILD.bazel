@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "identity",
+    srcs = ["identity.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor-tiles/v2/pkg/verifier/identity",
+    importpath = "github.com/sigstore/rekor-tiles/v2/pkg/verifier/identity",
+    visibility = ["//visibility:public"],
+)

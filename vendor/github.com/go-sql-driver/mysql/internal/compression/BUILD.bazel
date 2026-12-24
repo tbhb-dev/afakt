@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "compression",
+    srcs = ["compression.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-sql-driver/mysql/internal/compression",
+    importpath = "github.com/go-sql-driver/mysql/internal/compression",
+    visibility = ["//vendor/github.com/go-sql-driver/mysql:__subpackages__"],
+)

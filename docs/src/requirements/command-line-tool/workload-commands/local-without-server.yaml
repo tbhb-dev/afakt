@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3yafbj8jax4amdkb7mp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives the `--local` flag
+  system: workload commands
+  shall: work without a server, a worker, Temporal, or a database
+x-afakt-reason: People use local workloads to try something out, and to test afakt itself. Neither works if a server has to run first.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/desktop-and-commodity-compute.yaml"
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  create-exec-delete:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With no other afakt process running, `create`, `exec` and `delete` each succeed.
+  shell:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With no other afakt process running, `shell` opens a prompt.

@@ -11,10 +11,15 @@ vendored_library(
     visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
     deps = [
         "//vendor/github.com/envoyproxy/go-control-plane/envoy/config/common/mutation_rules/v3:mutation_rules",
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/config/core/v3:core",
         "//vendor/github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3:matcher",
         "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/experimental/stats",
+        "//vendor/google.golang.org/grpc/internal/metadata",
         "//vendor/google.golang.org/grpc/internal/resolver",
+        "//vendor/google.golang.org/grpc/internal/xds/bootstrap",
         "//vendor/google.golang.org/grpc/internal/xds/matcher",
+        "//vendor/google.golang.org/grpc/metadata",
         "//vendor/google.golang.org/protobuf/proto",
     ],
 )

@@ -1,0 +1,37 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "extproc",
+    srcs = [
+        "config.go",
+        "ext_proc.go",
+        "metrics.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/httpfilter/extproc",
+    importpath = "google.golang.org/grpc/internal/xds/httpfilter/extproc",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3:ext_proc",
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3:ext_proc",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/experimental/stats",
+        "//vendor/google.golang.org/grpc/internal",
+        "//vendor/google.golang.org/grpc/internal/buffer",
+        "//vendor/google.golang.org/grpc/internal/envconfig",
+        "//vendor/google.golang.org/grpc/internal/grpcsync",
+        "//vendor/google.golang.org/grpc/internal/optional",
+        "//vendor/google.golang.org/grpc/internal/resolver",
+        "//vendor/google.golang.org/grpc/internal/xds/credentials",
+        "//vendor/google.golang.org/grpc/internal/xds/grpcservice",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter/extproc/internal",
+        "//vendor/google.golang.org/grpc/internal/xds/matcher",
+        "//vendor/google.golang.org/grpc/metadata",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+        "//vendor/google.golang.org/protobuf/types/known/structpb",
+    ],
+)

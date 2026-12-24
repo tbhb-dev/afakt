@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "header",
+    srcs = ["header.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/server-middleware/negotiate/header",
+    importpath = "github.com/go-openapi/runtime/server-middleware/negotiate/header",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3yveejs9cg4fcbr7bp8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a person on Linux has no access to `/dev/kvm`
+  system: create command
+  shall: fail with an error that says how to get access
+x-afakt-reason: On some Linux systems, an ordinary account doesn't have this access, and the system's own error doesn't say what to do.
+x-afakt-relations:
+  derived-from:
+    - "../../../../constraints/linux-kvm-access.yaml"
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  says-how:
+    method: test
+    level: whole
+    platforms:
+      - Linux
+    shows: From an account without access, `create` fails and gives the steps.

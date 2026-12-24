@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zpenvv18r34bmwb5dx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person views a workload
+  system: view command
+  shall: show the disks and folders of the workload
+x-afakt-reason: This is what someone needs to find out why a disk is full, or where the work is.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  disks-and-folders:
+    method: test
+    level: part
+    shows: "`view` gives the size of each disk and the path of each folder."

@@ -22,6 +22,12 @@ import (
 	"x-afakt-id"!: #Id
 	// The label changes when an earlier item is removed, so only these pages should use it.
 	"x-afakt-label"!: =~"^[A-Z]+[1-9][0-9]*$"
+	// Each size, time or count that the page shows, and the code that sets it.
+	"x-afakt-values"?: [_, ...] & [...{
+		text!: #OneLine
+		file!: =~"^[a-z][A-Za-z0-9_./-]*\\.(go|sh)$"
+		code!: #OneLine
+	}]
 }
 
 #PageFile:     "[a-z0-9]+(-[a-z0-9]+)*\\.md$"

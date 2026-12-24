@@ -10,12 +10,15 @@
 #        macos-sign.sh check DIR
 #          One step alone, so that a self-made certificate can try it.
 #
-# DIR holds NAME/NAME-darwin_arm64 for afakt and afakt-workload.
+# DIR holds NAME/NAME-darwin_arm64 for afakt, afakt-workload and afaktup.
 set -euo pipefail
 
 mode=${1:?release, sign or check}
 dir=${2:?folder of the programs}
-programs=(afakt afakt-workload)
+programs=(afakt afakt-workload afaktup)
+# virtualizes NAME: whether the program starts virtual machines, and so has the
+# entitlement for them.
+virtualizes() { [[ $1 == afakt || $1 == afakt-workload ]]; }
 team=ZPN2QQK4JQ
 # Apple's marks of a Developer ID certificate and of the authority above it.
 developer_id='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
@@ -45,7 +48,7 @@ cleanup() {
 trap cleanup EXIT
 
 sign() {
-  local line password identity name list search=()
+  local line password identity name list search=() entitle
   list=$(security list-keychains -d user)
   while IFS= read -r line; do
     line=${line#*\"}
@@ -65,8 +68,10 @@ sign() {
   identity=$(security find-identity -p codesigning "$keychain" |
     awk '/Developer ID Application:/ {id = $2} END {print id}')
   for name in "${programs[@]}"; do
+    entitle=()
+    if virtualizes "$name"; then entitle=(--entitlements "$entitlements"); fi
     codesign --keychain "$keychain" --force --timestamp --options runtime \
-      --identifier "dev.tbhb.$name" --entitlements "$entitlements" \
+      --identifier "dev.tbhb.$name" ${entitle[@]+"${entitle[@]}"} \
       --sign "${identity:?no Developer ID Application identity}" "$dir/$name/$name-darwin_arm64"
   done
 }
@@ -99,7 +104,7 @@ notarize() {
 
 # check runs every check on every program, so one run names all that's wrong.
 check() {
-  local name file details entitled failed=0
+  local name file details entitled shown failed=0
   refuse() {
     echo "::error::$name: $1" >&2
     failed=1
@@ -112,9 +117,15 @@ check() {
     codesign --verify -R="certificate leaf[subject.OU] = \"$team\"" "$file" || refuse 'team'
     details=$(codesign --display --verbose=2 "$file" 2>&1) || true
     grep -Eq 'flags=.*[,(]runtime[,)]' <<<"$details" || refuse 'hardened runtime'
-    entitled=$(codesign --display --entitlements - --xml "$file" |
-      plutil -extract 'com\.apple\.security\.virtualization' raw -expect bool -) || true
-    [[ $entitled == true ]] || refuse 'virtualization entitlement'
+    if virtualizes "$name"; then
+      entitled=$(codesign --display --entitlements - --xml "$file" |
+        plutil -extract 'com\.apple\.security\.virtualization' raw -expect bool -) || true
+      [[ $entitled == true ]] || refuse 'virtualization entitlement'
+    else
+      # The key must be absent, whatever its value's type.
+      shown=$(codesign --display --entitlements - --xml "$file") || refuse 'unreadable entitlements'
+      [[ $shown != *com.apple.security.virtualization* ]] || refuse 'unwanted virtualization entitlement'
+    fi
     # spctl assesses only app bundles. This asks Apple for the program's ticket.
     codesign --verify --check-notarization -R=notarized "$file" || refuse 'notarization'
   done

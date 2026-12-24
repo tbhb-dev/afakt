@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zme2kbw0w9d7w92stt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks for the running commands of a workload
+  system: workload commands
+  shall: list each command
+x-afakt-reason: A command goes on after a disconnect, so someone has to be able to find it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  after-a-disconnect:
+    method: test
+    level: whole
+    shows: A command whose terminal closed is in the list.
