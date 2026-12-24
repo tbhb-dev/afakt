@@ -26,14 +26,12 @@ Each rule also gets an automatic check (proposed), together with the code that i
 2. The [shared code](../architecture/fdir/reports.md#the-faults-package) does it. A lint rule refuses the ways around it.
 3. A shared test runs against every detector, handler, and activity. If one isn't in it, the build fails.
 
-A part of this is on `main` today. The build refuses a name that isn't in the catalog, and `Retry` returns an error if it runs inside another one. Code that doesn't use them still needs a reviewer.
-
 | Rule | Automatic check | What only a reviewer sees |
 | --- | --- | --- |
-| 001 | Another name than those in the catalog doesn't compile. | If it's the right fault, and if one is missing |
+| 001 | Another name than those in the catalog doesn't compile. The build does this already. | If it's the right fault, and if one is missing |
 | 002 | A test fails if no code uses a fault that the catalog says afakt notices, and a lint rule refuses an error that's only logged. | An error that nobody treats as a fault |
 | 003, 004 | `Retry`, `Activity`, and the runner set the limits and the waiting time. Lint rules refuse other retry libraries, and loops that sleep. | A loop without a wait |
-| 005 | `Retry` refuses to run inside another one, or in an activity. | A library that tries again by itself |
+| 005 | `Retry` refuses to run inside another one, or in an activity. It does the first already. | A library that tries again by itself |
 | 006 | The shared test runs each activity, handler, and recovery action twice, and compares the results. | An effect outside afakt |
 | 007, 008, 009 | The shared code does all three, and has tests with a simulated clock. A lint rule refuses `Report` anywhere else. | |
 | 010 | The check of the code's layers refuses a subsystem that imports another one. | An effect through a shared file or service |
@@ -52,7 +50,7 @@ A part of this is on `main` today. The build refuses a name that isn't in the ca
 | 023 | The build refuses a fault page that has neither, or that refers to an action that nobody registered. | If the reason is good |
 | 024 | `WaitFor` needs a limit, a fault, and a text, and keeps the [list of open waits](../architecture/fdir/reports.md#the-faults-package). A lint rule refuses other waits. | If the text says enough |
 
-When a check exists, its rule names it under `verification`.
+When a check covers its rule, the rule names it under `verification`.
 
 ## Code that goes around the shared code
 
