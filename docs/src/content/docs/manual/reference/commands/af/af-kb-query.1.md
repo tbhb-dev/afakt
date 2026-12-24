@@ -33,7 +33,7 @@ With `bazelisk run //cmd/af -- kb query`, the command searches the checkout wher
 
 A result starts with the title, or with the path if the file has no title. Below it are the type and permanent ID, the path, and any description. Results are in the order of their paths.
 
-If nothing matches, the command still succeeds. It then prints a line for each filter, apart from `without`, that matches no file even alone. That often points to a typing mistake.
+If nothing matches, the command still succeeds. It then prints a line for each filter that matches no file even alone, which often points to a typing mistake.
 
 The output lists unreadable files apart from the results, because filters skip them. Run [`af kb check`](af-kb-check.1.md) to see what's wrong with them.
 
@@ -53,13 +53,13 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 : Files with this tag. With more than one `tag` filter, a file needs all the tags.
 
 `folder:PATH`
-: Files in this folder, at any depth. With more than one `folder` filter, a file has to be in all of them.
+: Files in this folder, at any depth. With more than one `folder` filter, a file has to be in each one.
 
 `RELATION:TARGET`
-: Files that name this target in a relation, such as `part-of` or `explained-by`. Every relation that a file uses is a filter, unless it has the name of another filter here. With more than one, a file needs all of them.
+: Files that name this target in a relation, such as `part-of` or `explained-by`. Every relation that a file uses is a filter, unless it has the name of another filter here. With more than one, a file needs each one.
 
 `without:KEY`
-: Files where this top-level field is missing or empty. With more than one `without` filter, all the fields have to be. A field that no file has is an error, because it's often a typing mistake.
+: Files where this top-level field is missing or empty. With more than one `without` filter, all the fields have to be. A field that no file has is an error, because it's often a typing mistake. If every file has a value for it, the output says only that there are no results.
 
 A `PATH` is absolute or relative to the current folder, and has to be inside the repository or the `--root` folder. A `TARGET` is one of these, and the first that fits counts:
 
@@ -70,7 +70,7 @@ A `PATH` is absolute or relative to the current folder, and has to be inside the
 
 A `TARGET` that's neither an address nor an existing page or record is an error.
 
-`without` shows only that a field is missing. For example, `without:x-afakt-tests` finds files that name no test. It can't tell whether a test exists.
+`without` shows only that a field is missing. For example, `without:x-afakt-tests` finds files that don't list a test. It can't tell whether a test exists.
 
 ## Options
 
@@ -152,7 +152,7 @@ List what belongs to the process for faults.
 af kb query part-of:docs/src/content/docs/knowledge/processes/fault-management
 ```
 
-List the faults that name no test.
+List the faults that don't list a test.
 
 ```sh
 af kb query type:Fault without:x-afakt-tests
