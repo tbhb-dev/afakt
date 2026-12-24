@@ -4,7 +4,7 @@ title: TypeScript boundaries
 description: Acyclic TypeScript modules with a declared public surface and no leaked test code.
 x-afakt-id: 01mamfr741fjcah7ffs2w73365
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to any TypeScript or web project in this repository. It covers imports between modules of one project and between packages. The [TypeScript layout standard](layout.yaml) covers where files live, and the [web standard](../../../content/docs/knowledge/engineering/rules/web.md) covers browser concerns.
+x-afakt-scope: This standard applies to any TypeScript or web project in this repository. It covers imports between modules of one project and between packages. The [TypeScript layout standard](layout.yaml) covers where files live, and the [web standard](../web.yaml) covers browser concerns.
 x-afakt-rules:
   typescript-boundaries-001:
     level: must

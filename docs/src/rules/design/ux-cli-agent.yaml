@@ -1,0 +1,126 @@
+---
+type: Rules
+title: Command-line UX for agents
+description: Specify agent output, exit status, result schemas, and write behavior.
+x-afakt-id: 01mamj1drre31b7zgknm9ezee3
+x-afakt-rules-status: approved
+x-afakt-scope: These rules apply to public result commands in the afakt command-line tool. The compatibility rule also applies when porting a result command, hook, or wrapper with an existing protocol. The [command-line guide](../../content/docs/knowledge/design/cli/index.mdx) shows how commands look, sound, and behave.
+x-afakt-rules:
+  ux-cli-agent-001:
+    level: must
+    rule: Resolve output mode in descending priority from explicit flags (`--json`, `--format`, or `--plain`), nonempty `AFAKT_OUTPUT`, recognized agent markers, and terminal detection.
+    reason: Callers can predict the output format.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: "`TestOutputFlags` sets flags, `AFAKT_OUTPUT`, an agent marker (`AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID`), and a terminal beside weaker sources, and `OutputFlags.Mode` returns the format of the strongest one."
+      - method: inspection
+        shows: Each result command takes its format from `OutputFlags.Mode`, and passes it the real environment and whether standard output is a terminal.
+      - method: inspection
+        shows: A result command that gets two flags in conflict, such as `--json --plain`, or takes its format from an unknown value of `--format` or `AFAKT_OUTPUT`, ends with an error message about it.
+  ux-cli-agent-002:
+    level: must
+    rule: Use compact JSON for structured reads and short plain text for acknowledgments by default in agent mode.
+    reason: Agents get the result in a form suited to the command.
+    verification:
+      - method: inspection
+        shows: With `AI_AGENT=1` and no output flag, a command that reads data prints its result as one line of JSON, and a command that writes confirms in a short line of plain text.
+  ux-cli-agent-003:
+    level: must
+    rule: Suppress color, spinners, pagers, and prompts in agent mode, including when a caller requests human output.
+    reason: Agents can read the output and allow the process to finish unattended.
+    verification:
+      - method: inspection
+        shows: In a terminal with `AI_AGENT=1` and `--format=human`, neither stream gets an escape sequence or a carriage return, and the command ends without opening a pager or asking anything.
+  ux-cli-agent-004:
+    level: must
+    rule: Require terminal `stdin` for any prompt.
+    reason: A process with an open pipe can finish without input.
+    verification:
+      - method: inspection
+        shows: Each prompt comes after a check that standard input is a terminal, so a run with an open, silent pipe ends by itself.
+  ux-cli-agent-005:
+    level: must
+    rule: Route results to `stdout` and diagnostics and progress to `stderr`.
+    reason: Callers can parse the result without filtering other text.
+    verification:
+      - method: inspection
+        shows: With each stream in a file of its own, standard output has only the result, and diagnostics and progress are in the other file, both for a run that succeeds and for one that fails.
+  ux-cli-agent-006:
+    level: must
+    rule: Return `0` for success or help, `2` for user interruption, `4` for missing credentials or HTTP 401 on an authenticated read, and `1` for other failures.
+    reason: Callers can distinguish interruption and authentication from other failures.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: "`TestExit` gets 0 without an error, 2 for an interruption, 4 for missing credentials, and 1 for a usage error and for an error that `Exit` doesn't know."
+      - method: inspection
+        shows: Each failure reaches `cmdutil.Exit` as the error of its class, so an HTTP 401 on a read arrives as `ErrMissingCredentials`, and no failure outside these classes ends with a status other than 1.
+  ux-cli-agent-007:
+    level: must
+    rule: Match a ported command's existing protocol and exit status against compatibility fixtures.
+    reason: Existing callers can still parse the streams and interpret the status.
+    verification:
+      - method: inspection
+        shows: The change has a fixture with the output and exit status of the original command, and a test that compares the port with it, down to the bytes that a hook's protocol needs and the arguments that a wrapper forwards.
+  ux-cli-agent-008:
+    level: must
+    rule: Support `--json` on every data read and return one result that conforms to a per-command schema identified by `schema_version`.
+    reason: Callers can select the schema before interpreting result fields.
+    verification:
+      - method: inspection
+        shows: Each command that reads data takes `--json` and prints one object with a `schema_version` and the fields that the command's page lists for that version.
+  ux-cli-agent-009:
+    level: must
+    rule: In JSON mode, report errors on `stderr` with a stable `code`, a `message`, a `hint`, and an exit class.
+    reason: Callers can handle a failure by code.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: "`TestExit` and `TestExitJSON` read one JSON object with a `code`, a `message`, a `hint`, and an `exit_code` from the error stream of `Exit`."
+      - method: inspection
+        shows: In JSON mode, each failure of a command, also one from a wrong argument, arrives at `cmdutil.Exit` together with that mode, and a change keeps the `code` that an existing failure has.
+  ux-cli-agent-010:
+    level: must
+    rule: Bound default output and show the flag for more rows or full text when the output reaches its limit.
+    reason: A large result stays within the command's documented output limit.
+    verification:
+      - method: inspection
+        shows: A command whose result can grow stops at a default limit, and output that reaches the limit says which flag shows more rows or the full text.
+  ux-cli-agent-011:
+    level: must
+    rule: Allow a caller to replay a completed write with the same inputs without repeating its effects.
+    reason: Callers can retry when they lose the original acknowledgment.
+    verification:
+      - method: inspection
+        shows: For each write, a test runs the command twice with the same inputs against a fake backend, and finds the effects of one run and the documented answer of the second.
+  ux-cli-agent-012:
+    level: must
+    rule: Provide `--dry-run` for each write to preview the operations that the write would execute from the same starting state.
+    reason: Callers can inspect the proposed operations before applying them.
+    verification:
+      - method: inspection
+        shows: Each command that writes takes `--dry-run`, and a test finds that the preview and the real run have the same operations and exit status when both start from the same state.
+  ux-cli-agent-013:
+    level: must
+    rule: Execute `--dry-run` with zero write effects.
+    reason: Callers can inspect a proposed change without changing state.
+    verification:
+      - method: inspection
+        shows: For each `--dry-run`, a test finds an empty write log in its fake backend and the same state as before.
+  ux-cli-agent-014:
+    level: must
+    rule: Resolve output mode once for each invocation.
+    reason: The result and the errors of an invocation have the same format.
+    verification:
+      - method: inspection
+        shows: An invocation calls `OutputFlags.Mode` once, before it reports anything, and uses that answer for its result and for every error.
+  ux-cli-agent-015:
+    level: must
+    rule: In JSON mode, put the command that fixes an error in its `hint`.
+    reason: Callers can show a next step.
+    verification:
+      - method: inspection
+        shows: The `hint` of each JSON error is a command to run next, and it's empty only when no command helps.
+x-afakt-exceptions:
+  - "`ux-cli-agent-007` takes precedence for the parts of a ported command covered by an existing protocol fixture. A port keeps those bytes and status codes so current callers can continue to use the command."

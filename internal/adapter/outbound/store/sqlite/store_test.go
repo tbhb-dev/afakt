@@ -31,6 +31,17 @@ func TestStore(t *testing.T) {
 	storetest.LLMProfiles(t, store, openStore(t, path))
 }
 
+func TestProperties(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(
+		t.TempDir(),
+		"store.db",
+	) + "?_pragma=busy_timeout(5000)&_pragma=synchronous(0)"
+	database := storetest.OpenSQL(t, "sqlite", path)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database, false)
+}
+
 //nolint:ireturn // The contract takes the port.
 func lockServer(_ context.Context, path string) (port.ServerLock, error) {
 	return sqlite.LockServer(path) //nolint:wrapcheck // The contract looks at the error.

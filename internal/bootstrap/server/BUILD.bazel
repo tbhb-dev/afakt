@@ -59,7 +59,6 @@ go_test(
         "secrets_internal_test.go",
         "signin_internal_test.go",
         "socket_unix_internal_test.go",
-        "store_internal_darwin_test.go",
         "store_internal_test.go",
         "temporal_internal_test.go",
     ],
