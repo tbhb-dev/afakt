@@ -37,6 +37,9 @@ const (
 	cgroups        = "/sys/fs/cgroup"
 	workDisk       = "/work"
 	sealLimit      = 2 * time.Second
+	// termGrace is what a process has to end after TERM. It's part of the
+	// rpc.SaveLimit that a save has in all.
+	termGrace = 500 * time.Millisecond
 )
 
 var _ error = unix.Errno(0)
@@ -151,7 +154,7 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 func seal() error {
 	go unix.Sync() // Gets ahead while the containers end.
 
-	runtime.StopContainers(cgroups)
+	runtime.StopContainers(cgroups, termGrace)
 
 	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
 		unix.Sync()

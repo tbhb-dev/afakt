@@ -84,6 +84,8 @@ func sendFrames(t *testing.T, first, rest string) string {
 		panic(err)
 	}
 
+	output, _ := log.Attach(0)
+
 	process := &reporter{strings.Builder{}, make(chan struct{}), make(chan struct{})}
 	session, _ := dial(t, func(writer http.ResponseWriter, request *http.Request) {
 		switch request.Header.Get("Afakt-Tunnel") {
@@ -109,7 +111,9 @@ func sendFrames(t *testing.T, first, rest string) string {
 
 	tunnel := guestv1.ExecTunnel{Id: "out", InputId: "in", Offset: nil}
 
-	err = session.ServeExec(t.Context(), "a", tunnel, &hostconn.Task{Process: process, Log: log})
+	task := &hostconn.Task{Process: process, Output: output}
+
+	err = session.ServeExec(t.Context(), "a", tunnel, task)
 	if !errors.Is(err, shared.ErrMalformed) {
 		t.Error("want ErrMalformed:", err)
 	}
