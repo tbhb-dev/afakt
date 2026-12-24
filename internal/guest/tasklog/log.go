@@ -52,7 +52,7 @@ type Log struct {
 	changed        *sync.Cond
 	current, older segment
 	readers        map[*Reader]struct{} // nil once the log is removed
-	closed         bool
+	end            error                // what follows the output of a closed log
 }
 
 // Create makes the log of the command called name in dir, a folder that exists.
@@ -88,7 +88,7 @@ func Create(dir, name string) (*Log, error) {
 		current: segment{files[0], 0, 0, 0},
 		older:   segment{files[1], 0, 0, 0},
 		readers: map[*Reader]struct{}{},
-		closed:  false,
+		end:     nil,
 	}
 	log.changed = sync.NewCond(&log.mu)
 
@@ -102,11 +102,18 @@ func (l *Log) Writer(stream Stream) io.Writer {
 }
 
 // Close ends the output. Readers still get what's left, and then io.EOF.
-func (l *Log) Close() {
+func (l *Log) Close() { l.Fail(io.EOF) }
+
+// Fail ends the output because some of it is lost. Readers still get what's
+// left, and then err. It has no effect on a log that has ended already.
+func (l *Log) Fail(err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	l.closed = true
+	if l.end == nil {
+		l.end = err
+	}
+
 	l.changed.Broadcast()
 }
 
@@ -115,7 +122,7 @@ func (l *Log) Remove() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	l.closed, l.readers = true, nil
+	l.end, l.readers = ErrClosed, nil
 	l.changed.Broadcast()
 
 	return errors.Join(
@@ -169,7 +176,7 @@ func (l *Log) write(stream Stream, data []byte) (int, error) {
 		var err error
 
 		switch {
-		case l.closed:
+		case l.end != nil:
 			return done, ErrClosed
 		case l.current.size < segmentSize:
 			part := data[done:]

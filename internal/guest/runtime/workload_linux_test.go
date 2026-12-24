@@ -8,10 +8,11 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -24,13 +25,15 @@ import (
 )
 
 // first is a made-up containerd, and the process 1 of its one container, which
-// ends on KILL or when a test says so.
+// ends with its program, or when a test says so.
 type first struct {
 	client.Task
 
 	spec    string
 	exited  chan client.ExitStatus
-	signals []syscall.Signal
+	pipes   cio.IO
+	begin   func() error // what Start does without a program
+	program string       // for a shell. The exit code 255 gets lost
 }
 
 type box struct {
@@ -58,31 +61,70 @@ func (f *first) NewContainer(
 }
 
 //nolint:ireturn // The client's interface.
-func (b box) NewTask(context.Context, cio.Creator, ...client.NewTaskOpts) (client.Task, error) {
-	return b.process, nil
+func (b box) NewTask(
+	_ context.Context, create cio.Creator, _ ...client.NewTaskOpts,
+) (client.Task, error) {
+	var err error
+
+	b.process.pipes, err = create("main")
+
+	return b.process, err
 }
 
-func (f *first) Wait(context.Context) (<-chan client.ExitStatus, error) { return f.exited, nil }
+// Wait loses the exit code once ctx has ended, as containerd's client does.
+func (f *first) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
+	context.AfterFunc(ctx, func() { f.exit(client.UnknownExitStatus) })
 
-func (*first) Start(context.Context) error { return nil }
-
-//nolint:ireturn // The client's interface.
-func (*first) IO() cio.IO {
-	io, _ := cio.NullIO("")
-
-	return io
+	return f.exited, nil
 }
 
-func (f *first) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillOpts) error {
-	f.signals = append(f.signals, signal)
-	if signal == syscall.SIGKILL {
-		f.exit(137)
+func (f *first) Start(ctx context.Context) error {
+	if f.begin != nil {
+		return f.begin()
+	}
+
+	if f.program != "" {
+		go f.run(context.WithoutCancel(ctx))
 	}
 
 	return nil
 }
 
-func (f *first) exit(code uint32) { f.exited <- *client.NewExitStatus(code, time.Time{}, nil) }
+func (f *first) IO() cio.IO { return f.pipes } //nolint:ireturn // The client's interface.
+
+func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
+	f.pipes.Cancel()
+	f.pipes.Wait()
+
+	return nil, f.pipes.Close() //nolint:wrapcheck // Nothing reads it.
+}
+
+// Resize waits for a runtime that doesn't answer.
+func (*first) Resize(ctx context.Context, _, _ uint32) error {
+	<-ctx.Done()
+
+	return ctx.Err() //nolint:wrapcheck // As containerd's client does.
+}
+
+func (f *first) run(ctx context.Context) {
+	out, _ := os.OpenFile(f.pipes.Config().Stdout, os.O_WRONLY, 0)
+	errs, _ := os.OpenFile(f.pipes.Config().Stderr, os.O_WRONLY, 0)
+	child := exec.CommandContext(ctx, "/bin/sh", "-c", f.program) //nolint:gosec // The test's own.
+	child.Stdout, child.Stderr = out, errs
+	_ = child.Run()
+	_, _ = out.Close(), errs.Close()
+
+	f.exit(uint32(child.ProcessState.ExitCode())) //nolint:gosec // Not negative.
+}
+
+func (f *first) exit(code uint32) {
+	var err error
+	if code == client.UnknownExitStatus {
+		err = io.ErrUnexpectedEOF
+	}
+
+	f.exited <- *client.NewExitStatus(code, time.Time{}, err)
+}
 
 const (
 	command = `{"name":"main","disk":"image","user":"run","hold":false,"tty":false,"stdin":false,
@@ -125,8 +167,11 @@ func call[P, R any](
 
 	var request P
 
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel() // As after the answer.
+
 	err := json.Unmarshal([]byte(params), &request)
-	result, failed := function(t.Context(), request)
+	result, failed := function(ctx, request)
 
 	return result, fmt.Sprint(errors.Join(err, failed))
 }
@@ -185,20 +230,15 @@ func TestHeldContainerStops(t *testing.T) {
 	subject, daemon, ended := workload(t)
 	_, created := call(t, subject.ContainerCreate, held)
 	_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
-	begun := time.Now()
-
-	subject.Stop(t.Context(), 50*time.Millisecond)
-
-	exit := <-ended
+	stopped := subject.Stop(t.Context()) // It doesn't end or await process 1.
 	_, create := call(t, subject.ContainerCreate, held)
 	_, start := call(t, subject.ContainerStart, `{"name":"main"}`)
 
 	if !strings.Contains(daemon.spec, `["/.afakt/bin/catatonit","-P"]`) ||
 		!strings.Contains(daemon.spec, `"user":{"uid":1000,"gid":1000,`) ||
-		!slices.Equal(daemon.signals, []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL}) ||
 		!slices.Equal([]string{created, started, create, start},
 			[]string{"<nil>", "<nil>", "shutting_down", "shutting_down"}) ||
-		time.Since(begun) < 50*time.Millisecond || exit.Code == nil || *exit.Code != 137 {
-		t.Fatal(daemon.spec, daemon.signals, created, started, create, start, exit)
+		stopped != nil || len(ended) != 0 {
+		t.Fatal(daemon.spec, created, started, create, start, stopped)
 	}
 }
