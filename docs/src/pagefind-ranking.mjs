@@ -36,7 +36,9 @@ export async function search(term, options) {
 
 // Takes the files of a Pagefind index, and returns them with the ranking added.
 export default function rank(files) {
-  if (!files.some(({ path }) => path === "pagefind.js")) throw new Error("Pagefind index has no pagefind.js.")
+  for (const name of ["pagefind.js", "pagefind-entry.json"]) {
+    if (!files.some(({ path }) => path === name)) throw new Error(`Pagefind index has no ${name}.`)
+  }
   const names = []
   const factors = []
   let fragments = 0
