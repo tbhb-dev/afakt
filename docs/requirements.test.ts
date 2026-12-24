@@ -3,9 +3,10 @@
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { syncBuiltinESMExports } from "node:module"
+import path, { basename, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { copyLink, resolveLink } from "@afakt/starlight-links"
+import { copyLink, relativePath, resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
 import { filterStatus, listNote } from "./src/records/count.ts"
 import { matches, read, write } from "./src/records/filter.ts"
@@ -60,6 +61,22 @@ assert.equal(link("../../../constraints/macos-unix-socket-path.yaml"), "/knowled
 assert.equal(link("../../../systems/afakt.yaml"), "/knowledge/engineering/systems/")
 assert.equal(link("../../../systems/run-command.yaml"), "/knowledge/engineering/systems/command-line-tool/workload-commands/run-command/")
 assert.match(link("../../../records/sentences.yaml")!, /^https:\/\/github\.com\//)
+
+// Windows separates folders with a backslash, and an address needs slashes.
+assert.equal(relativePath("C:\\docs", "C:\\docs\\a\\b.md", path.win32), "a/b.md")
+assert.equal(relativePath("C:\\docs", "C:\\rules\\go.yaml", path.win32), "../rules/go.yaml")
+const { relative, sep } = path
+try {
+  Object.assign(path, { relative: path.win32.relative, sep: path.win32.sep })
+  syncBuiltinESMExports()
+  assert.equal(link("../../../rules/engineering/go/layout.yaml"), "/knowledge/engineering/rules/go/layout/")
+  // The site builds in a folder of the repository. The test runs at the top, so the address has that folder's name, too.
+  assert.equal(link("../../../records/sentences.yaml"),
+    `https://github.com/tbhb-dev/afakt/blob/main/${basename(process.cwd())}/docs/src/records/sentences.yaml`)
+} finally {
+  Object.assign(path, { relative, sep })
+  syncBuiltinESMExports()
+}
 
 for (const [href, want] of [
   ["/", "/index.md"],

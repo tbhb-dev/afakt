@@ -26,6 +26,8 @@ Each design page shows its status at the top:
 | Approved | A review accepted the page, and the code matches it |
 | Retired | The page no longer applies. It stays so that old links work |
 
+In the sidebar, a ring marks each design page that's in progress or a draft.
+
 ## Pages
 
 | Page | Covers |
