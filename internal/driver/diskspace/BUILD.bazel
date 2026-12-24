@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "diskspace",
+    srcs = ["diskspace.go"],
+    importpath = "go.tbhb.dev/afakt/internal/driver/diskspace",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/driver/diskspace/host"],
+)
+
+go_test(
+    name = "diskspace_test",
+    srcs = ["diskspace_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [":diskspace"],
+)

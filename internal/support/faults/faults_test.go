@@ -76,3 +76,28 @@ func TestUnnamed(t *testing.T) {
 		}
 	}
 }
+
+func TestSeveral(t *testing.T) {
+	t.Parallel()
+
+	const named = "image-registry-unreachable: ghcr.io: connection refused"
+
+	refused := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", errRefused)
+	slow := faults.Wrap(faults.ImageDownloadSlow, "ghcr.io", errRefused)
+	coded := &errs.CodeError{Code: "server-unreachable", Message: "no answer"}
+	recoded := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", coded)
+
+	for _, item := range []struct {
+		err  error
+		want string
+	}{
+		{faults.Wrap(faults.ImageDownloadSlow, "vm", refused), named},
+		{errors.Join(refused, slow), named + "\nimage-download-slow: ghcr.io: connection refused"},
+		{recoded, "image-registry-unreachable: ghcr.io: no answer"},
+	} {
+		fault, ok := faults.Of(item.err)
+		if !ok || fault != faults.ImageRegistryUnreachable || item.err.Error() != item.want {
+			t.Errorf("got %q with the fault %q, want %q", item.err, fault, item.want)
+		}
+	}
+}

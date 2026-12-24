@@ -37,7 +37,7 @@ Stops the workload at once, even if it doesn't answer, along with everything run
 
 While `create` or `run` still downloads the images, `delete` fails. Press `Ctrl+C` in that command instead, which deletes the workload.
 
-A workload is lost when the program that runs its virtual machine is gone, such as after a crash, or after the workload powers itself off. Its files stay until you delete it. `delete` removes a lost workload's files after it checks that no process holds the workload's lock. A workload that only stops answering isn't lost, and keeps running.
+The program that runs a workload's virtual machine ends with a restart of the Mac, for example, or when the workload powers itself off. The workload is then `lost`, or still `exited` if its main process had ended before. Its files stay until you delete it. `delete` removes them after it checks that no process holds the workload's lock. A workload that only stops answering isn't lost, and keeps running.
 
 ## Arguments
 

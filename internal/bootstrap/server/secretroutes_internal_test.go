@@ -132,7 +132,7 @@ func createSecrets(t *testing.T, service *secrets.Service, names ...string) map[
 
 	var record secret.Secret
 
-	record.ProjectID, record.Type = "project_01kc000000e008000000000001", secret.AnthropicAPIKey
+	record.ProjectID, record.Type = "project_01kc000000e008000000000001", secret.ClaudeCodeOAuthToken
 	record.Expiry = secret.ExpiryUnknown
 	ids := map[string]string{}
 

@@ -57,7 +57,9 @@ func NewCmdCheck(
 			commit = ""
 		}
 
-		got, now, before, err := load(command.Context(), ".", *tree, commit, *staged, args)
+		dir := cmdutil.StartDir(deps.Getenv)
+
+		got, now, before, err := load(command.Context(), dir, *tree, commit, *staged, args)
 		if err != nil {
 			return fmt.Errorf("check pages: %w", err)
 		}

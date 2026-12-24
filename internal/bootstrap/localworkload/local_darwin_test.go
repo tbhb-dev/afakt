@@ -172,12 +172,17 @@ func TestUnknownWorkload(t *testing.T) {
 
 // A failed start that left files names the command that deletes them.
 func TestCreateReportsFilesLeft(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
+	t.Parallel()
 
-	var workloadID string
+	var (
+		local      vmprovider.Provider
+		workloadID string
+	)
 
-	_, err := create(t.Context(), "", nil,
+	local.Assets = t.TempDir()
+
+	// create would first ask for the free space of this Mac.
+	_, err := start(local, "", nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -221,7 +226,7 @@ func TestCreateRefusesOption(t *testing.T) {
 func TestCreateRefusesBadImage(t *testing.T) {
 	t.Parallel()
 
-	_, err := (Workloads{}).Create(t.Context(), "user:hunter2@example.invalid/repo:tag", nil)
+	_, err := resolveImage("user:hunter2@example.invalid/repo:tag", t.TempDir())
 	if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -407,8 +412,8 @@ func bootKey(t *testing.T, assets string) []byte {
 	return record.Key
 }
 
-// A folder without a lock is a lost workload, even with an exit record. No
-// supervisor or helper is needed.
+// A folder without a lock is a lost workload, unless it has an exit record: then
+// its command has ended. No supervisor or helper is needed.
 func TestLostWorkload(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
@@ -431,9 +436,13 @@ func TestLostWorkload(t *testing.T) {
 
 	var workloads Workloads
 
-	_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
-	if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), "is lost") {
-		t.Fatal(err)
+	for _, want := range []string{"has ended with status 5", "is lost"} {
+		_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
+		if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("exec without %q: %v", want, err)
+		}
+
+		_ = os.Remove(filepath.Join(dir, "exited")) // The second pass has no record.
 	}
 
 	_, statErr := os.Stat(dir)

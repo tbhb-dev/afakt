@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mam9vhxqfehtdk17sekveqs4
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a workload ended while the worker wasn't running
+  system: worker
+  shall: report when the workload ended, or the last time at which it still ran
+x-afakt-reason: With the time of the discovery instead, the search for the cause starts at the wrong moment.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  ended-meanwhile:
+    method: test
+    level: whole
+    shows: The worker stops at 10:00, a workload ends at 10:10, and the worker starts again at 10:30. It reports an end at 10:10.
+  crash:
+    method: test
+    level: whole
+    shows: The worker is off when the computer loses its power at 10:10. After the restart, the worker reports the last time at which the workload still ran, at most a minute before 10:10, and says that it isn't the exact end.

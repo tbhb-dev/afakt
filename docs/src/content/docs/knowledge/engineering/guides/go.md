@@ -1,0 +1,70 @@
+---
+type: Guide
+title: How to check Go code
+description: Which checks read which Go code, how to lint only your changed packages, and how to count the lines of a package.
+x-afakt-id: 01makvv54ge0gbajmwvga5cvjz
+x-afakt-guide-status: approved
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T15:00:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: codex:0.171.0
+      model: openai:gpt-6.3-astra
+      surface: exec
+      session: sha-256-64:2b07a329f38533b4
+      at: "2026-12-23T23:10:49Z"
+---
+
+# How to check Go code
+
+The [rules for Go](../../../../../rules/engineering/go.yaml) name a program for each part that a program can check. This page says what those programs read and how to run them.
+
+## Which code each check reads
+
+The repository has two Go modules of its own: the root module, and the rules module in `rules/go`.
+
+- **Root module:** this is the only one that the targets in the root `BUILD.bazel` read. Two of them are `//:golangci_lint_test` and `//:go_arch_lint_test`.
+- **Rules module:** it has its own checks, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`. They turn on fewer linters and formatters, and there's no architecture check. Where one of them checks a rule, the rule names it too. For the rest, the rule says what to look at.
+
+`//:nogo` isn't a test. Its analyzers run whenever Bazel compiles a package of the root module, and a finding fails the build.
+
+## Check the rules module by hand
+
+CI doesn't run these commands. Run them in `rules/go` after a change there. The first prints what's missing in a `BUILD.bazel` file. The last one runs linters from the root's `.golangci.yml`, so compare its list with the one on `main`:
+
+```sh
+bazelisk run //:gazelle -- -mode=diff
+bazelisk run @rules_go//go -- mod download
+bazelisk run --run_in_cwd //private:golangci_fmt_tool -- fmt --diff --no-config --enable goimports private tools
+bazelisk run --run_in_cwd //private:golangci_fmt_tool -- run --config ../../.golangci.yml \
+  --max-issues-per-linter 0 --max-same-issues 0 \
+  --enable-only bodyclose,cyclop,err113,errorlint,funlen,gocognit,gosec,noctx,wrapcheck ./...
+```
+
+`tests/self/BUILD.bazel` lists the targets and files that the module's own checks read. Add each new package and test there, because no check notices a missing one.
+
+## Lint only your changed packages
+
+On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it imports a module whose entry in `go.mod` changed. They skip vendored packages.
+
+A change to one of these checks every package again:
+
+- `.bazelrc`
+- The configuration or version of the linter
+- The Go version
+- The lint rules
+
+To check only your changed packages, run this command:
+
+```sh
+bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bash .github/lint-packages.sh origin/main)"
+```
+
+## Count the size of a package
+
+[`go-010`](../../../../../rules/engineering/go.yaml#go-010) limits a package's lines and exported names. Count the lines that contain code, without tests, and the exported names at package level. A package that's already over a limit may not grow, so compare it with `main`: the same count or a lower one is fine.
+
+## Findings in a dependency
+
+The [known vulnerabilities standard](../rules/vulnerabilities.md) says how fast to fix what a vulnerability scan finds.
