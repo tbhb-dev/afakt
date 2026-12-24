@@ -34,7 +34,10 @@ go_test(
         "watch_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
-    args = ["-rapid.nofailfile"],
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
     embed = [":serverapi"],
     deps = [
         "//internal/support/errs",
