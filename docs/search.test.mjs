@@ -95,7 +95,7 @@ const answered = [...audit.values()].filter(at => at <= 3).length
 console.log(`Audit: ${answered} of ${audit.size} in the first three`)
 assert.equal(audit.size, 29)
 assert.ok(answered >= 22, `Only ${answered} of 29 audit searches have a right page in the first three`)
-for (const text of ["--rm", "--json", "exec -i"]) assert.ok(audit.get(text) <= 3, `${text}: place ${audit.get(text)}`)
+for (const text of ["--rm", "--json", "exec -i", "exit code 126", "troubleshoot"]) assert.ok(audit.get(text) <= 3, `${text}: place ${audit.get(text)}`)
 
 for (const [text, name] of Object.entries(RULES)) {
   const at = await fresh(text, [rule(name)])

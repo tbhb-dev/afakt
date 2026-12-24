@@ -13,7 +13,7 @@ func (c *Control) Kept() int {
 	c.execs.mu.Lock()
 	defer c.execs.mu.Unlock()
 
-	return len(c.execs.tunnels) + len(c.pending) + len(c.starts) + len(c.slots)
+	return len(c.execs.tunnels) + len(c.pending) + len(c.starts) + len(c.slots) + len(c.checks)
 }
 
 // DelayLimits lets the timers of the streams that aren't open fire after delay, as
