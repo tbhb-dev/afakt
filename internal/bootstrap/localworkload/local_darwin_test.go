@@ -176,13 +176,14 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 
 	var (
 		local      vmprovider.Provider
+		opts       workload.LocalOptions
 		workloadID string
 	)
 
 	local.Assets = t.TempDir()
 
 	// create would first ask for the free space of this Mac.
-	_, err := start(local, "", nil,
+	_, err := start(local, opts, nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -197,9 +198,11 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 func TestCreateRefusesCommand(t *testing.T) {
 	t.Parallel()
 
+	var opts workload.LocalOptions
+
 	// JSON would alter the first, and the second doesn't fit in a guest request.
 	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		_, err := (Workloads{}).Create(t.Context(), "", []string{"echo", arg})
+		_, err := (Workloads{}).Create(t.Context(), opts, []string{"echo", arg})
 		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -209,8 +212,10 @@ func TestCreateRefusesCommand(t *testing.T) {
 func TestCreateRefusesOption(t *testing.T) {
 	t.Parallel()
 
+	var opts workload.LocalOptions
+
 	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), "", []string{first, "make"})
+		_, err := (Workloads{}).Create(t.Context(), opts, []string{first, "make"})
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
 			t.Fatalf("%q: unexpected error: %v", first, err)
 		}
@@ -246,9 +251,12 @@ func TestLocalControlKey(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 
-	var workloads Workloads
+	var (
+		workloads Workloads
+		opts      workload.LocalOptions
+	)
 
-	workloadID, err := workloads.Create(ctx, "", nil)
+	workloadID, err := workloads.Create(ctx, opts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +317,7 @@ func TestPinnedImage(t *testing.T) {
 
 	var (
 		workloads      Workloads
+		opts           workload.LocalOptions
 		stdout, stderr bytes.Buffer
 	)
 
@@ -322,7 +331,7 @@ func TestPinnedImage(t *testing.T) {
 		}
 	}()
 
-	code, err := workloads.Run(ctx, "", strings.Fields("echo booted"), false, &stdout, &stderr)
+	code, err := workloads.Run(ctx, opts, strings.Fields("echo booted"), false, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "booted\n" {
 		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}
