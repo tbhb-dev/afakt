@@ -45,17 +45,17 @@ try {
   await accessible()
   await topic.selectOption({ label: "Shell" })
   for (const [label, want] of [
-    ["Review only", shell(1, 2, 6, 7, 8)],
-    ["Program", shell(3, 4, 5)],
-    ["Review", shell(1, 2, 3, 5, 6, 7, 8)],
-    ["Any", shell(1, 2, 3, 4, 5, 6, 7, 8)],
+    ["Review only", shell(1, 2, 5, 6, 7, 8, 9)],
+    ["Program", shell(3, 4)],
+    ["Review", shell(1, 2, 5, 6, 7, 8, 9)],
+    ["Any", shell(1, 2, 3, 4, 5, 6, 7, 8, 9)],
   ]) {
     await verified.selectOption({ label })
     assert.deepEqual(await ids(), want)
     assert.equal(await search.getByRole("status").textContent(), `${want.length} rules`)
   }
   await level.selectOption("must")
-  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7))
+  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
   await level.selectOption("should")
   assert.deepEqual(await ids(), shell(1, 8))
   await verified.selectOption({ label: "Program" })
@@ -71,19 +71,16 @@ try {
   await page.reload()
   await search.waitFor()
   assert.equal(await topic.inputValue(), "shell")
-  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7))
-  assert.equal(await page.locator('[data-rule="shell-005"] a').count(), 2)
+  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
+  assert.equal(await page.locator('[data-rule="shell-005"] a').count(), 1)
   await rows.getByRole("link", { name: "shell-005" }).click()
   await page.waitForURL(`${list}shell/#shell-005`)
   assert.ok(await page.getByRole("heading", { name: "shell-005", exact: true }).isVisible())
   assert.ok(await fits())
   await accessible()
-  await page.getByRole("link", { name: "temporary file standard" }).click()
-  await page.waitForURL(`${list}temporary-files/`)
-  await page.goBack()
   await page.goBack()
   await search.waitFor()
-  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7))
+  assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
   // Same-document history changes also restore controls.
   await page.evaluate(() => history.pushState(null, "", "?level=should"))
   await page.evaluate(() => history.pushState(null, "", "?level=must"))
@@ -97,12 +94,13 @@ try {
 
   const source = `https://docs.afakt.dev/${route}`
   const copy = path => readFileSync(`dist/${route}${path}index.md`, "utf8")
-  const temporary = `[temporary file standard](${source}temporary-files/)`
-  assert.ok(copy("").includes(`- [shell-005](${source}shell/#shell-005) (must) Follow the ${temporary}`))
+  assert.ok(copy("").includes(`- [shell-005](${source}shell/#shell-005) (must) Remove scratch files on exit.`))
+  assert.ok(copy("").includes(`- [shell-009](${source}shell/#shell-009) (must) Explain each \`shellcheck disable\` comment.`))
   assert.match(copy("shell/"), /^## shell-005$/m)
+  assert.match(copy("shell/"), /^## shell-009$/m)
   for (const text of [copy(""), copy("shell/")]) {
-    assert.ok(text.includes(temporary))
-    assert.match(text, /Program `@afakt_rules\/\/repo\/tests:mktemp_test` — The shell scripts/)
+    assert.match(text, /Program `\/\/:shellcheck_test` — The `shellcheck` run/)
+    assert.ok(!text.includes("mktemp_test"))
   }
   assert.deepEqual(errors, [])
 } finally {

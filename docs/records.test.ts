@@ -233,6 +233,7 @@ for (const [source, from, to, want] of [
   [system, "title: delete", "title: the delete", /title/],
   [system, "x-afakt-system-status", "x-afakt-relations: {part-of: [a.yaml], derived-from: [a.yaml]}\nx-afakt-system-status", /derived-from.*not allowed/],
   [rules, "", "", undefined],
+  [rules, "      - method: inspection", "      - method: test\n        program: //:check\n        shows: The check exits with status zero.\n      - method: inspection", undefined],
   [rules, "level: must", "level: may", /level/],
   [rules, "    reason: Names identify files.\n", "", /reason/],
   [rules, /    verification:[\s\S]*/, "", /verification/],

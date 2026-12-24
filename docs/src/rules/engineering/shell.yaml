@@ -22,14 +22,12 @@ x-afakt-rules:
         shows: A Bash script starts with `#!/usr/bin/env bash` and runs `set -euo pipefail` as its first executable statement, while a `sh` script starts with `#!/bin/sh` and runs `set -eu` first.
   shell-003:
     level: must
-    rule: Pass `shellcheck` with `-o check-extra-masked-returns`, and explain each `shellcheck disable` comment.
+    rule: Pass `shellcheck` with `-o check-extra-masked-returns`.
     reason: Static analysis catches quoting, masked exit status, and portability defects before review.
     verification:
       - method: test
         program: //:shellcheck_test
         shows: The `shellcheck` run includes `check-extra-masked-returns` for tracked scripts and exits with status zero.
-      - method: inspection
-        shows: The comment beside each new `shellcheck disable` says why the finding doesn't apply at that line.
   shell-004:
     level: must
     rule: Format scripts with `shfmt` using the style in `.editorconfig` (two-space indent, Bash variant).
@@ -40,14 +38,11 @@ x-afakt-rules:
         shows: Formatting the tracked shell scripts with the repository settings leaves them unchanged.
   shell-005:
     level: must
-    rule: Follow the [temporary file standard](../../content/docs/knowledge/engineering/rules/temporary-files.md) and remove scratch files on exit.
-    reason: Scripts respect the caller’s scratch directory.
+    rule: Remove scratch files on exit.
+    reason: Leftover scratch files fill the temporary directory and can leave stale data behind.
     verification:
-      - method: test
-        program: "@afakt_rules//repo/tests:mktemp_test"
-        shows: The shell scripts, templates, and workflow files scanned under `rules/` contain no bare `mktemp` or `mktemp -d` call.
       - method: inspection
-        shows: Each changed call to create temporary files passes a template, and the script registers cleanup before it can exit with scratch files left behind.
+        shows: The script registers cleanup before it can exit with scratch files left behind.
   shell-006:
     level: must
     rule: In a script that runs on Linux and macOS, use options that Linux and macOS tools both accept, or Bash builtins.
@@ -69,3 +64,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The script skips each change whose result is already present and prints a line for every change it makes.
+  shell-009:
+    level: must
+    rule: Explain each `shellcheck disable` comment.
+    reason: The next reader can tell a checked exception from a defect that someone silenced.
+    verification:
+      - method: inspection
+        shows: The comment beside each new `shellcheck disable` says why the finding doesn't apply at that line.
