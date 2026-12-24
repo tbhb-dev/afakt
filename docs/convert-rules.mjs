@@ -82,6 +82,7 @@ const AUTHORIZED = [
   ["go-014", "added", "", "Use the repository's pinned Go toolchain and `go.mod` / `go.sum` pins.", "split from go-004"],
   ["go-015", "added", "", "Mark `go.sum` and generated files as `linguist-generated`. The size check trusts `linguist-generated` from the pull request itself. For that reason, a reviewer checks each new use.", "split from go-008"],
   ["go-layout-005", "check", "go_arch_lint_test", "", "it passes although three programs call other packages"],
+  ["go-layout-011", "added", "", "Put Go code that's only for some operating systems in `internal/driver/{linux,macos,windows}`, and have every other package call `internal/driver/<concern>` or its `host` package, which picks the driver at build time.", "changed on main in b4473bb53"],
   ["go-observability-009", "check", "each service's test against a receiver fixture", "", "the inspection asks for the test"],
   ["go-security-001", "rule", "Don't write a credential or key as a Go literal, including in tests. Read it through an injected resolver at the adapter that uses it.", "Don't write a credential or key as a Go literal, including in tests.", "split into go-security-011"],
   ["go-security-003", "reason", "A bounded, typed decode rejects malformed or oversized input before any policy runs.", "A bounded, typed decode rejects input that's malformed or too large before any policy runs.", "changed on main in cd438287a"],
