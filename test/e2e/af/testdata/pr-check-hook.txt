@@ -25,6 +25,23 @@ cp some.cover go.cover
 ! exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD
 stdout 'FAIL coverage'
 stdout 'uncovered p/p.go:6-15'
+! stdout 'no other edits'
+
+# With an edit that isn't in the push, a failure names it.
+cp edited.txt notes.txt
+exec git add notes.txt
+! exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD
+stdout 'FAIL coverage'
+stdout 'FAIL no other edits\n.*Commit or stash these files, and push again:\n.*notes.txt'
+exec git reset -q --hard
+
+# A push of a tag, or of a commit that isn't checked out, runs no checks.
+rm trace
+exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD --remote-branch refs/tags/v1
+stdout 'skipped, because this pushes a tag'
+exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD --to-ref HEAD~1
+stdout 'skipped, because this doesn''t push what''s checked out'
+! grep '//:format_test' trace
 
 cp all.cover go.cover
 exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD
