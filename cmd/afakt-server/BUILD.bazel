@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+# The binary exceeds the bazel-r2-cache 64 MiB upload limit.
+go_binary(
+    name = "afakt-server",
+    embed = [":afakt-server_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server",
+    # The macOS keychain needs cgo.
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    tags = ["no-remote-cache-upload"],
+    visibility = [
+        "//:__pkg__",
+        "//cmd/afakt:__pkg__",
+        "//test/e2e/afakt:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_library(
+    name = "afakt-server_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server",
+    deps = [
+        "//internal/cmd/afakt-server/afakt-server",
+        "//internal/cmdutil/service",
+    ],
+)

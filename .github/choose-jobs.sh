@@ -137,7 +137,7 @@ needs() {
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
-      feeds '//cmd/afakt + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
+      feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/hcs:hcs_test'
