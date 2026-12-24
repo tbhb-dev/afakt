@@ -400,7 +400,6 @@ description: A sample fault.
 x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
 x-afakt-fault-status: draft
 generated: {by: claude-code/claude-opus-5-6, at: "2026-12-22T19:00:00Z"}
-x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -410,13 +409,13 @@ x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: assumed
 x-afakt-tests: [{test: internal/a_test.go#TestA, shows: stand-in}]
 x-afakt-code: [{file: internal/a.go, names: [Run]}]
-x-afakt-relations: {can-cause: [other.md]}
+x-afakt-relations: {handled-by: [../systems/server.yaml], can-cause: [other.md]}
 ---
 # Example
 
-| Area |
+| System |
 | --- |
-| Server |
+| [Server](../systems/server.yaml) |
 
 A condition.
 
@@ -445,6 +444,10 @@ for (const [source, want] of [
   [fault.replace(/x-afakt-fault-response.*\n/, ""), /x-afakt-fault-response.*required/],
   [fault.replace("a_test.go#TestA", "a.go#TestA"), /x-afakt-tests/],
   [fault.replace("can-cause", "causes"), /causes.*not allowed/],
+  [fault.replace("handled-by: [../systems/server.yaml], ", ""), /handled-by.*required/],
+  [fault.replace("handled-by: [../systems/server.yaml]", "handled-by: [../systems/server.yaml, ../systems/worker.yaml]"), /handled-by/],
+  [fault.replace("../systems/server.yaml", "../systems/server.md"), /handled-by/],
+  [fault.replace("x-afakt-fault-step: run", "x-afakt-fault-step: run\nx-afakt-fault-area: server"), /x-afakt-fault-area.*not allowed/],
   [fault.replace("## Prevention\n\n", ""), /outline\.sections/],
   [fault.replace("### What to do\n\n", ""), /outline\.handling/],
   [fault.replace("# Example\n", "# Another title\n"), /outline\.headings/],

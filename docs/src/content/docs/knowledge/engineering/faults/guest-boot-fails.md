@@ -6,8 +6,7 @@ x-afakt-id: 01maff46vaefkrqhdjcg8nbaxt
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:23Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: boot
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -18,6 +17,8 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestAcceptGuestTimeout"
     shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [bootLimit]
@@ -27,9 +28,9 @@ x-afakt-code:
 
 # A workload fails to start
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 2 | 4 | Read in code | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
 The guest has 60 seconds to connect to its supervisor, and `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload.
 

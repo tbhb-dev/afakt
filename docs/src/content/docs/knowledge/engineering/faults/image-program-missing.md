@@ -6,8 +6,7 @@ x-afakt-id: 01maff46v6eqzaj8nxdv68ypy8
 x-afakt-fault-status: retired
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 4
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/create-command.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchImages]
@@ -23,9 +24,9 @@ x-afakt-code:
 
 # A program that create needs is missing
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 4 | 8, critical | Read in code | No |
+| [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 4 | 8, critical | Read in code | No |
 
 This fault is retired: `create` fetches its images itself, so it can't happen anymore. The rest of the page describes versions that ran a script with `oras` and `jq`.
 

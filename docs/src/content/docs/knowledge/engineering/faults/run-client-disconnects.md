@@ -6,8 +6,7 @@ x-afakt-id: 01mahxmpx9fm6axfr3h86hqga4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T18:18:04Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: stop
@@ -30,14 +29,15 @@ x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [Run, wait]
 x-afakt-relations:
+  handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [create-interrupted.md, workload-left-running.md]
 ---
 
 # The run command loses its connection
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Stop | 4 | 4 | 16, critical | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Stop | 4 | 4 | 16, critical | Reproduced | Stand in |
 
 The terminal closes, something kills the caller, or its output pipe closes during `run`. The supervisor sees the end of the caller's lifetime pipe.
 

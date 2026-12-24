@@ -6,8 +6,7 @@ x-afakt-id: 01mahxtjgxefxrdkh37p61dhmm
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T18:18:04Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -24,14 +23,15 @@ x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [wait]
 x-afakt-relations:
+  handled-by: [../../../../../systems/run-command.yaml]
   can-cause: [system-disk-full.md]
 ---
 
 # The reader of a main process's output stalls
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 2 | 2 | 4 | Read in code | No |
+| [Run command](../../../../../systems/run-command.yaml) | None | 2 | 2 | 4 | Read in code | No |
 
 A destination for standard output or standard error of `run` stops accepting bytes, but keeps the connection open.
 

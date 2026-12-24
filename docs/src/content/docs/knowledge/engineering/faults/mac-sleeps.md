@@ -6,8 +6,7 @@ x-afakt-id: 01maff46vcezka9gqaq6qknx35
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
@@ -17,6 +16,7 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [guest-stops-answering.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
@@ -25,9 +25,9 @@ x-afakt-code:
 
 # The Mac sleeps while workloads are running
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 1 | 4 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | None | 1 | 4 | 4 | Assumed | No |
 
 When the Mac sleeps, its workloads stop too. afakt sets the guest's clock when the workload starts and never again.
 

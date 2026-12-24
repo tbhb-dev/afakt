@@ -6,8 +6,7 @@ x-afakt-id: 01mag18vgdfqjtdhwmjh4gd49r
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: recover
@@ -16,15 +15,17 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
 ---
 
 # PostgreSQL goes away while the server runs
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | Recover | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Recover | 2 | 2 | 4 | Reproduced | No |
 
 The PostgreSQL server stops, restarts, or doesn't answer while afakt is running.
 

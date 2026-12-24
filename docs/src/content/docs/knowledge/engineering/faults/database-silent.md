@@ -6,8 +6,7 @@ x-afakt-id: 01mafp26k0f558yyzns4r851ds
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [Connect, Open]
@@ -25,9 +26,9 @@ x-afakt-code:
 
 # The database accepts a connection but doesn't answer
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | No |
 
 The server connects to PostgreSQL before it does anything else that shows. Something can accept the connection and then not answer.
 

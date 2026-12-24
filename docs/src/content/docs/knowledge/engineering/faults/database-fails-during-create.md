@@ -6,8 +6,7 @@ x-afakt-id: 01mafn0aefea184sbq9191j179
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: record
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
@@ -17,6 +16,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/workflow/activities/create.go
     names: [boot, DestroyWorkload]
@@ -26,9 +27,9 @@ x-afakt-code:
 
 # The database fails during a create
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Retry | 2 | 2 | 4 | Reproduced | No |
+| [Worker](../../../../../systems/worker.yaml) | Retry | 2 | 2 | 4 | Reproduced | No |
 
 After a workload starts, the worker records it as `idle`. The database can refuse that write, or save it and then lose the reply.
 

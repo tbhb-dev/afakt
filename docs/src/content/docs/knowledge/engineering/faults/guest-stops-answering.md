@@ -6,8 +6,7 @@ x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: stop
@@ -17,6 +16,7 @@ x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/guest/rpc/session.go
@@ -27,9 +27,9 @@ x-afakt-code:
 
 # A workload's guest stops answering
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Stop | 4 | 2 | 8, critical | Reproduced | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Stop | 4 | 2 | 8, critical | Reproduced | No |
 
 A workload's supervisor keeps one connection to its guest and the session checks it every 5 seconds. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
 

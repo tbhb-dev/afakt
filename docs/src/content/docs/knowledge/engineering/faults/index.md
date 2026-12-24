@@ -7,7 +7,7 @@ sidebar:
   order: 0
 tags: [faults]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 # Faults
@@ -22,18 +22,18 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 
 ## Someone loses work
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [The run command loses its connection](run-client-disconnects.md) | Workloads | Stop | 16, critical | Stand in |
-| [The Mac restarts while workloads are running](mac-restarts.md) | Workloads | Fail | 12, critical | Stand in |
-| [A workload's guest stops answering](guest-stops-answering.md) | Workloads | Stop | 8, critical | No |
-| [A workload's supervisor crashes](supervisor-crash.md) | Workloads | Fail | 8, critical | Stand in |
-| [The Mac's disk fills up](mac-disk-full.md) | Workloads | None | 8, critical | No |
+| [The run command loses its connection](run-client-disconnects.md) | Supervisor | Stop | 16, critical | Stand in |
+| [The Mac restarts while workloads are running](mac-restarts.md) | Workload commands | Fail | 12, critical | Stand in |
+| [A workload's guest stops answering](guest-stops-answering.md) | Supervisor | Stop | 8, critical | No |
+| [A workload's supervisor crashes](supervisor-crash.md) | Workload commands | Fail | 8, critical | Stand in |
+| [The Mac's disk fills up](mac-disk-full.md) | afakt | None | 8, critical | No |
 | [The server gets another program's database](wrong-database.md) | Server | None | 8, critical | Real service |
 
 ## The server or a worker is down
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
 | [Something interrupts a database update](migration-interrupted.md) | Server | Fail | 6, critical | Real service, Stand in |
 | [A killed server leaves its socket file behind](socket-left-behind.md) | Server | Fail | 4 | No |
@@ -50,69 +50,69 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 
 ## A workload doesn't start
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [A workload fails to start](guest-boot-fails.md) | Workloads | Fail | 4 | Stand in |
-| [The image download is too slow](image-download-slow.md) | Workloads | Recover | 4 | Stand in |
-| [The image registry doesn't answer](image-registry-unreachable.md) | Workloads | Fail | 4 | Stand in |
-| [A workload's folders are unavailable](workload-folder-unwritable.md) | Workloads | Fail | 4 | No |
-| [Something damages the blank workspace disk](workspace-template-damaged.md) | Workloads | Fail | 2 | Stand in |
-| [Something damages the saved image](cached-image-damaged.md) | Workloads | Recover | 1 | Stand in |
+| [A workload fails to start](guest-boot-fails.md) | afakt | Fail | 4 | Stand in |
+| [The image download is too slow](image-download-slow.md) | Workload commands | Recover | 4 | Stand in |
+| [The image registry doesn't answer](image-registry-unreachable.md) | Workload commands | Fail | 4 | Stand in |
+| [A workload's folders are unavailable](workload-folder-unwritable.md) | Workload commands | Fail | 4 | No |
+| [Something damages the blank workspace disk](workspace-template-damaged.md) | Workload commands | Fail | 2 | Stand in |
+| [Something damages the saved image](cached-image-damaged.md) | Workload commands | Recover | 1 | Stand in |
 
 ## Work can't continue
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [A workload's system disk fills up](system-disk-full.md) | Workloads | None | 9, critical | No |
-| [A running workload is older than afakt](workload-older-than-afakt.md) | Workloads | Fail | 6, critical | No |
-| [A workload's container service stops](container-service-stops.md) | Workloads | Fail | 6, critical | No |
-| [A workload's supervisor stops answering](supervisor-hangs.md) | Workloads | None | 4 | Stand in |
-| [A workload's workspace fills up](workspace-full.md) | Workloads | None | 4 | No |
-| [The reader of a main process's output stalls](run-output-blocked.md) | Workloads | None | 4 | No |
-| [A main process's output stream ends early](main-output-stream-breaks.md) | Workloads | Retry | 2 | Stand in |
+| [A workload's system disk fills up](system-disk-full.md) | Workload | None | 9, critical | No |
+| [A running workload is older than afakt](workload-older-than-afakt.md) | Workload commands | Fail | 6, critical | No |
+| [A workload's container service stops](container-service-stops.md) | Workload | Fail | 6, critical | No |
+| [A workload's supervisor stops answering](supervisor-hangs.md) | Workload commands | None | 4 | Stand in |
+| [A workload's workspace fills up](workspace-full.md) | Workload commands | None | 4 | No |
+| [The reader of a main process's output stalls](run-output-blocked.md) | Run command | None | 4 | No |
+| [A main process's output stream ends early](main-output-stream-breaks.md) | afakt | Retry | 2 | Stand in |
 
 ## afakt gives a wrong answer
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
 | [A built-in service stops working](built-in-service-fails.md) | Server | None | 4 | No |
-| [A workload ends while a command is using it](workload-ends-during-command.md) | Workloads | Fail | 4 | No |
-| [The Mac sleeps while workloads are running](mac-sleeps.md) | Workloads | None | 4 | No |
+| [A workload ends while a command is using it](workload-ends-during-command.md) | Workload commands | Fail | 4 | No |
+| [The Mac sleeps while workloads are running](mac-sleeps.md) | Supervisor | None | 4 | No |
 
 ## Something remains that should end
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [Someone leaves a workload running](workload-left-running.md) | Workloads | None | 4 | No |
-| [Something ends a create partway](create-interrupted.md) | Workloads | None | 2 | No |
-| [afakt can't delete a workload's files](files-undeletable.md) | Workloads | None | 1 | No |
+| [Someone leaves a workload running](workload-left-running.md) | Workload commands | None | 4 | No |
+| [Something ends a create partway](create-interrupted.md) | Workload commands | None | 2 | No |
+| [afakt can't delete a workload's files](files-undeletable.md) | afakt | None | 1 | No |
 
 ## Something can't be stopped
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [A running command loses its connection](client-disconnects.md) | Workloads | None | 8, critical | No |
+| [A running command loses its connection](client-disconnects.md) | Workload commands | None | 8, critical | No |
 
 ## The rest of the computer suffers
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [The Mac runs short of memory](mac-memory-short.md) | Workloads | None | 4 | No |
+| [The Mac runs short of memory](mac-memory-short.md) | Workload commands | None | 4 | No |
 
 ## Not in use yet
 
 The code for these is in place, but no afakt command starts it yet.
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [A worker's workload ends by itself](worker-workload-ends.md) | Workloads | None | 6, critical | No |
-| [The server restarts during a create](restart-during-create.md) | Workers | None | 6, critical | No |
-| [The database fails during a create](database-fails-during-create.md) | Workloads | Retry | 4 | No |
+| [A worker's workload ends by itself](worker-workload-ends.md) | Worker | None | 6, critical | No |
+| [The server restarts during a create](restart-during-create.md) | Server | None | 6, critical | No |
+| [The database fails during a create](database-fails-during-create.md) | Worker | Retry | 4 | No |
 
 ## Retired
 
 These can't happen anymore.
 
-| Fault | Area | Response | Criticality | Tested |
+| Fault | System | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [A program that create needs is missing](image-program-missing.md) | Workloads | Fail | 8, critical | No |
+| [A program that create needs is missing](image-program-missing.md) | Create command | Fail | 8, critical | No |

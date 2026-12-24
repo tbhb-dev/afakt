@@ -6,8 +6,7 @@ x-afakt-id: 01mafp26thenzt2xkm1ej4h9t8
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T02:08:58Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/bootstrap/server/agents.go
     names: [registerAgents]
@@ -27,9 +28,9 @@ x-afakt-code:
 
 # Temporal turns the server's workers away
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | None | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | No |
 
 The server runs two Temporal workers in its own process, which pick up jobs. A separate Temporal service can refuse them, such as when their namespace doesn't exist anymore.
 
