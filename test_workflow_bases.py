@@ -55,6 +55,7 @@ SIGNING_SCRIPTS = {
     "prune.py",  # prune_bases.py imports it.
     "prune_bases.py",
     "push-built.sh",
+    "push-tag.sh",
     "sign-image.sh",
     "version.sh",
 }

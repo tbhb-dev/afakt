@@ -79,6 +79,7 @@ previews-deploy.yml:
 prune.yml:
   Delete old development releases: Publishing; prunes what was published.
 release.yml:
+  Record when the run began: Records a time for the last job and checks nothing.
   Choose the release version: Publishing.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Select the CI Xcode toolchain: Prepares the machine.
@@ -89,6 +90,7 @@ release.yml:
   Publish command bundles and server: Publishing.
   Publish and verify the signed platform bundles: Publishing and signing.
   Push the signed tag after all uploads: Publishing.
+  Wait until 20 minutes after the run began: Spaces the releases and checks nothing.
 renovate-approval.yml:
   Evaluate eligible PRs: Reads and writes GitHub with the App's token.
 renovate.yml:
