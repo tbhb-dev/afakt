@@ -4,6 +4,7 @@
 package kb_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -155,6 +156,8 @@ func TestLoad(t *testing.T) {
 		t.Fatalf("record: %+v", parsed)
 	}
 
+	checkReuseAndCancel(t, dir, now, before, parsed)
+
 	want := map[string]kblint.Name{bad: unreadable, large: unreadable, source: brokenLink}
 	checkFindings(t, report, want)
 
@@ -165,6 +168,23 @@ func TestLoad(t *testing.T) {
 
 	checkStagedAndErrors(t, root)
 	checkReadFailure(t, root)
+}
+
+func checkReuseAndCancel(t *testing.T, dir string, now, before *model.Corpus, parsed *model.Page) {
+	t.Helper()
+
+	if requirePage(t, before, record) != parsed ||
+		requirePage(t, before, source) == requirePage(t, now, source) {
+		t.Fatal("expected unchanged base page reuse and distinct changed page")
+	}
+
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, got, _, err := kb.Load(cancelled, dir, "", "upstream", false, nil)
+	if got != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled load = %v, %v; want nil, context.Canceled", got, err)
+	}
 }
 
 func TestDirectory(t *testing.T) {
