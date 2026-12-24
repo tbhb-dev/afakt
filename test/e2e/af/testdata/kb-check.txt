@@ -34,11 +34,21 @@ stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages. Skipped base checks.
 ! stderr .
 rm docs/src/requirements/team/item.yaml
 
+# Without a schema file, the check fails and names it.
+mv rules/docs/schemas/docs.cue docs.cue
+! af kb check --root . --plain
+stderr 'rules/docs/schemas/docs.cue'
+! stdout .
+mv docs.cue rules/docs/schemas/docs.cue
+
 # bazelisk run starts the program outside the checkout, and names the folder
 # where somebody typed the command.
 exec git init -q checkout
 mkdir checkout/docs/src/content/docs
 cp docs/src/content/docs/broken.txt checkout/docs/src/content/docs/page.md
+mkdir checkout/docs/cue checkout/rules/docs/schemas
+cp docs/cue/schema.cue checkout/docs/cue
+cp rules/docs/schemas/docs.cue rules/docs/schemas/frontmatter.schema.json checkout/rules/docs/schemas
 ! af kb check --plain --base ''
 stderr 'not a git repository'
 env BUILD_WORKSPACE_DIRECTORY=$WORK/checkout
@@ -74,6 +84,18 @@ cd ../..
 ! af kb check --json --base HEAD content/docs/page.md
 stdout '"errors":1'
 
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {}
+#Record: {}
+generic: {}
+pages: {Index: {}, Standard: {}}
+records: {}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
 -- docs/src/content/docs/page.md --
 ---
 title: Test
