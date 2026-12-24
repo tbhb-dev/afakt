@@ -18,13 +18,13 @@ import (
 
 const (
 	serverName = "guestconn.afakt.internal"
-	// clientName keeps the guest's subject apart from the host's empty one.
+	// clientName is the subject of the guest's certificate. The host's has none.
 	clientName = "guest.afakt.internal"
 	mask       = "[guest private key]"
 )
 
-// PrivateKey is a private key in PEM. It prints as a mask in every format, so
-// copy its bytes to hand it to the guest.
+// PrivateKey holds a PEM-encoded private key. fmt, slog and JSON show a mask in
+// its place, so copy its bytes to hand it to the guest.
 type PrivateKey []byte
 
 // Format writes the mask for every verb of fmt. Without it, a verb such as %d
@@ -43,15 +43,15 @@ func (PrivateKey) LogValue() slog.Value { return slog.StringValue(mask) }
 // MarshalText returns the mask.
 func (PrivateKey) MarshalText() ([]byte, error) { return []byte(mask), nil }
 
-// Guest holds the credentials that go into one workload's boot files.
+// Guest is what a workload's boot files carry to its guest.
 type Guest struct {
-	HostCertificate   []byte     // The host's certificate, in DER.
-	ClientCertificate []byte     // The guest's certificate, in PEM.
-	ClientKey         PrivateKey // Its key, in PEM.
+	HostCertificate   []byte     // DER. The one certificate that the guest trusts.
+	ClientCertificate []byte     // PEM. What the guest shows to the host.
+	ClientKey         PrivateKey // PEM. The key of ClientCertificate.
 }
 
-// Host is the host's end of one workload's guest connection. It holds no secret
-// of the guest, and its own private key never goes into the VM.
+// Host is the host's end of one workload's guest connection. It keeps nothing
+// that's secret to the guest, and its own private key never goes into the VM.
 type Host struct {
 	certificate tls.Certificate
 	clients     *x509.CertPool // only the guest's certificate

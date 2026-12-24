@@ -158,9 +158,10 @@ func attempt(ctx context.Context, config Config) (*Session, error) {
 func startHTTP2(
 	ctx context.Context, transport *http.Transport, raw net.Conn,
 ) (*http.ClientConn, error) {
-	// HTTP/2 writes before it reads, so it can block on a host that refuses this
-	// guest and writes its alert. Closing the connection ends that. A session
-	// outlasts ctx, so this stops once HTTP/2 has started.
+	// A host that refuses this guest may be sending its alert while HTTP/2 sends
+	// its first bytes, and then neither end reads. Closing the connection at the
+	// end of ctx breaks that. A session outlasts ctx, so this stops once HTTP/2
+	// has started.
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 
 	client, err := transport.NewClientConn(ctx, "http", "host:80")

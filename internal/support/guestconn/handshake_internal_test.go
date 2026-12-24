@@ -177,8 +177,9 @@ func unverified(err error) bool {
 	return ok
 }
 
-// present does the guest's handshake with certificate, or with none. A plain TLS
-// client leaves out a certificate that the host didn't ask for, so it's forced.
+// present does the guest's handshake with certificate, or with none. Left to
+// itself, a TLS client sends only a certificate from an issuer that the server
+// names, so this overrides its choice.
 func present(
 	t *testing.T, conn net.Conn, guest Guest, certificate *tls.Certificate,
 ) *tls.Conn {

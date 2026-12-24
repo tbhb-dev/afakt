@@ -38,8 +38,9 @@ func (h *Host) Accept(ctx context.Context, conn net.Conn) (*tls.Conn, error) {
 // shows the guest's client certificate. It blocks for up to 4 s. On failure it
 // closes conn.
 //
-// The host checks the certificate after this returns, so a refusal shows up in
-// the first read or write after it.
+// TLS 1.3 lets a client finish before the server has verified it, so success
+// here doesn't mean that the host took the guest. A refusal fails the reads and
+// writes that follow.
 func (g Guest) Connect(ctx context.Context, conn net.Conn) (*tls.Conn, error) {
 	host, err := x509.ParseCertificate(g.HostCertificate) // exactly one
 	if err != nil {
