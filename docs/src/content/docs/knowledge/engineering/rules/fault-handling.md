@@ -118,6 +118,6 @@ This standard has no exceptions.
 
 - [Fault detection, isolation, and recovery](../architecture/fdir/index.md)
 - [Fault management process](../../processes/fault-management/index.md)
-- [Errors and exit codes standard](errors-and-exit-codes.md)
+- [Errors and exit codes standard](../../../../../rules/engineering/errors-and-exit-codes.yaml)
 - [Go service standard](../../../../../rules/engineering/go/service.yaml)
-- [Observability standard](observability.md)
+- [Observability standard](../../../../../rules/engineering/observability.yaml)

@@ -69,7 +69,7 @@ export default {
           'Foundation/Spacing': ['Density', 'Scale'],
           'Foundation/Typography/1 Specimen': ['Character Set', 'Type Scale', 'Matching Heights', 'Legibility', 'Figures'],
           'Components/Side panel': ['Default', 'Unavailable', 'Unselected', 'Loading', 'Current', 'Long Text', 'Read Only', 'Hover', 'Focus'],
-          'Components/State chip': ['Default', 'Blocked', 'Alarm', 'Shelved', 'Disabled', 'Routine', 'Watch', 'Decision', 'Acknowledged', 'Unknown', 'Ended', 'Parent'],
+          'Components/State chip': ['Default', 'Blocked', 'Routine', 'Watch', 'Decision', 'Unknown', 'Ended', 'Parent'],
         }
         const left = a.title.split('/')
         const right = b.title.split('/')

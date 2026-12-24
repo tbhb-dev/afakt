@@ -1,45 +1,18 @@
 ---
 type: Reference
 title: Alarms
-description: Follow Alarms for priority, delivery, and recovery.
+description: Write the title and the consequence of an alarm, and say who has it.
 tags: [design-system, content-engineering]
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
-Follow [Alarms](/knowledge/design/patterns/alarms/) for priority, delivery, and recovery.
+Write an alarm for somebody who sees it for the first time and has to decide whether to act. The pattern [Alarms](/knowledge/design/patterns/alarms/) covers how it looks.
 
-## Priority and speech
-
-Put the badge before the cause. Use “▲ P1 High”, “◆ P2 Medium”, or “● P3 Low”. Speak the priority number and word once without the symbol. Announce once with assertive priority only for a new P1 High alarm that nobody has silenced.
-
-## Alarm text
-
-For alarms, use a short title naming harm and up to three short sentences for the absolute deadline, failed recovery, and action. Keep the deadline and zone in saved notifications even with a countdown. Use a descriptive action that opens fresh evidence. Show the responsible operator, attempts, and affected scope there. Test truncation at large text sizes.
-
-{/* vale project.Acronyms = NO */}
-> **▲ P1 High · Production deployments stop**
->
-> Nov 1, 2026, 14:15 UTC−05:00 (10 min left). Automatic renewal failed. Renew the signing certificate.
->
-> **View certificate details**
-{/* vale project.Acronyms = YES */}
-
-## Changes to alarm coverage
-
-Label each count separately. Follow the alarm pattern for withholding announcements. Keep these labels distinct from active totals.
-
-{/* vale project.Acronyms = NO */}
-
-| Label | Meaning | Action when authorized |
+| Part | Write | Example |
 | --- | --- | --- |
-| Ⅱ Shelved until Nov 1, 2026, 15:00 UTC−05:00 | “Shelve” pauses announcements until the stated time. | `Unshelve` |
-| ⊘ Disabled | “Disable” stops evaluation indefinitely. | Enable |
-| Suppressed by design | The system withholds announcements in this mode. | |
-| Out of service | A maintainer withdrew the alarm for maintenance. | |
+| Title | What’s wrong, as a short phrase. The badge already has the level and the state. | A worker’s disk is full |
+| Consequence | What happens if nobody acts, in one sentence. Give the time if there is one. | New builds wait for the other two workers. |
+| Who has it | “You”, “An agent”, “You and an agent”, or “Nobody yet”. For an agent, add the time that it has left. | An agent · 1 h 50 min left, until 10:20 UTC |
 
-{/* vale project.Acronyms = YES */}
-
-Omit badge symbols from speech. Show scope, actor, reason, start, and expiry with zone or indefinite duration. Follow [Alarms](/knowledge/design/patterns/alarms/) when the pause ends. After a manual `Unshelve`, show any active alarm as acknowledged.
-
-Suppression withholds alarm announcements. Suppression never means recovery. Filtering never suppresses an alarm.
+A text message has [rules of its own](/knowledge/engineering/architecture/alarms/delivery/#message-contents), because it goes through somebody else’s service.

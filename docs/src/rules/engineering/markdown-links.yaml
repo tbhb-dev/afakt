@@ -1,0 +1,30 @@
+---
+type: Rules
+title: Markdown links
+description: Links to paths and headings that exist, and links to GitHub at an exact commit.
+x-afakt-id: 01mamewh80f6svt9ybxb8gvw8h
+x-afakt-rules-status: approved
+x-afakt-scope: Relative links in tracked Markdown, and links to GitHub in the docs.
+x-afakt-rules:
+  markdown-links-001:
+    level: must
+    rule: Link to an existing path and heading.
+    reason: Readers can follow references.
+    verification:
+      - method: test
+        program: //:rumdl_test
+        shows: In each tracked Markdown file, `rules/` included, every relative link leads to a file or folder that exists, and every fragment to a heading.
+      - method: test
+        program: //docs:links_test
+        shows: On the built site, every link leads to a page that exists, and every fragment to an element on it, such as a rule.
+  markdown-links-002:
+    level: must
+    rule: Link to a file or folder on GitHub at an exact commit.
+    reason: A branch or a tag can move, and then the link shows something other than what the writer read.
+    verification:
+      - method: test
+        program: //docs:pinned_links_test
+        shows: Every link in the docs to a file or folder on GitHub has a commit hash of 40 characters.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/markdown-links.md
