@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhv9e5p8aavwh1mv3bte
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a slot becomes free that fits more than one waiting launch
+  system: server
+  shall: give the slot to the launch with the highest priority, and to the oldest one of equal priority
+x-afakt-reason: Urgent work otherwise waits behind a report that could run at night.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  urgent-last:
+    method: test
+    level: part
+    shows: While launches of normal priority wait, an urgent one arrives. It starts first, and the oldest of the others comes next.

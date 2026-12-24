@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhvcebb9p0wavq8wf7mt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a launch fits free slots on two workers, and another waiting launch fits only one of them
+  system: server
+  shall: choose the other worker
+x-afakt-reason: With one Mac and three Linux computers, work that runs anywhere can block the work that needs the Mac.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  mac-and-linux:
+    method: test
+    level: part
+    shows: A Mac and a Linux computer have one free slot each. Of two waiting launches, the first runs on either and the second needs macOS. Both start at once.

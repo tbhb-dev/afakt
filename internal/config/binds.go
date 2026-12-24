@@ -35,7 +35,7 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w: API %q", ErrBind, s.API)
 	}
 
-	return checkSocket(s.Socket)
+	return CheckSocket(s.Socket)
 }
 
 func (s Server) allowed(host netip.Addr) bool {

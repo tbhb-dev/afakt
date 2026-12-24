@@ -38,8 +38,9 @@ const (
 	startPoll    = 50 * time.Millisecond
 	private      = 0o600
 	user, rootID = 1000, 0
-	// ownFolder holds what a container gets from afakt: bin/afakt-launch. The
-	// container has all of it, read-only, so that nobody in it can move a part.
+	// ownFolder holds what a container gets from afakt: its programs, and the
+	// certificate of the workload's authority. The container has all of it,
+	// read-only, so that nobody in it can move a part.
 	ownFolder = "/usr/lib/afakt/container"
 )
 
@@ -114,7 +115,7 @@ func containerSpec(root string, docker bool) []oci.SpecOpts {
 		bind("/work/workspace", "/workspace"),
 		bind("/work/result", "/result"),
 		{
-			Source: ownFolder, Destination: "/.afakt", Type: "bind",
+			Source: ownFolder, Destination: inContainer, Type: "bind",
 			Options: []string{"rbind", "ro", "nosuid", "nodev"}, UIDMappings: nil, GIDMappings: nil,
 		},
 	}
