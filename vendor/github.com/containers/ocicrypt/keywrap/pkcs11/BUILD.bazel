@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkcs11",
+    srcs = ["keywrapper_pkcs11.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/keywrap/pkcs11",
+    importpath = "github.com/containers/ocicrypt/keywrap/pkcs11",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containers/ocicrypt/config",
+        "//vendor/github.com/containers/ocicrypt/crypto/pkcs11",
+        "//vendor/github.com/containers/ocicrypt/keywrap",
+        "//vendor/github.com/containers/ocicrypt/utils",
+    ],
+)

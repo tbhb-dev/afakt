@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkcs11config",
+    srcs = ["config.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/config/pkcs11config",
+    importpath = "github.com/containers/ocicrypt/config/pkcs11config",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containers/ocicrypt/crypto/pkcs11",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
+)

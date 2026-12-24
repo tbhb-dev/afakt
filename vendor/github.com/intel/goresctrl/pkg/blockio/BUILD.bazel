@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "blockio",
+    srcs = [
+        "blockio.go",
+        "cgroups.go",
+        "config.go",
+        "kubernetes.go",
+        "oci.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/intel/goresctrl/pkg/blockio",
+    importpath = "github.com/intel/goresctrl/pkg/blockio",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/intel/goresctrl/pkg/kubernetes",
+        "//vendor/github.com/intel/goresctrl/pkg/path",
+        "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        "//vendor/golang.org/x/sys/unix",
+        "//vendor/k8s.io/apimachinery/pkg/api/resource",
+        "//vendor/sigs.k8s.io/yaml",
+    ],
+)

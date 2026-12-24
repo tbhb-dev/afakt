@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "builtin",
+    srcs = ["plugin.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/nri/plugins/default-validator/builtin",
+    importpath = "github.com/containerd/nri/plugins/default-validator/builtin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/nri/pkg/adaptation/builtin",
+        "//vendor/github.com/containerd/nri/pkg/log",
+        "//vendor/github.com/containerd/nri/plugins/default-validator",
+    ],
+)

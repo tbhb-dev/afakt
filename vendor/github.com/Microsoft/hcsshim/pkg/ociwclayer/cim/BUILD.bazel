@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cim",
+    srcs = ["import.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/pkg/ociwclayer/cim",
+    importpath = "github.com/Microsoft/hcsshim/pkg/ociwclayer/cim",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/backuptar",
+            "//vendor/github.com/Microsoft/hcsshim/ext4/tar2ext4",
+            "//vendor/github.com/Microsoft/hcsshim/internal/log",
+            "//vendor/github.com/Microsoft/hcsshim/internal/wclayer/cim",
+            "//vendor/github.com/Microsoft/hcsshim/pkg/cimfs",
+            "//vendor/github.com/Microsoft/hcsshim/pkg/ociwclayer",
+            "//vendor/github.com/sirupsen/logrus",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

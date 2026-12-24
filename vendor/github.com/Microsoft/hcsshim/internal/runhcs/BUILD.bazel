@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "runhcs",
+    srcs = [
+        "container.go",
+        "util.go",
+        "vm.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/runhcs",
+    importpath = "github.com/Microsoft/hcsshim/internal/runhcs",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+        ],
+        "//conditions:default": [],
+    }),
+)

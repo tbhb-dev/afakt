@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-deadlock",
+    srcs = [
+        "deadlock.go",
+        "deadlock_map.go",
+        "stacktraces.go",
+        "trylock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sasha-s/go-deadlock",
+    importpath = "github.com/sasha-s/go-deadlock",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/petermattis/goid"],
+)

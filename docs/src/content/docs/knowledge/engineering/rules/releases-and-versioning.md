@@ -6,7 +6,7 @@ title: Releases and versioning standard
 description: Release from main, stamp builds from the commit, tag modules, record host holds, and compare hosts with version-check.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -52,7 +52,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Go standard](go/index.md)
 - [Go performance standard](go/performance.md)
 - [Repository instructions](../../../../../../../AGENTS.md)

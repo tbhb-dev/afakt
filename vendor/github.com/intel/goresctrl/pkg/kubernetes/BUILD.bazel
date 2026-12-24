@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "kubernetes",
+    srcs = ["annotations.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/intel/goresctrl/pkg/kubernetes",
+    importpath = "github.com/intel/goresctrl/pkg/kubernetes",
+    visibility = ["//visibility:public"],
+)

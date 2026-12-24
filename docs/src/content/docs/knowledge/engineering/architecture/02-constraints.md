@@ -45,4 +45,4 @@ sidebar: {order: 2}
 
 ## Conventions
 
-The pages follow the [repository standards](../rules/standards.md). Diagrams come from [workspace.dsl](workspace.dsl) and from D2. The [Terms index](/knowledge/terms/) defines the words these pages use.
+The pages follow the [repository standards](../../../../../rules/engineering/standards.yaml). Diagrams come from [workspace.dsl](workspace.dsl) and from D2. The [Terms index](/knowledge/terms/) defines the words these pages use.

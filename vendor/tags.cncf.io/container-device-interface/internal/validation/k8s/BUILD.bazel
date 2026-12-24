@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "k8s",
+    srcs = [
+        "objectmeta.go",
+        "validation.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/tags.cncf.io/container-device-interface/internal/validation/k8s",
+    importpath = "tags.cncf.io/container-device-interface/internal/validation/k8s",
+    visibility = ["//vendor/tags.cncf.io/container-device-interface:__subpackages__"],
+)

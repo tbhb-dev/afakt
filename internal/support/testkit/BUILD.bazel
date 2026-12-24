@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -12,8 +12,15 @@ go_library(
     srcs = [
         "doc.go",
         "scripts.go",
+        "service.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/support/testkit",
     visibility = ["//:__subpackages__"],
     deps = ["//vendor/github.com/rogpeppe/go-internal/testscript"],
+)
+
+go_test(
+    name = "testkit_test",
+    srcs = ["service_test.go"],
+    deps = [":testkit"],
 )

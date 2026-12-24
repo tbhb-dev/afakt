@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "capability",
+    srcs = [
+        "capability.go",
+        "capability_linux.go",
+        "capability_noop.go",
+        "enum.go",
+        "enum_gen.go",
+        "syscall_linux.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/moby/sys/capability",
+    importpath = "github.com/moby/sys/capability",
+    visibility = ["//visibility:public"],
+)
