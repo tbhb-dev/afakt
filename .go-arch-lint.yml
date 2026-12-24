@@ -95,6 +95,7 @@ components:
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
   out_nats: {in: internal/adapter/outbound/nats/**}
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
+  out_kbcue: {in: internal/adapter/outbound/kbcue}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_imagecache: {in: internal/adapter/outbound/imagecache}
   out_imagedisk: {in: internal/adapter/outbound/imagedisk/**}
@@ -188,6 +189,7 @@ vendors:
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
+  cue: {in: [cuelang.org/go/**]}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
@@ -279,6 +281,7 @@ deps:
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
+  out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}

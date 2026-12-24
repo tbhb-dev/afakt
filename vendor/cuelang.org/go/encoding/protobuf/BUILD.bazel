@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "protobuf",
+    srcs = [
+        "errors.go",
+        "parse.go",
+        "protobuf.go",
+        "types.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/protobuf",
+    importpath = "cuelang.org/go/encoding/protobuf",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/ast/astutil",
+        "//vendor/cuelang.org/go/cue/build",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/format",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/parser",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal",
+        "//vendor/cuelang.org/go/internal/source",
+        "//vendor/cuelang.org/go/pkg",
+        "//vendor/github.com/emicklei/proto",
+    ],
+)

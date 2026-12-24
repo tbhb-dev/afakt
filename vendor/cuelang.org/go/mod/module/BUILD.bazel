@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "module",
+    srcs = [
+        "dirfs.go",
+        "error.go",
+        "escape.go",
+        "module.go",
+        "path.go",
+        "versions.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/mod/module",
+    importpath = "cuelang.org/go/mod/module",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/parser",
+        "//vendor/cuelang.org/go/internal/mod/semver",
+    ],
+)

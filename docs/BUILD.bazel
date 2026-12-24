@@ -141,6 +141,15 @@ genrule(
     cmd = "cp $< $@",
 )
 
+filegroup(
+    name = "cue_schemas",
+    srcs = glob(["cue/*.cue"]) + [
+        ":schema",
+        ":shared_cue_schema",
+    ],
+    visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
+)
+
 CONVERT_RULES = [
     ":node_modules/remark-gfm",
     ":node_modules/remark-parse",
