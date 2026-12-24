@@ -24,7 +24,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestEndedSession"
     shows: stand-in
-  - test: "internal/adapter/supervisor/guesttest/save_test.go#TestLongSilence"
+  - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatch"
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/agent_linux_test.go#TestAgentFailures"
     shows: stand-in

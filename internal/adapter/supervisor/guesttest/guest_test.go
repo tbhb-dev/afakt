@@ -134,10 +134,25 @@ func (m *testVM) dial(context.Context) (net.Conn, error) {
 			_ = near.Close()
 		}
 
-		return pausing{near, m}, nil
+		arrived := make(queue, 200_000)
+
+		go func() { _, _ = io.Copy(arrived, near); close(arrived) }()
+
+		return pausing{near, m, arrived}, nil
 	case <-m.gone:
 		return nil, net.ErrClosed
 	}
+}
+
+// queue is a VM's buffer for what the guest hasn't read.
+type queue chan byte
+
+func (q queue) Write(data []byte) (int, error) {
+	for _, next := range data {
+		q <- next
+	}
+
+	return len(data), nil
 }
 
 // pausing is the guest's end of a connection, which reads nothing while the guest
@@ -146,13 +161,18 @@ type pausing struct {
 	net.Conn
 
 	machine *testVM
+	arrived queue
 }
 
 func (p pausing) Read(data []byte) (int, error) {
-	count, err := p.Conn.Read(data)
+	next, ok := <-p.arrived
 	time.Sleep(time.Until(*p.machine.until.Load()))
 
-	return count, err //nolint:wrapcheck // as it is
+	if !ok {
+		return 0, io.EOF
+	}
+
+	return copy(data, []byte{next}), nil
 }
 
 // raw connects as the guest does, and then sends data and nothing else.
