@@ -63,13 +63,23 @@ func check(ctx context.Context, log *slog.Logger, server netip.AddrPort, path st
 	var last watchdog.Record
 
 	data, err := os.ReadFile(path) //nolint:gosec // The caller chose the folder.
-	if err == nil {
-		err = json.Unmarshal(data, &last)
-	}
 
-	// The first check finds no record.
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	switch {
+	case errors.Is(err, os.ErrNotExist): // The first check finds no record.
+	case err != nil:
 		return fmt.Errorf("read the record: %w", err)
+	default:
+		var record watchdog.Record
+
+		err = json.Unmarshal(data, &record)
+		if err != nil {
+			log.WarnContext(ctx, "the record is damaged, so this check starts a new one",
+				"event", "record-damaged", "error", err)
+
+			break // The record can have some of the fields.
+		}
+
+		last = record
 	}
 
 	next := look(ctx, server, last)

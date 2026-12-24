@@ -6,7 +6,7 @@ x-afakt-id: 01majd78yaezbay4hgw8v2fds3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T11:09:09Z"
+  at: "2026-12-24T19:13:32Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Watchdog, order: 7}
 ---
@@ -20,7 +20,7 @@ sidebar: {label: Watchdog, order: 7}
 
 The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer.
 
-**Only the check exists so far.** The package `internal/bootstrap/watchdog` [looks at the server once](#one-check) and writes down what it saw. The server's `/healthz` names its process. Everything else on this page is a plan, and the program around the check comes next.
+**Today, the program can only notice a hang.** `afakt-watchdog` [looks at the server once](#one-check), writes down what it saw, and ends. A person has to start it, because it isn't in a release or a service yet. It doesn't restart the server. The server's `/healthz` names its process. Everything else on this page is a plan.
 
 Decisions exist for these points, and the rest of this page is a proposal:
 
@@ -55,7 +55,11 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 ## One check
 
-According to the plan, the service manager starts `afakt-watchdog` 15 seconds after its last run ended. A check asks `/healthz` and waits up to 5 seconds for the answer. Then it looks at the process that answered last:
+```sh
+afakt-watchdog --service=NAME --address=127.0.0.1:8080 --folder=FOLDER
+```
+
+According to the plan, the service manager starts this command 15 seconds after its last run ended. A check asks `/healthz` and waits up to 5 seconds for the answer. Then it looks at the process that answered last:
 
 | State | Meaning |
 | --- | --- |
@@ -67,7 +71,11 @@ According to the plan, the service manager starts `afakt-watchdog` 15 seconds af
 
 **Only a process that runs can miss a check.** A server that crashed, or never started, is `down` and never `hangs`. Any other result than a miss starts the count again. After a gap of more than 45 seconds, the computer probably slept, and earlier misses don't count either. Nor do they if somebody set the clock back.
 
-**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record ends the check with an error, and the watchdog can't continue until somebody deletes the file.
+**A server that shuts down in an orderly way can look like one that hangs.** It closes `/healthz` first, and its process can go on for a while. If the watchdog misses it three times in that phase, the state is `hangs`. That's harmless while the watchdog doesn't restart the server. The [restart](#restart-steps) has to tell the two apart.
+
+**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record counts as an empty one. The log then has the warning `record-damaged`, and the same check writes a good record. Until the server answers again, its state is `down`, because the watchdog no longer knows its process.
+
+**A check ends after a minute at the latest,** with an error, even if a disk doesn't answer. The service manager doesn't start another check while one runs.
 
 ## What it checks
 
