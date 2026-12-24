@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "otlpjson",
+    srcs = [
+        "export_trace_service_request.go",
+        "export_trace_service_response.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/otlpjson",
+    importpath = "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/otlpjson",
+    visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp:__subpackages__"],
+    deps = [
+        "//vendor/go.opentelemetry.io/proto/otlp/collector/trace/v1:trace",
+        "//vendor/go.opentelemetry.io/proto/otlp/common/v1:common",
+        "//vendor/go.opentelemetry.io/proto/otlp/resource/v1:resource",
+        "//vendor/go.opentelemetry.io/proto/otlp/trace/v1:trace",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+    ],
+)

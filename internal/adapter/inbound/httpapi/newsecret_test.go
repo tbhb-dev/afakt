@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,7 +52,7 @@ func start(t *testing.T, network string, uid int, creator fakeCreator) *server {
 	requireOK(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	address := map[string]string{"unix": filepath.Join(dir, "s"), "tcp": "127.0.0.1:0"}[network]
+	address := map[string]string{"unix": dir + "/s", "tcp": "127.0.0.1:0"}[network]
 
 	var lc net.ListenConfig
 
@@ -172,11 +171,7 @@ func answerTests(good string) []answerTest {
 func TestNewSecretAnswers(t *testing.T) {
 	t.Parallel()
 
-	var (
-		fails   error
-		created int
-		shown   strings.Builder
-	)
+	fails, created, shown := error(nil), 0, ""
 
 	srv := start(t, "unix", os.Geteuid(),
 		func(_ context.Context, asked secrets.NewSecret) (secret.Secret, error) {
@@ -189,7 +184,7 @@ func TestNewSecretAnswers(t *testing.T) {
 	for _, test := range answerTests(withValue(madeUp)) {
 		fails, created = test.err, 0
 		status, header, body := send(srv.dial(t), create+test.query, len(test.body), test.body)
-		shown.WriteString(body)
+		shown += body
 
 		if status != test.status || !strings.Contains(body, test.want) ||
 			header.Get("Cache-Control") != "no-store" ||
@@ -205,11 +200,10 @@ func TestNewSecretAnswers(t *testing.T) {
 	}
 
 	requireOK(t, srv.stop())
-	shown.WriteString(srv.logs.String())
 
-	text := shown.String()
-	if strings.Contains(text, madeUp) || strings.Contains(text, encode(madeUp)) {
-		t.Errorf("the value left the server: %s", text)
+	shown += srv.logs.String()
+	if strings.Contains(shown, madeUp) || strings.Contains(shown, encode(madeUp)) {
+		t.Errorf("the value left the server: %s", shown)
 	}
 }
 
@@ -266,11 +260,7 @@ func TestNewSecretCancelled(t *testing.T) {
 		leaves, saving bool
 		status         int
 	}{{true, false, 0}, {true, true, 0}, {false, false, 503}, {false, true, 201}} {
-		var (
-			conn net.Conn
-			srv  *server
-		)
-
+		conn, srv := net.Conn(nil), new(server)
 		stored, stopped := false, make(chan error, 1)
 
 		srv = start(t, "unix", os.Geteuid(),

@@ -11,6 +11,7 @@ vendored_library(
     visibility = ["//visibility:public"],
     deps = [
         "//vendor/github.com/containerd/containerd/v2/core/remotes/errors",
+        "//vendor/github.com/containerd/containerd/v2/internal/netpolicy",
         "//vendor/github.com/containerd/containerd/v2/pkg/tracing",
         "//vendor/github.com/containerd/containerd/v2/version",
         "//vendor/github.com/containerd/log",

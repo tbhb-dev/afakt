@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cgroups",
+    srcs = ["utils.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/cgroups/v3",
+    importpath = "github.com/containerd/cgroups/v3",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/moby/sys/userns",
+        "//vendor/golang.org/x/sys/unix",
+    ],
+)

@@ -76,19 +76,16 @@ def check_allowlist(commands: list[str], patterns: list[str]) -> list[str]:
     return errors
 
 
-def test_automerge_disabled() -> None:
-    assert CONFIG["platformAutomerge"] is False
-
-    def check(value: object, path: str) -> None:
-        if isinstance(value, dict):
-            assert value.get("automerge", False) is False, path
-            for key, child in value.items():
-                check(child, f"{path}.{key}")
-        elif isinstance(value, list):
-            for index, child in enumerate(value):
-                check(child, f"{path}[{index}]")
-
-    check(CONFIG, "root")
+def test_automerge_only_for_approvable_updates() -> None:
+    assert CONFIG["platformAutomerge"] is True
+    assert CONFIG["automerge"] is False
+    for kind in ("major", "minor", "patch", "pin", "pinDigest"):
+        assert resolve({"updateType": kind})["automerge"] is True, kind
+    for kind in ("digest", "lockFileMaintenance", "replacement", "rollback"):
+        assert "automerge" not in resolve({"updateType": kind}), kind
+    assert CONFIG["vulnerabilityAlerts"]["automerge"] is False
+    # One rule turns it on, and nothing else does.
+    assert str(CONFIG).count("'automerge': True") == 1
 
 
 def test_allowlist() -> None:

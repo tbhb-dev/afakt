@@ -110,7 +110,6 @@ vendored_library(
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/github.com/opencontainers/runtime-spec/specs-go",
         "//vendor/github.com/opencontainers/runtime-spec/specs-go/features",
-        "//vendor/github.com/opencontainers/selinux/go-selinux/label",
         "//vendor/golang.org/x/sync/semaphore",
         "//vendor/google.golang.org/grpc",
         "//vendor/google.golang.org/grpc/backoff",

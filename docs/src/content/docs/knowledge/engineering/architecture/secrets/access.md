@@ -55,6 +55,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | Part | Purpose | Ends |
 | --- | --- | --- |
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
+| LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes it |
 | Secrets service | One refresh or one check | With the run |
 | Secrets service | One image token (proposed) | When GitHub has answered |
 
@@ -89,7 +90,7 @@ The token is never in a log or the workload either. It reads every package that 
 | Event | Contents besides time, secret ID, and version |
 | --- | --- |
 | Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old description or date |
-| Granted | Which part, for which purpose, and which launch it's for |
+| Granted | Which part, for which purpose, and which launch it's for, if it has one |
 | Token made (proposed) | For whom, for which image, with which permissions, and until when |
 | Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
 | Failed | What the server tried, and the error code |
