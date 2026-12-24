@@ -1,0 +1,78 @@
+---
+type: Rules
+title: Python command-line tool
+description: Build each Python command-line tool from one entry point, injected streams, lazy commands, and one error boundary.
+x-afakt-id: 01mamf04xse7erw1zzvez4m0cq
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers the command-line entry points of first-party Python projects. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
+x-afakt-rules:
+  python-cli-001:
+    level: must
+    rule: Start each tool from one `main(argv)` function that returns an exit code, and call `sys.exit` only from the `__main__` module.
+    reason: A test calls `main` and reads the code.
+    verification:
+      - method: inspection
+        shows: '`main` takes `argv` and returns a number, and `sys.exit` or `SystemExit` appears only in `__main__.py` or under `if __name__ == "__main__"`, where the code passes that number on.'
+  python-cli-002:
+    level: must
+    rule: Pass `argv`, the input stream, and the output streams to the command, and don't read `sys.argv` or `sys.stdout` inside it.
+    reason: A test supplies its own streams.
+    verification:
+      - method: inspection
+        shows: Below the entry point, the code gets its arguments and streams from its caller, so nothing there mentions `sys.argv`, `sys.stdin`, `sys.stdout`, or `sys.stderr`.
+  python-cli-003:
+    level: must
+    rule: Write results to standard output and diagnostics to standard error.
+    reason: A caller pipes the result without the diagnostics.
+    verification:
+      - method: inspection
+        shows: A file that a caller redirects standard output to has the result alone, because errors, warnings, and progress go to standard error.
+  python-cli-004:
+    level: must
+    rule: Import a command's module when the command runs, and not when the tool starts.
+    reason: Help, version, and completion don't load every command.
+    verification:
+      - method: inspection
+        shows: The file that starts the tool loads the module of a command in the branch or function for that command, or with a `lazy` import, and so `--help` loads none of them.
+  python-cli-005:
+    level: must
+    rule: Catch errors in one function at the top of `main`, map each to an exit code, and write each diagnostic once.
+    reason: One boundary keeps messages and codes consistent.
+    verification:
+      - method: inspection
+        shows: For each expected error, one `try` in `main` picks the exit code and writes the message, and the code below it doesn't write that message as well.
+  python-cli-006:
+    level: must
+    rule: Follow the [errors and exit codes standard](../../../content/docs/knowledge/engineering/rules/errors-and-exit-codes.md).
+    reason: Callers can distinguish errors across commands.
+    verification:
+      - method: inspection
+        shows: "Each exit code means what `errors-and-exit-codes-001` says, the status of a child process passes through only if the help says so, and a failure is one line on standard error in the form `error: <code>: <message>`."
+  python-cli-007:
+    level: must
+    rule: Read configuration and credentials in the command, and not while the command table exists.
+    reason: Help works with a broken environment.
+    verification:
+      - method: inspection
+        shows: Nothing that runs before the command's own function, such as an import or the setup of the parser, reads a setting, a credential, or an environment variable.
+  python-cli-008:
+    level: must
+    rule: Test each command's parsing separately from its work, and test the built entry point once with real streams.
+    reason: A linked process shows the real arguments, streams, and status.
+    verification:
+      - method: inspection
+        shows: A test parses the arguments of each command without doing its work, and another one starts the built program and compares standard output, standard error, and the exit code.
+  python-cli-009:
+    level: must
+    rule: Follow the [human](../../../content/docs/knowledge/design/rules/ux-cli-human.md) and [agent](../../../content/docs/knowledge/design/rules/ux-cli-agent.md) command-line experience standards for output and input.
+    reason: Both kinds of caller read the same output.
+    verification:
+      - method: inspection
+        shows: The command follows each rule of `ux-cli-human` and `ux-cli-agent` that fits what it does, so that, for example, its help has a summary and an example, and a data read supports `--json`.
+  python-cli-010:
+    level: should
+    rule: Name each command `<noun> <verb>`.
+    reason: A caller predicts a command's path.
+    verification:
+      - method: inspection
+        shows: A caller types a noun and then a verb after the name of the tool, as in `kb check`.

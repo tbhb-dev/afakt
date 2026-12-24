@@ -25,7 +25,7 @@ Logs, traces, and metrics show what afakt did, and why. They're a part of the pr
 - **Losing telemetry never stops the work.** It's a fault, though, and afakt reports it.
 - **[Examples](examples.md) show a bad and a good way** for each kind of code.
 
-The rules are in the [observability standard](../../rules/observability.md), and in the ones for [Go](../../../../../../rules/engineering/go/observability.yaml), [Python](../../rules/python/observability.md), and [TypeScript](../../rules/typescript/observability.md).
+The rules are in the [observability standard](../../rules/observability.md), and in the ones for [Go](../../../../../../rules/engineering/go/observability.yaml), [Python](../../../../../../rules/engineering/python/observability.yaml), and [TypeScript](../../rules/typescript/observability.md).
 
 ## Kinds of records
 
