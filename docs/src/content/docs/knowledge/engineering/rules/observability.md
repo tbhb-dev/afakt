@@ -25,7 +25,7 @@ Use this standard to make every service's logs, traces, and metrics reach the sa
 
 ## Scope
 
-This standard applies to every service, command, and agent run in this repository, in any language. The [Python](python/observability.md) and [TypeScript](typescript/observability.md) pages and rule `web-026` for browsers say how their code exports telemetry. For that, they win over rules 001 to 004. Rule IDs use the prefix `observability`.
+This standard applies to every service, command, and agent run in this repository, in any language. The [Python](python/observability.md) and [TypeScript](typescript/observability.md) pages and rule `web-026` for browsers say how their code exports telemetry. For that, they win over rules 001 to 004, and over 014. Rule IDs use the prefix `observability`.
 
 ## Rules
 
@@ -69,7 +69,7 @@ The [examples](../architecture/observability/examples.md) show a bad and a good 
 | 012 | A lint rule refuses the error level unless it has a fault or a code. | If the level fits |
 | 013 | The wrappers do it, and have tests. | |
 | 014 | `depguard` refuses the OpenTelemetry packages elsewhere. | If the reason is good |
-| 015 | A test follows one trace from a command to a workload, and checks that a model request has none. | |
+| 015 | A test follows one trace from a command to a workload, and checks that a model request doesn't have afakt's trace ID. | |
 | 016 | The interface for reports has no way into the collector. | A new kind of record |
 | 017 | The collector accepts only data with an owner, so the wrong way doesn't compile. | |
 | 018 | A lint rule refuses flags of plain text, and a test gives each type a known secret and looks for it in the output. | If the type fits |

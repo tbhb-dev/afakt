@@ -70,7 +70,7 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 
 ## Errors
 
-`error.type` has the same value in the log, the span, and the metric: the fault's name, or the error's code. The message of an error from outside may hold a secret, so it stays out of all three. The Temporal interceptor puts the full text of an error on its span. For that reason, afakt's own wrapper replaces the text before the interceptor gets the error.
+`error.type` has the same value in the log, the span, and the metric: the fault's name, or the error's code. The message of an error from outside may hold a secret, so it stays out of all three. The Temporal interceptor puts the full text of an error on its span, so afakt's own wrapper replaces the text first. It keeps the error's Temporal type, because retries depend on that.
 
 ## Keeping the trace together
 
@@ -79,11 +79,11 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 | A command, or the web UI | The server | The `traceparent` header |
 | The server | A workflow, and its activities | Temporal headers. The interceptor sets and reads them. |
 | The server | A worker | A field in each message |
-| A worker | A supervisor | A field in the record that starts it. That record doesn't have one yet. |
+| A worker | A supervisor | A field in the record that starts it. That record doesn't have one yet. It also needs the address of a collector if someone has set one, because a supervisor doesn't inherit the variable. |
 | A supervisor | The guest | A field in each call |
 | The LLM gateway | A model vendor | Not at all. The gateway leaves a trace ID that the harness itself sends unchanged, because it isn't afakt's. |
 
-**Workflow code runs again after a restart,** and must not record everything twice. While the code runs again, the Temporal [tracing interceptor](https://pkg.go.dev/go.temporal.io/sdk/contrib/opentelemetry) doesn't start spans for activities, and its metrics handler doesn't count anything. It does start the workflow's own span again each time (version 1.44.0), so afakt's wrapper gives that span the same ID each time, and a test checks that the store has it once. Workflow code uses only the logger that Temporal gives it, and never a tracer or a meter of its own.
+**Workflow code runs again after a restart,** and must not record everything twice. While the code runs again, the Temporal [tracing interceptor](https://pkg.go.dev/go.temporal.io/sdk/contrib/opentelemetry) doesn't start spans for activities, and its metrics handler doesn't count anything. It does start the workflow's own span again each time (version 1.44.0), so afakt's wrapper exports that span only once, when the workflow ends outside of such a rerun. A test checks that. Workflow code uses only the logger that Temporal gives it, and never a tracer or a meter of its own.
 
 **Work that starts later gets a trace of its own,** such as a schedule or a recovery. It has a link to the trace that caused it. Otherwise a trace would never end.
 
