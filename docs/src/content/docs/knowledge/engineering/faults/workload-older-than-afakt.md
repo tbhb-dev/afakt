@@ -5,8 +5,8 @@ description: After an update, afakt may not understand a workload that the previ
 x-afakt-id: 01mafncw98fntbjytnknf62bxg
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T00:53:20Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked

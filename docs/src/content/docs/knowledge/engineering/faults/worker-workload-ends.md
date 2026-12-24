@@ -5,8 +5,8 @@ description: The virtual machine of a worker's workload ends, but its record sti
 x-afakt-id: 01mafn09x3e70rm56pkqh2yyt5
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T00:53:20Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
