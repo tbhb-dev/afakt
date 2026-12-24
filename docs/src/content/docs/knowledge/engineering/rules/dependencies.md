@@ -99,7 +99,7 @@ These dependencies miss a rule, and stay for the reason given.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Known vulnerabilities standard](vulnerabilities.md)
 - [Security standard](security.md)
 - [Go standard](go/index.md)

@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "regalloc",
+    srcs = [
+        "api.go",
+        "reg.go",
+        "regalloc.go",
+        "regset.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/engine/wazevo/backend/regalloc",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/ssa",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/wazevoapi",
+    ],
+)

@@ -9,12 +9,10 @@ owner: tools
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    surface: sdk-cli
+    at: "2026-12-24T05:37:04Z"
 ---
 
 # Configuration standard
@@ -34,7 +32,7 @@ This standard covers macOS, Linux, and Windows. The configuration loader alone r
 | `configuration-001` | `must` | For a client, apply defaults, system file, user file, committed repository file, repository-local file, worktree file, environment, and changed flags in order. For a server or worker, apply only defaults, system file, user file, environment, and changed flags. Later layers win. | Starting a service in a checkout must never let that checkout control the service. | Pull request review and golden file `precedence` for each process |
 | `configuration-002` | `must` | Take layer 1 values from the schema embedded in the binary. | A default doesn't depend on the host. | Pull request review and golden file `defaults` |
 | `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. On Linux, read all absolute entries from last to first so the first entry with a value for a key supplies its value. On macOS, read layer 2 from `/Library/Application Support/dev.afakt/config.toml`. On Windows, use `%ProgramData%\afakt\config.toml` instead. Keep service state in `%ProgramData%\afakt\state` and service logs in `%ProgramData%\afakt\logs`. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
-| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](#linux-directories) table. On macOS, read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. Default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*` on macOS. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit. On Windows, read `%APPDATA%\afakt\config.toml` instead and save contexts beside it. Use `%LOCALAPPDATA%\afakt` for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections. | The user file has a predictable location on each system. | Pull request review and golden file `user` |
+| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](#linux-directories) table. On macOS, read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. Default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Without `server.socket`, put the server's socket in `run/server.sock` in the default folder, which neither setting moves. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*` on macOS. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit. On Windows, read `%APPDATA%\afakt\config.toml` instead and save contexts beside it. Use `%LOCALAPPDATA%\afakt` for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections. | The user file has a predictable location on each system. | Pull request review and golden file `user` |
 | `configuration-005` | `must` | Read layer 4 from `ROOT/.afakt/config.toml` and accept only keys explicitly marked safe for repository configuration. | A committed file can't change a setting that nobody reviewed as repository-safe. | Pull request review and golden file `committed` |
 | `configuration-006` | `must` | Read layer 5 from `COMMON/afakt/config.toml` so that every worktree of one repository sees it. | One file sets a value for all linked checkouts. | Pull request review and golden file `repository-local` |
 | `configuration-007` | `must` | Read layer 6 from `GITDIR/afakt/config.worktree.toml` so that it applies to one worktree. | Each worktree has its own values. | Pull request review and golden file `worktree` |
@@ -146,6 +144,7 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `CLAUDECODE` | `CLAUDECODE` | Command override | `af` client | Agent output mode | No |
 | `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
+| None | `OTEL_EXPORTER_OTLP_ENDPOINT` | Command override | Client, server, and worker | Collector that gets all telemetry instead (`observability-004`) | No |
 | None | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
 | None | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
 
@@ -155,5 +154,5 @@ Help and version skip configuration file discovery.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Repository instructions](../../../../../../../AGENTS.md)

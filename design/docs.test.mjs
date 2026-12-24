@@ -8,9 +8,6 @@ import test from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
 const site = '../docs/src/content/docs/knowledge/design/components'
-const pages = section => readdirSync(`docs/${section}`)
-  .filter(file => file.endsWith('.mdx') && file !== 'README.mdx')
-  .map(file => `docs/${section}/${file}`)
 
 // Follow local barrels. UI uses PascalCase for components and lower case for helpers.
 function* components(file) {
@@ -32,15 +29,7 @@ function* components(file) {
 
 test('each UI component has a props table', () => {
   const documented = new Set()
-  for (const file of pages('components')) {
-    const source = read(file)
-    assert.match(source, /^import \* as UI from '@afakt\/ui'/m, file)
-    const props = source.split('## Props\n')[1]?.split('\n## ')[0] ?? ''
-    const tables = [...props.matchAll(/^<ArgTypes of=\{UI\.(\w+)\} \/>/gm)]
-    assert.ok(tables.length, `${file} needs ArgTypes under Props`)
-    for (const [, name] of tables) documented.add(name)
-  }
-  // Pages moved to the docs site keep their props tables on the Code tab.
+  // Component pages keep their props tables on the Code tab.
   for (const file of readdirSync(site, { recursive: true })) {
     if (!file.endsWith('.mdx')) continue
     for (const [, name] of read(`${site}/${file}`).matchAll(/^<PropsTable source=\{\w+\} of="(\w+)" \/>/gm)) documented.add(name)
@@ -48,21 +37,6 @@ test('each UI component has a props table', () => {
   const exported = new Set(components('packages/ui/index.ts'))
   assert.ok(exported.size)
   assert.deepEqual(documented, exported)
-})
-
-test('component sections follow their layout', () => {
-  const layouts = {
-    components: ['Purpose', 'Example', 'When to use', 'Anatomy', 'States', 'Props', 'Keyboard and speech', 'Phone'],
-  }
-  for (const [section, layout] of Object.entries(layouts)) {
-    for (const file of pages(section)) {
-      const source = read(file)
-      const headings = [...source.matchAll(/^## (.+)$/gm)].map(match => match[1])
-      assert.deepEqual(headings, layout, file)
-      const examples = source.split(`## ${section === 'components' ? 'Example' : 'Examples'}\n`)[1].split('\n## ')[0]
-      assert.match(examples, /^<Canvas /m, file)
-    }
-  }
 })
 
 const statuses = ['draft', 'experimental', 'preview', 'stable', 'deprecated']

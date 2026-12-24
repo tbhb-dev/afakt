@@ -109,11 +109,11 @@ func release(job net.Conn, attached attachment) error {
 	return errors.Join(rpc.Send(job, rpc.Frame{Offset: 0, Kind: "eof", Data: nil}))
 }
 
-// follow drains the main process's events until it ends, and records its status
-// in dir. A call has a time limit, so it replays from where the last one ended.
-// A status that isn't a number fails the guest: its session ends, which makes
-// the supervisor stop it.
-func follow(session rpc.Session, req rpc.Request, job net.Conn, dir string) {
+// follow drains the main process's events until it ends, and returns its status.
+// A call has a time limit, so it replays from where the last one ended. A status
+// that isn't a number fails the guest: its session ends, which makes the
+// supervisor stop it.
+func follow(session rpc.Session, req rpc.Request, job net.Conn) (int, bool) {
 	for {
 		status, ended := awaitExit(job, &req.Offset)
 		_ = job.Close()
@@ -123,22 +123,15 @@ func follow(session rpc.Session, req rpc.Request, job net.Conn, dir string) {
 			if err != nil {
 				slog.Error("guest failed: its exit status isn't a number")
 				_ = session.Close()
-
-				return
 			}
 
-			err = recordExit(dir, code)
-			if err != nil {
-				slog.Error("exit status not recorded", "reason", err)
-			}
-
-			return
+			return code, err == nil
 		}
 
 		for job = nil; job == nil; {
 			select {
 			case <-session.CloseChan():
-				return
+				return 0, false
 			case <-time.After(followDelay):
 			}
 
@@ -159,6 +152,27 @@ func awaitExit(job net.Conn, next *uint64) (string, bool) {
 		}
 
 		*next = frame.Offset + 1
+	}
+}
+
+// keepExit records the main process's status in dir. If that fails, such as on a
+// full disk, it tries again until it works or the machine has ended.
+func keepExit(ended <-chan struct{}, dir string, status int) {
+	for logged := false; ; logged = true {
+		err := recordExit(dir, status)
+		if err == nil {
+			return
+		}
+
+		if !logged { // The log is on the same disk.
+			slog.Error("exit status not recorded yet", "reason", err)
+		}
+
+		select {
+		case <-ended:
+			return
+		case <-time.After(followDelay):
+		}
 	}
 }
 

@@ -1,0 +1,48 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkcs11",
+    srcs = [
+        "error.go",
+        "params.go",
+        "pkcs11.go",
+        "pkcs11.h",
+        "pkcs11f.h",
+        "pkcs11go.h",
+        "pkcs11t.h",
+        "types.go",
+        "vendor.go",
+        "zconst.go",
+    ],
+    cgo = True,
+    clinkopts = select({
+        "@rules_go//go/platform:android": [
+            "-ldl",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "-ldl",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "-ldl",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-ldl",
+        ],
+        "@rules_go//go/platform:linux": [
+            "-ldl",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "",
+        ],
+        "//conditions:default": [],
+    }),
+    copts = select({
+        "@rules_go//go/platform:windows": [
+            "-DPACKED_STRUCTURES",
+        ],
+        "//conditions:default": [],
+    }),
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/miekg/pkcs11",
+    importpath = "github.com/miekg/pkcs11",
+    visibility = ["//visibility:public"],
+)

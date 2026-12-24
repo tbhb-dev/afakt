@@ -178,4 +178,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

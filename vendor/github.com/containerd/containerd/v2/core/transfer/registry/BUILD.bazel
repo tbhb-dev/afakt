@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "registry",
+    srcs = ["registry.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/transfer/registry",
+    importpath = "github.com/containerd/containerd/v2/core/transfer/registry",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/types/transfer",
+        "//vendor/github.com/containerd/containerd/v2/core/remotes",
+        "//vendor/github.com/containerd/containerd/v2/core/remotes/docker",
+        "//vendor/github.com/containerd/containerd/v2/core/remotes/docker/config",
+        "//vendor/github.com/containerd/containerd/v2/core/streaming",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer/plugins",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer/streaming",
+        "//vendor/github.com/containerd/containerd/v2/internal/netpolicy",
+        "//vendor/github.com/containerd/containerd/v2/pkg/httpdbg",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

@@ -55,7 +55,7 @@ Reviewers check the changed commands and their tests against each rule. The per-
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
 - [Go testing standard](testing.md)

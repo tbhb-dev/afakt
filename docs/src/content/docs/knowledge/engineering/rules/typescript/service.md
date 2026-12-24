@@ -49,7 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [TypeScript security standard](security.md)
 - [TypeScript observability standard](observability.md)

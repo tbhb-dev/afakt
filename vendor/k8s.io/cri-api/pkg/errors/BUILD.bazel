@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errors",
+    srcs = [
+        "doc.go",
+        "errors.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/cri-api/pkg/errors",
+    importpath = "k8s.io/cri-api/pkg/errors",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)

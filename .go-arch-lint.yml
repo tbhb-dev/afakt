@@ -104,6 +104,7 @@ components:
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
   out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
+  out_serverapi: {in: internal/adapter/outbound/serverapi}
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
@@ -167,6 +168,7 @@ vendors:
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
     in:
+      - github.com/distribution/reference
       - oras.land/oras-go/v2
       - oras.land/oras-go/v2/**
       - github.com/opencontainers/image-spec/**
@@ -254,7 +256,7 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
-  in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_wirecheck, domain, app, api], canUse: [xsys]}
+  in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
@@ -278,6 +280,7 @@ deps:
     canUse: [jwt]
   out_secretprovider_claudecode:
     mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
+  out_serverapi: {mayDependOn: [out_serverapi, api, s_errs, s_files, s_process]}
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
@@ -339,7 +342,8 @@ deps:
   apigen_command: {mayDependOn: [apigen, apigen_command]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   api: {mayDependOn: [api]}
-  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
+  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
+                        s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, config, cmdutil, cmdutiltest, domain]
@@ -370,7 +374,7 @@ deps:
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
   afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
-  cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
+  cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]

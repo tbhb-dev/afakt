@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "utils",
+    srcs = ["utils.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containernetworking/cni/pkg/utils",
+    importpath = "github.com/containernetworking/cni/pkg/utils",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/containernetworking/cni/pkg/types"],
+)
