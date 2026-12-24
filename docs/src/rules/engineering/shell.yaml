@@ -59,11 +59,11 @@ x-afakt-rules:
         shows: An operator script takes its inputs as arguments and checks them with `${1:?message}` or a usage message, so that bad input ends it with a nonzero status.
   shell-008:
     level: should
-    rule: Make an operator script that changes a host safe to run twice, and print each change it makes.
-    reason: A rerun after a partial failure repairs the host, and the operator can see what changed.
+    rule: Make an operator script that changes a host safe to run twice.
+    reason: A rerun after a partial failure repairs the host.
     verification:
       - method: inspection
-        shows: An operator script that changes a host is safe to run twice and prints each change it makes.
+        shows: Before each command that changes the host, the script tests whether the result is already there, or the command itself does nothing the second time, as `mkdir -p` does.
   shell-009:
     level: must
     rule: Explain each `shellcheck disable` comment.
@@ -71,3 +71,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each `shellcheck disable` comment has an explanation.
+  shell-010:
+    level: should
+    rule: Print each change that an operator script makes to a host.
+    reason: The operator can see what changed.
+    verification:
+      - method: inspection
+        shows: Each command that changes the host prints a line about it, or has an `echo` or `printf` beside it that does.
