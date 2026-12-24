@@ -91,12 +91,13 @@ func (w *Workload) launch(
 	return task.failed
 }
 
-// forget deletes what's left of a task that has ended, and then frees its ID. If
-// containerd refuses, it still has the ID, and so does the task. containerd's
-// record of a process 1 that ran stays until the shutdown.
+// forget deletes what's left of a task that has ended, and then frees its ID,
+// once no signal is on its way to it. If containerd refuses, it still has the ID,
+// and so does the task. containerd's record of a process 1 that ran stays until
+// the shutdown.
 func (w *Workload) forget(ctx context.Context, task *running) {
 	var err error
-	if task.Process != nil && (task != w.main || task.failed != nil) {
+	if task.Process != nil && (task.failed != nil || !w.isMain(task)) {
 		_, err = task.Delete(ctx)
 	}
 
@@ -111,6 +112,10 @@ func (w *Workload) forget(ctx context.Context, task *running) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	for task.signals > 0 {
+		w.signaled.Wait()
+	}
+
 	delete(w.tasks, task.id)
 
 	if task == w.main && task.failed != nil {
@@ -118,8 +123,17 @@ func (w *Workload) forget(ctx context.Context, task *running) {
 	}
 }
 
+// isMain reports whether task is process 1.
+func (w *Workload) isMain(task *running) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return task == w.main
+}
+
 // Signal signals process 1 or the first process of a command. If that still
-// starts, Signal waits for it. It also works after Stop.
+// starts, Signal waits for it. It also works after Stop. Once the signal is on
+// its way, Signal waits for containerd's answer, also after ctx has ended.
 func (w *Workload) Signal(
 	ctx context.Context, params guestv1.SignalParams,
 ) (guestv1.SignalResult, error) {
@@ -144,12 +158,42 @@ func (w *Workload) Signal(
 		return result, missing
 	}
 
-	err = task.Kill(ctx, unix.SignalNum("SIG"+string(params.Signal)))
+	if !w.reserve(task) { // It has ended since then.
+		return result, missing
+	}
+	defer w.release(task)
+
+	// Cut off, it could still arrive once another process has the ID.
+	err = task.Kill(context.WithoutCancel(ctx), unix.SignalNum("SIG"+string(params.Signal)))
 	if err != nil && !errdefs.IsNotFound(err) { // It's not found once it has ended.
 		return result, fmt.Errorf("signal the process: %w", err)
 	}
 
 	return result, nil
+}
+
+// reserve keeps the ID of a task from other processes until release. It returns
+// false if the ID is free already.
+func (w *Workload) reserve(task *running) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if task != w.main && task != w.tasks[task.id] {
+		return false
+	}
+
+	task.signals++
+
+	return true
+}
+
+func (w *Workload) release(task *running) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	task.signals--
+
+	w.signaled.Broadcast()
 }
 
 // find returns the task to signal, or nil, and the refusal for when it has no
@@ -159,6 +203,8 @@ func (w *Workload) find(params guestv1.SignalParams) (*running, error) {
 	defer w.mu.Unlock()
 
 	switch {
+	case params.Container == nil && value(params.TaskId) == "":
+		return nil, refused(guestv1.ErrorCodeInvalidParams, "invalid_params")
 	case params.Container == nil:
 		return w.tasks[value(params.TaskId)], refused(guestv1.ErrorCodeNotFound, "no_such_task")
 	case w.container == nil || *params.Container != w.create.Name:

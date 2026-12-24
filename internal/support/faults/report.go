@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 )
 
@@ -36,6 +37,28 @@ type Report struct {
 // Reporter takes reports. It can't fail, and never waits for a network.
 type Reporter interface {
 	Report(ctx context.Context, report Report)
+}
+
+// LogReporter writes each report as one line to Log.
+type LogReporter struct{ Log *slog.Logger }
+
+// Report writes a fault that nobody could fix as an error, and one that's still handled as a warning.
+func (r LogReporter) Report(ctx context.Context, report Report) {
+	level := slog.LevelInfo
+
+	switch report.State {
+	case Handling:
+		level = slog.LevelWarn
+	case Unresolved:
+		level = slog.LevelError
+	case Ended:
+	}
+
+	r.Log.LogAttrs(ctx, level, "fault",
+		slog.String("fault", report.Fault.String()), slog.String("subject", report.Subject),
+		slog.String("state", string(report.State)), slog.Time("since", report.Since),
+		slog.Int("tries", report.Tries), slog.String("last_error", report.LastError),
+		slog.String("source", report.Source))
 }
 
 // history keeps the faults that the tries met, and reports what became of them.

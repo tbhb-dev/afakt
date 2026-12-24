@@ -20,10 +20,12 @@ import (
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote/errcode"
+
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // ErrSilent marks a request that stopped receiving data.
-var ErrSilent = errors.New("no data arrived within the time limit")
+var ErrSilent = faults.ErrSilent
 
 var (
 	_ error = syscall.Errno(0)

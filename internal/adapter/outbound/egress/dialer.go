@@ -189,6 +189,7 @@ func (d *Dialer) connectAny(ctx context.Context, addrs []netip.Addr, port uint16
 
 //nolint:ireturn // The type of the connect field.
 func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (Conn, error) {
+	//nolint:forbidigo // A workload's own traffic, which has no faults to report.
 	dialer := new(net.Dialer)
 	dialer.ControlContext = d.control
 
