@@ -30,7 +30,7 @@ export PUBLISHED=""
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
-[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions" ]]
+[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions?per_page=100" ]]
 if [[ -z $PUBLISHED ]]; then
   echo '{"message":"Not Found"}'
   exit 1
@@ -273,7 +273,7 @@ if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
 STUB
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
-[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-base-alpine/versions" ]] || exit 1
+[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-base-alpine/versions?per_page=100" ]] || exit 1
 echo '[[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}}],
   [{"metadata":{"container":{"tags":["latest","v0.1.0-dev.'"$NEWEST"'_abcdef0"]}}}]]'
 STUB
