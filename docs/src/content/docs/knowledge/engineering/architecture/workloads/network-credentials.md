@@ -277,7 +277,7 @@ Later, the same method works for services such as a package registry. A program 
 To read a request, the proxy has to be the other end of the encrypted session. The guest must trust it for that.
 
 1. The supervisor makes a certificate authority for each boot of a workload. Its key stays in the supervisor's memory, and is gone when the virtual machine stops.
-2. Its certificate goes into the boot files. [Container images](container-images.md) describes how it gets into the containers.
+2. Its certificate goes to the guest in [`container.create`](vm-control-api.md#containers), and not in the boot files. Both ends refuse anything but the one certificate, so the key can't go with it. In the container, it's a file on the scratch disk, which is new for each boot. [Container images](container-images.md#certificates) has the details.
 3. When the proxy needs a certificate for a name, it asks the supervisor, which signs one for this name and a short time. The proxy never gets the authority's key.
 
 - **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. The list can't change until the next boot. [Network policies](network-policies.md) says what happens to a name that comes later.
@@ -332,21 +332,21 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway doesn't run yet.** `afakt server` has no route for model requests. Parts of the gateway exist, but nothing starts them. Build on `internal/app/llmgateway`, `internal/app/llmprofiles`, `internal/adapter/inbound/llmproxy`, `internal/adapter/outbound/llmlink`, and `internal/adapter/outbound/llmupstream`.
+- **The LLM gateway runs on a Mac only, and no workload uses it yet.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half isn't connected. Build it on `internal/adapter/inbound/llmproxy` and `internal/adapter/outbound/llmlink`.
+- **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
 The first agent in a workload is going to need these parts (planned):
 
 - **It runs with `--local`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
-- **The supervisor connects to the server's Unix socket** (proposed), because the server's API has no authentication yet. There's no launch token either.
-- **`afakt` tells the server about the launch and its LLM profile first** (proposed). Without that, the gateway couldn't know which secret to use.
+- **The supervisor connects to `link.sock`,** and checks that the server runs as its own user before it sends anything. There's no launch token.
+- **Each request has the LLM profile** that a person chose for the workload.
 
 ## Open questions
 
 - **Who adds the forge's token?** Recommendation: the server, so that no process on the host has it. All clones then go through the server, so measure a large one first. If that's too slow, the supervisor could add the token to a request that the proxy writes in a small and fixed form. As a third way, the proxy could have the token itself, limited to reading one repository until the workload ends. That would put it into the process that reads the guest's data.
 - **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
 - **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only, and a list limits the routes. Without this, agy can't run in a workload.
-- **How does the server recognize a local workload?** The binding of a launch to an LLM profile depends on this. Recommendation: by the Unix socket, which only the same user can open. [Workload identity](identity.md) has the details.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
 - **What happens with compressed answers?** A provider may compress a stream, and the gateway would have to hold it back until the end. Recommendation: remove `Accept-Encoding` from requests for model answers.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and turn them off in its settings. Later, add built-in rules that refuse a provider's sign-in hosts.
