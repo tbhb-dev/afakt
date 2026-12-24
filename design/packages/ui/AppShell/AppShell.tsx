@@ -177,23 +177,36 @@ function ZoneToggle() {
 }
 
 type ShellProps = {
+  /** The account to start with. Logging in and out changes it from there. */
   defaultAccount?: Account
+  /** The content of the current page. Another destination shows a note that it has nothing to display. */
   children?: React.ReactNode
+  /** Starts with the sidebar collapsed to icons. */
   defaultCollapsed?: boolean
+  /** The destination to start on, by its full name in the sidebar, such as `Issues` or `Hosts`. Any other name stops the shell with an error. */
   defaultCurrent?: string
+  /** Shows the current destination as the page's `h1`. */
   showHeading?: boolean
+  /** The counts in the strip below the header, by label. */
   counts?: Record<string, number>
 }
 
-export function AppShell(props: ShellProps) {
+export function AppShell({
+  defaultAccount = { state: 'signed-out' },
+  defaultCollapsed = false,
+  defaultCurrent = 'Issues',
+  showHeading = true,
+  counts = zeroCounts,
+  children,
+}: ShellProps) {
   return (
     <TimeZoneProvider>
-      <Shell {...props} />
+      <Shell {...{ defaultAccount, defaultCollapsed, defaultCurrent, showHeading, counts }}>{children}</Shell>
     </TimeZoneProvider>
   )
 }
 
-function Shell({ children, defaultAccount = { state: 'signed-out' }, defaultCollapsed = false, defaultCurrent = 'Issues', showHeading = true, counts = zeroCounts }: ShellProps) {
+function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, showHeading, counts }: ShellProps) {
   const [account, setAccount] = useState(defaultAccount)
   const [compact, setCompact] = useState(defaultCollapsed)
   const [current, setCurrent] = useState(defaultCurrent)

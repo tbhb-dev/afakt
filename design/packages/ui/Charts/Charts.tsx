@@ -10,8 +10,11 @@ export function Chart({
   finding,
   children,
 }: {
+  /** The heading, which also names the chart. */
   title: string
+  /** What the chart shows, in a sentence. */
   finding: Content
+  /** The plot and its values. */
   children: Content
 }) {
   const id = React.useId()
@@ -23,7 +26,10 @@ export function Chart({
     </section>
   )
 }
-export function Plot({ options }: { options: (width: number) => P.PlotOptions }) {
+export function Plot({ options }: {
+  /** Returns the Observable Plot options for a width in pixels. It runs again when the width changes. Keep the same function between renders, because a new one draws the plot again. */
+  options: (width: number) => P.PlotOptions
+}) {
   const ref = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     const host = ref.current!
@@ -44,8 +50,11 @@ export function Values({
   headers,
   rows,
 }: {
+  /** The table's caption. */
   caption: Content
+  /** The column headers, in order. */
   headers: string[]
+  /** The cells of each row, in the order of the headers. */
   rows: Content[][]
 }) {
   return (

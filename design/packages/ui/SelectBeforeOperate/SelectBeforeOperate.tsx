@@ -1,13 +1,20 @@
 import React from 'react'
 import { Button } from '../Button/Button'
 
-type Props = { action: string; timeoutSeconds?: number; onConfirm: () => void }
-
-export function SelectBeforeOperate(props: Props) {
-  return <ActionSwitch key={props.action} {...props} />
+type Props = {
+  /** The action's name, which the Arm and Confirm buttons show. A new name disarms the control. */
+  action: string
+  /** The seconds that the control stays armed. */
+  timeoutSeconds?: number
+  /** Runs when a reader confirms while the control is armed. */
+  onConfirm: () => void
 }
 
-function ActionSwitch({ action, onConfirm, timeoutSeconds = 30 }: Props) {
+export function SelectBeforeOperate({ timeoutSeconds = 30, ...props }: Props) {
+  return <ActionSwitch key={props.action} timeoutSeconds={timeoutSeconds} {...props} />
+}
+
+function ActionSwitch({ action, onConfirm, timeoutSeconds }: Props) {
   const [deadline, setDeadline] = React.useState<number | null>(null)
   const [remaining, setRemaining] = React.useState(0)
   const armed = deadline !== null

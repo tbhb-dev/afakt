@@ -7,7 +7,10 @@ import '../Controls/Controls.css'
 export function Checkbox({
   children,
   ...props
-}: React.ComponentProps<typeof R.Root>) {
+}: React.ComponentProps<typeof R.Root> & {
+  /** The label beside the box. */
+  children?: React.ReactNode
+}) {
   return (
     <label className="rx-row">
       <span className="reticle">
