@@ -117,11 +117,11 @@ func TestRunStatusAndStreams(t *testing.T) {
 		}
 
 		if mode != interrupt {
-			check(t, out.Close())
-
+			// out stays open until here, because macOS drops unread output when it closes.
 			lines := bufio.NewReader(output)
 			assertLine(t, lines, "from stdout")
 			assertLine(t, lines, "from stderr")
+			check(t, out.Close())
 		}
 	}
 }
