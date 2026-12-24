@@ -89,6 +89,7 @@ func TestDiscard(t *testing.T) {
 
 	// A reader holds the lock only for an instant, so a discard waits for it.
 	reader, readErr := files.TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
+
 	time.AfterFunc(2*retryDelay, func() { _ = reader.Unlock() })
 
 	err = errors.Join(readErr, provider.DiscardLost("one"))
