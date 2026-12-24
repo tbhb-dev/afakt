@@ -5,12 +5,10 @@ package guestconn_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"sync"
 	"testing"
@@ -20,58 +18,19 @@ import (
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
-func tcpExec(t *testing.T) (*guestconn.Control, *http.ClientConn, chan error) {
+// controlled opens a session with its control stream, in memory. It returns the
+// host's end, the guest's connection, and the reasons why sessions ended.
+func controlled(t *testing.T) (*guestconn.Control, *http.ClientConn, chan error) {
 	t.Helper()
 
-	host, guest, _ := shared.New()
-	//nolint:exhaustruct_v5 // ephemeral loopback port
-	tcp, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil || tcp == nil {
-		panic(err)
-	}
+	machine := start(t)
+	client := machine.session(t, "1")
+	body, sender := io.Pipe()
+	response := postExec(t, client, "/v1/control", "", body)
 
-	ended, ready := make(chan error, 8), make(chan *guestconn.Control, 1)
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
+	t.Cleanup(func() { _ = errors.Join(sender.Close(), response.Body.Close()) })
 
-	go func() {
-		//nolint:exhaustruct_v5 // unused
-		done <- guestconn.Serve(ctx, tcp, host, guestconn.Config{
-			Ready: func(c *guestconn.Control) { ready <- c }, Ended: func(e error) { ended <- e },
-		})
-	}()
-
-	raw, err := new(net.Dialer).DialContext(t.Context(), "tcp4", tcp.Addr().String())
-	if err != nil || raw == nil {
-		panic(err)
-	}
-
-	sec, _ := guest.Connect(t.Context(), raw)
-	//nolint:exhaustruct_v5 // fields that matter
-	transport := &http.Transport{
-		Protocols: h2c(),
-		//nolint:exhaustruct_v5 // client stream window
-		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10},
-		DialContext: func(context.Context, string, string) (net.Conn, error) { return sec, nil },
-	}
-	client, _ := transport.NewClientConn(t.Context(), "http", "host:80")
-	pipeR, pipeW := io.Pipe()
-
-	hello(t, client, `{"session_seq":1}`)
-	resp := postExec(t, client, "/v1/control", "", pipeR)
-
-	t.Cleanup(func() {
-		_ = errors.Join(pipeW.Close(), resp.Body.Close(), client.Close(), tcp.Close())
-
-		cancel()
-
-		err := <-done
-		if err != nil {
-			t.Error(err)
-		}
-	})
-
-	return <-ready, client, ended
+	return <-machine.control, client, machine.ended
 }
 
 func postExec(
@@ -169,10 +128,12 @@ func drainExec(exec *guestconn.Exec) ([]byte, string, error) {
 	}
 }
 
-func TestExecOutput(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecOutput(t *testing.T) { bubble(execOutput)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execOutput(t *testing.T) {
+	ctrl, client, _ := controlled(t)
 	bulk := bytes.Repeat([]byte("abcdefgh"), 10<<17) // 10 MiB
 
 	extra := append(stFrame(`{"type":"truncated","missed_bytes":4}`),
@@ -210,10 +171,12 @@ func TestExecOutput(t *testing.T) {
 	}
 }
 
-func TestExecErrors(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecErrors(t *testing.T) { bubble(execErrors)(t) }
 
-	ctrl, client, ended := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execErrors(t *testing.T) {
+	ctrl, client, ended := controlled(t)
 	good, closed := ctrl.OpenExec("ok"), ctrl.OpenExec("gone")
 	_ = closed.Close()
 
@@ -253,9 +216,11 @@ func TestExecErrors(t *testing.T) {
 	}
 }
 
-func TestExecViolations(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecViolations(t *testing.T) { bubble(execViolations)(t) }
 
+//nolint:thelper // the body of the test above
+func execViolations(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"bad status":      stFrame(`{"type":"truncated","missed_bytes":1,"code":0}`),
 		"data after exit": append(stFrame(`{"type":"exit","code":0}`), 'x'),
@@ -263,7 +228,7 @@ func TestExecViolations(t *testing.T) {
 		"no payload":      {byte(shared.Output), 0, 0},
 		"long payload":    {byte(shared.Output), 0xff, 0xff},
 	} {
-		vCtrl, vClient, vEnded := tcpExec(t)
+		vCtrl, vClient, vEnded := controlled(t)
 		exec := vCtrl.OpenExec("v")
 		// Closing the answer early would reset the stream before all of body is sent.
 		resp := postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body))
