@@ -134,3 +134,19 @@ func TestProgress(t *testing.T) {
 		t.Fatalf("progress: %q, want %q", out.String(), want)
 	}
 }
+
+// No manifest names a layer that's too large, or belongs to two images.
+func FuzzBundleLayer(f *testing.F) {
+	f.Fuzz(func(t *testing.T, data []byte) {
+		layer, found := bundleLayer(
+			data,
+			content.NewDescriptorFromBytes("", []byte("image")).Digest,
+		)
+		_, other := bundleLayer(data, content.NewDescriptorFromBytes("", []byte("other")).Digest)
+
+		if found && (other || layer.Size < 0 || layer.Size > 1<<20 ||
+			!validDigest.MatchString(layer.Digest.String())) {
+			t.Fatalf("accepted %+v", layer)
+		}
+	})
+}
