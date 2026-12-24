@@ -15,12 +15,12 @@ import (
 
 // NewCmdKB builds the knowledge base command group.
 func NewCmdKB(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
-	load check.Load, rules *kblint.Set,
+	load check.Load, changed check.Changed, rules *kblint.Set,
 ) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "kb", "Check the knowledge base"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	cmd.AddCommand(check.NewCmdCheck(deps, mode, load, rules))
+	cmd.AddCommand(check.NewCmdCheck(deps, mode, load, changed, rules))
 
 	return cmd
 }

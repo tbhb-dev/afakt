@@ -63,6 +63,8 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 **`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../rules/go/service.md) says. It also fails if the fault manager itself hangs, because nothing in the process could react then.
 
+**The answer includes the process ID:** `{"status":"ok","pid":71234}`. The server gives it without asking any other service. With this ID, the watchdog can tell a server that hangs from one that has ended or is still starting.
+
 **For any other part that hangs, the fault manager restarts only that part,** and raises an alarm if that doesn't help. The server as a whole keeps running, because a restart would end the live jobs in the built-in Temporal. Each part that the server can't do without gives a regular sign of life. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
 
 ## Restart steps

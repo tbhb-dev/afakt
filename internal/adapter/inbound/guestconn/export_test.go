@@ -3,10 +3,13 @@
 
 package guestconn
 
-// Kept is how much c keeps of its calls.
+// Kept is how much c keeps of its calls and of their streams.
 func (c *Control) Kept() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	return len(c.pending) + len(c.starts) + len(c.slots)
+	c.execs.mu.Lock()
+	defer c.execs.mu.Unlock()
+
+	return len(c.execs.tunnels) + len(c.pending) + len(c.starts) + len(c.slots)
 }
