@@ -8,7 +8,10 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "IncidentTriage_tests",
     testonly = True,
-    srcs = ["IncidentTriage.stories.tsx"],
+    srcs = [
+        "IncidentTriage.stories.tsx",
+        "IncidentTriage.test.tsx",
+    ],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -16,9 +19,12 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
+        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
+        "//design:node_modules/vitest",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
+        "//design/packages/ui/AlarmList",
         "//design/packages/ui/Button",
     ],
 )
