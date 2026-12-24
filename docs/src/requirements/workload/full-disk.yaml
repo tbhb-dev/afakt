@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: a command fills a disk of a workload
   system: workload
-  shall: run the next command
+  shall: run the next command, and return its output and its exit status
 x-afakt-reason: Freeing the space takes a command.
 x-afakt-relations:
   derived-from:
@@ -20,4 +20,4 @@ x-afakt-verification:
   endless-output:
     method: test
     level: whole
-    shows: After a command prints until the disk is full, the next one still runs.
+    shows: After a command prints until the disk is full, `exec` with `echo hi` prints `hi` and returns 0.
