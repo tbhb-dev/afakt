@@ -22,6 +22,7 @@ const (
 	viewCommand = "workload view --local my@id"
 	hidden      = "invalid flag or value"
 	cleanURL    = "https://host/x"
+	hiddenURL   = "https://[hidden]"
 )
 
 var (
@@ -70,6 +71,10 @@ func TestWorkloadErrors(t *testing.T) {
 				`"schema_version":"v1"}` + "\n",
 		},
 		{"workload list --local --limit=postgres://u:pw@db", nil, 1, "error: usage: " + hidden + "\n"},
+		{
+			viewCommand + " --json", &cmdutil.FlagError{Err: errMissing}, 1,
+			`{"code":"usage","exit_code":1,"hint":"","message":"` + hidden + `","schema_version":"v1"}` + "\n",
+		},
 		{"workload run --rm=u:pw@db", nil, 125, "error: usage: " + hidden + "\n"},
 	} {
 		status, got := report(t, test.args, test.err, io.Discard)
@@ -87,12 +92,18 @@ func TestURLErrors(t *testing.T) {
 		{"https://u:pw@host/x?sig=abc", cleanURL},
 		{"(https://user@host/x#abc), then", "(https://host/x), then"},
 		{`https://host/x?a=\"b\"&sig=abc: EOF`, "https://host/x: EOF"},
-		{"https://u:p@w@host/x", cleanURL},
-		{"https://u:p/w@host/x", cleanURL},
-		{"https://u:1p?w@host/x", cleanURL},
-		{"https://u:/p#w@host/x?sig=a@b", cleanURL},
-		{"nats://u:pw@a,nats://u:pw@b", "nats://a,nats://b"},
-		{"https://proxy/https://u:pw@host/x", "https://proxy/https://host/x"},
+		{"https://u:p@w@host/x", hiddenURL},
+		{"https://u:p/w@host/x", hiddenURL},
+		{"https://u:123/w@host/x", hiddenURL},
+		{"https://u:123?w@host/x", hiddenURL},
+		{"https://us/er:pw@host/x", hiddenURL},
+		{"https://to/ken@host", hiddenURL},
+		{"https://u:p@w/w@host/x", hiddenURL},
+		{"https://host/x?sig=a@b", hiddenURL},
+		{"https://proxy/https://u:pw@host/x", hiddenURL},
+		{"nats://u:pw@a,nats://u:pw@b: refused", "nats://[hidden]: refused"},
+		{"file:///tmp/a#1?b@c is gone", "file:///tmp/a#1?b@c is gone"},
+		{"oci://u:pw@host/x@sha256:abc", "oci://host/x@sha256:abc"},
 		{"oci://host:5000/x@sha256:abc is gone", "oci://host:5000/x@sha256:abc is gone"},
 		{"oci://[::1]:5000/x@sha256:abc", "oci://[::1]:5000/x@sha256:abc"},
 		{"see https://host/x, or ask me@work? Item #1.", "see https://host/x, or ask me@work? Item #1."},

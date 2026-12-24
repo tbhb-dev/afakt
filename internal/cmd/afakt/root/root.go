@@ -115,16 +115,30 @@ func service(ran *cobra.Command) bool {
 }
 
 var (
-	// The second form is a password with a raw slash, question mark or number
-	// sign. A port has only digits, so host:5000/image@sha256 isn't one.
-	urlUser = regexp.MustCompile(`://(?:[^\s/?#]*@|[^\s/?#@:\[]*:(?:\d+[^\s/?#\d]|[^\s\d])\S*?@)`)
-	// The punctuation after a URL belongs to the sentence around it.
-	urlQuery = regexp.MustCompile(`(://[^\s?#]*)[?#]\S*?(["'):;,.\]]*(?:\s|$))`)
+	// A URL ends at a space. The punctuation before that belongs to the sentence.
+	urls = regexp.MustCompile(`(\w*)://(\S*?)(["'):;,.\]]*(?:\s|$))`)
+	// An address can have a user and a query, and an image can have a digest.
+	// Any other at sign can be part of a password that nobody escaped.
+	clearAddress = regexp.MustCompile(`^(?:[^/?#@]*@)?([^?#@]*(?:@sha\d+:[^?#@]*)?)(?:[?#][^@]*)?$`)
 )
 
 // cutURLs removes the user, the password, the query and the fragment of each URL.
+// It hides the whole address when it can't tell where the password ends.
 func cutURLs(text string) string {
-	return urlQuery.ReplaceAllString(urlUser.ReplaceAllString(text, "://"), "$1$2")
+	return urls.ReplaceAllStringFunc(text, func(match string) string {
+		found := urls.FindStringSubmatch(match)
+		scheme, address, end := found[1], found[2], found[3]
+
+		if scheme == "file" {
+			return match
+		}
+
+		if kept := clearAddress.FindStringSubmatch(address); kept != nil {
+			return scheme + "://" + kept[1] + end
+		}
+
+		return scheme + "://[hidden]" + end
+	})
 }
 
 // Guest arguments after the separator are passed through unchanged.
