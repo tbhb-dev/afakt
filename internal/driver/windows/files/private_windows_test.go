@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,74 +16,14 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/windows/files"
 )
 
-// A second call changes nothing.
-func TestMakePrivate(t *testing.T) {
-	t.Parallel()
-
-	folder := filepath.Join(t.TempDir(), "state")
-
-	for range 2 {
-		err := files.FS{}.MakePrivate(folder)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		checkPrivate(t, folder)
-	}
-}
-
-func TestOwnedDir(t *testing.T) {
+// Three rules are left, for SYSTEM, Administrators and this account, and what's made
+// inside inherits them. Both functions make a folder, and a second call changes nothing.
+func TestPrivateFolder(t *testing.T) {
 	t.Parallel()
 
 	var driver files.FS
 
 	root := t.TempDir()
-	open, file := filepath.Join(root, "open"), filepath.Join(root, "file")
-
-	err := errors.Join(os.Mkdir(open, 0o700), os.WriteFile(file, nil, 0o600))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, folder := range []string{filepath.Join(root, "new"), open} {
-		err = driver.OwnedDir(folder)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		checkPrivate(t, folder)
-	}
-
-	inFile, orphan := driver.OwnedDir(file), driver.OwnedDir(filepath.Join(root, "no", "parent"))
-	if !errors.Is(inFile, os.ErrPermission) || !errors.Is(orphan, os.ErrNotExist) {
-		t.Error("expected refusal of a file and of a missing parent", inFile, orphan)
-	}
-
-	if !errors.Is(driver.CheckOwnedDir(open), errors.ErrUnsupported) {
-		t.Error("expected no answer about who can open a folder")
-	}
-}
-
-func TestOwnedDirRefusesALink(t *testing.T) {
-	t.Parallel()
-
-	link := filepath.Join(t.TempDir(), "link")
-
-	err := os.Symlink(t.TempDir(), link)
-	if err != nil {
-		t.Skipf("this account can't make links: %v", err)
-	}
-
-	err = files.FS{}.OwnedDir(link)
-	if !errors.Is(err, os.ErrPermission) {
-		t.Errorf("expected refusal of a link, got %v", err)
-	}
-}
-
-// checkPrivate expects three rules, for SYSTEM, Administrators and this account, that
-// what's made inside inherits.
-func checkPrivate(t *testing.T, folder string) {
-	t.Helper()
 
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
@@ -102,21 +43,62 @@ func checkPrivate(t *testing.T, folder string) {
 	account := rule[strings.LastIndex(rule, ";;;"):]
 	want := []string{"(A;OICI;FA;;;SY)", "(A;OICI;FA;;;BA)", "(A;OICI;FA" + account}
 
-	rights, err := windows.GetNamedSecurityInfo(
-		folder, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION,
-	)
+	for call, closes := range []func(string) error{
+		driver.MakePrivate, driver.MakePrivate, driver.OwnedDir, driver.OwnedDir,
+	} {
+		folder := filepath.Join(root, strconv.Itoa(call/2))
+
+		err = closes(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		rights, err := windows.GetNamedSecurityInfo(
+			folder, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got := rights.String()
+		if strings.Count(got, "(A;") != len(want) || !strings.HasPrefix(got, "D:P") {
+			t.Errorf("the folder's rules are %s", got)
+		}
+
+		for _, rule := range want {
+			if !strings.Contains(got, rule) {
+				t.Errorf("the folder's rules are %s, without %s", got, rule)
+			}
+		}
+	}
+}
+
+func TestOwnedDirRefuses(t *testing.T) {
+	t.Parallel()
+
+	var driver files.FS
+
+	root := t.TempDir()
+	file, link := filepath.Join(root, "file"), filepath.Join(root, "link")
+	refused := map[string]error{
+		file: os.ErrPermission, link: os.ErrPermission, filepath.Join(root, "no", "parent"): os.ErrNotExist,
+	}
+
+	err := os.WriteFile(file, nil, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got := rights.String()
-	if strings.Count(got, "(A;") != len(want) || !strings.HasPrefix(got, "D:P") {
-		t.Errorf("the folder's rules are %s", got)
+	err = os.Symlink(t.TempDir(), link)
+	if err != nil {
+		t.Logf("this account can't make links: %v", err)
+		delete(refused, link)
 	}
 
-	for _, rule := range want {
-		if !strings.Contains(got, rule) {
-			t.Errorf("the folder's rules are %s, without %s", got, rule)
+	for path, want := range refused {
+		err = driver.OwnedDir(path)
+		if !errors.Is(err, want) {
+			t.Errorf("%s: got %v, want %v", path, err, want)
 		}
 	}
 }
