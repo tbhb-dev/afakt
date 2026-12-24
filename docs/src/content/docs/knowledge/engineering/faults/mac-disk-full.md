@@ -23,6 +23,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
+  can-cause: [schedule-change-cut-short.md]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/space.go
     names: [checkSpace]
