@@ -28,7 +28,7 @@ expect() {
 mkdir -p a b/testdata api rules/go/private vendor/dep .github
 touch a/BUILD.bazel a/a.go b/BUILD.bazel b/b.go b/testdata/x \
   api/BUILD.bazel api/defs.bzl \
-  BUILD.bazel .golangci.yml lint.bzl files.bzl go.sum \
+  BUILD.bazel .bazelrc .golangci.yml lint.bzl files.bzl go.sum \
   rules/go/private/tools.bzl vendor/BUILD.bazel vendor/modules.txt \
   vendor/dep/BUILD.bazel vendor/dep/.golangci.yml \
   .github/lint-packages.sh
@@ -62,6 +62,7 @@ http_archive(
 )
 EOF
 printf 'package a\n\nimport (\n\t"example.com/dep/sub"\n)\n' >a/a.go
+printf 'package dep\n\nimport "example.com/ind"\n' >vendor/dep/dep.go
 cat >b/b.go <<'EOF'
 package b
 
@@ -84,8 +85,10 @@ for file in \
   BUILD.bazel:only: \
   api/defs.bzl:only:api \
   go.sum:only: \
-  vendor/modules.txt:only:vendor \
-  vendor/dep/.golangci.yml:only:vendor/dep \
+  vendor/modules.txt:only: \
+  vendor/dep/.golangci.yml:only: \
+  vendor/dep/dep.go:only: \
+  .bazelrc:all \
   .golangci.yml:all \
   lint.bzl:all \
   files.bzl:all \
@@ -95,6 +98,26 @@ for file in \
   expect "${file#*:}" HEAD
 done
 
+# PR #943: add a module, its vendored source and a first-party importer.
+echo 'require github.com/golang-jwt/jwt/v5 v5.4.0' >>go.mod
+echo >>go.sum
+echo >>vendor/modules.txt
+mkdir -p vendor/github.com/golang-jwt/jwt/v5
+touch vendor/github.com/golang-jwt/jwt/v5/BUILD.bazel vendor/github.com/golang-jwt/jwt/v5/parser.go
+mkdir -p internal/adapter/outbound/secretprovider/githubapp
+touch internal/adapter/outbound/secretprovider/githubapp/BUILD.bazel
+printf 'package githubapp\n\nimport "github.com/golang-jwt/jwt/v5"\n' >internal/adapter/outbound/secretprovider/githubapp/githubapp.go
+git add -A
+expect only:,internal/adapter/outbound/secretprovider/githubapp HEAD
+
+# A module change with only a vendored importer selects nothing.
+sed -i.bak 's|example.com/ind v0.4.0|example.com/ind v0.5.0|' go.mod
+rm -f go.mod.bak
+echo >>go.sum
+echo >>vendor/modules.txt
+echo >>vendor/dep/dep.go
+expect only: HEAD
+
 # New module in go.mod: only root package.
 sed -i.bak '/example.com\/dep2 v1.0.0/a\	example.com/new v0.1.0' go.mod
 rm -f go.mod.bak
@@ -103,6 +126,7 @@ expect only: HEAD
 # New version of a module: root package plus direct importers only.
 sed -i.bak 's|example.com/dep v1.0.0|example.com/dep v1.1.0|' go.mod
 rm -f go.mod.bak
+echo >>vendor/dep/dep.go
 expect only:,a HEAD
 
 sed -i.bak 's|example.com/dep2 v1.0.0|example.com/dep2 v1.1.0|' go.mod

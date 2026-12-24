@@ -4,8 +4,8 @@
 
 # Usage: lint-packages.sh BASE
 # Prints the value of AFAKT_LINT_PACKAGES for the change from BASE to the
-# working tree: `only:` and the Bazel packages that hold a changed file (plus
-# direct importers of changed modules in go.mod), which //:golangci_lint_test
+# working tree: `only:` and the non-vendor Bazel packages that hold a changed
+# file (plus direct importers of changed modules in go.mod), which //:golangci_lint_test
 # and //:go_fix_test then check. It prints `all` when the change reaches how
 # they check or which linters run, or when it can't read the change.
 set -euo pipefail
@@ -206,9 +206,10 @@ packages=()
 while IFS= read -r path; do
   case $path in
   # The linters' configuration, versions and rules, and this script.
-  .golangci.yml | lint.bzl | files.bzl | rules/go/* | .github/lint-packages.sh)
+  .bazelrc | .golangci.yml | lint.bzl | files.bzl | rules/go/* | .github/lint-packages.sh)
     everything "$path changed"
     ;;
+  vendor/*) continue ;;
   go.mod) check_gomod ;;
   MODULE.bazel) check_module_bazel ;;
   *,* | '"'*) everything "can't list the package of $path" ;;
