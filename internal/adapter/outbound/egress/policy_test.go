@@ -22,11 +22,11 @@ const (
 
 var errList = errors.New("no interfaces")
 
-func fixed(addrs ...string) func() ([]netip.Addr, error) {
-	return func() ([]netip.Addr, error) {
-		own := make([]netip.Addr, 0, len(addrs))
-		for _, a := range addrs {
-			own = append(own, netip.MustParseAddr(a))
+func fixed(networks ...string) func() ([]netip.Prefix, error) {
+	return func() ([]netip.Prefix, error) {
+		own := make([]netip.Prefix, 0, len(networks))
+		for _, network := range networks {
+			own = append(own, netip.MustParsePrefix(network))
 		}
 
 		return own, nil
@@ -107,7 +107,7 @@ func TestInnerAddresses(t *testing.T) {
 
 	const host = "1.2.3.4"
 
-	policy := egress.NewPolicy(fixed(host))
+	policy := egress.NewPolicy(fixed(host + "/32"))
 
 	allow(t, policy, publicV4, "::ffff:"+publicV4, "64:ff9b::"+publicV4)
 	deny(t, policy, "10.0.0.1", "::ffff:10.0.0.1", "64:ff9b::10.0.0.1")
@@ -131,36 +131,55 @@ func TestInvalidAndZoned(t *testing.T) {
 	deny(t, policy, publicV6+"%eth0", "fe80::1%eth0", "::ffff:"+publicV4+"%eth0")
 }
 
-func TestOwnAddresses(t *testing.T) {
+func TestOwnNetworks(t *testing.T) {
 	t.Parallel()
 
-	// Each form that own may return refuses each form of the same address.
-	for _, own := range []string{publicV4, "::ffff:" + publicV4, "64:ff9b::" + publicV4} {
-		deny(t, egress.NewPolicy(fixed(own)), publicV4, "::ffff:"+publicV4, "64:ff9b::"+publicV4)
+	// Each form that own may return refuses each form of a neighbor's address.
+	for _, own := range []string{publicV4 + "/24", "64:ff9b::" + publicV4 + "/120"} {
+		policy := egress.NewPolicy(fixed(own))
+		deny(t, policy, publicV4, "93.184.216.0", "::ffff:93.184.216.255", "64:ff9b::93.184.216.1")
+		allow(t, policy, "93.184.215.255", "93.184.217.0", publicV6)
 	}
 
-	deny(t, egress.NewPolicy(fixed(publicV6+"%eth0")), publicV6)
-	allow(t, egress.NewPolicy(fixed(publicV4)), publicV6)
+	policy := egress.NewPolicy(fixed(publicV6 + "/64"))
+	deny(t, policy, publicV6, "2606:2800:220:1::", "2606:2800:220:1:ffff:ffff:ffff:ffff")
+	allow(t, policy, "2606:2800:220:0:ffff:ffff:ffff:ffff", "2606:2800:220:2::", publicV4)
 }
 
-func TestOwnAddressesChange(t *testing.T) {
+func TestOwnNetworksInvalid(t *testing.T) {
 	t.Parallel()
 
-	var own []netip.Addr
+	mapped := netip.MustParseAddr("::ffff:" + publicV4)
+	deny(t, egress.NewPolicy(func() ([]netip.Prefix, error) {
+		return []netip.Prefix{netip.PrefixFrom(mapped, 120)}, nil
+	}), publicV4)
 
-	policy := egress.NewPolicy(func() ([]netip.Addr, error) { return own, nil })
+	// An unclear network refuses everything, and never passes for no network.
+	for _, own := range []netip.Prefix{{}, netip.PrefixFrom(mapped, 95)} {
+		deny(t, egress.NewPolicy(func() ([]netip.Prefix, error) {
+			return []netip.Prefix{own}, nil
+		}), publicV4, publicV6)
+	}
+}
+
+func TestOwnNetworksChange(t *testing.T) {
+	t.Parallel()
+
+	var own []netip.Prefix
+
+	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return own, nil })
 
 	allow(t, policy, publicV4)
 
-	own = []netip.Addr{netip.MustParseAddr(publicV4)}
+	own = []netip.Prefix{netip.MustParsePrefix(publicV4 + "/32")}
 
 	deny(t, policy, publicV4)
 }
 
-func TestOwnAddressesFail(t *testing.T) {
+func TestOwnNetworksFail(t *testing.T) {
 	t.Parallel()
 
-	policy := egress.NewPolicy(func() ([]netip.Addr, error) { return nil, errList })
+	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return nil, errList })
 
 	err := policy.Check(netip.MustParseAddr(publicV4))
 	if !errors.Is(err, egress.ErrDenied) || !errors.Is(err, errList) {

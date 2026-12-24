@@ -13,7 +13,7 @@ import (
 // ErrDenied reports that a workload may not connect to an address.
 var ErrDenied = errors.New("egress destination denied")
 
-var errNoIP = errors.New("interface address without an IP address")
+var errNetwork = errors.New("no valid IP network")
 
 //nolint:gochecknoglobals // netip has no constants
 var (
@@ -54,14 +54,15 @@ var (
 // Policy refuses the addresses that no workload may connect to. No setting
 // turns a rule off, and the zero value applies all of them.
 type Policy struct {
-	own func() ([]netip.Addr, error)
+	own func() ([]netip.Prefix, error)
 }
 
-// NewPolicy returns a Policy that also refuses the addresses that own returns,
-// which are those of the host and of the afakt server. Each check calls own, so
-// a change applies at once. A nil own means the addresses of the host's network
+// NewPolicy returns a Policy that also refuses the networks that own returns:
+// those that the host is in, so that its neighbors are out of reach even with
+// public addresses, and the addresses of the afakt server. Each check calls own,
+// so a change applies at once. A nil own means the networks of the host's
 // interfaces.
-func NewPolicy(own func() ([]netip.Addr, error)) *Policy {
+func NewPolicy(own func() ([]netip.Prefix, error)) *Policy {
 	return &Policy{own: own}
 }
 
@@ -89,17 +90,29 @@ func (p *Policy) Check(addr netip.Addr) error {
 func (p *Policy) checkOwn(addr, target netip.Addr) error {
 	own := p.own
 	if own == nil {
-		own = interfaceAddrs
+		own = interfaceNetworks
 	}
 
-	addrs, err := own()
+	networks, err := own()
 	if err != nil {
-		return fmt.Errorf("%w: %s: list the host's addresses: %w", ErrDenied, addr, err)
+		return fmt.Errorf("%w: %s: list the host's networks: %w", ErrDenied, addr, err)
 	}
 
-	for _, ownAddr := range addrs {
-		if normalize(ownAddr) == target {
-			return fmt.Errorf("%w: %s belongs to the host or the server", ErrDenied, addr)
+	for _, network := range networks {
+		bits := network.Bits()
+		inner := normalize(network.Addr())
+
+		if inner.Is4() && network.Addr().Is6() {
+			bits -= nat64.Bits() // a mapped address has its IPv4 address there too
+		}
+
+		prefix := netip.PrefixFrom(inner, bits)
+		if !prefix.IsValid() {
+			return fmt.Errorf("%w: %s: %w: %s", ErrDenied, addr, errNetwork, network)
+		}
+
+		if prefix.Contains(target) {
+			return fmt.Errorf("%w: %s is in the host's or the server's %s", ErrDenied, addr, prefix)
 		}
 	}
 
@@ -119,33 +132,40 @@ func normalize(addr netip.Addr) netip.Addr {
 	return addr
 }
 
-func interfaceAddrs() ([]netip.Addr, error) {
+func interfaceNetworks() ([]netip.Prefix, error) {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return nil, fmt.Errorf("list the network interfaces: %w", err)
 	}
 
-	return parseAddrs(addrs)
+	return parseNetworks(addrs)
 }
 
-func parseAddrs(addrs []net.Addr) ([]netip.Addr, error) {
-	parsed := make([]netip.Addr, 0, len(addrs))
+func parseNetworks(addrs []net.Addr) ([]netip.Prefix, error) {
+	parsed := make([]netip.Prefix, 0, len(addrs))
 	for _, entry := range addrs {
-		var raw net.IP
+		var network netip.Prefix
 
 		switch typed := entry.(type) {
 		case *net.IPNet:
-			raw = typed.IP
+			addr, _ := netip.AddrFromSlice(typed.IP)
+			addr = addr.Unmap()
+
+			ones, size := typed.Mask.Size()
+			if size == addr.BitLen() {
+				network = netip.PrefixFrom(addr, ones)
+			}
 		case *net.IPAddr: // Windows lists anycast addresses this way.
-			raw = typed.IP
+			addr, _ := netip.AddrFromSlice(typed.IP)
+			addr = addr.Unmap()
+			network = netip.PrefixFrom(addr, addr.BitLen())
 		}
 
-		addr, ok := netip.AddrFromSlice(raw)
-		if !ok {
-			return nil, fmt.Errorf("%w: %v", errNoIP, entry)
+		if !network.IsValid() {
+			return nil, fmt.Errorf("%w: %v", errNetwork, entry)
 		}
 
-		parsed = append(parsed, addr)
+		parsed = append(parsed, network)
 	}
 
 	return parsed, nil
