@@ -3,7 +3,8 @@
 
 //go:build linux
 
-// Package boottest_test boots the published guest with a real Cloud Hypervisor.
+// Package boottest_test boots a guest with a real Cloud Hypervisor: the published
+// one, or the one in the amd64 VM archive that AFAKT_VM_BASE names.
 package boottest_test
 
 import (
@@ -25,6 +26,7 @@ import (
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -40,6 +42,9 @@ const (
 	scratchSize = 1 << 29
 	workSize    = 1 << 28
 
+	// vmBase, when set, is the absolute path of the VM archive to boot.
+	vmBase = "AFAKT_VM_BASE"
+
 	// The settings of the process that the last case kills.
 	starterDir    = "AFAKT_TEST_STARTER"
 	starterImages = "AFAKT_TEST_IMAGES"
@@ -51,13 +56,17 @@ var _ error = unix.Errno(0)
 //go:embed images.txt
 var pinned embed.FS
 
-// published is a folder with the kernel, initrd and base of the VM, and the
-// layout of the image that the guest pulls.
-type published struct {
+// guestImages is a folder with the kernel, initrd and base of the VM, and the
+// layout of the workload's image.
+type guestImages struct {
 	dir, image string
+	// disk is the image as a disk, for the guest of a supplied archive. The
+	// published guest pulls the image instead.
+	//exhaustruct:optional
+	disk imagedisk.Image
 }
 
-func (p published) layout() string { return filepath.Join(p.dir, "oci") }
+func (images guestImages) layout() string { return filepath.Join(images.dir, "oci") }
 
 // input reads a setting that names a path. A missing one fails the test.
 func input(t *testing.T, name string) string {
@@ -76,8 +85,9 @@ func input(t *testing.T, name string) string {
 	return path
 }
 
-// fetch gets the pinned images from their registry.
-func fetch(t *testing.T) published {
+// fetch gets the pinned images from their registry. A supplied VM archive takes
+// the place of the pinned one, which it then never fetches.
+func fetch(t *testing.T) guestImages {
 	t.Helper()
 
 	list, err := pinned.ReadFile("images.txt")
@@ -97,7 +107,7 @@ func fetch(t *testing.T) published {
 		t.Fatalf("images.txt names %d images, not 2", len(refs))
 	}
 
-	got := published{dir: testDir(t), image: ""}
+	got := guestImages{dir: testDir(t), image: ""}
 
 	var fetcher vmimage.Fetcher
 
@@ -106,10 +116,7 @@ func fetch(t *testing.T) published {
 	ctx, cancel := context.WithTimeout(t.Context(), fetchLimit)
 	defer cancel()
 
-	_, _, err = fetcher.Archive(ctx, refs[0], "amd64", got.dir)
-	if err != nil {
-		fetchFailed(t, refs[0], err)
-	}
+	supplied := guestFiles(ctx, t, fetcher, refs[0], got.dir)
 
 	digest, err := fetcher.Image(ctx, refs[1], "amd64", got.layout())
 	if err != nil {
@@ -118,7 +125,45 @@ func fetch(t *testing.T) published {
 
 	got.image = "alpine@" + digest
 
+	if supplied {
+		cache, err := imagedisk.Open(filepath.Join(got.dir, "images"))
+		if err == nil {
+			got.disk, err = cache.Image(ctx, got.layout(), "amd64", "")
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	return got
+}
+
+// guestFiles puts the VM's kernel, initrd and base into dir: those of the
+// supplied archive, or of the pinned one. It reports whether one was supplied.
+func guestFiles(
+	ctx context.Context, t *testing.T, fetcher vmimage.Fetcher, pin, dir string,
+) bool {
+	t.Helper()
+
+	archive, supplied := os.LookupEnv(vmBase)
+
+	switch {
+	case !supplied:
+		_, _, err := fetcher.Archive(ctx, pin, "amd64", dir)
+		if err != nil {
+			fetchFailed(t, pin, err)
+		}
+	case !filepath.IsAbs(archive):
+		t.Fatalf("%s isn't an absolute path: %q", vmBase, archive)
+	default:
+		err := vmimage.Unpack(archive, "amd64", dir)
+		if err != nil {
+			t.Fatalf("%s: %v", vmBase, err)
+		}
+	}
+
+	return supplied
 }
 
 // fetchFailed ends the test. For a pin that the registry no longer has, it says
@@ -148,8 +193,8 @@ func sparse(t *testing.T, path string, size int64) {
 	}
 }
 
-// machine names the published files and makes fresh disks in dir.
-func machine(t *testing.T, images published, dir string) workload.Machine {
+// machine names the guest's files and makes fresh disks in dir.
+func machine(t *testing.T, images guestImages, dir string) workload.Machine {
 	t.Helper()
 
 	base := filepath.Join(images.dir, "base")
@@ -170,16 +215,22 @@ func machine(t *testing.T, images published, dir string) workload.Machine {
 		panic(fmt.Sprint("measure the base disk: ", err))
 	}
 
+	disks := []workload.Disk{
+		{Name: "base", Path: base, ReadOnly: true},
+		{Name: "scratch", Path: scratch, ReadOnly: false},
+		{Name: "work", Path: work, ReadOnly: false},
+	}
+	// The process that the last case kills boots without it: it runs no command.
+	if images.disk.Disk != "" {
+		disks = append(disks, workload.Disk{Name: "image", Path: images.disk.Disk, ReadOnly: true})
+	}
+
 	return workload.Machine{
 		Kernel: filepath.Join(images.dir, "kernel"), Initrd: filepath.Join(images.dir, "initrd"),
 		CommandLine: fmt.Sprintf("panic=1 afakt.base=%d afakt.scratch=%d afakt.work=%d",
 			info.Size(), scratchSize, workSize),
 		VCPUs: 2, MemoryBytes: memory, GuestPort: guestPort,
-		Disks: []workload.Disk{
-			{Name: "base", Path: base, ReadOnly: true},
-			{Name: "scratch", Path: scratch, ReadOnly: false},
-			{Name: "work", Path: work, ReadOnly: false},
-		},
+		Disks: disks,
 	}
 }
 
@@ -240,7 +291,7 @@ func destroy(running port.VM) error {
 // which fails whatever still waits for the guest.
 //
 //nolint:ireturn // The driver returns the VM port.
-func boot(t *testing.T, images published, dir string) (port.VM, guest) {
+func boot(t *testing.T, images guestImages, dir string) (port.VM, guest) {
 	t.Helper()
 
 	driver := cloudhypervisor.New(
@@ -353,7 +404,7 @@ func exit(t *testing.T, running port.VM, want workload.VMExitReason) {
 	}
 }
 
-func runAndShutdown(t *testing.T, images published) {
+func runAndShutdown(t *testing.T, images guestImages) {
 	t.Helper()
 
 	dir := testDir(t)
@@ -363,12 +414,14 @@ func runAndShutdown(t *testing.T, images published) {
 	t.Logf("start to the guest's first answer: %v", time.Since(began))
 	began = time.Now()
 
-	release := connected.run(t, images.image, "uname", "-r")
-	if !strings.HasSuffix(release, "-afakt-virtio-amd64") {
-		t.Fatalf("uname -r = %q", release)
+	output := connected.run(t, "sh", "-c", "id -u && uname -r")
+
+	account, release, _ := strings.Cut(output, "\n")
+	if account != "1000" || !strings.HasSuffix(release, "-afakt-virtio-amd64") {
+		t.Fatalf("id -u && uname -r = %q", output)
 	}
 
-	t.Logf("image and command: %v, guest kernel %s", time.Since(began), release)
+	t.Logf("image and command: %v, user %s, guest kernel %s", time.Since(began), account, release)
 	began = time.Now()
 
 	err := connected.shutdown()
@@ -381,7 +434,7 @@ func runAndShutdown(t *testing.T, images published) {
 	noSockets(t, dir)
 }
 
-func destroyRunning(t *testing.T, images published) {
+func destroyRunning(t *testing.T, images guestImages) {
 	t.Helper()
 
 	dir := testDir(t)
@@ -410,7 +463,7 @@ func TestStarter(t *testing.T) {
 		return
 	}
 
-	boot(t, published{dir: os.Getenv(starterImages), image: ""}, dir)
+	boot(t, guestImages{dir: os.Getenv(starterImages), image: ""}, dir)
 
 	_, err := fmt.Println("ready") // The parent reads it.
 	if err != nil {
@@ -420,7 +473,7 @@ func TestStarter(t *testing.T) {
 	time.Sleep(vmLimit)
 }
 
-func killStarter(t *testing.T, images published) {
+func killStarter(t *testing.T, images guestImages) {
 	t.Helper()
 
 	dir := testDir(t)
@@ -480,7 +533,7 @@ func TestBoot(t *testing.T) {
 
 	for _, test := range []struct {
 		name string
-		run  func(*testing.T, published)
+		run  func(*testing.T, guestImages)
 	}{
 		{"run and shut down", runAndShutdown},
 		{"destroy", destroyRunning},

@@ -97,7 +97,7 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 	}
 	defer func() { _ = os.Remove(archive) }()
 
-	err = unpack(archive, arch, dir)
+	err = Unpack(archive, arch, dir)
 	if err != nil {
 		// A bad publication stays out of the cache.
 		_ = os.Remove(Cache{Dir: p.Cache}.entry(layer.Digest.String()))
@@ -109,10 +109,11 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 	return nil
 }
 
-// unpack writes the named files of the archive into dir and verifies them
-// against its checksums and against arch.
-func unpack(archive, arch, dir string) error {
-	//nolint:gosec // Verified content in a private folder.
+// Unpack writes the named files of the VM archive at archive into dir, a private
+// folder of the caller, and verifies them against its checksums and against
+// arch. After an error, don't use what it wrote.
+func Unpack(archive, arch, dir string) error {
+	//nolint:gosec // The caller's archive.
 	file, err := os.Open(archive)
 	if err != nil {
 		return errors.Join(err)
