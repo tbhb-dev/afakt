@@ -98,6 +98,15 @@ func checkDamagedExit(t *testing.T, provider Provider) {
 	if err != nil || view.State != workload.LocalExited || len(view.Damaged) != 1 {
 		t.Fatalf("damaged exit record: %+v, %v", view, err)
 	}
+
+	// A lock that can't be opened, here a link to itself, leaves the state unknown.
+	err = errors.Join(os.Remove(path), os.Symlink(path, path))
+	view, viewErr = provider.View("older")
+
+	err = errors.Join(err, viewErr)
+	if err != nil || view.State != workload.LocalUnknown {
+		t.Fatalf("damaged owner lock: %+v, %v", view, err)
+	}
 }
 
 // summarize writes one part for each workload.

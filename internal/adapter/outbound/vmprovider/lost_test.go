@@ -70,9 +70,10 @@ func TestDiscard(t *testing.T) {
 
 	running, err := provider.Lost("one")
 	held := provider.DiscardLost("one")
+	specs, _, listErr := provider.Running()
 
-	if running || err != nil || !errors.Is(held, errHeld) {
-		t.Fatalf("running: %v, %v, %v", running, err, held)
+	if running || errors.Join(err, listErr) != nil || !errors.Is(held, errHeld) || len(specs) != 1 {
+		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
 	}
 
 	end()
@@ -86,7 +87,11 @@ func TestDiscard(t *testing.T) {
 		t.Fatalf("lost: %v, %v, %v", lost, err, statErr)
 	}
 
-	err = provider.DiscardLost("one")
+	// A reader holds the lock only for an instant, so a discard waits for it.
+	reader, readErr := files.TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
+	time.AfterFunc(2*retryDelay, func() { _ = reader.Unlock() })
+
+	err = errors.Join(readErr, provider.DiscardLost("one"))
 	_, unknown := provider.Lost("one")
 
 	_, logErr = os.Stat(log)

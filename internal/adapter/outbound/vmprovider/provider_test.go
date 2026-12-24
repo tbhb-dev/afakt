@@ -6,8 +6,11 @@
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
 import (
+	"errors"
 	"net"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +18,33 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
+
+// Each of these is refused before anything reaches a supervisor.
+func TestEarlyRefusals(t *testing.T) {
+	t.Parallel()
+
+	var handle guest
+
+	var plan boot
+
+	var spec workload.WorkloadSpec
+
+	var provider Provider
+
+	// Nothing can be made under a device.
+	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/a/control"
+	spec.Egress, provider.Sockets = workload.EgressOpen, strings.Repeat("x", maxSocketPath)
+
+	_, logErr := handle.openSupervisorLog()
+	_, listenErr := plan.listen(nil)
+	_, launchErr := provider.Launch(t.Context(), spec)
+	deep := provider.CheckControlPath()
+
+	if logErr == nil || listenErr == nil ||
+		!errors.Is(launchErr, workload.ErrUnsupported) || !errors.Is(deep, os.ErrInvalid) {
+		t.Fatal(logErr, listenErr, launchErr, deep)
+	}
+}
 
 func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	// Keep the socket path below the Unix address limit under Bazel.
