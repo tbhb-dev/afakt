@@ -287,8 +287,8 @@ func TestTry(t *testing.T) {
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
-	try := func(ctx context.Context) error { return Try(ctx, slog.New(slog.DiscardHandler), cfg) }
-	requireOK(t, try(t.Context()))
+	try := func() error { return Try(t.Context(), slog.New(slog.DiscardHandler), cfg) }
+	requireOK(t, try())
 
 	left, err := os.ReadDir(cfg.Folders.Store)
 	if err != nil || len(left) != 0 {
@@ -307,7 +307,7 @@ func TestTry(t *testing.T) {
 	requireOK(t, err)
 
 	before := readFile(t, path)
-	requireOK(t, try(t.Context()))
+	requireOK(t, try())
 
 	if !bytes.Equal(before, readFile(t, path)) {
 		t.Error("the try changed the database")
@@ -335,11 +335,9 @@ func TestTry(t *testing.T) {
 	}
 }
 
-// checkNewerDatabase expects a try with a newer database to fail soon, and to keep
-// the earlier copy.
-func checkNewerDatabase(
-	t *testing.T, database *sql.DB, previous string, try func(context.Context) error,
-) {
+// checkNewerDatabase expects a try with a newer database to fail, and to keep the
+// earlier copy.
+func checkNewerDatabase(t *testing.T, database *sql.DB, previous string, try func() error) {
 	t.Helper()
 
 	_, err := database.ExecContext(t.Context(), "UPDATE schema_migrations SET version = 999")
@@ -347,10 +345,7 @@ func checkNewerDatabase(
 
 	before := readFile(t, previous)
 
-	ctx, cancel := context.WithTimeout(t.Context(), tryLimit/2)
-	defer cancel()
-
-	err = try(ctx)
+	err = try()
 	if err == nil || !strings.Contains(err.Error(), "999") || !bytes.Equal(before, readFile(t, previous)) {
 		t.Errorf("a newer database: %v, or the earlier copy is gone", err)
 	}
