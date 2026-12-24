@@ -134,6 +134,8 @@ func call[P, R any](
 func TestContainer(t *testing.T) {
 	t.Parallel()
 
+	const streams = "streams_unsupported"
+
 	subject, daemon, ended := workload(t)
 	_, early := call(t, subject.ContainerStart, `{"name":"main"}`)
 	got := []string{early} //nolint:prealloc // It grows as the calls are made.
@@ -169,9 +171,9 @@ func TestContainer(t *testing.T) {
 	got = append(got, unsupported, failed, repeated, changed)
 
 	if !slices.Equal(got, []string{
-		"no_such_container", "unknown_user", "streams_unsupported", "streams_unsupported",
+		"no_such_container", "unknown_user", streams, streams,
 		"<nil>", "<nil>", "container_exists", //nolint:goconst // What each call returned.
-		"streams_unsupported", "<nil>", "<nil>", "container_started",
+		streams, "<nil>", "<nil>", "container_started",
 	}) || !started.Started || again.Started || exit.Code == nil || *exit.Code != 127 {
 		t.Fatal(got, started, again, exit)
 	}
@@ -180,14 +182,12 @@ func TestContainer(t *testing.T) {
 func TestHeldContainerStops(t *testing.T) {
 	t.Parallel()
 
-	const grace = 50 * time.Millisecond
-
 	subject, daemon, ended := workload(t)
 	_, created := call(t, subject.ContainerCreate, held)
 	_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
 	begun := time.Now()
 
-	subject.Stop(t.Context(), grace)
+	subject.Stop(t.Context(), 50*time.Millisecond)
 
 	exit := <-ended
 	_, create := call(t, subject.ContainerCreate, held)
@@ -198,7 +198,7 @@ func TestHeldContainerStops(t *testing.T) {
 		!slices.Equal(daemon.signals, []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL}) ||
 		!slices.Equal([]string{created, started, create, start},
 			[]string{"<nil>", "<nil>", "shutting_down", "shutting_down"}) ||
-		time.Since(begun) < grace || exit.Code == nil || *exit.Code != 137 {
+		time.Since(begun) < 50*time.Millisecond || exit.Code == nil || *exit.Code != 137 {
 		t.Fatal(daemon.spec, daemon.signals, created, started, create, start, exit)
 	}
 }
