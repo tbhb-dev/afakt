@@ -4,7 +4,7 @@ title: Command-line UX for agents
 description: Specify agent output, exit status, result schemas, and write behavior.
 x-afakt-id: 01mamj1drre31b7zgknm9ezee3
 x-afakt-rules-status: approved
-x-afakt-scope: These rules apply to public result commands in the afakt command-line tool. The compatibility rule also applies when porting a result command, hook, or wrapper with an existing protocol.
+x-afakt-scope: These rules apply to public result commands in the afakt command-line tool. The compatibility rule also applies when porting a result command, hook, or wrapper with an existing protocol. The [command-line guide](../../content/docs/knowledge/design/cli/index.mdx) shows how commands look, sound, and behave.
 x-afakt-rules:
   ux-cli-agent-001:
     level: must
@@ -16,6 +16,8 @@ x-afakt-rules:
         shows: "`TestOutputFlags` sets flags, `AFAKT_OUTPUT`, an agent marker (`AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID`), and a terminal beside weaker sources, and `OutputFlags.Mode` returns the format of the strongest one."
       - method: inspection
         shows: Each result command takes its format from `OutputFlags.Mode`, and passes it the real environment and whether standard output is a terminal.
+      - method: inspection
+        shows: A result command that gets two flags in conflict, such as `--json --plain`, or takes its format from an unknown value of `--format` or `AFAKT_OUTPUT`, ends with an error message about it.
   ux-cli-agent-002:
     level: must
     rule: Use compact JSON for structured reads and short plain text for acknowledgments by default in agent mode.

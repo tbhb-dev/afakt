@@ -4,7 +4,7 @@ title: Human command-line experience
 description: Help, flags, errors, and accessible terminal output for command-line users.
 x-afakt-id: 01mamj1ds2ecqr4h6s4aj87byp
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to help and human-facing behavior for Go command-line result commands.
+x-afakt-scope: This standard applies to help and human-facing behavior for Go command-line result commands. The [command-line guide](../../content/docs/knowledge/design/cli/index.mdx) shows how commands look, sound, and behave.
 x-afakt-rules:
   ux-cli-human-001:
     level: must

@@ -33,7 +33,7 @@ x-afakt-rules:
     reason: One owner per value prevents drift. [React](https://react.dev/learn/choosing-the-state-structure)
     verification:
       - method: inspection
-        shows: An open menu, a hovered row, or an unsent draft that only one component reads is a `useState` in that component, and no parent, context, or store has a copy.
+        shows: An open menu, a hovered row, or an unsent draft that only one component reads stays in that component, for example in `useState` or in a native `<dialog>`, and no parent, context, or store has a copy.
   web-005:
     level: should
     rule: Derive display values during render instead of storing them in state.
@@ -78,7 +78,7 @@ x-afakt-rules:
         program: //design:raw_values_test
         shows: In `design/`, no style sheet, style block, or `style` attribute has a literal color, size, or duration where a token belongs, except beside a comment with the reason.
       - method: inspection
-        shows: In `docs/src`, and in an attribute such as `fill` anywhere, each color, size, and duration comes from a token, and no color in `design/` or `docs/src` comes straight from a palette, such as `--afakt-palette-red-9`, in place of a token for its role, such as `--afakt-color-fg-default`.
+        shows: In `docs/src`, and in an attribute such as `fill` anywhere, each color, size, and duration that the design shares, such as one that a token already has, comes from a token, and no such color in `design/` or `docs/src` comes straight from a palette, such as `--afakt-palette-red-9`, in place of a token for its role, such as `--afakt-color-fg-default`.
   web-014:
     level: should
     rule: Use a shared component or a native control before building a new control.
@@ -107,7 +107,10 @@ x-afakt-rules:
     verification:
       - method: test
         program: bazel test
-        shows: "`axe` doesn't find a violation of the Web Content Accessibility Guidelines (WCAG), level A or AA, in what each story in `design/packages` first renders, or on the docs pages where a browser test runs it."
+        shows: In the targets below `//design/packages` whose names end in `_stories`, such as `//design/packages/ui/Button:Button_tests_stories`, `axe` doesn't find a violation of the Web Content Accessibility Guidelines (WCAG), level A or AA, in what each story first renders.
+      - method: test
+        program: bazel test
+        shows: In `//docs:lightbox_test`, `//docs:requirements_page_test`, `//docs:rules_page_test`, `//docs:terms_page_test`, and `//docs:theme_test`, `axe` doesn't find such a violation on the docs pages that the tests open.
       - method: inspection
         shows: A browser test or a note in the pull request shows, for each changed page or flow and its loading, empty, and error states, that every action works from the keyboard with a visible focus, that each control has a name for a screen reader, and that text has enough contrast.
   web-019:
