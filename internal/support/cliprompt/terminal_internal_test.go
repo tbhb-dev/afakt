@@ -104,6 +104,25 @@ func TestPipe(t *testing.T) {
 	}
 }
 
+// The input closes before an answer, or in a paste after one.
+func TestClosedPipe(t *testing.T) {
+	t.Parallel()
+
+	for input, want := range map[string]error{"": io.EOF, "y" + start: nil} {
+		terminal, typed := openPipe(t)
+		_, _ = typed.WriteString(input)
+		_ = typed.Close()
+		began := time.Now()
+
+		err := terminal.answer(t.Context(), func(key) (bool, error) { return true, nil })
+		terminal.discard()
+
+		if took := time.Since(began); !errors.Is(err, want) || took >= 900*time.Millisecond {
+			t.Errorf("%q: took %v: %v", input, took, err)
+		}
+	}
+}
+
 func TestNewReaderRefuses(t *testing.T) {
 	t.Parallel()
 
