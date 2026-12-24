@@ -28,6 +28,7 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const (
@@ -77,7 +78,7 @@ func newFixture(t *testing.T) *fixture {
 	list.sign(root)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.FileServer(http.Dir(list.dir)).ServeHTTP(w, r)
+		testkit.FileServer(list.dir).ServeHTTP(w, r)
 	}))
 	t.Cleanup(server.Close)
 	list.url = server.URL

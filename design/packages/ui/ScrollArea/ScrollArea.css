@@ -1,5 +1,5 @@
 .rx-scroll {
-  width: var(--afakt-layout-width-lane);
+  width: min(var(--afakt-layout-width-lane), 100%);
   background: var(--afakt-color-surface-level-1);
 }
 .rx-viewport {

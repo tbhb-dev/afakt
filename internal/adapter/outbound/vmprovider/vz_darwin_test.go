@@ -80,7 +80,7 @@ func TestAcceptGuestTimeout(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 
 	conn, err := acceptGuest(listener, time.Millisecond)
-	if conn != nil || !errors.Is(err, net.ErrClosed) {
+	if conn != nil || !errors.Is(err, errNoGuest) {
 		t.Fatalf("boot timeout: %v, %v", conn, err)
 	}
 }
@@ -317,7 +317,7 @@ type endingVM struct {
 	destroyed atomic.Bool
 }
 
-func (*endingVM) Guest() net.Listener              { return nil }
+func (*endingVM) Guest() net.Listener              { return new(net.TCPListener) }
 func (v *endingVM) Exited() <-chan workload.VMExit { return v.exited }
 
 func (v *endingVM) Destroy(context.Context) error {

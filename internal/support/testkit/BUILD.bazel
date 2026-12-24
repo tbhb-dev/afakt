@@ -11,6 +11,7 @@ go_library(
     testonly = True,
     srcs = [
         "doc.go",
+        "files.go",
         "scripts.go",
         "service.go",
     ],
