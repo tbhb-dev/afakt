@@ -11,7 +11,7 @@ esac
 busybox=1.37.0-r24
 set -- brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
   c-ares=1.34.9-r0 ca-certificates-bundle=20261020-r0 containerd=2.1.5-r2 \
-  containerd-ctr=2.1.5-r2 e2fsprogs=1.47.2-r2 e2fsprogs-libs=1.47.2-r2 \
+  e2fsprogs=1.47.2-r2 e2fsprogs-libs=1.47.2-r2 \
   git=2.49.1-r0 git-init-template=2.49.1-r0 gmp=6.3.0-r3 iproute2=6.15.0-r0 \
   iproute2-minimal=6.15.0-r0 iproute2-ss=6.15.0-r0 iproute2-tc=6.15.0-r0 \
   libblkid=2.41.6-r1 libcap2=2.78-r0 libcom_err=1.47.2-r2 \

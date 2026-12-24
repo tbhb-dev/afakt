@@ -78,6 +78,8 @@ linters:
             - pkg: go.tbhb.dev/afakt/internal/support/testkit
             - pkg: math/rand$
               desc: "Use math/rand/v2 instead"
+            - pkg: golang.org/x/net/bpf
+              desc: "only a test runs a BPF program here"
         "non-main files":
           files:
             - "!**/cmd/*/main.go"
@@ -135,7 +137,7 @@ linters:
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
       # Exceptions to "crypto building blocks", one entry per package.
-      # Reason: under audit
+      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
