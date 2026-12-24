@@ -100,14 +100,14 @@ x-afakt-rules:
     reason: A command reads each repository file from its own place and reports a broken checkout.
     verification:
       - method: inspection
-        shows: If a command starts outside a checkout or inside a Git directory, the loader opens none of the three repository files, and a `.git` entry that it can't read or follow is an error.
+        shows: If a command starts outside a checkout or inside a Git directory, the loader doesn't open `.afakt/config.toml` or a file of a Git directory, and a `.git` entry that it can't read or follow is an error.
   configuration-012:
     level: must
     rule: Ignore `GIT_DIR`, `GIT_WORK_TREE`, and `GIT_COMMON_DIR` during discovery.
     reason: An inherited Git override can't move the repository layers.
     verification:
       - method: inspection
-        shows: The code that looks for the checkout goes by the folders on disk, and none of the three variables is in it.
+        shows: The code that looks for the checkout goes by the folders on disk, and doesn't look up `GIT_DIR`, `GIT_WORK_TREE`, or `GIT_COMMON_DIR`.
   configuration-013:
     level: must
     rule: When `AFAKT_CONFIG` is nonempty, use it to replace layers 2 to 6 for a client or layers 2 and 3 for a server or worker.
@@ -252,7 +252,7 @@ x-afakt-rules:
     reason: Starting a service in a checkout must never let that checkout control the service.
     verification:
       - method: inspection
-        shows: If the server or the worker starts inside a checkout, the loader opens none of the checkout's three files.
+        shows: If the server or the worker starts inside a checkout, the loader doesn't open its `.afakt/config.toml` or the configuration files in its Git directories.
   configuration-032:
     level: must
     rule: On Linux, follow the [Linux directories](../../content/docs/knowledge/engineering/guides/configuration.md#linux-directories) table.
