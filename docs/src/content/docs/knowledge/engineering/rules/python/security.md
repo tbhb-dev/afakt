@@ -6,7 +6,7 @@ title: Python security standard
 description: Start child processes from argument lists, parse untrusted input safely, and keep secrets and file modes tight.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -39,7 +39,7 @@ This standard covers child processes, untrusted input, secrets, files, and outbo
 | `python-security-007` | `must` | Join a path from untrusted input to a base directory, and refuse a result outside the base. | A crafted name can't leave the directory. | Pull request review |
 | `python-security-008` | `must` | Verify the certificate on each outbound call, and never pass `verify=False`. | An unverified connection accepts any peer. | Pull request review |
 | `python-security-009` | `must` | Give each outbound call a timeout. | A hung peer can't hang the tool. | Pull request review |
-| `python-security-010` | `must` | Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../vulnerabilities.md). | A lock file can acquire a finding without a code change. | Pull request review |
+| `python-security-010` | `must` | Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../vulnerabilities.md). | A lock file can get a finding without a code change. | Pull request review |
 
 ## How it's checked
 
