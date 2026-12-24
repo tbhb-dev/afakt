@@ -19,17 +19,18 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// Config holds the server settings, port and its origin. Zero requests a free port.
+// Config holds the server settings, port and its origin, and the version of the
+// program. Zero requests a free port.
 type Config struct {
 	Addresses
 
 	Folders Folders
 
-	Version string // Of the program, which sets it itself.
-
 	Port   uint16
 	Source string
 	Server Server
+
+	Version string
 
 	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
 }
@@ -43,11 +44,11 @@ func defaults(defaultPort uint16) Config {
 
 	return Config{
 		Folders:         folders,
-		Version:         "",
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresDirectURL: "", PostgresPasswordFile: "",
 		NATSCredsFile:     "",
 		WebhookSecretFile: "",
+		Version:           "",
 
 		Port:   defaultPort,
 		Source: "default",

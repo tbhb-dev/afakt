@@ -53,6 +53,7 @@ func TestDiagnostics(t *testing.T) {
 
 	var got config.Config
 
+	deps.Version = "v1.2.3"
 	deps.LookupEnv = func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
 	deps.ServerRun = func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got = cfg
@@ -62,10 +63,10 @@ func TestDiagnostics(t *testing.T) {
 
 	var out strings.Builder
 
-	deps.Stdout, deps.Stderr, deps.Version = &out, &out, "v1"
+	deps.Stdout, deps.Stderr = &out, &out
 
 	if root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server, "start"}) != 1 ||
-		got.Port != 8080 || got.Version != "v1" || !strings.HasPrefix(out.String(), "error: failure: unauthenticated-bind:") {
+		got.Port != 8080 || !strings.HasPrefix(out.String(), "error: failure: unauthenticated-bind:") {
 		t.Fatalf("start: %s", out.String())
 	}
 
@@ -85,7 +86,8 @@ func checkFlags(t *testing.T, deps factory.Factory, got *config.Config) {
 
 	err := cmd.ExecuteContext(t.Context())
 	if err != nil || got.Port != 42 || got.PostgresURL != "postgres://db" ||
-		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" {
+		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" ||
+		got.Version != deps.Version {
 		t.Fatalf("start: %+v, %v", got, err)
 	}
 }

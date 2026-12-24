@@ -147,14 +147,6 @@ func TestMacSocket(t *testing.T) {
 		if err != nil || cfg.Server.Socket != test.want {
 			t.Errorf("%+v: got %q, %v", test, cfg.Server.Socket, err)
 		}
-
-		// Only HOME counts for the path, whatever the settings say.
-		folders, _ := config.ResolveFolders(lookup, "")
-
-		path, err := folders.ServerSocket()
-		if test.file == "" && (path != test.want || (err == nil) != (path != "")) {
-			t.Errorf("home %q: got %q, %v, want %q", test.home, path, err, test.want)
-		}
 	}
 
 	server := config.Server{

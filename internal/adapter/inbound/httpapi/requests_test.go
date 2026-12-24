@@ -6,7 +6,6 @@ package httpapi_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,12 +23,12 @@ func TestDrain(t *testing.T) {
 	work := func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNoContent)
 	}
-	get := func() *httptest.ResponseRecorder {
+	get := func() int {
 		answer := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		requests.Count(http.HandlerFunc(work)).ServeHTTP(answer, request)
 
-		return answer
+		return answer.Code
 	}
 
 	first, _ := requests.Begin()
@@ -42,17 +41,15 @@ func TestDrain(t *testing.T) {
 	first()
 	first()
 
-	if !began || stops != 0 || requests.Running() != 1 || get().Code != http.StatusNoContent {
+	if !began || stops != 0 || requests.Running() != 1 || get() != http.StatusNoContent {
 		t.Errorf("busy: %d stops, %d running", stops, requests.Running())
 	}
 
 	second()
 	requests.Drain(stop)
 
-	answer := get()
-	if stops != 1 || answer.Code != http.StatusServiceUnavailable ||
-		!strings.Contains(answer.Body.String(), `"code":"server-stopping"`) {
-		t.Errorf("quiet: %d stops, answer %d %s", stops, answer.Code, answer.Body)
+	if code := get(); stops != 1 || code != http.StatusServiceUnavailable {
+		t.Errorf("quiet: %d stops, answer %d", stops, code)
 	}
 
 	var idle httpapi.Requests

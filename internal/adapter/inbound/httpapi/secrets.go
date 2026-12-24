@@ -50,27 +50,20 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 				writer.Header().Set("Connection", "close")
 			}
 
-			if err != nil {
-				writeProblem(writer, secretProblem(request.Context(), log, err))
+			writer.Header().Set("Content-Type", "application/json")
 
-				return
+			if err != nil {
+				writer.Header().Set("Content-Type", "application/problem+json")
+
+				status, body = secretProblem(request.Context(), log, err)
 			}
 
-			writeAnswer(writer, "application/json", status, body)
+			writer.Header().Set("Cache-Control", "no-store")
+			writer.WriteHeader(status)
+			// The caller has gone if this fails.
+			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
 	}
-}
-
-func writeProblem(writer http.ResponseWriter, problem serverv1.Error) {
-	writeAnswer(writer, "application/problem+json", problem.Status, problem)
-}
-
-func writeAnswer(writer http.ResponseWriter, kind string, status int, body any) {
-	writer.Header().Set("Content-Type", kind)
-	writer.Header().Set("Cache-Control", "no-store")
-	writer.WriteHeader(status)
-	// The caller has gone if this fails.
-	_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 }
 
 // RegisterSecrets adds the routes of secrets. They answer only a caller that
@@ -141,14 +134,18 @@ var secretProblems = []struct {
 
 // secretProblem answers an error in words that hold nothing of the error's text, except
 // the detail of a provider's error, which is in afakt's own words.
-func secretProblem(ctx context.Context, log *slog.Logger, err error) serverv1.Error {
+func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
 	provider, isProvider := errors.AsType[*port.SecretError](err)
-	body := newProblem(http.StatusInternalServerError, "internal-error",
-		"the server's log says what failed")
+	status := http.StatusInternalServerError
+	trace := [16]byte{}
+
+	var body serverv1.Error
+
+	body.Code, body.Detail = "internal-error", "the server's log says what failed"
 
 	for _, known := range secretProblems {
 		if errors.Is(err, known.cause) || isProvider && known.code == string(provider.Code) {
-			body = newProblem(known.status, known.code, known.message)
+			status, body.Code, body.Detail = known.status, known.code, known.message
 
 			break
 		}
@@ -158,23 +155,16 @@ func secretProblem(ctx context.Context, log *slog.Logger, err error) serverv1.Er
 		body.Detail = provider.Detail
 	}
 
-	body.Errors = fieldErrors(err, body.Detail)
+	rand.Read(trace[:])
 
-	if body.Status >= http.StatusInternalServerError && body.Code != cancelled {
+	body.Title, body.Status = http.StatusText(status), status
+	body.TraceId, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
+
+	if status >= http.StatusInternalServerError && body.Code != cancelled {
 		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceId)
 	}
 
-	return body
-}
-
-func newProblem(status int, code, detail string) serverv1.Error {
-	trace := [16]byte{}
-	rand.Read(trace[:])
-
-	return serverv1.Error{
-		Title: http.StatusText(status), Status: status, Code: code, Detail: detail,
-		TraceId: hex.EncodeToString(trace[:]), Errors: nil,
-	}
+	return status, body
 }
 
 // secretChanged reports that a secret became unusable after somebody looked up its ID.

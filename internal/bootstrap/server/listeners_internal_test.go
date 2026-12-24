@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
@@ -58,14 +60,27 @@ func listenerConfig(host, socket string) config.Config {
 	return config.Config{
 		Addresses:            addresses,
 		Folders:              folders,
-		Version:              "v1",
 		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
+		Version: "test",
 
 		Port: 0, Source: "test",
 		Server: config.Server{
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 		},
+	}
+}
+
+func wantStatus(t *testing.T, socket string, pid, requests int) {
+	t.Helper()
+
+	client := serverapi.New(func() (string, error) { return socket, nil })
+	version := listenerConfig("", socket).Version
+	want := port.ServerStatus{Version: version, PID: pid, Requests: requests}
+
+	got, err := client.ServerStatus(t.Context())
+	if err != nil || got != want {
+		t.Errorf("status: got %+v, %v, want %+v", got, err, want)
 	}
 }
 

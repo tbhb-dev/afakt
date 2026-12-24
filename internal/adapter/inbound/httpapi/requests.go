@@ -44,8 +44,7 @@ func (r *Requests) Count(next http.Handler) http.Handler {
 		if !ok {
 			// Without this, net/http reads the body before it sends the answer.
 			writer.Header().Set("Connection", "close")
-			writeProblem(writer, newProblem(unavailable, "server-stopping",
-				"the server is about to stop, so try again shortly"))
+			http.Error(writer, "the server is about to stop, so try again shortly", unavailable)
 
 			return
 		}

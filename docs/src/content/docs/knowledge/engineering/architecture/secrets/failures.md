@@ -60,10 +60,12 @@ The gateway answers in the form that the vendor uses, because the agent's own pr
 | --- | --- | --- |
 | A refresh takes up to 60 seconds | None, the request waits | No |
 | A refresh takes longer | `503` | No |
-| Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-unavailable` | Yes |
+| Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-locked` | Yes |
 | Vendor's tool missing for a refresh | `503`, `tool-missing` | Yes |
-| Secret expired, revoked, or missing | `401`, `secret-needs-rotation` | Yes |
-| Secret [deleted](rotation.md#deletion) during the launch | `401`, `secret-not-found` | Yes |
+| Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
+| Secret's value missing from the store | `403`, `secret-missing` | Yes |
+| Vendor refuses the secret with a `401` | `403`, `secret-refused` | No |
+| Secret [deleted](rotation.md#deletion) during the launch | `403`, `secret-not-found` | Yes |
 
 The message says what the person who runs afakt has to do. The name of the secret isn't in it.
 
