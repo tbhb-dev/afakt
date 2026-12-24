@@ -38,6 +38,9 @@ type Fetcher struct {
 	Progress  *Progress         // Shared by fetches at the same time. Nil shows none.
 	Transport http.RoundTripper // Nil uses the default one.
 	Silence   time.Duration     // How long no byte may arrive. Zero means 30 seconds.
+	// Verify gets the digest that the reference stands for and the Sigstore bundles
+	// beside it, before any part of the image arrives. Nil checks no signature.
+	Verify func(ctx context.Context, digest string, bundles [][]byte) error
 }
 
 // pull fetches from one repository.

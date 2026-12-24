@@ -8,14 +8,17 @@ package vmimage_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -29,6 +32,8 @@ const (
 	imageRepo = "test/alpine"
 	imageWait = time.Second
 )
+
+var errRefused = errors.New("nobody signed it")
 
 type intercept = func(http.ResponseWriter, *http.Request, []byte) bool
 
@@ -350,5 +355,201 @@ func TestImageRefused(t *testing.T) {
 	err = fix.image(t.Context(), t)
 	if err == nil || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("bad reference: %v", err)
+	}
+}
+
+// checked sets a check of signatures that returns result, and returns what it got:
+// the digest, and then each bundle.
+func (fix *imageFixture) checked(result error) *[]string {
+	got := new([]string)
+
+	fix.fetcher.Verify = func(_ context.Context, digest string, bundles [][]byte) error {
+		*got = append(*got, digest)
+		for _, bundle := range bundles {
+			*got = append(*got, string(bundle))
+		}
+
+		return result
+	}
+
+	return got
+}
+
+// parts lists what the cache has of any image, finished or not.
+func (fix *imageFixture) parts(t *testing.T) []string {
+	t.Helper()
+
+	blobs, err := filepath.Glob(filepath.Join(fix.fetcher.Cache, "blobs", "*"))
+	partial, partialErr := filepath.Glob(filepath.Join(fix.fetcher.Cache, "partial", "*"))
+
+	if err != nil || partialErr != nil {
+		t.Fatal(err, partialErr)
+	}
+
+	return append(blobs, partial...)
+}
+
+// The signature is listed under a tag, as on GitHub's registry.
+func TestImageSignatureComesFirst(t *testing.T) {
+	t.Parallel()
+
+	fix := newImageFixture(t)
+	index := fix.registry.Tagged(imageRepo, "latest")
+	want := []string{index.Digest.String(), "bundle"}
+
+	var listing ocispec.Index
+
+	listing.MediaType = ocispec.MediaTypeImageIndex
+	listing.Manifests = []ocispec.Descriptor{fix.registry.Signature(t, index, []byte("bundle"))}
+
+	data, err := json.Marshal(listing)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fix.registry.Tag(imageRepo, "sha256-"+index.Digest.Encoded(),
+		fix.registry.Put(ocispec.MediaTypeImageIndex, data))
+
+	got := fix.checked(errRefused)
+
+	err = fix.image(t.Context(), t)
+	if !errors.Is(err, errRefused) || !slices.Equal(*got, want) || len(fix.parts(t)) != 0 {
+		t.Fatalf("refused: %v, checked %q, cached %q", err, *got, fix.parts(t))
+	}
+
+	got = fix.checked(nil)
+
+	err = fix.image(t.Context(), t)
+	if err != nil || !slices.Equal(*got, want) || len(fix.parts(t)) == 0 {
+		t.Fatalf("signed: %v, checked %q, cached %q", err, *got, fix.parts(t))
+	}
+}
+
+func TestImageSignatureOfCachedDigest(t *testing.T) {
+	t.Parallel()
+
+	fix := newImageFixture(t)
+
+	for _, desc := range []ocispec.Descriptor{
+		fix.registry.Tagged(imageRepo, "latest"), fix.manifest,
+	} {
+		fix.reference = fix.registry.Host() + "/" + imageRepo + "@" + desc.Digest.String()
+		fix.fetcher.Verify = nil
+
+		err := fix.image(t.Context(), t)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got := fix.checked(errRefused)
+
+		err = fix.image(t.Context(), t)
+		if !errors.Is(err, errRefused) || !slices.Equal(*got, []string{desc.Digest.String()}) {
+			t.Errorf("cached %s: %v, checked %q", desc.MediaType, err, *got)
+		}
+	}
+}
+
+// The registry lists ten at a time. What isn't a signature of the image still
+// counts, and another type of referrer doesn't.
+func TestImageSignatureLimit(t *testing.T) {
+	t.Parallel()
+
+	for count, want := range map[int]error{16: nil, 17: vmimage.ErrTooManySignatures} {
+		fix := newImageFixture(t)
+		index := fix.registry.Tagged(imageRepo, "latest")
+
+		fix.registry.Refer(
+			index.Digest,
+			fix.registry.Signature(t, index, []byte("a list of software"),
+				func(m *ocispec.Manifest) { m.ArtifactType = "application/spdx+json" }),
+		)
+		fix.registry.Refer(index.Digest, fix.registry.Signature(t, fix.manifest, []byte("0")))
+
+		for number := range count - 1 {
+			bundle := []byte(strconv.Itoa(number + 1))
+			fix.registry.Refer(index.Digest, fix.registry.Signature(t, index, bundle))
+		}
+
+		got := fix.checked(nil)
+
+		err := fix.image(t.Context(), t)
+		if !errors.Is(err, want) || (want == nil) != (len(*got) == count) ||
+			(want == nil) != (len(fix.parts(t)) > 0) {
+			t.Errorf("%d signatures: %v, checked %q", count, err, *got)
+		}
+	}
+}
+
+func TestImageSignatureSkipped(t *testing.T) {
+	t.Parallel()
+
+	fix := newImageFixture(t)
+	index := fix.registry.Tagged(imageRepo, "latest")
+	largest := bytes.Repeat([]byte("x"), 1<<20)
+	sign := func(bundle []byte, changes ...func(*ocispec.Manifest)) {
+		fix.registry.Refer(index.Digest, fix.registry.Signature(t, index, bundle, changes...))
+	}
+
+	sign(append([]byte("x"), largest...))
+	sign([]byte("large manifest"), func(m *ocispec.Manifest) {
+		m.Annotations = map[string]string{"x": strings.Repeat("x", 4<<20)}
+	})
+	sign([]byte("other subject"), func(m *ocispec.Manifest) { m.Subject = &fix.manifest })
+	sign([]byte("no subject"), func(m *ocispec.Manifest) { m.Subject = nil })
+	sign(
+		[]byte("two layers"),
+		func(m *ocispec.Manifest) { m.Layers = append(m.Layers, m.Layers...) },
+	)
+	sign([]byte("other layer"), func(m *ocispec.Manifest) { m.Layers[0].MediaType = "text/plain" })
+	sign(largest)
+
+	got := fix.checked(nil)
+
+	err := fix.image(t.Context(), t)
+	if err != nil || !slices.Equal(*got, []string{index.Digest.String(), string(largest)}) {
+		t.Fatalf("%v, checked %d", err, len(*got))
+	}
+}
+
+type direct func(*http.Request) *http.Response
+
+func (d direct) RoundTrip(req *http.Request) (*http.Response, error) { return d(req), nil }
+
+// A registry that fails says nothing about who signed an image.
+func TestImageSignatureUnavailable(t *testing.T) {
+	t.Parallel()
+
+	fix := newImageFixture(t)
+	index := fix.registry.Tagged(imageRepo, "latest")
+	signature := fix.registry.Signature(t, index, []byte("bundle"))
+	fix.registry.Refer(index.Digest, signature)
+
+	got := fix.checked(nil)
+
+	for _, failing := range []string{"/referrers/", signature.Digest.String()} {
+		// The client's pauses between its attempts take no time in the bubble, and
+		// a connection would stop its clock.
+		synctest.Test(t, func(t *testing.T) {
+			fix.fetcher.Transport = direct(func(req *http.Request) *http.Response {
+				answer := httptest.NewRecorder()
+				if strings.Contains(req.URL.Path, failing) {
+					answer.WriteHeader(http.StatusInternalServerError)
+				} else {
+					fix.registry.ServeHTTP(answer, req)
+				}
+
+				result := answer.Result()
+				result.Request = req
+
+				return result
+			})
+
+			err := fix.image(t.Context(), t)
+			if err == nil || !strings.Contains(err.Error(), "the registry answered 500") ||
+				len(*got) != 0 || len(fix.parts(t)) != 0 {
+				t.Errorf("%s: %v, checked %q", failing, err, *got)
+			}
+		})
 	}
 }

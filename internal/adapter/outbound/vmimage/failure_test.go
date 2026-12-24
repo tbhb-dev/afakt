@@ -22,6 +22,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/opencontainers/go-digest"
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote/errcode"
@@ -207,4 +208,17 @@ func TestProgress(t *testing.T) {
 	if out.String() != want {
 		t.Fatalf("progress: %q, want %q", out.String(), want)
 	}
+}
+
+// No manifest names a layer that's too large, or belongs to two images.
+func FuzzBundleLayer(f *testing.F) {
+	f.Fuzz(func(t *testing.T, data []byte) {
+		layer, found := bundleLayer(data, digest.FromString("image"))
+		_, other := bundleLayer(data, digest.FromString("other"))
+
+		if found && (other || layer.Size < 0 || layer.Size > 1<<20 ||
+			!validDigest.MatchString(layer.Digest.String())) {
+			t.Fatalf("accepted %+v", layer)
+		}
+	})
 }

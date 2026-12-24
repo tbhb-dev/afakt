@@ -41,3 +41,29 @@ func (r *Registry) Image(
 
 	return manifest, layer
 }
+
+// Signature stores bundle as cosign does, as a signature of image. A change edits
+// its manifest first. Refer lists it.
+func (r *Registry) Signature(
+	tb testing.TB, image ocispec.Descriptor, bundle []byte, changes ...func(*ocispec.Manifest),
+) ocispec.Descriptor {
+	tb.Helper()
+
+	const bundleType = "application/vnd.dev.sigstore.bundle.v0.3+json"
+
+	var manifest ocispec.Manifest
+
+	manifest.Versioned = specs.Versioned{SchemaVersion: schema}
+	manifest.MediaType, manifest.ArtifactType = ocispec.MediaTypeImageManifest, bundleType
+	manifest.Config, manifest.Subject = ocispec.DescriptorEmptyJSON, &image
+	manifest.Layers = []ocispec.Descriptor{r.Put(bundleType, bundle)}
+
+	for _, change := range changes {
+		change(&manifest)
+	}
+
+	desc := r.Put(ocispec.MediaTypeImageManifest, encode(tb, manifest))
+	desc.ArtifactType = manifest.ArtifactType
+
+	return desc
+}

@@ -151,6 +151,26 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 - **Forks of this repository don't get access,** because the packages don't belong to it.
 - **Storage and traffic of the registry are free at the moment.** GitHub gives a month's notice before changing that.
 
+### Signature of the private image
+
+The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [Sigstore](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
+
+The code that fetches images can check this before any part of the image arrives. No command uses the check yet.
+
+1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
+2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
+3. It reads each one, and skips those with a manifest over 4 MiB, a bundle over 1 MiB, or another image as their subject.
+4. One signature has to pass every part of the check:
+
+| Part | What has to be true |
+| --- | --- |
+| Digest | The signature covers the digest from step 1 |
+| Signer | The certificate names `afakt-workload-agents.yml` on `main` of `tbhb-dev/tbhbdev-private`, and GitHub Actions as the issuer |
+| Certificate | It comes from Sigstore's authority, and a public log of certificates has it |
+| Time | Sigstore's transparency log has the signature, with a time at which the certificate was valid |
+
+If the registry or Sigstore can't be reached, the fetch fails with that reason, and not as a missing signature.
+
 ### Sign-in to a private registry
 
 The worker pulls every image. Neither the supervisor nor the guest ever sees a token for the registry.

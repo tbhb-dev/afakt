@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -257,5 +258,67 @@ func TestReleasedSignature(t *testing.T) {
 		if (err == nil) != (want == "") || (err != nil && !strings.Contains(err.Error(), want)) {
 			t.Errorf("commit %q: got %v, want %q", revision, err, want)
 		}
+	}
+}
+
+// The fixture is what cosign published beside the public base-alpine image. The
+// text file has the image's digest and the signer.
+func TestImageSignature(t *testing.T) {
+	t.Parallel()
+
+	fixture := strings.Fields(string(must(os.ReadFile("testdata/image.txt"))))
+	digest, signer := fixture[len(fixture)-2], fixture[len(fixture)-1]
+	good := must(os.ReadFile("testdata/image.sigstore.json"))
+	trusted := must(root.NewTrustedRootFromPath("testdata/trusted_root.json"))
+	issuer, private := releasebundle.ImageSigner()
+
+	// Written out, so that a typing error in the constants shows.
+	if issuer != "https://token.actions.githubusercontent.com" ||
+		private != "https://github.com/tbhb-dev/tbhbdev-private/.github/workflows/"+
+			"afakt-workload-agents.yml@refs/heads/main" {
+		t.Errorf("the publisher is %s from %s", private, issuer)
+	}
+
+	//nolint:exhaustruct_v5 // A case names only what it changes.
+	for title, test := range map[string]struct {
+		issuer, signer, digest string
+		bundles                [][]byte
+		good                   bool
+	}{
+		"good":                {bundles: [][]byte{good}, good: true},
+		"good after a broken": {bundles: [][]byte{[]byte("{"), good}, good: true},
+		"no bundle":           {},
+		"broken JSON":         {bundles: [][]byte{good[1:]}},
+		"other issuer":        {issuer: "https://issuer.example", bundles: [][]byte{good}},
+		"other workflow": {
+			signer: strings.Replace(signer, "base-images", "ci", 1), bundles: [][]byte{good},
+		},
+		"other branch": {
+			signer: strings.Replace(signer, "main", "topic", 1), bundles: [][]byte{good},
+		},
+		"private image's signer": {signer: private, bundles: [][]byte{good}},
+		"other digest":           {digest: "sha256:" + strings.Repeat("a", 64), bundles: [][]byte{good}},
+		"no digest":              {digest: "latest", bundles: [][]byte{good}},
+	} {
+		err := releasebundle.VerifyImageWith(trusted, cmp.Or(test.issuer, issuer),
+			cmp.Or(test.signer, signer), cmp.Or(test.digest, digest), test.bundles...)
+		if (err == nil) != test.good || errors.Is(err, releasebundle.ErrSignature) == test.good {
+			t.Errorf("%s: %v", title, err)
+		}
+	}
+}
+
+// The canceled context keeps it off the network.
+func TestVerifyImageWithoutTrustedRoot(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	digest := "sha256:" + strings.Repeat("a", 64)
+
+	err := releasebundle.VerifyImage(ctx, digest, [][]byte{[]byte("{}")}, t.TempDir())
+	if !errors.Is(err, releasebundle.ErrTrustedRoot) || errors.Is(err, releasebundle.ErrSignature) {
+		t.Fatalf("got %v, want no trusted root", err)
 	}
 }
