@@ -400,3 +400,34 @@ func TestPause(t *testing.T) {
 		checkExec(t, exec, done, slices.Repeat(bulk, 2), nil, 0, &code)
 	})
 }
+
+// paused is function in a guest that pauses for an hour once it has the call,
+// and takes two.
+func paused[P, R any](
+	pause func(time.Duration), function func(context.Context, P) (R, error),
+) func(context.Context, P) (R, error) {
+	return func(ctx context.Context, params P) (R, error) {
+		pause(time.Hour)
+		time.Sleep(2 * time.Hour)
+
+		return function(ctx, params)
+	}
+}
+
+// Neither end has a default time limit for a call that the guest has admitted.
+func TestPausedCalls(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		session, control, pause := pipeSession(t)
+		slow := calls()
+		slow.ContainerCreate = paused(pause, slow.ContainerCreate)
+		slow.ContainerStart = paused(pause, slow.ContainerStart)
+		slow.Attach = paused(pause, slow.Attach)
+		slow.Signal = paused(pause, slow.Signal)
+
+		go func() { _ = session.Serve(t.Context(), slow) }()
+
+		callEach(t, control)
+	})
+}

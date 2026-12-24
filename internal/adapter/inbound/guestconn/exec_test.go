@@ -388,3 +388,38 @@ func checkEnded(t *testing.T, read int) {
 		t.Errorf("after %d frames: %q, %v, %v", read, got, err, never)
 	}
 }
+
+// Close ends a Write that waits for a guest that reads nothing at all.
+func TestExecCloseUnreadInput(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		cmd := openTask(t, machine.control, machine.client, "a")
+		gate, written := make(chan struct{}), make(chan error, 1)
+
+		synctest.Wait()
+		machine.gate.Store(&gate)
+
+		defer close(gate)
+
+		go func() {
+			_, err := cmd.exec.Write(random(1 << 20))
+			written <- err
+		}()
+
+		synctest.Wait()
+
+		_ = cmd.exec.Close()
+
+		synctest.Wait()
+
+		if len(written) == 0 {
+			t.Fatal("Write still waits for the guest")
+		}
+
+		if err := <-written; !errors.Is(err, guestconn.ErrExecClosed) {
+			t.Error(err)
+		}
+	})
+}

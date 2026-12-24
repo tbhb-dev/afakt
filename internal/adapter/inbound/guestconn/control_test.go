@@ -276,7 +276,10 @@ func TestLateAnswers(t *testing.T) {
 		}
 
 		// This one fills the window, so the notices for the last ones have to wait.
-		err := <-machine.call(t.Context(), "exec", []string{strings.Repeat("a", 40<<10)})
+		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
+		defer cancel()
+
+		err := <-machine.call(limited, "exec", []string{strings.Repeat("a", 40<<10)})
 
 		synctest.Wait()
 
@@ -307,7 +310,7 @@ func TestContainerExited(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
-		machine.call(t.Context(), "container.start", struct{}{})
+		machine.call(t.Context(), "container.start", started)
 		callID := machine.receive(t)
 
 		// It may come before the answer to its start.
@@ -325,6 +328,9 @@ func TestContainerExited(t *testing.T) {
 	})
 }
 
+// started is a container.start of the container in exited.
+var started = guestv1.ContainerStartParams{Name: "a"} //nolint:exhaustruct_v5 // a held one
+
 // Each of these ends the session, with little of the guest's text in the reason.
 func TestBadMessages(t *testing.T) {
 	t.Parallel()
@@ -332,7 +338,9 @@ func TestBadMessages(t *testing.T) {
 	long := strings.Repeat("a", 4000)
 
 	for name, message := range map[string]string{
-		"an exit without a start": exited,
+		"an exit without a start": strings.ReplaceAll(exited, "ID", "c_00000000000000000000000000"),
+		"an exit with another name": strings.Replace(exited, `"a"`, `"b"`, 1),
+		"a lost container's code":   strings.Replace(exited, `"exited","code"`, `"lost","code"`, 1),
 		"an unknown notification": `{"jsonrpc":"2.0","method":"taskExited","params":{}}`,
 		"a request":               `{"jsonrpc":"2.0","id":"ID","method":"health","params":{}}`,
 		"a long field":            `{"jsonrpc":"2.0","id":"ID","result":{},"` + long + `":1}`,
@@ -342,7 +350,8 @@ func TestBadMessages(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				machine := commanded(t)
-				machine.send(t, "c_00000000000000000000000000", message)
+				machine.call(t.Context(), "container.start", started)
+				machine.send(t, machine.receive(t), message)
 
 				err := machine.reason()
 				if !errors.Is(err, guestconn.ErrViolation) || len(err.Error()) > 300 {
@@ -391,8 +400,11 @@ func TestStoppedReading(t *testing.T) {
 		}
 		began := time.Now()
 		// The second request doesn't fit into the stream's window.
-		first := machine.call(t.Context(), "exec", params)
-		second := machine.call(t.Context(), "exec", params)
+		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
+		defer cancel()
+
+		first := machine.call(limited, "exec", params)
+		second := machine.call(limited, "exec", params)
 
 		synctest.Wait()
 
@@ -438,5 +450,224 @@ func TestStuckReady(t *testing.T) {
 
 		<-machine.control
 		<-machine.control
+	})
+}
+
+const refused = `{"jsonrpc":"2.0","id":"ID","error":{"code":-32003,` +
+	`"message":"a","data":{"reason":"not_ready"}}}`
+
+// A call of exec waits for a paused guest, as long as its caller and the session
+// last.
+func TestCallWaits(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		answered := machine.call(t.Context(), "exec", struct{}{})
+		callID := machine.receive(t)
+		canceled := machine.call(ctx, "exec", struct{}{})
+
+		machine.receive(t)
+
+		lost := machine.call(t.Context(), "exec", struct{}{})
+
+		machine.receive(t)
+		time.Sleep(10 * time.Minute)
+		machine.send(t, callID, `{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
+
+		err := <-answered
+		if err != nil {
+			t.Error(err)
+		}
+
+		cancel()
+
+		err = <-canceled
+		if !errors.Is(err, guestconn.ErrNoAnswer) || !errors.Is(err, context.Canceled) {
+			t.Error("canceled:", err)
+		}
+
+		_ = machine.client.Close()
+
+		err = <-lost
+		if !errors.Is(err, guestconn.ErrNoAnswer) || !errors.Is(err, guestconn.ErrSessionEnded) {
+			t.Error("lost:", err)
+		}
+	})
+}
+
+// Sixteen waiting commands hold up neither health nor shutdown.
+func TestBesideCommands(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		for range 16 {
+			machine.call(t.Context(), "exec", struct{}{})
+			machine.receive(t)
+		}
+
+		machine.health(t, nil)
+		machine.receive(t)
+		machine.call(t.Context(), "shutdown", struct{}{})
+		machine.receive(t)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		err := <-machine.call(ctx, "exec", struct{}{})
+		if !errors.Is(err, guestconn.ErrNotSent) {
+			t.Error("the seventeenth command:", err)
+		}
+	})
+}
+
+// Only the end of its own session closes Done.
+func TestDone(t *testing.T) {
+	t.Parallel()
+
+	for message, want := range map[string]error{"": guestconn.ErrLost, "[]": guestconn.ErrViolation} {
+		synctest.Test(t, func(t *testing.T) {
+			machine := commanded(t)
+			_ = machine.dial().Close() // a stray connection
+
+			<-machine.ended
+			synctest.Wait()
+
+			select {
+			case <-machine.control.Done():
+				t.Fatal("a stray connection closed Done")
+			default:
+			}
+
+			if message == "" {
+				_ = machine.client.Close()
+			} else {
+				machine.send(t, "", message)
+			}
+
+			<-machine.control.Done()
+
+			if !errors.Is(machine.control.Err(), want) {
+				t.Error("ended:", machine.control.Err())
+			}
+		})
+	}
+}
+
+// An exit report that arrived before the connection closed reaches Exited before
+// Done closes, also while the reader is behind.
+func TestExitBeforeDone(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		machine.exited = make(chan guestv1.ContainerExitedParams) // the reader waits in Exited
+
+		var ids [2]string
+
+		for i := range ids {
+			machine.call(t.Context(), "container.start", started)
+			ids[i] = machine.receive(t)
+		}
+
+		for _, id := range ids {
+			machine.send(t, id, exited)
+		}
+
+		synctest.Wait() // both reports have arrived
+
+		// The host closes the connection. synctest.Wait can't follow that: the
+		// end of a session waits for its streams with a mutex.
+		if send(t, machine.client, http.MethodGet, "http://host/nothing", http.NoBody) != 0 {
+			t.Fatal("the session is open")
+		}
+
+		for _, id := range ids {
+			select {
+			case <-machine.control.Done():
+				t.Fatal("Done closed before Exited")
+			default:
+			}
+
+			if got := <-machine.exited; got.RequestId != id {
+				t.Error("exited:", got)
+			}
+		}
+
+		<-machine.control.Done()
+	})
+}
+
+// Answers that no call waits for are dropped, at 100 a second and with bursts of
+// 200.
+func TestDroppedAnswers(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		drop := func(count int) {
+			for range count {
+				machine.send(t, "c_00000000000000000000000000", healthy)
+			}
+		}
+
+		drop(200)
+		time.Sleep(2 * time.Second) // all of the burst comes back
+		drop(200)
+
+		for range 300 {
+			time.Sleep(10 * time.Millisecond)
+			drop(1)
+		}
+
+		if reason := machine.reason(); reason != nil {
+			t.Fatal("within the limit:", reason)
+		}
+
+		drop(1)
+
+		if reason := machine.reason(); !errors.Is(reason, guestconn.ErrLimit) {
+			t.Error("past the limit:", reason)
+		}
+	})
+}
+
+// Nothing stays of 1,000 starts that ended, were refused, or were given up.
+func TestManyCommands(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+
+		for i := range 1000 {
+			time.Sleep(10 * time.Millisecond) // within the limit on dropped answers
+
+			ctx, cancel := context.WithCancel(t.Context())
+			done := machine.call(ctx, "container.start", started)
+			callID := machine.receive(t)
+
+			switch i % 3 {
+			case 0:
+				machine.send(t, callID, exited)
+				<-machine.exited
+			case 1:
+				machine.send(t, callID, refused)
+				<-done
+			case 2:
+				cancel()
+				<-done
+				machine.send(t, callID, refused) // late
+			}
+
+			cancel()
+		}
+
+		synctest.Wait()
+
+		if kept := machine.control.Kept(); kept != 0 || machine.reason() != nil {
+			t.Error("kept:", kept)
+		}
 	})
 }
