@@ -4,7 +4,7 @@ title: Fault handling
 description: How a subsystem of afakt handles a fault inside itself, when it gives up, and what it reports.
 x-afakt-id: 01mamffk70ety83mkxrtr07xjx
 x-afakt-rules-status: draft
-x-afakt-scope: Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. `afakt` with `--local` has to follow it too. A [fault](/knowledge/engineering/faults/) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed.
+x-afakt-scope: Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. `afakt` with `--local` has to follow it too. A [fault](/knowledge/engineering/faults/) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed. The [fault manager](../../content/docs/knowledge/engineering/architecture/fdir/index.md) responds to a fault that affects more than one subsystem. The [fault management process](../../content/docs/knowledge/processes/fault-management/index.md) says how people and agents keep track of faults.
 x-afakt-rules:
   fault-handling-001:
     level: must
@@ -173,7 +173,7 @@ x-afakt-rules:
     reason: When [nothing moves](../../content/docs/knowledge/engineering/architecture/fdir/detectors.md#when-nothing-moves), people can see where each part is stuck.
     verification:
       - method: inspection
-        shows: Each channel receive, lock, and polling loop gives up after a set time, and a constant string beside it, such as `guest to answer`, says what's missing.
+        shows: Each channel receive, lock, polling loop, and single sleep ends after a set time, and a constant string beside it, such as `guest to answer`, says what's missing.
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/fault-handling.md
