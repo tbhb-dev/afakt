@@ -18,7 +18,7 @@ export const FAULTS_INTRODUCTION: (string | [string, string])[][] = [
   ["A fault is a known failure condition, such as a full disk or a database that's down. It isn't necessarily a defect, and afakt may not handle it yet. Each fault has a page that says what harm it does, what afakt does about it today, and what to do when it happens."],
   ["The response is ", ["what afakt does today", `${PROCESS}#responses`], ". The criticality is ", ["severity times probability", `${PROCESS}#scores`], ", from 1 to 16."],
   ["The faults are grouped by the ", ["system", "/knowledge/engineering/systems/"], " that handles them, and the groups nest as the systems do. Each group has the most critical fault first. For a fault that's marked “not in use yet”, the code is in place, but no afakt command starts it yet."],
-  ["The original analysis at 4b23707b covers the server and the workloads on a Mac, including those that a worker creates. A later analysis covers the workload run command at dbb7db75. Nobody has analyzed agent launches yet. For attacks, see the ", ["threat model", "/knowledge/engineering/security/threat-model/"], "."],
+  ["The original analysis at `4b23707b` covers the server and the workloads on a Mac, including those that a worker creates. A later analysis covers `workload run` at `dbb7db75`. Nobody has analyzed agent launches yet. For attacks, see the ", ["threat model", "/knowledge/engineering/security/threat-model/"], "."],
   ["Nobody has used most of afakt for real work yet, which makes most of the probabilities a guess."],
 ]
 

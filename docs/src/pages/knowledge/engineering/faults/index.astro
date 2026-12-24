@@ -4,6 +4,7 @@
 
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Faults from "../../../../components/Faults.astro"
+import Prose from "../../../../components/Prose.astro"
 import { faultIndex, FAULTS_DESCRIPTION, FAULTS_INTRODUCTION } from "../../../../records/faults"
 import { capital } from "../../../../records/model"
 
@@ -16,7 +17,7 @@ const headings = [
 ---
 <StarlightPage frontmatter={{ type: "Fault List", title: "Faults", description: FAULTS_DESCRIPTION, header: { note: `${count} faults`, lead: FAULTS_DESCRIPTION } }} {headings}>
   {FAULTS_INTRODUCTION.map(parts => (
-    <p>{parts.map(part => typeof part === "string" ? part : <a href={part[1]}>{part[0]}</a>)}</p>
+    <p>{parts.map(part => typeof part === "string" ? <Prose text={part} /> : <a href={part[1]}>{part[0]}</a>)}</p>
   ))}
   {groups.map(({ id, title, page, level, rows }) => {
     const Heading = `h${level}` as "h2"
