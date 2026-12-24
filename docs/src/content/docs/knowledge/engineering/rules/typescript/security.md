@@ -23,7 +23,7 @@ This standard applies to any TypeScript or web project in this repository. That 
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `typescript-security-001` | `must` | Don't write a credential, token, or key as a literal in TypeScript, JSON, or JavaScript configuration, including tests. Use a value that the test generates or a plainly fake name. | A literal in source reaches every clone, build log, and bundle. | `//:gitleaks_test` and pull request review |
+| `typescript-security-001` | `must` | Don't write a credential, token, or key as a literal in TypeScript, JSON, or JavaScript configuration, including tests. Use a value that the test generates or a plainly fake name. | A literal in source reaches every clone, build log, and bundle. | `//:gitleaks_test` for the files at the head, `//:gitleaks_history_test` for commits, and pull request review |
 | `typescript-security-002` | `must` | Compare a presented secret with a stored one by comparing their `SHA-256` digests, or with a constant-time comparison, never with `===` on the raw strings. | The time a comparison takes reveals nothing about the stored secret. | Pull request review |
 | `typescript-security-003` | `must` | Reject a credential that matches entries for two different roles or owners. | An ambiguous token doesn't grant authority. A configuration mistake then fails closed. | `vitest_test` and pull request review |
 | `typescript-security-004` | `must` | Match each request path and identifier header against an anchored regular expression before building a storage key or an outbound URL from it, and reject `.` and `..` segments. | The handler refuses a crafted path before it builds a key or a host outside the intended namespace. | `vitest_test` and pull request review |
@@ -38,7 +38,7 @@ This standard applies to any TypeScript or web project in this repository. That 
 
 ## How it's checked
 
-Each repository's `//:gitleaks_test` scans every commit with its `.gitleaks.toml`, which meets `typescript-security-001`. The `strictTypeChecked` preset of typescript-eslint, which every project's `eslint.config.mjs` extends, turns on `no-implied-eval`. That rule covers `new Function` and string timers but not a direct `eval` call, so reviewers check that case. The `eslint_test` target runs `eslint` with that flat configuration. Unit tests drive the handler with crafted paths, duplicate tokens, oversize bodies, and failing fakes, then assert the status and the absence of internal detail. Reviewers check rules that cite pull request review against changed files and cite the rule ID in each finding.
+`//:gitleaks_test` scans the files at the head. `//:gitleaks_history_test` scans each new commit. Both use `.gitleaks.toml` and meet `typescript-security-001`. The `strictTypeChecked` preset of typescript-eslint, which every project's `eslint.config.mjs` extends, turns on `no-implied-eval`. That rule covers `new Function` and string timers but not a direct `eval` call, so reviewers check that case. The `eslint_test` target runs `eslint` with that flat configuration. Unit tests drive the handler with crafted paths, duplicate tokens, oversize bodies, and failing fakes, then assert the status and the absence of internal detail. Reviewers check rules that cite pull request review against changed files and cite the rule ID in each finding.
 
 ## Exceptions
 

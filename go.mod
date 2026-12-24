@@ -12,6 +12,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/boyter/scc/v4 v4.1.0
 	github.com/containerd/containerd/v2 v2.3.9
+	github.com/containerd/errdefs v1.0.0
 	github.com/creack/pty v1.1.24
 	github.com/distribution/reference v0.6.0
 	github.com/erofs/go-erofs v0.3.2
@@ -123,7 +124,6 @@ require (
 	github.com/containerd/console v1.0.5 // indirect
 	github.com/containerd/containerd/api v1.11.1 // indirect
 	github.com/containerd/continuity v0.5.0 // indirect
-	github.com/containerd/errdefs v1.0.0 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
 	github.com/containerd/fifo v1.1.0 // indirect
 	github.com/containerd/go-cni v1.1.13 // indirect
