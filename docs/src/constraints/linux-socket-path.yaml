@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://man7.org/linux/man-pages/man7/unix.7.html
+    title: unix(7), sun_path
+x-afakt-id: 01majwd6bef8885rxe53xvzhfg
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: allows 107 bytes for the path of a Unix socket
+x-afakt-consequence: A program can't rely on a longer path. The address has 108 bytes, and one ends the string.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A new kind of address for Unix sockets

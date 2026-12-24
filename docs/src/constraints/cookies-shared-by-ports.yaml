@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://www.rfc-editor.org/rfc/rfc6265.html
+    title: RFC 6265, section 8.5
+x-afakt-id: 01majwd6d9ewk8kfxmw5cj1pq2
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: browsers
+  fact: allows each port of a host to read the cookies of the others
+x-afakt-consequence: Services on different ports of `localhost` see each other's cookies. A separate host name for each keeps them apart.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A new standard for cookies
