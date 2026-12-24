@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
 // Server holds the API listeners. The API uses the service port.
@@ -35,7 +37,7 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w: API %q", ErrBind, s.API)
 	}
 
-	return checkSocket(s.Socket)
+	return host.New().CheckSocket(s.Socket) //nolint:wrapcheck // The driver names the path.
 }
 
 func (s Server) allowed(host netip.Addr) bool {

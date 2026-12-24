@@ -52,7 +52,7 @@ func TestLinuxFolders(t *testing.T) {
 		Assets: "/home/user/.local/share/afakt/workloads",
 		State:  "/home/user/.local/state/afakt", Logs: "/home/user/.local/state/afakt",
 		Cache: "/home/user/.cache/afakt", Store: "",
-		Runtime: "/home/user/.local/state/afakt/run", RuntimeFallback: true,
+		Runtime: "/home/user/.local/state/afakt/run",
 	}
 
 	cfg := loadLinux(t, env)
@@ -66,7 +66,7 @@ func TestLinuxFolders(t *testing.T) {
 	want = config.Folders{
 		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
 		Assets: "/data/afakt/workloads", State: "/state/afakt", Logs: "/state/afakt",
-		Cache: "/cache/afakt", Runtime: "/runtime/afakt", RuntimeFallback: false, Store: "",
+		Cache: "/cache/afakt", Runtime: "/runtime/afakt", Store: "",
 	}
 	if got := loadLinux(t, env).Folders; got != want {
 		t.Errorf("absolute paths: got %+v, want %+v", got, want)
@@ -130,55 +130,6 @@ func TestLinuxSystemFiles(t *testing.T) {
 	got = loadLinux(t, env)
 	if got.Folders.Assets != "/override" || got.Folders.Store != "/override/run" {
 		t.Errorf("environment: %+v", got)
-	}
-}
-
-//nolint:paralleltest // Captures the process's standard error.
-func TestLinuxRuntime(t *testing.T) {
-	state, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
-	requireOK(t, err)
-
-	defer func() { _ = os.RemoveAll(state) }()
-
-	env := map[string]string{"STATE_DIRECTORY": state, "AFAKT_NO_USER_CONFIG": "1"}
-
-	folders := loadLinux(t, env).Folders
-	if folders.State != state || folders.Logs != state || folders.Store != state {
-		t.Fatalf("state only: %+v", folders)
-	}
-
-	warnings, err := os.CreateTemp(t.TempDir(), "warnings")
-	requireOK(t, err)
-
-	original := os.Stderr
-
-	os.Stderr = warnings
-	defer func() { os.Stderr = original; _ = warnings.Close() }()
-
-	requireOK(t, os.Chmod(state, 0o755)) // #nosec G302 -- Exercise the permission repair.
-
-	for range 2 {
-		path, err := folders.SocketPath("control")
-		requireOK(t, err)
-
-		if path != filepath.Join(state, "run", "control") {
-			t.Fatalf("unexpected socket %q", path)
-		}
-	}
-
-	data, err := os.ReadFile(warnings.Name())
-	requireOK(t, err)
-
-	if strings.Count(string(data), "0700") != 1 ||
-		strings.Count(string(data), "XDG_RUNTIME_DIR") != 1 {
-		t.Errorf("warnings: %q", data)
-	}
-
-	info, err := os.Stat(folders.Runtime)
-	requireOK(t, err)
-
-	if info == nil || info.Mode().Perm() != 0o700 {
-		t.Errorf("runtime permissions: %v", info)
 	}
 }
 

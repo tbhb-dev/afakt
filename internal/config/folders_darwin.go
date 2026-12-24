@@ -15,10 +15,7 @@ import (
 
 const allowRelativeAssets = true
 
-const (
-	defaultSocket = true
-	socketLimit   = 103
-)
+const defaultSocket = true
 
 // LocalFolders loads workload settings without applying server flags or addresses.
 func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {

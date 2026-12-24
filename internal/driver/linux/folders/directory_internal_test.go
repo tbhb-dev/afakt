@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
+//go:build linux
 
-package config_test
+package folders
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/config"
 )
 
 func TestPrepareDirectory(t *testing.T) {
 	t.Parallel()
+
+	var driver Resolver
 
 	root := t.TempDir()
 	open, link := filepath.Join(root, "open"), filepath.Join(root, "link")
@@ -40,23 +41,23 @@ func TestPrepareDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = config.PrepareDirectory(link)
+	err = driver.PrepareDirectory(link)
 	if err == nil || mode() != 0o755 {
 		t.Errorf("symbolic link: %v, mode %v", err, mode())
 	}
 
-	err = config.PrepareDirectory(open)
+	err = driver.PrepareDirectory(open)
 	if err != nil || mode() != 0o700 {
 		t.Errorf("repair: %v, mode %v", err, mode())
 	}
 
-	// Root owns the root directory, so as root this would change its mode.
+	// Root owns this directory.
 	if os.Geteuid() == 0 {
 		return
 	}
 
-	err = config.PrepareDirectory("/")
-	if !errors.Is(err, os.ErrPermission) {
+	err = driver.PrepareDirectory("/proc")
+	if err == nil || !strings.Contains(err.Error(), `"/proc" must belong to the current user`) {
 		t.Errorf("another user's directory: %v", err)
 	}
 }

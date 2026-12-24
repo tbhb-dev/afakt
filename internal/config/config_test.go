@@ -384,7 +384,8 @@ func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "config.toml")
-	socket := filepath.Join(root, "api.sock")
+	// Nothing opens the socket. A path in root could be too long for one.
+	socket := filepath.VolumeName(root) + string(filepath.Separator) + "api.sock"
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
 			return path, true

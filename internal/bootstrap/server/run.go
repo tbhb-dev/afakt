@@ -154,7 +154,7 @@ func serve(
 	endpoints := []endpoint{{"tcp", address, mux}}
 
 	if cfg.Server.Socket != "" {
-		err := prepareFolder(cfg)
+		err := prepareSocketFolder(ctx, log, cfg)
 		if err != nil {
 			return err
 		}

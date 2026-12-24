@@ -1,45 +1,76 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build linux
-
 package server
 
 import (
+	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestStoreDirectory(t *testing.T) {
+func TestStoreFolder(t *testing.T) {
+	t.Parallel()
+
+	refuse := func(string) error { return os.ErrPermission }
+	folder := filepath.Join(t.TempDir(), "new", "state")
+
+	for state, want := range map[string]error{"relative": os.ErrInvalid, folder: os.ErrPermission} {
+		_, err := openPrepared(t.Context(), state, refuse)
+		if !errors.Is(err, want) {
+			t.Errorf("open %q: %v, want %v", state, err, want)
+		}
+	}
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = "relative"
+
+	_, err := lockServer(t.Context(), slog.New(slog.DiscardHandler), cfg)
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("lock of a relative folder: %v", err)
+	}
+
+	store, err := openStore(t.Context(), folder)
+	requireOK(t, err)
+	requireOK(t, store.Close())
+
+	_, err = os.Stat(filepath.Join(folder, "server.db"))
+	requireOK(t, err)
+}
+
+func TestPermissionWarning(t *testing.T) {
 	t.Parallel()
 
 	state := t.TempDir()
 	requireOK(t, os.Chmod(state, 0o755)) // #nosec G302 -- Exercise the permission repair.
-	store, err := openStore(t.Context(), state)
-	requireOK(t, err)
-	requireOK(t, store.Close())
 
 	info, err := os.Stat(state)
-	if err != nil || info == nil || info.Mode().Perm() != 0o700 {
-		t.Errorf("expected private state directory, got %v, %v", info, err)
+	if err != nil || info.Mode().Perm() != 0o755 {
+		t.Skipf("no such permissions here: %v", err)
 	}
 
-	_, err = os.Stat(filepath.Join(state, "server.db"))
-	requireOK(t, err)
-}
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = state
 
-func TestForeignStoreDirectory(t *testing.T) {
-	t.Parallel()
+	var logged strings.Builder
 
-	if os.Geteuid() == 0 {
-		t.Skip("root owns /proc")
+	// The second start has nothing to change.
+	for range 2 {
+		lock, err := lockServer(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
+		requireOK(t, err)
+
+		if lock != nil {
+			requireOK(t, lock.Release())
+		}
 	}
 
-	_, err := openStore(t.Context(), "/proc")
-	if err == nil || !strings.Contains(err.Error(), "/proc") ||
-		!strings.Contains(err.Error(), "current user") {
-		t.Errorf("foreign directory: %v", err)
+	const want = `"level":"WARN","msg":"changed a folder's permissions","folder":"database",` +
+		`"before":"drwxr-xr-x","after":"drwx------"}` + "\n"
+
+	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
+		t.Errorf("log: %s", got)
 	}
 }

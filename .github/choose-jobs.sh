@@ -140,7 +140,8 @@ needs() {
       feeds '//cmd/afakt + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
-        //internal/adapter/outbound/hcs:hcs_test'
+        //internal/adapter/outbound/hcs:hcs_test +
+        //internal/driver/macos/... + //internal/driver/windows/...'
     ;;
   # What goes into the guest images, and the Linux hypervisor's driver.
   kernel)
