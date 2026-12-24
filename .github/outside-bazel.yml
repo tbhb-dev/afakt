@@ -63,16 +63,19 @@ previews-cleanup.yml:
   Install Wrangler: Deploying.
   Delete the pr-${{ env.PR }} Preview: Deploying.
   Mark the preview deployments inactive: Deploying.
+  Refresh the preview comment: Deploying; writes the comment on the pull request.
 previews-closed.yml:
   Hand off to previews-cleanup.yml: Deploying; starts the cleanup workflow.
 previews-deploy.yml:
   List the pull requests and sites to deploy: Deploying; finds what to deploy.
+  List pull requests to comment on: Deploying; finds which comments to write.
   Check the pull request number and the site's config: Deploying.
   Check that the pull request still needs this commit: Deploying.
   Install Wrangler: Deploying.
   Deploy the pr-${{ env.PR }} Preview: Deploying.
   Record the deployment on the pull request: Deploying.
   Record a failed deployment: Deploying.
+  Refresh the preview comment: Deploying; writes the comment on the pull request.
 prune.yml:
   Delete old development releases: Publishing; prunes what was published.
 release.yml:
@@ -86,6 +89,8 @@ release.yml:
   Publish command bundles and server: Publishing.
   Publish and verify the signed platform bundles: Publishing and signing.
   Push the signed tag after all uploads: Publishing.
+renovate-approval.yml:
+  Evaluate eligible PRs: Reads and writes GitHub with the App's token.
 renovate.yml:
   Prepare cache directory: Prepares the machine.
   Check Renovate log: Fails the run when Renovate logged a failure; reads this run's log.

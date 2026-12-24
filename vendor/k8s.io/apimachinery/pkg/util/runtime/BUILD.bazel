@@ -6,5 +6,8 @@ vendored_library(
     importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/util/runtime",
     importpath = "k8s.io/apimachinery/pkg/util/runtime",
     visibility = ["//visibility:public"],
-    deps = ["//vendor/k8s.io/klog/v2:klog"],
+    deps = [
+        "//vendor/k8s.io/klog/v2:klog",
+        "//vendor/k8s.io/klog/v2/textlogger",
+    ],
 )

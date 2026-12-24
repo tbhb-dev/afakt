@@ -22,6 +22,7 @@ FM_RE = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|$)", re.DOTALL)
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
 INLINE_RE = re.compile(r"(`+)(?!`)(.*?)(?<!`)\1(?!`)", re.DOTALL)
 SEC_RE = re.compile(r"^(0[1-9]|1[0-2])-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+ARC42_SECTIONS = frozenset(range(1, 13))
 STD_H2 = ["Purpose", "Scope", "Rules", "How it's checked", "Exceptions", "Related"]
 COLS = ["id", "level", "rule", "reason", "enforced_by"]
 ID_RE = r"[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{3}"
@@ -250,13 +251,14 @@ def check_tree(
     root: Path,
     kind: str,
     *,
-    all_sec: bool = True,
+    required_sections: frozenset[int] = ARC42_SECTIONS,
     req_cue: bool = False,
     checks: set[str] | None = None,
 ) -> list[str]:
     """Validate all Markdown pages under root for the given documentation kind.
 
     With checks, each standard rule must cite only checks in the set.
+    Optional arc42 sections are still checked when present.
     """
     pages = sorted(p for p in root.rglob("*.md") if p.is_file())
     if not pages:
@@ -265,12 +267,9 @@ def check_tree(
     run = _Run(req_cue=req_cue, known=checks)
     for page in pages:
         errs.extend(_check_page(root, page, kind, run))
-    if kind == "arc42" and all_sec:
-        errs.extend(
-            f"missing arc42 section {n:02d}-*.md"
-            for n in range(1, 13)
-            if n not in run.seen
-        )
+    if kind == "arc42":
+        missing = required_sections - run.seen
+        errs.extend(f"missing arc42 section {n:02d}-*.md" for n in sorted(missing))
     return errs
 
 
@@ -284,6 +283,13 @@ def main(argv: list[str] | None = None) -> int:
         default=True,
     )
     ap.add_argument("--require-cue", action="store_true")
+    ap.add_argument(
+        "--optional-section",
+        action="append",
+        type=int,
+        choices=sorted(ARC42_SECTIONS),
+        default=[],
+    )
     ap.add_argument("--checks", type=Path, help="file listing one check per line")
     ap.add_argument("root", nargs="?", default=".")
     a = ap.parse_args(argv)
@@ -292,7 +298,13 @@ def main(argv: list[str] | None = None) -> int:
         lines = a.checks.read_text(encoding="utf-8").splitlines()
         checks = {c.strip() for c in lines if c.strip()}
     errs = check_tree(
-        Path(a.root), a.kind, all_sec=a.all_sec, req_cue=a.require_cue, checks=checks
+        Path(a.root),
+        a.kind,
+        required_sections=ARC42_SECTIONS.difference(a.optional_section)
+        if a.all_sec
+        else frozenset(),
+        req_cue=a.require_cue,
+        checks=checks,
     )
     for e in errs:
         sys.stderr.write(f"{e}\n")

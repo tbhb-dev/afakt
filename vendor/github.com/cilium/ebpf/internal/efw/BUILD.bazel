@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "efw",
+    srcs = [
+        "enums.go",
+        "error_reporting.go",
+        "fd.go",
+        "map.go",
+        "module.go",
+        "native.go",
+        "object.go",
+        "proc.go",
+        "program.go",
+        "result.go",
+        "result_string_windows.go",
+        "structs.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cilium/ebpf/internal/efw",
+    importpath = "github.com/cilium/ebpf/internal/efw",
+    visibility = ["//vendor/github.com/cilium/ebpf:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

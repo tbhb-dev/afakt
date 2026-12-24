@@ -18,6 +18,7 @@
         "c": {"description": "d", "type": "integer", "enum": [9007199254740991]},
         "d": {"description": "d", "type": "string", "minLength": 1, "maxLength": 1048576, "pattern": "^a"}
       }
-    }
+    },
+    "Text": {"description": "d", "type": "string", "enum": ["1e9999999"], "maxLength": 1e1, "default": 1e400, "examples": [1e400]}
   }
 }
