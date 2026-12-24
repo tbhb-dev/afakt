@@ -195,7 +195,26 @@ _faults: [
 		#"error page.bad-value 200-209 tags: tags has to fit list.UniqueItems, not ["a", "a"]. []"#,
 		#"error page.bad-value 90-99 x-afakt-fault-response: x-afakt-fault-response has to be one of 6 values, not "hope". ["recover" "retry" "stop" "fail" "panic" "none"]"#,
 	], page: _fault & {#set: {"x-afakt-fault-response": "hope", tags: ["a", "a"]}, #first: Title: "It broke"}},
-	{name: "unknown key hides what is wrong in the outline", want: [
+	{name: "unknown key in a list and missing section", want: [
+		#"error page.unknown-key 160-169 x-afakt-code[0].name: The schema has no key x-afakt-code[0].name. ["names"]"#,
+		#"error section.missing 330-339 outline.headings[3]: The section "Prevention" is missing. Put it before "Detection". []"#,
+	], page: _fault & {#set: "x-afakt-code": [{file: "a.go", name: ["x"]}], #sections: ["Effect", "Cause", "Detection", "Handling"]}},
+	{name: "unknown key in a mapping and wrong outline", want: [
+		#"error page.bad-outline 300-309 outline.headings[0]: outline.headings[0] has to be { level: 1 title: "It fails" blocks: ["table", "paragraph", ...string] }, not { blocks: ["table", "paragraph", "list"] level: 1 title: "It broke" }. []"#,
+		#"error page.bad-outline 310-319 outline.headings[1]: The section "Efect" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error page.unknown-key 60-69 generated.to: The schema has no key generated.to. ["x-afakt-contributors"]"#,
+		#"error section.missing 999-1000 outline.sections: The section "Handling" is missing. Put it at the end of the page. []"#,
+	], page: _fault & {#set: generated: {by: "human:x", at: "2026-12-24T00:00:00Z", to: "x"}, #sections: ["Efect", "Cause", "Prevention", "Detection"], #first: Title: "It broke"}},
+	{name: "key that needs another status and missing section", want: [
+		#"error page.bad-value 150-159 x-afakt-relations.superseded-by: x-afakt-relations.superseded-by isn't allowed here: only a retired page or record can have superseded-by. []"#,
+		#"error section.missing 330-339 outline.headings[3]: The section "Prevention" is missing. Put it before "Detection". []"#,
+	], page: _fault & {#set: "x-afakt-relations": {"handled-by": ["../systems/a.yaml"], "superseded-by": ["b.md"]}, #sections: ["Effect", "Cause", "Detection", "Handling"]}},
+	{name: "misspelled key", want: [
+		#"error page.incomplete 0-1 x-afakt-fault-response: The key x-afakt-fault-response is missing. It has to be one of 6 values. ["recover" "retry" "stop" "fail" "panic" "none"]"#,
+		#"error page.unknown-key 200-209 x-afakt-fault-respones: The schema has no key x-afakt-fault-respones. ["resource" "sidebar" "sources" "stale_after" "tags" "verified"]"#,
+	], page: _fault & {#set: "x-afakt-fault-respones": "fail", #without: ["x-afakt-fault-response"]}},
+	{name: "unknown key, wrong value and another title in the body", want: [
+		#"error page.bad-outline 300-309 outline.headings[0]: outline.headings[0] has to be { level: 1 title: "It fails" blocks: ["table", "paragraph", ...string] }, not { blocks: ["table", "paragraph", "list"] level: 1 title: "It broke" }. []"#,
 		#"error page.bad-value 100-109 x-afakt-fault-severity: x-afakt-fault-severity has to fit <=4, not 9. []"#,
 		#"error page.unknown-key 200-209 bogus: The schema has no key bogus. ["resource" "sidebar" "sources" "stale_after" "tags" "verified"]"#,
 	], page: _fault & {#set: {"x-afakt-fault-severity": 9, "x-afakt-fault-criticality": 5, bogus: 1}, #first: Title: "It broke"}},
@@ -212,6 +231,38 @@ _faults: [
 	{name: "section with another title", want: [
 		#"error page.bad-outline 330-339 outline.headings[3]: The section "Avoidance" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
 	], page: _fault & {#sections: ["Effect", "Cause", "Avoidance", "Detection", "Handling"]}},
+	{name: "two mistyped sections", want: [
+		#"error page.bad-outline 310-319 outline.headings[1]: The section "Efect" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error page.bad-outline 330-339 outline.headings[3]: The section "Preventoin" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+	], page: _fault & {#sections: ["Efect", "Cause", "Preventoin", "Detection", "Handling"]}},
+	{name: "two mistyped sections and another one missing", want: [
+		#"error page.bad-outline 310-319 outline.headings[1]: The section "Efect" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error page.bad-outline 330-339 outline.headings[3]: The section "Preventoin" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error section.missing 340-349 outline.headings[4]: The section "Detection" is missing. Put it before "Handling". []"#,
+	], page: _fault & {#sections: ["Efect", "Cause", "Preventoin", "Handling"]}},
+	{name: "missing section between two mistyped ones", want: [
+		#"error page.bad-outline 310-319 outline.headings[1]: The section "Efect" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error page.bad-outline 320-329 outline.headings[2]: The section "Preventoin" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error section.missing 320-329 outline.headings[2]: The section "Cause" is missing. Put it before "Preventoin". []"#,
+	], page: _fault & {#sections: ["Efect", "Preventoin", "Detection", "Handling"]}},
+	{name: "two neighbors with other titles", want: [
+		#"error page.bad-outline 330-339 outline.headings[3]: The section "Protection" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error page.bad-outline 340-349 outline.headings[4]: The section "Detektion" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+	], page: _fault & {#sections: ["Effect", "Cause", "Protection", "Detektion", "Handling"]}},
+	{name: "section in the wrong place and a mistyped one", want: [
+		#"error page.bad-outline 310-319 outline.headings[1]: The section "Cause" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error page.bad-outline 330-339 outline.headings[3]: The section "Preventoin" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+	], page: _fault & {#sections: ["Cause", "Effect", "Preventoin", "Detection", "Handling"]}},
+	{name: "missing section and an extra one", want: [
+		#"error page.bad-outline 350-359 outline.headings[5]: The section "More" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
+		#"error section.missing 330-339 outline.headings[3]: The section "Prevention" is missing. Put it before "Detection". []"#,
+	], page: _fault & {#sections: ["Effect", "Cause", "Detection", "Handling", "More"]}},
+	{name: "missing section and no subsections", want: [
+		#"error section.missing 330-339 outline.headings[3]: The section "Prevention" is missing. Put it before "Detection". []"#,
+		#"error section.missing 999-1000 outline.handling: The section "Not built yet" is missing. Put it at the end of the page. []"#,
+		#"error section.missing 999-1000 outline.handling: The section "What afakt does" is missing. Put it at the end of the page. []"#,
+		#"error section.missing 999-1000 outline.handling: The section "What to do" is missing. Put it at the end of the page. []"#,
+	], page: _fault & {#sections: ["Effect", "Cause", "Detection", "Handling"], #handling: []}},
 	{name: "extra section", want: [
 		#"error page.bad-outline 360-369 outline.headings[6]: The section "More" doesn't belong here. The order is ["Effect" "Cause" "Prevention" "Detection" "Handling"]. []"#,
 	], page: _fault & {#sections: ["Effect", "Cause", "Prevention", "Detection", "Handling", "More"]}},

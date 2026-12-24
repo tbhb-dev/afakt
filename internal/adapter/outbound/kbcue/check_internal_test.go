@@ -110,6 +110,14 @@ func TestCheck(t *testing.T) {
 			t.Errorf("%s: the page changed to %+v", row.Name, row.Page)
 		}
 	}
+
+	page := pageOf(pagePath, "Overview")
+	page.Data["x"] = map[any]any{1: "CUE has no text for this key"}
+
+	got := findings(t, schema, *page)
+	if len(got) != 1 || !strings.Contains(got[0], "The page doesn't fit its schema: ") {
+		t.Errorf("key that isn't text: got %q, want one general finding", got)
+	}
 }
 
 func TestCheckRecordInEachFolder(t *testing.T) {
@@ -239,17 +247,4 @@ func FuzzCheck(f *testing.F) {
 			t.Fatal("errors without a finding")
 		}
 	})
-}
-
-func TestCheckKeyThatIsNotText(t *testing.T) {
-	t.Parallel()
-
-	page := pageOf(pagePath, "Overview")
-	page.Data["x"] = []any{map[string]any{"y": map[any]any{1: "a"}}}
-	page.Fields = map[string]kb.Span{"x[0].y": {Start: 5, End: 9}, "x[0].y.1": {Start: 7, End: 8}}
-
-	const want = `error page.bad-value 5-9 x[0].y: x[0].y has a key that isn't text. Put quotes around it. []`
-	if got := findings(t, compileRepo(t, nil), *page); !slices.Equal(got, []string{want}) {
-		t.Errorf("got %q, want %q", got, want)
-	}
 }

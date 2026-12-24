@@ -60,12 +60,9 @@ type target struct {
 func (s *Schema) Check(page *kb.Page) []kblint.Failure {
 	diag := &diagnosis{evaluation: s.evaluate(page), schema: s, page: page, failures: nil}
 
-	switch {
-	case !diag.selected.Exists():
+	if !diag.selected.Exists() {
 		diag.unknownType()
-	case diag.input.Err() != nil:
-		diag.keysOfOtherKinds()
-	case len(diag.errs) > 0:
+	} else if len(diag.errs) > 0 && diag.input.Err() == nil {
 		diag.explain()
 	}
 
@@ -203,49 +200,40 @@ func (d *diagnosis) unknownType() {
 	d.add("page.unknown-type", typeKey, d.page.Type(), message, slices.Compact(types)...)
 }
 
-// keysOfOtherKinds finds the first mapping with a key that isn't text, which CUE can't read.
-func (d *diagnosis) keysOfOtherKinds() {
-	brackets := strings.NewReplacer("[", ".", "]", "")
-
-	for _, key := range slices.Sorted(maps.Keys(d.page.Fields)) {
-		if !resolve(d.page.Data, strings.Split(brackets.Replace(key), ".")).found {
-			parent := key[:strings.LastIndexByte(key, '.')]
-			d.add(badValue, parent, "", parent+" has a key that isn't text. Put quotes around it.")
-
-			return
-		}
-	}
-}
-
 // explain compares the contents with what the schema makes of them when each
 // one that has an error could be any value.
 func (d *diagnosis) explain() {
-	var targets []target
+	targets, patched, fields := []target{}, contents(d.page), d.selected
+	options := []cue.Option{cue.Concrete(true)}
 
-	patched := contents(d.page)
-
-	// An error in the metadata can keep CUE from checking the outline, so look
-	// again without the first ones. An unknown key still does.
-	for _, options := range [][]cue.Option{{cue.Concrete(true)}, nil} {
+	// An error in the metadata can keep CUE from checking the outline, and one in the outline
+	// from checking the sections, so look again without the known ones until nothing new shows up.
+	for known := -1; known < len(targets); options = nil {
+		known = len(targets)
 		targets = d.targets(targets, patched, options...)
-		for _, item := range targets {
+
+		for _, item := range targets[known:] {
 			patched = with(patched, item.path, ast.NewIdent("_"))
+		}
+
+		// No value fits a key that isn't allowed, and it would still hide the rest, so leave it out.
+		fields = d.selected.Unify(d.schema.encode(patched))
+		for _, item := range targets[known:] {
+			if item.found && fields.LookupPath(cue.MakePath(item.path...)).Err() != nil {
+				patched = with(patched, item.path, struct{}{})
+			}
 		}
 	}
 
-	fields := d.selected.Unify(d.schema.encode(patched))
-
 	for _, item := range targets {
 		want := fields.LookupPath(cue.MakePath(item.path...))
-		if !item.found {
+
+		switch {
+		case !item.found:
 			d.missing(item, want)
-
-			continue
-		}
-
 		// Without an error of its own, the value only disagrees with another one that's wrong.
-		own := d.targets(nil, with(patched, item.path, item.value))
-		if len(targets) == 1 || slices.ContainsFunc(own, item.same) {
+		case len(targets) == 1 ||
+			slices.ContainsFunc(d.targets([]target{}, with(patched, item.path, item.value)), item.same):
 			d.wrong(item, want)
 		}
 	}
@@ -267,14 +255,14 @@ func (d *diagnosis) targets(known []target, data any, options ...cue.Option) []t
 		// An error about a mapping can stand for a key that's missing in it or further below.
 		nearest := resolve(data, labels)
 		above := labels[:len(nearest.path)]
-		absent := lacking(fields.LookupPath(cue.MakePath(nearest.path...)), nearest.value)
-		items := append(make([]target, 0, 1+len(absent)), nearest)
+		needed := lacking(fields.LookupPath(cue.MakePath(nearest.path...)), nearest.value)
+		items := append(make([]target, 0, 1+len(needed)), nearest)
 
-		for _, key := range absent {
+		for _, key := range needed {
 			items = append(items, resolve(data, slices.Concat(above, strings.Split(key, "."))))
 		}
 
-		for _, item := range items[min(1, len(absent)):] {
+		for _, item := range items[min(1, len(needed)):] {
 			item.key, item.err = strings.TrimPrefix(item.key, "frontmatter."), err
 			if item.key != "" && item.key != "frontmatter" &&
 				!slices.ContainsFunc(known, item.same) {
@@ -342,6 +330,7 @@ func resolve(data any, labels []string) target {
 }
 
 // with copies the data with another value at the path, unless something above it was replaced.
+// It leaves a key out when the new value is struct{}{}.
 func with(data any, path []cue.Selector, value any) any {
 	if len(path) == 0 {
 		return value
@@ -356,8 +345,11 @@ func with(data any, path []cue.Selector, value any) any {
 	case map[string]any:
 		name, copied := path[0].Unquoted(), maps.Clone(node)
 		copied[name] = with(node[name], path[1:], value)
+		maps.DeleteFunc(copied, func(_ string, item any) bool { return item == any(struct{}{}) })
 
 		return copied
+	case nil:
+		return struct{}{} // The mapping above the key was left out.
 	default:
 		return data
 	}
@@ -366,30 +358,25 @@ func with(data any, path []cue.Selector, value any) any {
 // missing explains a key that the data lacks. Those of the outline are parts that the schema calculates.
 func (d *diagnosis) missing(item target, want cue.Value) {
 	part, outline := strings.CutPrefix(item.key, "outline.")
-	if level := map[string]string{"sections": "##", "handling": "###"}[part]; outline &&
-		level != "" {
-		d.sections(part, level)
-
-		return
-	}
-
 	if outline {
-		format, args := item.err.Msg()
-		d.add(badOutline, item.key, "", part+" doesn't fit: "+fmt.Sprintf(format, args...)+".")
+		if level := map[string]string{"sections": "##", "handling": "###"}[part]; level != "" {
+			d.sections(part, level)
+		} else {
+			format, args := item.err.Msg()
+			d.add(badOutline, item.key, "", part+" doesn't fit: "+fmt.Sprintf(format, args...)+".")
+		}
 
 		return
 	}
 
 	shared := map[bool]cue.Value{true: d.schema.record, false: d.schema.common}[isRecord(d.page)]
 
-	rule := kblint.Name("page.incomplete")
-	if item.key == d.schema.Kind(d.page).StatusKey ||
-		slices.Contains(lacking(shared, d.page.Data), item.key) {
-		rule = "page.missing-key"
-	}
+	identity := append(lacking(shared, d.page.Data), d.schema.Kind(d.page).StatusKey)
+	rule := map[bool]kblint.Name{true: "page.missing-key", false: "page.incomplete"}
 
 	allowed, form := describe(want)
-	d.add(rule, item.key, "", "The key "+item.key+" is missing. It has to be "+form+".", allowed...)
+	message := "The key " + item.key + " is missing. It has to be " + form + "."
+	d.add(rule[slices.Contains(identity, item.key)], item.key, "", message, allowed...)
 }
 
 // wrong explains a value that doesn't fit, or a key that the schema doesn't have.
@@ -404,15 +391,15 @@ func (d *diagnosis) wrong(item target, want cue.Value) {
 	message := item.key + " has to be " + form + ", not " + got + "."
 	format, args := item.err.Msg()
 
-	switch bound, bounded := boundOf(args, want); {
+	switch {
 	case format == "%s": // The schema's own words.
 		message = fmt.Sprintf("%s isn't allowed here: %v.", item.key, args[0])
 	case want.Err() != nil && len(args) == 0:
 		mapping := cue.MakePath(item.path[:len(item.path)-1]...)
 		_, allowed = keys(d.selected.Unify(d.input).LookupPath(mapping))
 		rule, message = "page.unknown-key", "The schema has no key "+item.key+"."
-	case bounded && len(allowed) == 0:
-		message = item.key + " has to fit " + bound + ", not " + got + "."
+	case len(args) > 1 && bounded(args, want) && len(allowed) == 0:
+		message = fmt.Sprintf("%s has to fit %v, not %s.", item.key, args[1], got)
 	case want.Err() != nil:
 		message = item.key + " isn't allowed with the other values here. Remove it, or correct them."
 	}
@@ -420,16 +407,11 @@ func (d *diagnosis) wrong(item target, want cue.Value) {
 	d.add(rule, item.key, strings.Trim(got, `"`), message, allowed...)
 }
 
-// boundOf reads the constraint that a value breaks from an error's arguments, unless it's a value.
-func boundOf(args []any, want cue.Value) (string, bool) {
-	if len(args) < boundArgs {
-		return "", false
-	}
-
+// bounded reports whether the second of an error's arguments is a constraint that the value breaks.
+func bounded(args []any, want cue.Value) bool {
 	_, validator := args[1].(string)
-	plain := len(args) == boundArgs && want.Err() == nil && !want.IsConcrete()
 
-	return fmt.Sprint(args[1]), validator || plain
+	return validator || len(args) == boundArgs && want.Err() == nil && !want.IsConcrete()
 }
 
 // keys lists the keys that a mapping still needs, and all those that it could still have.
@@ -480,54 +462,78 @@ func line(value cue.Value) string {
 
 // sections compares the headings of one level with a list in the schema.
 func (d *diagnosis) sections(part, level string) {
-	var want []string
+	want, titles, places := []string{}, []string{}, []string{}
 
 	_ = d.selected.LookupPath(cue.ParsePath("outline." + part)).Decode(&want)
 
-	titles, found := d.headings(level)
-	if len(titles) == 0 && slices.ContainsFunc(d.failures,
-		func(failure kblint.Failure) bool { return failure.Rule == missingSection }) {
+	for index, heading := range d.page.Outline.Headings {
+		if strings.Repeat("#", heading.Level) == level {
+			titles, places = append(titles, heading.Title), append(places, headingKey(index))
+		}
+	}
+
+	if len(titles) == 0 && slices.ContainsFunc(d.failures, func(failure kblint.Failure) bool {
+		return strings.HasPrefix(failure.Message, `The section "Handling" is missing.`)
+	}) {
 		return // The section around these is missing too.
 	}
 
-	present, key, place := slices.Clone(want), "outline."+part, "at the end of the page"
+	key, place := "outline."+part, "at the end of the page"
+	meant := d.headings(titles, places, want)
 
-	for index, title := range slices.Backward(want) {
-		if at, ok := found[title]; ok {
-			key, place = at, "before "+strconv.Quote(title)
+	for _, title := range slices.Backward(want) {
+		if at := slices.Index(meant, title); at >= 0 {
+			key, place = places[at], "before "+strconv.Quote(titles[at])
 
 			continue
 		}
 
-		present = slices.Delete(present, index, index+1)
-		// The loop below reports another title in this place.
-		if index >= len(titles) || slices.Contains(want, titles[index]) {
-			message := fmt.Sprintf("The section %q is missing. Put it %s.", title, place)
-			d.add(missingSection, key, "", message)
-		}
-	}
-
-	for index, title := range titles {
-		if index >= len(present) || title != present[index] {
-			d.add(badOutline, found[title], title,
-				fmt.Sprintf("The section %q doesn't belong here. The order is %q.", title, want))
-
-			return // Later headings can be out of place only because of this one.
-		}
+		message := fmt.Sprintf("The section %q is missing. Put it %s.", title, place)
+		d.add(missingSection, key, "", message)
 	}
 }
 
-// headings returns the titles of one level in order, and the key of each.
-func (d *diagnosis) headings(level string) ([]string, map[string]string) {
-	var titles []string
+// headings reports each title that the schema doesn't have, and the first one in the wrong
+// order, because one move makes several look wrong. It returns the titles with the ones that the
+// mistyped ones probably stand for, so that their sections don't count as missing.
+func (d *diagnosis) headings(titles, places, want []string) []string {
+	meant, next, moved := slices.Clone(titles), 0, false
+	known := func(title string) bool { return slices.Contains(want, title) }
+	used := func(title string) bool { return slices.Contains(meant, title) }
+	present := slices.DeleteFunc(slices.Clone(want), func(name string) bool { return !used(name) })
 
-	found := make(map[string]string)
+	for index, title := range titles {
+		if at := slices.Index(want, title); at >= 0 {
+			next = at + 1
 
-	for index, heading := range d.page.Outline.Headings {
-		if strings.Repeat("#", heading.Level) == level {
-			titles, found[heading.Title] = append(titles, heading.Title), headingKey(index)
+			if moved || len(present) > 0 && title == present[0] {
+				present = present[min(1, len(present)):]
+
+				continue
+			}
+
+			moved = true
+		} else {
+			// Only a section that's missing between the same neighbors can be meant.
+			end, others := len(want), len(titles)-index
+			if after := slices.IndexFunc(titles[index:], known); after >= 0 {
+				end, others = slices.Index(want, titles[index+after]), after
+			}
+
+			missing := slices.DeleteFunc(slices.Clone(want[next:max(next, end)]), used)
+			if len(missing) > 0 {
+				// Leave a section for each other heading there. Trim removes the letters in common.
+				room := max(1, len(missing)-others+1)
+				meant[index] = slices.MinFunc(missing[:room], func(one, other string) int {
+					return len(strings.Trim(title, one)) - len(strings.Trim(title, other))
+				})
+				next = slices.Index(want, meant[index]) + 1
+			}
 		}
+
+		message := fmt.Sprintf("The section %q doesn't belong here. The order is %q.", title, want)
+		d.add(badOutline, places[index], title, message)
 	}
 
-	return titles, found
+	return meant
 }
