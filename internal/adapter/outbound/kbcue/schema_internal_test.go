@@ -147,15 +147,16 @@ func TestCompileOrderIndependent(t *testing.T) {
 	wantPages := slices.Sorted(maps.Keys(first.pages))
 	wantFolders := first.RecordFolders()
 
-	for i := range 32 {
+	for attempt := range 32 {
 		next := compileRepo(t, extra)
 		gotPages := slices.Sorted(maps.Keys(next.pages))
+
 		if !slices.Equal(gotPages, wantPages) || !maps.Equal(next.declared, first.declared) {
-			t.Fatalf("compile %d: pages differ: got %v, want %v", i+1, gotPages, wantPages)
+			t.Fatalf("compile %d: pages differ: got %v, want %v", attempt+1, gotPages, wantPages)
 		}
 
 		if got := next.RecordFolders(); !slices.Equal(got, wantFolders) {
-			t.Fatalf("compile %d: RecordFolders differ: got %v, want %v", i+1, got, wantFolders)
+			t.Fatalf("compile %d: RecordFolders differ: got %v, want %v", attempt+1, got, wantFolders)
 		}
 	}
 }
@@ -169,10 +170,10 @@ func TestCompileReportsFirstInvalidSource(t *testing.T) {
 	files[first] = []byte("package docs\nbad {")
 	files["docs/cue/z-invalid.cue"] = files[first]
 
-	for i := range 32 {
+	for attempt := range 32 {
 		_, err := Compile(files, nil)
 		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), "parse "+first+":") {
-			t.Fatalf("compile %d: want parse error for %s, got %v", i+1, first, err)
+			t.Fatalf("compile %d: want parse error for %s, got %v", attempt+1, first, err)
 		}
 	}
 }

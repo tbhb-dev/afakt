@@ -103,6 +103,7 @@ components:
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
   driver_macos: {in: internal/driver/macos}
@@ -274,6 +275,7 @@ deps:
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
+  out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
   driver_macos: {mayDependOn: [driver_macos]}
