@@ -51,7 +51,7 @@ Tools
 : The Alpine image has bash and Git.
 
 Files
-: `/workspace` and `/tmp` are writable. A new workload has an empty `/workspace`, and deleting the workload deletes its files.
+: `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. A new workload has an empty `/workspace`, and deleting the workload deletes its files.
 
 Network
 : There's no network access, so a command can't download anything.
@@ -105,9 +105,6 @@ afakt workload delete --local "$id"
 ## Files
 
 On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks there and puts state and logs under its `local/` subfolder. Downloaded images stay in the cache.
-
-`$XDG_DATA_HOME/afakt/workloads/`
-: Workload disks on Linux. The default is `~/.local/share/afakt/workloads/`.
 
 `~/Library/Application Support/dev.afakt/`
 : Disk templates for local workloads.
