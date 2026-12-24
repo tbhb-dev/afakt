@@ -18,6 +18,8 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
+The programs `afakt-server` and `afakt-worker`, and joining with a grant, are both planned. Today, `afakt server start` and `afakt worker start` run inside `afakt`, and no worker joins a server.
+
 ## Embedded mode
 
 One machine runs one `afakt-server`, which embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. Embedded mode is always one server.

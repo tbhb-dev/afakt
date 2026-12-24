@@ -6,7 +6,7 @@ x-afakt-id: 01majbgd5rfbp84kyq1cff1axq
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T21:04:25Z"
+  at: "2026-12-24T03:27:00Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Recovery, order: 5}
 ---
@@ -43,7 +43,7 @@ Each subsystem registers its actions at the start. For a part on another compute
 | Size | Interrupts | Example (proposed) |
 | --- | --- | --- |
 | Free something | Nothing | [The disk fills up](../../faults/mac-disk-full.md): delete saved images that no workload uses |
-| Restart one part | The work in that part | [Temporal turned the server's workers away](../../faults/temporal-rejects-workers.md): start them again |
+| Restart one part | The work in that part | [A workload's container service stops](../../faults/container-service-stops.md): start it again |
 | Restart the server | Every request to it, and the model calls that go through it | [A built-in service stopped](../../faults/built-in-service-fails.md) |
 
 Running workloads keep going through any of the three, because each has a process of its own. On each computer, the service manager starts `afakt-server` or `afakt-worker`, which become separate programs. A worker doesn't depend on the server for its restart.

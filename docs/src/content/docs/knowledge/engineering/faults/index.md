@@ -39,7 +39,6 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | [A killed server leaves its socket file behind](socket-left-behind.md) | Server | Fail | 4 | No |
 | [A service that the server needs is down when it starts](service-down-at-start.md) | Server | Fail | 4 | No |
 | [PostgreSQL goes away while the server runs](postgresql-down.md) | Server | Recover | 4 | No |
-| [Temporal turns the server's workers away](temporal-rejects-workers.md) | Server | None | 4 | No |
 | [The built-in Temporal can't start](built-in-temporal-cannot-start.md) | Server | Panic | 4 | No |
 | [The database accepts a connection but doesn't answer](database-silent.md) | Server | Fail | 4 | No |
 | [The database password changes while the server runs](database-password-changes.md) | Server | None | 4 | No |
