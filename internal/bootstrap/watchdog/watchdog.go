@@ -127,6 +127,8 @@ func look(ctx context.Context, server netip.AddrPort, record watchdog.Record) wa
 }
 
 // ask returns the ID of the process that answers for the server, or 0.
+//
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func ask(ctx context.Context, server netip.AddrPort) int {
 	//nolint:exhaustruct_v5 // Go's defaults for the rest.
 	client := http.Client{
