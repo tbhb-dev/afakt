@@ -43,7 +43,9 @@ x-afakt-rules:
         program: //design:boundaries_test
         shows: In the `.ts` and `.tsx` files below `design/packages`, no relative import leads out of its package, and each import of an `@afakt` package is the package's name alone.
       - method: inspection
-        shows: In all other code, such as an `.mjs`, `.astro`, or `.mdx` file, an import from another package starts with that package's name. In every file, a path after the name of a package, third-party ones included, is in the `exports` of that package.
+        shows: In all other code, such as an `.mjs`, `.astro`, or `.mdx` file, an import from another package starts with that package's name.
+      - method: inspection
+        shows: In every file, a path after the name of a package, third-party ones included, is in the `exports` of that package.
   typescript-boundaries-006:
     level: must
     rule: Declare each entry point in `knip.json` and remove each unused file, export, and dependency that the check reports.
