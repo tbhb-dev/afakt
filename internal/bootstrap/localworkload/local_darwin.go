@@ -218,10 +218,11 @@ func create(ctx context.Context, image string, command []string,
 	spec.ImageRef = ref
 	spec.Command = command
 
-	err = launch(local, spec)
+	err = deletion(workloadID, launch(local, spec))
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
-		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
+		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+
+			"the image may lack a tool, or check %s: %w",
 			filepath.Join(local.Assets, "workspace.ext4"), err)
 	}
 

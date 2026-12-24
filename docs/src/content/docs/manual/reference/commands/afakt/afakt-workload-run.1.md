@@ -50,7 +50,7 @@ A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the
 
 If `run` is gone before the command ends, the supervisor stops the command. That happens when you close the terminal, when `afakt` is killed, or when the connection to it drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
 
-A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 30 seconds after the first `KILL`, the supervisor turns the virtual machine off. Without `--rm`, the workload is `lost` then: every command in it ends, writes that hadn't reached its disks are gone, and nobody knows the exit status. Its other files stay until you delete it.
+A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 40 seconds after `run` went away, the supervisor asks the workload once more to save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then: every command in it ends, writes that hadn't reached its disks are gone, and nobody knows the exit status. Its other files stay until you delete it.
 
 ## Arguments
 
@@ -73,10 +73,10 @@ A workload that's busy with 16 commands refuses these signals. The supervisor se
 `run` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
 `2`
-: A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
+: A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
 
 `126`
 : The command exists but can't run.

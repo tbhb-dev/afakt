@@ -29,3 +29,6 @@ bazel-*
 # Copied from Bazel's outputs by go generate ./api/...
 /api/**/gen/
 /api/**/types.gen.go
+
+# Copied from Bazel's outputs by //internal/support/faults:generate
+/internal/support/faults/catalog.gen.go

@@ -33,7 +33,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Read in code | Stand in |
 
-A restart, a shutdown or a power loss ends every virtual machine on the Mac. After it, afakt reports each local workload as `lost` if its main process was still running. One whose main process had ended before stays `exited`, with its exit status.
+A restart, a shutdown or a power loss ends every virtual machine on the Mac. After it, afakt reports each local workload as `lost` if its main process was still running. One whose main process had ended before stays `exited`, with its exit status, if the supervisor had saved it.
 
 ## Effect
 

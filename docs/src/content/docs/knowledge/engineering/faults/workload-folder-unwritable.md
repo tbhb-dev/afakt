@@ -14,12 +14,18 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
+    shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestCreateReportsFilesLeft"
+    shows: stand-in
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [prepare, provider, create]
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [Launch, spawn]
+    names: [Launch, start, spawn]
   - file: internal/adapter/outbound/vmprovider/socket.go
     names: [bind]
   - file: internal/support/files/files_unix.go
@@ -33,7 +39,7 @@ x-afakt-relations:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Read in code | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
 afakt can't read or write a folder or file it needs to start a local workload.
 
@@ -51,13 +57,13 @@ afakt checks the control socket path and makes its folders private before prepar
 
 ## Detection
 
-`run` reports the underlying file or folder error and returns status 125. The folder for the control sockets is an exception. If that's the problem, the error says `stopped while booting: the image may lack a tool` and doesn't say which folder. That part comes from reading the code. When it has printed an ID already, the ID alone doesn't mean the workload started.
+`run` reports the underlying file or folder error and returns status 125. The folder for the control sockets is an exception. If that's the problem, the error says `stopped while booting` and has the path of the supervisor's log, and that log has the reason. That part comes from reading the code. When it has printed an ID already, the ID alone doesn't mean the workload started.
 
 ## Handling
 
 ### What afakt does
 
-It aborts the launch. A failure after afakt creates a workload folder can leave partial files if cleanup also fails.
+It aborts the launch and removes the new workload's folder. It never removes a folder that another process uses. If files stay, the error has the folder, the reason, and the command that deletes the rest.
 
 ### What to do
 
@@ -65,4 +71,4 @@ Check the selected local folders, their permissions, and available space. Check 
 
 ### Not built yet
 
-Nobody has decided how to report a failure to remove leftover files from a failed start.
+If the file system can't lock files, the new folder stays with an empty `owner` file, because afakt can't tell whether another process uses it. `list` warns about it, and a person has to remove it by hand.

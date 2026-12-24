@@ -138,11 +138,6 @@ export const graphs: Record<string, Edge[]> = {
     ['Decision', 'Guide', 'Required', true],
   ],
 }
-export const pauses = [
-  ['Ⅱ Shelved', 'Ada Chen', 'Runner drain', 5, 20],
-  ['Suppressed by design', 'Deploy policy', 'Canary active', 22, 34],
-  ['Out of service', 'Sam Park', 'Sensor service', 40, 58],
-] as const
 export const reviewAreas = [
   {
     name: 'Linux',

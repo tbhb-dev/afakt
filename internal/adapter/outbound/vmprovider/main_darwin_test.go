@@ -213,7 +213,7 @@ func TestDisconnectBusyGuest(t *testing.T) {
 	vm := &endingVM{exited: make(chan workload.VMExit, 1)}
 	stopping, done := newHalt(), make(chan error, 1)
 
-	go func() { done <- supervise(vm, host, stopping, pingEvery, io.Discard) }()
+	go func() { done <- supervise(vm, rpcSession{host}, stopping, pingEvery, io.Discard) }()
 
 	stopping.stop()
 
