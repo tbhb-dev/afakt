@@ -20,4 +20,4 @@ x-afakt-verification:
   needs-a-newer-afakt:
     method: test
     level: part
-    shows: When the newest image needs a newer afakt, `create` fails and says to update afakt.
+    shows: When the newest image needs a newer afakt, `create` fails and says to update afakt. The error has the contract numbers of both.

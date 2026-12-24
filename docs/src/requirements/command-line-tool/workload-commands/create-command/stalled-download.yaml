@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01make6jvze9zr751yraa9kxvj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an image download brings no data for 30 seconds
+  system: create command
+  shall: end with an error, and keep the part that has arrived
+x-afakt-reason: Without a limit, `create` waits for a silent registry until someone notices.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  silent:
+    method: test
+    level: part
+    shows: A test registry stops in the middle. `create` fails within 45 seconds, and the next `create` continues from the same place.
+  slow-but-moving:
+    method: test
+    level: part
+    shows: A download that takes 10 minutes at a steady rate succeeds.

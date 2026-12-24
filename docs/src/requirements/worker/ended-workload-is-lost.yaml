@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01make6jvgf2g94dzvz1h2b5r1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the supervisor or the virtual machine of a workload crashes
+  system: worker
+  shall: mark the workload as lost
+x-afakt-reason: A dead workload that looks ready gets new work, and that work fails.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  while-running:
+    method: test
+    level: part
+    shows: Within a minute after a `SIGKILL` to the supervisor, the server shows the workload as `lost`.
+  worker-was-away:
+    method: test
+    level: part
+    shows: When the supervisor ends while the worker is away, the server shows `lost` within a minute after the worker's start.
+  normal-end:
+    method: test
+    level: part
+    shows: A workload whose command has ended is `exited`, even if its supervisor crashes afterwards.

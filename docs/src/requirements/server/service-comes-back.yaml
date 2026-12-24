@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01make6jv5fbsrdxqhpcdqyh3n
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: PostgreSQL, NATS, or Temporal answers again after an outage
+  system: server
+  shall: use it again without a restart of the server
+x-afakt-reason: An update of a database host takes minutes, and nobody should have to restart afakt afterwards.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  nats:
+    method: test
+    level: part
+    shows: After NATS was away for 10 minutes, `/readyz` answers 200 within a minute after its return.
+  postgresql:
+    method: test
+    level: part
+    shows: After PostgreSQL was away for 10 minutes, `/readyz` answers 200 within a minute too, from the same server process.
