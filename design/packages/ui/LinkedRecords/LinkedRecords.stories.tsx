@@ -7,7 +7,7 @@ export default { tags: ['experimental'], title: 'Components/Linked records', com
 function Example({ stale = false }) {
   const [selected, select] = React.useState<number>()
   return <>
-    <LinkedRecords items={records} alarm={false} stale={stale} inspect={select} />
+    <LinkedRecords items={records} stale={stale} inspect={select} />
     <div role="status">{selected !== undefined && records[selected].title}</div>
   </>
 }
