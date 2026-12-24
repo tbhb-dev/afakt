@@ -38,6 +38,7 @@ type resolving struct {
 	auditErr      error         // What the audit log says.
 	gate          chan struct{} // Holds each read of a value until it closes.
 	reads         atomic.Int64  // A caller that left can count while a load runs.
+	audits        atomic.Int64
 }
 
 func newResolving(t *testing.T) *resolving {
@@ -59,6 +60,8 @@ func newResolving(t *testing.T) *resolving {
 }
 
 func (f *resolving) AppendSecretAudit(context.Context, secret.AuditEntry) error {
+	f.audits.Add(1)
+
 	return f.auditErr
 }
 
@@ -154,8 +157,13 @@ func TestCallersShareOneLoad(t *testing.T) {
 		cancel()
 		wantErr(t, "starter", (<-starter).err, context.Canceled)
 		wantErr(t, "joiner", (<-joiner).err, context.Canceled)
+		time.Sleep(failurePause) // Forgetting failures leaves a running load alone.
+
+		late := fix.start(ctx)
+
 		open()
 		fix.want(t, <-stays, fix.first, 1, 1)
+		fix.want(t, <-late, fix.first, 1, 1)
 
 		// If every caller leaves, the load still fills memory.
 		fix.update(t, 1, fix.second, llmprofile.StateNotLoaded)
@@ -210,7 +218,8 @@ func TestOlderLoadKeepsNewerVersion(t *testing.T) {
 	var older, newer secrets.Grant
 
 	older.Version, newer.Version = 1, 2
-	memory, key, running := newCache(), loadKey{"", 1}, &load{make(chan struct{}), older, nil}
+	memory, key := newCache(), loadKey{"", 1}
+	running := &load{make(chan struct{}), older, nil, time.Time{}}
 	memory.loads[key], memory.grants[""] = running, newer
 	memory.run(t.Context(), key, running,
 		func(context.Context) (secrets.Grant, error) { return older, nil })
@@ -234,6 +243,48 @@ func TestDropDuringLoad(t *testing.T) {
 
 		if fix.svc.memory.has(loadKey{fix.first, 1}) {
 			t.Error("the dropped secret is in memory")
+		}
+	})
+}
+
+// wantFailure expects the locked store's error, after so many reads and audit
+// records in all, and one failure in memory.
+func (f *resolving) wantFailure(t *testing.T, tries int64) {
+	t.Helper()
+	wantErr(t, "Resolve(locked)", f.resolve(t.Context()).err, port.ErrSecretStoreLocked)
+
+	if f.reads.Load() != tries || f.audits.Load() != tries || len(f.svc.memory.loads) != 1 {
+		t.Fatalf("%d reads, %d audit records, and %d failures, want %d, %d, and 1",
+			f.reads.Load(), f.audits.Load(), len(f.svc.memory.loads), tries, tries)
+	}
+}
+
+func TestFailedLoadPauses(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		fix := newResolving(t)
+		fix.Fail(port.ErrSecretStoreLocked)
+		fix.wantFailure(t, 1)
+		time.Sleep(failurePause - time.Nanosecond)
+		fix.wantFailure(t, 1)
+		time.Sleep(time.Nanosecond)
+		fix.wantFailure(t, 2)
+
+		// A new version is tried at once, and so is a secret that was dropped.
+		fix.set(fix.first, 2, secret.Ready)
+		fix.wantFailure(t, 3)
+		fix.svc.EvictSecret(fix.first)
+		fix.wantFailure(t, 4)
+
+		// Another secret loads during the pause. Its request also clears an old failure.
+		fix.update(t, 1, fix.second, llmprofile.StateNotLoaded)
+		fix.Fail(nil)
+		fix.want(t, fix.resolve(t.Context()), fix.second, 1, 5)
+		time.Sleep(failurePause)
+		fix.want(t, fix.resolve(t.Context()), fix.second, 1, 5)
+
+		if len(fix.svc.memory.loads) != 0 {
+			t.Error("a failure stays in memory after its pause")
 		}
 	})
 }
