@@ -367,6 +367,44 @@ func checkNotOpened(t *testing.T, output, input, early bool) {
 	}
 }
 
+// The other calls that open a task's streams have the same limit as exec.
+func TestTaskNotOpened(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		attached, held := machine.control.OpenExec("a"), machine.control.OpenExec("a")
+		attach := guestv1.AttachParams{UnderscoreMeta: nil, TaskId: "a", Tunnel: attached.Tunnel}
+		start := started
+		start.Tunnel = &held.Tunnel
+
+		for _, call := range []struct {
+			exec           *guestconn.Exec
+			method, result string
+			params         any
+		}{
+			{attached, "attach", `{"next_offset":0,"exited":false}`, attach},
+			{held, "container.start", `{"started":true}`, start},
+		} {
+			done := machine.call(t.Context(), call.method, call.params)
+			answer := `{"jsonrpc":"2.0","id":"ID","result":` + call.result + `}`
+			machine.send(t, machine.receive(t), answer)
+
+			err := <-done
+
+			time.Sleep(time.Minute)
+			synctest.Wait()
+
+			_ = call.exec.Close() // does nothing after the limit
+
+			_, limit := call.exec.ReadFrame()
+			if err != nil || !errors.Is(limit, guestconn.ErrNotOpened) {
+				t.Errorf("%s: %v, then %v", call.method, err, limit)
+			}
+		}
+	})
+}
+
 // A stream that comes at its limit is too late, although its timer hasn't fired.
 func TestExecLateTimer(t *testing.T) {
 	t.Parallel()

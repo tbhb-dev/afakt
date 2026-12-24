@@ -97,6 +97,7 @@ func TestStore(t *testing.T) {
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
+	storetest.Connected(t, store)
 }
 
 func TestProperties(t *testing.T) {

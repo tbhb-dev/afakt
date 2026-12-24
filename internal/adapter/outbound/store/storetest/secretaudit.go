@@ -56,6 +56,8 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	}
 
 	checkCreation(t, log, created.SecretID, true)
+	// The entries of other secrets don't explain this one.
+	checkCreation(t, log, secret.NewID(time.Now()), false)
 
 	// An entry with the same time as the first one, written last.
 	execute(t, database, `INSERT INTO secret_audit_events
