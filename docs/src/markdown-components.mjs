@@ -2,9 +2,9 @@
 // Copyright Tony Burns
 
 import { readFileSync } from "node:fs"
-import { parse, builtinResolvers } from "react-docgen"
 import { dark, light } from "@afakt/tokens/values"
 import { luminance } from "@afakt/tokens/luminance"
+import { propsTable } from "./props-table.mjs"
 
 const text = value => ({ type: "text", value })
 const paragraph = children => ({ type: "paragraph", children })
@@ -16,7 +16,7 @@ const table = rows => ({
   children: rows.map(row => ({
     type: "tableRow",
     children: row.map(value => ({
-      type: "tableCell", children: [typeof value === "string" ? text(value) : value],
+      type: "tableCell", children: typeof value === "string" ? [text(value)] : [value].flat(),
     })),
   })),
 })
@@ -27,20 +27,15 @@ function raw({ imports, source }) {
   return readFileSync(new URL(import.meta.resolve(path.slice(0, -4))), "utf8")
 }
 
+// Backticks mark code in a description, so each second part is code.
+const prose = value => value.split("`").map((part, i) => i % 2 ? code(part) : text(part))
+
 function PropsTable(props) {
-  const { of } = props
-  const docs = parse(raw(props), {
-    filename: of + ".tsx", resolver: new builtinResolvers.FindAllDefinitionsResolver(),
-  })
-  const doc = docs.find(d => d.displayName === of)
-  if (!doc) throw new Error("Unknown component " + of)
-  const rows = [["Prop", "Type", "Required", "Default", "Description"]]
-  for (const [name, prop] of Object.entries(doc.props ?? {})) {
-    if (!prop.tsType) continue
-    rows.push([code(name), code(prop.tsType.raw || prop.tsType.name), prop.required ? "Yes" : "No",
-      prop.defaultValue ? code(prop.defaultValue.value) : "", prop.description ?? ""])
-  }
-  return table(rows)
+  const { note, rows } = propsTable(raw(props), props.of)
+  const listed = table([["Prop", "Type", "Required", "Default", "Description"], ...rows.map(row => [
+    code(row.name), code(row.type), row.required, row.fallback && code(row.fallback), prose(row.description),
+  ])])
+  return note ? [paragraph(prose(note)), listed] : listed
 }
 
 function TokenTable({ prefix, contrast }) {

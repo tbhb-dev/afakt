@@ -32,7 +32,7 @@ afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
 
 ## Description
 
-Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, with standard output and standard error separate.
+Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, with standard output and standard error separate. If `run` can't reach the workload's supervisor for a moment, it tries again every second, and then prints the rest.
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of each download there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them.
 
@@ -74,7 +74,7 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
 
 `126`
 : The command exists but can't run.
