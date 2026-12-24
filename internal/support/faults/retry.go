@@ -46,9 +46,14 @@ func Call(ctx context.Context, opts Options, try func(context.Context) error) er
 // Retry runs try until it works, within the limits, and reports each change. A second try has to be harmless.
 //
 // Only an error that names a fault (see Of) gets another try. Any other error comes back at once and unchanged, so a
-// full disk never gets the name of a fault. Once the limit has passed, an unnamed error gets the one in opts, and a
-// fault that an earlier try met is unresolved: nobody saw it end. A caller's earlier deadline counts as the limit. If
-// the caller cancels ctx, the result is context.Canceled, and nothing more is reported.
+// full disk never gets the name of a fault. If Limit passes during a try, an unnamed error that says so gets the fault
+// in opts. A caller's earlier deadline counts as the limit. A fault has ended only if a later try works.
+//
+// If the caller cancels ctx, a failure comes back as context.Canceled, and isn't reported. A try that still works
+// counts, because its effect is there.
+//
+// Try has to pass its context on to everything that it calls. Retry can't stop a try that ignores the context, and
+// without it, it can't see that another Retry runs inside.
 func Retry(ctx context.Context, opts Options, try func(context.Context) error) error {
 	if ctx.Value(insideKey{}) != nil {
 		return ErrNested
@@ -57,11 +62,7 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 	limited, cancel := context.WithTimeout(context.WithValue(ctx, insideKey{}, true), opts.Limit)
 	defer cancel()
 
-	// Nothing has failed yet, so there's no fault to name.
-	err := limited.Err()
-	if err != nil {
-		return err //nolint:wrapcheck // The caller compares it with the context's errors.
-	}
+	var err error
 
 	calls := &history{opts: opts}
 
@@ -76,27 +77,50 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 		WithBackoff(firstWait, longestWait).
 		WithJitterFactor(randomPart).
 		ReturnLastFailure().
-		OnRetryScheduled(func(failsafe.ExecutionScheduledEvent[any]) { calls.note(ctx, Handling, err) }).
+		OnRetryScheduled(func(failsafe.ExecutionScheduledEvent[any]) { calls.retry(ctx, err) }).
 		Build()
 
 	// The library returns the context's error if the limit passes in a wait, so err keeps the result of the last try.
 	_ = failsafe.With(policy).WithContext(limited).Run(func() error {
-		calls.tries++
+		// The limit can pass right after a wait.
+		if limited.Err() == nil {
+			calls.tries++
 
-		err = try(limited)
-		if err != nil && limited.Err() != nil {
-			calls.cut = true
-			err = Wrap(opts.Fault, opts.Subject, err)
+			err = try(limited)
+			if outOfTime(limited, err) {
+				err = Wrap(opts.Fault, opts.Subject, err)
+			}
 		}
 
 		return err
 	})
 
+	// Nothing has failed yet, so there's no fault to name.
+	if calls.tries == 0 {
+		return limited.Err() //nolint:wrapcheck // The caller compares it with the context's errors.
+	}
+
+	calls.finish(ctx, err)
+
 	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
 		return context.Canceled
 	}
 
-	calls.note(ctx, Unresolved, err)
-
 	return err
+}
+
+// outOfTime says whether err comes from the deadline of ctx. A connection with the same deadline can notice it before
+// ctx does, and has an error of its own.
+func outOfTime(ctx context.Context, err error) bool {
+	deadline, _ := ctx.Deadline()
+	if time.Now().Before(deadline) {
+		return false
+	}
+
+	timeout, says := errors.AsType[interface {
+		error
+		Timeout() bool
+	}](err)
+
+	return errors.Is(err, context.DeadlineExceeded) || says && timeout.Timeout()
 }

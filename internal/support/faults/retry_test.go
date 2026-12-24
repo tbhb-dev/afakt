@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -74,6 +75,7 @@ func TestRetry(t *testing.T) {
 		late        = "wait: context deadline exceeded"
 		handling    = "handling image-registry-unreachable 1 connection refused"
 		ended       = "ended image-registry-unreachable 2 connection refused"
+		lost        = "unresolved image-registry-unreachable 3 connection refused"
 		gaveUp      = "unresolved image-registry-unreachable 1 connection refused"
 		unknown     = "unresolved image-registry-unreachable 2 connection refused"
 	)
@@ -88,26 +90,27 @@ func TestRetry(t *testing.T) {
 		"works at once":  {3, []error{nil}, 1, "", nil},
 		"works later":    {3, []error{errUnreachable, nil}, 2, "", []string{handling, ended}},
 		"unnamed first":  {3, []error{errDiskFull}, 1, "no space left", nil},
-		"unnamed later":  {3, []error{errUnreachable, errDiskFull}, 2, "no space left", []string{handling, ended}},
+		"unnamed later":  {3, []error{errUnreachable, errDiskFull}, 2, "no space left", []string{handling, unknown}},
 		"zero tries":     {0, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
 		"negative tries": {-1, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
-		"never works": {3, []error{errUnreachable}, 3, unreachable, []string{
-			handling, "unresolved image-registry-unreachable 3 connection refused",
-		}},
+		"never works":    {3, []error{errUnreachable}, 3, unreachable, []string{handling, lost}},
 		"another fault": {3, []error{errUnreachable, errSlow}, 3, slow, []string{
-			handling, ended, "handling image-download-slow 2 connection reset",
-			"unresolved image-download-slow 3 connection reset",
+			handling, "handling image-download-slow 2 connection reset",
+			lost, "unresolved image-download-slow 3 connection reset",
+		}},
+		"works after two faults": {3, []error{errUnreachable, errSlow, nil}, 3, "", []string{
+			handling, "handling image-download-slow 2 connection reset",
+			"ended image-registry-unreachable 3 connection refused", "ended image-download-slow 3 connection reset",
 		}},
 		"another fault in the last try": {2, []error{errUnreachable, errSlow}, 2, slow, []string{
-			handling, ended, "unresolved image-download-slow 2 connection reset",
+			handling, unknown, "unresolved image-download-slow 2 connection reset",
 		}},
 		"limit in a try": {3, []error{errUnreachable, errHang}, 2, "image-download-slow: ghcr.io: " + late, []string{
 			handling, unknown, "unresolved image-download-slow 2 " + late,
 		}},
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			seen := &recorder{t: t, lines: nil}
-			tries, message := 0, ""
+			seen, tries, message := &recorder{t: t, lines: nil}, 0, ""
 
 			opts := options(seen, item.allowed, limit)
 
@@ -218,22 +221,48 @@ func TestCall(t *testing.T) {
 	})
 }
 
-// A limit that passes says nothing about the fault that an earlier try met.
-func TestLimitEndsNoFault(t *testing.T) {
+// After the limit, only an error that comes from it gets the caller's fault.
+func TestLate(t *testing.T) {
+	t.Parallel()
+
+	for result, want := range map[error]bool{errDiskFull: false, os.ErrDeadlineExceeded: true, nil: false} {
+		synctest.Test(t, func(t *testing.T) {
+			err := faults.Call(t.Context(), options(nil, 1, limit), func(context.Context) error {
+				time.Sleep(limit) // It ignores its context.
+
+				return result
+			})
+			if _, named := faults.Of(err); named != want || !errors.Is(err, result) {
+				t.Errorf("%v came back as %v", result, err)
+			}
+		})
+	}
+}
+
+type reporterFunc func(faults.Report)
+
+func (f reporterFunc) Report(_ context.Context, report faults.Report) { f(report) }
+
+// The caller cancels while the first of two faults gets reported as unresolved. The subjects come from the errors.
+func TestCancelInReport(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		seen, tries := &recorder{t: t, lines: nil}, 0
-		opts := options(seen, 3, limit)
-		opts.Fault = faults.Fault{}
+		ctx, cancel := context.WithCancel(t.Context())
+		subjects, tries := []string{}, 0
+		reporter := reporterFunc(func(report faults.Report) {
+			subjects = append(subjects, report.Subject)
+			if report.State == faults.Unresolved {
+				cancel()
+			}
+		})
 
-		err := faults.Retry(t.Context(), opts, replay([]error{errUnreachable, errHang}, &tries))
-		if _, named := faults.Of(err); named || !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("got %v, want the plain deadline error", err)
-		}
-
-		if len(seen.lines) != 2 ||
-			seen.lines[1] != "unresolved image-registry-unreachable 2 connection refused" {
-			t.Errorf("got the reports %q, want the fault unresolved", seen.lines)
+		err := faults.Retry(ctx, options(reporter, 2, limit), replay([]error{
+			faults.Wrap(faults.ImageDownloadSlow, "a", errReset),
+			faults.Wrap(faults.ImageDownloadSlow, "b", errReset),
+		}, &tries))
+		if _, named := faults.Of(err); named || !errors.Is(err, context.Canceled) ||
+			!slices.Equal(subjects, []string{"a", "a"}) {
+			t.Errorf("got %v and reports for %q", err, subjects)
 		}
 	})
 }

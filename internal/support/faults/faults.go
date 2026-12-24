@@ -20,9 +20,10 @@ type Fault struct{ name string }
 func (f Fault) String() string { return f.name }
 
 type faultError struct {
-	fault Fault
-	coded *errs.CodeError
-	err   error
+	fault   Fault
+	subject string
+	coded   *errs.CodeError
+	err     error
 }
 
 func (e *faultError) Error() string   { return e.coded.Code + ": " + e.coded.Message }
@@ -45,7 +46,7 @@ func Wrap(fault Fault, subject string, err error) error {
 		coded.Message = subject + ": " + coded.Message
 	}
 
-	return &faultError{fault: fault, coded: coded, err: err}
+	return &faultError{fault: fault, subject: subject, coded: coded, err: err}
 }
 
 // Of returns the fault that err names. If errors.Join put more than one into err, it's the first.
