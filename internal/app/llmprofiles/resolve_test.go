@@ -154,8 +154,7 @@ func TestCallersShareOneLoad(t *testing.T) {
 		fix.update(t, 1, fix.second, llmprofile.StateNotLoaded)
 
 		leaving, cancel = context.WithCancel(ctx)
-		open = fix.hold()
-		starter = fix.start(leaving)
+		open, starter = fix.hold(), fix.start(leaving)
 
 		cancel()
 		wantErr(t, "only caller", (<-starter).err, context.Canceled)
@@ -193,6 +192,9 @@ func TestChangesCountFromTheNextRequest(t *testing.T) {
 	if fix.svc.memory.has(loadKey{fix.first, 1}) {
 		t.Error("an outdated version stays in memory")
 	}
+
+	fix.profile.Ref.Name = "unknown"
+	wantErr(t, "Resolve(unknown)", fix.resolve(ctx).err, llmprofile.ErrNotFound)
 }
 
 func TestOlderLoadKeepsNewerVersion(t *testing.T) {
