@@ -53,12 +53,9 @@ func TestOwnedDir(t *testing.T) {
 	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
 
 	err := errors.Join(files.OwnedDir(dir), os.Symlink(dir, link))
-	if err != nil || files.OwnedDir(link) == nil {
-		t.Fatal("expected refusal of a symbolic link", err)
-	}
-
-	if !errors.Is(files.OwnedDir(filepath.Join(dir, "no", "parent")), os.ErrNotExist) {
-		t.Fatal("expected a folder without a parent to fail")
+	orphan := files.OwnedDir(filepath.Join(dir, "no", "parent"))
+	if err != nil || files.OwnedDir(link) == nil || !errors.Is(orphan, os.ErrNotExist) {
+		t.Fatal("expected refusal of a symbolic link and of a missing parent", err, orphan)
 	}
 
 	// Only the file system's own description says what's allocated.

@@ -23,13 +23,8 @@ import (
 func TestEarlyRefusals(t *testing.T) {
 	t.Parallel()
 
-	var handle guest
-
-	var plan boot
-
-	var spec workload.WorkloadSpec
-
-	var provider Provider
+	handle, plan := new(guest), new(boot)
+	spec, provider := new(workload.WorkloadSpec), new(Provider)
 
 	// Nothing can be made under a device.
 	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/a/control"
@@ -37,7 +32,7 @@ func TestEarlyRefusals(t *testing.T) {
 
 	_, logErr := handle.openSupervisorLog()
 	_, listenErr := plan.listen(nil)
-	_, launchErr := provider.Launch(t.Context(), spec)
+	_, launchErr := provider.Launch(t.Context(), *spec)
 	deep := provider.CheckControlPath()
 
 	if logErr == nil || listenErr == nil ||
