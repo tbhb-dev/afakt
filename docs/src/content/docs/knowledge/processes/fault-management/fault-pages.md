@@ -1,9 +1,9 @@
 ---
-type: Rules
+type: Guide
 title: How to write a fault page
 description: The fields, sections, and scores of a page that describes one failure condition.
 x-afakt-id: 01mag2b39rfehbnqdhpwjfbttq
-x-afakt-rules-status: draft
+x-afakt-guide-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T05:35:24Z"

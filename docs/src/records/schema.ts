@@ -13,6 +13,23 @@ const records = <T extends z.ZodRawShape>(folder: string, fields: T) => defineCo
 const paths = z.array(z.string())
 
 export const collections = {
+  rules: records("rules", {
+    title: z.string(),
+    description: z.string(),
+    "x-afakt-rules-status": z.string(),
+    "x-afakt-scope": z.string(),
+    "x-afakt-rules": z.record(z.string(), z.object({
+      level: z.enum(["must", "should"]),
+      rule: z.string(),
+      reason: z.string(),
+      verification: z.array(z.discriminatedUnion("method", [
+        z.object({ method: z.literal("test"), program: z.string(), shows: z.string() }),
+        z.object({ method: z.literal("inspection"), shows: z.string() }),
+      ])),
+    })),
+    "x-afakt-exceptions": paths.optional(),
+    "x-afakt-relations": z.object({ "explained-by": paths.optional(), "see-also": paths.optional() }).optional(),
+  }),
   requirements: records("requirements", {
     "x-afakt-requirement-status": z.string(),
     "x-afakt-ears": z.object({

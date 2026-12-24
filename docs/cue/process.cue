@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A process page holds a topic together. Its procedures and rules name it with part-of.
+// A process page holds a topic together. Its procedures and guides name it with part-of.
 package docs
 
 #ProcessPage: {
@@ -22,17 +22,17 @@ package docs
 	"x-afakt-procedure-status"~(S)!: #Approval
 }
 
-// Rules that belong to no process can be approved without a validation.
-#Rules: {
+// Guides that belong to no process can be approved without a validation.
+#Guide: {
 	#Common...
 	#Validated...
 	#status:                     S
 	#needed:                     *(R."part-of" != _|_) | false
-	type:                        "Rules"
-	"x-afakt-rules-status"~(S)!: #Approval
-	"x-afakt-relations"~(R)?:    #Relations & {#type: "Rules", #retired: S == "retired"}
+	type:                        "Guide"
+	"x-afakt-guide-status"~(S)!: #Approval
+	"x-afakt-relations"~(R)?:    #Relations & {#type: "Guide", #retired: S == "retired"}
 }
 
 pages: "Process":   {frontmatter: #ProcessPage}
 pages: "Procedure": {frontmatter: #Procedure}
-pages: "Rules":     {frontmatter: #Rules}
+pages: "Guide":     {frontmatter: #Guide}

@@ -87,7 +87,7 @@ stderr '^error: usage: --local is required'
 
 [darwin] afakt workload list --local
 [darwin] stdout '^ID +STATE +EXIT +IMAGE +AGE$'
-[darwin] stdout '^id\\nnext +lost +- +a\\x1b\]0;x\\u202e\\u009bb +\d+s$'
+[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +\d+s$'
 [darwin] ! stderr .
 
 [darwin] afakt workload list --local -q
@@ -106,16 +106,16 @@ stderr '^error: usage: --limit must be at least 1'
 
 [darwin] mkdir $WORK/assets/local/16367aacb67a4a017c8da8ab
 [darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
-# Its command ended before it lost its supervisor, so it's lost.
+# Its command ended before it lost its supervisor, so it's lost, with a status.
 [darwin] exec printf 7
 [darwin] cp stdout $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
 
 [darwin] afakt workload list --local
-[darwin] stdout '^second +lost +- +alpine +\d+s$'
+[darwin] stdout '^second +lost +7 +alpine +\d+s$'
 
 [darwin] afakt workload list --local --json
-[darwin] stdout '"id":"second","state":"lost","image":"alpine","created_at":"'
-[darwin] ! stdout 'exit_code'
+[darwin] stdout '"id":"second","state":"lost","exit_code":7,"image":"alpine","created_at":"'
+[darwin] stdout '"id":"id\\nnext","state":"lost","image":'
 
 [darwin] afakt workload list --local -q --limit 1
 [darwin] stderr '^Showing 1 of 2 workloads. Use --limit 2 to show all.$'
@@ -134,7 +134,7 @@ stderr '^error: usage: --local is required'
 [darwin] afakt workload view --local second
 [darwin] stdout '^State: +lost$'
 [darwin] stdout 'only delete works: afakt workload delete --local second$'
-[darwin] ! stdout 'Exit status'
+[darwin] stdout '^Exit status: +7$'
 [darwin] stdout '^Command: +hidden: add --show-command'
 [darwin] ! stdout 'hunter2'
 
@@ -142,12 +142,18 @@ stderr '^error: usage: --local is required'
 [darwin] stdout '^Command: +"sh" "-c" "hunter2"$'
 
 [darwin] afakt workload view --local --json second
-[darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"lost","image":"alpine","created_at":"'
+[darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"lost","exit_code":7,"image":"alpine","created_at":"'
 [darwin] stdout '"has_command":true,"disks":\[\]'
-[darwin] ! stdout 'exit_code|hunter2'
+[darwin] ! stdout 'hunter2'
 
 [darwin] afakt workload view --local --json --show-command second
 [darwin] stdout '"command":\["sh","-c","hunter2"\]'
+
+# Nobody saved the status, so it's unknown.
+[darwin] rm $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
+[darwin] afakt workload view --local second
+[darwin] stdout '^Why: +its supervisor is gone, so its main process has ended'
+[darwin] stdout '^Exit status: +unknown$'
 
 # A damaged boot record is named, and the disk is still shown.
 [darwin] cp damaged $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
