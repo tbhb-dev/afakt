@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:14:34Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Context and scope
 type: Architecture Overview
@@ -50,7 +50,7 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 | Telemetry | OpenTelemetry Protocol (OTLP), from harnesses to the worker's telemetry endpoint and from the server to the telemetry stack. |
 | Health | `GET /api/v1/health` on the API. |
 
-A guest has no network device and no listener. It dials its own supervisor, and nothing dials into it. Inside a guest, the reserved names `llm.afakt.internal` and `mcp.afakt.internal` reach the gateways through the workload proxy's doors, and `dns.afakt.internal` answers locally.
+A guest has no network device and no listener. It dials its own supervisor, and nothing dials into it. Inside a guest, the reserved names `llm.afakt.internal` and `mcp.afakt.internal` reach the gateways through the workload proxy's endpoints, and `dns.afakt.internal` answers locally.
 
 ## Out of scope
 

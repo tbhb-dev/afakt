@@ -37,16 +37,21 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	granted.Part, granted.Purpose = secret.LLMGateway, secret.ModelRequests
 	granted.LaunchID = typeid.New("agent_launch", time.Now())
 
+	loaded := granted // A load for an LLM profile, which has no launch.
+	loaded.GrantID = secret.NewGrantID(time.Now())
+	loaded.Purpose, loaded.LaunchID = secret.ProfileLoad, ""
+
 	other := created
 	other.SecretID, other.Actor = secret.NewID(time.Now()), "second"
 
 	var everything secret.AuditQuery
 
-	refuseValues(t, log, created, granted)
+	refuseValues(t, log, created, granted, loaded)
+	refuseLaunches(t, log, created, granted, loaded)
 	checkEntries(t, log, everything)
 	checkCreation(t, log, created.SecretID, false)
 
-	for _, entry := range []secret.AuditEntry{created, other, granted} {
+	for _, entry := range []secret.AuditEntry{created, other, granted, loaded} {
 		must(t, log.AppendSecretAudit(t.Context(), entry))
 	}
 
@@ -61,11 +66,11 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	last := created
 	last.Actor = "last"
 
-	records := checkEntries(t, log, everything, created, other, granted, last)
-	checkQueries(t, log, created.SecretID, sharedTime(t, records), created, granted, last)
+	records := checkEntries(t, log, everything, created, other, granted, loaded, last)
+	checkQueries(t, log, created.SecretID, sharedTime(t, records), created, granted, loaded, last)
 	checkNoColumnHolds(t, database, madeUp)
 	refuseChanges(t, database)
-	checkEntries(t, log, everything, created, other, granted, last)
+	checkEntries(t, log, everything, created, other, granted, loaded, last)
 }
 
 // sharedTime returns the time of the first and the last entry, which is one.
@@ -135,6 +140,21 @@ func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.Audit
 
 			field.SetString(kept)
 		}
+	}
+}
+
+// refuseLaunches expects the database to take a launch only from, and always
+// from, a grant for model requests.
+func refuseLaunches(
+	t *testing.T, log port.SecretAuditLog, created, granted, loaded secret.AuditEntry,
+) {
+	t.Helper()
+
+	created.LaunchID, loaded.LaunchID, granted.LaunchID = granted.LaunchID, granted.LaunchID, ""
+
+	for _, entry := range []secret.AuditEntry{created, granted, loaded} {
+		err := log.AppendSecretAudit(t.Context(), entry)
+		checkRefusal(t, err, "secret_audit_events_event_grant_check")
 	}
 }
 

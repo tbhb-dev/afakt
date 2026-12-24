@@ -2,12 +2,12 @@
 description: The containers of afakt, the components of the server, worker, supervisor, proxy, and guest, and the package layers that build them.
 generated:
   - role: generated
-    harness: claude-code:2.1.346
-    model: anthropic:claude-opus-5-6
+    harness: claude-code:2.1.330
+    model: anthropic:claude-sonnet-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:a0ecb0699f263ff2
-    at: "2026-12-24T01:10:00Z"
+    session: sha-256-64:62a5b28813a5f903
+    at: "2026-12-24T02:47:06Z"
 status: draft
 updated: "2026-12-24"
 tags: [afakt, architecture]
@@ -86,7 +86,7 @@ The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, a
 | Component | Responsibility |
 | --- | --- |
 | VM provider | Boots, pauses, snapshots, and destroys the guest with vz, `cloud-hypervisor`, or Host Compute Service (HCS), and hot-attaches its disks. |
-| Egress floor and mediator | Apply the fixed floor and Cedar policy to every connection and resolve names. They dial the address they checked, never a fresh lookup. |
+| [Egress mediator](../../terms/egress-mediator.md) | Resolves names and checks them against the built-in deny list before applying Cedar policy. The supervisor dials an address it checked. |
 | Forge broker | Serves fetches, without write access, of one repository with a short-lived token the guest never sees. The builder of workspace images clones through it. Whether a workspace's guest may also fetch through the broker is open. |
 
 ## Workload proxy components (level 2)
@@ -95,8 +95,8 @@ The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, a
 
 | Component | Responsibility |
 | --- | --- |
-| Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session and checks its proof. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
-| Doors | Handle `llm.afakt.internal` and `mcp.afakt.internal` in process. Each ends the harness's TLS, strips guest credentials and passes the request to `afakt-workload`, which sends it to the server. |
+| Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session, and accepts only the client certificate of that workload's guest. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
+| Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. A separate endpoint receives tool calls to `mcp.afakt.internal`. They end the harness’s TLS. The proxy passes requests to the server over the supervisor connection. |
 
 ## Workload guest components (level 2)
 
