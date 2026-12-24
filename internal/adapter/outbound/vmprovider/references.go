@@ -25,11 +25,7 @@ var errImageRef = errors.New("invalid image reference")
 func NormalizeImage(raw string) (string, error) {
 	ref, err := reference.ParseDockerRef(raw)
 	if err != nil {
-		return "", fmt.Errorf(
-			"%w; pass a reference like debian:stable: %w",
-			errImageRef,
-			os.ErrInvalid,
-		)
+		return "", fmt.Errorf("%w; e.g. debian:stable: %w", errImageRef, os.ErrInvalid)
 	}
 
 	return ref.String(), nil

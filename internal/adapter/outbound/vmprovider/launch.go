@@ -124,18 +124,11 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 // so none is ignored silently.
 func checkImageConfig(image imagedisk.Image) error {
 	if len(image.Entrypoint) > 0 {
-		return fmt.Errorf(
-			"ENTRYPOINT isn't supported yet; use an image without ENTRYPOINT or omit --image: %w",
-			workload.ErrUnsupported,
-		)
+		return fmt.Errorf("ENTRYPOINT unsupported; omit --image: %w", workload.ErrUnsupported)
 	}
 
 	if image.User != "" && image.User != "1000" && image.User != "1000:1000" {
-		return fmt.Errorf(
-			"USER %q isn't supported yet; use an image with no USER, 1000, or 1000:1000, or omit --image: %w",
-			image.User,
-			workload.ErrUnsupported,
-		)
+		return fmt.Errorf("USER %q unsupported; use 1000: %w", image.User, workload.ErrUnsupported)
 	}
 
 	return nil

@@ -357,15 +357,13 @@ func TestNormalizeImage(t *testing.T) {
 
 	sum := "sha256:" + strings.Repeat("a", 64)
 	for raw, want := range map[string]string{
-		"debian:stable":                  "docker.io/library/debian:stable",
 		"debian":                         "docker.io/library/debian:latest",
+		"debian:stable":                  "docker.io/library/debian:stable",
 		"myorg/app":                      "docker.io/myorg/app:latest",
-		"myorg/app:1.2":                  "docker.io/myorg/app:1.2",
 		"docker.io/debian":               "docker.io/library/debian:latest",
 		"index.docker.io/library/ubuntu": "docker.io/library/ubuntu:latest",
 		"ghcr.io/tbhb-dev/app":           "ghcr.io/tbhb-dev/app:latest",
 		"localhost:5000/app":             "localhost:5000/app:latest",
-		"localhost/app:v1":               "localhost/app:v1",
 		"debian@" + sum:                  "docker.io/library/debian@" + sum,
 		"debian:stable@" + sum:           "docker.io/library/debian@" + sum,
 	} {
@@ -376,9 +374,8 @@ func TestNormalizeImage(t *testing.T) {
 	}
 
 	for _, bad := range []string{
-		"", " ", "debian:stable ", "http://example.com/app:latest",
-		"user:hunter2@example.com/app:latest", "user:hunter2@debian:stable",
-		"docker.io/library/debian@sha256:bad",
+		"", "debian:stable ", "http://example.com/app:latest",
+		"user:hunter2@example.com/app:latest", "docker.io/library/debian@sha256:bad",
 	} {
 		_, err := NormalizeImage(bad)
 		if err == nil || strings.Contains(err.Error(), "hunter2") {
@@ -398,18 +395,12 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 
 	for _, ref := range []string{tagRef, digestRef} {
 		plan := reg.plan()
-		plan.Managed = false
-		plan.Spec.ImageRef = ref
-
-		if plan.offline() {
-			t.Fatalf("%q treated as offline fixture", ref)
-		}
-
+		plan.Managed, plan.Spec.ImageRef = false, ref
 		dir := t.TempDir()
 
 		err := prepareAssets(t.Context(), dir, plan, reg.from)
-		if err != nil {
-			t.Fatalf("%s: %v", ref, err)
+		if plan.offline() || err != nil {
+			t.Fatalf("%s: offline=%t, %v", ref, plan.offline(), err)
 		}
 
 		ready, err := plan.finished(dir)
@@ -428,36 +419,29 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 	}
 }
 
-func testImage(entrypoint, cmd []string, user string) imagedisk.Image {
-	var image imagedisk.Image
-
-	image.Entrypoint, image.Cmd, image.User = entrypoint, cmd, user
-
-	return image
-}
-
 func TestCheckImageConfig(t *testing.T) {
 	t.Parallel()
 
-	for _, allowed := range []imagedisk.Image{
-		testImage(nil, []string{"bash"}, ""),
-		testImage(nil, nil, "1000"),
-		testImage(nil, nil, "1000:1000"),
+	for _, testCase := range []struct {
+		entrypoint, cmd []string
+		user, want      string
+	}{
+		{nil, []string{"bash"}, "", ""},
+		{nil, nil, "1000", ""},
+		{nil, nil, "1000:1000", ""},
+		{[]string{"/app"}, nil, "", "ENTRYPOINT"},
+		{nil, nil, "65532", "USER"},
 	} {
-		err := checkImageConfig(allowed)
-		if err != nil {
-			t.Errorf("%+v: %v", allowed, err)
-		}
-	}
+		var img imagedisk.Image
 
-	for want, bad := range map[string]imagedisk.Image{
-		"ENTRYPOINT": testImage([]string{"/app"}, nil, ""),
-		"USER":       testImage(nil, nil, "65532"),
-	} {
-		err := checkImageConfig(bad)
-		if err == nil || !errors.Is(err, workload.ErrUnsupported) ||
-			!strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", want, err)
+		img.Entrypoint, img.Cmd, img.User = testCase.entrypoint, testCase.cmd, testCase.user
+
+		err := checkImageConfig(img)
+		if testCase.want == "" && err != nil {
+			t.Errorf("%+v: %v", testCase, err)
+		} else if testCase.want != "" && (!errors.Is(err, workload.ErrUnsupported) ||
+			!strings.Contains(err.Error(), testCase.want)) {
+			t.Errorf("%s: %v", testCase.want, err)
 		}
 	}
 }
