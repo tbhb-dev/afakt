@@ -478,7 +478,7 @@ deps:
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, driver_files_host, out_serverapi, in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink]
-    canUse: [temporal_client]  # Only the worker runs workflows.
+    canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_workload:
     mayDependOn: [in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_process]
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, s_files, s_process]}

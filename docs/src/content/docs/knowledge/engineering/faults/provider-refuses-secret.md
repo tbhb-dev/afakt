@@ -59,7 +59,13 @@ The LLM gateway replaces the provider's 401 with a 403, which tells the agent's 
 
 ### What to do
 
-Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one.
+Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one, but the server's API can:
+
+1. Create a second secret with the new token, through `POST /api/v1/secrets`.
+2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
+3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](/manual/reference/commands/afakt/afakt-server-start.1/) has the body.
+
+The next model request uses the new token, and nothing has to restart. The old secret stays in the store.
 
 ### Not built yet
 

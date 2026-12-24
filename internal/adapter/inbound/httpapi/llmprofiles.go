@@ -5,12 +5,14 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
@@ -24,13 +26,22 @@ const (
 	// A person has 30 seconds to answer a prompt for a secret.
 	maxView       = 35 * time.Second
 	secretIDField = "secret_id"
+	tagField      = "If-Match"
 )
+
+var errNoPrecondition = errors.New("no If-Match")
 
 // LLMProfileService manages LLM profiles. Only Get can wait for a person.
 type LLMProfileService interface {
 	Create(ctx context.Context, projectID, provider, name, secretID string) (llmprofile.View, error)
 	List(ctx context.Context, projectID, secretID string) ([]llmprofile.View, error)
 	Get(ctx context.Context, projectID string, key llmprofile.Lookup) (llmprofile.View, error)
+	// Update and Delete fail with llmprofile.ErrStale unless the profile still has this ID
+	// and revision.
+	Update(ctx context.Context, projectID string, key llmprofile.Lookup,
+		profileID string, revision uint64, secretID string) (llmprofile.View, error)
+	Delete(ctx context.Context, projectID string, key llmprofile.Lookup,
+		profileID string, revision uint64) error
 }
 
 // profileError keeps the cause's text out of the log, because a store can put
@@ -43,8 +54,12 @@ type profileError struct {
 func (e *profileError) Error() string { return e.failed + " (the cause may hold private data)" }
 func (e *profileError) Unwrap() error { return e.cause }
 
-// RegisterLLMProfiles adds the routes that create, list, and view LLM profiles, for the same
-// callers as RegisterSecrets. The end of ctx also ends a wait for a person.
+func badField(field string) error {
+	return &profileError{"read " + field, field, errInvalidRequest}
+}
+
+// RegisterLLMProfiles adds the routes that create, list, view, change, and delete LLM
+// profiles, for the same callers as RegisterSecrets. The end of ctx also ends a wait for a person.
 func RegisterLLMProfiles(
 	ctx context.Context, mux *http.ServeMux, log *slog.Logger,
 	projectID string, service LLMProfileService, uid int,
@@ -58,6 +73,8 @@ func RegisterLLMProfiles(
 	handle("POST /api/v1/llm-profiles", createProfile(checker, projectID, service))
 	handle("GET /api/v1/llm-profiles", listProfiles(projectID, service))
 	handle("GET /api/v1/llm-profiles/{ref}", viewProfile(ctx, projectID, service))
+	handle("PATCH /api/v1/llm-profiles/{ref}", updateProfile(projectID, service))
+	handle("DELETE /api/v1/llm-profiles/{ref}", deleteProfile(projectID, service))
 
 	return nil
 }
@@ -80,7 +97,7 @@ func createProfile(
 
 		id, err := typeid.Parse("secret", asked.SecretId)
 		if err != nil {
-			return 0, nil, &profileError{"read secret ID", secretIDField, errInvalidRequest}
+			return 0, nil, badField(secretIDField)
 		}
 
 		view, err := service.Create(request.Context(), projectID, asked.Provider, asked.Name, id)
@@ -131,7 +148,7 @@ func secretFilter(rawQuery string) (string, error) {
 
 	id, err := typeid.Parse("secret", given[0])
 	if err != nil || len(given) > 1 {
-		return "", &profileError{"read secret ID", secretIDField, errInvalidRequest}
+		return "", badField(secretIDField)
 	}
 
 	return id, nil
@@ -170,6 +187,113 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 	}
 }
 
+// updateProfile points a profile to another secret, whose value it doesn't read.
+func updateProfile(projectID string, service LLMProfileService) secretHandler {
+	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
+		key, seen, err := readTarget(request)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		raw, err := readBody(writer, request, "")
+		if err != nil {
+			return 0, nil, err
+		}
+
+		secretID, err := parsePatch(raw)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		view, err := service.Update(
+			request.Context(), projectID, key, seen.ID, seen.Revision, secretID,
+		)
+		if err != nil {
+			return 0, nil, &profileError{"change LLM profile", wrongField(err), err}
+		}
+
+		writer.Header().Set("ETag", profileTag(view.Record.Profile))
+
+		return http.StatusOK, profileBody(view), nil
+	}
+}
+
+func deleteProfile(projectID string, service LLMProfileService) secretHandler {
+	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
+		key, seen, err := readTarget(request)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		if request.URL.RawQuery != "" { // Could be a mistyped dry run, as in readBody.
+			return 0, nil, errInvalidRequest
+		}
+
+		err = service.Delete(request.Context(), projectID, key, seen.ID, seen.Revision)
+		if err != nil {
+			return 0, nil, &profileError{"delete LLM profile", "", err}
+		}
+
+		return http.StatusNoContent, nil, nil
+	}
+}
+
+// readTarget returns the profile that a request names, and the ID and revision that its
+// caller saw last.
+func readTarget(request *http.Request) (llmprofile.Lookup, llmprofile.Profile, error) {
+	var seen llmprofile.Profile
+
+	key, err := llmprofile.ParseLookup(request.PathValue("ref"))
+	if err != nil {
+		return key, seen, err //nolint:wrapcheck // No answer holds an error's text.
+	}
+
+	tags := request.Header.Values(tagField)
+	if len(tags) == 0 {
+		return key, seen, errNoPrecondition
+	}
+
+	seen, err = parseTag(strings.Join(tags, ", ")) // More than one is a list, which has no tag's form.
+
+	return key, seen, err
+}
+
+// parseTag returns a profile with the ID and revision of a tag. It takes only what
+// profileTag writes: no list, weak tag, or other spelling.
+func parseTag(tag string) (llmprofile.Profile, error) {
+	var seen llmprofile.Profile
+
+	id, number, _ := strings.Cut(strings.Trim(tag, `"`), ":")
+	profileID, idErr := typeid.Parse("llm_profile", id)
+	revision, numberErr := strconv.ParseUint(number, 10, 63) // The database's numbers are signed.
+
+	seen.ID, seen.Revision = profileID, revision
+	if idErr != nil || numberErr != nil || revision == 0 || profileTag(seen) != tag {
+		return llmprofile.Profile{}, badField(tagField)
+	}
+
+	return seen, nil
+}
+
+// parsePatch returns the ID of the secret that a JSON Patch sets. It checks what the
+// schema says, because wirecheck decodes only objects.
+func parsePatch(raw []byte) (string, error) {
+	var patch serverv1.UpdateLLMProfileRequest
+
+	err := json.Unmarshal(raw, &patch, json.RejectUnknownMembers(true))
+	if err != nil || len(patch) != 1 || patch[0].Op != serverv1.LLMProfilePatchOpReplace ||
+		patch[0].Path != "/"+secretIDField {
+		return "", errInvalidRequest
+	}
+
+	id, err := typeid.Parse("secret", patch[0].Value)
+	if err != nil {
+		return "", badField(secretIDField)
+	}
+
+	return id, nil
+}
+
 // fieldErrors names the field of the request that the error is about, if it's known.
 func fieldErrors(err error, detail string) *[]serverv1.FieldError {
 	failed, ok := errors.AsType[*profileError](err)
@@ -180,7 +304,7 @@ func fieldErrors(err error, detail string) *[]serverv1.FieldError {
 	return &[]serverv1.FieldError{{Field: failed.field, Detail: detail}}
 }
 
-// wrongField names the field of a new profile that the service refused.
+// wrongField names the field of a new or changed profile that the service refused.
 func wrongField(err error) string {
 	switch {
 	case errors.Is(err, llmprofile.ErrUnknownProvider):
