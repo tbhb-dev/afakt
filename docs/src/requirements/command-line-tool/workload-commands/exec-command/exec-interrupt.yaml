@@ -8,7 +8,7 @@ x-afakt-ears:
   where: a person leaves out `-t`
   when: a person interrupts `exec` with Ctrl-C or ends it with a `SIGTERM`
   system: exec command
-  shall: pass the signal to the command, and end the command if it still runs 3 seconds later
+  shall: pass the signal to the command, and 3 seconds later end the command and the programs that it started
 x-afakt-reason: Someone who presses Ctrl-C expects the work to stop, not to go on out of sight.
 x-afakt-relations:
   derived-from:

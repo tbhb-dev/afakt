@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafxg3z6f4s8z619yg9q57fa
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: '`run` ends or loses its connection for 30 seconds before the command ends, and nobody asked to detach'
+  if: "`run` ends before the command and nobody asked to detach, or `run` doesn't answer for 30 seconds while the workload's computer is awake"
   system: supervisor
   shall: stop the command
 x-afakt-reason: "People run one command with `run` and wait for it, so they expect it to end when they close the terminal."

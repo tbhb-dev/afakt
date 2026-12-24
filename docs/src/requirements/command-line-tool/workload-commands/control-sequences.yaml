@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafx7s7xfwk9vqdaxgddse0k
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: a person hasn't asked for a terminal in the workload
+  where: a person hasn't asked this command for a terminal in the workload
   when: a command prints a workload's output to a terminal
   system: workload commands
   shall: show each control sequence and each character that turns the direction of text as visible text, other than line breaks, tabs, and colors
@@ -39,3 +39,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: Standard output goes to a file, and standard error to the terminal. The file has the original bytes, and the terminal shows text.
+  turned-text:
+    method: test
+    level: part
+    shows: A character that turns the direction of text appears as visible text.
