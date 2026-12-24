@@ -27,8 +27,8 @@ afakt-workload - create, use, list, view, and delete workloads
 ## Synopsis
 
 ```text
-afakt workload create --local [-- COMMAND [ARG...]]
-afakt workload run --local [--rm] -- COMMAND [ARG...]
+afakt workload create --local [--image REF] [-- COMMAND [ARG...]]
+afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
 afakt workload exec --local ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
@@ -38,7 +38,7 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. A command from `run` is stopped then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, which needs `/bin/sh` (and `sleep` when you run `create` without a command). Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. A command from `run` is stopped then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
 

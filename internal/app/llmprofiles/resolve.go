@@ -72,9 +72,13 @@ func (s *Service) load(
 		err = llmprofile.ErrSecretMissing
 	case errors.Is(err, secret.ErrNotFound), errors.Is(err, secrets.ErrUnusable):
 		// The secret changed after the first read, and the profile says how.
-		_, readErr := s.readUsable(ctx, projectID, key)
+		latest, readErr := s.readUsable(ctx, projectID, key)
 		if readErr != nil {
 			err = readErr
+		}
+
+		if latest.Profile.ID != "" {
+			record = latest
 		}
 	}
 

@@ -100,6 +100,8 @@ func writeText(out io.Writer, found workload.LocalView) error {
 
 	if found.ExitCode != nil {
 		row("Exit status", strconv.Itoa(*found.ExitCode))
+	} else if found.State == workload.LocalExited || found.State == workload.LocalLost {
+		row("Exit status", unknown)
 	}
 
 	created := unknown
@@ -138,7 +140,8 @@ func why(found workload.LocalView) string {
 	case workload.LocalExited:
 		return "its main process has ended"
 	case workload.LocalLost:
-		return "its supervisor is gone. Its disks stay, and only delete works: " +
+		return "its supervisor is gone, so its main process has ended. " +
+			"Its disks stay, and only delete works: " +
 			"afakt workload delete --local " + cmdutil.Escape(found.ID)
 	case workload.LocalUnknown:
 	}
