@@ -36,8 +36,6 @@ func (f Fetcher) Image(ctx context.Context, reference, arch, layout string) (str
 		return "", err
 	}
 
-	defer puller.finish()
-
 	digest, err := puller.image(ctx, arch, layout)
 	if err != nil {
 		return "", fmt.Errorf("fetch %s: %w", reference, err)
@@ -187,8 +185,7 @@ func (p *pull) measure(manifest ocispec.Manifest) ([]ocispec.Descriptor, error) 
 		)
 	}
 
-	// The manifest's bytes, counted so far, aren't part of the total.
-	p.total, p.done = total, 0
+	p.begin(total)
 
 	return append([]ocispec.Descriptor{manifest.Config}, manifest.Layers...), nil
 }

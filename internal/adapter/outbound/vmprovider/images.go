@@ -182,52 +182,99 @@ type source struct {
 // fetchImages fills dir, a private folder, and returns the image that the
 // guest runs.
 func (plan boot) fetchImages(ctx context.Context, dir string, from source) (string, error) {
-	prefix := cmp.Or(from.prefix, publicImages)
-	arch := runtime.GOARCH
-	fetcher := from.fetcher
-	fetcher.Cache = plan.Cache
+	from.prefix = cmp.Or(from.prefix, publicImages)
+	from.fetcher.Cache = plan.Cache
 
-	reference := vmReference(prefix, arch)
+	defer from.fetcher.Progress.Finish()
 
-	vmDigest, vmLayer, err := fetcher.Archive(ctx, reference, arch, dir)
-	if err != nil {
-		return "", fmt.Errorf("fetch workload images: %w", err)
-	}
-
-	// Kept with the workload, for "afakt workload view".
-	record := strings.TrimSuffix(reference, ":latest") + "@" + vmDigest
-
-	err = os.WriteFile(filepath.Join(dir, vmImageFile), []byte(record), privateFile)
-	if err != nil {
-		return "", errors.Join(err)
-	}
-
-	// The VM image stays in the cache while the workload uses it.
-	uses := cachedBlob(vmDigest) + "\n" + cachedBlob(vmLayer)
-
-	err = os.WriteFile(filepath.Join(dir, imagecache.UsesFile), []byte(uses), privateFile)
-	if err != nil {
-		return "", errors.Join(err)
-	}
-
-	for _, template := range []string{scratchDisk, "workspace.ext4", "workspaces"} {
-		err = os.Symlink(filepath.Join(plan.Assets, template), filepath.Join(dir, template))
+	for _, template := range []string{scratchDisk, workspaceDisk, "workspaces"} {
+		err := os.Symlink(filepath.Join(plan.Assets, template), filepath.Join(dir, template))
 		if err != nil {
 			return "", errors.Join(err)
 		}
 	}
 
+	var image string
+
+	err := together(ctx,
+		func(ctx context.Context) error { return fetchVM(ctx, dir, from) },
+		func(ctx context.Context) error {
+			var err error
+
+			image, err = plan.fetchBase(ctx, dir, from)
+
+			return err
+		})
+	if err != nil {
+		return "", fmt.Errorf("fetch workload images: %w", err)
+	}
+
+	return image, nil
+}
+
+// together runs the tasks at the same time. The first error stops the others,
+// and it returns that error once every task has ended.
+func together(ctx context.Context, tasks ...func(context.Context) error) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+
+	results := make(chan error, len(tasks))
+	for _, task := range tasks {
+		go func() { results <- task(ctx) }()
+	}
+
+	var first error
+
+	for range tasks {
+		err := <-results
+		if err != nil && first == nil {
+			first = err
+
+			stop()
+		}
+	}
+
+	return first
+}
+
+// fetchVM fills dir with the VM image and the records of it.
+func fetchVM(ctx context.Context, dir string, from source) error {
+	reference := vmReference(from.prefix, runtime.GOARCH)
+
+	digest, layer, err := from.fetcher.Archive(ctx, reference, runtime.GOARCH, dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	// Kept with the workload, for "afakt workload view".
+	record := strings.TrimSuffix(reference, ":latest") + "@" + digest
+	// The VM image stays in the cache while the workload uses it.
+	uses := cachedBlob(digest) + "\n" + cachedBlob(layer)
+
+	return errors.Join(
+		os.WriteFile(filepath.Join(dir, vmImageFile), []byte(record), privateFile),
+		os.WriteFile(filepath.Join(dir, imagecache.UsesFile), []byte(uses), privateFile),
+	)
+}
+
+// fetchBase puts the layout of the workload's image into dir and returns the
+// image's name.
+func (plan boot) fetchBase(ctx context.Context, dir string, from source) (string, error) {
+	layout := filepath.Join(dir, "oci")
+
 	base, builtIn := builtInBase(plan.Spec.ImageRef)
 	if !builtIn {
 		// The operator's own layout holds any other image.
 		return plan.Spec.ImageRef, errors.Join(
-			os.Symlink(filepath.Join(plan.Assets, "oci"), filepath.Join(dir, "oci")),
+			os.Symlink(filepath.Join(plan.Assets, "oci"), layout),
 		)
 	}
 
-	digest, err := fetcher.Image(ctx, baseReference(prefix, base), arch, filepath.Join(dir, "oci"))
+	digest, err := from.fetcher.Image(
+		ctx, baseReference(from.prefix, base), runtime.GOARCH, layout,
+	)
 	if err != nil {
-		return "", fmt.Errorf("fetch workload images: %w", err)
+		return "", errors.Join(err)
 	}
 
 	return base + "@" + digest, nil

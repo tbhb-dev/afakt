@@ -34,7 +34,7 @@ afakt workload run --local [--rm] -- COMMAND [ARG...]
 
 Creates a workload with `COMMAND` as its main process, as `create` does, and waits for the command to end. What the command prints on standard output and standard error goes to those of `run`, separately and from the start.
 
-`run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of each download there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them.
+`run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them.
 
 With `--rm`, `run` deletes the workload after the command ends, however it ended.
 
