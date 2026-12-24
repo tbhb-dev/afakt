@@ -30,6 +30,7 @@ go_test(
         "check_test.go",
         "hook_test.go",
     ],
+    data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],
     deps = [
         ":check",
