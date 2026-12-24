@@ -2,10 +2,13 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
+
+# Gazelle would add a second test of it, named after the package.
+# gazelle:exclude containerd_osv_test.go
 
 go_library(
     name = "vm-base_lib",
@@ -42,10 +45,27 @@ IMAGES = [
     ]
 ]
 
+CONTAINERD = "//vendor/github.com/containerd/containerd/v2"
+
+# containerd's daemon and its shim, for each architecture.
+CONTAINERD_PROGRAMS = {
+    arch: [
+        "%s/cmd/%s:%s_%s" % (CONTAINERD, program, program, arch)
+        for program in [
+            "containerd",
+            "containerd-shim-runc-v2",
+        ]
+    ]
+    for arch in [
+        "amd64",
+        "arm64",
+    ]
+}
+
 [
     genrule(
         name = image,
-        srcs = [
+        srcs = CONTAINERD_PROGRAMS[arch] + [
             guest,
             launcher,
             runc,
@@ -55,12 +75,20 @@ IMAGES = [
             "init",
             "build.sh",
             "package.sh",
+            "containerd-version.sh",
+            "containerd.toml",
+            CONTAINERD + ":LICENSE",
+            CONTAINERD + ":NOTICE",
             "//:MODULE.bazel",
+            "//:go.mod",
         ],
         outs = [image + ".tar"],
         cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
               "$(location " + launcher + ") $(location " + runc + ") " +
               "$(location //:MODULE.bazel) " +
+              "$(location containerd-version.sh) $(location //:go.mod) " +
+              " ".join(["$(location %s)" % program for program in CONTAINERD_PROGRAMS[arch]]) + " " +
+              "$(location containerd.toml) $(location " + CONTAINERD + ":LICENSE) $(location " + CONTAINERD + ":NOTICE) " +
               "$(location load-modules.sh) $(location services.sh) $(locations " + kernel + ")",
         tags = [
             "local",
@@ -113,10 +141,12 @@ sh_test(
     data = [
         "boot.swift",
         "build.sh",
+        "containerd-version.sh",
         "vz.plist",
         ":arm64",
         ":vm-base",
         "//:MODULE.bazel",
+        "//:go.mod",
         "//images/vm-base/limits:limits_test",
     ],
     tags = [
@@ -149,34 +179,57 @@ sh_test(
     ],
 )
 
-PROGRAMS = [
-    "containerd",
-    "containerd-shim-runc-v2",
-]
-
 # The builds of containerd's programs that this machine can run.
 [
     alias(
-        name = program,
+        name = name,
         actual = select({
-            "@platforms//cpu:aarch64": "//vendor/github.com/containerd/containerd/v2/cmd/" + program + ":" + program + "_arm64",
-            "//conditions:default": "//vendor/github.com/containerd/containerd/v2/cmd/" + program + ":" + program + "_amd64",
+            "@platforms//cpu:aarch64": CONTAINERD_PROGRAMS["arm64"][index],
+            "//conditions:default": CONTAINERD_PROGRAMS["amd64"][index],
         }),
         tags = ["manual"],
     )
-    for program in PROGRAMS
+    for index, name in enumerate([
+        "containerd",
+        "containerd-shim-runc-v2",
+    ])
 ]
 
 sh_test(
     name = "versions_test",
     srcs = ["versions_test.sh"],
     args = [
+        "$(rootpath containerd-version.sh)",
         "$(rootpath //:go.mod)",
         "$(rootpath //vendor:modules.txt)",
-    ] + ["$(rootpath :" + program + ")" for program in PROGRAMS],
+        "$(rootpath :containerd)",
+        "$(rootpath :containerd-shim-runc-v2)",
+    ],
+    data = [
+        "containerd-version.sh",
+        ":containerd",
+        ":containerd-shim-runc-v2",
+        "//:go.mod",
+        "//vendor:modules.txt",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+go_test(
+    name = "containerd_osv_test",
+    srcs = ["containerd_osv_test.go"],
     data = [
         "//:go.mod",
         "//vendor:modules.txt",
-    ] + PROGRAMS,
-    target_compatible_with = ["@platforms//os:linux"],
+    ],
+    env = {
+        "AFAKT_GO_MOD": "$(rootpath //:go.mod)",
+        "AFAKT_VENDORED": "$(rootpath //vendor:modules.txt)",
+    },
+    rundir = ".",
+    tags = [
+        "manual",
+        "no-cache",
+        "requires-network",
+    ],
 )

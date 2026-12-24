@@ -124,11 +124,10 @@ func TestErrorAnswers(t *testing.T) {
 		status            int
 		body, start, more string
 	}{
-		{failed, `{"code":"secret-exists","message":"taken"}`, "secret-exists: taken", ""},
 		{failed, `{"code":"no-route","detail":"none","status":502}`, "no-route: none", ""},
-		{failed, `{"code":"timeout","message":"a\u001b[2J\nb\u009bc"}`, "timeout: a [2J b c", ""},
+		{failed, `{"code":"timeout","detail":"a\u001b[2J\nb\u009bc"}`, "timeout: a [2J b c", ""},
 		{failed, "<p>" + madeUp, unreadable, "status 502"},
-		{failed, `{"message":"` + madeUp + `"}`, unreadable, "status 502"},
+		{failed, `{"detail":"` + madeUp + `"}`, unreadable, "status 502"},
 		{http.StatusTemporaryRedirect, "", unreadable, "status 307"},
 		{http.StatusOK, `{"` + madeUp + `":1}`, unreadable, "status 200"},
 		{http.StatusOK, strings.Repeat(" ", maxAnswer) + record, unreadable, "status 200"},

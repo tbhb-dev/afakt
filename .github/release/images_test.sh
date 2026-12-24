@@ -72,6 +72,10 @@ check_change internal/guest/main_test.go none
 check_change images/vm-base/init vm-base
 check_change images/vm-base/load-modules.sh vm-base
 check_change images/vm-base/services.sh vm-base
+check_change images/vm-base/containerd.toml vm-base
+check_change images/vm-base/containerd-version.sh vm-base
+check_change vendor.bzl vm-base
+check_change third_party/vendor.sh vm-base
 mkdir images/kernel
 check_change images/kernel/build.sh vm-base
 check_change images/kernel/hyperv-amd64.config vm-base-hyperv

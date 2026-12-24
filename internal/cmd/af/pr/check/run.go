@@ -162,26 +162,34 @@ func (c *checker) check(ctx context.Context, ref string) error {
 
 	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
 
-	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
-
-	pages, err := c.read(ctx, "git", docs...)
-	if err != nil || pages != "" {
-		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
-	}
-
-	err = c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff")
-	if err != nil {
-		err = fmt.Errorf("bazelisk run //:gazelle_go updates them: %w", err)
-	}
-
-	c.report.add("BUILD files", "", err)
-	c.report.add("JS BUILD files", "", c.bazel(ctx, "run", "//:gazelle.check"))
+	c.checkDocs(ctx, base)
+	c.checkBuildFiles(ctx)
 
 	if c.hook && !c.report.Passed {
 		c.reportEdits(ctx)
 	}
 
 	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
+}
+
+// checkDocs checks the front matter if the branch changes a page or its schema.
+func (c *checker) checkDocs(ctx context.Context, base string) {
+	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
+
+	pages, err := c.read(ctx, "git", docs...)
+	if err != nil || pages != "" {
+		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
+	}
+}
+
+func (c *checker) checkBuildFiles(ctx context.Context) {
+	err := c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff")
+	if err != nil {
+		err = fmt.Errorf("bazelisk run //:gazelle_go updates them: %w", err)
+	}
+
+	c.report.add("BUILD files", "", err)
+	c.report.add("JS BUILD files", "", c.bazel(ctx, "run", "//:gazelle.check"))
 }
 
 // reportEdits names the edits that the checks saw and the push doesn't have.

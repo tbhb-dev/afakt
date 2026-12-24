@@ -700,6 +700,7 @@ subpackages
 subshell
 subtests
 subuid
+supervisorlink
 surrogateescape
 SVCB
 swapless

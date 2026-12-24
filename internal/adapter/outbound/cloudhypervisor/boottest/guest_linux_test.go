@@ -9,14 +9,10 @@
 package boottest_test
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +58,12 @@ func connect(t *testing.T, listener net.Listener, images guestImages) guest {
 
 	connected := guest{session: session, images: images}
 
-	go func() { _ = session.Serve(connected.mirror) }()
+	// The guest asks its host for nothing.
+	go func() {
+		_ = session.Serve(func(net.Conn, string, rpc.Request) error {
+			return workload.ErrUnsupported
+		})
+	}()
 
 	var empty rpc.Request
 
@@ -153,66 +154,4 @@ func (g guest) call(operation string, req rpc.Request) (string, error) {
 				errCall, operation, frame.Kind, frame.Data)
 		}
 	}
-}
-
-const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
-
-// mirror serves the image layout to the published guest. The guest of a supplied
-// archive has the image as a disk, so asking for it here is an error.
-func (g guest) mirror(conn net.Conn, operation string, _ rpc.Request) error {
-	if operation != "Mirror" || g.images.disk.Disk != "" {
-		return workload.ErrUnsupported
-	}
-
-	req, err := http.ReadRequest(bufio.NewReader(conn))
-	if err != nil {
-		return fmt.Errorf("read the request: %w", err)
-	}
-	defer func() { _ = req.Body.Close() }()
-
-	if req.URL.Path == "/v2/" {
-		_, err = io.WriteString(conn, head+"Content-Length: 2\r\n\r\n{}")
-		if err != nil {
-			return fmt.Errorf("answer: %w", err)
-		}
-
-		return nil
-	}
-
-	return g.sendBlob(conn, req)
-}
-
-// sendBlob answers a request for one blob of the layout.
-func (g guest) sendBlob(conn net.Conn, req *http.Request) error {
-	hash := filepath.Base(req.URL.Path)
-	name := strings.TrimPrefix(hash, "sha256:")
-
-	//nolint:gosec // The published guest asks for blobs of its own image.
-	blob, err := os.Open(filepath.Join(g.images.layout(), "blobs/sha256", name))
-	if err != nil {
-		return fmt.Errorf("open a blob: %w", err)
-	}
-	defer func() { _ = blob.Close() }()
-
-	info, err := blob.Stat()
-	if err != nil {
-		return fmt.Errorf("measure a blob: %w", err)
-	}
-
-	kind := "application/octet-stream"
-	if strings.Contains(req.URL.Path, "/manifests/") {
-		kind = "application/vnd.oci.image.manifest.v1+json"
-	}
-
-	_, err = fmt.Fprintf(conn, "%sContent-Type: %s\r\nDocker-Content-Digest: %s\r\n"+
-		"Content-Length: %d\r\n\r\n", head, kind, hash, info.Size())
-	if err == nil && req.Method != http.MethodHead {
-		_, err = io.Copy(conn, blob)
-	}
-
-	if err != nil {
-		return fmt.Errorf("send a blob: %w", err)
-	}
-
-	return nil
 }

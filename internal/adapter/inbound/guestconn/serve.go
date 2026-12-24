@@ -37,7 +37,7 @@ var (
 	// ErrStopped is a session that Serve ended because it ends.
 	ErrStopped = errors.New("stopped serving the guest")
 	// ErrLost is a connection that closed for any other reason: the guest
-	// closed it, stopped answering, or broke HTTP/2.
+	// closed it, or broke HTTP/2.
 	ErrLost = errors.New("guest connection lost")
 )
 

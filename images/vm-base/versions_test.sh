@@ -4,16 +4,11 @@
 set -eu
 
 # The guest's containerd has to be the release whose client the guest has.
-gomod=$1
-modules=$2
-daemon=$3
-shim=$4
+wanted=$(sh "$1" "$2")
+modules=$3
+daemon=$4
+shim=$5
 module=github.com/containerd/containerd/v2
-wanted=$(awk -v module="$module" '{sub(/^require[ \t]+/, "")} $1 == module && $2 ~ /^v/ && !/\/\/ indirect/ {print $2}' "$gomod")
-if [ -z "$wanted" ]; then
-  echo "go.mod doesn't require $module" >&2
-  exit 1
-fi
 
 check() {
   if [ "$2" != "$wanted" ]; then
