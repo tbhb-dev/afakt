@@ -10,10 +10,9 @@ status: stable
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: claude-code:2.1.354
+    harness: claude-code
     model: anthropic:claude-opus-5-6
-    surface: cli
-    at: "2026-12-22T16:10:00Z"
+    at: "2026-12-24T15:05:21Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -72,7 +71,7 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 : `afakt` created the workload. Its command might already have ended.
 
 `1`
-: The workload didn't start. If the virtual machine said why it couldn't start the container, the error has that reason. If the workload's supervisor had started, the error also has the path of its log, which [stays for a while](afakt-workload.1.md#files). The workload's folder is gone, or the error says which command deletes it. `create` also refuses to start a workload when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `create` hasn't downloaded anything. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
+: The workload didn't start. The error has the reason, unless something killed the workload's supervisor. If the workload's supervisor had started, the error also has the path of its log, which [stays for a while](afakt-workload.1.md#files). The workload's folder is gone, or the error says which command deletes it. `create` also refuses to start a workload when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `create` hasn't downloaded anything. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
 
 `2`
 : An interrupt or `SIGTERM` stopped `create`, which deleted the workload.
