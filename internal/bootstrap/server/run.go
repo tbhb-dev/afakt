@@ -106,7 +106,7 @@ func runServer(
 	secret []byte,
 	service *secrets.Service,
 ) error {
-	srv, err := startTemporal(ctx, cfg.Addresses)
+	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
 		return err
 	}
