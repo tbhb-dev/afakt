@@ -47,7 +47,7 @@ func Exec(conn net.Conn, req rpc.Request) error {
 func execJob(
 	req rpc.Request, logbook *events, done chan<- struct{},
 ) (io.WriteCloser, error) {
-	daemon, err := connect()
+	daemon, err := Connect()
 	if err != nil {
 		return nil, err
 	}

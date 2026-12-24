@@ -18,7 +18,10 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/tasklog"
 )
 
-var errNoInput = errors.New("the process takes no input")
+var (
+	errNoInput = errors.New("the process takes no input")
+	errLingers = errors.New("the process may still run")
+)
 
 // running is a started process with its streams, as a hostconn.Process. Its
 // Resize is containerd's, which ends with its context.
@@ -29,6 +32,8 @@ type running struct {
 	tunnel   *guestv1.ExecTunnel // nil if nobody reads the output
 	terminal bool
 	cancel   context.CancelFunc // ends the start
+	settled  chan struct{}      // closes once the start has ended and failed is set
+	failed   error              // why the start failed
 	exited   <-chan client.ExitStatus
 
 	input  *io.PipeWriter  // nil without input
@@ -36,6 +41,17 @@ type running struct {
 	output *tasklog.Reader // all of the log
 	ended  chan struct{}   // closes once the process has ended and code is set
 	code   *int            // nil if nobody knows it
+}
+
+// settle waits for the end of the start, and returns why that failed, or ctx's
+// error.
+func (r *running) settle(ctx context.Context) error {
+	select {
+	case <-r.settled:
+		return r.failed
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the start: %w", ctx.Err())
+	}
 }
 
 // ExitCode returns once the process has ended, or with ctx's error.

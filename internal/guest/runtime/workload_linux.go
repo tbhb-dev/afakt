@@ -59,11 +59,11 @@ type Workload struct {
 	stopped   bool
 	create    guestv1.ContainerCreateParams // the request that made container
 	container client.Container
-	start     guestv1.ContainerStartParams // the request that started process
+	start     guestv1.ContainerStartParams // the request that made main
 	process   client.Task                  // process 1
 
 	main *running // process 1 too, from its reservation on, also after its end
-	// tasks has each process, from its reservation until nothing of it is left.
+	// tasks has each process, from its reservation until containerd has deleted it.
 	// Process 1 can be without an ID.
 	tasks map[string]*running
 }
@@ -200,7 +200,12 @@ func (w *Workload) ContainerStart(
 	case w.container == nil || params.Name != w.create.Name:
 		return result, refused(guestv1.ErrorCodeNotFound, "no_such_container")
 	case w.main != nil && reflect.DeepEqual(w.start, params):
-		return result, nil
+		main := w.main
+
+		w.mu.Unlock()
+		defer w.mu.Lock()
+
+		return result, main.settle(ctx)
 	case w.main != nil:
 		return result, refused(guestv1.ErrorCodeFailedPrecondition, "container_started")
 	case params.TtySize != nil:
@@ -222,23 +227,29 @@ func (w *Workload) ContainerStart(
 
 	var process client.Task
 
-	w.main = main
+	w.main, w.start = main, params
 
 	err := w.launch(ctx, main, func(ctx context.Context) error {
 		var err error
 
-		process, main.exited, err = startTask(ctx, w.container, creator)
-		main.Process = process
+		// Cut off, containerd would clean up beside the caller.
+		process, err = w.container.NewTask(context.WithoutCancel(ctx), creator)
+		if err == nil {
+			main.Process = process
+			main.exited, err = begin(ctx, process)
+		}
 
-		return err
+		if err != nil { // A repeat gets this too.
+			return fmt.Errorf("start process 1: %w", err)
+		}
+
+		return nil
 	})
 	if err != nil {
-		w.main = nil
-
-		return result, fmt.Errorf("start process 1: %w", err)
+		return result, err
 	}
 
-	w.start, w.process = params, process
+	w.process = process
 	end := guestv1.ContainerExitedParams{
 		Name: params.Name, RequestId: hostconn.RequestID(ctx), Reason: guestv1.ExitReasonExited,
 		Code: nil, StartedAtMs: new(int(time.Now().UnixMilli())), FinishedAtMs: 0,
@@ -250,14 +261,13 @@ func (w *Workload) ContainerStart(
 }
 
 // Stop makes all later calls fail, and cancels the starts that run. It returns
-// once each of them has a running process or none, or with ctx's error. It ends
-// no process that has started: StopContainers does.
+// once each of them has a running process or none, or with ctx's error. It's an
+// error too if the process of a failed start may still run. Stop ends no process
+// that has started: StopContainers does.
 func (w *Workload) Stop(ctx context.Context) error {
-	settled := make(chan struct{})
+	settled := make(chan error, 1)
 
 	go func() {
-		defer close(settled)
-
 		w.mu.Lock() // A create can hold it for longer than ctx.
 
 		w.stopped = true
@@ -267,14 +277,32 @@ func (w *Workload) Stop(ctx context.Context) error {
 
 		w.mu.Unlock()
 		w.starts.Wait()
+		settled <- w.lingering()
 	}()
 
 	select {
-	case <-settled:
-		return nil
+	case err := <-settled:
+		return err
 	case <-ctx.Done():
 		return fmt.Errorf("wait for starts: %w", ctx.Err())
 	}
+}
+
+// lingering returns the errors of the failed starts whose process may still run.
+// containerd only deletes a process that has ended, and its task then goes.
+func (w *Workload) lingering() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	var all error
+
+	for _, task := range w.tasks {
+		if errors.Is(task.failed, errLingers) {
+			all = errors.Join(all, task.failed)
+		}
+	}
+
+	return all
 }
 
 // follow serves the streams of a started process, and forgets it once they and

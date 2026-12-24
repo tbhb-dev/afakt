@@ -6,13 +6,16 @@ package runtime
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
+	"golang.org/x/sys/unix"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 )
@@ -57,43 +60,106 @@ func (w *Workload) Exec(
 }
 
 // launch reserves the task's ID and runs start, which Stop cancels and waits for.
-// The caller holds mu, but start runs without it. Nothing stays of a failed one.
+// The caller holds mu, but start runs without it. Nothing stays of a failed one,
+// unless its process may still run.
 func (w *Workload) launch(
 	ctx context.Context, task *running, start func(context.Context) error,
 ) error {
 	limited, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	w.tasks[task.id], task.ended, task.cancel = task, make(chan struct{}), cancel
+	w.tasks[task.id], task.cancel = task, cancel
+	task.settled, task.ended = make(chan struct{}), make(chan struct{})
 	w.starts.Add(1)
 
 	w.mu.Unlock()
-	defer w.mu.Lock()
 
-	err := start(limited)
+	task.failed = start(limited)
 
-	w.starts.Done() // The process runs or has ended. Deleting it can take 10 seconds.
+	w.starts.Done() // Stop reads failed now. Deleting the process can take 10 seconds.
 
-	if err != nil {
+	if task.failed != nil {
 		w.forget(context.WithoutCancel(ctx), task)
 	}
 
-	return err
+	w.mu.Lock()
+	close(task.settled) // Who waited and then takes mu also sees what the caller sets.
+
+	return task.failed
 }
 
-// forget deletes what's left of a task that has ended, and then frees its ID.
-// containerd's record of process 1 stays until the shutdown.
+// forget deletes what's left of a task that has ended, and then frees its ID. If
+// containerd refuses, it still has the ID, and so does the task. containerd's
+// record of a process 1 that ran stays until the shutdown.
 func (w *Workload) forget(ctx context.Context, task *running) {
-	if task != w.main && task.Process != nil {
-		_, _ = task.Delete(ctx)
+	var err error
+	if task.Process != nil && (task != w.main || task.failed != nil) {
+		_, err = task.Delete(ctx)
 	}
 
 	task.discard()
+
+	if err != nil && !gone(err) {
+		slog.Warn("containerd didn't delete a process", "task", task.id, "error", err)
+
+		return
+	}
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	delete(w.tasks, task.id)
+
+	if task == w.main && task.failed != nil {
+		w.main = nil // It can start again.
+	}
+}
+
+// Signal signals the first process of the container or of a command. If that
+// still starts, Signal waits for it. It also works after Stop.
+func (w *Workload) Signal(
+	ctx context.Context, params guestv1.SignalParams,
+) (guestv1.SignalResult, error) {
+	var result guestv1.SignalResult
+
+	task, missing := w.find(params)
+	if task == nil {
+		return result, missing
+	}
+
+	err := task.settle(ctx)
+	if err != nil && !errors.Is(err, errLingers) {
+		return result, cmp.Or(ctx.Err(), missing)
+	}
+
+	select {
+	case <-task.ended:
+		return result, nil
+	default:
+	}
+
+	err = task.Kill(ctx, unix.SignalNum("SIG"+string(params.Signal)))
+	if err != nil && !gone(err) {
+		return result, fmt.Errorf("signal the process: %w", err)
+	}
+
+	return result, nil
+}
+
+// find returns the task to signal, or nil, and the refusal for one that doesn't
+// run.
+func (w *Workload) find(params guestv1.SignalParams) (*running, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	switch {
+	case params.Container == nil:
+		return w.tasks[value(params.TaskId)], refused(guestv1.ErrorCodeNotFound, "no_such_task")
+	case w.container == nil || *params.Container != w.create.Name:
+		return nil, refused(guestv1.ErrorCodeNotFound, "no_such_container")
+	default:
+		return w.main, refused(guestv1.ErrorCodeFailedPrecondition, "container_not_running")
+	}
 }
 
 // startExec has containerd start a command, and its output recorded.
