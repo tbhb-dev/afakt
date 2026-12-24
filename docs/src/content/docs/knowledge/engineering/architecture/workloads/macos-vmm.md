@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 23}
 ---
@@ -51,7 +51,7 @@ Its driver, `vz`, fits the [interface that all three systems share](supervision.
 ### Build and signature
 
 - **The supervisor needs the entitlement** [`com.apple.security.virtualization`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.virtualization). Without it, the framework refuses to create a virtual machine.
-- **Both programs build with cgo on macOS.** The supervisor calls Apple's framework, and each of them calls `sandbox_init`. For the proxy, that's a proposal. `afakt` itself builds without cgo.
+- **Both programs build with cgo on macOS.** The supervisor calls Apple's framework, and each of them calls `sandbox_init`. For the proxy, that's a proposal. `afakt` itself needs cgo too, for the keychain.
 - **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt`, `afakt-workload` as `dev.tbhb.afakt-workload`, and `afaktup` as `dev.tbhb.afaktup`, each with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime). `afakt` and `afakt-workload` get the entitlement. `afaktup` doesn't. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
 
 ## Confinement
@@ -181,7 +181,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | `~/Library/Application Support/dev.afakt/` | Configuration, and the templates of the disks |
 | `state/ID/` in that folder | Disks and configuration for one local workload, along with the logs of its main processes |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
-| `~/Library/Logs/dev.afakt/` | One log for each supervisor |
+| `~/Library/Logs/dev.afakt/` | One log for each supervisor, and the last 5 of failed starts |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
 | `afakt/ID/` in the user's folder for temporary files | The control socket of a workload |
 

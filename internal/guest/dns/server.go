@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync"
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
@@ -19,6 +20,10 @@ const Address = "127.0.0.53:53"
 // The addresses don't change while the guest runs.
 const ttl = 60
 
+// maxTCPConns keeps programs from using up the file descriptors of the process
+// that serves the names.
+const maxTCPConns = 64
+
 // Server answers queries over UDP and TCP from a Table.
 type Server struct {
 	address  net.Addr
@@ -26,7 +31,8 @@ type Server struct {
 }
 
 // Listen binds address over UDP and TCP and answers until Close. With port 0,
-// both use the port that UDP gets.
+// both use the port that UDP gets. It serves at most 64 TCP connections at a
+// time, and closes any more at once.
 func Listen(ctx context.Context, address string, table *Table) (*Server, error) {
 	var config net.ListenConfig
 
@@ -44,7 +50,8 @@ func Listen(ctx context.Context, address string, table *Table) (*Server, error) 
 
 	server := &Server{address: packets.LocalAddr(), udp: dns.NewServer(), tcp: dns.NewServer()}
 	server.udp.PacketConn = packets
-	server.tcp.Listener = listener
+	slots := make(chan struct{}, maxTCPConns)
+	server.tcp.Listener = &limitListener{Listener: listener, slots: slots}
 
 	for _, transport := range []*dns.Server{server.udp, server.tcp} {
 		started := make(chan struct{})
@@ -58,6 +65,44 @@ func Listen(ctx context.Context, address string, table *Table) (*Server, error) 
 	}
 
 	return server, nil
+}
+
+// limitListener closes each connection that has no free slot.
+type limitListener struct {
+	net.Listener
+
+	slots chan struct{}
+}
+
+// Accept returns the next connection that gets a slot.
+func (l *limitListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the server looks for net.ErrClosed
+		}
+
+		select {
+		case l.slots <- struct{}{}:
+			return &slotConn{Conn: conn, free: sync.OnceFunc(func() { <-l.slots })}, nil
+		default:
+			_ = conn.Close()
+		}
+	}
+}
+
+// slotConn is a connection that has its slot until its first Close.
+type slotConn struct {
+	net.Conn
+
+	free func()
+}
+
+// Close closes the connection and frees its slot.
+func (c *slotConn) Close() error {
+	defer c.free()
+
+	return c.Conn.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
 }
 
 // Addr returns the address that the server listens on.

@@ -13,19 +13,14 @@ import (
 	"time"
 )
 
-const (
-	// termGrace is what a process has to end after TERM. It's part of the
-	// rpc.SaveLimit that a save has in all.
-	termGrace = 500 * time.Millisecond
-	// killWait is how long killed processes have to leave their cgroups.
-	killWait = time.Second
-)
+// killWait is how long killed processes have to leave their cgroups.
+const killWait = time.Second
 
 // StopContainers ends every process in every container, including the commands
-// that exec started. It sends TERM, then kills what's left after a short wait.
+// that exec started. It sends TERM, then kills what's left after grace.
 // root is the cgroup file system. Only containers have a cgroup below it: PID 1
 // and its daemons stay in the root cgroup.
-func StopContainers(root string) {
+func StopContainers(root string, grace time.Duration) {
 	for _, pid := range members(root) {
 		process, err := os.FindProcess(pid)
 		if err == nil {
@@ -33,7 +28,7 @@ func StopContainers(root string) {
 		}
 	}
 
-	if emptied(root, termGrace) {
+	if emptied(root, grace) {
 		return
 	}
 

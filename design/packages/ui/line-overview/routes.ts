@@ -3,6 +3,7 @@ export type Route = {
   stops: Record<string, string>
   edges: [from: string, to: string, condition: string, action: string][]
 }
+export type Workflow = 'issue' | 'pr' | 'build' | 'plan' | 'incident' | 'change'
 export const routes = {
   issue: {
     stops: {
@@ -88,5 +89,4 @@ export const routes = {
       ['Approval','Result','If denied','Resolve'],
     ],
   },
-} satisfies Record<string, Route>
-export type Workflow = keyof typeof routes
+} satisfies Record<Workflow, Route>

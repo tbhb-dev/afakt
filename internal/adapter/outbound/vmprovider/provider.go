@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
@@ -56,10 +57,13 @@ type Provider struct {
 	client *Client // Set for a command that waits for the main process.
 	//exhaustruct:optional
 	life *os.File // That command's pipe, which the supervisor reads.
+	//exhaustruct:optional
+	launch time.Duration // Set only by tests, in place of launchLimit.
 }
 type guest struct {
 	owner    workload.Owner
 	stops    atomic.Int32 // Stops in progress, or that ended the guest.
+	kills    atomic.Int32 // Kills in progress, or that ended the guest.
 	mu       sync.Mutex
 	shutdown func() error // The shutdown in progress.
 	child    *os.Process  // Set only for a supervisor this worker started.
@@ -68,9 +72,13 @@ type guest struct {
 	socket   string
 	key      []byte
 	done     chan struct{}
-	failure  error       // Why the container didn't start, once done is closed.
-	dialed   func()      // Set only by tests, to delay a request.
-	keep     atomic.Bool // A supervisor that ends unasked leaves its folder.
+	failure  error  // Why the container didn't start, once done is closed.
+	log      []byte // What our own supervisor logged, once done is closed.
+	// Where that goes if the start fails.
+	failedLog string
+	dialed    func()      // Set only by tests, to delay a request.
+	keep      atomic.Bool // Only a kill deletes the folder of an unmanaged guest.
+	left      error       // Why files stayed. Set before done closes.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
@@ -95,7 +103,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	handle := new(guest)
 	handle.dir = dir
-	handle.logPath = p.supervisorLog(dir)
+	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
@@ -109,7 +117,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
-	err = handle.ready(ctx)
+	err = handle.ready(ctx, cmp.Or(p.launch, launchLimit))
 	if err != nil {
 		return nil, err
 	}
@@ -218,8 +226,10 @@ func liveSupervisor(dir string) (bool, error) {
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }
 
-// Shutdown joins a shutdown that's already running and returns its result.
+// Shutdown keeps the guest's folder, so only a caller that needs nothing in it
+// may delete it. It joins a shutdown that's already running.
 func (handle *guest) Shutdown(ctx context.Context) error {
+	handle.keep.Store(true)
 	handle.mu.Lock()
 
 	run := handle.shutdown
@@ -242,11 +252,30 @@ func (handle *guest) Shutdown(ctx context.Context) error {
 	return run()
 }
 
-// Kill forces the guest to stop, even while a shutdown is running.
-func (handle *guest) Kill(ctx context.Context) error { return handle.stop(ctx, 'K') }
+// Kill forces the guest to stop, even while a shutdown is running, and deletes
+// its folder. It returns [workload.ErrFilesLeft] if the folder is still there.
+func (handle *guest) Kill(ctx context.Context) error {
+	ended := handle.exited(0)
 
-func (handle *guest) ready(ctx context.Context) error {
-	timeout := time.NewTimer(launchLimit)
+	handle.kills.Add(1)
+
+	err := handle.stop(ctx, 'K')
+	if err != nil {
+		handle.kills.Add(-1)
+
+		return err
+	}
+
+	// The disks of a managed guest that ended by itself may be the only copy.
+	if handle.owner.Generation != 0 && !ended {
+		return handle.filesLeft(os.RemoveAll(handle.dir))
+	}
+
+	return handle.filesLeft(handle.left)
+}
+
+func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
+	timeout := time.NewTimer(limit)
 	defer timeout.Stop()
 
 	for {
@@ -256,17 +285,17 @@ func (handle *guest) ready(ctx context.Context) error {
 
 		select {
 		case <-handle.done:
-			if handle.failure != nil {
-				return handle.failure
-			}
-
-			return workload.ErrStopped
+			return handle.failed(workload.ErrStopped)
 		case <-ctx.Done():
 			_ = handle.Kill(context.WithoutCancel(ctx))
 
 			return errors.Join(ctx.Err())
 		case <-timeout.C:
 			_ = handle.Kill(context.WithoutCancel(ctx))
+
+			if handle.exited(0) {
+				return handle.failed(context.DeadlineExceeded)
+			}
 
 			return context.DeadlineExceeded
 		case <-time.After(retryDelay):
@@ -367,7 +396,7 @@ func (handle *guest) ask(ctx context.Context, kind byte, limit time.Duration) (n
 	return conn, nil
 }
 
-// stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved] and keeps disks.
+// stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved].
 // Once begun it runs to its end, whatever the caller does: every wait has a limit.
 func (handle *guest) stop(ctx context.Context, operation byte) error {
 	select {
@@ -406,8 +435,22 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 		return err
 	case operation == 'S' && result[0] != savedResult:
 		return workload.ErrUnsaved
-	case handle.owner.Generation != 0:
-		return errors.Join(os.RemoveAll(handle.dir))
+	}
+
+	return nil
+}
+
+// filesLeft reports what a kill didn't delete. A nil cause and a folder mean
+// that the guest ended before the kill.
+func (handle *guest) filesLeft(cause error) error {
+	_, err := os.Lstat(handle.dir)
+
+	switch {
+	case !errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%w: %s is still there: %w",
+			workload.ErrFilesLeft, handle.dir, cmp.Or(cause, errEndedFirst))
+	case cause != nil: // Only the log is left.
+		return fmt.Errorf("%w: %w", workload.ErrFilesLeft, cause)
 	}
 
 	return nil
@@ -443,6 +486,9 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 	err := files.Create(filepath.Join(dir, ownerLock))
 	if err != nil {
+		// Without the lock, only an empty folder is sure to be nobody's.
+		_ = os.Remove(dir)
+
 		return errors.Join(err)
 	}
 
@@ -471,8 +517,18 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 	_, err = rand.Read(plan.Key)
 	if err == nil {
+		err = refuseLost(dir)
+	}
+
+	if err == nil {
 		handle.key = plan.Key
+
 		err = p.spawn(ctx, handle, lock, plan)
+		if err != nil { // The lock says that no other process uses the folder.
+			handle.removeFiles(dir)
+
+			err = handle.failed(err)
+		}
 	}
 
 	// On success, the waiter keeps the lock until it removes the boot assets.
@@ -484,10 +540,13 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return errors.Join(err)
 }
 
-// removeFiles removes the boot assets, and the whole directory for generation zero.
+// removeFiles removes the boot assets of a managed guest. Without a manager, it
+// removes the whole directory, unless that's to be kept and no kill asked for it.
 func (handle *guest) removeFiles(dir string) {
 	if handle.owner.Generation == 0 {
-		_ = removeLocal(dir, handle.logPath, handle.socket)
+		if !handle.keep.Load() || handle.kills.Load() > 0 {
+			handle.left = removeLocal(dir, handle.logPath, handle.socket)
+		}
 
 		return
 	}
@@ -515,13 +574,12 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 
 	// The open file outlasts a supervisor that deletes its own log.
 	if log != nil {
-		handle.failure = guestReason(log)
+		handle.log, _ = io.ReadAll(io.NewSectionReader(log, 0, bootLog))
+		handle.failure = guestReason(handle.log)
 		_ = log.Close()
 	}
 
-	if !handle.keep.Load() || handle.stops.Load() > 0 {
-		handle.removeFiles(dir)
-	}
+	handle.removeFiles(dir)
 
 	_ = lock.Close()
 
@@ -529,10 +587,8 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 }
 
 // guestReason finds in a supervisor's log why the container didn't start.
-func guestReason(log io.ReaderAt) error {
-	data, _ := io.ReadAll(io.NewSectionReader(log, 0, bootLog))
-
-	_, reason, found := strings.Cut(string(data), errContainer.Error()+": ")
+func guestReason(log []byte) error {
+	_, reason, found := strings.Cut(string(log), errContainer.Error()+": ")
 	if !found {
 		return nil
 	}
@@ -569,12 +625,7 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
-	err := refuseLost(dir)
-	if err != nil {
-		return err
-	}
-
-	err = os.RemoveAll(filepath.Join(dir, bootDir))
+	err := os.RemoveAll(filepath.Join(dir, bootDir))
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -617,8 +668,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	err = cmd.Start()
 	if err != nil {
 		_ = output.Close() // It fails for a managed one, which has none.
-		_ = os.Remove(handle.logPath)
-
 		_ = os.RemoveAll(dir)
 
 		return errors.Join(err)
@@ -643,7 +692,8 @@ func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
 // imageSource is where a boot gets its images, with progress for the caller.
 func (p Provider) imageSource() source {
 	images := p.images
-	images.fetcher.Progress = p.Progress
+	images.fetcher.Progress = new(vmimage.Progress)
+	images.fetcher.Progress.Out = p.Progress
 
 	return images
 }
@@ -677,12 +727,7 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, image
 		return errors.Join(err)
 	}
 
-	err = provision(ctx, dir, plan, images)
-	if err != nil {
-		handle.removeFiles(dir)
-	}
-
-	return err
+	return provision(ctx, dir, plan, images)
 }
 
 func writeBoot(dir string, plan boot) error {

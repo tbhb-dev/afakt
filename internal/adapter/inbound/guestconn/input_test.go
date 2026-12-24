@@ -77,7 +77,8 @@ func TestExecBothDirections(t *testing.T) { bubble(execBothDirections)(t) }
 
 //nolint:thelper // the body of the test above
 func execBothDirections(t *testing.T) {
-	ctrl, client, _ := controlled(t)
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "full")
 	input, output := random(8<<20), random(8<<20+1)
 
@@ -122,7 +123,8 @@ func TestExecSlowReader(t *testing.T) { bubble(execSlowReader)(t) }
 
 //nolint:thelper // the body of the test above
 func execSlowReader(t *testing.T) {
-	ctrl, client, _ := controlled(t)
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "slow")
 	input, start := random(2<<20), time.Now()
 	done := make(chan struct{})
@@ -155,7 +157,8 @@ func TestExecInputFrames(t *testing.T) { bubble(execInputFrames)(t) }
 
 //nolint:thelper // the body of the test above
 func execInputFrames(t *testing.T) {
-	ctrl, client, _ := controlled(t)
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "tty")
 
 	err := cmd.exec.Resize(guestv1.TtySize{Width: 120, Height: 40})
@@ -187,7 +190,8 @@ func TestExecInputAfterExit(t *testing.T) { bubble(execInputAfterExit)(t) }
 
 //nolint:thelper // the body of the test above
 func execInputAfterExit(t *testing.T) {
-	ctrl, client, _ := controlled(t)
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "ended")
 	blocked := make(chan error, 1)
 
@@ -223,7 +227,8 @@ func TestExecExitGrace(t *testing.T) { bubble(execExitGrace)(t) }
 
 //nolint:thelper // the body of the test above
 func execExitGrace(t *testing.T) {
-	ctrl, client, _ := controlled(t)
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "grace")
 
 	go func() { _, _ = cmd.out.Write(stFrame(`{"type":"exit","code":0}`)) }()
@@ -243,7 +248,8 @@ func TestExecLostInput(t *testing.T) { bubble(execLostInput)(t) }
 
 //nolint:thelper // the body of the test above
 func execLostInput(t *testing.T) {
-	ctrl, client, _ := controlled(t)
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	dropped, cut := openTask(t, ctrl, client, "dropped"), openTask(t, ctrl, client, "cut")
 
 	_ = dropped.in.Close() // the guest resets the input stream
@@ -268,7 +274,8 @@ func TestExecStuckInput(t *testing.T) { bubble(execStuckInput)(t) }
 
 //nolint:thelper // the body of the test above
 func execStuckInput(t *testing.T) {
-	ctrl, client, _ := controlled(t)
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	stuck := openTask(t, ctrl, client, "stuck")
 	blocked := make(chan error, 1)
 

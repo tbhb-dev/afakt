@@ -1,18 +1,31 @@
 import { RecordText } from '../RecordText/RecordText'
 import React from 'react'
 import '../Designed/Designed.css'
-export function SidePanel(props: { children: React.ReactNode } | React.ComponentProps<typeof ReleasePanel>) {
-  if ('children' in props) return <aside className="cell">{props.children}</aside>
-  return <ReleasePanel {...props} />
-}
-
 type Issue = { title: string; id: string; phase: string; readiness: string }
-function ReleasePanel({ unavailable = false, pending = false, readOnly = false, records }: {
+type ReleaseProps = {
+  records: Issue[]
   unavailable?: boolean
   pending?: boolean
   readOnly?: boolean
-  records: Issue[]
-}) {
+}
+
+export function SidePanel({ unavailable = false, pending = false, readOnly = false, ...props }: {
+  /** Fixed content for the panel. Pass either this or `records`. The other props have no effect with it. */
+  children?: React.ReactNode
+  /** The records that a reader can open beside a reply. The panel offers the first two. */
+  records?: Issue[]
+  /** Shows that the open record's detail can't load. */
+  unavailable?: boolean
+  /** Shows that the open record's detail is loading. */
+  pending?: boolean
+  /** Makes the reply read-only. */
+  readOnly?: boolean
+} & ({ children: React.ReactNode } | ReleaseProps)) {
+  if ('children' in props) return <aside className="cell">{props.children}</aside>
+  return <ReleasePanel {...{ unavailable, pending, readOnly }} records={props.records} />
+}
+
+function ReleasePanel({ unavailable, pending, readOnly, records }: ReleaseProps) {
   const [item, set] = React.useState<Issue>()
   const [loading, load] = React.useState(false)
   const heading = React.useRef<HTMLHeadingElement>(null)

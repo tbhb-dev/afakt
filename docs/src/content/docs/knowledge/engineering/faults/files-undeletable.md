@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: afakt can't delete a workload's files
-description: macOS refuses to remove a file in the workload's folder, and delete says nothing about it.
+description: macOS refuses to remove a file in the folder of a workload that someone deletes.
 x-afakt-id: 01mafnd2y0e8ktn110cd43b0fw
 x-afakt-fault-status: draft
 generated:
@@ -9,36 +9,48 @@ generated:
   at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: delete
 x-afakt-fault-leads-to: not-cleaned-up
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 1
 x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestDeleteLockedDisk"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestDeleteReportsFilesLeft"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestRemoveReportsFilesLeft"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestKillReportsFilesLeft"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedDeletionKeepsLog"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [removeFiles]
+    names: [Kill, removeFiles, filesLeft]
   - file: internal/adapter/outbound/vmprovider/lost.go
-    names: [watch]
+    names: [watch, removeLocal]
 ---
 
 # afakt can't delete a workload's files
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | None | 1 | 1 | 1 | Reproduced | No |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 1 | 1 | 1 | Reproduced | Stand in |
 
 After the workload stops, `delete` or `run --rm` removes its folder. macOS can refuse, such as when someone locked a file in Finder.
 
 ## Effect
 
-The workload's disks stay on the Mac, with everything that was in them. Someone who deleted the workload for privacy believes that the files don't exist anymore. The folder is open only to the same user, so severity is 1.
+The workload's disks stay on the Mac, with everything that was in them. Someone who deleted the workload for privacy has to delete them again. The folder is open only to the same user, so severity is 1.
 
 ## Cause
 
-A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced on an earlier commit by locking the disk file of a stand-in workload. The part of the code that removes the folder still ignores the error. The `run --rm` supervisor and caller use the same removal helper, and both ignore its result. Read in code for `run`.
+A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced at `6e268ab7`, plus the handling below, on a real virtual machine. Its disk file had a lock, for `delete` and for `run --rm`.
 
 ## Prevention
 
@@ -46,18 +58,18 @@ None.
 
 ## Detection
 
-For a workload that was running, `delete` returns 0 and says nothing. `run --rm` can return the command's status even if files stay. From reading the code, `list` then shows the workload or warns about its folder. For a lost one, `delete` reports the problem.
+`delete` returns 1, and `run --rm` returns 125 in place of the command's status. Both print the folder that's still there, the reason, and the command that deletes the rest. `list` warns about the folder. If `run --rm` ends before its workload does, only the supervisor's log has the error. After a second Ctrl-C, `run --rm` prints the same error but returns 2.
 
 ## Handling
 
 ### What afakt does
 
-Nothing. It doesn't try again.
+It stops the workload and deletes what it can. Then it reports the rest, without another try. It deletes the supervisor's log after the other files, and the folder last. While any other file stays, someone can read the reason in the log, and `delete` finds the workload until nothing remains.
 
 ### What to do
 
-To check, use `list --local` and run `delete` for any remaining workload from that operation. If the folder is still there, it either removes it or says why it can't.
+Correct the cause, such as the lock on a file in Finder. Then run the `delete` command from the message. In the first second after the failure, it can say that there's no such workload. Run it again then.
 
 ### Not built yet
 
-Nobody has decided whether `delete` should fail and show the folder that it couldn't remove.
+Nobody has decided how a person learns about files that stay when `run --rm` ends first.

@@ -6,11 +6,14 @@
 package vmprovider //nolint:testpackage // Exercise private supervision.
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -83,10 +86,7 @@ func superviseGuest(t *testing.T, finish <-chan struct{}) *supervision {
 	var hostErr, guestErr error
 
 	s.host, hostErr = rpc.New(local, false)
-
-	// A paused VM runs no timers. The guest's end takes the host's settings,
-	// which run no keepalive, to get the same effect.
-	s.guest, guestErr = rpc.New(s.conn, false)
+	s.guest, guestErr = rpc.New(s.conn, true)
 
 	if hostErr != nil || guestErr != nil {
 		t.Fatal(hostErr, guestErr)
@@ -103,7 +103,7 @@ func superviseGuest(t *testing.T, finish <-chan struct{}) *supervision {
 			return nil
 		})
 	}()
-	go func() { s.done <- supervise(s.machine, s.host, s.stopping, 100*time.Millisecond, s) }()
+	go func() { s.done <- supervise(s.machine, rpcSession{s.host}, s.stopping, 100*time.Millisecond, s) }()
 
 	return s
 }
@@ -203,44 +203,105 @@ func discard() net.Conn {
 	return local
 }
 
-// Supervision ends for each of its reasons. A stuck guest is gone within 5
-// seconds of a request.
+// A guest that closes its end takes its VM with it.
+func TestSuperviseClosedGuest(t *testing.T) {
+	t.Parallel()
+
+	s := superviseGuest(t, nil)
+	_ = s.guest.Close()
+
+	err := <-s.done
+	if err != nil || !s.machine.destroyed.Load() ||
+		!strings.Contains(s.logs(), "ending the VM: the guest closed its connection\n") {
+		t.Fatalf("%v: %s", err, s.logs())
+	}
+}
+
+var (
+	errGone = errors.New("the guest is gone")
+	errFull = errors.New("the disk is full")
+)
+
+// standIn is a guest without a protocol.
+type standIn struct {
+	ended chan struct{}
+	save  func(context.Context) error
+}
+
+func (s standIn) Ended() <-chan struct{}         { return s.ended }
+func (standIn) Err() error                       { return errGone }
+func (s standIn) Save(ctx context.Context) error { return s.save(ctx) }
+
+func (standIn) Watch(ctx context.Context, _ time.Duration, _ io.Writer) { <-ctx.Done() }
+
+func saves(context.Context) error { return nil }
+
+func fails(context.Context) error { return errFull }
+
+func hangs(ctx context.Context) error {
+	<-ctx.Done()
+
+	return errors.Join(ctx.Err())
+}
+
+// Supervision ends for each of its reasons, and only a save that the guest
+// confirmed counts.
 func TestSuperviseEnds(t *testing.T) {
 	t.Parallel()
 
-	for name, end := range map[string]func(*supervision){
-		"kill a stuck guest": func(s *supervision) {
-			s.conn.frozen.Lock()
-			s.stopping.request(true, discard())
-		},
-		"shut down a stuck guest": func(s *supervision) {
-			s.conn.frozen.Lock()
+	const forcing = "forcing vz stop\n"
 
-			go s.stopping.request(false, discard())
+	for name, test := range map[string]struct {
+		save  func(context.Context) error
+		end   func(standIn, *endingVM, *halt)
+		saved bool
+		log   string
+	}{
+		"a save that works": {
+			saves, func(_ standIn, _ *endingVM, h *halt) { h.stop() }, true,
+			forcing,
 		},
-		"the guest closes its end": func(s *supervision) { _ = s.guest.Close() },
-		"the VM ends": func(s *supervision) {
-			s.machine.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
+		"a save that fails": {
+			fails, func(_ standIn, _ *endingVM, h *halt) { h.stop() }, false,
+			"save: the disk is full\n" + forcing,
+		},
+		"a kill": {
+			saves, func(_ standIn, _ *endingVM, h *halt) { h.request(true, nil) }, false,
+			forcing,
+		},
+		"a kill during a save": {
+			hangs, func(_ standIn, _ *endingVM, h *halt) {
+				h.stop()
+				time.AfterFunc(100*time.Millisecond, h.force)
+			}, false,
+			forcing,
+		},
+		"the guest goes away": {
+			saves, func(guest standIn, _ *endingVM, _ *halt) { close(guest.ended) }, false,
+			"ending the VM: the guest is gone\n" + forcing,
+		},
+		"the VM ends": {
+			saves, func(_ standIn, vm *endingVM, _ *halt) {
+				vm.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
+			}, false,
+			"ending the VM: the VM ended by itself\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			s := superviseGuest(t, nil)
-			start := time.Now()
+			guest := standIn{ended: make(chan struct{}), save: test.save}
+			vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+			stopping := newHalt()
 
-			end(s)
+			var log strings.Builder
 
-			err := <-s.done
-			took := time.Since(start)
-			_ = s.host.Close() // Free a frozen guest's end.
+			test.end(guest, vm, stopping)
 
-			if strings.Contains(name, "stuck") {
-				s.conn.frozen.Unlock()
-			}
-
-			if err != nil || took > 5*time.Second || !s.machine.destroyed.Load() {
-				t.Fatalf("%v after %v: %s", err, took, s.logs())
+			err := supervise(vm, guest, stopping, pingEvery, &log)
+			if err != nil || !vm.destroyed.Load() || stopping.saved != test.saved ||
+				log.String() != test.log {
+				t.Fatalf("%v, saved %v: %s", err, stopping.saved, log.String())
 			}
 		})
 	}
@@ -332,7 +393,17 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 func unixPair(t *testing.T) (net.Conn, net.Conn) {
 	t.Helper()
 
+	// A child that another test starts meanwhile must not keep a copy open.
+	syscall.ForkLock.RLock()
+
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err == nil {
+		unix.CloseOnExec(fds[0])
+		unix.CloseOnExec(fds[1])
+	}
+
+	syscall.ForkLock.RUnlock()
+
 	if err != nil {
 		t.Fatal(err)
 	}

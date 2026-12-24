@@ -9,6 +9,7 @@ vendored_library(
         "file.go",
         "fs.go",
         "oflag.go",
+        "poll.go",
         "syscall_errno.go",
         "syscall_errno_notwindows.go",
         "syscall_errno_unsupported.go",

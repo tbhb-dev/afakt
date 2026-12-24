@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "unquote",
+    srcs = ["unquote.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/protocolbuffers/txtpbfmt/unquote",
+    importpath = "github.com/protocolbuffers/txtpbfmt/unquote",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/protocolbuffers/txtpbfmt/ast"],
+)

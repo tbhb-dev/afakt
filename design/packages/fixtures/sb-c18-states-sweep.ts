@@ -14,9 +14,3 @@ export const emptyResults: Record<string, string> = {
   'Objectives and key results': 'No objectives for this quarter. Select a quarter with published targets.',
   'Reports and saved views': 'No saved reports or views. Save a query from Explore and query.',
 }
-
-export const incidents = [
-  { priority: 1, cause: 'Production writes are failing', affected: 18, unit: 'sessions', onset: '2026-12-14T15:36:00Z', owner: 'Ada Chen', action: 'Switch to the standby database now to prevent lost updates.', evidence: 'Primary failed both automatic reconnects. Session writes are queued.' },
-  { priority: 2, cause: 'Signing certificate expires', affected: 7, unit: 'releases', onset: '2026-12-14T15:35:00Z', owner: 'Sam Park', action: 'Rotate the certificate within 20 minutes to keep releases moving.', evidence: 'Renewal failed twice. The issuer rejected the service identity.' },
-  { priority: 3, cause: 'Runner cache volume is filling', affected: 12, unit: 'workers', onset: '2026-12-14T15:37:00Z', owner: 'Lin Zhou', action: 'Clear expired snapshots at the next daily review to avoid build delays.', evidence: 'Scheduled cleanup retried once. Old snapshots still hold the volume.' },
-] as const

@@ -5,8 +5,8 @@ description: The command ends before it can clean up, and leaves a folder and a 
 x-afakt-id: 01maff46vce7dbebck1enc7bkt
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
@@ -30,11 +30,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 2 | 2 | Read in code | No |
 
-Ctrl-C cleans up after itself. A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
+Ctrl-C cleans up after itself, and so does a `create` that fails before the supervisor starts, such as [on a full disk](mac-disk-full.md). A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
 
 ## Effect
 
-The workload's folder stays on the disk until someone deletes it, and so does a partial download in the cache. The next `create` continues that download. Severity is 1.
+The workload's folder stays on the disk until someone deletes it. A partial download stays in the cache until the next `create` or `run`, which continues it or deletes it. Severity is 1.
 
 ## Cause
 

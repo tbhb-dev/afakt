@@ -6,7 +6,7 @@ x-afakt-id: 01maff46v6f80v7nf6fh6dtjx7
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T05:35:24Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: retry
@@ -16,6 +16,8 @@ x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: assumed
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
@@ -42,25 +44,25 @@ Writes inside the guest fail, and that may damage its file system. Severity is 4
 
 ## Cause
 
-Disks of old and running workloads, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted.
+Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
-None. `create` doesn't check how much space the disk has left.
+Little. `create` and `run` keep the saved images under 50 GB, but they don't check how much space the disk has left.
 
 ## Detection
 
-None from afakt. macOS warns when space runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
+None from afakt. macOS warns when space runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. That doesn't apply to `run --rm`, which removes the workload. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
 
 ## Handling
 
 ### What afakt does
 
-The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. afakt does nothing about the full disk itself.
+The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. afakt does nothing about the full disk itself.
 
 ### What to do
 
-Free some space, or delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space. Once there's space, a workload whose main process has ended changes from `running` to `exited` within about a second. To keep its exit status, free the space before you delete the workload or restart the Mac.
+Free some space, or delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space. Once there's space, a workload whose main process has ended changes from `running` to `exited` within about a second. To keep its exit status, free the space before you delete the workload or restart the Mac. Without any workloads left, you can also delete the saved images in `~/Library/Caches/dev.afakt/`. The next `create` downloads what it needs.
 
 ### Not built yet
 

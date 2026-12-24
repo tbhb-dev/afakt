@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "guestconn",
     srcs = [
+        "bootfiles.go",
         "credentials.go",
         "doc.go",
         "handshake.go",
@@ -22,6 +23,7 @@ go_library(
 go_test(
     name = "guestconn_test",
     srcs = [
+        "bootfiles_internal_test.go",
         "fuzz_test.go",
         "handshake_internal_test.go",
         "message_test.go",

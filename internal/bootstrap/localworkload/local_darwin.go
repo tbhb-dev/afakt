@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 const (
@@ -76,12 +77,10 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
 	local.Cache, local.Sockets = paths.Cache, paths.Runtime
 
-	exe, err := os.Executable()
+	local.Binary, err = program.Find("afakt-workload")
 	if err != nil {
 		return local, errors.Join(err)
 	}
-
-	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
 
 	// Only a person at a terminal sees progress: scripts see nothing new.
 	if term.IsTerminal(int(os.Stderr.Fd())) {
@@ -118,6 +117,8 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	var attached *vmprovider.Attached
 
+	var workloadID string
+
 	// The same signals cancel ctx, and so does a closed terminal until the
 	// command has started. A canceled launch leaves no workload.
 	launching, stop := hangup(ctx)
@@ -125,6 +126,8 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	_, err := create(launching, image, command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			workloadID = spec.Labels[workloadLabel]
+
 			// The ID must be out before anything can take the terminal away.
 			if !remove {
 				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
@@ -145,7 +148,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	if interrupted {
 		if attached != nil {
-			err = errors.Join(attached.Remove(context.WithoutCancel(ctx)))
+			err = deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
 		}
 
 		return 0, errors.Join(interruption(notStarted), err)
@@ -159,7 +162,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	code, err := wait(attached, signals)
 	if remove && finished(err) {
-		err = errors.Join(err, attached.Remove(context.WithoutCancel(ctx)))
+		err = errors.Join(err, deletion(workloadID, attached.Remove(context.WithoutCancel(ctx))))
 	}
 
 	return code, err
@@ -214,10 +217,11 @@ func create(ctx context.Context, image string, command []string,
 	spec.ImageRef = ref
 	spec.Command = command
 
-	err = launch(local, spec)
+	err = deletion(workloadID, launch(local, spec))
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
-		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
+		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+
+			"the image may lack a tool, or check %s: %w",
 			filepath.Join(local.Assets, "workspace.ext4"), err)
 	}
 
@@ -443,12 +447,23 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	err = guest.Kill(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, workload.ErrFilesLeft) {
 		return fmt.Errorf("delete workload %q: its supervisor holds its lock and didn't stop, "+
 			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
 	}
 
-	return nil
+	return deletion(workloadID, err)
+}
+
+// deletion adds to the error of a deletion that left files how to finish it. A
+// `run --rm` hasn't shown the ID before.
+func deletion(workloadID string, err error) error {
+	if errors.Is(err, workload.ErrFilesLeft) {
+		return fmt.Errorf("delete workload %q: %w: fix that, and run "+
+			"'afakt workload delete --local %s'", workloadID, err, workloadID)
+	}
+
+	return errors.Join(err)
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second

@@ -33,19 +33,19 @@ x-afakt-relations:
   derived-from: [../../rfcs/0001-example/index.md]
 ```
 
-Resolve file targets relative to the referring file. The shorthand `.` selects its directory's `index.md`, `..` selects the parent's, and `../..` selects the grandparent's. Name the file explicitly for other directories.
+Resolve file targets relative to the referring file. The shorthand `.` selects its directory's `index.md`, `..` selects the parent's, and `../..` selects the grandparent's. Specify the file explicitly for other directories.
 
 Use an external HTTPS URL only when the relation permits URL targets. Refer to repository pages by path.
 
-Choose the direction from the source type in the table. A procedure names its process, and a control names the threat it mitigates. Describe details of individual links in the body. A retired document may name its replacement. For security pages, the terminal status is `deprecated`.
+Choose the direction from the source type in the table. A procedure refers to its process, and a control refers to the threat it mitigates. Describe details of individual links in the body. A retired document may refer to its replacement. For security pages, the terminal status is `deprecated`.
 
-On a trust boundary, `goes-from` names the side that opens the connection, and `goes-to` names the side it reaches. The data can move in either direction. For example, a command goes from the user's account to the registry, although the images come back.
+On a trust boundary, `goes-from` names the side that opens the connection, and `goes-to` names the side that the connection goes to. The data can move in either direction. For example, a command goes from the user's account to the registry, although the images come back.
 
 A requirement with parts is met when all its parts are met. Use `derived-from` to identify why a document exists. Use `sources` for material the author consulted, `x-afakt-code` and `x-afakt-tests` for code and evidence, and ordinary Markdown links for references in prose.
 
 ## How it's checked
 
-CUE validates the names and target formats. The following registry identifies the source and target types of each relation. A source may be limited to one target.
+CUE validates the names and target formats. The following registry identifies the source and target types of each relation. A relation may limit a source to one target.
 
 | Relation | Meaning | Reverse label | Source | Target | One target |
 | --- | --- | --- | --- | --- | --- |

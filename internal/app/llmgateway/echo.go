@@ -194,7 +194,7 @@ func (c *EchoCheck) partial(data []byte) int {
 
 func (c *EchoCheck) refuseEcho(writer http.ResponseWriter) {
 	c.reason = credentialEcho
-	refusal(http.StatusBadGateway, credentialEcho, "the answer held the credential", nil).
+	finalRefusal(http.StatusBadGateway, credentialEcho, "the answer held the credential").
 		Write(writer)
 }
 
