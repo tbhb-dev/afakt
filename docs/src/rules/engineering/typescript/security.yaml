@@ -14,8 +14,11 @@ x-afakt-rules:
       - method: test
         program: //:gitleaks_test
         shows: In the files at the head of the change, those in `rules/` included, `gitleaks` finds nothing that looks like a credential.
+      - method: test
+        program: //:gitleaks_history_test
+        shows: In each new commit, `gitleaks` finds nothing that looks like a credential, even if a later commit removes it.
       - method: inspection
-        shows: No literal in any commit of the change is a password, token, or key that a real service accepts, even if it looks like ordinary text, and a credential in a test is one that the test generates or a plainly fake name.
+        shows: No commit of the change has a password, token, or key that a real service accepts and both scans miss. That's one that looks like ordinary text, or one that a `gitleaks:allow` comment or `.gitleaks.toml` exempts. A credential in a test is one that the test generates or a plainly fake name.
   typescript-security-002:
     level: must
     rule: Compare a presented secret with a stored one by comparing their `SHA-256` digests, or with a constant-time comparison, never with `===` on the raw strings.
