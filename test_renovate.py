@@ -5,8 +5,11 @@
 
 import json
 import re
+import tomllib
 from fnmatch import fnmatchcase
 from pathlib import Path
+
+import yaml
 
 # Match strings first, preserving comment markers and commas inside strings.
 TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
@@ -194,12 +197,137 @@ def test_groups() -> None:
         assert result["groupName"] == "ast-grep"
 
 
+NATIVE_CHECKERS = {
+    "actionlint": "rhysd/actionlint",
+    "editorconfig-checker": "editorconfig-checker/editorconfig-checker",
+    "rumdl": "rvben/rumdl",
+    "github:owenlamont/ryl": "owenlamont/ryl",
+    "shellcheck": "koalaman/shellcheck",
+    "shfmt": "mvdan/sh",
+    "tombi": "tombi-toml/tombi",
+}
+ROOT_ARCHIVES = {"ruff": "astral-sh/ruff", "prek": "j178/prek"}
+
+
+def test_hook_versions() -> None:
+    pins = tomllib.loads(Path("mise.toml").read_text())["tools"]
+    lock = tomllib.loads(Path("mise.lock").read_text())["tools"]
+    for tool in (*NATIVE_CHECKERS, *ROOT_ARCHIVES, "cspell", "buildifier"):
+        assert tool in pins, f"mise.toml: {tool}"
+        assert re.fullmatch(r"\d+\.\d+\.\d+", pins[tool]), f"mise.toml: {tool}"
+        assert [record["version"] for record in lock.get(tool, [])] == [pins[tool]], (
+            f"mise.lock: {tool}"
+        )
+
+    for source, tools, count in (
+        ("rules/pins/extensions.bzl", NATIVE_CHECKERS, 4),
+        ("MODULE.bazel", ROOT_ARCHIVES, 2),
+    ):
+        manifest = Path(source).read_text()
+        for tool, upstream in tools.items():
+            releases = re.findall(
+                rf'https://github\.com/{upstream}/releases/download/v?([^/"\s]+)/([^"\s]+)',
+                manifest,
+            )
+            assert [version for version, _ in releases] == [pins[tool]] * count, (
+                f"{source}: {tool}"
+            )
+            assert len(set(releases)) == count, f"{source}: duplicate {tool} archive"
+
+    packages = tomllib.loads(Path("rules/uv.lock").read_text())["package"]
+    assert [p["version"] for p in packages if p["name"] == "ruff"] == [pins["ruff"]], (
+        "rules/uv.lock: ruff"
+    )
+    project = tomllib.loads(Path("rules/pyproject.toml").read_text())
+    requirements = project["dependency-groups"]["dev"]
+    assert [r for r in requirements if re.match(r"(?i)ruff\b", str(r))] == [
+        f"ruff=={pins['ruff']}"
+    ], "rules/pyproject.toml: ruff"
+
+    buildifier = re.findall(
+        r'bazel_dep\(\s*name\s*=\s*"buildifier_prebuilt",\s*version\s*=\s*"([^"]*)"',
+        Path("rules/MODULE.bazel").read_text(),
+    )
+    assert len(buildifier) == 1, "rules/MODULE.bazel: buildifier_prebuilt"
+    assert re.fullmatch(rf"{re.escape(pins['buildifier'])}(?:\.\d+)?", buildifier[0]), (
+        "rules/MODULE.bazel: buildifier_prebuilt"
+    )
+
+    cspell = Path("rules/lint/private/cspell")
+    package = json.loads((cspell / "package.json").read_text())
+    assert package["dependencies"]["cspell"] == pins["cspell"], (
+        f"{cspell}/package.json: cspell"
+    )
+    pnpm = yaml.safe_load((cspell / "pnpm-lock.yaml").read_text())
+    assert (
+        pnpm["importers"]["."]["dependencies"]["cspell"]["version"] == pins["cspell"]
+    ), f"{cspell}/pnpm-lock.yaml: cspell"
+
+
+def test_hook_groups() -> None:
+    updates = [
+        ({"manager": manager, "packageName": name}, name)
+        for name in (*NATIVE_CHECKERS.values(), *ROOT_ARCHIVES.values())
+        for manager in ("mise", "bazel")
+    ] + [
+        ({"manager": "mise", "packageName": "cspell"}, "cspell"),
+        (
+            {"manager": "npm", "packageFile": "rules/lint/private/cspell/package.json"},
+            "cspell",
+        ),
+        ({"manager": "mise", "depName": "buildifier"}, "buildifier"),
+        (
+            {
+                "manager": "bazel-module",
+                "depName": "buildifier_prebuilt",
+                "depType": "bazel_dep",
+            },
+            "buildifier",
+        ),
+        (
+            {
+                "manager": "pep621",
+                "packageName": "ruff",
+                "packageFile": "rules/pyproject.toml",
+            },
+            "astral-sh/ruff",
+        ),
+    ]
+    for update, group in updates:
+        for kind in ("patch", "minor", "major"):
+            result = resolve(dict(update, updateType=kind))
+            assert (
+                result.get("groupName", "").replace(
+                    "{{{packageName}}}", update.get("packageName", "")
+                )
+                == group
+            ), update
+            assert result.get("schedule", ["at any time"]) == ["at any time"], update
+            assert result.get("rebaseWhen") == "conflicted", update
+
+
 def test_security_updates_skip_cooldown() -> None:
     assert resolve({"updateType": "patch"})["minimumReleaseAge"] == "5 days"
     assert CONFIG["osvVulnerabilityAlerts"]
     alerts = CONFIG["vulnerabilityAlerts"]
     assert alerts["minimumReleaseAge"] is None
     assert alerts["rebaseWhen"] == "conflicted"
+    assert alerts["groupName"] == (
+        "{{#if (or (equals datasource 'go') (equals datasource 'npm'))}}"
+        "{{{datasource}}} security updates{{else}}{{{depName}}}{{/if}}"
+    )
+    assert alerts["groupSlug"] == (
+        "{{#if (or (equals datasource 'go') (equals datasource 'npm'))}}"
+        "{{{datasource}}}-security-updates{{else}}"
+        "{{{datasource}}}-{{{depNameSanitized}}}-vulnerability{{/if}}"
+    )
+    for key in (
+        "separateMajorMinor",
+        "separateMultipleMajor",
+        "separateMultipleMinor",
+        "separateMinorPatch",
+    ):
+        assert alerts[key] is False
 
 
 def test_holds() -> None:

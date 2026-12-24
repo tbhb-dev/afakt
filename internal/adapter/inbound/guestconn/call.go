@@ -83,6 +83,13 @@ func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
 	}
 }
 
+func newID(prefix string) string {
+	// A ULID is what a TypeID has after its prefix, in upper case.
+	id := strings.TrimPrefix(typeid.New(prefix, time.Now()), prefix+"_")
+
+	return prefix + "_" + strings.ToUpper(id)
+}
+
 // Call runs one method in the guest, and decodes the answer into result, which
 // may be nil. params is the method's generated type. The method's time limit,
 // or ctx, ends the wait, and the guest is then told to cancel the call. At most
@@ -98,8 +105,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	ctx, cancel := context.WithTimeout(ctx, known.wait(params))
 	defer cancel()
 
-	// A ULID is what a TypeID has after its prefix, in upper case.
-	callID := "c_" + strings.ToUpper(strings.TrimPrefix(typeid.New("c", time.Now()), "c_"))
+	callID := newID("c")
 
 	request, err := encode(callID, name, params)
 	if err != nil {

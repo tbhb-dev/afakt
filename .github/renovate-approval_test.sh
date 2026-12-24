@@ -15,6 +15,9 @@ pr=$(jq -n --argjson bot "$bot" --arg head "$head" --arg base "$base" '{user:$bo
 # shellcheck disable=SC2016
 rules='[{"type":"merge_queue","parameters":{}},{"type":"pull_request","parameters":{"dismiss_stale_reviews_on_push":true,"require_last_push_approval":true,"required_approving_review_count":1}},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"conclusion","integration_id":15368}]}}]'
 check 'protected and (.[1].parameters.dismiss_stale_reviews_on_push = false | protected | not)' <<<"$rules"
+# A second ruleset can add the dismissal, before or after the first one.
+# shellcheck disable=SC2016
+check '(.[1] | .parameters.dismiss_stale_reviews_on_push = false) as $loose | (. + [$loose] | protected) and ([$loose] + . | protected) and (.[1] = $loose | protected | not)' <<<"$rules"
 check "current(\"$head\") and (.head.sha = \"$base\" | current(\"$head\") | not) and (.user.id = 42 | current(\"$head\") | not)" <<<"$pr"
 queue=$(jq -n --argjson pr "$pr" '[{title:"normal"},{title:"a [security]"},{title:"A [SECURITY]"},{title:"group",body:"All locks refreshed"},{title:"group",body:"This is a special PR that replaces a"},{title:"queued"}] | to_entries | map($pr + .value + {number:(.key + 1)})')
 check '[candidates([6])] == [1]' <<<"$queue"

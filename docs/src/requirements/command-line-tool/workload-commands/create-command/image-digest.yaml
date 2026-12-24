@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z4e70sc0gfcfc0nw9w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an image doesn't match the expected digest
+  system: create command
+  shall: refuse to start a workload from the image
+x-afakt-reason: A new download can replace a damaged copy, but afakt never runs the damaged one. A damaged or swapped image could fail in ways that look like the person's own mistake, or change the results of their work.
+x-afakt-relations:
+  derived-from:
+    - "../../../../content/docs/knowledge/engineering/security/threats/unpublished-image.md"
+    - "../../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  vm-image:
+    method: test
+    level: part
+    shows: "`create` never starts a stored VM image that has changed. Without a good copy to download, it fails, and the error has the expected digest."
+  container-image:
+    method: test
+    level: part
+    shows: "`create` refuses a container image that has changed."

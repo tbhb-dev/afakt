@@ -9,12 +9,11 @@ owner: tools
 updated: "2026-12-23"
 generated:
   - role: generated
-    harness: codex:0.177.4
+    harness: codex:0.171.0
     model: openai:gpt-6.3-astra
-    effort: low
     surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    session: sha-256-64:2b07a329f38533b4
+    at: "2026-12-23T23:07:57Z"
 ---
 
 # Standard for writing standards
@@ -74,6 +73,8 @@ This standard has no exceptions.
 - [Dependencies standard](dependencies.md)
 - [Efficiency standard](efficiency.md)
 - [Errors and exit codes standard](errors-and-exit-codes.md)
+- [Fault handling standard](fault-handling.md)
+- [Known vulnerabilities standard](vulnerabilities.md)
 - [Language choice standard](language-choice.md)
 - [Naming standard](naming.md)
 - [Observability standard](observability.md)

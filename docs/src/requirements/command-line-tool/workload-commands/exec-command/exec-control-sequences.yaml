@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafx7s7xfwk9vqdaxgddse0k
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "`exec` prints to a terminal"
+  system: exec command
+  shall: show each control sequence as visible text, other than line breaks, tabs, and colors
+x-afakt-reason: A control sequence can change the clipboard or rewrite the screen, so a person pastes or believes something false.
+x-afakt-relations:
+  derived-from:
+    - "../../../../content/docs/knowledge/engineering/security/threats/misleading-terminal-output.md"
+    - "../../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  clipboard:
+    method: test
+    level: part
+    shows: A sequence that writes to the clipboard appears as text.
+  rewritten-line:
+    method: test
+    level: part
+    shows: A sequence that erases a line appears as text, and the line stays.
+  plain-output:
+    method: test
+    level: part
+    shows: Line breaks, tabs, and colors still work.

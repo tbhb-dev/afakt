@@ -13,4 +13,4 @@ package docs
 	"x-afakt-architecture-status"~(status)!: #Approval
 }
 
-if frontmatter.type == "Architecture" {frontmatter: #Architecture}
+pages: "Architecture": {frontmatter: #Architecture}

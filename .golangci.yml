@@ -48,6 +48,10 @@ linters:
       check:
         - switch
         - mapliteral
+    gomoddirectives:
+      replace-allow-list:  # go.mod gives the reasons.
+        - github.com/spf13/pflag
+        - go.opentelemetry.io/otel/exporters/prometheus
     gocognit:
       min-complexity: 15
     nolintlint:
@@ -141,10 +145,10 @@ linters:
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
-      # Reason: under audit
+      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/support/guestconn/[^/]+\.go$'
         linters: [depguard]
-        text: "^import '(crypto/ecdsa|crypto/elliptic|crypto/hmac)' is not allowed from list 'crypto building blocks'"
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
       - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
         linters: [depguard]

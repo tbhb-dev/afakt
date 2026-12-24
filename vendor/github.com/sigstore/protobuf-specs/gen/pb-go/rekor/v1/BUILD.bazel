@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rekor",
+    srcs = ["sigstore_rekor.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1",
+    importpath = "github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/google.golang.org/genproto/googleapis/api/annotations",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgp",
+    srcs = ["pgp.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/pki/pgp",
+    importpath = "github.com/sigstore/rekor/pkg/pki/pgp",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/armor",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/packet",
+        "//vendor/github.com/asaskevich/govalidator",
+        "//vendor/github.com/sigstore/rekor/internal/pgpv3",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/identity",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+    ],
+)

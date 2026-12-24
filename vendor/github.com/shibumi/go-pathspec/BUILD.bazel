@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-pathspec",
+    srcs = ["gitignore.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/shibumi/go-pathspec",
+    importpath = "github.com/shibumi/go-pathspec",
+    visibility = ["//visibility:public"],
+)

@@ -43,6 +43,20 @@ const requirement = {
   retired: { label: "Retired", variant: "danger", meaning: "afakt no longer has to do this. The page stays so that old links work." },
 }
 
+const constraint = {
+  wip: { label: "In progress", variant: "note", meaning: "This constraint isn't finished. Something in it is undecided." },
+  draft: { label: "Draft", variant: "caution", meaning: "This constraint is finished, but nobody has approved it." },
+  approved: { label: "Approved", variant: "success", meaning: "This limit holds, and afakt has to work within it." },
+  retired: { label: "Retired", variant: "danger", meaning: "This limit no longer holds. The entry stays so that old links work." },
+}
+
+const system = {
+  wip: { label: "In progress", variant: "note", meaning: "This description isn't finished. Something in it is undecided." },
+  draft: { label: "Draft", variant: "caution", meaning: "This description is finished, but nobody has approved it." },
+  approved: { label: "Approved", variant: "success", meaning: "This system is a part of the finished product." },
+  retired: { label: "Retired", variant: "danger", meaning: "This system is no longer a part of the product. The page stays so that old links work." },
+}
+
 const need = {
   wip: { label: "In progress", variant: "note", meaning: "This need isn't finished. Something in it is undecided." },
   draft: { label: "Draft", variant: "caution", meaning: "This need is finished, but nobody has approved it." },
@@ -57,6 +71,8 @@ export const statuses = {
   Rules: process,
   Requirement: requirement,
   Need: need,
+  Constraint: constraint,
+  System: system,
   Fault: {
     wip: { label: "In progress", variant: "note", meaning: "This page isn't finished. Parts of it are missing." },
     draft: { label: "Draft", variant: "caution", meaning: "This page is finished, but nobody has approved it. Check a step before you rely on it." },

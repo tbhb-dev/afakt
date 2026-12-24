@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tlog",
+    srcs = ["entry.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/pkg/tlog",
+    importpath = "github.com/sigstore/sigstore-go/pkg/tlog",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer",
+        "//vendor/github.com/go-openapi/runtime",
+        "//vendor/github.com/go-openapi/strfmt",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1:rekor",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/generated/protobuf",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/note",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/types/verifier",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/verify",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+        "//vendor/github.com/sigstore/rekor/pkg/types",
+        "//vendor/github.com/sigstore/rekor/pkg/types/dsse/v0.0.1:v0_0_1",
+        "//vendor/github.com/sigstore/rekor/pkg/types/hashedrekord/v0.0.1:v0_0_1",
+        "//vendor/github.com/sigstore/rekor/pkg/types/intoto/v0.0.2:v0_0_2",
+        "//vendor/github.com/sigstore/rekor/pkg/verify",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/root",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+    ],
+)

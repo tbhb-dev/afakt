@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  at: "2026-12-24T01:58:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -85,7 +85,7 @@ Options of `attach` and `logs`:
 | `diff` | The workspace | The root filesystem of that container |
 
 - **Names** are those of the spec, and `editor` and `debug-ID` for afakt's own containers.
-- **Most of these commands need a workload that runs.** After its end, only `logs` of a main process and `diff` without `-c` work, from what the host stored. The others fail with `workload-exited`. [Container processes](container-init.md#what-an-ended-workload-offers) has the whole list.
+- **Most of these commands need a workload that runs.** After its end, only `logs` of a main process and `diff` without `-c` work, from what the host stored. The others fail with `workload-exited`. [Container processes](container-init.md#operations-on-an-ended-workload) has the whole list.
 - **A plain init container that has ended** still has logs. The other commands refuse it.
 - **`-c` and `--exec` don't go together,** because a command already belongs to a container.
 
@@ -333,7 +333,7 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | **The connection to the guest breaks** | The client waits. After 30 seconds, the workload is `lost`, and `exec` exits with 125 |
 | **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137 |
 | **containerd has no record of the command** | The guest agent adds an `exit` with `lost`, and `exec` exits with 125 |
-| **The command doesn't read its input** | After 2 seconds, the host closes that stream and opens a new one. Input that it had already sent can be missing, and `afakt` prints a warning (proposed) |
+| **The command doesn't read its input** | The input waits, for as long as the connection to the guest lasts. Other commands and calls go on (proposed) |
 | **One client can't keep up with the output** | The server disconnects this client, and the others go on. It can connect again with its position (proposed) |
 
 Errors of a start:

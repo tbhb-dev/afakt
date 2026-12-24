@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3ytfjmbag33aetqwy4f
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: workload commands
+  shall: give the same results on macOS, Linux, and Windows
+x-afakt-reason: The computers that people already have run any of the three.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  one-suite:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: One set of tests for `create`, `exec`, `shell` and `delete` passes.

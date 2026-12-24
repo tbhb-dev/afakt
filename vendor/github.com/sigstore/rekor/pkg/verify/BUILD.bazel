@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "verify",
+    srcs = ["verify.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/verify",
+    importpath = "github.com/sigstore/rekor/pkg/verify",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/rekor/pkg/generated/client",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/client/tlog",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+        "//vendor/github.com/sigstore/rekor/pkg/util",
+        "//vendor/github.com/sigstore/rekor/pkg/util/jcs",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/options",
+        "//vendor/github.com/transparency-dev/merkle/proof",
+        "//vendor/github.com/transparency-dev/merkle/rfc6962",
+    ],
+)

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { basename, dirname, join, normalize } from "node:path"
 import { parse } from "yaml"
+import { COMES_FROM } from "./src/records/target.ts"
 
 const folders = { requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System" }
 type Doc = Record<string, any>
@@ -24,6 +25,7 @@ const expected = Object.entries(relations).flatMap(([name, relation]) =>
   Object.entries(relation.pairs).map(([from, targets]) => [name, relation.says, relation.back, from === "*" ? "Any" : from,
     targets.map(target => target === "=" ? "Same type" : target).join(", "), relation.one.includes(from) ? "Yes" : "No"]))
 assert.deepEqual(table.sort(), expected.sort())
+assert.equal(COMES_FROM.toLowerCase(), relations["derived-from"]!.says)
 
 const targetPath = (file: string, link: string) =>
   normalize(join(dirname(file), /^(\.|\.\.(\/\.\.)*)$/.test(link) ? join(link, "index.md") : link))
@@ -196,6 +198,23 @@ for (const [source, from, to, want] of [
   else {
     assert.notEqual(changed, source)
     assert.throws(() => vet(type, ["yaml:", "-"], changed), want, `${type}: ${from}`)
+  }
+}
+
+const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in records {name}]"], { encoding: "utf8" })
+if (recordNames.error) throw recordNames.error
+assert.equal(recordNames.status, 0, recordNames.stderr)
+assert.deepEqual(JSON.parse(recordNames.stdout).sort(), Object.keys(folders).sort())
+const samples = { requirements: requirement, constraints: constraint, needs: need, systems: system }
+for (const [folder, source] of Object.entries(samples)) {
+  const check = (input: string) => {
+    const result = spawnSync(cue, ["vet", "-c", ...schemas, "yaml:", "-", "-d", `records.${folder}`], { input, encoding: "utf8" })
+    if (result.error) throw result.error
+    if (result.status !== 0) throw new Error(result.stderr)
+  }
+  check(source)
+  for (const [other, otherSource] of Object.entries(samples)) {
+    if (other !== folder) assert.throws(() => check(otherSource), `${folder} accepted ${other}`)
   }
 }
 

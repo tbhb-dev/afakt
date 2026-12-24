@@ -6,6 +6,7 @@ package check
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -16,8 +17,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
+var errRoot = errors.New(
+	"--root requires a directory and cannot be combined with --base or --staged",
+)
+
 // Load checks the repository and returns its report and current and base views.
-type Load func(ctx context.Context, dir, base string, staged bool, pages []string) (
+type Load func(ctx context.Context, dir, tree, base string, staged bool, pages []string) (
 	kblint.Report, *kb.Corpus, *kb.Corpus, error,
 )
 
@@ -32,6 +37,7 @@ func NewCmdCheck(
 	cmd.Example = "  af kb check --staged"
 	base := cmd.Flags().String("base", "origin/main", "Compare with the merge base of this commit")
 	all := cmd.Flags().Bool("all", false, "Show every finding")
+	tree := cmd.Flags().String("root", "", "Check an unpacked source tree without Git")
 	staged := cmd.Flags().Bool("staged", false, "Check staged pages")
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		output, err := mode()
@@ -39,7 +45,17 @@ func NewCmdCheck(
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		got, now, before, err := load(command.Context(), ".", *base, *staged, args)
+		commit := *base
+
+		if command.Flags().Changed("root") {
+			if *tree == "" || command.Flags().Changed("base") || command.Flags().Changed("staged") {
+				return cmdutil.FlagErrorFunc(command, errRoot)
+			}
+
+			commit = ""
+		}
+
+		got, now, before, err := load(command.Context(), ".", *tree, commit, *staged, args)
 		if err != nil {
 			return fmt.Errorf("check pages: %w", err)
 		}

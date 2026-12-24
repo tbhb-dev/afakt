@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zne3jrywtjvyq0mzv3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "`delete` can't remove a file of the workload"
+  system: delete command
+  shall: fail with an error that has the path of the file
+x-afakt-reason: Someone who deletes a workload for privacy believes that its files don't exist any more.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  locked-file:
+    method: test
+    level: part
+    shows: With a locked file in the workload's folder, `delete` fails and names the file.

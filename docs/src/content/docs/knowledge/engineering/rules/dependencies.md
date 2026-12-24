@@ -66,7 +66,7 @@ A good library for one operating system is welcome. That system's driver uses it
 | `dependencies-001` | `must` | Commit a lock file beside each manifest, and change the two together. | A build resolves the same versions on every host. | `go_mod_tidy_test` for Go modules and pull request review for other lock files |
 | `dependencies-002` | `must` | Pin a GitHub Actions reference to a full commit hash with a version comment, and pin a container image by digest. | A moved tag or image can't change what a build runs. | `zizmor_test` (unpinned uses) and pull request review for images |
 | `dependencies-003` | `must` | Wait 5 days after a third-party release before Renovate proposes a major, minor, patch, or digest update. | Maintainers and scanners withdraw a compromised release within that window. | `renovate_grouping_test` and `lock_cooldown_test` (the Python lock) |
-| `dependencies-004` | `must` | Open a security update at once, without the cooldown, in its own pull request. | A known vulnerability gets its fix without a wait. | `renovate_grouping_test` (`test_security_updates_skip_cooldown`) |
+| `dependencies-004` | `must` | Open security updates at once, without the cooldown. Group Go module security updates and npm security updates by ecosystem, and open other security updates in individual pull requests. | A known vulnerability gets its fix without a wait. | `renovate_grouping_test` (`test_security_updates_skip_cooldown`) |
 | `dependencies-007` | `must` | Scan each ecosystem's locked closure for known vulnerabilities in a Bazel test. | A vulnerable version fails a check before it merges. | `govulncheck_test`, `go_mod_scan_test`, and `pip_audit_test` |
 | `dependencies-008` | `must` | Give each held update a comment that states the planned migration and when to lift the hold. | A reader can tell when a hold has no reason left. | Pull request review |
 | `dependencies-022` | `must` | Check a dependency against this page again when its project is archived, changes owner, ends the release line that we use, or goes a year without a release. | A good choice can turn bad while our code stays the same. | Pull request review of each update |
@@ -75,7 +75,7 @@ A good library for one operating system is welcome. That system's driver uses it
 
 ## How it's checked
 
-Reviewers check each dependency change against this page. The author puts the evidence for each rule in the pull request, with the date of the look. `go_mod_tidy_test` fails when the Go lock file is stale, and `go_mod_scan_test`, `govulncheck_test`, and `pip_audit_test` fail on a known vulnerability. No target runs these scans on afakt's own `go.mod`, `pnpm-lock.yaml`, or `uv.lock` yet, so look each version up in [OSV](https://osv.dev/). The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. For `dependencies-022`, nothing watches a project between two updates. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
+Reviewers check each dependency change against this page. The author puts the evidence for each rule in the pull request, with the date of the look. `go_mod_tidy_test` fails when the Go lock file is stale, and `govulncheck_test` and `pip_audit_test` fail on a known vulnerability. `go_mod_scan_test` fails on a retracted, deprecated, or malicious module. Look each version up in [OSV](https://osv.dev/). The [known vulnerabilities standard](vulnerabilities.md) sets how fast to fix what a scan finds. The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. For `dependencies-022`, nothing watches a project between two updates. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
 
 ## Exceptions
 
@@ -91,6 +91,7 @@ A check of the direct dependencies on 2026-12-23 led to these exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
+- [Known vulnerabilities standard](vulnerabilities.md)
 - [Security standard](security.md)
 - [Go standard](go/index.md)
 - [Go boundaries standard](go/boundaries.md)

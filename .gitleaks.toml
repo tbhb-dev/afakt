@@ -38,63 +38,14 @@ regexTarget = "line"
 # cspell:ignore Vkcm
 regexes = ["(?m)^regex = '''bedrock-api-key-(?:YmVkcm9jay5hbWF6b25hd3MuY29t)'''$"]
 
+# The generic key rule matches some lines of go.sum, because a module's name
+# can end in "auth", "api" or "token". Allow only whole lines of the form that
+# Go writes: module, version, and a SHA-256 as 43 Base64 characters and "=".
+# Any other text in the file still goes through every rule.
 [[allowlists]]
-description = "Public Go module checksums for Temporal and SQLite"
+description = "Public Go module checksums"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['^go\.sum$']
+paths = ['(^|/)go\.sum$']
 regexTarget = "line"
-regexes = [
-  '(?m)^cloud\.google\.com/go/auth v0\.20\.0 h1:kXTssoVb4azsVDoUiF8KvxAqrsQcQtB53DcSgta74CA=$',
-  '(?m)^cloud\.google\.com/go/auth/oauth2adapt v0\.2\.8 h1:keo8NaayQZ6wimpNSmW5OPc283g65QNIiLpZnkHRbnc=$',
-  '(?m)^github\.com/aws/aws-sdk-go-v2/credentials v1\.19\.15 h1:fyvgWTszojq8hEnMi8PPBTvZdTtEVmAVyo\+NFLHBhH4=$',
-  '(?m)^go\.temporal\.io/api v1\.63\.5 h1:c11\+kPYHkXXL3UiShPdbMD\+xtvqGsbTibUA9ypmiCa4=$',
-  '(?m)^golang\.org/x/oauth2 v0\.37\.0 h1:JUlcxA8oAtauLfiH8FX2/FkAWHAdi0QtGCGc\+hofE98=$',
-  '(?m)^google\.golang\.org/api v0\.276\.0 h1:nVArUtfLEihtW\+b0DdcqRGK1xoEm2\+ltAihyztq7MKY=$',
-  '(?m)^k8s\.io/api v0\.35\.4 h1:P7nFYKl5vo9AGUp1Z\+Pmd3p2tA7bX2wbFWCvDeRv988=$',
-  '(?m)^k8s\.io/apimachinery v0\.35\.4 h1:xtdom9RG7e\+yDp71uoXoJDWEE2eOiHgeO4GdBzwWpds=$',
-  '(?m)^modernc\.org/token v1\.1\.0 h1:Xl7Ap9dKaEs5kLoOQeQmPWevfnk/DM5qcLcYlA8ys6Y=$',
-]
-
-[[allowlists]]
-description = "Public Go module checksum for github.com/docker/docker-credential-helpers v0.9.5"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = ['^go\.sum$']
-regexTarget = "line"
-regexes = ['(?m)^github\.com/docker/docker-credential-helpers v0\.9\.5 h1:EFNN8DHvaiK8zVqFA2DT6BjXE0GzfLOZ38ggPTKePkY=$']
-
-[[allowlists]]
-description = "Public Go module checksum for github.com/nats-io/nkeys v0.4.17"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = ['^go\.sum$']
-regexTarget = "line"
-regexes = ['(?m)^github\.com/nats-io/nkeys v0\.4\.17 h1:JAJrlDhOyQqOt0a1eg4cbIZ1Kc7\+vmkCigAltpwQpVA=$']
-
-[[allowlists]]
-description = "Public Go module checksum for github.com/containerd/containerd/api v1.9.0"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = ['^go\.sum$']
-regexTarget = "line"
-regexes = ['(?m)^github\.com/containerd/containerd/api v1\.9\.0 h1:HZ/licowTRazus\+wt9fM6r/9BQO7S0vD5lMcWspGIg0=$']
-
-[[allowlists]]
-description = "Public Go module checksums that golang-migrate brought in"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = ['^go\.sum$']
-regexTarget = "line"
-regexes = [
-  '(?m)^github\.com/moby/moby/api v1\.55\.0 h1:2/sexvQyqIWS8pRSCFddBfpW2qE7vR7FCL\+vN8pxwMc=$',
-  '(?m)^google\.golang\.org/api v0\.287\.0 h1:CQDMqUiqZZ0U/Yge3zyjAhNQ0OSYEH0PaA7l4xtEen4=$',
-]
-
-[[allowlists]]
-description = "Public Go module checksum for github.com/getkin/kin-openapi v0.153.0"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = ['^third_party/oapi-codegen/go\.sum$']
-regexTarget = "line"
-regexes = ['(?m)^github\.com/getkin/kin-openapi v0\.153\.0 h1:Qo4qWW\+Pj8o90LUTE6MDyG5TJAtWnfvrcWOBcWg7eBw=$']
+regexes = ['(?m)^[a-zA-Z0-9][a-zA-Z0-9._~/-]* v[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.+-]*(/go\.mod)? h1:[a-zA-Z0-9+/]{42}[AEIMQUYcgkosw048]=$']

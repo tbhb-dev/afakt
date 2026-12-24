@@ -4,6 +4,7 @@
 import { getCollection, getEntry, type CollectionEntry } from "astro:content"
 import { status } from "@afakt/starlight-theme/status.mjs"
 import { sentence } from "./sentence"
+import { target } from "./target"
 
 /** The index of the requirements for afakt. The other systems and the requirements are below it, in the folders of their files. */
 const REQUIREMENTS = "/knowledge/engineering/requirements/"
@@ -15,10 +16,18 @@ export const capital = (text: string) => (text === "afakt" ? text : text[0]!.toU
 const NEEDS = "/knowledge/product/needs/"
 export const NEEDS_DESCRIPTION = "What people and agents need from afakt, and the requirements that come from each need."
 
+/** Where the list of constraints is. Each constraint has an anchor on it. */
+const CONSTRAINTS = "/knowledge/engineering/constraints/"
+export const CONSTRAINTS_DESCRIPTION = "Limits from outside that afakt can't change, and the requirements that each limit causes."
+
 type Origin = { kind: string; label: string; text: string; href?: string }
 type Requirement = CollectionEntry<"requirements">
 
-type System = { path: string; title: string; description: string; href: string; part: { title: string; href: string }[] }
+/** The page of afakt as a system. The pages of the other systems are below it, and nest as they do. */
+const SYSTEMS = "/knowledge/engineering/systems/"
+
+/** `href` is the index of its requirements, and `page` is the page of the system itself. */
+type System = { path: string; title: string; description: string; state: string; href: string; page: string; part: { title: string; href: string; page: string }[] }
 
 /** Each system, with the ones that it's a part of. A system comes right before its own parts. */
 export async function systems(): Promise<System[]> {
@@ -26,16 +35,19 @@ export async function systems(): Promise<System[]> {
   const partsOf = (up?: string, above?: System): System[] => all
     .filter(({ data }) => data["x-afakt-relations"]?.["part-of"][0]?.replace(/\.yaml$/, "") === up)
     .sort((a, b) => a.data.title.localeCompare(b.data.title))
-    .flatMap(({ id, data: { title, description } }) => {
+    .flatMap(({ id, data: { title, description, "x-afakt-system-status": state } }) => {
       const path = above ? `${above.path}${id}/` : ""
       const href = REQUIREMENTS + path
-      const system = { path, title, description, href, part: [...(above?.part ?? []), { title, href }] }
+      const page = SYSTEMS + path
+      const system = { path, title, description, state, href, page, part: [...(above?.part ?? []), { title, href, page }] }
       return [system, ...partsOf(id, system)]
     })
   return partsOf()
 }
 
 const needText = ({ data }: CollectionEntry<"needs">) => `The ${data["x-afakt-need"].who} needs to ${data["x-afakt-need"]["needs-to"]}.`
+
+const constraintText = ({ data }: CollectionEntry<"constraints">) => `${data["x-afakt-constraint"]["imposed-by"]} ${data["x-afakt-constraint"].fact}`
 
 /** What the index of a system shows: its requirements, then those of each system below it. Level 1 is the system itself. */
 export async function index({ href, part }: System) {
@@ -46,24 +58,22 @@ export async function index({ href, part }: System) {
     .map(system => ({ ...system, level: system.part.length - part.length + 1, rows: rows.filter(row => row.part.at(-1)!.href === system.href) }))
 }
 
-// An origin is another record, or a Markdown page such as a threat.
+// An origin is another record, a Markdown page such as a threat or an RFC, or a web page.
 async function origin(from: Requirement, link: string): Promise<Origin> {
-  const path = new URL(link, `file:///${from.filePath}`).pathname
-  const [, folder, id] = /^\/src\/(\w+)\/(.+)\.(?:yaml|mdx?)$/.exec(path) ?? []
-  if (folder === "needs") {
+  const to = target(from.filePath!, link)
+  if (to && "url" in to) return { kind: "Web page", label: to.name, text: to.name, href: to.url }
+  const { collection, id } = to ?? {}
+  if (collection === "needs") {
     const need = await getEntry("needs", id!)
     if (need) return { kind: "Need", label: need.data.title, text: needText(need), href: `${NEEDS}#${id}` }
-  } else if (folder === "constraints") {
+  } else if (collection === "constraints") {
     const constraint = await getEntry("constraints", id!)
-    if (constraint) {
-      const { "imposed-by": by, fact } = constraint.data["x-afakt-constraint"]
-      return { kind: "Constraint", label: `${by} ${fact}`, text: `${by} ${fact}.` }
-    }
-  } else if (folder === "requirements") {
+    if (constraint) return { kind: "Constraint", label: constraintText(constraint), text: `${constraintText(constraint)}.`, href: `${CONSTRAINTS}#${id}` }
+  } else if (collection === "requirements") {
     const other = await getEntry("requirements", id!)
     if (other) return { kind: "Requirement", label: id!, text: sentence(other.data["x-afakt-ears"]), href: `${REQUIREMENTS}${id}/` }
-  } else if (folder === "content") {
-    const page = await getEntry("docs", id!.replace(/^docs\//, ""))
+  } else if (collection === "docs") {
+    const page = await getEntry("docs", id!)
     if (page) return { kind: page.data.type, label: page.data.title, text: page.data.title, href: `/${page.id}/` }
   }
   throw new Error(`${from.id} comes from ${link}, which doesn't exist`)
@@ -89,17 +99,35 @@ export async function requirement(entry: Requirement) {
   }
 }
 
+/** Finds the requirements that come from the record at an address. */
+async function causes() {
+  const requirements = await Promise.all((await getCollection("requirements")).map(requirement))
+  return (href: string) => requirements.filter(({ origins }) => origins.some(origin => origin.href === href))
+}
+
 /** Every need by title, each with the requirements that come from it. */
 export async function needs() {
-  const requirements = await Promise.all((await getCollection("requirements")).map(requirement))
-  return (await getCollection("needs")).map(need => {
-    const href = `${NEEDS}#${need.id}`
-    return {
-      id: need.id,
-      title: need.data.title,
-      text: needText(need),
-      badge: status("Need", need.data["x-afakt-need-status"]),
-      requirements: requirements.filter(({ origins }) => origins.some(origin => origin.href === href)),
-    }
-  }).sort((a, b) => a.title.localeCompare(b.title))
+  const from = await causes()
+  return (await getCollection("needs")).map(need => ({
+    id: need.id,
+    title: need.data.title,
+    text: needText(need),
+    badge: status("Need", need.data["x-afakt-need-status"]),
+    requirements: from(`${NEEDS}#${need.id}`),
+  })).sort((a, b) => a.title.localeCompare(b.title))
+}
+
+/** Every constraint by its sentence, which starts with what imposes it, each with the requirements that come from it. */
+export async function constraints() {
+  const from = await causes()
+  return (await getCollection("constraints")).map(constraint => ({
+    id: constraint.id,
+    title: constraintText(constraint),
+    consequence: constraint.data["x-afakt-consequence"],
+    platforms: new Intl.ListFormat("en").format(constraint.data["x-afakt-platforms"]),
+    again: constraint.data["x-afakt-look-again"],
+    sources: constraint.data.sources,
+    badge: status("Constraint", constraint.data["x-afakt-constraint-status"]),
+    requirements: from(`${CONSTRAINTS}#${constraint.id}`),
+  })).sort((a, b) => a.title.localeCompare(b.title))
 }
