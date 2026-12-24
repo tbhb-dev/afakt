@@ -41,7 +41,7 @@ The agent gets a refusal in place of an answer. If only a less important request
 
 ## Cause
 
-The program's maker releases a version with a new address, another query, or another way to sign in. New versions come out often, so probability is 3, a guess. Reproduced at `8b067635d` with made-up requests. Nobody has tried a real new version. No afakt command starts the LLM gateway yet. It needs a server that answers model requests.
+The program's maker releases a version with a new address, another query, or another way to sign in. New versions come out often, so probability is 3, a guess. Reproduced at `8b067635d` with made-up requests. Claude Code 2.1.330 still worked at `00763aa28`, with a stand-in for the provider. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
 
 ## Prevention
 

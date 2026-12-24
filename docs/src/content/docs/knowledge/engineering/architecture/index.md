@@ -19,7 +19,7 @@ generated:
 
 # afakt architecture
 
-The architecture of afakt's planned design follows arc42. Each page stays a draft until the code matches it. The diagrams come from one Structurizr workspace, [workspace.dsl](workspace.dsl). Run `bazel run //docs/src/content/docs/knowledge/engineering/architecture:workspace` after changing it to refresh the exports.
+The architecture of afakt's planned design follows arc42. Each page stays a draft until the code matches it. In the sidebar, a ring marks each design page that's in progress or a draft. The diagrams come from one Structurizr workspace, [workspace.dsl](workspace.dsl). Run `bazel run //docs/src/content/docs/knowledge/engineering/architecture:workspace` after changing it to refresh the exports.
 
 - [Introduction and goals](01-introduction-and-goals.md): what afakt is for and its quality goals.
 - [Constraints](02-constraints.md): the technical and organizational limits.

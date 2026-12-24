@@ -262,7 +262,7 @@ func TestAgent(t *testing.T) {
 	got := strings.Join([]string{
 		started, ran, string(ready.Data), fmt.Sprint(left), health[:14],
 		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "2026-01-02T03:04:05.000000006Z"}),
-		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "soon"})[:39],
+		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "soon"})[:41],
 		guest.ask(t, "signal", guestv1.SignalParams{Container: new(main), Signal: "TERM"}),
 	}, "|")
 
@@ -271,7 +271,7 @@ func TestAgent(t *testing.T) {
 	got += guest.ask(t, "shutdown", guestv1.ShutdownParams{GraceMs: new(5)}) + guest.seen
 
 	if got != "map[started:true] <nil>|map[exec_id:command started:true] <nil>|"+
-		"ready|[]|map[uptime_ms:|map[] <nil>|<nil> guest error -32602 invalid_params|map[] <nil>"+
+		"ready|[]|map[uptime_ms:|map[] <nil>|<nil> guest error -32602 \"invalid_params\"|map[] <nil>"+
 		"map[saved:[workspace]] <nil>2026-01-02T03:04:05.000000006Z 5ms" ||
 		strings.Contains(health, ":0]") || <-guest.exits != 7 || <-guest.ran != nil {
 		t.Errorf("got %s, %v", got, health)
@@ -290,8 +290,8 @@ func TestAgentFailures(t *testing.T) {
 	got := guest.ask(t, "syncClock", map[string]string{"now": "2026-01-02T03:04:05Z"}) + "|" +
 		guest.ask(t, "shutdown", struct{}{}) + "|" + fmt.Sprint(<-guest.ran)
 
-	if got != `<nil> guest error -32603 settimeofday_failed: "input/output error"|`+
-		`<nil> guest error -32603 save_failed: "input/output error"|shutdown: input/output error` ||
+	if got != `<nil> guest error -32603 "settimeofday_failed": "input/output error"|`+
+		`<nil> guest error -32603 "save_failed": "input/output error"|shutdown: input/output error` ||
 		ended == nil || lost.dials != dials {
 		t.Errorf("got %s, %v after %d dials", got, ended, lost.dials)
 	}

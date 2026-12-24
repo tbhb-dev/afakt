@@ -6,7 +6,7 @@ x-afakt-id: 01majbgd5rfbp84kyq1cff1axq
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:27:00Z"
+  at: "2026-12-24T16:52:21Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Recovery, order: 5}
 ---
@@ -18,7 +18,7 @@ sidebar: {label: Recovery, order: 5}
 
 afakt tries to fix a fault by itself before it asks for help. That goes for a fault inside one subsystem, and also for one that affects more than one subsystem.
 
-1. **The subsystem tries,** within its limits. The [fault handling standard](../../rules/fault-handling.md) has the rules.
+1. **The subsystem tries,** within its limits. The [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml) has the rules.
 2. **The fault manager contains it,** if new work would make it worse or fail. It [restricts](responses.md#restrictions) that work, and only while it's needed.
 3. **The fault manager starts a recovery action,** the one that interrupts the least, and if that doesn't help, it takes the next one.
 4. **A check says if it worked.** If so, the restriction ends, and nobody gets an alarm, except for [damage that's happening right now](#when-it-stops).
