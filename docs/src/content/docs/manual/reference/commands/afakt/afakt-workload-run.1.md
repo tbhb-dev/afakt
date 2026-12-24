@@ -42,7 +42,7 @@ The command reads an empty input, and it has no terminal. `run` has no `-i` or `
 
 ### Interrupts and disconnects
 
-A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the [supervisor](afakt-workload.1.md#description) stops the command as after a disconnect. With `--rm`, the supervisor then deletes the workload.
+A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the [supervisor](afakt-workload.1.md#description) stops the command as after a disconnect. With `--rm`, `run` deletes the workload at once instead, without waiting for the command to end.
 
 The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does.
 
