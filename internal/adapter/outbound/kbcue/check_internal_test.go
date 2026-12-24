@@ -5,14 +5,19 @@ package kbcue
 
 import (
 	"encoding/json"
+	"fmt"
 	"path"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
+
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
+	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
 const (
@@ -30,15 +35,46 @@ type checkFixture struct {
 func checkCases(tb testing.TB) []checkFixture {
 	tb.Helper()
 
-	var cases []checkFixture
+	cases := make([]checkFixture, 0)
+	file := cuecontext.New().CompileBytes(mustRead(tb, "testdata/check.cue"))
 
-	//nolint:musttag // The fixtures spell the fields of kb.Page as Go does.
-	err := json.Unmarshal(mustRead(tb, "testdata/check.json"), &cases)
+	err := file.LookupPath(cue.ParsePath("cases")).Decode(&cases)
 	if err != nil {
 		tb.Fatal(err)
 	}
 
 	return cases
+}
+
+// findings checks and formats the findings of a page, as the runner would report them.
+func findings(tb testing.TB, schema *Schema, page kb.Page) []string {
+	tb.Helper()
+
+	set, err := kblint.NewSet(rules.All()...)
+	if err != nil || set == nil {
+		tb.Fatal(err)
+
+		return nil
+	}
+
+	page.Kind = schema.Kind(&page)
+
+	var lines []string
+
+	for _, item := range schema.Check(&page) {
+		rule, ok := set.Get(item.Rule)
+		if !ok || rule.Scope() != kblint.SchemaScope || item.At.End < 1 || item.Page != page.Path {
+			tb.Fatalf("incomplete finding %+v", item)
+		}
+
+		shown := item.Allowed[:min(6, len(item.Allowed))]
+		lines = append(lines, fmt.Sprintf("%s %s %d-%d %s: %s %q", rule.LevelOn(&page),
+			item.Rule, item.At.Start, item.At.End, item.Key, item.Message, shown))
+	}
+
+	slices.Sort(lines)
+
+	return lines
 }
 
 func pageOf(name, pageType string) *kb.Page {
@@ -66,15 +102,8 @@ func TestCheck(t *testing.T) {
 	untouched := checkCases(t)
 
 	for index, row := range checkCases(t) {
-		failures := schema.Check(row.Page)
-		if !slices.Equal(failedKeys(failures), row.Want) {
-			t.Errorf("%s: got %+v, want keys %v", row.Name, failures, row.Want)
-		}
-
-		for _, failure := range failures {
-			if failure.Page != row.Page.Path || failure.Message == "" {
-				t.Errorf("%s: incomplete failure %+v", row.Name, failure)
-			}
+		if got := findings(t, schema, *row.Page); !slices.Equal(got, row.Want) {
+			t.Errorf("%s:\ngot  %q\nwant %q", row.Name, got, row.Want)
 		}
 
 		if schema.Kind(row.Page); !reflect.DeepEqual(row.Page, untouched[index].Page) {
@@ -100,7 +129,7 @@ func TestCheckRecordInEachFolder(t *testing.T) {
 			keys := failedKeys(schema.Check(row.Page))
 
 			if folder == own && len(keys) > 0 ||
-				folder != own && !slices.Contains(keys, "records."+folder+".type") {
+				folder != own && !slices.Contains(keys, typeKey) {
 				t.Errorf("%s in %s: failed keys %v", row.Name, folder, keys)
 			}
 		}
@@ -195,6 +224,7 @@ func FuzzCheck(f *testing.F) {
 	f.Fuzz(func(t *testing.T, name string, data []byte, block string) {
 		page := pageOf(name, "")
 		page.Outline.Preamble = []string{block}
+		page.Outline.Headings = make([]kb.OutlineHeading, len(block)%3)
 
 		if json.Unmarshal(data, &page.Data) != nil {
 			return
@@ -204,5 +234,22 @@ func FuzzCheck(f *testing.F) {
 		if !schema.selected(page).Exists() && !slices.Equal(keys, []string{typeKey}) {
 			t.Fatalf("no schema, but failed keys %q", keys)
 		}
+
+		if len(findings(t, schema, *page)) == 0 && len(schema.evaluate(page).errs) > 0 {
+			t.Fatal("errors without a finding")
+		}
 	})
+}
+
+func TestCheckKeyThatIsNotText(t *testing.T) {
+	t.Parallel()
+
+	page := pageOf(pagePath, "Overview")
+	page.Data["x"] = []any{map[string]any{"y": map[any]any{1: "a"}}}
+	page.Fields = map[string]kb.Span{"x[0].y": {Start: 5, End: 9}, "x[0].y.1": {Start: 7, End: 8}}
+
+	const want = `error page.bad-value 5-9 x[0].y: x[0].y has a key that isn't text. Put quotes around it. []`
+	if got := findings(t, compileRepo(t, nil), *page); !slices.Equal(got, []string{want}) {
+		t.Errorf("got %q, want %q", got, want)
+	}
 }
