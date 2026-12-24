@@ -18,21 +18,22 @@ import (
 // Dial opens a connection to the server.
 type Dial func(ctx context.Context) (net.Conn, error)
 
-// Client is a [port.ModelLink] for the launches of one profile.
+// Client is a [port.ModelLink] for one workload and its LLM profile.
 type Client struct {
-	transport *http.Transport
-	profile   string
+	transport  *http.Transport
+	workloadID string
+	profile    string
 }
 
-// New returns a client that names profile in each request. Requests share a
-// connection, and a new one is dialed once the server has closed it.
-func New(dial Dial, profile string) *Client {
+// New returns a client that names the workload and profile in each request.
+// Requests share a connection, and a new one is dialed once the server has closed it.
+func New(dial Dial, workloadID, profile string) *Client {
 	var protocols http.Protocols
 
 	protocols.SetUnencryptedHTTP2(true)
 
 	//nolint:exhaustruct_v5 // Go's defaults, and no proxy from the environment.
-	return &Client{profile: profile, transport: &http.Transport{
+	return &Client{workloadID: workloadID, profile: profile, transport: &http.Transport{
 		Protocols:          &protocols,
 		DisableCompression: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -61,6 +62,7 @@ func (c *Client) Send(
 
 	request.Header.Set("Content-Type", "message/http")
 	request.Header.Set("X-Forwarded-Host", host)
+	request.Header.Set("Afakt-Workload-Id", c.workloadID)
 	request.Header.Set("Afakt-Profile", c.profile)
 
 	//nolint:bodyclose // The caller closes it.

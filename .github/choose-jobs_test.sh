@@ -124,6 +124,10 @@ BASE_SHA=$(git rev-parse HEAD)
 git rm -q internal/byname/disk_darwin_arm64_test.go
 git commit -qm delete
 chosen mac gazelle
+# The Mac's drivers and what every system's drivers share, but not Linux's own.
+change internal/driver/macos/files/files_darwin.go mac gazelle
+change internal/driver/files/files.go mac gazelle
+change internal/driver/linux/files/files_linux.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change .github/release/macos-sign.sh binary mac
