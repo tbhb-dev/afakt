@@ -6,7 +6,7 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-24T06:45:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -87,7 +87,7 @@ For `R`, the supervisor opens a stream to the guest. Then it copies bytes in bot
 
 Each virtual machine has one vsock connection. At boot, the guest dials the host on port 29173. The supervisor accepts one connection within a minute and then closes the port. A second connection from the guest fails.
 
-`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks the connection. A guest that doesn't answer within 5 seconds loses it, and the supervisor then stops the virtual machine (tbhb-dev/afakt#627).
+`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks whether the guest answers, and logs when that changes. Neither end closes the connection because the other one is silent. If the supervisor's process ends, macOS ends the virtual machine with it.
 
 **Frames.** Every message on a stream is a 4-byte length, in big-endian order, and then a protobuf message of at most 65,536 bytes. It has three fields: `kind`, `data`, and `offset`.
 
@@ -125,7 +125,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
-| Accepting a new stream in the guest | 5 seconds, or the supervisor stops the virtual machine | `StreamOpenTimeout` of `yamux`, set by `New` in `rpc` |
+| Opening a stream while the guest is silent | 10 seconds | `openLimit` in `vmprovider` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
 | One frame | 65,536 bytes | `maxFrame` in `rpc` |

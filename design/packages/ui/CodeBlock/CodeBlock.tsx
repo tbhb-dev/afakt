@@ -25,7 +25,12 @@ async function highlight(code: string, lang: Language) {
   })
 }
 
-export function CodeBlock({ code, language }: { code: string; language?: Language }) {
+export function CodeBlock({ code, language }: {
+  /** The code to show and copy. */
+  code: string
+  /** The grammar that colors the code. Shell code uses `shellscript`, and a Dockerfile uses `docker`. Any other name, or none, shows plain text. */
+  language?: Language
+}) {
   const [result, setResult] = useState<{ code: string; language: Language; lines: Awaited<ReturnType<typeof highlight>> }>()
   const [status, setStatus] = useState('Copy')
 

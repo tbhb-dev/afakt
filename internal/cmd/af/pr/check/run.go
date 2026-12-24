@@ -123,6 +123,14 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	}
 
 	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
+
+	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
+
+	pages, err := c.read(ctx, "git", docs...)
+	if err != nil || pages != "" {
+		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
+	}
+
 	c.report.add("BUILD files", "", c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff"))
 	c.report.add("JS BUILD files", "", c.bazel(ctx, "run", "//:gazelle.check"))
 

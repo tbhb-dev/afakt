@@ -64,10 +64,15 @@ function Lines({ file, split, path }: LinesProps) {
 }
 
 type Props = {
+  /** The changes, in Git's unified diff format. */
   patch?: string
+  /** The same changes with their unchanged lines. It adds a button that shows them. */
   expandedPatch?: string
+  /** The layout to start with. A narrow viewer always uses `Unified`. */
   initialView?: 'Unified' | 'Split'
+  /** Shows that the changes are loading in place of the diff. */
   loading?: boolean
+  /** The message to show in place of the diff. */
   error?: string
 }
 

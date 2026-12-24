@@ -7,9 +7,13 @@ export function ApprovalRequest({
   receipt,
   scope,
 }: {
+  /** Turns off the decisions, because the reader lacks the permission. */
   blocked?: boolean
+  /** Ends a submitted decision in `Rejected` in place of `Accepted`. */
   reject?: boolean
+  /** The stage of a decision already made, where the request stays. */
   receipt?: 'Submitting' | 'Rejected' | 'Accepted' | 'Executing' | 'Verified' | 'Undone' | 'Expired'
+  /** What the request covers, to show before the reason. */
   scope?: string
 }) {
   const [state, set] = React.useState<string>(receipt ?? (blocked ? 'Unavailable' : 'Eligible'))

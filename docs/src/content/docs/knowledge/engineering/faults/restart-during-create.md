@@ -5,13 +5,8 @@ description: The server's built-in Temporal forgets the job, and nobody finishes
 x-afakt-id: 01mafn0a02fd8bzafny9t8k8bw
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T04:03:00Z"
-  x-afakt-contributors:
-    - role: assisted
-      harness: claude-code
-      model: anthropic:claude-sonnet-5-6
-      at: "2026-12-23T21:02:40Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T08:56:03Z"
 x-afakt-fault-step: restart
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: not-cleaned-up
@@ -46,7 +41,7 @@ The record says `provisioning` or `terminating` forever. If a virtual machine ha
 
 ## Cause
 
-Any restart, update or [crash](server-crash.md) of the server during a create. Reproduced with a stand-in guest and the real built-in Temporal. A create has 6 hours at most, and how often a restart hits one is a guess. No afakt program picks up such a job yet.
+Any restart, update or [crash](server-crash.md) of the server during a create. A lost connection to PostgreSQL counts too, because [it stops the server](postgresql-down.md). Reproduced with a stand-in guest and the real built-in Temporal. A create has 6 hours at most, and how often a restart hits one is a guess. No afakt program picks up such a job yet.
 
 ## Prevention
 

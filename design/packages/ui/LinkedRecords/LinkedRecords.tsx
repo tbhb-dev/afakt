@@ -7,9 +7,13 @@ import '../Instruments/LinkedRecords.css'
 const slots = ['Issue', 'Pull request', 'Run', 'Artifact', 'Release', 'Incident', 'Change', 'Plan']
 
 export function LinkedRecords({ items, alarm, stale, inspect }: {
+  /** The linked records. Each of the eight standard kinds has a place, even without a link, and other kinds follow. */
   items: Evidence[]
+  /** Marks the linked incidents as a high-priority alarm. */
   alarm: boolean
+  /** Shows the state marks as unknown, except on alarms. */
   stale: boolean
+  /** Runs with a record's index in `items` when a reader selects the record. */
   inspect: (index: number) => void
 }) {
   const extra = [...new Set(items.map(item => item.kind).filter(kind => !slots.includes(kind)))].sort()
