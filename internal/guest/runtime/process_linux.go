@@ -14,6 +14,7 @@ import (
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/tasklog"
 )
 
@@ -23,6 +24,12 @@ var errNoInput = errors.New("the process takes no input")
 // Resize is containerd's, which ends with its context.
 type running struct {
 	client.Process
+
+	id       string              // empty for a process 1 without one
+	tunnel   *guestv1.ExecTunnel // nil if nobody reads the output
+	terminal bool
+	cancel   context.CancelFunc // ends the start
+	exited   <-chan client.ExitStatus
 
 	input  *io.PipeWriter  // nil without input
 	log    *tasklog.Log    // nil if nobody reads the output
@@ -104,6 +111,7 @@ func (r *running) record(folder, taskID string, input io.Reader) (cio.Creator, e
 			recorder{log.Writer(tasklog.Stdout), log}, recorder{log.Writer(tasklog.Stderr), log},
 		),
 		cio.WithFIFODir(folder),
+		func(streams *cio.Streams) { streams.Terminal = r.terminal },
 	), nil
 }
 

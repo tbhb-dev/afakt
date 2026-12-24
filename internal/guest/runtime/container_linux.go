@@ -151,29 +151,57 @@ func jobSpec(req rpc.Request) []oci.SpecOpts {
 }
 
 // startTask creates process 1 of a container and starts it. The channel gets its
-// exit status, also after ctx has ended.
+// exit status, also after ctx has ended. After an error, the process has ended,
+// and at most the pipes are left.
 //
 //nolint:ireturn,wrapcheck // The client's interface. The callers say what failed.
 func startTask(
 	ctx context.Context, container client.Container, creator cio.Creator,
 ) (client.Task, <-chan client.ExitStatus, error) {
-	task, err := container.NewTask(ctx, creator)
+	lasting := context.WithoutCancel(ctx) // containerd would clean up beside the caller.
+
+	task, err := container.NewTask(lasting, creator)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	exited, err := task.Wait(context.WithoutCancel(ctx))
+	exited, err := begin(ctx, task)
+	if err != nil {
+		_, _ = task.Delete(lasting)
+	}
+
+	return task, exited, err
+}
+
+// begin starts a process that containerd has made. The channel gets its exit
+// status, also after ctx has ended. After an error, the process has ended.
+//
+// The start itself runs to its end, and ctx only counts before and after it.
+// Cut off, it could still launch the process after the kill.
+//
+//nolint:nonamedreturns,wrapcheck // The error decides on the kill. The callers say what failed.
+func begin(
+	ctx context.Context, process client.Process,
+) (exited <-chan client.ExitStatus, err error) {
+	lasting := context.WithoutCancel(ctx)
+	waiting, stop := context.WithCancel(lasting)
+
+	defer func() {
+		if err != nil {
+			_ = client.WithProcessKill(lasting, process)
+
+			stop() // A process that never ran has no end to wait for.
+		}
+	}()
+
+	exited, err = process.Wait(waiting)
+
+	err = cmp.Or(err, ctx.Err())
 	if err == nil {
-		err = task.Start(ctx)
+		err = cmp.Or(process.Start(lasting), ctx.Err())
 	}
 
-	if err != nil {
-		_, _ = task.Delete(context.WithoutCancel(ctx), client.WithProcessKill)
-
-		return nil, nil, err
-	}
-
-	return task, exited, nil
+	return exited, err
 }
 
 // endInput tells containerd that the input has ended, because its shim holds the
