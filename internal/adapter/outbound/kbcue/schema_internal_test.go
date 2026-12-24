@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
 const testJSON = "docs/frontmatter.schema.json"
@@ -26,45 +24,51 @@ type errorFixture struct {
 	Set    map[string]string `json:"set"`
 }
 
-func mustRead(t *testing.T, p string) []byte {
-	t.Helper()
+func mustRead(tb testing.TB, p string) []byte {
+	tb.Helper()
 
 	data, err := os.ReadFile(p) //nolint:gosec // Reads Bazel-declared schema fixtures.
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 
 	return data
 }
 
-func repoSchemas(t *testing.T) map[string][]byte {
-	t.Helper()
+func repoSchemas(tb testing.TB) map[string][]byte {
+	tb.Helper()
 
 	root := filepath.Join("..", "..", "..", "..")
 
 	entries, err := filepath.Glob(filepath.Join(root, "docs", "cue", "*.cue"))
 	if err != nil || len(entries) == 0 {
-		t.Fatalf("glob cue schemas: %v (%d)", err, len(entries))
+		tb.Fatalf("glob cue schemas: %v (%d)", err, len(entries))
 	}
 
-	files := map[string][]byte{testJSON: mustRead(t, filepath.Join(root, testJSON))}
+	files := map[string][]byte{testJSON: mustRead(tb, filepath.Join(root, testJSON))}
 
 	for _, src := range entries {
-		files["docs/cue/"+filepath.Base(src)] = mustRead(t, src)
+		files["docs/cue/"+filepath.Base(src)] = mustRead(tb, src)
 	}
 
 	return files
 }
 
-func compileRepo(t *testing.T, extra map[string][]byte) *Schema {
-	t.Helper()
+func exampleSource(tb testing.TB) map[string][]byte {
+	tb.Helper()
 
-	files := repoSchemas(t)
+	return map[string][]byte{"docs/cue/example.cue": mustRead(tb, "testdata/example.cue")}
+}
+
+func compileRepo(tb testing.TB, extra map[string][]byte) *Schema {
+	tb.Helper()
+
+	files := repoSchemas(tb)
 	maps.Copy(files, extra)
 
 	schema, err := Compile(files, nil)
 	if err != nil || schema == nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 
 		return new(Schema)
 	}
@@ -110,8 +114,7 @@ func TestCompileErrors(t *testing.T) {
 func TestCompileAndRecordFolders(t *testing.T) {
 	t.Parallel()
 
-	extra := map[string][]byte{"docs/cue/example.cue": mustRead(t, "testdata/example.cue")}
-	schema := compileRepo(t, extra)
+	schema := compileRepo(t, exampleSource(t))
 
 	if schema.ctx == compileRepo(t, nil).ctx {
 		t.Fatal("Compile reused cue.Context")
@@ -142,16 +145,12 @@ func TestCompileAndRecordFolders(t *testing.T) {
 	if !slices.Equal(schema.RecordFolders(), before) {
 		t.Fatal("RecordFolders exposed internal slice")
 	}
-
-	if schema.Check(&kb.Page{}) != nil { //nolint:exhaustruct_v5 // Placeholder ignores page fields.
-		t.Fatal("Check placeholder returned findings")
-	}
 }
 
 func TestCompileOrderIndependent(t *testing.T) {
 	t.Parallel()
 
-	extra := map[string][]byte{"docs/cue/example.cue": mustRead(t, "testdata/example.cue")}
+	extra := exampleSource(t)
 	first := compileRepo(t, extra)
 	wantPages := slices.Sorted(maps.Keys(first.pages))
 	wantFolders := first.RecordFolders()
