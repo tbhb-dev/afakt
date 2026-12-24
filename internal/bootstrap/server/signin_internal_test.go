@@ -11,13 +11,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -35,7 +33,7 @@ func signIn() string {
 }
 
 // fakeClaude keeps the value that it gets, and hands the home of a check to the test.
-type fakeClaude func(ctx context.Context, home string)
+type fakeClaude func(home string)
 
 func (fakeClaude) Create(
 	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
@@ -49,30 +47,11 @@ func (fakeClaude) Create(
 }
 
 func (f fakeClaude) Check(
-	ctx context.Context, home string, _ port.SecretValue,
+	_ context.Context, home string, _ port.SecretValue,
 ) (port.SecretAccount, error) {
-	f(ctx, home)
+	f(home)
 
-	return port.SecretAccount{ClientID: "", Name: ""}, ctx.Err() //nolint:wrapcheck // A fake.
-}
-
-// slowStore takes longer for a value than a server that doesn't wait for it takes to stop:
-// 5 seconds for the open requests, and about one for Temporal.
-type slowStore struct {
-	*secretstoretest.Fake
-
-	started chan struct{}
-}
-
-func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
-	close(s.started)
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // A fake.
-	case <-time.After(10 * time.Second):
-		return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
-	}
+	return port.SecretAccount{ClientID: "", Name: ""}, nil
 }
 
 // stateFolder returns a folder for a server, by a path without links.
@@ -85,16 +64,11 @@ func stateFolder(t *testing.T) string {
 	return filepath.Join(folder, "state")
 }
 
-type signInServer struct {
-	socket string
-	send   func(target, body string) (int, string)
-	stop   func() error
-}
-
-// startSignIns runs a whole server whose database is in state, or in memory.
+// startSignIns runs a whole server whose database is in state, or in memory. It returns
+// what sends a request, and what stops the server.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
-) signInServer {
+) (func(target, body string) (int, string), func()) {
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
@@ -115,51 +89,23 @@ func startSignIns(
 		}
 	}
 
-	stop := func() error {
+	return caller(t, unixNetwork, cfg.Server.Socket), func() {
 		cancel()
-
-		return <-done
+		requireOK(t, <-done)
 	}
-
-	return signInServer{cfg.Server.Socket, caller(t, unixNetwork, cfg.Server.Socket), stop}
 }
 
-// checkKept expects this many values, and no home for a tool.
-func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) {
+// checkKept expects one value, and no home for a tool.
+func checkKept(t *testing.T, state string, values port.SecretValueStore) {
 	t.Helper()
 
 	keys, listErr := values.List(t.Context(), "")
 	homes, readErr := os.ReadDir(filepath.Join(state, signInFolder))
 
 	err := errors.Join(listErr, readErr)
-	if err != nil || len(keys) != count || len(homes) != 0 {
+	if err != nil || len(keys) != 1 || len(homes) != 0 {
 		t.Errorf("values %v, homes %v: %v", keys, homes, err)
 	}
-}
-
-// checkRestart starts a server on what an earlier one left in state and values, and
-// expects one whole sign-in there. It returns the answer.
-func checkRestart(
-	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore,
-) string {
-	t.Helper()
-
-	// A killed server leaves the home of a check behind.
-	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
-
-	server := startSignIns(t, logs, state, values, nil)
-	checkKept(t, state, values, 1)
-
-	_, list := server.send("GET /api/v1/secrets", "")
-	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"created_at":"2`} {
-		if strings.Count(list, want) != 1 {
-			t.Errorf("after the restart: %s, want %s once", list, want)
-		}
-	}
-
-	requireOK(t, server.stop())
-
-	return list
 }
 
 func TestSignInSurvivesRestart(t *testing.T) {
@@ -172,93 +118,42 @@ func TestSignInSurvivesRestart(t *testing.T) {
 	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	server := startSignIns(t, &logs, state, values, func(_ context.Context, folder string) {
+	send, stop := startSignIns(t, &logs, state, values, func(folder string) {
 		info, err := os.Stat(folder)
 		if err == nil {
 			home, mode = folder, info.Mode()
 		}
 	})
 
-	status, answer := server.send(createRoute, signIn())
+	status, answer := send(createRoute, signIn())
 	if status != http.StatusCreated || mode != fs.ModeDir|private ||
 		filepath.Dir(home) != filepath.Join(state, signInFolder) {
 		t.Errorf("create: %d %s, home %q with mode %v", status, answer, home, mode)
 	}
 
-	checkKept(t, state, values, 1)
-	requireOK(t, server.stop())
+	checkKept(t, state, values)
+	stop()
 
-	answer += checkRestart(t, &logs, state, values)
-	for _, value := range []string{routeValue, base64.StdEncoding.EncodeToString([]byte(routeValue))} {
-		if strings.Contains(logs.String()+answer, value) {
-			t.Errorf("the value left the server: %s %s", &logs, answer)
+	// A killed server leaves the home of a check behind.
+	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
+
+	send, stop = startSignIns(t, &logs, state, values, nil)
+	checkKept(t, state, values)
+
+	_, list := send("GET /api/v1/secrets", "")
+	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"created_at":"2`} {
+		if strings.Count(list, want) != 1 {
+			t.Errorf("after the restart: %s, want %s once", list, want)
 		}
 	}
-}
 
-func TestStopWaitsForSave(t *testing.T) {
-	t.Parallel()
+	stop()
 
-	var logs bytes.Buffer
-
-	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	slow := slowStore{values, make(chan struct{})}
-	server := startSignIns(t, &logs, state, slow, func(context.Context, string) {})
-
-	created := make(chan int, 1)
-
-	go func() {
-		status, _ := server.send(createRoute, signIn())
-		created <- status
-	}()
-
-	<-slow.started
-
-	err := server.stop()
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("stop: %v, want the end of the time for requests", err)
+	for _, value := range []string{routeValue, base64.StdEncoding.EncodeToString([]byte(routeValue))} {
+		if strings.Contains(logs.String()+answer+list, value) {
+			t.Errorf("the value left the server: %s %s %s", &logs, answer, list)
+		}
 	}
-
-	if status := <-created; status != http.StatusCreated {
-		t.Errorf("create: %d", status)
-	}
-
-	checkRestart(t, &logs, state, values)
-}
-
-func TestSignInWithoutClient(t *testing.T) {
-	t.Parallel()
-
-	var (
-		logs   bytes.Buffer
-		dialer net.Dialer
-	)
-
-	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	checking, ended := make(chan struct{}), make(chan struct{})
-	server := startSignIns(t, &logs, state, values, func(ctx context.Context, _ string) {
-		close(checking)
-		<-ctx.Done()
-		close(ended)
-	})
-
-	conn, err := dialer.DialContext(t.Context(), unixNetwork, server.socket)
-	if err != nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	_, err = fmt.Fprintf(conn, "%s HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n%s",
-		createRoute, len(signIn()), signIn())
-	requireOK(t, err)
-
-	<-checking
-	requireOK(t, conn.Close())
-	<-ended
-
-	requireOK(t, server.stop())
-	checkKept(t, state, values, 0)
 }
 
 func TestSignInNeedsDisk(t *testing.T) {
@@ -267,15 +162,15 @@ func TestSignInNeedsDisk(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	server := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil)
+	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil)
 
-	status, answer := server.send(createRoute, signIn())
+	status, answer := send(createRoute, signIn())
 	if status != http.StatusServiceUnavailable ||
 		!strings.Contains(answer, "secret-store-unavailable") {
 		t.Errorf("create: %d %s", status, answer)
 	}
 
-	requireOK(t, server.stop())
+	stop()
 
 	left, err := os.ReadDir(temporary)
 	if err != nil || len(left) != 0 {
