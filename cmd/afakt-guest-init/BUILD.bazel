@@ -47,6 +47,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/support/safego",
     ],
     allowed_prefixes = [
+        "codeberg.org/miekg/dns",
         "github.com/cespare/xxhash/",
         "github.com/containerd/",
         "github.com/distribution/reference",
@@ -62,6 +63,7 @@ linked_test(
         "go.opentelemetry.io/",
         "go.tbhb.dev/afakt/internal/guest/",
         "go.tbhb.dev/afakt/internal/support/wire",
+        "golang.org/x/crypto/cryptobyte",
         "golang.org/x/net/",
         "golang.org/x/sync/",
         "golang.org/x/sys/",
