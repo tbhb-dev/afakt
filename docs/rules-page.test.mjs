@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
 import { preview } from "vite"
@@ -112,6 +112,34 @@ try {
   await page.waitForURL("**/knowledge/engineering/guides/go-testing/")
   await page.goto(`${list}go/#go-013`)
   assert.ok(await page.getByRole("heading", { name: "go-013", exact: true }).isVisible())
+
+  // If one topic names another in `see-also`, the page and the copy of each link the other once, by title.
+  const records = new Map(readdirSync("src/rules", { recursive: true }).filter(file => file.endsWith(".yaml"))
+    .map(file => [file, parse(readFileSync(join("src/rules", file), "utf8"))]))
+  const seeAlso = new Map([...records.keys()].map(file => [file, new Set()]))
+  const addressOf = file => `/knowledge/${file.replace("/", "/rules/").replace(/\.yaml$/, "/")}`
+  for (const [file, { "x-afakt-relations": relations }] of records) {
+    for (const link of relations?.["see-also"] ?? []) {
+      const other = join(dirname(file), link)
+      if (!records.has(other)) continue
+      seeAlso.get(file).add(other)
+      seeAlso.get(other).add(file)
+    }
+  }
+  assert.ok([...seeAlso.values()].some(others => others.size))
+  const plain = await browser.newPage({ javaScriptEnabled: false })
+  for (const [file, others] of seeAlso) {
+    const want = [...others].map(other => [records.get(other).title, addressOf(other)]).sort(([a], [b]) => a.localeCompare(b))
+    const isTopic = ([, href]) => /^\/knowledge\/\w+\/rules\//.test(href)
+    await plain.goto(new URL(addressOf(file), server.resolvedUrls.local[0]).href)
+    const items = await plain.locator("section", { has: plain.locator("h2#related") }).getByRole("listitem")
+      .evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.querySelector("a").getAttribute("href")]))
+    assert.deepEqual(items.filter(isTopic), want.map(([title, href]) => [`See also ${title}`, href]), `${file}: page`)
+    assert.equal(await plain.locator('starlight-toc a[href="#related"]').count(), items.length ? 1 : 0, `${file}: table of contents`)
+    const text = readFileSync(`dist${addressOf(file)}index.md`, "utf8").split("\n## Related\n")[1] ?? ""
+    const copied = [...text.matchAll(/^- (.+) \[(.+)\]\((.+)\)$/gm)].map(([, words, title, href]) => [`${words} ${title}`, href])
+    assert.deepEqual(copied.filter(isTopic), want.map(([title, href]) => [`See also ${title}`, `${href}index.md`]), `${file}: copy`)
+  }
 
   // Design has a list of its own, with only its rules.
   const design = new URL("knowledge/design/rules/", server.resolvedUrls.local[0]).href
