@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package llmprofiles //nolint:testpackage // TestViewStates calls unexported viewFromRecord before List/Get land.
+package llmprofiles //nolint:testpackage // Shares its fixture with the tests that look into memory.
 
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,13 +29,16 @@ type memoryStore struct {
 
 	secrets  map[string]secret.Secret
 	profiles map[string]llmprofile.Profile
+	readErr  error
+	listErr  error
 	writeErr error
 }
 
 func newFixture(t *testing.T) (*memoryStore, *Service, string, string) {
 	t.Helper()
 
-	store := &memoryStore{nil, map[string]secret.Secret{}, map[string]llmprofile.Profile{}, nil}
+	store := new(memoryStore)
+	store.secrets, store.profiles = map[string]secret.Secret{}, map[string]llmprofile.Profile{}
 	first := store.addSecret(testProject, "first", secret.ClaudeCodeOAuthToken, secret.Ready)
 	second := store.addSecret(testProject, "second", secret.ClaudeCodeOAuthToken, secret.Ready)
 
@@ -64,17 +69,14 @@ func (m *memoryStore) InsertLLMProfile(_ context.Context, profile llmprofile.Pro
 func (m *memoryStore) ReadLLMProfile(
 	_ context.Context, projectID string, key llmprofile.Lookup,
 ) (llmprofile.Record, error) {
+	if m.readErr != nil {
+		return llmprofile.Record{}, m.readErr
+	}
+
 	for _, profile := range m.profiles {
 		if profile.ProjectID == projectID &&
 			(key.ID != "" && profile.ID == key.ID || key.ID == "" && profile.Ref == key.Ref) {
-			sec := m.secrets[profile.SecretID]
-
-			return llmprofile.Record{
-				Profile:       profile,
-				SecretName:    sec.Name,
-				SecretState:   sec.State,
-				SecretVersion: sec.Version,
-			}, nil
+			return m.record(profile), nil
 		}
 	}
 
@@ -82,9 +84,18 @@ func (m *memoryStore) ReadLLMProfile(
 }
 
 func (m *memoryStore) ListLLMProfiles(
-	context.Context, string, string,
+	_ context.Context, projectID, secretID string,
 ) ([]llmprofile.Record, error) {
-	return nil, nil
+	var records []llmprofile.Record
+
+	for _, id := range slices.Backward(slices.Sorted(maps.Keys(m.profiles))) {
+		profile := m.profiles[id]
+		if profile.ProjectID == projectID && (secretID == "" || profile.SecretID == secretID) {
+			records = append(records, m.record(profile))
+		}
+	}
+
+	return records, m.listErr
 }
 
 func (m *memoryStore) UpdateLLMProfileSecret(
@@ -110,6 +121,14 @@ func (m *memoryStore) DeleteLLMProfile(_ context.Context, profileID string, revi
 	delete(m.profiles, profileID)
 
 	return nil
+}
+
+func (m *memoryStore) record(profile llmprofile.Profile) llmprofile.Record {
+	sec := m.secrets[profile.SecretID]
+
+	return llmprofile.Record{
+		Profile: profile, SecretName: sec.Name, SecretState: sec.State, SecretVersion: sec.Version,
+	}
 }
 
 func (m *memoryStore) addSecret(project, name string, typ secret.Type, state secret.State) string {
@@ -205,35 +224,6 @@ func TestCreateAndValidation(t *testing.T) {
 	wantErr(t, "Create(bad name)", err, llmprofile.ErrInvalidName)
 	_, err = svc.Create(ctx, testProject, testProvider, primaryProfile, good)
 	wantErr(t, "Create(duplicate)", err, llmprofile.ErrExists)
-}
-
-func TestViewStates(t *testing.T) {
-	t.Parallel()
-
-	for _, item := range []struct {
-		state      secret.State
-		wantState  llmprofile.State
-		wantReason llmprofile.Reason
-	}{
-		{secret.Ready, llmprofile.StateNotLoaded, ""},
-		{secret.Unchecked, llmprofile.StateNotLoaded, ""},
-		{secret.Deleted, llmprofile.StateSecretDeleted, llmprofile.ReasonSecretDeleted},
-		{
-			secret.NeedsRotation,
-			llmprofile.StateNeedsRotation, llmprofile.ReasonSecretNeedsRotation,
-		},
-		{secret.Missing, llmprofile.StateNeedsRotation, llmprofile.ReasonSecretMissing},
-	} {
-		var record llmprofile.Record
-
-		record.SecretState = item.state
-
-		got := viewFromRecord(record)
-		if got.State != item.wantState || got.Reason != item.wantReason {
-			t.Errorf("%s: (%s, %s), want (%s, %s)",
-				item.state, got.State, got.Reason, item.wantState, item.wantReason)
-		}
-	}
 }
 
 func TestUpdateDeleteAndStale(t *testing.T) {
