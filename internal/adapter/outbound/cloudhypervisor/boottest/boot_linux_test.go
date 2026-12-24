@@ -157,6 +157,8 @@ func guestFiles(
 	case !filepath.IsAbs(archive):
 		t.Fatalf("%s isn't an absolute path: %q", vmBase, archive)
 	default:
+		t.Logf("booting the VM archive %s", archive)
+
 		err := vmimage.Unpack(archive, "amd64", dir)
 		if err != nil {
 			t.Fatalf("%s: %v", vmBase, err)
