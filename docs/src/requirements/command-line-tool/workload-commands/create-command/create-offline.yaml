@@ -16,7 +16,7 @@ x-afakt-verification:
   starts:
     method: test
     level: whole
-    shows: With two images on the computer and no connection, `create` starts a workload from the newest one.
+    shows: Without a connection, and with a newest image that doesn't fit this afakt, `create` starts a workload from the older image that does.
   says-so:
     method: test
     level: part

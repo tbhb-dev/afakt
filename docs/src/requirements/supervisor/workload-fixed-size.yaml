@@ -28,7 +28,7 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: A program that asks for more memory than the workload has fails inside the workload.
+    shows: A program fails inside the workload when it uses more memory than the workload has.
   disk:
     method: test
     level: whole

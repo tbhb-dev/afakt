@@ -20,8 +20,8 @@ x-afakt-verification:
   killed:
     method: test
     level: whole
-    shows: The command goes on after `afakt` is killed.
+    shows: The command goes on after a crash of `afakt`.
   terminate-signal:
     method: test
     level: whole
-    shows: The command goes on after `afakt` gets a terminate signal.
+    shows: The command goes on after `afakt` gets the signal `SIGTERM`.

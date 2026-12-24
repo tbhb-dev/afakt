@@ -16,4 +16,4 @@ x-afakt-verification:
   supervisor-killed:
     method: test
     level: whole
-    shows: After the supervisor is killed, the files are still there, and `exec` says that the workload has ended.
+    shows: After a crash of the supervisor, the files are still there, and `exec` says that the workload has ended.
