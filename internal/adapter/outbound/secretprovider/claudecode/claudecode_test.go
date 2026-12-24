@@ -40,7 +40,9 @@ func (p *fakePerson) Show(_ context.Context, line string) error {
 	return p.showErr
 }
 
-func (p *fakePerson) Ask(_ context.Context, question port.SecretQuestion) (port.SecretValue, error) {
+func (p *fakePerson) Ask(
+	_ context.Context, question port.SecretQuestion,
+) (port.SecretValue, error) {
 	p.asks++
 	p.question = question
 
