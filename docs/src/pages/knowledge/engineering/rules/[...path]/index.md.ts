@@ -3,9 +3,10 @@
 
 import type { APIContext, InferGetStaticPropsType } from "astro"
 import type { CollectionEntry } from "astro:content"
+import { listNote } from "../../../../../records/count"
 import { inlineMarkdown as prose } from "../../../../../records/inline"
 import { link, page } from "../../../../../records/markdown"
-import { ruleListDescription, ruleListTitle, topic, topics, unconverted, verificationLabel } from "../../../../../records/rules"
+import { remainingTitle, ruleListDescription, ruleListTitle, topic, topics, unconverted, verificationLabel } from "../../../../../records/rules"
 
 export async function getStaticPaths() {
   return [
@@ -23,6 +24,12 @@ export async function GET({ props }: APIContext<InferGetStaticPropsType<typeof g
     const sections = await Promise.all((await topics("engineering")).map(topic))
     const remaining = await unconverted("engineering")
     return page(ruleListTitle, ruleListDescription, [
+      listNote(sections.flatMap(({ rules }) => rules).length, sections.length, remaining.length),
+      ...(remaining.length ? [
+        `## ${remainingTitle}`,
+        "The list below doesn't include their rules.",
+        remaining.map(({ title, href }) => `- ${link(title, href)}`).join("\n"),
+      ] : []),
       ...sections.flatMap(({ title, href, rules }) => [
         `## ${link(title, href)}`,
         rules.map(rule => [
@@ -30,7 +37,6 @@ export async function GET({ props }: APIContext<InferGetStaticPropsType<typeof g
           ...rule.verification.map(check => `  - ${checkText(check)}`),
         ].join("\n")).join("\n"),
       ]),
-      ...(remaining.length ? ["## Topics that are still pages", remaining.map(({ title, href }) => `- ${link(title, href)}`).join("\n")] : []),
     ].join("\n\n"))
   }
 

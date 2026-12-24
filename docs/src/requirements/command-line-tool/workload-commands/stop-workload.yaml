@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person stops a workload
   system: workload commands
-  shall: end the workload and keep its files
+  shall: end the workload at most 10 seconds after its grace period, and keep its files
 x-afakt-reason: Without this, a person who needs the memory has to delete the work too.
 x-afakt-relations:
   derived-from:
@@ -25,4 +25,8 @@ x-afakt-verification:
   silent-guest:
     method: test
     level: whole
-    shows: With a guest that never answers, `stop` succeeds within 15 seconds, and the virtual machine no longer runs.
+    shows: With a guest that never answers and a grace period of 10 seconds, `stop` succeeds within 20 seconds, and the virtual machine no longer runs.
+  long-grace-period:
+    method: test
+    level: whole
+    shows: With a grace period of 60 seconds, a command that needs 50 seconds to end isn't cut off.

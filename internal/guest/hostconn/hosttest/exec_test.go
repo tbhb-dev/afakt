@@ -429,3 +429,30 @@ func TestExecDetachIdle(t *testing.T) {
 		t.Fatal("expired tunnel accepted")
 	}
 }
+
+// The end of its context ends a tunnel whose reader pauses.
+func TestExecPausedReaderCanceled(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		for _, size := range []int{1 << 20, 98290} { // blocks output, and only its status
+			session, control, _ := pipeSession(t)
+			log := createLog(t, "less")
+			writeLog(t, log, tasklog.Stdout, make([]byte, size))
+			log.Close()
+
+			exec, task := control.OpenExec("less"), newTask(log, process{nil, new(int)})
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+
+			go func() { done <- session.ServeExec(ctx, "less", exec.Tunnel, task) }()
+
+			time.Sleep(time.Hour)
+			cancel()
+
+			if <-done == nil {
+				t.Error("a canceled tunnel succeeded")
+			}
+		}
+	})
+}

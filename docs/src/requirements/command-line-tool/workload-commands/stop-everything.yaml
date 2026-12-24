@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person asks to stop every workload
   system: workload commands
-  shall: end each running workload within 15 seconds, whatever its grace period
+  shall: end each workload that has a virtual machine or waits for one within 15 seconds, whatever its grace period
 x-afakt-reason: Someone who wants everything to stop has no time to look up each ID.
 x-afakt-relations:
   derived-from:
@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: Through a server, the command on one computer ends the workloads on another.
+  not-running-yet:
+    method: test
+    level: whole
+    shows: One workload is `created`, and another is still `provisioning`. After 15 seconds, neither has a virtual machine, and none starts later.
