@@ -301,7 +301,7 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
-  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, api]}
+  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api]}
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, guest, s_guestconn, api]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
@@ -478,11 +478,12 @@ deps:
                   out_secretprovider_claudecode, driver_files_host, out_serverapi, in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
-  boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_afaktup:
     mayDependOn: [app, driver_programs, driver_programs_host, out_bundlefetch, out_installation, out_releasebundle,
                   out_releasefeed, out_releaselist, s_files]
     canUse: [semver]
+  boot_workload:
+    mayDependOn: [in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_process]
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, s_files, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, out_vmprovider, s_faults, s_files, s_program, boot_localworkload]

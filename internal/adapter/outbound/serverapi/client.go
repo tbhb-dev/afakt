@@ -141,26 +141,14 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 		return nil, unreachable("")
 	}
 
-	if !c.trusts(conn) {
+	// The file at the path can change after the check of its owner.
+	if process.CheckPeer(conn, c.uid, c.peerUID) != nil {
 		_ = conn.Close()
 
 		return nil, untrusted(path, "the server there doesn't run as your user")
 	}
 
 	return conn, nil
-}
-
-// trusts asks the system who answered, because the file at the path can change
-// after the check of its owner.
-func (c *Client) trusts(conn *net.UnixConn) bool {
-	peer, unknown := 0, error(nil)
-
-	raw, err := conn.SyscallConn()
-	if err == nil {
-		err = raw.Control(func(fd uintptr) { peer, unknown = c.peerUID(fd) })
-	}
-
-	return errors.Join(err, unknown) == nil && peer == c.uid
 }
 
 // decode reads an answer. An error is an RFC 9457 problem document.
