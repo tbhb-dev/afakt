@@ -101,6 +101,7 @@ internal/bootstrap/localworkload/local_other.go: local workloads run on macOS ho
 internal/bootstrap/localworkload/local_other_test.go: local workloads run on macOS hosts alone
 internal/bootstrap/localworkload/shell_darwin.go: local workloads run on macOS hosts alone
 internal/bootstrap/localworkload/shell_darwin_test.go: local workloads run on macOS hosts alone
+internal/bootstrap/server/store_internal_darwin_test.go: keeps the server's secret on macOS hosts
 internal/bootstrap/server/store_internal_test.go: checks a private folder on Linux hosts
 internal/bootstrap/server/workload_darwin.go: the server's workloads run on macOS hosts alone
 internal/bootstrap/server/workload_other.go: the server's workloads run on macOS hosts alone
@@ -116,6 +117,8 @@ internal/config/folders_darwin.go: finds the host's folders
 internal/config/folders_linux.go: finds the host's folders
 internal/config/folders_linux_test.go: finds the host's folders
 internal/config/folders_other.go: finds the host's folders
+internal/config/folders_unix.go: finds the host's folders
+internal/config/folders_unix_test.go: finds the host's folders
 internal/config/folders_windows.go: finds the host's folders
 internal/config/folders_windows_test.go: finds the host's folders
 internal/driver/macos/signature.go: calls a program of macOS, but builds everywhere
