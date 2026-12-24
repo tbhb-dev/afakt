@@ -150,7 +150,7 @@ func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetch
 
 	delete(c.loads, key)
 
-	if running.err == nil && c.grants[key.secretID].Version < running.grant.Version {
+	if c.grants[key.secretID].Version < running.grant.Version {
 		c.grants[key.secretID] = running.grant
 	}
 }
