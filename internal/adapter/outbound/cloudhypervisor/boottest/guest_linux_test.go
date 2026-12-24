@@ -157,9 +157,10 @@ func (g guest) call(operation string, req rpc.Request) (string, error) {
 
 const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
 
-// mirror serves the image layout to the guest, as the supervisor does.
+// mirror serves the image layout to the published guest. The guest of a supplied
+// archive has the image as a disk, so asking for it here is an error.
 func (g guest) mirror(conn net.Conn, operation string, _ rpc.Request) error {
-	if operation != "Mirror" {
+	if operation != "Mirror" || g.images.disk.Disk != "" {
 		return workload.ErrUnsupported
 	}
 

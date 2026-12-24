@@ -110,8 +110,9 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 }
 
 // Unpack writes the named files of the VM archive at archive into dir, a private
-// folder of the caller, and verifies them against its checksums and against
-// arch. After an error, don't use what it wrote.
+// folder of the caller that has none of them yet. It verifies them against arch
+// and against the checksums in the archive itself, which show damage and not who
+// made it. After an error, don't use what it wrote.
 func Unpack(archive, arch, dir string) error {
 	//nolint:gosec // The caller's archive.
 	file, err := os.Open(archive)

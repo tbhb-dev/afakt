@@ -27,7 +27,9 @@ work=$(mktemp -d "${RUNNER_TEMP:-/var/tmp}/vm-base.XXXXXXXX")
 export RUNNER_TEMP=${RUNNER_TEMP:-$work}
 certificate=images/kernel/production.pem
 cp "$certificate" "$work/production.pem"
-trap 'cp "$work/production.pem" "$certificate"; rm -rf "$work"' EXIT
+trap 'cp "$work/production.pem" "$certificate" ||
+  { echo "copy $work/production.pem to $certificate by hand" >&2; exit 1; }
+rm -rf "$work"' EXIT
 
 .github/release/sign-test-vm-base.sh key "$work/key"
 .github/release/with-btf-tools.sh amd64 build --action_env=DOCKER_HOST //images/vm-base:amd64
