@@ -94,6 +94,7 @@ func TestIsRecord(t *testing.T) {
 		{"docs/src/constraints/one.yaml", true},
 		{"docs/src/needs/one.yaml", true},
 		{"docs/src/requirements/team/deep/one.yaml", true},
+		{"docs/src/rules/engineering/one.yaml", true},
 		{"docs/src/systems/_one.yaml", true},
 		{"docs/src/requirements-extra/one.yaml", false},
 		{"docs/src/records/config.yaml", false},
