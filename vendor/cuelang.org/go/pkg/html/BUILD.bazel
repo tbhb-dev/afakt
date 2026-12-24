@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "html",
+    srcs = [
+        "html.go",
+        "pkg.go",
+    ],
+    embedsrcs = ["pkg.cue"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/pkg/html",
+    importpath = "cuelang.org/go/pkg/html",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/pkg",
+    ],
+)

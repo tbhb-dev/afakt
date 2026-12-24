@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -84,7 +85,7 @@ func checkShell(t *testing.T, scenario string) {
 	guest := shellGuest{
 		Guest: nil,
 		start: func(ctx context.Context, cmd workload.Command, stdout io.Writer) (port.Process, error) {
-			checkRawCommand(t, terminalFD, before, cmd)
+			checkShellCommand(t, terminalFD, before, cmd)
 
 			if scenario == "start error" {
 				return nil, io.ErrUnexpectedEOF
@@ -96,6 +97,8 @@ func checkShell(t *testing.T, scenario string) {
 			t.Cleanup(func() { stop(); _ = reader.Close(); _ = writer.Close() })
 
 			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
+				checkRaw(t, terminalFD, before)
+
 				switch scenario {
 				case normalExit:
 					return checkInput(t, master, reader, stdout)
@@ -149,17 +152,27 @@ func checkInput(
 	return workload.Exit{Code: 3}, nil
 }
 
-func checkRawCommand(t *testing.T, terminalFD int, before *term.State, cmd workload.Command) {
+func checkRaw(t *testing.T, terminalFD int, before *term.State) {
 	t.Helper()
 
 	raw, err := term.GetState(terminalFD)
 	if err != nil || reflect.DeepEqual(raw, before) {
-		t.Fatalf("terminal did not enter raw mode: %v", err)
+		t.Errorf("terminal did not enter raw mode: %v", err)
+	}
+}
+
+// Until the shell runs, the terminal turns Ctrl-C into a signal.
+func checkShellCommand(t *testing.T, terminalFD int, before *term.State, cmd workload.Command) {
+	t.Helper()
+
+	state, err := term.GetState(terminalFD)
+	if err != nil || !reflect.DeepEqual(state, before) {
+		t.Errorf("terminal changed before the shell ran: %v", err)
 	}
 
 	if !cmd.TTY || len(cmd.Env) != 0 || !slices.Equal(cmd.Args[4:], []string{xterm}) ||
 		cmd.Size == nil || *cmd.Size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
-		t.Fatalf("shell command: %+v", cmd)
+		t.Errorf("shell command: %+v", cmd)
 	}
 }
 
@@ -169,6 +182,75 @@ func checkShellResult(t *testing.T, scenario string, code int, err error, output
 	if scenario == normalExit && (code != 3 || err != nil || output != "hi\r\n") ||
 		scenario != normalExit && err == nil {
 		t.Fatalf("shell status %d, error %v, output %q", code, err, output)
+	}
+}
+
+func TestShellInterruptedDuringStart(t *testing.T) {
+	t.Parallel()
+
+	_, slave := openShellPTY(t)
+
+	before, err := term.GetState(int(slave.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	guest := newWaitingGuest()
+
+	go func() {
+		<-guest.starting
+		cancel()
+	}()
+
+	_, err = interact(ctx, guest, xterm, slave, io.Discard, io.Discard)
+	if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted {
+		t.Fatalf("error %v", err)
+	}
+
+	<-guest.ended
+
+	after, err := term.GetState(int(slave.Fd()))
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatalf("terminal changed: %v", err)
+	}
+}
+
+// A terminal that goes away during the start must not leave the shell running.
+func TestShellKilledWithoutTerminal(t *testing.T) {
+	t.Parallel()
+
+	_, slave := openShellPTY(t)
+	recording, _ := newExecGuest(t)
+
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = null.Close() }()
+
+	guest := shellGuest{
+		Guest: nil,
+		start: func(ctx context.Context, _ workload.Command, stdout io.Writer) (port.Process, error) {
+			// The descriptor stays open, but isn't a terminal anymore.
+			err := unix.Dup2(int(null.Fd()), int(slave.Fd()))
+			if err != nil {
+				return nil, errors.Join(err)
+			}
+
+			var command workload.Command
+
+			command.Args = []string{"sleep", "30"}
+
+			return recording.Start(ctx, command, stdout, io.Discard)
+		},
+	}
+
+	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard)
+	if err == nil || <-recording.sent != workload.Kill {
+		t.Fatalf("error %v", err)
 	}
 }
 
@@ -238,11 +320,12 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 	guest := shellGuest{
 		Guest: nil,
 		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (port.Process, error) {
-			checkRawCommand(t, terminalFD, before, cmd)
+			checkShellCommand(t, terminalFD, before, cmd)
 
 			_, writer := io.Pipe()
 
 			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
+				checkRaw(t, terminalFD, before)
 				panic("wait")
 			}}, nil
 		},

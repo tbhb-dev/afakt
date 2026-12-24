@@ -15,11 +15,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Limits sets holder and proxy limits per lease. Zero heartbeat disables reaping on silence.
+// Limits sets holder limits per lease. Zero heartbeat disables reaping on silence.
 type Limits struct {
-	Heartbeat                    time.Duration
-	Streams, Reserved, PerSecond int
-	ProxyIdle                    time.Duration
+	Heartbeat time.Duration
 }
 
 // Session owns one generation. A replacement gets a new Session.
@@ -36,10 +34,6 @@ type Session struct {
 	hard, idle, orphan time.Time
 	idleTimeout        time.Duration
 	processes          map[string]port.Process
-	ports              map[uint16]workload.ExposedPort
-	forwards           map[*Forward]bool
-	opens              []time.Time
-	pending            int
 	finished           chan struct{}
 	result             error
 }
@@ -65,8 +59,6 @@ func Create(
 		hard:        time.Time{},
 		idle:        time.Time{},
 		orphan:      time.Time{},
-		opens:       nil,
-		pending:     0,
 		result:      nil,
 		lease:       workload.Lease{ID: leaseID, Generation: generation, State: workload.Requested},
 		store:       store,
@@ -76,10 +68,11 @@ func Create(
 		finished:    make(chan struct{}),
 		idleTimeout: spec.IdleTimeout,
 		processes:   make(map[string]port.Process),
-		ports:       make(map[uint16]workload.ExposedPort),
-		forwards:    make(map[*Forward]bool),
 	}
-	session.configure(spec)
+
+	if spec.TTL > 0 {
+		session.hard = time.Now().Add(spec.TTL)
+	}
 
 	err := store.RecordLease(ctx, session.lease, "")
 	if err != nil {
@@ -118,12 +111,13 @@ func (s *Session) Wait() error {
 	return s.result
 }
 
-// Terminate shuts the guest down.
+// Terminate shuts the guest down. Its files stay, because they may be the only
+// copy of the work. Use [Session.Revoke] to delete them.
 func (s *Session) Terminate(ctx context.Context) error {
 	return s.end(ctx, workload.TerminateLease)
 }
 
-// Revoke forcibly withdraws the lease.
+// Revoke forcibly withdraws the lease and deletes the guest's files.
 func (s *Session) Revoke(ctx context.Context) error { return s.end(ctx, workload.Revoke) }
 
 // Check probes for crashes. Caller cancellation is not a crash.
@@ -200,26 +194,19 @@ func (s *Session) finish(ctx context.Context, action workload.Action) error {
 
 	s.cancel()
 	clear(s.processes)
-	clear(s.ports)
-	forwards := s.forwards
-	s.forwards = nil
+
 	cleanup := context.WithoutCancel(ctx)
 	next, err := s.lease.Transition(action)
 	s.lease = next
 	s.mu.Unlock()
 
-	for f := range forwards {
-		_ = f.Close()
-	}
-
-	if s.guest != nil {
-		if action == workload.TerminateLease {
-			err = errors.Join(err, s.guest.Shutdown(ctx))
-		}
-
-		if action != workload.TerminateLease || err != nil {
-			err = errors.Join(err, s.guest.Kill(cleanup))
-		}
+	switch {
+	case s.guest == nil:
+	case action == workload.TerminateLease:
+		// A shutdown that fails isn't followed by a kill, which deletes the files.
+		err = errors.Join(err, s.guest.Shutdown(ctx))
+	default:
+		err = errors.Join(err, s.guest.Kill(cleanup))
 	}
 
 	err = errors.Join(err, s.store.RecordLease(cleanup, next, action))
@@ -227,16 +214,6 @@ func (s *Session) finish(ctx context.Context, action workload.Action) error {
 	close(s.finished)
 
 	return err
-}
-
-func (s *Session) configure(spec workload.WorkloadSpec) {
-	if spec.TTL > 0 {
-		s.hard = time.Now().Add(spec.TTL)
-	}
-
-	for _, p := range spec.DeclaredPorts {
-		s.ports[p] = workload.ExposedPort{Port: p, Authorized: false, Source: workload.Declared}
-	}
 }
 
 func (s *Session) monitor(ctx context.Context) {

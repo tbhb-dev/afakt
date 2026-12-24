@@ -50,7 +50,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : Compare against the commit where the branch diverged from `REF`. The default is the value of `AFAKT_PR_BASE`, or `origin/main` when that's empty.
 
 `--hook`
-: Leave out `//:golangci_lint_test` and `//:go_fix_test`, which are slow.
+: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test` and `//:go_fix_test`, which are slow. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
 
 `--json`
 : Write JSON, the same as `--format json`.
@@ -78,6 +78,9 @@ The report goes to standard output, and the output of Bazel goes to standard err
 `linters and formatting`
 : `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
 
+`front matter`
+: `//docs:cue_test`, if the branch changes a page or its rules in `docs/cue/`. It finds missing and unknown fields.
+
 `BUILD files`
 : `bazelisk run //:gazelle_go -- -mode=diff`.
 
@@ -92,7 +95,7 @@ CI runs more than this command does, including these checks.
 
 - Tests that depend on a changed file other than a Go file, such as test data or a `BUILD.bazel` file alone.
 - The tests with Postgres, on other operating systems, and in virtual machines.
-- The checks of commit messages, documentation, vendored sources, and images.
+- The checks of commit messages, vendored sources, and images, and the other checks of documentation.
 
 ## JSON output
 

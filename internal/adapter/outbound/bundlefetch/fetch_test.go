@@ -24,21 +24,23 @@ import (
 )
 
 const (
-	name        = "afakt-linux_amd64.tar.gz"
-	platform    = "linux_amd64"
-	archiveBody = "archive"
-	silentMode  = "silent"
-	cancelled   = "cancelled"
+	name          = "afakt-linux_amd64.tar.gz"
+	platform      = "linux_amd64"
+	archiveBody   = "archive"
+	silentMode    = "silent"
+	cancelled     = "cancelled"
+	invalid       = "invalid release bundle"
+	signatureBody = "signature"
 )
 
 // publish makes a digest-addressed artifact with two named layers.
-func publish(t *testing.T) (*vmimagetest.Registry, releaselist.Release, string) {
+func publish(t *testing.T, signature string) (*vmimagetest.Registry, releaselist.Release, string) {
 	t.Helper()
 
 	reg := vmimagetest.New(t)
 	archive := reg.Put("application/gzip", []byte(archiveBody))
 	archive.Annotations = map[string]string{ocispec.AnnotationTitle: name}
-	sig := reg.Put("application/json", []byte("signature"))
+	sig := reg.Put("application/json", []byte(signature))
 	sig.Annotations = map[string]string{ocispec.AnnotationTitle: name + ".sigstore.json"}
 	manifest := reg.Manifest(t, sig, archive, sig)
 
@@ -52,7 +54,7 @@ func publish(t *testing.T) (*vmimagetest.Registry, releaselist.Release, string) 
 	return reg, release, sig.Digest.String()
 }
 
-func TestFetch(t *testing.T) {
+func TestArchive(t *testing.T) {
 	t.Parallel()
 
 	for mode, want := range map[string]string{
@@ -69,7 +71,7 @@ func TestFetch(t *testing.T) {
 func run(t *testing.T, mode, want string) {
 	t.Helper()
 
-	reg, release, _ := publish(t)
+	reg, release, _ := publish(t, signatureBody)
 	digest := release.Platforms[platform].Digest
 	ctx, cancel := context.WithCancel(t.Context())
 
@@ -90,15 +92,16 @@ func run(t *testing.T, mode, want string) {
 	}
 
 	dir := t.TempDir()
+	path := filepath.Join(dir, name)
 
 	transport := reg.Transport()
 	if mode == silentMode {
 		transport = &registryhttp.Transport{Base: transport, Limit: 300 * time.Millisecond}
 	}
 
-	err := bundlefetch.Fetcher{Transport: transport}.Fetch(ctx, release, platform, dir)
+	err := bundlefetch.Fetcher{Transport: transport}.Archive(ctx, release, platform, path)
 	if want == "" {
-		checkFiles(t, dir, err)
+		checkFile(t, path, err)
 
 		return
 	}
@@ -115,7 +118,7 @@ func checkFailure(t *testing.T, dir, mode, want string, err error) {
 	}
 
 	if (mode == silentMode || mode == cancelled) && err != nil &&
-		strings.Contains(err.Error(), "invalid release bundle") {
+		strings.Contains(err.Error(), invalid) {
 		t.Fatalf("%s: broken download called invalid release bundle: %v", mode, err)
 	}
 }
@@ -128,7 +131,7 @@ func (silent) RoundTrip(request *http.Request) (*http.Response, error) {
 	return nil, request.Context().Err() //nolint:wrapcheck // As a transport does.
 }
 
-func TestFetchSilenceLimit(t *testing.T) {
+func TestArchiveSilenceLimit(t *testing.T) {
 	t.Parallel()
 
 	var release releaselist.Release
@@ -141,12 +144,12 @@ func TestFetchSilenceLimit(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		started := time.Now()
-		err := bundlefetch.Fetcher{Transport: silent{}}.Fetch(
-			t.Context(), release, platform, t.TempDir(),
+		err := bundlefetch.Fetcher{Transport: silent{}}.Archive(
+			t.Context(), release, platform, filepath.Join(t.TempDir(), name),
 		)
 
 		if !errors.Is(err, registryhttp.ErrSilent) ||
-			strings.Contains(err.Error(), "invalid release bundle") {
+			strings.Contains(err.Error(), invalid) {
 			t.Fatalf("got %v, want %v alone", err, registryhttp.ErrSilent)
 		}
 
@@ -156,50 +159,121 @@ func TestFetchSilenceLimit(t *testing.T) {
 	})
 }
 
-func TestFetchRemovesArchiveWhenSignatureFails(t *testing.T) {
+// The list decides, not the manifest: what differs from it is never downloaded.
+func TestArchiveDiffersFromList(t *testing.T) {
 	t.Parallel()
 
-	reg, release, sigDigest := publish(t)
-	archiveDigest := release.Platforms[platform].Digest
-	archiveFetched := false
+	for title, test := range map[string]struct {
+		change func(*releaselist.Platform)
+		want   string
+	}{
+		"size": {func(p *releaselist.Platform) { p.Size++ }, "want 8 bytes"},
+		"digest": {
+			func(p *releaselist.Platform) { p.Digest = "sha256:" + strings.Repeat("b", 64) },
+			"want 7 bytes, sha256:bbb",
+		},
+		"no size": {func(p *releaselist.Platform) { p.Size = 0 }, invalid},
+	} {
+		t.Run(title, func(t *testing.T) {
+			t.Parallel()
 
-	reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
-		if strings.HasSuffix(req.URL.Path, "/blobs/"+archiveDigest) {
-			archiveFetched = true
+			reg, release, _ := publish(t, signatureBody)
+			listed := release.Platforms[platform]
+			refuse(t, reg, listed.Digest)
+			test.change(&listed)
+			release.Platforms[platform] = listed
 
-			return false
-		}
+			dir := t.TempDir()
+			err := bundlefetch.Fetcher{Transport: reg.Transport()}.Archive(
+				t.Context(), release, platform, filepath.Join(dir, name),
+			)
+			checkFailure(t, dir, title, test.want, err)
+		})
+	}
+}
 
-		if strings.HasSuffix(req.URL.Path, "/blobs/"+sigDigest) {
-			_, _ = io.WriteString(writer, "SIGNATURE")
+// refuse fails the test when anything asks for the blob with digest.
+func refuse(t *testing.T, reg *vmimagetest.Registry, digest string) {
+	t.Helper()
 
-			return true
+	reg.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+		if strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
+			t.Errorf("%s %s asks for the archive", req.Method, req.URL.Path)
 		}
 
 		return false
 	}
+}
 
-	dir := t.TempDir()
-	err := bundlefetch.Fetcher{Transport: reg.Transport()}.Fetch(
-		t.Context(), release, platform, dir,
-	)
+// signatureCase is one signature in the registry, what the registry sends instead
+// of it, if anything, and the error to expect.
+type signatureCase struct{ published, sent, want string }
 
-	entries, readErr := os.ReadDir(dir)
-	if !archiveFetched || err == nil || readErr != nil || len(entries) != 0 ||
-		!strings.Contains(err.Error(), "want 9 bytes") {
-		t.Fatalf(
-			"archive fetched %t: %v, remaining files %v, read error %v",
-			archiveFetched, err, entries, readErr,
-		)
+func TestSignature(t *testing.T) {
+	t.Parallel()
+
+	const limit = 1 << 20
+
+	for title, test := range map[string]signatureCase{
+		"good":        {published: signatureBody, sent: "", want: ""},
+		"largest":     {published: strings.Repeat("s", limit), sent: "", want: ""},
+		"too large":   {published: strings.Repeat("s", limit+1), sent: "", want: invalid},
+		"empty":       {published: "", sent: "", want: invalid},
+		"other bytes": {published: signatureBody, sent: "SIGNATURE", want: "mismatched digest"},
+	} {
+		t.Run(title, func(t *testing.T) {
+			t.Parallel()
+			runSignature(t, test)
+		})
 	}
 }
 
-func TestFetchMissingLayerNamesLayer(t *testing.T) {
+func runSignature(t *testing.T, test signatureCase) {
+	t.Helper()
+
+	reg, release, sigDigest := publish(t, test.published)
+	refuse(t, reg, release.Platforms[platform].Digest)
+
+	if test.sent != "" {
+		replace(reg, sigDigest, test.sent)
+	}
+
+	got, err := bundlefetch.Fetcher{Transport: reg.Transport()}.Signature(
+		t.Context(), release, platform,
+	)
+	if test.want == "" {
+		if err != nil || string(got) != test.published {
+			t.Fatalf("got %d bytes, %v", len(got), err)
+		}
+
+		return
+	}
+
+	if err == nil || got != nil || !strings.Contains(err.Error(), test.want) {
+		t.Fatalf("got %d bytes, %v, want %q", len(got), err, test.want)
+	}
+}
+
+// replace sends body for the blob with digest, and leaves the rest as it was.
+func replace(reg *vmimagetest.Registry, digest, body string) {
+	next := reg.Intercept
+	reg.Intercept = func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
+		if !strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
+			return next(writer, req, content)
+		}
+
+		_, _ = io.WriteString(writer, body)
+
+		return true
+	}
+}
+
+func TestMissingLayerNamesLayer(t *testing.T) {
 	t.Parallel()
 
 	for title, missing := range map[string]string{
-		archiveBody: name,
-		"signature": name + ".sigstore.json",
+		archiveBody:   name,
+		signatureBody: name + ".sigstore.json",
 	} {
 		t.Run(title, func(t *testing.T) {
 			t.Parallel()
@@ -207,7 +281,7 @@ func TestFetchMissingLayerNamesLayer(t *testing.T) {
 			reg := vmimagetest.New(t)
 			archive := reg.Put("application/gzip", []byte(archiveBody))
 			archive.Annotations = map[string]string{ocispec.AnnotationTitle: name}
-			sig := reg.Put("application/json", []byte("signature"))
+			sig := reg.Put("application/json", []byte(signatureBody))
 			sig.Annotations = map[string]string{ocispec.AnnotationTitle: name + ".sigstore.json"}
 
 			only := archive
@@ -224,9 +298,15 @@ func TestFetchMissingLayerNamesLayer(t *testing.T) {
 				Digest:  archive.Digest.String(), Size: archive.Size,
 			}}
 
-			err := bundlefetch.Fetcher{Transport: reg.Transport()}.Fetch(
-				t.Context(), release, platform, t.TempDir(),
-			)
+			fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
+
+			_, err := fetcher.Signature(t.Context(), release, platform)
+			if title == archiveBody {
+				err = fetcher.Archive(
+					t.Context(), release, platform, filepath.Join(t.TempDir(), name),
+				)
+			}
+
 			if err == nil || !strings.Contains(err.Error(), "missing "+missing) {
 				t.Fatalf("got %v, want missing %s", err, missing)
 			}
@@ -234,22 +314,13 @@ func TestFetchMissingLayerNamesLayer(t *testing.T) {
 	}
 }
 
-func checkFiles(t *testing.T, dir string, err error) {
+func checkFile(t *testing.T, path string, err error) {
 	t.Helper()
 
-	if err != nil {
-		t.Fatal(err)
+	got, readErr := os.ReadFile(path) //nolint:gosec // The test's own file.
+	if errors.Join(err, readErr) != nil || string(got) != archiveBody {
+		t.Fatalf("%q: %v, %v", got, err, readErr)
 	}
-
-	for file, want := range map[string]string{name: archiveBody, name + ".sigstore.json": "signature"} {
-		//nolint:gosec // Files in this test's temporary directory.
-		got, readErr := os.ReadFile(filepath.Join(dir, file))
-		if readErr != nil || string(got) != want {
-			t.Fatalf("%s: %q, %v", file, got, readErr)
-		}
-	}
-
-	t.Logf("downloaded %s and its signature by digest", name)
 }
 
 func stall(writer http.ResponseWriter, req *http.Request, mode string, cancel context.CancelFunc) {

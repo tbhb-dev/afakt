@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "net",
+    srcs = [
+        "doc.go",
+        "host.go",
+        "ip.go",
+        "pkg.go",
+        "url.go",
+    ],
+    embedsrcs = ["pkg.cue"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/pkg/net",
+    importpath = "cuelang.org/go/pkg/net",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/pkg",
+        "//vendor/golang.org/x/net/idna",
+    ],
+)

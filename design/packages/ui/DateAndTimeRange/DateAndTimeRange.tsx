@@ -1,8 +1,11 @@
 import React from 'react'
 
 export function DateAndTimeRange({ start, end, onChange }: {
+  /** The start, as local time in the format `2026-12-24T09:30`. */
   start: string
+  /** The end, in the same format. */
   end: string
+  /** Runs with both ends of the range when a reader changes either one. */
   onChange: (range: { start: string; end: string }) => void
 }) {
   return (

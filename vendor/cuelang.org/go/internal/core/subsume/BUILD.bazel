@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "subsume",
+    srcs = [
+        "function.go",
+        "structural.go",
+        "subsume.go",
+        "value.go",
+        "vertex.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/core/subsume",
+    importpath = "cuelang.org/go/internal/core/subsume",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/internal/core/adt",
+    ],
+)

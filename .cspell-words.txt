@@ -203,6 +203,7 @@ extraheader
 fakehost
 fakeop
 fakeoperator
+faultgen
 favail
 fchmod
 fergusstrange
@@ -327,7 +328,10 @@ journalctl
 jsonlog
 jsonproto
 junitxml
+kbcheck
+kbcue
 kbdinteractiveauthentication
+kblint
 keepalive
 keepends
 kexec
@@ -700,6 +704,7 @@ subpackages
 subshell
 subtests
 subuid
+supervisorlink
 surrogateescape
 SVCB
 swapless

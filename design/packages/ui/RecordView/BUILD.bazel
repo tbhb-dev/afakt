@@ -23,7 +23,6 @@ design_project(
     deps = [
         "//design:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
-        "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/Button",
         "//design/packages/ui/Disabled:styles",
         "//design/packages/ui/RecordText",

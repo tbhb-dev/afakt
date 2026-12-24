@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 
 repo_files()
 
@@ -18,39 +18,4 @@ go_library(
         "//internal/adapter/inbound/httpapi",
         "//internal/config",
     ],
-)
-
-# The linked test binary exceeds the 64 MiB upload limit on bazel-r2-cache.
-go_test(
-    name = "worker_test",
-    srcs = [
-        "create_test.go",
-        "vz_darwin_test.go",
-        "workload_test.go",
-    ],
-    data = glob(["testdata/*.json"]),
-    tags = ["no-remote-cache-upload"],
-    visibility = ["//:__pkg__"],
-    deps = [
-        "//internal/adapter/outbound/store/sqlite",
-        "//internal/adapter/outbound/temporalserver",
-        "//internal/adapter/outbound/vmprovider/vmprovidertest",
-        "//internal/app/workload",
-        "//internal/domain/port",
-        "//internal/domain/workload",
-        "//internal/workflow",
-        "//internal/workflow/activities",
-        "//vendor/go.temporal.io/api/enums/v1:enums",
-        "//vendor/go.temporal.io/api/serviceerror",
-        "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/worker",
-    ] + select({
-        "@rules_go//go/platform:darwin": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "//conditions:default": [],
-    }),
 )

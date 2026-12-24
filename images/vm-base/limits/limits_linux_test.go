@@ -3,7 +3,7 @@
 
 // Package limits_test checks the limits of a container's command in a booted
 // guest, with the guest's kernel and programs. boot.sh puts this test binary
-// into the guest, which runs it as root beside the guest program.
+// into the guest, which runs it as root in place of the guest program.
 package limits_test
 
 import (
@@ -14,12 +14,15 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/containerd/containerd/v2/client"
 
 	"go.tbhb.dev/afakt/internal/guest/launch"
 )
@@ -28,8 +31,6 @@ const (
 	// probeEnv makes this binary the command that the launcher starts.
 	probeEnv = "AFAKT_PROBE"
 	launcher = "/usr/lib/afakt/container/bin/afakt-launch"
-	// The guest program's own listener.
-	gitSocket = "/run/git.sock"
 	// The first kernel version that limits UDP.
 	udpABI = 10
 	// The exit status of a launcher that failed.
@@ -48,18 +49,7 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
-	// The guest program starts at the same time as this test. A refusal means
-	// nothing unless its listener is there.
-	for range 200 {
-		if dial("unix", gitSocket) == nil {
-			os.Exit(m.Run())
-		}
-
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	fmt.Println("the guest program doesn't listen")
-	os.Exit(1)
+	os.Exit(m.Run())
 }
 
 func dial(network, address string) error {
@@ -199,6 +189,8 @@ func TestVersions(t *testing.T) {
 	for program, want := range map[string]string{
 		"/usr/bin/runc":                          "runc version " + os.Getenv("AFAKT_RUNC") + "\n",
 		"/usr/lib/afakt/container/bin/catatonit": "version " + os.Getenv("AFAKT_CATATONIT") + "_catatonit\n",
+		"/usr/bin/containerd":                    " " + os.Getenv("AFAKT_CONTAINERD") + " \n",
+		"/usr/bin/containerd-shim-runc-v2":       "Version:  " + os.Getenv("AFAKT_CONTAINERD") + "\n",
 	} {
 		//nolint:gosec // The image's programs.
 		output, err := exec.CommandContext(t.Context(), program, "--version").CombinedOutput()
@@ -206,6 +198,136 @@ func TestVersions(t *testing.T) {
 			t.Errorf("%s: %v and %q, want %q", program, err, output, want)
 		}
 	}
+}
+
+// startDaemon runs the image's containerd with the image's configuration until
+// ctx ends, and returns its socket. Its files are in a folder of the test.
+func startDaemon(ctx context.Context, t *testing.T) string {
+	t.Helper()
+
+	folder := t.TempDir()
+	socket, log := filepath.Join(folder, "containerd.sock"), filepath.Join(folder, "log")
+
+	output, err := os.Create(log) //nolint:gosec // The test's own path.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = output.Close() }()
+
+	//nolint:gosec // The image's program.
+	daemon := exec.CommandContext(ctx, "/usr/bin/containerd", "--address", socket,
+		"--root", filepath.Join(folder, "root"), "--state", filepath.Join(folder, "state"))
+	daemon.Stdout, daemon.Stderr = output, output
+	daemon.Cancel = func() error { return daemon.Process.Signal(syscall.SIGTERM) }
+	daemon.WaitDelay = 5 * time.Second
+
+	err = daemon.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ended := make(chan struct{})
+
+	go func() { _ = daemon.Wait(); close(ended) }()
+
+	// The test's context has ended by then, which ends the daemon.
+	t.Cleanup(func() {
+		<-ended
+
+		if t.Failed() {
+			data, err := os.ReadFile(log) //nolint:gosec // The test's own path.
+			t.Logf("containerd's output, %v:\n%s", err, data)
+		}
+	})
+
+	for {
+		_, err = os.Stat(socket)
+		if err == nil {
+			return socket
+		}
+
+		select {
+		case <-ended:
+			t.Fatalf("containerd ended early: %v", daemon.ProcessState)
+		case <-ctx.Done():
+			t.Fatal("containerd made no socket in time")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// listening tells whether anything in the guest listens on a TCP port.
+func listening(t *testing.T) bool {
+	t.Helper()
+
+	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(table) //nolint:gosec // The kernel's.
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The fourth field is the state, and 0A is LISTEN.
+		for line := range strings.Lines(string(data)) {
+			fields := strings.Fields(line)
+			if len(fields) > 3 && fields[3] == "0A" {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// The daemon has what it needs to run containers, and none of the plugins for
+// Kubernetes, for fetching images or for the Node Resource Interface.
+func TestPlugins(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+
+	daemon, err := client.New(startDaemon(ctx, t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = daemon.Close() }()
+
+	answer, err := daemon.IntrospectionService().Plugins(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	failures := make(map[string]string)
+	for _, plugin := range answer.GetPlugins() {
+		failures[plugin.GetType()+"."+plugin.GetID()] = plugin.GetInitErr().GetMessage()
+	}
+
+	for _, name := range []string{
+		"io.containerd.runtime.v2.task",
+		"io.containerd.grpc.v1.tasks",
+		"io.containerd.grpc.v1.containers",
+	} {
+		failure, found := failures[name]
+		if !found || failure != "" {
+			t.Errorf("%s: loaded %t, error %q", name, found, failure)
+		}
+	}
+
+	for _, name := range []string{
+		"io.containerd.grpc.v1.cri",
+		"io.containerd.cri.v1.images",
+		"io.containerd.cri.v1.runtime",
+		"io.containerd.grpc.v1.transfer",
+		"io.containerd.transfer.v1.local",
+		"io.containerd.nri.v1.nri",
+	} {
+		if _, found := failures[name]; found {
+			t.Errorf("the daemon has %s", name)
+		}
+	}
+
+	// The probes of TestLimits listen for a moment. The daemon's would stay.
+	waitFor(t, "have no TCP listener", func() bool { return !listening(t) })
 }
 
 // children lists the processes whose parent is pid.
@@ -304,10 +426,11 @@ func TestLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Sockets that the command didn't make, in a folder that it may write.
-	const theirs, abstract = "/tmp/theirs.sock", "@afakt-theirs"
+	// Sockets that the command didn't make: beside those of the guest's services,
+	// in a folder that it may write, and without a file.
+	const guest, theirs, abstract = "/run/guest.sock", "/tmp/theirs.sock", "@afakt-theirs"
 
-	for _, address := range []string{theirs, abstract} {
+	for _, address := range []string{guest, theirs, abstract} {
 		listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", address)
 		if err != nil {
 			t.Fatal(err)
@@ -342,7 +465,7 @@ func TestLimits(t *testing.T) {
 		"udp-send 1234: refused",
 		"udp-listen 0: allowed",
 		"udp-listen 5353: refused",
-		"unix " + gitSocket + ": refused",
+		"unix " + guest + ": refused",
 		"unix " + theirs + ": refused",
 		"unix " + abstract + ": refused",
 	}

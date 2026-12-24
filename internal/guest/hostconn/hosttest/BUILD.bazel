@@ -17,6 +17,7 @@ go_test(
     name = "hosttest_test",
     srcs = [
         "exec_test.go",
+        "flood_test.go",
         "host_test.go",
         "input_test.go",
         "tunnel_test.go",
@@ -25,6 +26,7 @@ go_test(
     deps = [
         "//api/guest/v1",
         "//internal/adapter/inbound/guestconn",
+        "//internal/guest/capture",
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",

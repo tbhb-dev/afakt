@@ -7,7 +7,6 @@ package serverapi
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -164,12 +163,11 @@ func (c *Client) trusts(conn *net.UnixConn) bool {
 	return errors.Join(err, unknown) == nil && peer == c.uid
 }
 
-// decode reads an answer, or the error in it. Problem documents have their text in
-// detail, and the other errors have it in message.
+// decode reads an answer. An error is an RFC 9457 problem document.
 func decode(status int, raw []byte, answer any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 
-	var problem struct{ Code, Message, Detail string }
+	var problem struct{ Code, Detail string }
 
 	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
 	if failed {
@@ -189,7 +187,7 @@ func decode(status int, raw []byte, answer any) error {
 	}
 
 	// A server's text must not control the terminal.
-	words := strings.FieldsFunc(cmp.Or(problem.Message, problem.Detail), unicode.IsControl)
+	words := strings.FieldsFunc(problem.Detail, unicode.IsControl)
 
 	return coded(problem.Code, strings.Join(words, " "))
 }

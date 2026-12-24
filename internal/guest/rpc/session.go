@@ -19,8 +19,11 @@ import (
 
 const (
 	slotsPerPeer = 16
-	pingPeriod   = 5 * time.Second
-	doneKind     = "done" // The reply to a call that succeeded.
+	// hostLimit is how long the host waits for a write, or for the answer to a ping.
+	hostLimit = 5 * time.Second
+	// callLimit is the longest that a call can take.
+	callLimit = time.Hour
+	doneKind  = "done" // The reply to a call that succeeded.
 )
 
 // SaveLimit is the longest a guest that answers has to sync its disks.
@@ -51,12 +54,11 @@ type Session struct{ *yamux.Session }
 func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	cfg := yamux.DefaultConfig()
 	cfg.AcceptBacklog = slotsPerPeer
-	cfg.KeepAliveInterval = pingPeriod
-	cfg.ConnectionWriteTimeout = pingPeriod
+	cfg.ConnectionWriteTimeout = hostLimit
 	cfg.LogOutput = io.Discard
 
 	// A keepalive or a late stream acknowledgement that times out closes the
-	// whole session, and a guest connects only once, so the host runs neither.
+	// whole session, and a guest connects only once, so neither end runs them.
 	// Each host call has its own deadline, and opening a stream waits while
 	// AcceptBacklog opens are unanswered.
 	cfg.EnableKeepAlive, cfg.StreamOpenTimeout = false, 0
@@ -64,7 +66,9 @@ func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	start := yamux.Server
 	if guest {
 		start = yamux.Client
-		cfg.EnableKeepAlive, cfg.StreamOpenTimeout = true, time.Second
+		// A write that times out ends the output of a command. The guest needs no
+		// limit for a supervisor that's gone, because its VM goes too.
+		cfg.ConnectionWriteTimeout = callLimit
 	}
 
 	s, err := start(conn, cfg)
@@ -77,7 +81,7 @@ func operationTimeout(operation string) time.Duration {
 	switch operation {
 	case "RunContainer", "Exec", "DialPort", "WatchPorts",
 		"PrepareWorkspace", "ExtractChanges", "Fetch", "Push", "EnsureImage", "Mirror":
-		return time.Hour
+		return callLimit
 	case "Shutdown":
 		return SaveLimit
 	default:

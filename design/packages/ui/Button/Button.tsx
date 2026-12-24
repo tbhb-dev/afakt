@@ -6,7 +6,14 @@ import './Button.css'
 
 export const Button = React.forwardRef<
   HTMLButtonElement,
-  React.ComponentProps<'button'> & { primary?: boolean; asChild?: boolean }
+  React.ComponentProps<'button'> & {
+    /** Gives the main action of a group its filled style. */
+    primary?: boolean
+    /** Gives the style and props to the one child element, such as a link, in place of a `button`. */
+    asChild?: boolean
+    /** More classes, after the button's own. */
+    className?: string
+  }
 >(({ primary, asChild, children, className = '', ...props }, ref) => {
   const Control = asChild ? Slot.Root : 'button'
   return (
@@ -23,7 +30,12 @@ export const Button = React.forwardRef<
   )
 })
 
-export function CopyIdButton({ value, label }: { value: string; label: string }) {
+export function CopyIdButton({ value, label }: {
+  /** The full ID to copy. The button shows its first 10 characters, without a `sha256:` prefix. */
+  value: string
+  /** What the ID belongs to, for the button's spoken description. */
+  label: string
+}) {
   const [copied, setCopied] = React.useState(false)
   async function copy() {
     try {

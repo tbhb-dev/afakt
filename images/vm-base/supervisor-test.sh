@@ -7,6 +7,7 @@ inputs=${1:?prepared guest inputs}
 supervisor=${2:?signed supervisor}
 tests=${3:?worker test binary}
 local_tests=${4:?local workload test binary}
+cli=${5:?afakt command-line tool}
 # Go runs a test from its package directory. TestRepeatedDial builds its guest
 # helper from a path below that one, with the `go` on PATH.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -23,7 +24,7 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in worker_test afakt-workload bin/localworkload_test bin/afakt-workload; do
+  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
       [[ -n $pids ]] || break
@@ -61,12 +62,45 @@ printf '%s\n' "$digest" >"$dir/digest"
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
 cp "$tests" "$dir/worker_test"
-# TestLocalControlKey writes the supervisor beside its own executable and removes
-# it afterward, so it needs a directory apart from the one above.
+# The local workload tests write the supervisor beside their own executable and
+# remove it afterward, so they need a directory apart from the one above.
 mkdir "$dir/bin"
 cp "$local_tests" "$dir/bin/localworkload_test"
+cp "$cli" "$dir/afakt"
 
 status=0
+
+# Run a command in a new workload with the command-line tool, and compare its
+# exit status, output and errors. The tool finds the supervisor beside itself,
+# and the digest file makes it use the images in this folder.
+workload() {
+  local got=0 out err
+  AFAKT_STORAGE_ASSETS=$dir "$dir/afakt" workload run --local --rm -- sh -c "$1" \
+    </dev/null >"$dir/out" 2>"$dir/err" &
+  wait "$!" || got=$?
+  out=$(<"$dir/out")
+  err=$(<"$dir/err")
+  if [[ $got != "$2" || $out != "$3" || $err != "$4" ]]; then
+    printf 'afakt workload run "%s": status %s, output "%s", errors "%s"\n' \
+      "$1" "$got" "$out" "$err" >&2
+    status=1
+    return
+  fi
+  echo "afakt workload run \"$1\": status $got"
+}
+workload 'id -u' 0 1000 ''
+workload 'echo hi; echo err >&2; exit 7' 7 hi err
+# --rm deletes the workload and ends its supervisor, which can take a moment.
+for ((attempt = 0; attempt < 50; attempt++)); do
+  left=$(ls -A "$dir/local" || true)
+  left+=$(running afakt-workload)
+  [[ -n $left ]] || break
+  sleep 0.1
+done
+if [[ -n $left ]]; then
+  echo "afakt workload run --rm left $left" >&2
+  status=1
+fi
 
 # Run the named tests of one binary from its package directory.
 run() {
@@ -83,9 +117,10 @@ run() {
 }
 
 names=()
-run internal/bootstrap/worker "$dir/worker_test" TestContract TestCrash \
+run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial
-run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey
+run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
+  TestPinnedImage
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
 cat "$dir/test.log"
 mv "$dir/test.log" "$dir/done.log"

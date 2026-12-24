@@ -8,4 +8,7 @@
 // certificate that was made for the other end of its workload. The handshake
 // dials and accepts nothing: both ends take a connection that the caller already
 // has.
+//
+// The guest gets its certificates from an archive that its host appends to the
+// initramfs of one boot.
 package guestconn

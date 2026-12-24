@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26hhf7hbdz9kxpn81we4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -47,17 +47,17 @@ None. The updater doesn't check whether the update changed the database.
 
 ## Detection
 
-The start fails at once. On PostgreSQL, the error says that the database is newer than this afakt, and to run the newer version. On SQLite, it says only `no migration found for version 9`.
+The start fails at once. On PostgreSQL, the error says that the database is newer than this afakt, and to run the newer version. On SQLite, it says only `no migration found for version` with the database's number, which is higher than afakt knows.
 
 ## Handling
 
 ### What afakt does
 
-The server exits. The updater logs that the update failed.
+The server exits. The updater logs that the update failed and that the server is down. It doesn't try the failed version again, and installs the next newer one by itself.
 
 ### What to do
 
-Start the newer version again, or a later one that fixes the problem.
+With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one.
 
 ### Not built yet
 

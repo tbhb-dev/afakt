@@ -1,6 +1,5 @@
 import { RecordText } from '../RecordText/RecordText'
 import React, { useRef, useState } from 'react'
-import { AlarmPriority } from '../AlarmBadge/AlarmBadge'
 import { Button } from '../Button/Button'
 import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
@@ -14,7 +13,7 @@ export type Evidence = {
   revision?: number
   title: string
   state: string
-  mark: React.ComponentProps<typeof StateChip>['state'] | 'Alarm'
+  mark: React.ComponentProps<typeof StateChip>['state']
   values: Record<string, Value>
   relation: string
   history: string
@@ -25,8 +24,11 @@ export type Evidence = {
   consequence?: string
 }
 export type ViewProps = {
+  /** The record to show. */
   record: Evidence
+  /** Marks the record as the selected one. */
   selected?: boolean
+  /** Whether the reader can take the action. Otherwise the buttons are off, and a note names the `role`. */
   authorized?: boolean
 }
 export type Layout = 'card' | 'citation' | 'detail' | 'list-row' | 'session-panel-entry'
@@ -47,23 +49,21 @@ function facts(r: Evidence, fields: string[]) {
   )}</dl>
 }
 
-function Review({ record: r, action, role, authorized, onAcknowledge }: ViewProps & {
+function Review({ record: r, action, role, authorized }: ViewProps & {
   action: string
   role: string
-  onAcknowledge: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [choice, choose] = useState('')
   const [result, setResult] = useState('')
   const inspect = action.startsWith('Inspect')
   const actions = action === 'Approve or reject' ? ['Approve', 'Reject'] : [action]
-  const locked = !inspect && (r.mark === 'Ended' || !!result || r.state.endsWith(', acknowledged') || r.state === 'cleared and recognized')
+  const locked = !inspect && (r.mark === 'Ended' || !!result)
   return <>
     <div className="ov-line">
       {actions.map(name => <Button key={name} disabled={!authorized}
         aria-disabled={locked || undefined} onClick={() => {
           if (locked) return
-          if (name === 'Acknowledge') return onAcknowledge()
           choose(name)
           dialog.current?.showModal()
         }}>{name}</Button>)}
@@ -89,11 +89,17 @@ function Review({ record: r, action, role, authorized, onAcknowledge }: ViewProp
 }
 
 type Props = ViewProps & {
+  /** The form of the record. Only `detail` shows the `action`. */
   layout: Layout
+  /** The header of the record's column in the `list-row` layout. */
   label: string
+  /** The names of the `values` to show, in order. The `citation` layout shows the first one. */
   fields: string[]
+  /** More classes for the frame. */
   className: string
+  /** The name of the action. The `detail` layout requires it, and `Approve or reject` gives two buttons. */
   action?: string
+  /** The role that the action requires, for readers without it. */
   role?: string
 }
 
@@ -105,20 +111,11 @@ export function RecordView(props: Props) {
 function RecordBody({ record: r, layout, label, fields, className, selected, action, role, authorized }: Props) {
   const preview = useRef<HTMLDialogElement>(null)
   const sheet = useRef<HTMLDialogElement>(null)
-  const [ack, setAck] = useState('')
   const citation = layout === 'citation'
   const detail = layout === 'detail'
   const session = layout === 'session-panel-entry'
-  const mark = r.mark
-  const active = mark === 'Alarm'
-  const state = ack ? active ? 'active, acknowledged' : 'cleared and recognized' : r.state
-  const name = [r.kind, r.title, state].join(', ')
-  const priority = String(r.values.priority)
-  const status = active
-    ? <span className="ov-alarm" data-priority={priority}>
-        <AlarmPriority priority={priority.startsWith('P1') ? 1 : priority.startsWith('P2') ? 2 : 3} /> {state}
-      </span>
-    : <StateChip state={ack ? 'Ended' : mark}>{state}</StateChip>
+  const name = [r.kind, r.title, r.state].join(', ')
+  const status = <StateChip state={r.mark}>{r.state}</StateChip>
   const link = <a className="ov-name" href={'#' + r.id + (citation ? '-r' + r.revision : '')}
     aria-current={selected || undefined} aria-label={name + (citation ? ', revision ' + r.revision : '')}
     onClick={event => {
@@ -138,7 +135,6 @@ function RecordBody({ record: r, layout, label, fields, className, selected, act
     {!session && <span>Updated <Time iso={r.updated}/></span>}
   </div>
   const context = <>
-    {active && !fields.includes('time left') && facts(r, ['time left'])}
     {r.consequence && <div><RecordText>{r.consequence}</RecordText></div>}
     {timing}
   </>
@@ -155,7 +151,6 @@ function RecordBody({ record: r, layout, label, fields, className, selected, act
     {r.revision == null ? 'Unavailable' : <>
       <span className="ov-type afakt-label">{r.kind}</span> {link} {status} <code>{r.id} · r{r.revision}</code>
       {' · '}<span className="muted">{fields[0]}</span> <span data-field={fields[0]}>{value(r.values[fields[0]])}</span>
-      {active && <> · <RecordText>{r.values['time left']}</RecordText> left</>}
     </>}
     </span>
     {r.revision != null && open}
@@ -197,10 +192,6 @@ function RecordBody({ record: r, layout, label, fields, className, selected, act
       <div><span className="ov-type afakt-label">History<code> · {r.id} · {r.revision ? 'r' + r.revision : 'Revision unavailable'}</code></span><RecordText>{r.history}</RecordText> · <Time iso={r.updated}/></div>
     </div>
     {r.parts?.map(part => <div key={part}><RecordText>{part}</RecordText></div>)}
-    {action === 'Acknowledge' && <div role="status">{ack
-      ? <>Acknowledged <Time iso={ack}/></>
-      : 'Acknowledge to stop repeat notifications. The condition clears on recovery.'}</div>}
-    <Review record={{...r, state}} action={action!} role={role!} authorized={authorized}
-      onAcknowledge={() => setAck(new Date().toISOString())}/>
+    <Review record={r} action={action!} role={role!} authorized={authorized}/>
   </section>
 }

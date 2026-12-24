@@ -109,6 +109,12 @@ filegroup(
     visibility = ["//internal/cmd/afaktup/root:__pkg__"],
 )
 
+filegroup(
+    name = "fault_pages",
+    srcs = glob(["src/content/docs/knowledge/engineering/faults/*.md"]),
+    visibility = ["//internal/support/faults:__pkg__"],
+)
+
 PAGES = glob(
     [
         "src/content/docs/**/*.md",
@@ -139,6 +145,15 @@ genrule(
     srcs = ["@afakt_rules//docs/schemas:docs.cue"],
     outs = ["cue/shared.cue"],
     cmd = "cp $< $@",
+)
+
+filegroup(
+    name = "cue_schemas",
+    srcs = glob(["cue/*.cue"]) + [
+        ":schema",
+        ":shared_cue_schema",
+    ],
+    visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
 )
 
 CONVERT_RULES = [
@@ -335,7 +350,7 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
-    "//internal/bootstrap/worker:repo_files",
+    "//internal/bootstrap/worker/boottest:repo_files",
     "//internal/guest/rpc:repo_files",
 ]
 
@@ -500,10 +515,22 @@ js_test(
 )
 
 js_test(
+    name = "props_table_test",
+    size = "small",
+    data = [
+        "src/props-table.mjs",
+        ":node_modules/@afakt/ui",
+        ":node_modules/react-docgen",
+    ],
+    entry_point = "props-table.test.mjs",
+)
+
+js_test(
     name = "markdown_test",
     data = [
         "src/inline-diagrams.mjs",
         "src/markdown-components.mjs",
+        "src/props-table.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/tokens",

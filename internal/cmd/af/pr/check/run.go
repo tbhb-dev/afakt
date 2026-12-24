@@ -30,6 +30,8 @@ var needsPostgres = regexp.MustCompile(
 	`(?m)^(\S+/internal/(?:adapter/outbound/store/postgres|bootstrap/server)/\S+ \d+) 0$`,
 )
 
+var errEdits = errors.New("the checks also saw edits that aren't in the push")
+
 type result struct {
 	Name   string `json:"name"`
 	Passed bool   `json:"passed"`
@@ -71,6 +73,7 @@ type checker struct {
 	run            Exec
 	stderr         io.Writer
 	hook           bool
+	getenv         func(string) string
 	cover          []string // --config=cover, or nothing.
 	files          []string // The changed Go files.
 	report         report
@@ -92,8 +95,43 @@ func (c *checker) bazel(ctx context.Context, verb string, args ...string) error 
 		slices.Concat([]string{verb}, c.cover, args)...)
 }
 
+// skip reports a push that the hook can't check, because the checks see only the
+// files that are checked out. prek sets both variables.
+func (c *checker) skip(ctx context.Context) (bool, error) {
+	if !c.hook {
+		return false, nil
+	}
+
+	pushed := c.getenv("PRE_COMMIT_TO_REF")
+
+	switch {
+	case strings.HasPrefix(c.getenv("PRE_COMMIT_REMOTE_BRANCH"), "refs/tags/"):
+		_, err := io.WriteString(c.stderr, "skipped, because this pushes a tag\n")
+
+		return true, err //nolint:wrapcheck // The caller stops either way.
+	case pushed == "":
+		return false, nil
+	}
+
+	commits, err := c.read(ctx, "git", "rev-parse", pushed+"^{commit}", "HEAD")
+
+	want, head, _ := strings.Cut(commits, "\n")
+	if err != nil || want == head {
+		return false, err
+	}
+
+	_, err = io.WriteString(c.stderr, "skipped, because this doesn't push what's checked out\n")
+
+	return true, err //nolint:wrapcheck // As above.
+}
+
 // check runs every check, and goes on after one that fails.
 func (c *checker) check(ctx context.Context, ref string) error {
+	skipped, err := c.skip(ctx)
+	if err != nil || skipped {
+		return err
+	}
+
 	base, err := c.read(ctx, "git", "merge-base", ref, "HEAD")
 	if err != nil {
 		return fmt.Errorf("no merge base with %q, so name another with --base: %w", ref, err)
@@ -123,10 +161,44 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	}
 
 	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
-	c.report.add("BUILD files", "", c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff"))
-	c.report.add("JS BUILD files", "", c.bazel(ctx, "run", "//:gazelle.check"))
+
+	c.checkDocs(ctx, base)
+	c.checkBuildFiles(ctx)
+
+	if c.hook && !c.report.Passed {
+		c.reportEdits(ctx)
+	}
 
 	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
+}
+
+// checkDocs checks the front matter if the branch changes a page or its schema.
+func (c *checker) checkDocs(ctx context.Context, base string) {
+	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
+
+	pages, err := c.read(ctx, "git", docs...)
+	if err != nil || pages != "" {
+		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
+	}
+}
+
+func (c *checker) checkBuildFiles(ctx context.Context) {
+	err := c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff")
+	if err != nil {
+		err = fmt.Errorf("bazelisk run //:gazelle_go updates them: %w", err)
+	}
+
+	c.report.add("BUILD files", "", err)
+	c.report.add("JS BUILD files", "", c.bazel(ctx, "run", "//:gazelle.check"))
+}
+
+// reportEdits names the edits that the checks saw and the push doesn't have.
+func (c *checker) reportEdits(ctx context.Context) {
+	edits, err := c.read(ctx, "git", "diff", "--name-only", "HEAD")
+	if err != nil || edits != "" {
+		c.report.add("no other edits", "Commit or stash these files, and push again:\n"+edits+"\n",
+			errors.Join(err, errEdits))
+	}
 }
 
 func (c *checker) checkSize(ctx context.Context, base string) {
