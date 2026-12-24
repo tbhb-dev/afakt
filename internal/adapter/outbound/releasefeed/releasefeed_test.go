@@ -84,7 +84,7 @@ func (f *fixture) publish(sequence int64, now time.Time) {
 	check(f.t, json.Unmarshal(f.read("testdata/release.json"), &release))
 	release.Version, release.Sequence = fmt.Sprintf("v%d", sequence), sequence
 
-	_, err := releaselist.Publish(f.dir, f.read(f.rootFile), f.key, release, now)
+	_, _, err := releaselist.Publish(f.dir, f.read(f.rootFile), f.key, release, now)
 	check(f.t, err)
 }
 
@@ -241,4 +241,42 @@ func TestReaderFollowsRootsAndRecoversFromADamagedState(t *testing.T) {
 	// A server that lost the roots between doesn't take the host back.
 	check(t, os.Remove(filepath.Join(list.dir, "metadata", "2.root.json")))
 	list.want("", 1, nil)
+}
+
+// during runs once before the first request for a snapshot.
+type during struct {
+	http.RoundTripper
+
+	run func()
+}
+
+func (d *during) RoundTrip(request *http.Request) (*http.Response, error) {
+	if d.run != nil && strings.HasSuffix(request.URL.Path, ".snapshot.json") {
+		d.run()
+		d.run = nil
+	}
+
+	return d.RoundTripper.RoundTrip(request) //nolint:wrapcheck // As a transport does.
+}
+
+func TestReaderAcceptsTheListAfterOldFilesAreRemoved(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t, time.Now()), time.Now()
+	for sequence := range int64(5) {
+		list.publish(sequence+1, now.Add(time.Duration(sequence-5)*13*time.Hour))
+	}
+
+	// The last three publishes were 39, 26 and 13 hours ago.
+	names, err := filepath.Glob(filepath.Join(list.dir, "metadata", "*.snapshot.json"))
+	check(t, err)
+
+	if len(names) != 3 {
+		t.Fatal("want the current snapshot and those of the last day, got", names)
+	}
+
+	// A publish comes between this reader's timestamp and its snapshot.
+	list.client.Transport = &during{list.client.Transport, func() { list.publish(6, now) }}
+	list.want("", 5, nil)
+	list.want("", 6, nil)
 }
