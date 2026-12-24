@@ -11,12 +11,12 @@ import { parse } from "yaml"
 import { filterStatus, listNote } from "./src/records/count.ts"
 import { matches, read, write } from "./src/records/filter.ts"
 import { inline, inlineMarkdown } from "./src/records/inline.ts"
-import { sentence } from "./src/records/sentence.ts"
 import { target } from "./src/records/target.ts"
+import { text } from "./src/records/text.ts"
 
 const examples = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)
-for (const { parts, sentence: want } of examples) assert.equal(sentence(parts), want)
+for (const { parts, sentence } of examples) assert.equal(text("Requirement", { "x-afakt-ears": parts }), sentence)
 
 const row = { text: "When a café closes, the delete command shall stop.", from: ["Need", "Threat"], status: "draft" }
 const all = { q: "", from: [], status: [] }

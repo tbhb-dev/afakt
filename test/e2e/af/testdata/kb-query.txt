@@ -15,6 +15,7 @@ af kb query --root . --plain tag:docs id:need-1
 stdout '^1 result\. Read 3 files\.$'
 stdout '^  Need, need-1$'
 stdout '^  docs/src/needs/need\.yaml$'
+stdout '^  The agent needs to get an answer\.$'
 
 # No match isn't an error.
 af kb query --root . --plain type:Polcy tag:nothing tag:nothing
@@ -32,6 +33,12 @@ stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unkn
 ! af kb query --root missing --plain
 ! stdout .
 stderr '^error: failure: query pages: load repository: '
+
+# The file with the pieces of the sentences has to be valid.
+cp broken.json docs/src/records/texts.json
+! af kb query --root . --plain
+! stdout .
+stderr '^error: failure: query pages: parse docs/src/records/texts\.json: '
 
 # bazelisk run starts the program outside the checkout, and names the folder
 # where somebody typed the command.
@@ -75,3 +82,10 @@ type: Need
 x-afakt-id: need-1
 title: Fast answers
 tags: [docs]
+x-afakt-need:
+  who: agent
+  needs-to: get an answer
+-- docs/src/records/texts.json --
+{"Need": [{"key": "x-afakt-need.who", "before": "the "}, {"key": "x-afakt-need.needs-to", "before": " needs to ", "after": "."}]}
+-- broken.json --
+{"Need":
