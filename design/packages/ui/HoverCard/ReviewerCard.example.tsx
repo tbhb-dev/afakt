@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A preview on hover or focus. The link still opens the full record.
+// A preview on hover or focus. The link goes to the element on this page whose ID is the label.
 import { HoverCard } from './HoverCard'
 
 export default function ReviewerCard() {

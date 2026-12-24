@@ -70,7 +70,7 @@ export function ContactCard({ kind, id, title, children, inspect }: React.PropsW
   title: string
   inspect: (source: HTMLElement) => void
 }>) {
-  return <article className="cell">
+  return <article className="cell rx-stack">
     <span className="signal">{kind} · <RecordText>{id}</RecordText></span>
     <strong><RecordText>{title}</RecordText></strong>
     <div className="row">
