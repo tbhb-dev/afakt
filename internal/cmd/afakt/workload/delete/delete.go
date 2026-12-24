@@ -22,8 +22,8 @@ func NewCmdDelete(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "delete ID", "Delete a workload and its data"
 	cmd.Long = "Delete a local workload, its state folder and its disks. This deletes the data " +
-		"in the workload, and you can't undo it. A lost workload, whose supervisor is gone, " +
-		"is deleted only after a check that nothing holds its lock.\n\n" +
+		"in the workload, and you can't undo it. A workload whose supervisor is gone is " +
+		"deleted only after a check that nothing holds its lock.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure."
 	cmd.Example = "  afakt workload delete --local ID"
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(1))
