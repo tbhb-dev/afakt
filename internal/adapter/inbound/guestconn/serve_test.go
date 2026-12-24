@@ -424,6 +424,61 @@ func TestFullListener(t *testing.T) {
 	})
 }
 
+// failing is a listener whose first Accept fails.
+type failing struct {
+	*memory
+
+	failed bool
+}
+
+func (f *failing) Accept() (net.Conn, error) {
+	if !f.failed {
+		f.failed = true
+
+		return nil, errors.New("too many open files") //nolint:err113 // any error
+	}
+
+	return f.memory.Accept()
+}
+
+func TestFailedAccept(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		host, _, err := shared.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		listener := &failing{memory: newMemory()} //nolint:exhaustruct_v5 // not failed yet
+		served := make(chan error)
+		config := guestconn.Config{Ended: func(error) {}} //nolint:exhaustruct_v5 // no session
+
+		go func() { served <- guestconn.Serve(ctx, listener, host, config) }()
+
+		began := time.Now()
+		guest, conn := net.Pipe()
+
+		listener.conns <- conn
+
+		if time.Since(began) != 100*time.Millisecond {
+			t.Errorf("accepted again after %v", time.Since(began))
+		}
+
+		_ = guest.Close()
+
+		cancel()
+
+		err = <-served
+		if err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 // flood is a listener that always has another connection ready.
 type flood struct {
 	deaf     bool // it goes on after Close, as a full queue does
