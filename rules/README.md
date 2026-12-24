@@ -123,9 +123,9 @@ For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a loca
 
 Pages that already have alerts can go into a list of `COUNT PATH` lines, which `baseline` names. Such a page fails when it has more alerts than its number. With fewer, the test passes and says which line can change. The list only has numbers. A new alert passes when the same change fixes an old one on that page.
 
-Vale skips a rule that takes too long on a file. `vale_test` fails then too, because it would miss alerts. Set `Style.Rule[timeout]` in the config to a higher number of seconds.
+`vale_test` gives Vale a folder with the files that `include` matches, because Vale reads only the files of a folder in parallel. It reads up to four at a time, and the test reserves four processors. Vale leaves out some folders, such as `node_modules`. The test fails when that hides a matched file.
 
-To split a slow `vale_test`, set `shard_count`. With `shard_count = 4`, the test runs as four processes, and each one reads every fourth file. The baseline works as before, and a part without files passes. Each part copies the tree and unpacks the packages again, so choose the smallest number that leaves enough time on a busy machine.
+Vale skips a rule that takes too long on a file. `vale_test` fails then too, because it would miss alerts. Set `Style.Rule[timeout]` in the config to a higher number of seconds.
 
 ### Design content
 

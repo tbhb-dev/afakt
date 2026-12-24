@@ -41,6 +41,9 @@ def vale_test(
 
     Every alert at the config's `MinAlertLevel` or above fails, a warning too.
 
+    Vale reads up to four files at a time, and the test reserves four
+    processors for that.
+
     The shared public vocabulary is added alongside the project vocabularies
     in the scratch tree. Accepted entries also accept a possessive suffix.
 
@@ -57,8 +60,7 @@ def vale_test(
         baseline: Path in `srcs` of a list of files that may have alerts, as
             "COUNT PATH" lines. A listed file fails when it has more alerts than that.
         tool: The vale binary. Its basename must be `vale`.
-        **kwargs: Passed to `tree_check_test`. With `shard_count`, each part of the
-            test reads its share of the files.
+        **kwargs: Passed to `tree_check_test`.
     """
     cache_files = dict(kwargs.pop("cache_files", {}))
     cache_files[Label("//lint/vocabulary:words.txt")] = "vale/words.txt"
@@ -73,6 +75,8 @@ def vale_test(
         tool = Label(":vale.sh"),
         tool_args = ["{config}"] + include_args,
         path_tools = [tool],
+        # The limit that vale.sh sets for Vale.
+        tags = kwargs.pop("tags", []) + ["cpu:4"],
         cache_files = cache_files | _cache_files(packages),
         **kwargs
     )

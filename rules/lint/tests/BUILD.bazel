@@ -798,22 +798,17 @@ vale_test(
     ]
 ]
 
-# Bazel fails a part that ignores its shard, and two of the parts have no file.
-vale_test(
-    name = "vale_shard_count_test",
-    srcs = [
-        "testdata/coined_terms/ok.md",
-        "//:.vale/project/CoinedTerms.yml",
-    ],
-    config = "testdata/coined_terms/vale.ini",
-    shard_count = 3,
-)
-
 sh_test(
-    name = "vale_shards_test",
-    srcs = ["vale_shards_test.sh"],
-    args = ["$(rootpath //lint/private:vale.sh)"],
-    data = ["//lint/private:vale.sh"],
+    name = "vale_folder_test",
+    srcs = ["vale_folder_test.sh"],
+    args = [
+        "$(rootpath //lint/private:vale.sh)",
+        "$(rootpath @afakt_rules_vale//:vale)",
+    ],
+    data = [
+        "//lint/private:vale.sh",
+        "@afakt_rules_vale//:vale",
+    ],
 )
 
 cspell_test(
