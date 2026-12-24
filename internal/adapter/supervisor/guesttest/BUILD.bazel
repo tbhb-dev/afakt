@@ -18,7 +18,10 @@ go_test(
     srcs = [
         "commands_test.go",
         "guest_test.go",
+        "save_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
@@ -28,5 +31,6 @@ go_test(
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",
+        "//vendor/pgregory.net/rapid",
     ],
 )

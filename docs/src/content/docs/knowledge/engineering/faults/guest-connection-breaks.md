@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3zsfz394m5ga98bn8nm
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-24T22:50:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-lost
@@ -23,6 +23,8 @@ x-afakt-tests:
   - test: "internal/adapter/inbound/guestconn/control_test.go#TestDroppedAnswers"
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestEndedSession"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/save_test.go#TestLongSilence"
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/agent_linux_test.go#TestAgentFailures"
     shows: stand-in
@@ -43,6 +45,8 @@ x-afakt-code:
     names: [Connect]
   - file: internal/adapter/supervisor/guest.go
     names: [Start, Ended]
+  - file: internal/adapter/supervisor/save.go
+    names: [Watch]
   - file: internal/guest/agent/agent_linux.go
     names: [Run]
 ---
@@ -65,13 +69,13 @@ All tunnels and output streams end together. The guest's agent stops without sav
 - **The guest breaks a rule of the protocol,** such as the limit on new streams.
 - **The guest recovers from a long pause,** although silence alone [doesn't end the connection](guest-stops-answering.md). It then answers everything that has arrived meanwhile. The supervisor has stopped waiting for a health check after 2 seconds, and takes at most 200 late answers at once, and then 100 a second. More than that counts as a broken rule.
 
-All three come from tests with a guest in the same process. The first two ran at `8b067635d`. For the third one, at `34fcbfc18`, the supervisor sent a health check every 5 seconds to a guest that didn't read. The connection held after 190 checks, and broke after 250, at the moment when the guest went on. With only 32 KiB of room for unread data, it held after 400 too, because the rest never left the supervisor. No part of afakt sends such checks yet, and the plan has no interval for them.
+All three come from tests with a guest in the same process. The first two ran at `8b067635d`. For the third one, at `34fcbfc18`, the supervisor sent a health check every 5 seconds to a guest that didn't read. The connection held after 190 checks, and broke after 250, at the moment when the guest went on. With only 32 KiB of room for unread data, it held after 400 too, because the rest never left the supervisor. The supervisor's code has regular checks now, and [waits longer each time](#prevention) while the guest is silent. Late answers to calls of other kinds still count.
 
 That the guest doesn't save its disks comes from reading the code at `857270600`. Nobody has seen any of this with a real guest, so probability is 2, a guess. No afakt command uses this connection yet. It needs a supervisor and a guest that both do.
 
 ## Prevention
 
-A session has no time limit for silence.
+A session has no time limit for silence. When a guest doesn't answer a health check, the supervisor's code waits a quarter longer before the next one. Even a year of silence then takes fewer than 100 checks, which is below the limit for late answers. In a test, a guest went on after a day and kept its session.
 
 ## Detection
 
