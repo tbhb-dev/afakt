@@ -21,7 +21,7 @@ x-afakt-verification:
   during-delete:
     method: test
     level: whole
-    shows: A minute after a restart during a `delete`, the workload is `terminated`, and its virtual machine doesn't run. A stored workspace is still there.
+    shows: A minute after a restart during a `delete`, the workload is `terminated`, and its virtual machine doesn't run.
   separate-temporal:
     method: test
     level: whole
