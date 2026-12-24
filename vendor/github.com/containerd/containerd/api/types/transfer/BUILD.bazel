@@ -3,6 +3,7 @@ load("//:vendor.bzl", "vendored_library")
 vendored_library(
     name = "transfer",
     srcs = [
+        "container.pb.go",
         "doc.go",
         "imagestore.pb.go",
         "importexport.pb.go",

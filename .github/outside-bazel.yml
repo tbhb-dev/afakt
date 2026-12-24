@@ -86,6 +86,8 @@ release.yml:
   Publish command bundles and server: Publishing.
   Publish and verify the signed platform bundles: Publishing and signing.
   Push the signed tag after all uploads: Publishing.
+renovate-approval.yml:
+  Evaluate eligible PRs: Reads and writes GitHub with the App's token.
 renovate.yml:
   Prepare cache directory: Prepares the machine.
   Check Renovate log: Fails the run when Renovate logged a failure; reads this run's log.

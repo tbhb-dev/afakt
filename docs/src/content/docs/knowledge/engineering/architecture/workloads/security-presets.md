@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt3e90bgh5d67g8r4dk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -174,7 +174,7 @@ A template can set the same fields. The command line and the request come after 
 
 | Who asks | Limit |
 | --- | --- |
-| A person or a service, through the API | The server's policies for `workloads.create`. They see `security_level`, the highest effective level in the spec, and `addons` |
+| A person or a service, through the API | The server's policies for `workloads.create`. They see `addons` and `security_level` (the highest effective level in the spec) |
 | An agent's launch | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `strict` unless the profile says something else |
 | A person with `--local` | None. The virtual machine is a process of their own. The event log of the workload records the level |
 | A program in a guest | It can't ask. Guests have no access to this API |

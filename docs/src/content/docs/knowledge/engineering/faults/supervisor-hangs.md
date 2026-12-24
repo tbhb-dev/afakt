@@ -58,7 +58,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What to do
 
-Press Ctrl-C to leave the command, or twice to leave `run`, and then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
+To leave the command, press Ctrl-C once, or twice for `run`. Then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
 
 ### Not built yet
 

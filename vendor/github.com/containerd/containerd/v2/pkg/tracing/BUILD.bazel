@@ -4,6 +4,7 @@ vendored_library(
     name = "tracing",
     srcs = [
         "helpers.go",
+        "helpers_spanopts.go",
         "log.go",
         "tracing.go",
     ],
@@ -11,6 +12,7 @@ vendored_library(
     importpath = "github.com/containerd/containerd/v2/pkg/tracing",
     visibility = ["//visibility:public"],
     deps = [
+        "//vendor/github.com/containerd/containerd/v2/pkg/namespaces",
         "//vendor/github.com/containerd/log",
         "//vendor/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
         "//vendor/go.opentelemetry.io/otel",

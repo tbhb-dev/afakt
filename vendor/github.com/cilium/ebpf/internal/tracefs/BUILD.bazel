@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tracefs",
+    srcs = [
+        "kprobe.go",
+        "probetype_string.go",
+        "uprobe.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cilium/ebpf/internal/tracefs",
+    importpath = "github.com/cilium/ebpf/internal/tracefs",
+    visibility = ["//vendor/github.com/cilium/ebpf:__subpackages__"],
+    deps = [
+        "//vendor/github.com/cilium/ebpf/internal",
+        "//vendor/github.com/cilium/ebpf/internal/linux",
+        "//vendor/github.com/cilium/ebpf/internal/mountinfo",
+        "//vendor/github.com/cilium/ebpf/internal/platform",
+        "//vendor/github.com/cilium/ebpf/internal/unix",
+    ],
+)

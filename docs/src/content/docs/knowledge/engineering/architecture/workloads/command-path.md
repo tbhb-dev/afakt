@@ -6,7 +6,7 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:35:53Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -50,7 +50,7 @@ Each workload has a folder in the [state directory](../../../../manual/reference
 | `spec` | The launch record as JSON, with the workload's key. Only the user can read it |
 | `exited` | The exit status of the main process, once it has ended |
 
-On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use either folder (`afakt` or `ID`) if it's a symbolic link, belongs to another user, or has a mode other than `0700`.
+On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use a symbolic link for either folder (`afakt` or `ID`). It also refuses either folder if it belongs to another user or has a mode other than `0700`.
 
 The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder.
 
@@ -61,7 +61,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 3. **Still booting.** The `control` socket doesn't exist yet.
 4. **Ended.** The `exited` file exists.
 
-After the second check, `Adopt` checks the lock again, reads the key from `spec`, and makes the handle that the rest of the command uses.
+After the second check, `Adopt` checks the lock again. It reads the key from `spec` and makes the handle that the rest of the command uses.
 
 `exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` calls `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of a lost one with `DiscardLost`.
 
@@ -105,9 +105,9 @@ The guest runs 16 calls at a time. One of them is the container's main process, 
 ## Run it in the container
 
 1. `runtime.Exec` creates `/run/exec-ID.events`. If the file exists, the process has already started. Then `Exec` skips the next two steps and only replays the file. That way, one ID can't start two processes.
-2. It takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder, which is the main process's unless the request names one, and then becomes the command.
+2. It takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder, which is the main process's unless the request specifies one, and then becomes the command.
 3. The output comes through containerd's pipes into the file as frames. When the first process of the command ends, the guest reads the rest for up to 1 second, and then adds the `exit` frame. What the command left running goes on, and the guest discards what it prints.
-4. `replay` reads the file and sends each frame, from the event number in the request's `Offset`. `exec` always asks for all of them. At the end of the file it looks again every 10 milliseconds, until it has sent `exit`.
+4. `replay` reads the file and sends each frame, from the event number in the request's `Offset`. `exec` always asks for every frame. At the end of the file it looks again every 10 milliseconds, until it has sent `exit`.
 
 The process doesn't depend on the stream. If `afakt` goes away, the process goes on and its output still goes to the file. There's no command to connect to it again (tbhb-dev/afakt#628). The guest doesn't delete the files (tbhb-dev/afakt#629).
 
@@ -115,7 +115,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 
 - **A signal is a call of its own.** `Signal` asks containerd to signal the process. `afakt` retries for up to a second, because containerd may not have the process yet.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
-- **The end of the input is a call to containerd too.** The guest makes it after it has written the input to the pipe. A command with a terminal gets no end of input this way.
+- **The end of the input is a call to containerd too.** The guest makes it after it has written the input to the pipe. A command with a terminal doesn't get an end of input this way.
 - **The terminal size** goes with the start of the command. It doesn't change after that.
 
 ## Limits

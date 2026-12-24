@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mak76yb1fpf9fap3yfspg3mv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a part of a job's changes doesn't arrive
+  system: worker
+  shall: mark the changes as incomplete
+x-afakt-reason: A job without changes and a job with lost changes call for different decisions.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  cut-off:
+    method: test
+    level: part
+    shows: A transfer that ends after its first part gives an incomplete result.
+  no-changes:
+    method: test
+    level: part
+    shows: A job without changes gives a complete result that's empty.

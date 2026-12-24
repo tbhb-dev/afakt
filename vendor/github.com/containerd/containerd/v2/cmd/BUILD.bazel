@@ -1,0 +1,1 @@
+# gazelle:map_kind go_binary vendored_binary //:vendor.bzl
