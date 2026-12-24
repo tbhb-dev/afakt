@@ -19,9 +19,9 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/bundlefetch"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -60,7 +60,7 @@ func TestArchive(t *testing.T) {
 
 	for mode, want := range map[string]string{
 		"good": "", "ARCHIVE": "want 7 bytes", "archive extra": "got 8 bytes",
-		silentMode: registryhttp.ErrSilent.Error(), cancelled: context.Canceled.Error(),
+		silentMode: faults.ErrSilent.Error(), cancelled: context.Canceled.Error(),
 	} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -96,9 +96,7 @@ func run(t *testing.T, mode, want string) {
 	fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
 
 	if mode == silentMode {
-		fetcher.Transport = &registryhttp.Transport{
-			Base: reg.Transport(), Limit: 300 * time.Millisecond,
-		}
+		fetcher.Transport = faults.NewHTTPClient(reg.Transport(), 300*time.Millisecond).Transport
 	}
 
 	// No folder has the name before "..", so only the cleaned path leads to the file.
@@ -151,9 +149,9 @@ func TestArchiveSilenceLimit(t *testing.T) {
 			t.Context(), release, platform, filepath.Join(t.TempDir(), name),
 		)
 
-		if !errors.Is(err, registryhttp.ErrSilent) ||
+		if !errors.Is(err, faults.ErrSilent) ||
 			strings.Contains(err.Error(), invalid) {
-			t.Fatalf("got %v, want %v alone", err, registryhttp.ErrSilent)
+			t.Fatalf("got %v, want %v alone", err, faults.ErrSilent)
 		}
 
 		if got := time.Since(started); got != 30*time.Second {

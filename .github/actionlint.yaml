@@ -6,7 +6,7 @@
 # doesn't know. tbhb-dev-macos-arm64-vz is afakt's one self-hosted runner,
 # for .github/workflows/vz.yml. actionlint 1.7.12 predates GitHub's
 # ubuntu-26.04 images, so both entries go once the pinned actionlint knows them.
-# xcode-27 is GitHub's Xcode 27 image, for .github/workflows/mac-cache.yml.
+# xcode-27 is GitHub's Xcode 27 image, for the macOS jobs that build.
 self-hosted-runner:
   labels:
     - ubuntu-26.04
