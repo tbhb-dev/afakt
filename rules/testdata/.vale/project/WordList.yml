@@ -24,7 +24,9 @@ swap:
   'Google (?:I\-O|IO)': Google I/O
   "tap (?:&|and) hold": touch & hold
   "un(?:check|select)": clear
-  above: preceding
+  # A cross-reference such as "see above" becomes "preceding". Spatial
+  # placement, as in "the badge above the plot", keeps "above".
+  "(?:[Ss]ee|shown|listed|described|mentioned) above": preceding
   account name: username
   action bar: app bar
   admin: administrator
