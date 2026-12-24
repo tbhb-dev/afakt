@@ -47,7 +47,7 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 		})
 	}
 
-	return l.Handler.Handle(ctx, record)
+	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // A test's handler.
 }
 
 func listenerConfig(host, socket string) config.Config {

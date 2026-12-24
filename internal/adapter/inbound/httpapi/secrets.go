@@ -24,22 +24,23 @@ var errNotAllowed = errors.New("not-allowed")
 // came through a Unix socket of ServeListener and runs as the user uid.
 func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Service, uid int) {
 	handle := func(pattern string, read func(*http.Request) (any, error)) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
 			var body any
 
 			err := errNotAllowed
-			if caller, known := r.Context().Value(callerKey{}).(int); known && caller == uid {
-				body, err = read(r)
+			if caller, known := request.Context().Value(callerKey{}).(int); known && caller == uid {
+				body, err = read(request)
 			}
 
 			status := http.StatusOK
 			if err != nil {
-				status, body = secretProblem(r.Context(), log, err)
+				status, body = secretProblem(request.Context(), log, err)
 			}
 
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(status)
-			_ = json.NewEncoder(w).Encode(body) // The caller has gone if this fails.
+			writer.Header().Set("Content-Type", "application/json")
+			writer.WriteHeader(status)
+			// The caller has gone if this fails.
+			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
 	}
 
@@ -51,7 +52,7 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Serv
 			body.Secrets = append(body.Secrets, secretBody(record))
 		}
 
-		return body, err
+		return body, err //nolint:wrapcheck // No answer holds the text of an error.
 	})
 	handle("GET /api/v1/secrets/{id}", func(r *http.Request) (any, error) {
 		record, err := service.View(r.Context(), r.PathValue("id"))
@@ -69,7 +70,8 @@ func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, corev
 			Message: "secrets are served only on the server's Unix socket, to its own user",
 		}
 	case errors.Is(err, secret.ErrNotFound), errors.Is(err, typeid.ErrID):
-		return http.StatusNotFound, corev1.Error{Code: "secret-not-found", Message: "no such secret"}
+		return http.StatusNotFound,
+			corev1.Error{Code: "secret-not-found", Message: "no such secret"}
 	default:
 		log.ErrorContext(ctx, "secret request failed", "error", err)
 
@@ -86,7 +88,7 @@ func secretBody(record secret.Secret) corev1.Secret {
 
 		return &text
 	}
-	at := func(instant time.Time) string {
+	stamp := func(instant time.Time) string {
 		if instant.IsZero() {
 			return ""
 		}
@@ -99,8 +101,8 @@ func secretBody(record secret.Secret) corev1.Secret {
 		State: string(record.State), StateReason: optional(record.StateReason),
 		Version:  int(record.Version),  //nolint:gosec // Versions count rotations.
 		Revision: int(record.Revision), //nolint:gosec // Revisions count changes.
-		Expiry:   string(record.Expiry), ExpiresAt: optional(at(record.ExpiresAt)),
-		CreatedAt: at(record.CreatedAt), RotatedAt: optional(at(record.RotatedAt)),
+		Expiry:   string(record.Expiry), ExpiresAt: optional(stamp(record.ExpiresAt)),
+		CreatedAt: stamp(record.CreatedAt), RotatedAt: optional(stamp(record.RotatedAt)),
 	}
 }
 

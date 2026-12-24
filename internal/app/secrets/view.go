@@ -22,5 +22,5 @@ func (s *Service) View(ctx context.Context, secretID string) (secret.Secret, err
 		err = secret.ErrNotFound
 	}
 
-	return record, err //nolint:wrapcheck // As above.
+	return record, err
 }
