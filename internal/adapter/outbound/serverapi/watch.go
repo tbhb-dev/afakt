@@ -38,6 +38,7 @@ func (c *Client) Watch(ctx context.Context) (context.Context, context.CancelFunc
 			}
 
 			ask := call{http.MethodGet, "/healthz", nil, probeLimit, maxStatus, false}
+
 			missed++
 			if c.do(ctx, ask, new(any)) == nil {
 				missed = 0
