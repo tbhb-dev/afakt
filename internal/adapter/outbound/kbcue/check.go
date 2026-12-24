@@ -192,7 +192,8 @@ func (d *diagnosis) unknownType() {
 
 	var types []string
 	if !isRecord(d.page) {
-		types = slices.AppendSeq(slices.Collect(maps.Keys(d.schema.pages)), maps.Keys(d.schema.declared))
+		types = slices.AppendSeq(types, maps.Keys(d.schema.pages))
+		types = slices.AppendSeq(types, maps.Keys(d.schema.declared))
 		slices.Sort(types)
 	}
 
@@ -455,9 +456,7 @@ func describe(want cue.Value) ([]string, string) {
 }
 
 // line writes a value on one line.
-func line(value cue.Value) string {
-	return strings.Join(strings.Fields(fmt.Sprint(value)), " ")
-}
+func line(value cue.Value) string { return strings.Join(strings.Fields(fmt.Sprint(value)), " ") }
 
 // sections compares the headings of one level with a list in the schema.
 func (d *diagnosis) sections(part, level string) {
