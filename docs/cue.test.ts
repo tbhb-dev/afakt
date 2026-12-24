@@ -11,6 +11,7 @@ import mdx from "remark-mdx"
 import markdown from "remark-parse"
 import { unified } from "unified"
 import { parse } from "yaml"
+import { malformedException } from "./src/records/exceptions.ts"
 
 const markdownParser = unified().use(markdown).use(gfm)
 const mdxParser = markdownParser().use(mdx)
@@ -45,6 +46,7 @@ const specialized = new Set<string>(JSON.parse(exported.stdout))
 function vet(file: string, source: string) {
   const page = exportPage(file, source)
   const type = page.frontmatter?.type
+  if (type === "Guide" && malformedException(source)) throw new Error(`${file}: inline exception needs a rule ID and a reason`)
   const schema = specialized.has(type) ? `pages[${JSON.stringify(type)}]` : "generic"
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-", "-d", schema], {
     input: JSON.stringify(page),
@@ -367,11 +369,13 @@ generated: {by: claude-code/claude-opus-5-6, at: "2026-12-22T19:00:00Z"}
 ${more}---
 # Example
 `
-for (const type of ["Process", "Procedure", "Rules"]) {
+for (const type of ["Process", "Procedure", "Guide"]) {
   for (const state of ["wip", "draft", "retired"]) vet("doc.md", doc(type, state))
   vet("doc.md", doc(type, "approved", (type === "Process" ? "" : partOf) + validation))
 }
-vet("doc.md", doc("Rules", "approved"))
+vet("doc.md", doc("Guide", "approved"))
+assert.throws(() => vet("doc.md", doc("Rules", "draft", "status: draft\n")), /type/)
+assert.throws(() => vet("doc.md", doc("Guide", "draft") + "\n`ast-grep-ignore: sample-001`"), /inline exception/)
 for (const target of [".", "../.."]) vet("doc.md", doc("Procedure", "draft", partOf.replace("index.md", target)))
 const replacement = "x-afakt-relations: {superseded-by: [replacement.md]}\n"
 vet("doc.md", doc("Procedure", "retired", replacement))
@@ -388,7 +392,7 @@ for (const [source, want] of [
   [doc("Procedure", "draft", replacement), /superseded-by/],
   [doc("Procedure", "approved", partOf), /x-afakt-validation.*required/],
   [doc("Process", "approved"), /x-afakt-validation.*required/],
-  [doc("Rules", "approved", partOf), /x-afakt-validation.*required/],
+  [doc("Guide", "approved", partOf), /x-afakt-validation.*required/],
   [doc("Procedure", "draft", validation), /x-afakt-validation/],
   [doc("Procedure", "wip", validation), /x-afakt-validation/],
   [doc("Procedure", "validated"), /x-afakt-procedure-status/],
@@ -517,7 +521,7 @@ x-afakt-generated-from:
 ${validation}---
 # Example
 `
-for (const type of ["Process", "Procedure", "Rules"]) {
+for (const type of ["Process", "Procedure", "Guide"]) {
   for (const by of ["claude-code/claude-opus-5-6", "agent:agent_1", "process:sync"]) {
     const page = by.startsWith("process:") ? full(type, by) : full(type, by).replace(/x-afakt-generated-from:\n.*\n.*\n/, "")
     vet("doc.md", page)

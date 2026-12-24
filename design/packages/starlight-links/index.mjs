@@ -18,7 +18,10 @@ export function resolveLink(value, fileURL, root, base, parse) {
   let href
   // These records are YAML files outside the docs folder. A requirement has a page. A need and a constraint each have an anchor on a list.
   const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|constraints)\/(.+)\.yaml$/.exec(entry) ?? []
-  if (record === "requirements") {
+  const [, area, topic] = /^\.\.\/\.\.\/rules\/(engineering|design)\/(.+)\.yaml$/.exec(entry) ?? []
+  if (area) {
+    href = path.posix.join(base, "knowledge", area, "rules", topic, "/")
+  } else if (record === "requirements") {
     href = path.posix.join(base, "knowledge/engineering/requirements", name, "/")
   } else if (record === "needs") {
     href = path.posix.join(base, "knowledge/product/needs", "/") + "#" + name

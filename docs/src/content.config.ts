@@ -46,12 +46,12 @@ const security = z.looseObject({
 
 // These have the shared fields of docs/cue/common.cue, and a status key of their own.
 const process = z.looseObject({
-  type: z.enum(["Process", "Procedure", "Rules", "RFC", "RFC Page", "Architecture", "Fault"]),
+  type: z.enum(["Process", "Procedure", "Guide", "RFC", "RFC Page", "Architecture", "Fault"]),
   generated: z.looseObject({ at: z.string() }),
 })
 
-// The pages made from requirement records. docs/cue checks the records themselves.
-const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List", "Constraint List", "System"]) })
+// The pages made from YAML records. docs/cue checks the records themselves.
+const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List", "Constraint List", "System", "Rules", "Rule List"]) })
 
 export const collections = {
   ...records,

@@ -17,11 +17,11 @@ relations: [=~"^[a-z]+(-[a-z]+)*$"]: {
 relations: {
 	"part-of": {says: "is part of", back: "Contains", pairs: {
 		"Procedure":   ["Process"]
-		"Rules":       ["Process"]
+		"Guide":       ["Process"]
 		"System":      ["System"]
 		"Requirement": ["Requirement"]
 		"RFC Page":    ["RFC"]
-	}, one: ["Procedure", "Rules", "System", "RFC Page"]}
+	}, one: ["Procedure", "Guide", "System", "RFC Page"]}
 	"depends-on": {says: "needs", back: "Needed by", pairs: {
 		"RFC":         ["RFC", "URL"]
 		"Requirement": ["Requirement", "Security Assumption", "URL"]
@@ -39,6 +39,7 @@ relations: {
 		"Process":      ["RFC", "URL"]
 		"Procedure":    ["RFC", "URL"]
 		"Rules":        ["RFC", "URL"]
+		"Guide":        ["RFC", "URL"]
 	}}
 	"superseded-by": {says: "is replaced by", back: "Replaces", pairs: {
 		"*": ["="]

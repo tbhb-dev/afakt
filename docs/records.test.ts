@@ -7,13 +7,14 @@ import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { basename, dirname, join, normalize } from "node:path"
 import { parse } from "yaml"
+import { malformedException } from "./src/records/exceptions.ts"
 import { COMES_FROM } from "./src/records/target.ts"
 
-const folders = { requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System" }
+const folders = { requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules" }
 type Doc = Record<string, any>
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["definitions", "common", "relations", "requirement"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["definitions", "common", "relations", "requirement", "rules"].map(name => `docs/cue/${name}.cue`)
 
 const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
 assert.equal(exported.status, 0, exported.stderr)
@@ -72,7 +73,24 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
   for (const [file] of records) {
     if (hasCycle(file, new Set())) found.push(`${file}: is part of itself`)
   }
-  return found.length ? found : misplaced(records)
+  return [...found, ...ruleProblems(records), ...(found.length ? [] : misplaced(records))]
+}
+
+function ruleProblems(records: Map<string, Doc>) {
+  const found: string[] = []
+  const ids = new Map<string, string>()
+  for (const [file, record] of records) {
+    if (record.type !== "Rules") continue
+    const [, topic] = /^docs\/src\/rules\/(?:engineering|design)\/(.+)\.yaml$/.exec(file) ?? []
+    if (!topic) found.push(`${file}: expected an Engineering or Design topic`)
+    const prefix = topic?.replaceAll("/", "-")
+    for (const id of [...Object.keys(record["x-afakt-rules"]), ...(record["x-afakt-retired-rules"] ?? [])]) {
+      if (prefix && id.slice(0, -4) !== prefix) found.push(`${file}: ${id} needs prefix ${prefix}-`)
+      if (ids.has(id)) found.push(`${file}: repeated rule ID ${id} (also in ${ids.get(id)})`)
+      ids.set(id, file)
+    }
+  }
+  return found
 }
 
 // Requirements that aren't in the folder of their system. Each system has a folder in its parent's, except the whole.
@@ -100,8 +118,17 @@ for (const [folder, type] of Object.entries(folders)) {
     .map(name => join(root, name))
     .filter(file => !statSync(file).isDirectory())
   for (const file of files) assert.match(file, /\.yaml$/, `${file}: a record is a .yaml file`)
+  for (const file of files) {
+    const source = readFileSync(file, "utf8")
+    try {
+      const record = parse(source)
+      if (type === "Rules" && malformedException(record)) throw new Error("inline exception needs a rule ID and a reason")
+      records.set(file, record)
+    } catch (error) {
+      throw new Error(`${file}: ${error instanceof Error ? error.message : error}`, { cause: error })
+    }
+  }
   vet(type, files)
-  for (const file of files) records.set(file, parse(readFileSync(file, "utf8")))
 }
 assert.ok(records.size, "No records under docs/src")
 const pageType = (file: string) =>
@@ -157,6 +184,20 @@ title: delete command
 description: Ends a workload.
 ${id("p")}x-afakt-system-status: draft
 `
+const rules = `type: Rules
+title: Example
+description: A rule set.
+${id("q")}x-afakt-rules-status: approved
+x-afakt-scope: This covers changes.
+x-afakt-rules:
+  example-001:
+    level: must
+    rule: Name a file.
+    reason: Names identify files.
+    verification:
+      - method: inspection
+        shows: Each file has a name.
+`
 for (const [source, from, to, want] of [
   [requirement, "", "", undefined],
   [requirement, "approved", "stable", /requirement-status/],
@@ -191,6 +232,20 @@ for (const [source, from, to, want] of [
   [system, "", "", undefined],
   [system, "title: delete", "title: the delete", /title/],
   [system, "x-afakt-system-status", "x-afakt-relations: {part-of: [a.yaml], derived-from: [a.yaml]}\nx-afakt-system-status", /derived-from.*not allowed/],
+  [rules, "", "", undefined],
+  [rules, "level: must", "level: may", /level/],
+  [rules, "    reason: Names identify files.\n", "", /reason/],
+  [rules, /    verification:[\s\S]*/, "", /verification/],
+  [rules, /    verification:[\s\S]*/, "    verification: []", /verification/],
+  [rules, "method: inspection", "method: test", /program/],
+  [rules, "shows: Each", "program: //:check\n        shows: Each", /program.*not allowed/],
+  [rules, "method: inspection", "method: guess", /method/],
+  [rules, "method: inspection", "method: test\n        program: bad", /program/],
+  ...["Two words.", ".", "The file exists. Another follows.", "The file exists. `x` follows.",
+    "The file passes review.", "The file is reviewed."].map(text =>
+    [rules, "Each file has a name.", text, /shows/] as const),
+  [rules, "example-001:", "Example-1:", /Example-1/],
+  [rules, "rule: Name", "text: Name", /text.*not allowed/],
 ] as const) {
   const type = parse(source).type
   const changed = source.replace(from, to)
@@ -205,7 +260,7 @@ const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in
 if (recordNames.error) throw recordNames.error
 assert.equal(recordNames.status, 0, recordNames.stderr)
 assert.deepEqual(JSON.parse(recordNames.stdout).sort(), Object.keys(folders).sort())
-const samples = { requirements: requirement, constraints: constraint, needs: need, systems: system }
+const samples = { requirements: requirement, constraints: constraint, needs: need, systems: system, rules }
 for (const [folder, source] of Object.entries(samples)) {
   const check = (input: string) => {
     const result = spawnSync(cue, ["vet", "-c", ...schemas, "yaml:", "-", "-d", `records.${folder}`], { input, encoding: "utf8" })
@@ -248,4 +303,20 @@ for (const [more, want] of [
   const found = problems(new Map<string, Doc>(Object.entries({ ...tree, ...more })), pages)
   assert.equal(found.length, want.length, found.join("\n"))
   want.forEach((pattern, i) => assert.match(found[i]!, pattern))
+}
+
+const sample = parse(rules)
+const engineering = "docs/src/rules/engineering/example.yaml"
+const design = "docs/src/rules/design/example.yaml"
+assert.deepEqual(ruleProblems(new Map([[engineering, sample]])), [])
+assert.match(ruleProblems(new Map([[engineering.replace("example", "other"), sample]]))[0]!, /needs prefix other-/)
+assert.match(ruleProblems(new Map([[engineering, sample], [design, sample]]))[0]!, /repeated rule ID/)
+assert.match(ruleProblems(new Map([[engineering, { ...sample, "x-afakt-retired-rules": ["example-001"] }]]))[0]!, /repeated rule ID/)
+assert.throws(() => parse(rules.replace("  example-001:", "  example-001: {}\n  example-001:")), /keys must be unique/)
+for (const text of ["sample-001 -- legacy fixture", "<rule-id> -- <reason>"]) {
+  assert.equal(malformedException(`ast-grep-ignore: ${text}`), false)
+}
+for (const text of ["<other> -- why", "<rule-id>", "<rule-id> --  ", "sample-001",
+  "sample-001 --  ", "-- legacy fixture", ""]) {
+  assert.equal(malformedException(text ? `// ast-grep-ignore: ${text}` : "// ast-grep-ignore"), true)
 }
