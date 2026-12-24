@@ -165,6 +165,9 @@ func responseServer(t *testing.T, response responseCase) (*httptest.Server, chan
 
 func responseCases(now time.Time) map[string]responseCase {
 	date := now.Format(http.TimeFormat)
+	oldDate := now.Add(-2 * time.Minute).Format(http.TimeFormat)
+	newDate := now.Add(2 * time.Minute).Format(http.TimeFormat)
+	large := validApp + strings.Repeat(" ", 256<<10)
 
 	return map[string]responseCase{
 		"accepted": {200, validApp, date, ""},
@@ -175,16 +178,12 @@ func responseCases(now time.Time) map[string]responseCase {
 		"missing name": {
 			200, `{"client_id":"` + testClientID + `"}`, date, port.SecretCheckFailed,
 		},
-		"malformed":     {200, vendorMessage, date, port.SecretCheckFailed},
-		"trailing data": {200, validApp + vendorMessage, date, port.SecretCheckFailed},
-		"oversized":     {200, validApp + strings.Repeat(" ", 256<<10), date, port.SecretCheckFailed},
-		"refused":       {401, vendorMessage, date, port.SecretValueRefused},
-		"clock ahead": {
-			401, vendorMessage, now.Add(-2 * time.Minute).Format(http.TimeFormat), port.SecretCheckFailed,
-		},
-		"clock behind": {
-			401, vendorMessage, now.Add(2 * time.Minute).Format(http.TimeFormat), port.SecretCheckFailed,
-		},
+		"malformed":      {200, vendorMessage, date, port.SecretCheckFailed},
+		"trailing data":  {200, validApp + vendorMessage, date, port.SecretCheckFailed},
+		"oversized":      {200, large, date, port.SecretCheckFailed},
+		"refused":        {401, vendorMessage, date, port.SecretValueRefused},
+		"clock ahead":    {401, vendorMessage, oldDate, port.SecretCheckFailed},
+		"clock behind":   {401, vendorMessage, newDate, port.SecretCheckFailed},
 		"missing Date":   {401, vendorMessage, "", port.SecretCheckFailed},
 		"invalid Date":   {401, vendorMessage, vendorMessage, port.SecretCheckFailed},
 		"not found":      {404, vendorMessage, date, port.SecretValueRefused},
