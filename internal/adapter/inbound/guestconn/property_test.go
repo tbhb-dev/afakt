@@ -91,9 +91,7 @@ type turn struct {
 // turns draws up to 8 turns of up to 8 steps. The steps that most commands need
 // come up three times as often.
 func turns() *rapid.Generator[[]turn] {
-	common := []string{
-		"answer", "open output", "print 1 byte", "print 1000 bytes", "read", "exit 0", "stall",
-	}
+	common := []string{"answer", "open output", "print 1 KiB", "read", "exit 0", "stall"}
 	names := slices.Concat(common, common, slices.Sorted(maps.Keys(steps())))
 
 	return rapid.SliceOfN(rapid.Custom(func(run *rapid.T) turn {
@@ -111,10 +109,10 @@ func steps() map[string]func(*player, *command) {
 		"open output": func(p *player, c *command) {
 			p.open(c, c.path, c.exec.Tunnel.Id, &c.output, c.body)
 		},
-		"print 1 byte":     printed(1),
-		"print 1000 bytes": printed(1000),
-		"print 32 KiB":     printed(shared.MaxPayload),
-		"read":             func(_ *player, c *command) { c.read() },
+		"print 1 byte": printed(1),
+		"print 1 KiB":  printed(1 << 10),
+		"print 32 KiB": printed(shared.MaxPayload),
+		"read":         func(_ *player, c *command) { c.read() },
 		"exit 0": func(_ *player, c *command) {
 			c.print(stFrame(`{"type":"exit","code":0}`), event{exitStatus, nil})
 			c.print(nil, event{noFrame, io.EOF})
@@ -138,7 +136,7 @@ func steps() map[string]func(*player, *command) {
 		"wait 1h":            wait(time.Hour),
 		"container exits":    container(exited, false),
 		"container refused":  container(refused, false),
-		"container given up": container(refused, true),
+		"container given up": container(exited, true),
 	}
 }
 
@@ -512,8 +510,8 @@ func wait(pause time.Duration) func(*player, *command) {
 	return func(*player, *command) { time.Sleep(pause) }
 }
 
-// container starts a container, which the guest answers with message. If it's late,
-// the host has given up before.
+// container starts a container, and the guest then sends message. If it's late, the
+// host has given up before and the guest refuses, but the exit may still come.
 func container(message string, late bool) func(*player, *command) {
 	return func(game *player, _ *command) {
 		ctx, cancel := context.WithCancel(game.t.Context())
@@ -525,12 +523,13 @@ func container(message string, late bool) func(*player, *command) {
 		if late {
 			cancel()
 			synctest.Wait()
+			game.send(game.t, callID, refused)
 		}
 
 		game.send(game.t, callID, message)
 		synctest.Wait()
 
-		if message == exited {
+		if message == exited && len(game.ended) == 0 {
 			<-game.exited
 		}
 	}
