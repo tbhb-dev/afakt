@@ -23,8 +23,8 @@ build_targets() {
     file="out/$name/$name-$platform$suffix"
     install -m 755 ".bazel-bin/cmd/$name/${binary}_/$binary$suffix" "$file"
     if [[ $platform == darwin_arm64 ]]; then
-      # afaktup starts no virtual machine, so it gets no entitlement.
-      if [[ $name != afaktup ]]; then
+      # Only a program that starts virtual machines gets the entitlement.
+      if [[ $name == afakt || $name == afakt-workload ]]; then
         sh cmd/afakt-workload/sign.sh "$file" --sign-only
         codesign --verify --strict "$file"
         # Verification alone also passes for what only Apple's linker signed.
@@ -42,7 +42,7 @@ build_targets() {
 # The guest pins its own architecture and Darwin mixes pure Go and cgo.
 case "$(uname -s)" in
 Linux)
-  commands=(//cmd/afakt //cmd/afakt-workload //cmd/afaktup)
+  commands=(//cmd/afakt //cmd/afakt-server //cmd/afakt-workload //cmd/afaktup)
   build_targets linux_amd64 "${commands[@]}"
   build_targets linux_amd64 //cmd/afakt-guest-init:guest_amd64
   build_targets linux_arm64 "${commands[@]}"
@@ -51,6 +51,7 @@ Linux)
   ;;
 Darwin)
   build_targets darwin_arm64 //cmd/afakt
+  build_targets darwin_arm64 //cmd/afakt-server
   build_targets darwin_arm64 //cmd/afakt-workload
   build_targets darwin_arm64 //cmd/afaktup
   ;;
