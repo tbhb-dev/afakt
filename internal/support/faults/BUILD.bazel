@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# The generate target writes it here, and git ignores it.
+repo_files(exclude = ["catalog.gen.go"])
+
+genrule(
+    name = "catalog",
+    srcs = ["//docs:fault_pages"],
+    outs = ["catalog.gen.go"],
+    cmd = "$(execpath //cmd/faultgen) -out $@ $(execpaths //docs:fault_pages)",
+    tools = ["//cmd/faultgen"],
+)
+
+# Writes the names into the source tree, for the tools outside Bazel.
+write_source_files(
+    name = "generate",
+    diff_test = False,
+    files = {"catalog.gen.go": ":catalog.gen.go"},
+)
+
+go_library(
+    name = "faults",
+    srcs = [
+        "catalog.gen.go",
+        "faults.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/support/faults",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/support/errs"],
+)
+
+go_test(
+    name = "faults_test",
+    srcs = ["faults_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":faults",
+        "//internal/support/errs",
+    ],
+)
