@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "kbcue",
-    srcs = ["schema.go"],
+    srcs = [
+        "check.go",
+        "schema.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -17,14 +20,21 @@ go_library(
         "//vendor/cuelang.org/go/cue",
         "//vendor/cuelang.org/go/cue/build",
         "//vendor/cuelang.org/go/cue/cuecontext",
+        "//vendor/cuelang.org/go/cue/errors",
         "//vendor/cuelang.org/go/cue/parser",
     ],
 )
 
 go_test(
     name = "kbcue_test",
-    srcs = ["schema_internal_test.go"],
+    srcs = [
+        "check_internal_test.go",
+        "schema_internal_test.go",
+    ],
     data = ["//docs:cue_schemas"] + glob(["testdata/**"]),
     embed = [":kbcue"],
-    deps = ["//internal/domain/kb"],
+    deps = [
+        "//internal/domain/kb",
+        "//internal/domain/kblint",
+    ],
 )

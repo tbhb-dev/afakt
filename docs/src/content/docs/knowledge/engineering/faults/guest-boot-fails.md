@@ -21,6 +21,12 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchGivesReason"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartKeepsLog"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartsKeepFewLogs"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestSlowStartKeepsLog"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
@@ -30,6 +36,8 @@ x-afakt-code:
     names: [launchLimit, removeFiles, guestReason]
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
     names: [refused]
+  - file: internal/adapter/outbound/vmprovider/launch.go
+    names: [failed, keepLog]
 ---
 
 # A workload fails to start
@@ -54,20 +62,20 @@ None.
 
 ## Detection
 
-`create` fails and `run` returns 125. If the guest says why it can't start the container, the error of both has that reason, after `container did not start`. If the guest stops during boot without a reason, both suggest two possible causes: the image, or the workspace disk. The real cause may be a different one.
+`create` fails and `run` returns 125. If the guest says why it can't start the container, the error of both has that reason, after `container did not start`. Both errors have the path of the supervisor's log, which has the supervisor's own reason, such as a missing right to start virtual machines. If the guest stops during boot without a reason, both also suggest two possible causes: the image, or the workspace disk.
 
 ## Handling
 
 ### What afakt does
 
-It stops the virtual machine and deletes its folder and its log. The guest's console output isn't recorded, so without a reason from the guest nothing shows what went wrong.
+It stops the virtual machine and deletes its folder. It saves the supervisor's log as `ID.failed.log` in the folder for logs, and keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. The guest's console output isn't recorded, so if the guest hangs, the log may not say why. A Ctrl-C deletes the log too.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
 
 ### What to do
 
-If the error has the guest's reason, fix that first, such as a program that the image lacks. Otherwise run the command again. If it keeps failing, close other programs first.
+If the error has the guest's reason, fix that first, such as a program that the image lacks. Otherwise read the log at the path in the error, and run the command again if that doesn't explain the failure. If it keeps failing, close other programs first.
 
 ### Not built yet
 
-Nobody has decided how to keep a failed boot's log, or how a worker's second try can work.
+Nobody has decided how to record the guest's console, or how a worker's second try can work.

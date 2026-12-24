@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x00\x00\x00O{\"jsonrpc\":\"2.0\",\"id\":\"g_01JFQ3K6Y8T2M4N6P8R0S2V4W6\",\"result\":{\"uptime_ms\":42}}")

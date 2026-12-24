@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+exec git init -q
+
+# A clean page, named relative to the working folder.
+stdin first.json
+af kb check --format hook
+stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes on any of 2 pages.\\n","hookEventName":"PostToolUse"}}$'
+! stderr .
+
+# A broken link in it.
+cp broken.txt docs/src/content/docs/first.md
+stdin first.json
+af kb check --format hook
+stdout 'af kb check: 1 error and 0 advice on 1 page\. Checked 2 pages\.\\ndocs/src/content/docs/first.md\\n  4:10 error link.broken: '
+! stdout 'Not shown here'
+! stderr .
+
+# An edit of the other page still counts that error.
+stdin second.json
+af kb check --format hook
+stdout 'af kb check: 1 error and 0 advice on 1 page\.'
+stdout 'Not shown here: 1 finding on docs/src/content/docs/first.md\.'
+! stdout 'no mistakes'
+! stdout 'link.broken'
+! stderr .
+
+# The command in the answer shows it.
+! af kb check --base '' --plain --all
+stdout '^docs/src/content/docs/first.md$'
+stdout '4:10 error link.broken: '
+
+# A file outside the knowledge base.
+stdin outside.json
+af kb check --format hook
+stdout '^{}$'
+! stderr .
+
+# Only the option selects this format.
+env AFAKT_OUTPUT=hook
+stdin first.json
+! af kb check
+! stdout .
+stderr 'usage'
+
+-- docs/src/content/docs/first.md --
+---
+title: First
+---
+[second](second.md)
+-- docs/src/content/docs/second.md --
+---
+title: Second
+---
+-- broken.txt --
+---
+title: First
+---
+[broken](missing.md)
+-- first.json --
+{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/first.md"}}
+-- second.json --
+{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/second.md"}}
+-- outside.json --
+{"hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"first.json"}}

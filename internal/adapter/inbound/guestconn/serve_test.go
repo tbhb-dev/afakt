@@ -67,6 +67,24 @@ type workload struct {
 	exited   chan guestv1.ContainerExitedParams
 	stop     func() error     // ends Serve, and returns its error
 	client   *http.ClientConn // of the session that command opened
+	// gate, once set, keeps the guest from reading until it closes.
+	gate atomic.Pointer[chan struct{}]
+}
+
+// gated is the guest's end of a connection, behind the workload's gate.
+type gated struct {
+	net.Conn
+
+	gate *atomic.Pointer[chan struct{}]
+}
+
+func (g gated) Read(data []byte) (int, error) {
+	count, err := g.Conn.Read(data)
+	if gate := g.gate.Load(); gate != nil {
+		<-*gate
+	}
+
+	return count, err //nolint:wrapcheck // as it is
 }
 
 func start(t *testing.T) *workload {
@@ -117,7 +135,7 @@ func (w *workload) dial() net.Conn {
 	guest, host := net.Pipe()
 	w.listener.conns <- host
 
-	return guest
+	return gated{guest, &w.gate}
 }
 
 // connect authenticates and starts HTTP/2, and sends no stream.
