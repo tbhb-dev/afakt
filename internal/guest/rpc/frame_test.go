@@ -32,6 +32,13 @@ func sessions(t *testing.T) (rpc.Session, rpc.Session) {
 
 	left, right := net.Pipe()
 
+	return connected(t, left, right)
+}
+
+// connected starts the host's session on left and the guest's on right.
+func connected(t *testing.T, left, right net.Conn) (rpc.Session, rpc.Session) {
+	t.Helper()
+
 	host, err := rpc.New(left, false)
 	if err != nil {
 		t.Fatal(err)

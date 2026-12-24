@@ -230,7 +230,9 @@ Where the code goes (proposed), below `internal/`:
 
 ## Unresponsive guest
 
-Every 5 seconds, the proxy sends the guest an HTTP/2 `PING`. After two missed answers, or as soon as the connection breaks, the session is over. The virtual machine keeps running.
+**Silence doesn't end a session on the same computer.** A laptop sleeps, or a busy machine pauses the guest or its supervisor, and a lost session can cost the work in the workload. So neither end sends an HTTP/2 `PING`. A call to a silent guest fails at its own time limit, and commands wait. A hostile guest would answer a `PING` anyway, so a limit wouldn't protect the host. A worker on another computer will need such a limit, together with a way to connect again and continue. That isn't built.
+
+The session is over when the connection breaks, a newer session takes its place, the guest breaks the protocol, or somebody stops the workload. After a break, the virtual machine keeps running:
 
 1. The proxy fails nothing yet. Open calls wait.
 2. Meanwhile, the guest agent dials again every 100 milliseconds, and programs in the containers run on.
@@ -357,8 +359,8 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them.
-- **A guest that doesn't answer** keeps running, and commands wait for it. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then.
-- **Two time limits differ.** The guest has 60 seconds to connect after the boot, and 1 second to power off after it has saved its disks.
+- **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
+- **The time limits differ from the design.** The guest has 60 seconds to connect after the boot, and 1 second to power off after it has saved its disks.
 - **The host doesn't store logs.** Output stays in the guest.
 - **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.

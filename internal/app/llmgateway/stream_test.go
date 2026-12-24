@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -41,10 +42,15 @@ func answers(header http.Header, body io.Reader) provider {
 	}
 }
 
+// full is a provider that answers each request.
+func full(ctx context.Context, sent port.ModelRequest) (port.ModelResponse, error) {
+	return answers(http.Header{}, strings.NewReader("answer"))(ctx, sent)
+}
+
 func binding() llmgateway.Binding {
 	return llmgateway.Binding{
 		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
-		Profile: "profile",
+		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "test"},
 	}
 }
 
@@ -105,7 +111,8 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 	logged := log.String()
 	if strings.Count(logged, "\n") != 1 || strings.Contains(logged, token) ||
 		strings.Contains(logged, errStatusLine.Error()) ||
-		!strings.Contains(logged, "workload_id=workload profile=profile") {
+		!strings.Contains(logged, "workload_id=workload profile=claude-code:test "+
+			"secret_id=secret secret_version=1 ") {
 		t.Fatalf("unexpected request log %q", logged)
 	}
 
@@ -257,9 +264,6 @@ func blockedStates() map[string]blocked {
 		body := io.NopCloser(held{ctx})
 
 		return port.ModelResponse{Status: http.StatusOK, Header: nil, Body: body}, nil
-	})
-	full := provider(func(ctx context.Context, sent port.ModelRequest) (port.ModelResponse, error) {
-		return answers(http.Header{}, strings.NewReader("answer"))(ctx, sent)
 	})
 
 	return map[string]blocked{

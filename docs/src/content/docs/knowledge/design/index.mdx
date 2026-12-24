@@ -33,6 +33,7 @@ Each component has a folder, `components/<group>/<slug>/`, with one page per tab
 - `code.mdx` is the **Code** tab, and every component has one.
   - It has any number of example H2s, each with at least one `<Example>`.
   - The last H2 is `Props`. Under it comes one H3 per exported component, named as exported, each with `<PropsTable source={…} of="<Name>" />`.
+  - The table comes from the component's types and doc comments, so give every prop a `/** … */` comment. The build fails when a table is empty, or a prop has no description or an `unknown` type.
 - `accessibility.mdx` is the **Accessibility** tab, and every component has one. It has the H2 `Keyboard and speech`.
 - `specifications.mdx` is the optional **Specifications** tab. Its H2s hold token tables rendered from `@afakt/tokens`.
 

@@ -7,7 +7,9 @@ package root
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -54,7 +56,8 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 
 var errCompletion = errors.New("shell completion is unavailable")
 
-// Execute redacts diagnostics before reporting them, preserving usage errors and hints.
+// Execute takes credentials out of an error before it reports it, and keeps its
+// exit status, format and hint.
 func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	var mode cmdutil.OutputMode
 
@@ -68,14 +71,74 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 
 	cmd.SetArgs(append([]string{}, args...))
 
-	err := cmd.ExecuteContext(ctx)
-	if flag, ok := errors.AsType[*cmdutil.FlagError](err); ok {
+	ran, err := cmd.ExecuteContextC(ctx)
+
+	return cmdutil.Exit(printable(ran, err), cmd.ErrOrStderr(), mode)
+}
+
+// safeError replaces the text of an error. Exit still finds the status and the
+// format of the original.
+type safeError struct {
+	text string
+	err  error
+}
+
+func (e *safeError) Error() string { return e.text }
+func (e *safeError) Unwrap() error { return e.err }
+
+// printable takes credentials out of the text of err.
+func printable(ran *cobra.Command, err error) error {
+	flag, usage := errors.AsType[*cmdutil.FlagError](err)
+	if usage {
 		flag.Err = config.SafeFlagError(flag.Err)
-	} else if _, coded := cmdutil.ErrorCode(err); err != nil && !coded {
-		err = config.SafeFlagError(err)
 	}
 
-	return cmdutil.Exit(err, cmd.ErrOrStderr(), mode)
+	// Exit writes only the message of a coded error, even from inside a safeError.
+	if _, coded := cmdutil.ErrorCode(err); err == nil || coded {
+		return err
+	}
+
+	text := cutURLs(err.Error())
+	if usage || service(ran) {
+		text = config.SafeFlagError(err).Error()
+	}
+
+	return &safeError{text: text, err: err}
+}
+
+// service reports whether ran belongs to the server or the worker. The root
+// command counts too, because it doesn't tell which command was meant.
+func service(ran *cobra.Command) bool {
+	path := strings.Fields(ran.CommandPath())
+
+	return len(path) < 2 || path[1] == "server" || path[1] == "worker"
+}
+
+var (
+	// A URL ends at a space. The punctuation before that belongs to the sentence.
+	urls = regexp.MustCompile(`(\w*)://(\S*?)(["'):;,.\]]*(?:\s|$))`)
+	// An address can have a user and a query, and an image can have a digest.
+	// Any other at sign can be part of a password that nobody escaped.
+	clearAddress = regexp.MustCompile(`^(?:[^/?#@]*@)?([^?#@]*(?:@sha\d+:[^?#@]*)?)(?:[?#][^@]*)?$`)
+)
+
+// cutURLs removes the user, the password, the query and the fragment of each URL.
+// It hides the whole address when it can't tell where the password ends.
+func cutURLs(text string) string {
+	return urls.ReplaceAllStringFunc(text, func(match string) string {
+		found := urls.FindStringSubmatch(match)
+		scheme, address, end := found[1], found[2], found[3]
+
+		if scheme == "file" && !strings.Contains(address, "://") {
+			return match
+		}
+
+		if kept := clearAddress.FindStringSubmatch(address); kept != nil {
+			return scheme + "://" + kept[1] + end
+		}
+
+		return scheme + "://[hidden]" + end
+	})
 }
 
 // Guest arguments after the separator are passed through unchanged.

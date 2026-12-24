@@ -2,7 +2,7 @@ import React from 'react'
 import { AlarmPriority, AlarmState } from '../AlarmBadge/AlarmBadge'
 import '../Designed/Designed.css'
 
-type Alarm = {
+export type Alarm = {
   tag: string
   description: string
   action: string
@@ -13,7 +13,10 @@ type Alarm = {
   activeSeconds: number
 }
 
-export function AlarmSummary({ alarms }: { alarms: Alarm[] }) {
+export function AlarmSummary({ alarms }: {
+  /** The alarms. The table puts the highest priority first, and then the longest active. */
+  alarms: Alarm[]
+}) {
   const rows = [...alarms].sort((a, b) => a.priority - b.priority || b.activeSeconds - a.activeSeconds)
   return (
     <div className="alarm-table" role="region" aria-label="Alarm summary" tabIndex={0}>

@@ -6,7 +6,7 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:19Z"
+  at: "2026-12-24T10:45:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -87,7 +87,7 @@ For `R`, the supervisor opens a stream to the guest. Then it copies bytes in bot
 
 Each virtual machine has one vsock connection. At boot, the guest dials the host on port 29173. The supervisor accepts one connection within a minute and then closes the port. A second connection from the guest fails.
 
-`yamux` divides that connection into streams, one for each call. A guest that doesn't answer keeps running, and commands wait for it. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then.
+`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks whether the guest answers, and logs when that changes. Neither end closes the connection because the other one is silent, so commands wait. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then. If the supervisor's process ends, macOS ends the virtual machine with it.
 
 **Frames.** Every message on a stream is a 4-byte length, in big-endian order, and then a protobuf message of at most 65,536 bytes. It has three fields: `kind`, `data`, and `offset`.
 
