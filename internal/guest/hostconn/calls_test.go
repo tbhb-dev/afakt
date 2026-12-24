@@ -205,9 +205,15 @@ func TestSlowHost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		session, _ := dial(t, peer{nil, nil}.ServeHTTP)
 
+		began := time.Now()
+
 		// The test would hang here without a deadline on Send.
 		for session.Send(make([]byte, shared.MaxMessage)) == nil {
 			synctest.Wait()
+		}
+
+		if waited := time.Since(began); waited != time.Minute {
+			t.Errorf("lost after %v", waited)
 		}
 	})
 }

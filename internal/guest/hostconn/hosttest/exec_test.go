@@ -15,6 +15,8 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
@@ -26,12 +28,23 @@ import (
 func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	t.Helper()
 
+	listener := loopback(t)
+
+	return openSession(t, listener, func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
+	})
+}
+
+func openSession(
+	t *testing.T, listener net.Listener, dial func(context.Context) (net.Conn, error),
+) (*hostconn.Session, *guestconn.Control) {
+	t.Helper()
+
 	host, guest, err := shared.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	listener := loopback(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	ready := make(chan *guestconn.Control, 1)
 	done := make(chan error, 1)
@@ -52,10 +65,7 @@ func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	})
 
 	session, err := hostconn.Connect(ctx, hostconn.Config{
-		Guest: guest, SequenceFile: filepath.Join(t.TempDir(), "sequence"),
-		Dial: func(ctx context.Context) (net.Conn, error) {
-			return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
-		},
+		Guest: guest, SequenceFile: filepath.Join(t.TempDir(), "sequence"), Dial: dial,
 	})
 	if err != nil || session == nil {
 		panic(err)
@@ -271,7 +281,7 @@ func TestExecSlowReader(t *testing.T) {
 	code := 0
 	bulk := bytes.Repeat([]byte("abcdefgh"), 1<<17)
 	writeLog(t, log, tasklog.Stdout, bulk)
-	_, stuck := openExec(t, session, control, "stuck", log, nil, &code)
+	unread, stuck := openExec(t, session, control, "stuck", log, nil, &code)
 
 	type running struct {
 		exec *guestconn.Exec
@@ -289,7 +299,6 @@ func TestExecSlowReader(t *testing.T) {
 		commands = append(commands, running{exec, done})
 	}
 
-	// The guest drops a tunnel that nobody reads for 2 seconds, so none may wait for its turn.
 	var readers sync.WaitGroup
 	for _, command := range commands {
 		readers.Go(func() { checkExec(t, command.exec, command.done, bulk, nil, 0, &code) })
@@ -297,9 +306,11 @@ func TestExecSlowReader(t *testing.T) {
 
 	readers.Wait()
 
+	_ = unread.Close()
+
 	err := <-stuck
 	if err == nil {
-		t.Fatal("the unread tunnel did not time out")
+		t.Fatal("the unread tunnel succeeded")
 	}
 
 	// The detached command can still write enough to roll over both files.
@@ -351,4 +362,57 @@ func TestExecDetachIdle(t *testing.T) {
 	if err == nil {
 		t.Fatal("expired tunnel accepted")
 	}
+}
+
+// Whoever reads the output may pause at any point, also before its end.
+func TestExecPausedReader(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		session, control, _ := pipeSession(t)
+		log := createLog(t, "less")
+		code := 0
+		bulk := bytes.Repeat([]byte("abcdefgh"), 1<<14)
+		writeLog(t, log, tasklog.Stdout, bulk)
+		log.Close()
+
+		exec, done := openExec(t, session, control, "less", log, nil, &code)
+
+		time.Sleep(time.Hour)
+
+		frame, err := exec.ReadFrame()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		time.Sleep(time.Hour)
+		checkExec(t, exec, done, bulk[len(frame.Data):], nil, 0, &code)
+	})
+}
+
+// The end of its context ends a tunnel whose reader pauses.
+func TestExecPausedReaderCanceled(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		for _, size := range []int{1 << 20, 98290} { // blocks output, and only its status
+			session, control, _ := pipeSession(t)
+			log := createLog(t, "less")
+			writeLog(t, log, tasklog.Stdout, make([]byte, size))
+			log.Close()
+
+			exec, code := control.OpenExec("less"), 0
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+
+			go func() { done <- session.ServeExec(ctx, "less", exec.Tunnel, log, process{&code}) }()
+
+			time.Sleep(time.Hour)
+			cancel()
+
+			if <-done == nil {
+				t.Error("a canceled tunnel succeeded")
+			}
+		}
+	})
 }

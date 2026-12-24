@@ -17,7 +17,8 @@ import (
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
-const execTimeout = 2 * time.Second
+// openTimeout is how long a host that's paused may take to accept a stream.
+const openTimeout = time.Minute
 
 // Process gives the recorded exit code of a command, even after it exits.
 // A code is 0 to 255. A nil code means its exit code is lost. The wait respects ctx.
@@ -54,7 +55,7 @@ func (s *Session) ServeExec(
 	body, send := net.Pipe()
 	defer func() { _, _ = send.Close(), body.Close() }()
 
-	timer := time.AfterFunc(execTimeout, cancel)
+	timer := time.AfterFunc(openTimeout, cancel)
 	response, err := s.post(ctx, "/v1/execs/"+taskID, tunnel.Id, body)
 
 	timer.Stop()
@@ -64,6 +65,9 @@ func (s *Session) ServeExec(
 	}
 
 	defer func() { _ = response.Close() }()
+
+	// A reader may pause for any time, so only the end of ctx unblocks a write.
+	defer context.AfterFunc(ctx, func() { _, _ = body.Close(), response.Close() })()
 
 	// Detect a reset even while waiting for output from a quiet command.
 	ended := make(chan error, 1)
@@ -82,9 +86,6 @@ func (s *Session) ServeExec(
 
 	// Deliver EOF after the status and wait for the host to finish the stream.
 	_ = send.Close()
-
-	timer = time.AfterFunc(execTimeout, cancel)
-	defer timer.Stop()
 
 	err = <-ended
 	if err != nil {
@@ -153,7 +154,5 @@ func sendStatus(send net.Conn, status guestv1.ExecStatus) error {
 }
 
 func sendFrame(send net.Conn, frame shared.Frame) error {
-	_ = send.SetWriteDeadline(time.Now().Add(execTimeout))
-
 	return shared.WriteFrame(send, frame) //nolint:wrapcheck // reports a frame write failure
 }

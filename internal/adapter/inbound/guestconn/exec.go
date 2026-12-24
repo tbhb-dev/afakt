@@ -18,12 +18,20 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const execPrefix, tunnelHeader, exitGrace = "/v1/execs/", "Afakt-Tunnel", time.Second
+const (
+	execPrefix, tunnelHeader, exitGrace = "/v1/execs/", "Afakt-Tunnel", time.Second
+	// openTimeout is how long the guest may take to open a command's streams
+	// after its answer. A session survives a guest that pauses for a minute, so
+	// a command has to as well.
+	openTimeout = time.Minute
+)
 
-// ErrExecClosed is returned by Exec.ReadFrame after Close.
 var (
+	// ErrExecClosed is returned by Exec.ReadFrame after Close.
 	ErrExecClosed = errors.New("command tunnel closed")
-	errAfterExit  = errors.New("data after exit status")
+	// ErrNotOpened is a stream of a command that the guest didn't open in time.
+	ErrNotOpened = errors.New("guest didn't open the command's stream in time")
+	errAfterExit = errors.New("data after exit status")
 )
 
 type tunnelEntry struct {
@@ -57,6 +65,47 @@ func (r *execRegistry) claim(id, path string) (*tunnelEntry, int) {
 	entry.open = true
 
 	return entry, http.StatusOK
+}
+
+// expire refuses the stream with this ID from now on, unless it's open.
+func (r *execRegistry) expire(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	entry, ok := r.tunnels[id]
+	if !ok || entry.open {
+		return false
+	}
+
+	entry.expired = true
+
+	return true
+}
+
+// awaitStreams starts the time that the guest has to open the streams in the
+// params of a call that it answered.
+func (c *Control) awaitStreams(params any) {
+	var tunnel *guestv1.ExecTunnel
+
+	switch params := params.(type) {
+	case guestv1.ExecParams:
+		tunnel = params.Tunnel
+	case guestv1.ContainerStartParams:
+		tunnel = params.Tunnel
+	case guestv1.AttachParams:
+		tunnel = &params.Tunnel
+	}
+
+	if tunnel == nil {
+		return
+	}
+
+	c.execs.mu.Lock()
+	defer c.execs.mu.Unlock()
+
+	if entry, ok := c.execs.tunnels[tunnel.Id]; ok {
+		time.AfterFunc(openTimeout, entry.exec.expire)
+	}
 }
 
 // ExecFrame is one frame from a command's output stream.
@@ -131,18 +180,23 @@ func (e *Exec) Close() error {
 	return nil
 }
 
+// expire gives up on the streams that the guest hasn't opened. A command goes on
+// without its input.
+func (e *Exec) expire() {
+	if e.execs.expire(e.Tunnel.Id) {
+		e.stop(ErrNotOpened)
+	} else if e.execs.expire(e.Tunnel.InputId) {
+		e.endInput(ErrNotOpened)
+	}
+}
+
 func (e *Exec) stop(err error) {
 	e.stopDo.Do(func() {
 		e.stopErr.Store(&err)
 		close(e.stopped)
 		e.endInput(err)
-		e.execs.mu.Lock()
-		for _, id := range []string{e.Tunnel.Id, e.Tunnel.InputId} {
-			if entry, ok := e.execs.tunnels[id]; ok && !entry.open {
-				entry.expired = true
-			}
-		}
-		e.execs.mu.Unlock()
+		e.execs.expire(e.Tunnel.Id)
+		e.execs.expire(e.Tunnel.InputId)
 	})
 }
 

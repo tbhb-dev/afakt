@@ -4,6 +4,7 @@
 package hosttest_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -280,4 +282,95 @@ func callEach(t *testing.T, control *guestconn.Control) {
 	term := guestv1.SignalParams{TaskId: &id, Signal: "TERM"} //nolint:exhaustruct_v5 // a task
 	call("signal", term)
 	call("shutdown", guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: nil})
+}
+
+// pausing holds up what the guest sends until a time, so that neither end gets an
+// answer from the other. Its queue is deeper than any test fills: HTTP/2 writes
+// with a mutex held, and virtual time stands still while something waits for one.
+type pausing struct {
+	net.Conn
+
+	until  *atomic.Pointer[time.Time]
+	queue  chan []byte
+	closed chan struct{}
+	stop   func()
+}
+
+func (p *pausing) Write(data []byte) (int, error) {
+	select {
+	case p.queue <- bytes.Clone(data):
+		return len(data), nil
+	case <-p.closed:
+		return 0, net.ErrClosed
+	}
+}
+
+func (p *pausing) Close() error {
+	p.stop()
+
+	return p.Conn.Close() //nolint:wrapcheck // as it is
+}
+
+func (p *pausing) send() {
+	for {
+		select {
+		case data := <-p.queue:
+			if until := p.until.Load(); until != nil {
+				time.Sleep(time.Until(*until))
+			}
+
+			_, _ = p.Conn.Write(data)
+		case <-p.closed:
+			return
+		}
+	}
+}
+
+// pipeSession opens a session in memory, for virtual time, and returns what
+// pauses its guest.
+func pipeSession(t *testing.T) (*hostconn.Session, *guestconn.Control, func(time.Duration)) {
+	t.Helper()
+
+	closed, until := make(chan struct{}), new(atomic.Pointer[time.Time])
+	listener := &memory{make(chan net.Conn), closed, sync.OnceFunc(func() { close(closed) })}
+	session, control := openSession(t, listener, func(context.Context) (net.Conn, error) {
+		near, far := net.Pipe()
+		listener.conns <- far
+
+		gone := make(chan struct{})
+		conn := &pausing{
+			near, until, make(chan []byte, 1<<10), gone, sync.OnceFunc(func() { close(gone) }),
+		}
+
+		go conn.send()
+
+		return conn, nil
+	})
+
+	return session, control, func(pause time.Duration) {
+		until.Store(new(time.Now().Add(pause)))
+	}
+}
+
+// A machine that's busy or asleep keeps its session for a minute.
+func TestPause(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		session, control, pause := pipeSession(t)
+
+		go func() { _ = session.Serve(t.Context(), calls()) }()
+
+		for _, length := range []time.Duration{11 * time.Second, 30 * time.Second, time.Minute} {
+			pause(length)
+			time.Sleep(length + time.Second)
+
+			health := guestv1.HealthParams{UnderscoreMeta: nil}
+
+			err := control.Call(t.Context(), "health", health, nil)
+			if err != nil {
+				t.Fatalf("after a pause of %v: %v", length, err)
+			}
+		}
+	})
 }

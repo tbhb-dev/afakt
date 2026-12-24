@@ -232,7 +232,7 @@ Where the code goes (proposed), below `internal/`:
 
 ## Unresponsive guest
 
-Every 5 seconds, the proxy sends the guest an HTTP/2 `PING`. After two missed answers, or as soon as the connection breaks, the session is over. The virtual machine keeps running.
+After 5 seconds without a frame from the guest, the proxy sends it an HTTP/2 `PING`. If no answer comes within 60 seconds, or as soon as the connection breaks, the session is over. The virtual machine keeps running.
 
 1. The proxy fails nothing yet. Open calls wait.
 2. Meanwhile, the guest agent dials again every 100 milliseconds, and programs in the containers run on.

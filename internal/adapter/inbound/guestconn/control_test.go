@@ -48,7 +48,9 @@ func (w *workload) command(t *testing.T) (*io.PipeWriter, io.ReadCloser) {
 		t.Context(), http.MethodPost, "http://host/v1/control", body,
 	)
 
-	response, err := w.session(t, "1").RoundTrip(request)
+	w.client = w.session(t, "1")
+
+	response, err := w.client.RoundTrip(request)
 	if err != nil || response == nil || response.StatusCode != http.StatusOK {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
@@ -375,7 +377,7 @@ func TestStalledMessage(t *testing.T) {
 	})
 }
 
-// A guest that stops reading has 10 seconds for a message that waits.
+// A guest that stops reading has a minute for a message that waits.
 func TestStoppedReading(t *testing.T) {
 	t.Parallel()
 
@@ -391,7 +393,7 @@ func TestStoppedReading(t *testing.T) {
 		first := machine.call(t.Context(), "exec", params)
 		second := machine.call(t.Context(), "exec", params)
 
-		time.Sleep(10*time.Second - time.Nanosecond)
+		time.Sleep(time.Minute - time.Nanosecond)
 
 		if machine.reason() != nil {
 			t.Fatal("ended early")

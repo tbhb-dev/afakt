@@ -25,8 +25,11 @@ import (
 
 const (
 	retryDelay = 100 * time.Millisecond
-	// writeTimeout is how long a message may wait for a host to read.
-	writeTimeout = 10 * time.Second
+	// writeTimeout is how long a message may wait for a host to read, and
+	// pingTimeout how long a host may take to answer a PING. A busy or sleeping
+	// machine pauses for that long without losing the session.
+	writeTimeout = time.Minute
+	pingTimeout  = time.Minute
 	pingInterval = 5 * time.Second
 	// What the host can send ahead on one stream, and on all 144 together.
 	streamWindow     = 64 << 10
@@ -132,7 +135,7 @@ func attempt(ctx context.Context, config Config) (*Session, error) {
 			MaxReceiveBufferPerStream:     streamWindow,
 			MaxReceiveBufferPerConnection: connectionWindow,
 			SendPingTimeout:               pingInterval,
-			PingTimeout:                   pingInterval,
+			PingTimeout:                   pingTimeout,
 		},
 	}
 

@@ -135,7 +135,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 
 	select {
 	case got := <-waiting.answer:
-		return got.into(result)
+		return c.finish(got, params, result)
 	case <-ctx.Done():
 		c.abandon(callID)
 	case <-c.done:
@@ -144,7 +144,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	// An answer that's already here counts.
 	select {
 	case got := <-waiting.answer:
-		return got.into(result)
+		return c.finish(got, params, result)
 	default:
 		return fmt.Errorf("%w: %w", ErrNoAnswer, cmp.Or(ctx.Err(), ErrSessionEnded))
 	}
@@ -210,6 +210,16 @@ func (c *Control) abandon(callID string) {
 		case <-c.done:
 		}
 	}()
+}
+
+// finish decodes an answer. A command's streams have to follow it.
+func (c *Control) finish(got answer, params, result any) error {
+	err := got.into(result)
+	if err == nil {
+		c.awaitStreams(params)
+	}
+
+	return err
 }
 
 func (a answer) into(result any) error {
