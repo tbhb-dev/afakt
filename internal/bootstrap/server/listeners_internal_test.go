@@ -37,6 +37,18 @@ func requireOK(t *testing.T, err error) {
 	}
 }
 
+// socketFolder returns a private folder whose path is short enough for a socket.
+func socketFolder(t *testing.T) string {
+	t.Helper()
+
+	//nolint:usetesting // Bazel's own folder is too long for a socket.
+	folder, err := os.MkdirTemp("/tmp", "afakt")
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
+
+	return folder
+}
+
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	if record.Message == "listening" {
 		record.Attrs(func(attr slog.Attr) bool {

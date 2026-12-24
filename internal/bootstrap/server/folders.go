@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package server
 
 import (
@@ -11,7 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
+
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -34,8 +33,9 @@ func trustedPath(path string) (string, error) {
 			return "", fmt.Errorf("inspect the folder: %w", err)
 		}
 
-		if replaceable(info) {
-			return "", fmt.Errorf("another user can change %q: %w", next, os.ErrPermission)
+		owner, known := host.Owner(info)
+		if !known || replaceable(owner, info.Mode()) {
+			return "", fmt.Errorf("%q isn't safe from other users: %w", next, os.ErrPermission)
 		}
 
 		if info.Mode().Type() != fs.ModeSymlink {
@@ -62,12 +62,7 @@ func trustedPath(path string) (string, error) {
 // replaceable says that a user other than root and this one owns the file, or can
 // replace what's in the folder. In a sticky folder, such as /tmp, only the owner of an
 // entry can do that. The mode of a link means nothing.
-func replaceable(info fs.FileInfo) bool {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Uid != 0 && !owned(info) {
-		return true
-	}
-
-	return info.Mode().Type() != fs.ModeSymlink &&
-		info.Mode().Perm()&othersWrite != 0 && info.Mode()&fs.ModeSticky == 0
+func replaceable(owner int, mode fs.FileMode) bool {
+	return owner != 0 && owner != os.Geteuid() ||
+		mode.Type() != fs.ModeSymlink && mode.Perm()&othersWrite != 0 && mode&fs.ModeSticky == 0
 }

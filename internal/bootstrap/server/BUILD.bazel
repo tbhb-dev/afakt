@@ -10,8 +10,7 @@ go_library(
     name = "server",
     srcs = [
         "doc.go",
-        "folders_unix.go",
-        "folders_windows.go",
+        "folders.go",
         "listeners.go",
         "run.go",
         "secrets.go",
@@ -36,6 +35,7 @@ go_library(
         "//internal/config",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/driver/files/host",
         "//vendor/go.temporal.io/sdk/client",
     ],
 )
@@ -48,7 +48,7 @@ go_test(
         "run_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
-        "signin_unix_internal_test.go",
+        "signin_internal_test.go",
         "socket_unix_internal_test.go",
         "store_internal_darwin_test.go",
         "store_internal_test.go",

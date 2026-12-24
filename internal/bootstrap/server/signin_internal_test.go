@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package server
 
 import (
@@ -18,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -27,7 +24,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-const createRoute = "POST /api/v1/secrets"
+const (
+	createRoute = "POST /api/v1/secrets"
+	private     = 0o700
+)
 
 func signIn() string {
 	return `{"name":"claude","type":"claude-code-oauth-token","value":"` +
@@ -145,7 +145,7 @@ func checkRestart(
 	t.Helper()
 
 	// A killed server leaves the home of a check behind.
-	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), folderMode))
+	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
 
 	server := startSignIns(t, logs, state, values, nil)
 	checkKept(t, state, values, 1)
@@ -180,7 +180,7 @@ func TestSignInSurvivesRestart(t *testing.T) {
 	})
 
 	status, answer := server.send(createRoute, signIn())
-	if status != http.StatusCreated || mode != fs.ModeDir|folderMode ||
+	if status != http.StatusCreated || mode != fs.ModeDir|private ||
 		filepath.Dir(home) != filepath.Join(state, signInFolder) {
 		t.Errorf("create: %d %s, home %q with mode %v", status, answer, home, mode)
 	}
@@ -283,23 +283,12 @@ func TestSignInNeedsDisk(t *testing.T) {
 	}
 }
 
-// foreignInfo is a private folder of a user who is neither root nor this one.
-type foreignInfo struct{ fs.FileInfo }
-
-func (foreignInfo) Sys() any {
-	var stat syscall.Stat_t
-
-	stat.Uid = 1 + uint32(os.Geteuid()) // #nosec G115 -- Any other user.
-
-	return &stat
-}
-
 func TestSignInHomes(t *testing.T) {
 	t.Parallel()
 
 	root := stateFolder(t)
 	moved := filepath.Join(root, "moved")
-	requireOK(t, os.MkdirAll(moved, folderMode))
+	requireOK(t, os.MkdirAll(moved, private))
 
 	open := func(folder string) error {
 		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
@@ -322,7 +311,7 @@ func TestSignInHomes(t *testing.T) {
 	} {
 		store := filepath.Join(root, name, "run")
 		left := filepath.Join(store, signInFolder, "home-left")
-		requireOK(t, errors.Join(os.MkdirAll(left, folderMode), prepare(store)))
+		requireOK(t, errors.Join(os.MkdirAll(left, private), prepare(store)))
 
 		cfg, want := listenerConfig("", ""), "<nil>"
 		cfg.Folders.Store = store
@@ -342,8 +331,7 @@ func TestSignInHomes(t *testing.T) {
 		}
 	}
 
-	info, err := os.Stat(root)
-	if err != nil || replaceable(info) || !replaceable(foreignInfo{info}) {
-		t.Errorf("only another user's folder is unsafe: %v, %v", info, err)
+	if replaceable(os.Geteuid(), private) || !replaceable(os.Geteuid()+1, private) {
+		t.Error("another user's folder has to be unsafe, and only that one")
 	}
 }
