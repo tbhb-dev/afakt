@@ -6,13 +6,15 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T13:20:00Z"
+  at: "2026-12-24T16:43:32Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code:2.1.330
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-24T13:20:00Z"
+      surface: sdk-cli
+      session: sha-256-64:0a6c78d5c25e47c4
+      at: "2026-12-24T16:43:32Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 ---
@@ -222,8 +224,8 @@ Where the code goes (proposed), below `internal/`:
 | Package | Contents | Part of |
 | --- | --- | --- |
 | `app/supervisor` | The supervisor's loop, how it ends, and the rule for the lease generation. The same on each system | `afakt-workload` |
-| `adapter/outbound/vz`, `cloudhypervisor`, and `hcs` | One driver each, which compiles on its own system only | `afakt-workload` |
-| `adapter/outbound/vmsandbox` | The launcher, Landlock, and the filter for Linux | `afakt-workload` |
+| `driver/macos/vz`, `driver/linux/cloudhypervisor`, and `driver/windows/hcs` | One driver each, which compiles on its own system only, as [`go-layout-011`](../../../../../../rules/engineering/go/layout.yaml#go-layout-011) demands | `afakt-workload` |
+| `driver/linux` | Beside the hypervisor's package, the launcher, Landlock, and the filter | `afakt-workload` |
 | `adapter/control` | The control socket, its key, and the files of the workload's folder | Both sides |
 | `adapter/outbound/supervisor`, `bootfiles`, and `cow` | Start and adopt a supervisor, download images, and copy disks | The worker, and `afakt` for `--local` |
 | `bootstrap/workload` | The one place that picks the driver | `afakt-workload` |
