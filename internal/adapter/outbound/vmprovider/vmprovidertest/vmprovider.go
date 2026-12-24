@@ -230,6 +230,7 @@ func (*guest) ExtractArchive(
 	return workload.ErrUnsupported
 }
 
+func (*guest) WorkDisk() string                     { return "" }
 func (g *guest) Shutdown(ctx context.Context) error { return g.Kill(ctx) }
 func (g *guest) Kill(context.Context) error {
 	g.mu.Lock()

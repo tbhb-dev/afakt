@@ -5,8 +5,8 @@ description: A restart ends every local workload. Their files stay, but afakt ca
 x-afakt-id: 01mafwgamte8y97dvcsy9r4qfx
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
@@ -59,7 +59,7 @@ It keeps each workload's files until someone runs `delete`. It can't start a los
 
 ### What to do
 
-Create new workloads. If you need work from an old one, copy its folder before you run `delete`. The work is in `workspace.ext4`, a Linux disk image that macOS can't open by itself.
+Create new workloads. If you need work from an old one, copy its folder before you run `delete`. `afakt workload view --local ID` shows the folder. The work is in its file `work`, a Linux disk image that macOS can't open by itself.
 
 ### Not built yet
 

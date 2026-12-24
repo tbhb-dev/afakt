@@ -25,6 +25,7 @@ import (
 const (
 	help            = "--help"
 	server          = "server"
+	worker          = "worker"
 	serverPortEnv   = "AFAKT_SERVER_PORT"
 	noUserConfigEnv = "AFAKT_NO_USER_CONFIG"
 )
@@ -200,6 +201,9 @@ func TestCodedErrors(t *testing.T) {
 
 	const redacted = "error: failure: invalid flag or value\n"
 
+	const redactedObject = `{"code":"failure","exit_code":1,"hint":"","message":"invalid flag or value",` +
+		`"schema_version":"v1"}` + "\n"
+
 	for _, item := range []struct {
 		err  error
 		want string
@@ -211,6 +215,7 @@ func TestCodedErrors(t *testing.T) {
 		{errAt, redacted},
 		{errQuestion, redacted},
 		{errNumber, redacted},
+		{&cmdutil.ModeError{Err: errAt, Mode: asJSON}, redactedObject},
 	} {
 		var stderr strings.Builder
 
@@ -282,7 +287,7 @@ func TestHelp(t *testing.T) {
 			t.Fatalf("%q: %s %s", args, &stdout, &stderr)
 		}
 
-		want := []string{"config", server, "worker", "version"}
+		want := []string{"config", server, worker, "version"}
 		if strings.Contains(args, " ") {
 			want = []string{
 				"start", "--port", "--no-user-config", "--postgres-url (AFAKT_POSTGRES_URL)",
@@ -315,7 +320,7 @@ nats_url="nats://file"`
 		t.Fatal(err)
 	}
 
-	for _, service := range []string{server, "server start", "worker", "worker start"} {
+	for _, service := range []string{server, "server start", worker, "worker start"} {
 		checkPrecedence(t, service, path)
 	}
 }
@@ -339,7 +344,7 @@ func checkPrecedence(t *testing.T, service, path string) {
 
 	port := uint16(8080)
 
-	if strings.HasPrefix(service, "worker") {
+	if strings.HasPrefix(service, worker) {
 		deps.WorkerRun, port = run, 8081
 	} else {
 		deps.ServerRun = run

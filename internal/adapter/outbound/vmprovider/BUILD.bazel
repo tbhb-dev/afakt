@@ -73,6 +73,7 @@ go_test(
     srcs = [
         "adopt_test.go",
         "disks_test.go",
+        "follow_test.go",
         "guestinput_test.go",
         "images_test.go",
         "list_test.go",

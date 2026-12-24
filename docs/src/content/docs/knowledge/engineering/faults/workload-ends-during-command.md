@@ -5,8 +5,8 @@ description: The connection to a running command breaks, and exec returns the sa
 x-afakt-id: 01mafncytpfndv6rhs0ryf1s8a
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: fail
@@ -52,7 +52,7 @@ None.
 
 ## Detection
 
-`exec` prints an error at once on standard error. `read length: EOF` doesn't say what ended, or whether the command finished.
+`exec` prints an error at once on standard error. `the output stream ended early read length: EOF` doesn't say what ended, or whether the command finished.
 
 ## Handling
 

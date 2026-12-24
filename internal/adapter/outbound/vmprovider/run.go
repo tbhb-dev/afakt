@@ -57,7 +57,8 @@ func (p Provider) Run(
 
 // Follow copies everything the main process prints, from its start, out of the
 // guest's log of it. A call has a time limit, so the next one goes on from where
-// the last one ended.
+// the last one ended. A call that fails is made again for as long as the
+// supervisor runs, because the workload runs as long.
 func (a *Attached) Follow(ctx context.Context, out, stderr io.Writer) {
 	go func() {
 		defer close(a.done)
@@ -66,16 +67,16 @@ func (a *Attached) Follow(ctx context.Context, out, stderr io.Writer) {
 
 		for {
 			conn, err := a.g.call(ctx, "RunContainer", req)
-			if err != nil {
+			if err == nil {
+				a.exit, a.err = readOutput(conn.Conn, out, stderr, &req.Offset)
+				_ = conn.Close()
+
+				if !errors.Is(a.err, errCut) {
+					return
+				}
+			} else if a.g.exited(0) || ctx.Err() != nil {
 				a.err = errors.Join(err)
 
-				return
-			}
-
-			a.exit, a.err = readOutput(conn.Conn, out, stderr, &req.Offset)
-			_ = conn.Close()
-
-			if !errors.Is(a.err, errCut) {
 				return
 			}
 

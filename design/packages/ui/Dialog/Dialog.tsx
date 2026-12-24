@@ -9,10 +9,15 @@ export function Dialog({
   children,
   defaultOpen = false,
 }: {
+  /** The element that opens the dialog. */
   trigger: React.ReactElement
+  /** The dialog's title, which also names it. */
   title: string
+  /** What the dialog is for, below the title. */
   description: string
+  /** The dialog's content, above its Close button. */
   children?: React.ReactNode
+  /** Starts with the dialog open. */
   defaultOpen?: boolean
 }) {
   return (
