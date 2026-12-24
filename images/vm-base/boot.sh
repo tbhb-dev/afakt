@@ -24,7 +24,9 @@ catatonit=$(sed -n 's/.*catatonit=\([0-9.]*\)-r.*/\1/p' "$source/build.sh")
 containerd=$(sh "$source/containerd-version.sh" "$source/../../go.mod")
 cp "$5" "$dir/afakt-limits"
 cp "$1" "$dir/worker"
-xcrun swiftc "$4" -o "$dir/boot"
+# Outside of Bazel, xcrun takes the Mac's everyday Xcode, so pass Bazel's pin.
+xcode=$(sed -n 's/^build:macos --action_env=DEVELOPER_DIR=//p' "$source/../../.bazelrc")
+DEVELOPER_DIR=${xcode:?.bazelrc pins no DEVELOPER_DIR for macOS} xcrun swiftc "$4" -o "$dir/boot"
 codesign -f -s - --entitlements "$2" "$dir/boot"
 tar -C "$dir" -xf "$3"
 cd "$dir"
