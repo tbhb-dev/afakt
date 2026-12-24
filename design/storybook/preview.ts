@@ -68,7 +68,6 @@ export default {
           'Foundation/Color/1 Scales': ['Theme', 'Neutrals', 'Compare Neutrals', 'Accents', 'Status-ready hues'],
           'Foundation/Spacing': ['Density', 'Scale'],
           'Foundation/Typography/1 Specimen': ['Character Set', 'Type Scale', 'Matching Heights', 'Legibility', 'Figures'],
-          'Components/Alarm badge': ['Default', 'Shelved', 'Suppressed By Design', 'Out Of Service', 'Disabled', 'High', 'Medium', 'Low', 'Details', 'Long Text', 'Empty', 'Hover', 'Focus'],
           'Components/Side panel': ['Default', 'Unavailable', 'Unselected', 'Loading', 'Current', 'Long Text', 'Read Only', 'Hover', 'Focus'],
           'Components/State chip': ['Default', 'Blocked', 'Alarm', 'Shelved', 'Disabled', 'Routine', 'Watch', 'Decision', 'Acknowledged', 'Unknown', 'Ended', 'Parent'],
         }

@@ -46,9 +46,9 @@ The routes for secrets and for the server's status answer only on that socket, a
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of requests to its API that it's working on (`requests`). That number leaves out requests for the status itself, `/healthz`, and `/readyz`.
 
-`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it stores nothing. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the server answers with status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
+`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it stores nothing. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
 
-Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store can't be reached during recovery, the server logs a warning and continues.
+Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store isn't available during recovery, the server logs a warning and continues.
 
 A server that's killed leaves its socket file behind. On Linux and macOS, the next server replaces that file if nothing answers on it, and if both the file and its folder are yours and the folder has mode `0700`. In any other folder, such as `/tmp`, it keeps the file and exits with an error, and you have to delete the file. If a program answers on the socket, the new server exits with `server-already-running`.
 
@@ -56,7 +56,7 @@ You can run the server on its own. Unless the options below name other services,
 
 The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
 
-With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start at the same time, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
+With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start together, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
@@ -165,7 +165,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `OTEL_TRACES_EXPORTER`
-: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last few seconds. Without the variable, or with `none`, it sends no traces.
+: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
@@ -190,7 +190,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/sign-ins/`
 : The server keeps a Claude token in a private folder here while `claude` checks it, and then deletes that folder. After a crash, the next start deletes it. If another user could change `sign-ins` or a folder above it, the server logs a warning and doesn't create secrets. Then, or with `--postgres-url`, it also leaves what a crash left there. A warning names the folder, so that you can delete it.
 
-Only `AFAKT_STORAGE_ASSETS` moves the database and `sign-ins` on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Each folder has its own database, so after you change the variable, the server doesn't show the records that it kept in the previous folder. The variable doesn't move the socket. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
+Only `AFAKT_STORAGE_ASSETS` moves the database and `sign-ins` on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. The socket doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
 
 On Linux and macOS, the server refuses a database folder that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them.
 

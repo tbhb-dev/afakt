@@ -39,7 +39,7 @@ function Queue({
     requestAnimationFrame(() => trigger.current?.focus())
   }
   return (
-    <Screen title="Replay queue" counts={{ 'Active alarms': 1 }}>
+    <Screen title="Replay queue" counts={{ now: 0, today: 1 }}>
       <section className="cell">
         <div className="row">
           Saved view · In flight{' '}
