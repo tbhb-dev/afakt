@@ -20,7 +20,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | D2 | `@afakt_rules_d2//:defs.bzl` | Use `d2_diagrams` to render SVG and PNG files and check them against the committed images and digests. |
 | Structurizr | `@afakt_rules_structurizr//:defs.bzl` | Export workspaces and check committed diagrams with `structurizr_workspace`. |
 | Go | `@afakt_rules_go//:defs.bzl` | Use `go_mod_tidy_test` for module consistency, `go_mod_scan_test` for dependency checks and `govulncheck_test` for reachable vulnerabilities. |
-| Playwright | `@afakt_rules_playwright//:defs.bzl` | Use `@afakt_rules_playwright//:chromium` for the pinned headless shell. |
+| Playwright | `@afakt_rules_playwright//:defs.bzl` | Test pages in the pinned Chromium with `playwright_js_test`. Rules can use `@afakt_rules_playwright//:chromium` directly. |
 | Python | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
 | Storybook | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
 | Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
