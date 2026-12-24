@@ -43,12 +43,6 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 		return 0, errors.Join(err)
 	}
 
-	state, err := term.MakeRaw(terminalFD)
-	if err != nil {
-		return 0, errors.Join(err)
-	}
-	defer func() { err = errors.Join(err, term.Restore(terminalFD, state)) }()
-
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -61,10 +55,21 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 		Size: &workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)},
 	}
 
-	proc, err := guest.Start(ctx, command, stdout, stderr)
+	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
+	// runs. Until then, it cancels ctx.
+	proc, err := await(ctx, nil, maybeStarted, func() (port.Process, error) {
+		return guest.Start(ctx, command, stdout, stderr)
+	})
 	if err != nil {
 		return 0, errors.Join(err)
 	}
+
+	state, err := term.MakeRaw(terminalFD)
+	if err != nil {
+		// Without its terminal, the shell would stay in the workload.
+		return 0, errors.Join(err, proc.Signal(workload.Kill))
+	}
+	defer func() { err = errors.Join(err, term.Restore(terminalFD, state)) }()
 
 	input := make(chan error, 1)
 
