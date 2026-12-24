@@ -48,6 +48,17 @@ type server struct {
 func start(t *testing.T, network string, uid int, creator fakeCreator) *server {
 	t.Helper()
 
+	return serve(t, network, func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, uid)
+	})
+}
+
+type registerFunc func(context.Context, *http.ServeMux, *slog.Logger) error
+
+// serve runs ServeListener with the routes that register adds.
+func serve(t *testing.T, network string, register registerFunc) *server {
+	t.Helper()
+
 	dir, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
 	requireOK(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
@@ -72,7 +83,7 @@ func start(t *testing.T, network string, uid int, creator fakeCreator) *server {
 		return <-done
 	}
 	log := slog.New(slog.NewTextHandler(&srv.logs, nil))
-	requireOK(t, httpapi.RegisterNewSecret(ctx, mux, log, creator, uid))
+	requireOK(t, register(ctx, mux, log))
 
 	// A request that runs the checks panics.
 	checks := httpapi.Checks{"down": nil}
