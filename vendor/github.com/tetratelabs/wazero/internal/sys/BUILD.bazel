@@ -13,7 +13,6 @@ vendored_library(
     deps = [
         "//vendor/github.com/tetratelabs/wazero/experimental/sys",
         "//vendor/github.com/tetratelabs/wazero/internal/descriptor",
-        "//vendor/github.com/tetratelabs/wazero/internal/fsapi",
         "//vendor/github.com/tetratelabs/wazero/internal/platform",
         "//vendor/github.com/tetratelabs/wazero/internal/sock",
         "//vendor/github.com/tetratelabs/wazero/internal/sysfs",

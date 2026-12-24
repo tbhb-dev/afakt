@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "scanner",
+    srcs = ["scanner.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/cue/scanner",
+    importpath = "cuelang.org/go/cue/scanner",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal/cueexperiment",
+    ],
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "identifier",
+    srcs = [
+        "identifier.go",
+        "mib.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/encoding/internal/identifier",
+    importpath = "golang.org/x/text/encoding/internal/identifier",
+    visibility = ["//vendor/golang.org/x/text/encoding:__subpackages__"],
+)
