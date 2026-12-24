@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+- name: allows internet access
+  rule: ../BareReaches.yml
+  input: A workload reaches the public internet.
+  want: ''
+
+- name: allows a network destination
+  rule: ../BareReaches.yml
+  input: The workload reaches a private network over a tunnel.
+  want: ''
+
+- name: allows hosts after a plural subject
+  rule: ../BareReaches.yml
+  input: Workloads reach the hosts that policy allows.
+  want: ''
+
+- name: allows a server after a perfect tense
+  rule: ../BareReaches.yml
+  input: The workload has reached the server.
+  want: ''
+
+- name: allows an address
+  rule: ../BareReaches.yml
+  input: A workload reaches an IPv6 address.
+  want: ''
+
+- name: allows a port
+  rule: ../BareReaches.yml
+  input: A command reaches a port that another container declares.
+  want: ''
+
+- name: allows a registry
+  rule: ../BareReaches.yml
+  input: A workload reaches the image registry.
+  want: ''
+
+- name: allows a computer
+  rule: ../BareReaches.yml
+  input: A packet reaches the remote computer.
+  want: ''
+
+- name: allows a destination before its relative clause
+  rule: ../BareReaches.yml
+  input: This is the server that a workload reaches.
+  want: ''
+
+- name: flags a catalog reaching a store
+  rule: ../BareReaches.yml
+  input: The catalog reaches the store.
+  contains: afakt.BareReaches
+
+- name: flags a network noun used as a modifier
+  rule: ../BareReaches.yml
+  input: A request reaches the server catalog.
+  contains: afakt.BareReaches
+
+- name: flags a network noun in a following phrase
+  rule: ../BareReaches.yml
+  input: The catalog reaches the store through a server.
+  contains: afakt.BareReaches
+
+- name: flags a non-network object before its relative clause
+  rule: ../BareReaches.yml
+  input: This is the store that a catalog reaches.
+  contains: afakt.BareReaches
