@@ -59,7 +59,7 @@ A command doesn't end, and doesn't print anything. `list` still shows the worklo
 
 Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, or when the guest closes its connection. Silence alone doesn't. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
 
-The guest still checks on its supervisor. So a supervisor that alone pauses for about 10 seconds or more still loses its workload, because the guest closes its connection.
+The guest still checks on its supervisor, so a supervisor that alone pauses for about 10 seconds or more still loses its workload, because the guest closes its connection.
 
 ### What to do
 
