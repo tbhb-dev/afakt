@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "doc.go",
         "health.go",
+        "llmprofiles.go",
         "newsecret.go",
         "secrets.go",
     ],
@@ -19,6 +20,7 @@ go_library(
     deps = [
         "//api/server/v1",
         "//internal/app/secrets",
+        "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/domain/typeid",
@@ -31,12 +33,16 @@ go_test(
     name = "httpapi_test",
     srcs = [
         "health_test.go",
+        "llmprofiles_test.go",
         "newsecret_test.go",
     ],
     deps = [
         ":httpapi",
+        "//api/server/v1",
         "//internal/app/secrets",
+        "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/support/wirecheck",
     ],
 )

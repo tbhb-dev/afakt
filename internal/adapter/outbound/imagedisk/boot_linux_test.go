@@ -85,10 +85,11 @@ func initramfs(program []byte) []byte {
 	return out.Bytes()
 }
 
-// TestKernelMounts needs /dev/kvm, and cloud-hypervisor and mkfs.erofs 1.7 or later on PATH:
+// TestKernelMounts needs /dev/kvm, and cloud-hypervisor and mkfs.erofs 1.7 or later on PATH. The
+// setting makes the binary static, because the VM has no libraries:
 //
 //	bazelisk build //images/kernel:virtio-amd64
-//	bazelisk run //internal/adapter/outbound/imagedisk:imagedisk_test -- \
+//	bazelisk run --@rules_go//go/config:pure //internal/adapter/outbound/imagedisk:imagedisk_test -- \
 //	  -test.run=KernelMounts -test.v -guest-kernel="$PWD/bazel-bin/images/kernel/virtio-amd64/kernel"
 //
 //nolint:paralleltest // It is the only test that boots.

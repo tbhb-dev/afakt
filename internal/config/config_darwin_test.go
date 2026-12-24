@@ -121,16 +121,18 @@ func TestMacNoHome(t *testing.T) {
 func TestMacSocket(t *testing.T) {
 	t.Chdir(t.TempDir())
 
+	const home = "/home"
+
 	settings := filepath.Join(t.TempDir(), "config.toml")
 	folder := "/" + macUserDir + "/run/server.sock"
 	// The longest path that fits has 103 bytes.
 	fits := "/" + strings.Repeat("h", 102-len(folder))
 
 	for _, test := range []struct{ home, file, want string }{
-		{"/home", "", "/home" + folder},
-		{"/home", "socket=''", "/home" + folder},
-		{"/home", "socket='/tmp/own.sock'", "/tmp/own.sock"},
-		{"/home", "unauthenticated_binds=['loopback']", ""},
+		{home, "", home + folder},
+		{home, "socket=''", home + folder},
+		{home, "socket='/tmp/own.sock'", "/tmp/own.sock"},
+		{home, "unauthenticated_binds=['loopback']", ""},
 		{"", "", ""},
 		{fits, "", fits + folder},
 		{fits + "h", "", ""},
