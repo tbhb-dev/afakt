@@ -327,7 +327,10 @@ journalctl
 jsonlog
 jsonproto
 junitxml
+kbcheck
+kbcue
 kbdinteractiveauthentication
+kblint
 keepalive
 keepends
 kexec

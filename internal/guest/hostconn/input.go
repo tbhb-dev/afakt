@@ -29,7 +29,7 @@ const resizeTimeout = 2 * time.Second
 // until the stream or the command ends. sent closes once the output's stream
 // has ended. Only the host's message ends the input itself.
 func (s *Session) serveInput(
-	ctx context.Context, taskID, tunnelID string, task *Task, sent <-chan struct{},
+	ctx context.Context, taskID, tunnelID string, process Process, sent <-chan struct{},
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -54,37 +54,17 @@ func (s *Session) serveInput(
 
 	// A host that waits to send more input must not outwait the command.
 	go func() {
-		_, _ = task.Process.ExitCode(ctx)
+		_, _ = process.ExitCode(ctx)
 
 		linger()
 		cancel()
 	}()
 
-	err = task.takeInput(ctx, cancel, body)
+	err = copyInput(ctx, process, body)
 
 	linger() // A write also fails when the command has just ended.
 
 	return err
-}
-
-// takeInput makes body the newest stream of the input. It ends the one before,
-// and waits until that one has written what had arrived, so that the process
-// gets each byte once and in order.
-func (t *Task) takeInput(ctx context.Context, cancel func(), body io.Reader) error {
-	written := make(chan struct{})
-	defer close(written)
-
-	t.mu.Lock()
-	replace, before := t.replace, t.written
-	t.replace, t.written = cancel, written
-	t.mu.Unlock()
-
-	if replace != nil {
-		replace()
-		<-before
-	}
-
-	return copyInput(ctx, t.Process, body)
 }
 
 // copyInput passes the frames of one stream on to the process. A canceled

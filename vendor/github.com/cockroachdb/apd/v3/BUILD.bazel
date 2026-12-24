@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "apd",
+    srcs = [
+        "bigint.go",
+        "bigint_go1.15.go",
+        "condition.go",
+        "const.go",
+        "context.go",
+        "decimal.go",
+        "decomposer.go",
+        "doc.go",
+        "error.go",
+        "form_string.go",
+        "format.go",
+        "loop.go",
+        "round.go",
+        "table.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cockroachdb/apd/v3",
+    importpath = "github.com/cockroachdb/apd/v3",
+    visibility = ["//visibility:public"],
+)

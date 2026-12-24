@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cueexperiment",
+    srcs = [
+        "exp.go",
+        "file.go",
+        "parse.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/cueexperiment",
+    importpath = "cuelang.org/go/internal/cueexperiment",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/internal/cueversion",
+        "//vendor/cuelang.org/go/internal/mod/semver",
+    ],
+)
