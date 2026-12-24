@@ -636,6 +636,7 @@ Sddl
 sdists
 seccomp
 secretprovider
+secretstore
 Segoe
 selectattr
 SERVFAIL

@@ -363,7 +363,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
-  s_program: {mayDependOn: [s_files, s_program]}
+  s_program: {mayDependOn: [s_files, s_process, s_program]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
@@ -435,7 +435,7 @@ deps:
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
-    mayDependOn: [domain, config, out_vmprovider, s_files, boot_localworkload]
+    mayDependOn: [domain, config, out_vmprovider, s_files, s_program, boot_localworkload]
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}

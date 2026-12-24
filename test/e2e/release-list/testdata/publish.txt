@@ -248,6 +248,20 @@ stderr 'RELEASE_LIST_KEY is not '
 tree after
 cmp before after
 
+# A file that isn't of the list stays, and the command says so.
+env RELEASE_LIST_KEY=$KEY
+cp release.json list/metadata/notes.txt
+release-list renew --dir list --root root.json
+stdout '\Asigned timestamp\n\z'
+stderr '\Awarning: kept list.metadata.notes.txt: not a file of the list\n\z'
+exists list/metadata/notes.txt
+edit release.json next.json '"sequence":1' '"sequence":3'
+release-list publish --dir list --root root.json --release next.json
+stdout '\Aadded '
+stderr '\Awarning: kept list.metadata.notes.txt: not a file of the list\n\z'
+client got.json
+grep '"sequence":3' got.json
+
 -- release.json --
 {"version":"v0.1.0-dev.1+abcdef0","commit":"0123456789abcdef0123456789abcdef01234567","sequence":1,
 "identity":"https://example.test/release.yml@refs/heads/main",
