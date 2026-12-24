@@ -6,10 +6,10 @@ sidebar:
 description: Choose the message from the evidence.
 tags: [design-system, content-engineering]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
-Choose the message from the evidence. Assign attention independently of workflow state. Follow [Alarms](/knowledge/design/patterns/alarms/) for priority, delivery, and recovery.
+Choose the message from the evidence. Assign attention independently of workflow state. Follow [Alarms](/knowledge/design/patterns/alarms/) for levels and states.
 
 | Situation | Attention or severity | Write |
 | --- | --- | --- |
@@ -19,8 +19,8 @@ Choose the message from the evidence. Assign attention independently of workflow
 | A check proves success | Routine | [Result and receipt](/knowledge/design/content/messages/success-and-confirmation/) |
 | A complete read finds nothing | Routine | [Empty state](/knowledge/design/content/messages/empty-states/) |
 | A read fails or a write lacks confirmation | Unknown where evidence is missing | [Error and recovery](/knowledge/design/content/messages/errors/) |
-| Harm requires action now, before a deadline, or at review | P1 High, P2 Medium, or P3 Low | [Alarm](/knowledge/design/content/messages/alarms/) |
-| An update needs delivery outside the view | Keep the item’s actual priority | [Notification](/knowledge/design/content/messages/notifications-and-toasts/) |
+| Somebody has to act, and afakt can’t fix it | Now or today | [Alarm](/knowledge/design/content/messages/alarms/) |
+| An update needs delivery outside the view | Keep the item’s actual attention level | [Notification](/knowledge/design/content/messages/notifications-and-toasts/) |
 
 ## Rules for every message
 

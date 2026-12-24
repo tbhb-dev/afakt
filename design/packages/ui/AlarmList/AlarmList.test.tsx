@@ -12,13 +12,13 @@ const open: Alarm = {
   number: 'A-1', title: 'Disk full', level: 'today', state: 'open', consequence: 'Builds wait.',
   responders: [], tried: [], raised_at: '2026-12-14T12:00:00Z',
 }
-const show = (...alarms: Alarm[]) => render(
-  <TimeZoneProvider initial="UTC"><AlarmList alarms={alarms} readAt={readAt} /></TimeZoneProvider>,
+const show = (alarms: Alarm[], answered = readAt) => render(
+  <TimeZoneProvider initial="UTC"><AlarmList alarms={alarms} readAt={answered} /></TimeZoneProvider>,
 ).container
 const rows = (container: Element) => [...container.querySelectorAll('.alarm-list > ol > li')]
-const order = (...alarms: Alarm[]) => rows(show(...alarms)).map(row => row.querySelector('.record-id')!.textContent)
+const order = (...alarms: Alarm[]) => rows(show(alarms)).map(row => row.querySelector('.record-id')!.textContent)
 const field = (alarm: Alarm, name: string) =>
-  within(show(alarm)).getByText(name).nextElementSibling!
+  within(show([alarm])).getByText(name).nextElementSibling!
 const agent = (agent_until?: string) => {
   const text = field({ ...open, responders: ['agent'], agent_until }, 'Who has it').textContent
   cleanup()
@@ -27,7 +27,7 @@ const agent = (agent_until?: string) => {
 
 test('a shelved now alarm stays above an open today alarm, with the end of the shelving', () => {
   const shelved: Alarm = { ...open, number: 'A-2', level: 'now', state: 'shelved', shelved_until: '2026-12-17T14:10:00Z' }
-  const [first, second] = rows(show(open, shelved))
+  const [first, second] = rows(show([open, shelved]))
   expect(first.textContent).toContain('Now · Shelved')
   // Three days later at the same time of day, so the date has to be there.
   expect(within(first as HTMLElement).getByText('Shelved until').nextElementSibling!.textContent).toBe('Dec 17, 2026, 14:10 UTC')
@@ -59,7 +59,26 @@ test('the same instant with another offset keeps the given order', () => {
 test('a time that nobody can read hides no alarm', () => {
   expect(order(open, { ...open, number: 'A-2', raised_at: 'yesterday' })).toEqual(['A-2', 'A-1'])
   cleanup()
-  expect(agent('soon')).toBe('An agent · until Unknown time')
+  // A blank deadline isn't a missing one.
+  for (const until of ['soon', '']) expect(agent(until)).toBe('An agent · until Unknown time')
+  expect(agent()).toBe('An agent')
+})
+
+test('an unreadable end of the shelving or time of the answer hides no alarm', () => {
+  const shelved: Alarm = { ...open, number: 'A-2', level: 'now', state: 'shelved', shelved_until: 'later' }
+  const agents: Alarm = { ...open, number: 'A-3', responders: ['agent'], agent_until: '2026-12-14T16:00:00Z', raised_at: '2026-12-14T13:00:00Z' }
+  const texts = (answered: string) => {
+    const list = show([shelved, open, agents], answered)
+    const found = [list.querySelector('p')!, ...rows(list)].map(element => element.textContent)
+    cleanup()
+    return found
+  }
+  const [, first, ...others] = texts(readAt)
+  expect(first).toContain('Shelved untilUnknown time')
+  const [asOf, ...unanswered] = texts('just now')
+  expect(asOf).toBe('As of Unknown time')
+  expect(unanswered).toEqual([first, others[0], others[1].replace('1 h 50 min left, until 16:00', 'until Dec 14, 2026, 16:00')])
+  expect(others.map(text => text!.match(/A-\d/)![0])).toEqual(['A-1', 'A-3'])
 })
 
 test('the list says who has the alarm', () => {
@@ -96,7 +115,7 @@ test('closed alarms stay out, and without others nobody has to act', () => {
   expect(order(closed, open)).toEqual(['A-1'])
   for (const alarms of [[], [closed]]) {
     cleanup()
-    expect(show(...alarms).textContent).toBe('As of Dec 14, 2026, 14:10 UTCNobody has to act')
+    expect(show(alarms).textContent).toBe('As of Dec 14, 2026, 14:10 UTCNobody has to act')
   }
 })
 

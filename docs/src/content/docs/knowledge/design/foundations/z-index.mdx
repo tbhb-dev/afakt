@@ -32,7 +32,7 @@ When [Skip to content](/knowledge/design/patterns/app-shell-and-navigation/) rec
 
 A sheet changes the layout on a phone. Its task determines whether people can interact with the page.
 
-- Use the panel layer for Linked, run details, ancestors, [Active alarms](/knowledge/design/patterns/alarms/), and capacity comparisons. Focus the heading and allow movement back to the page. Open a separate dialog for confirmation.
+- Use the panel layer for Linked, run details, ancestors, [Alarms](/knowledge/design/patterns/alarms/), and capacity comparisons. Focus the heading and allow movement back to the page. Open a separate dialog for confirmation.
 - Keep More on the menu layer even in a sheet. Leave the page active. Escape closes the list and restores focus to More.
 - Use the dialog layer for [Filters](/knowledge/design/patterns/filtering/) with Apply and Cancel. Focus the first filter.
 - Open the [command palette](/knowledge/design/patterns/command-palette/) as a modal on desktop and a modal sheet on phones. Focus the combobox and keep focus there while arrow keys change the active result. Close the palette before opening a command review. Return focus to the original trigger on cancellation.
@@ -44,7 +44,7 @@ For an irreversible action, focus the safe choice first. Keep the background ine
 - Keep the focused control, the decision, and its evidence visible. Move a popover or show a confirmation inline if it would obscure them.
 - Keep menus and popovers inside the layer that opened them. A menu inside a dialog can cover dialog content. A page menu can never cover the dialog. Show confirmations for dialog actions inside the dialog. Defer page toasts until it closes.
 - On dismissal, return focus to the trigger if focus was inside the closing layer. If the trigger no longer exists, focus the receipt or the next logical control.
-- Follow [Alarms](/knowledge/design/patterns/alarms/) for escalation. For [priority 1](/knowledge/design/patterns/alarms/) (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a [decision](/knowledge/design/components/actions/approval-request/) or takes focus. Update the priority label and [alarm badge](/knowledge/design/components/status/alarm-badge/) in place. Never raise a card when its priority changes.
+- Announce a new [alarm](/knowledge/design/patterns/alarms/) of the level `now` once. The sticky strip counts every alarm. An arriving alarm never covers a [decision](/knowledge/design/components/actions/approval-request/) or takes focus. Update the [alarm badge](/knowledge/design/components/status/alarm-badge/) in place. Never raise a card when its level changes.
 
 ## Distinguish overlapping surfaces
 

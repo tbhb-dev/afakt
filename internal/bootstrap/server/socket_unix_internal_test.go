@@ -141,7 +141,7 @@ func TestServerStatus(t *testing.T) {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
 		requireOK(t, serve(t.Context(), log, cfg, nil, nil, nil,
-			new(secrets.Creator), new(httpapi.Requests)))
+			new(secrets.Creator), nil, new(httpapi.Requests)))
 
 		return
 	}
@@ -180,7 +180,7 @@ func TestStatusCount(t *testing.T) {
 	socket := filepath.Join(socketFolder(t), "server.sock")
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-	tcp := serveSecrets(t, log, addresses, socket, nil)
+	tcp := serveSecrets(t, log, addresses, socket, nil, nil)
 
 	status, body := caller(t, "tcp", tcp)("GET /api/v1/server", "")
 	if status != http.StatusForbidden || !strings.Contains(body, "not-allowed") {
