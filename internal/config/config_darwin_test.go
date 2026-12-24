@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -54,7 +55,7 @@ func TestMacStore(t *testing.T) {
 		env["AFAKT_STORAGE_ASSETS"] = override
 		cfg, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
 
-		return cfg.Folders, err
+		return cfg.Folders, errors.Join(err)
 	}
 
 	for _, file := range []string{"", "[storage]\nassets='/from-file'", "[storage]\nassets='relative'"} {
@@ -67,19 +68,38 @@ func TestMacStore(t *testing.T) {
 			}
 		}
 	}
+}
 
-	_, err := load("", "")
-	if err != nil {
-		t.Fatal(err)
+// Local workloads keep their sockets in the temporary directory.
+func TestMacLocalFolders(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	home := t.TempDir()
+	env := map[string]string{homeEnv: home, configEnv: os.DevNull}
+	lookup := func(name string) (string, bool) {
+		value, ok := env[name]
+
+		return value, ok
 	}
 
-	local, err := config.LocalFolders(t.Context(), lookup)
-	if err != nil || local.State != support+"/state" || local.Runtime == support+"/run" {
-		t.Errorf("local workloads: %+v, %v", local, err)
-	}
+	support := filepath.Join(home, macUserDir)
 
-	// Folders resolve without a home, but loading the host's files doesn't.
-	delete(env, homeEnv)
+	got, err := config.LocalFolders(t.Context(), lookup)
+	if err != nil || got.State != support+"/state" || got.Runtime == support+"/run" {
+		t.Errorf("local workloads: %+v, %v", got, err)
+	}
+}
+
+// Folders resolve without a home, but loading the host's files doesn't.
+func TestMacNoHome(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	env := map[string]string{}
+	lookup := func(name string) (string, bool) {
+		value, ok := env[name]
+
+		return value, ok
+	}
 
 	got, err := config.ResolveFolders(lookup, "")
 	if err != nil || got.Store != "" || got.Runtime != "" {
@@ -90,8 +110,6 @@ func TestMacStore(t *testing.T) {
 	if err != nil || got.Store != "" {
 		t.Errorf("no home, assets from a file: %+v, %v", got, err)
 	}
-
-	delete(env, configEnv)
 
 	_, err = config.LoadFlags(nil, lookup, 8080, io.Discard)
 	if err == nil {

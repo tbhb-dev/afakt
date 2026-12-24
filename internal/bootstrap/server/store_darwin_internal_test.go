@@ -44,11 +44,10 @@ func TestMacSecretSurvivesRestart(t *testing.T) {
 		"file and override":  {"[storage]\nassets='/nonexistent'", moved + "/b"},
 		"relative, override": {"[storage]\nassets='nonexistent'", moved + "/c"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			requireOK(t, os.RemoveAll(home))
-			requireOK(t, os.WriteFile(settings, []byte(test.file), 0o600))
-			restart(t, load(test.override).Folders.Store)
-		})
+		t.Log(name)
+		requireOK(t, os.RemoveAll(home))
+		requireOK(t, os.WriteFile(settings, []byte(test.file), 0o600))
+		restart(t, load(test.override).Folders.Store)
 	}
 
 	_, err := lockServer(t.Context(), slog.New(slog.DiscardHandler), load("relative"))

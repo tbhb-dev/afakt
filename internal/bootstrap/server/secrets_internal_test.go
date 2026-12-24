@@ -195,7 +195,7 @@ func restart(t *testing.T, state string) {
 
 	var record secret.Secret
 
-	record.ProjectID, record.Name = "project_01kc000000e008000000000001", "made-up"
+	record.ProjectID, record.Name = resource().ProjectID, "made-up"
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
 
 	serve(func(_ sqlite.Store, service *secrets.Service) {
