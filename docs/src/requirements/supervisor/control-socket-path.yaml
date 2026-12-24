@@ -8,7 +8,7 @@ x-afakt-ears:
   where: the computer runs macOS
   system: supervisor
   shall: create the control socket at a path of 103 bytes or fewer
-x-afakt-reason: Every command reaches a workload through this socket, so without it the workload can't be used.
+x-afakt-reason: The commands talk to a workload through this socket, so without it nobody can use the workload.
 x-afakt-relations:
   derived-from:
     - "../../constraints/macos-unix-socket-path.yaml"
@@ -16,4 +16,4 @@ x-afakt-verification:
   long-account-name:
     method: test
     level: part
-    shows: With an account name of 20 letters, the path has 103 bytes or fewer.
+    shows: With a username of 20 letters, the path has 103 bytes or fewer.

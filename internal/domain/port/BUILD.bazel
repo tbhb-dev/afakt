@@ -10,6 +10,7 @@ go_library(
     name = "port",
     srcs = [
         "doc.go",
+        "llmprofiles.go",
         "modellink.go",
         "modelprovider.go",
         "outbox.go",
@@ -26,6 +27,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/llmprofile",
         "//internal/domain/secret",
         "//internal/domain/workload",
     ],

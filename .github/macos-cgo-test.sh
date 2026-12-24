@@ -8,11 +8,13 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
+  TestBridgeDropsAbandonedOpens
   TestDisconnect TestDisconnectBeforeStart TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
   TestKeychain TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestKeychainUnanswered
   TestMainProcess
   TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
-  TestSignalRetriesUnregisteredProcess TestStartRefusesSize TestSuperviseEndsTheVM)
+  TestSignalRetriesUnregisteredProcess TestStartRefusesSize
+  TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)
 status=0
 
 # A test added to a cgo file must be named above, and its target run below.

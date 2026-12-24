@@ -4,7 +4,7 @@
 env RELEASE_LIST_KEY=$KEY
 
 # A release that is refused creates no list.
-edit release.json bad.json '"commit":"abcdef0"' '"commit":""'
+edit release.json bad.json '"commit":"0123456789abcdef0123456789abcdef01234567"' '"commit":""'
 ! release-list publish --dir list --root root.json --release bad.json
 ! exists list
 
@@ -29,7 +29,27 @@ edit next.json bad.json '"version":"v0.1.0-dev.1+abcdef0"' '"version":""'
 ! stdout .
 stderr 'invalid: version$'
 
-edit next.json bad.json '"commit":"abcdef0"' '"commit":""'
+edit next.json bad.json '"commit":"0123456789abcdef0123456789abcdef01234567"' '"commit":""'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: commit$'
+
+edit next.json bad.json '"commit":"0123456789abcdef0123456789abcdef01234567"' '"commit":"abcdef0"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: commit$'
+
+edit next.json bad.json '"commit":"0123456789abcdef0123456789abcdef01234567"' '"commit":"0123456789ABCDEF0123456789ABCDEF01234567"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: commit$'
+
+edit next.json bad.json '"commit":"0123456789abcdef0123456789abcdef01234567"' '"commit":"0123456789abcdef0123456789abcdef012345670"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: commit$'
+
+edit next.json bad.json '"commit":"0123456789abcdef0123456789abcdef01234567"' '"commit":"0123456789abcdef0123456789abcdef0123456g"'
 ! release-list publish --dir list --root root.json --release bad.json
 ! stdout .
 stderr 'invalid: commit$'
@@ -229,7 +249,7 @@ tree after
 cmp before after
 
 -- release.json --
-{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":1,
+{"version":"v0.1.0-dev.1+abcdef0","commit":"0123456789abcdef0123456789abcdef01234567","sequence":1,
 "identity":"https://example.test/release.yml@refs/heads/main",
 "platforms":{
 "linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
@@ -237,7 +257,7 @@ cmp before after
 "darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12},
 "windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
 -- three.json --
-{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":2,
+{"version":"v0.1.0-dev.1+abcdef0","commit":"0123456789abcdef0123456789abcdef01234567","sequence":2,
 "identity":"https://example.test/release.yml@refs/heads/main",
 "platforms":{
 "linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},

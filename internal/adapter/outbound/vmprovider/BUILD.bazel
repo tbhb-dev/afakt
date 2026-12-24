@@ -89,6 +89,7 @@ go_test(
         "refusal_darwin_test.go",
         "run_darwin_test.go",
         "stop_darwin_test.go",
+        "supervise_darwin_test.go",
         "vz_darwin_test.go",
     ],
     data = glob(["testdata/fuzz/**"]),
