@@ -94,7 +94,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 ## The storage table
 
 `assets`
-: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_STORAGE_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services need no default workload data folder. Windows workload commands do not use it yet.
+: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. On macOS, this key doesn't move that database, which is in `~/Library/Application Support/dev.afakt/run/server.db`. Only `AFAKT_STORAGE_ASSETS` moves it. [afakt-server-start(1)](afakt-server-start.1.md#files) says how to delete it. `AFAKT_STORAGE_ASSETS` takes precedence over this key. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services need no default workload data folder. Windows workload commands do not use it yet.
 
 ## The server table
 
