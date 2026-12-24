@@ -509,6 +509,7 @@ format_test(
 exports_files([
     ".bazelrc",
     ".gitignore",
+    ".pre-commit-config.yaml",
     "third_party/zig-downloader.cfg",
 ])
 

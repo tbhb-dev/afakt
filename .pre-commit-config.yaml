@@ -151,3 +151,14 @@ repos:
         types: [python]
         stages: [pre-push]
         pass_filenames: false
+
+      # The checks of a pull request that are fast enough for each push. An agent
+      # would get JSON without --plain, and its one line hides the uncovered lines.
+      - id: pr-check
+        name: af pr check
+        language: system
+        entry: mise exec -- bazelisk run //cmd/af -- pr check --hook --plain
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
+        require_serial: true

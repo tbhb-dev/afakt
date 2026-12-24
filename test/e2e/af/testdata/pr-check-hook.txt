@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The real pre-push hook, with stubs for mise and Bazel.
+[windows] skip
+
+chmod 755 bin/bazelisk
+chmod 755 bin/mise
+env PATH=$WORK/bin${:}$PATH
+env PREK_HOME=$WORK/.prek
+# An agent gets the same report as a person.
+env CLAUDECODE=1
+exec git init -q
+exec git config user.name test
+exec git config user.email test@example.invalid
+cp $PRECOMMIT_CONFIG .pre-commit-config.yaml
+exec git add .pre-commit-config.yaml notes.txt
+exec git commit -q -m base
+exec git update-ref refs/remotes/origin/main HEAD
+exec git add p
+exec git commit -q -m change
+
+# Too little coverage stops the push, and names the lines.
+cp some.cover go.cover
+! exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD
+stdout 'FAIL coverage'
+stdout 'uncovered p/p.go:6-15'
+
+cp all.cover go.cover
+exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD
+stdout 'PASS coverage'
+
+# An edit that isn't committed doesn't stop the push.
+cp edited.txt notes.txt
+exec git add notes.txt
+exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD
+stdout 'PASS coverage'
+exec git reset -q --hard
+
+# A change without Go files runs no Go tests.
+exec git checkout -q -b docs origin/main
+exec git add page.md
+exec git commit -q -m docs
+rm trace
+exec $PREK_BIN run -v pr-check --hook-stage pre-push --from-ref HEAD~1 --to-ref HEAD
+grep '//:format_test' trace
+! grep 'query|--config=cover' trace
+
+-- bin/mise --
+#!/bin/sh
+shift 2
+exec "$@"
+-- bin/bazelisk --
+#!/bin/sh
+echo "$*" >>"$WORK/trace"
+case "$1 $2" in
+"run //cmd/af")
+  shift 3
+  export BUILD_WORKSPACE_DIRECTORY="$PWD"
+  cd / && exec "$AF_BIN" "$@"
+  ;;
+query*) echo //p:p_test ;;
+info*) echo "$WORK/logs" ;;
+test*)
+  mkdir -p "$WORK/logs/p/p_test/test.outputs"
+  cp "$WORK/go.cover" "$WORK/logs/p/p_test/test.outputs/go.cover"
+  ;;
+esac
+-- some.cover --
+go.tbhb.dev/afakt/p/p.go:4.2,5.7 2 1
+go.tbhb.dev/afakt/p/p.go:6.2,15.8 10 0
+-- all.cover --
+go.tbhb.dev/afakt/p/p.go:4.2,15.8 12 1
+-- notes.txt --
+base
+-- edited.txt --
+edited
+-- page.md --
+# Page
+-- p/BUILD.bazel --
+-- p/p.go --
+package p
+
+func F() {
+	_ = 1
+	_ = 2
+	_ = 3
+	_ = 4
+	_ = 5
+	_ = 6
+	_ = 7
+	_ = 8
+	_ = 9
+	_ = 10
+	_ = 11
+	_ = 12
+}
