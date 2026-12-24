@@ -27,10 +27,6 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
-// defaultProject has the LLM profiles of local workloads, which have no project of
-// their own. The database's second migration makes it.
-const defaultProject = "project_01kc000000e008000000000001"
-
 var errAPISocket = errors.New("server.socket has the same path")
 
 // dialPublic connects to public addresses alone, as a workload's own egress does.

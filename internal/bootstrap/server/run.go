@@ -25,18 +25,21 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	return run(ctx, log, cfg, secretstore.New(), dialPublic, nil)
+	return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil)
 }
 
-// run is Run with the parts that a test replaces: the store of secret values, and
-// the way to the model provider. Without roots, it trusts the system's.
+// run is Run with the parts that a test replaces: the store of secret values, the
+// providers that check new ones, and the way to the model provider. Without roots, it
+// trusts the system's.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
-	values port.SecretValueStore, dial llmupstream.Dial, roots *x509.CertPool,
+	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
+	dial llmupstream.Dial, roots *x509.CertPool,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
@@ -79,9 +82,11 @@ func run(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	// Without the lock there's no loss of it to watch.
+	creator := secrets.NewCreator(service, providers, signInHomes(ctx, log, cfg))
+
+	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service, nil)
+		return runServer(ctx, log, cfg, store, secret, service, creator, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -91,8 +96,9 @@ func run(
 	defer stopWatch()
 
 	gateway := newGateway(log, store, service, dial, roots)
+	err = runServer(serveCtx, log, cfg, store, secret, service, creator, gateway)
 
-	return errors.Join(runServer(serveCtx, log, cfg, store, secret, service, gateway), lockErr())
+	return errors.Join(err, lockErr())
 }
 
 func readWebhookSecret(path string) ([]byte, error) {
@@ -121,6 +127,7 @@ func runServer(
 	sql postgres.Store,
 	secret []byte,
 	service *secrets.Service,
+	creator *secrets.Creator,
 	gateway *llmgateway.Gateway,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
@@ -143,7 +150,7 @@ func runServer(
 
 	defer startModels(ctx, log, cfg, gateway)()
 
-	err = serve(ctx, log, cfg, checks, secret, service)
+	err = serve(ctx, log, cfg, checks, secret, service, creator)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -158,6 +165,7 @@ func serve(
 	checks httpapi.Checks,
 	secret []byte,
 	service *secrets.Service,
+	creator *secrets.Creator,
 ) error {
 	mux := http.NewServeMux()
 
@@ -168,12 +176,17 @@ func serve(
 	httpapi.RegisterAPI(ctx, mux, checks)
 	httpapi.RegisterSecrets(mux, log, service, os.Geteuid())
 
+	err := httpapi.RegisterNewSecret(ctx, mux, log, creator, defaultProject, os.Geteuid())
+	if err != nil {
+		return err //nolint:wrapcheck // Has what failed.
+	}
+
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 
 	endpoints := []endpoint{{"tcp", address, mux}}
 
 	if cfg.Server.Socket != "" {
-		err := prepareFolder(cfg)
+		err = prepareFolder(cfg)
 		if err != nil {
 			return err
 		}
@@ -181,7 +194,13 @@ func serve(
 		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, mux})
 	}
 
-	return serveAll(ctx, log, endpoints, checks)
+	err = serveAll(ctx, log, endpoints, checks)
+
+	// A save can outlast its request. The caller closes the database after this.
+	saves, cancel := context.WithTimeout(context.WithoutCancel(ctx), secrets.SaveLimit)
+	defer cancel()
+
+	return errors.Join(err, creator.Shutdown(saves))
 }
 
 func serviceChecks(

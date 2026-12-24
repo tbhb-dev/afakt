@@ -42,7 +42,9 @@ The server can also listen on a Unix socket, which only your user can open. On a
 
 The routes for secrets answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
 
-On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It adds the secret of the LLM profile that a request names, and sends the request to the model provider. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it.
+`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the server answers with status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
+
+On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It adds the secret of the LLM profile that a request names, and sends the request to the model provider. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
 Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store can't be reached during recovery, the server logs a warning and continues.
 
@@ -105,6 +107,15 @@ Check that it's ready:
 curl --fail http://127.0.0.1:9090/readyz
 ```
 
+On a Mac, copy a token from `claude setup-token`, and create a secret from the clipboard. The token isn't in a command line this way:
+
+```sh
+pbpaste | tr -d '[:space:]' |
+  jq -Rs '{name: "claude", type: "claude-code-oauth-token", value: @base64}' |
+  curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
+    --json @- http://localhost/api/v1/secrets
+```
+
 ## Environment
 
 An option takes precedence over its variable, and a variable takes precedence over the configuration files.
@@ -160,9 +171,12 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The default socket on a Mac. There's none if `HOME` isn't an absolute path, if the path would be longer than 103 bytes, or if `unauthenticated_binds` doesn't have `unix`.
 
 `~/Library/Application Support/dev.afakt/run/link.sock`
-: The socket for model requests on a Mac. There's none if `HOME` isn't an absolute path and `AFAKT_STORAGE_ASSETS` has no value, or if `unauthenticated_binds` doesn't have `unix`. The server also runs without it, and logs a warning, if the path would be longer than 103 bytes, or if `socket` has the same path. With PostgreSQL behind a connection pooler, there's none either, because the server then has no lock.
+: The socket for model requests on a Mac. There's none if `AFAKT_STORAGE_ASSETS`, or `HOME` when that has no value, isn't an absolute path, or if `unauthenticated_binds` doesn't have `unix`. The server also runs without it, and logs a warning, if the path would be longer than 103 bytes, or if `socket` has the same path. With PostgreSQL behind a connection pooler, there's none either, because the server then has no lock.
 
-Only `AFAKT_STORAGE_ASSETS` moves the database on a Mac, to `run/server.db` in the folder that it names. A `storage.assets` in a configuration file doesn't. Each folder has its own database, so after you change the variable, the server doesn't show the records that it kept in the previous folder. The variable also moves `link.sock`, to the `run/` folder there, but not `server.sock`. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
+`~/Library/Application Support/dev.afakt/run/sign-ins/`
+: The server keeps a Claude token in a private folder here while `claude` checks it, and then deletes that folder. After a crash, the next start deletes it. If another user could change `sign-ins` or a folder above it, the server logs a warning and doesn't create secrets.
+
+Only `AFAKT_STORAGE_ASSETS` moves the database, `link.sock`, and `sign-ins` on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Each folder has its own database, so after you change the variable, the server doesn't show the records that it kept in the previous folder. The variable doesn't move `server.sock`. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
 
 On Linux and macOS, the server refuses a database folder that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them.
 

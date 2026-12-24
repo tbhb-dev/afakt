@@ -217,7 +217,7 @@ func TestModelRequests(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 
-		go func() { done <- run(ctx, log, cfg, values, dial, roots) }()
+		go func() { done <- run(ctx, log, cfg, values, nil, dial, roots) }()
 
 		<-listening
 
@@ -257,7 +257,7 @@ func TestModelRequests(t *testing.T) {
 	// The API can't listen, which ends the server while the model listener runs.
 	cfg.Server.Socket = filepath.Join(folder, "missing", "api.sock")
 
-	err = run(t.Context(), log, cfg, values, dial, roots)
+	err = run(t.Context(), log, cfg, values, nil, dial, roots)
 	_, gone := os.Lstat(cfg.Folders.Link)
 
 	if !errors.Is(err, os.ErrNotExist) || !errors.Is(gone, os.ErrNotExist) || len(listening) != 1 ||

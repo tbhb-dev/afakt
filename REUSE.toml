@@ -6,6 +6,7 @@ version = 1
 [[annotations]]
 path = [
   "go.mod",
+  "internal/adapter/control/testdata/fuzz/**",
   "internal/adapter/outbound/gitsnapshot/testdata/fuzz/**",
   "internal/adapter/outbound/kbmarkdown/testdata/fuzz/**",
   "internal/adapter/outbound/secretprovider/githubapp/testdata/fuzz/**",

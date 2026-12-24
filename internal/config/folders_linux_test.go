@@ -66,7 +66,8 @@ func TestLinuxFolders(t *testing.T) {
 	want = config.Folders{
 		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
 		Assets: "/data/afakt/workloads", State: "/state/afakt", Logs: "/state/afakt",
-		Cache: "/cache/afakt", Runtime: "/runtime/afakt", RuntimeFallback: false, Store: "", Link: "",
+		Cache: "/cache/afakt", Runtime: "/runtime/afakt", RuntimeFallback: false,
+		Store: "", Link: "",
 	}
 	if got := loadLinux(t, env).Folders; got != want {
 		t.Errorf("absolute paths: got %+v, want %+v", got, want)
