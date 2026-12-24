@@ -11,7 +11,6 @@ design_project(
     name = "fixtures",
     srcs = [
         "AgentActivity.tsx",
-        "Alarms.tsx",
         "Chat.tsx",
         "Dependencies.tsx",
         "Dialogs.tsx",

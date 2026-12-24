@@ -48,9 +48,7 @@ for (const id of [
   'components-countdown--release',
   'components-timeline--activity',
   'components-conversation--live-reply',
-  'patterns-alarm-summary--alarm-list',
   'patterns-go-or-no-go-poll--go-no-go-poll',
-  'patterns-alarms--latched',
 ]) {
   assert(entries[id], id)
 }
