@@ -6,7 +6,7 @@ x-afakt-id: 01maj5xj14f3cvvmg67s13221f
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:23:52Z"
+  at: "2026-12-24T04:00:04Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Responses, order: 6}
 ---
@@ -38,7 +38,7 @@ A function is something that afakt does for others, such as `create-workload`. E
 
 A restriction on a function means that its subsystem doesn't start new work of that kind. Each restriction applies either to one subject (such as a worker) or to the whole server.
 
-**The subsystem asks before it starts something,** and gets a permit. Without one, the code that starts work doesn't compile. The fault manager doesn't reach into other subsystems. It answers from memory, so asking takes no time. Cars do the same. In [AUTOSAR](https://www.autosar.org/fileadmin/standards/R22-11/CP/AUTOSAR_SWS_FunctionInhibitionManager.pdf), permission for a function comes from the Function Inhibition Manager. Until that manager has started, a function that asks gets an error (7.2.2). There, each function has to remember to ask.
+**The subsystem asks before it starts something,** and gets a permit. Without one, the code that starts work doesn't compile, and an empty one counts as none. It's for one function on one computer, and ends after a short time. The fault manager doesn't reach into other subsystems. It answers from memory, so asking takes no time. Cars do the same. In [AUTOSAR](https://www.autosar.org/fileadmin/standards/R22-11/CP/AUTOSAR_SWS_FunctionInhibitionManager.pdf), permission for a function comes from the Function Inhibition Manager. Until that manager has started, a function that asks gets an error (7.2.2). There, each function has to remember to ask.
 
 | When a restriction applies | Example |
 | --- | --- |
@@ -97,7 +97,7 @@ Safe mode is one switch for the whole server. It's for a fault that makes afakt 
 
 ## The fault catalog
 
-The fault catalog lists every known fault, with its scores, the faults that it can cause, and the settings for the fault manager. The build makes it from the [fault pages](../../faults/index.md), one for each fault, and puts it into the server. The code has no list of its own. Each fault page gets these new fields (proposed):
+The fault catalog lists every known fault, with its scores, the faults that it can cause, and the settings for the fault manager. The build makes it from the [fault pages](/knowledge/engineering/faults/), one for each fault, and puts it into the server. The code has no list of its own. Each fault page gets these new fields (proposed):
 
 | Field | Meaning | Default |
 | --- | --- | --- |
@@ -120,7 +120,7 @@ The fault catalog lists every known fault, with its scores, the faults that it c
 - With the database stopped, the fault manager still answers, and refuses `launch-agent`.
 - With three symptoms and no reported cause, the fault manager has the probable cause checked first.
 - Each recovery action runs twice with the same result, and leaves running work and its files alone.
-- When an action helps, the restriction ends without an alarm. When none helps, there's one alarm that lists what the fault manager tried.
+- When an action helps, the restriction ends without an alarm. Only damage that's happening right now raises one at once. When none helps, there's one alarm that lists what the fault manager tried.
 - An action that has reached its limit doesn't run again, not even after a restart of the server.
 - After a restart in safe mode, the server is still in safe mode.
 - Work that was running before a restriction, or before safe mode, ends as usual.

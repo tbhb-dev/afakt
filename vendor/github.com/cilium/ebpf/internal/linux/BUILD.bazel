@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "linux",
+    srcs = [
+        "auxv.go",
+        "cpu.go",
+        "doc.go",
+        "kconfig.go",
+        "platform.go",
+        "statfs.go",
+        "vdso.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cilium/ebpf/internal/linux",
+    importpath = "github.com/cilium/ebpf/internal/linux",
+    visibility = ["//vendor/github.com/cilium/ebpf:__subpackages__"],
+    deps = [
+        "//vendor/github.com/cilium/ebpf/internal",
+        "//vendor/github.com/cilium/ebpf/internal/platform",
+        "//vendor/github.com/cilium/ebpf/internal/unix",
+    ],
+)

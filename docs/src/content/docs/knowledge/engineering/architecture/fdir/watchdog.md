@@ -6,7 +6,7 @@ x-afakt-id: 01majd78yaezbay4hgw8v2fds3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T21:34:23Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Watchdog, order: 7}
 ---
@@ -59,9 +59,11 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 | Can the server work? | `/readyz`, every 10 seconds | After 5 minutes, it raises an alarm. It doesn't restart anything, and doesn't start an agent. |
 | Is the worker alive? | The worker's own `/healthz` | After a minute, it restarts the worker, and tells the server |
 
-**Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. If it can't start an agent without the database, it tells the watchdog to do it (proposed). That way, only one of them does.
+**Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. Its alarm goes [only to the operator](../alarms/index.md#while-the-server-is-down) for now. Later, once a real outage has shown the need, the watchdog could also start an agent at the server's request, because the server can't do that itself without its database or Temporal.
 
-**`/healthz` has to mean something.** A server can answer requests while one of its parts hangs. For that reason, each part that the server can't do without, such as the fault manager, gives a regular sign of life. If one is missing, the fault manager first restarts only that part, because a restart of the server also ends the jobs in the built-in Temporal. `/healthz` fails if that didn't help, or if the fault manager itself hangs. Its own parts aren't dependencies, so this agrees with `go-service-002`. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
+**`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../rules/go/service.md) says. It also fails if the fault manager itself hangs, because nothing in the process could react then.
+
+**For any other part that hangs, the fault manager restarts only that part,** and raises an alarm if that doesn't help. The server as a whole keeps running, because a restart would end the live jobs in the built-in Temporal. Each part that the server can't do without gives a regular sign of life. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
 
 ## Restart steps
 
@@ -70,7 +72,7 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 3. **The service manager starts it again.** The watchdog never starts the server itself, so there's only one that does.
 4. **Once the server is ready, it hears why** from the watchdog. The fault then shows in the history, as `server-hangs`.
 
-**This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
+**This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. If only the fault manager hangs, they're the price of getting it back. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
 
 **The watchdog restarts the server at most once in an hour.** If the server hangs again before that, the watchdog raises an alarm and starts the agent. The limit counts for that agent too. After it, a restart needs a person's yes. The count is in a file.
 
@@ -96,7 +98,7 @@ A person gets the alarm at the same moment, even if no agent can start.
 
 ## Its alarm
 
-The alarm can't lead through the server. How it's delivered belongs to alarm management, which has no design yet.
+The alarm can't lead through the server. [Alarm delivery](../alarms/delivery.md) describes that way.
 
 ## Planned stops
 
@@ -119,7 +121,8 @@ An update or a person may stop the server on purpose. The program that does it t
 ## Tests that have to pass
 
 - A server that hangs is running again within two minutes, and the evidence is there.
-- A part of the server that's stuck, and that a restart of this part doesn't help, makes `/healthz` fail.
+- A fault manager that hangs makes `/healthz` fail.
+- Any other part of the server that hangs restarts alone, with an alarm if that doesn't help, and the server keeps running.
 - Without a database, the watchdog raises an alarm, and doesn't restart the server.
 - A server that hangs again right after its restart leads to an alarm, and not to a second restart.
 - Running workloads go on during all this.

@@ -32,7 +32,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
                 llmGateway = component "LLM gateway" "Binds each model request to its running launch, records it, adds the secret of the launch's LLM profile and forwards it. Keeps the spend ledger." "Go"
                 mcpGateway = component "MCP gateway" "One MCP endpoint per launch, also for afakt's own tools. Freezes the tool table, handles approvals, and decides and records each call." "Go"
                 forgeProxy = component "Forge proxy" "Proposed. Adds a read-only token to a fetch of the workload's repository." "Go"
-                connections = component "Connection endpoint" "Accepts worker and supervisor connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch." "Go"
+                connections = component "Connection endpoint" "Accepts worker links and supervisor connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch." "Go"
                 identity = component "Certificate authority" "Issues SPIFFE X.509 SVIDs to servers, workers and workload supervisors." "Go, go-spiffe"
                 secrets = component "Secrets service" "Creates, refreshes and lends secrets. Each type has a provider in the server's code." "Go"
                 faultManager = component "Fault manager" "Collects fault reports, finds a common cause, starts recovery, gives permits for new work and keeps safe mode." "Go"
@@ -50,16 +50,16 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
 
             supervisor = container "Workload supervisor" "afakt-workload, one process per workload. Holds the VM and the keys, and makes every connection. Never parses guest data. Outlives worker restarts." "Go" {
                 control = component "Workload control" "Serves the control socket. Starts and ends the VM and the proxy, and keeps the lease, the quarantine flag and the logs." "Go"
-                network = component "Network rules" "Resolves each name, applies the built-in deny list and Cedar policy, and dials the address it checked." "Go, Cedar"
+                egressMediator = component "Egress mediator" "Resolves each name, checks its addresses against the built-in deny list and then applies Cedar policy. The supervisor dials an address it checked." "Go, Cedar"
                 driverMacos = component "macOS driver" "Runs the VM with Apple's Virtualization framework (vz)." "Go, cgo" "Driver"
                 driverLinux = component "Linux driver" "Runs the VM in a confined cloud-hypervisor process, without root." "Go" "Driver"
                 driverWindows = component "Windows driver" "Runs the VM with the Host Compute Service (hcs), through a privileged VM service." "Go" "Driver"
             }
 
             proxy = container "Workload proxy" "afakt-workload-proxy, the confined child of each workload supervisor. Reads everything the guest sends and can't open a file, a socket or a program." "Go" {
-                guestEndpoint = component "Guest endpoint" "Ends the guest connection: TLS 1.3, the guest's proof, then HTTP/2 for network, control and tunnels." "Go"
+                guestEndpoint = component "Guest endpoint" "Ends the guest connection: TLS 1.3 that accepts only this guest's client certificate, then HTTP/2 for network, control and tunnels." "Go"
                 reconcileLoop = component "Reconcile loop" "Compares the spec with the containers. Decides start order, restarts, probes and completion." "Go"
-                internalNames = component "Internal names" "Ends TLS for llm, mcp and api under afakt.internal. Both api and mcp require API authentication. mcp also needs the MCP gateway." "Go"
+                proxyEndpoints = component "Proxy endpoints" "End TLS for llm, mcp and api under afakt.internal. The model endpoint serves llm. Both api and mcp require API authentication. mcp also needs the MCP gateway." "Go"
             }
 
             guest = container "Workload guest" "An untrusted Linux microVM with one or more containers and no network device. An exited workload keeps its disks on the host and has no VM." "Linux" "Guest" {
@@ -73,7 +73,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
 
             inference = container "Inference server" "Direction, with its design open. Runs local models on GPU and CPU machines. Only the server calls it." "Python (open)"
 
-            watchdog = container "Watchdog" "afakt-watchdog watches the local server. It can end a hung server once an hour. If the outage continues or it hangs again within the hour, the watchdog raises an alarm and attempts to start one repair agent." "Go"
+            watchdog = container "Watchdog" "afakt-watchdog watches the local server. It can end a hung server once an hour. If the server stays down or hangs again within the hour, the watchdog raises an alarm and attempts to start one repair agent. For a server that runs but isn't ready, it only raises an alarm." "Go"
             repairAgent = container "Repair agent" "Claude runs outside a workload under a separate user account with fixed commands. Shares the watchdog's limit of one automatic server restart per hour." "Claude Code"
             observer = container "Observer" "afakt-observer runs on another computer. Replies to the watchdog and raises an alarm if its signal stops. Has no access to the server's computer." "Go"
             serverComputer = container "Server's computer" "What the repair agent works on: afakt's logs, state and caches, and the service manager that starts the server." "Linux, macOS, Windows" "Infrastructure"
@@ -95,14 +95,14 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.server.committer -> forge "Pushes the signed commit" "HTTPS"
         afakt.server.forgeProxy -> forge "Fetches one repository" "HTTPS"
         afakt.server.llmGateway -> providers "Forwards model requests" "HTTPS"
-        afakt.server.secrets -> providers "Signs in and refreshes with the vendors' own tools" "HTTPS"
+        afakt.server.secrets -> providers "Signs in, checks and refreshes with the vendors' own tools" "HTTPS"
         afakt.server.mcpGateway -> mcpUpstreams "Calls tools" "MCP over HTTPS"
         afakt.worker.cache -> registry "Pulls signed images" "OCI"
         afakt.server.collector -> telemetry "Exports telemetry in hosted mode" "OTLP"
-        afakt.supervisor.network -> internet "Dials allowed destinations" "TCP, UDP"
-        afakt.supervisor.network -> afakt.worker.harnessTelemetry "Passes harness telemetry" "OTLP"
+        afakt.supervisor.egressMediator -> internet "Dials allowed destinations" "TCP, UDP"
+        afakt.supervisor.egressMediator -> afakt.worker.harnessTelemetry "Passes harness telemetry" "OTLP"
         afakt.server -> messaging "Sends alarms and asks for answers" "HTTPS"
-        messaging -> operator "Sends a text message, then calls" "Phone"
+        messaging -> operator "Sends a text message, then calls if it's urgent" "Phone"
 
         # Inside the server
         afakt.server.api -> afakt.server.workflowsServer "Starts workflows" "In process"
@@ -133,8 +133,8 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
 
         # Data plane
         afakt.worker.launcherActivities -> afakt.temporal "Polls its task queue" "gRPC"
-        afakt.worker -> afakt.server.connections "Enrolls, renews, and sends faults and telemetry" "Worker connection: gRPC, mTLS"
-        afakt.worker.harnessTelemetry -> afakt.server.connections "Passes harness telemetry on" "Worker connection: gRPC, mTLS"
+        afakt.worker -> afakt.server.connections "Enrolls, renews, relays CSRs, sends faults and telemetry" "Worker link: gRPC, mTLS"
+        afakt.worker.harnessTelemetry -> afakt.server.connections "Passes harness telemetry on" "Worker link: gRPC, mTLS"
         afakt.worker.launcherActivities -> afakt.supervisor.control "Starts, adopts and controls" "Control socket"
         afakt.worker.pool -> afakt.supervisor.control "Boots and claims machines" "Control socket"
         afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, requests, fault reports and telemetry" "Supervisor connection: HTTP/2, mTLS"
@@ -147,10 +147,10 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.supervisor.driverWindows -> afakt.guest "Boots" "Host Compute Service"
         afakt.supervisor.control -> afakt.proxy "Starts, and copies bytes for" "Pipe"
         afakt.guest.guestAgent -> afakt.proxy.guestEndpoint "Dials" "Guest connection: TLS 1.3, HTTP/2 over the VM socket"
-        afakt.proxy.guestEndpoint -> afakt.proxy.internalNames "Hands requests to internal names" "In process"
-        afakt.proxy.guestEndpoint -> afakt.supervisor.network "Passes each name, port and protocol" "Pipe"
+        afakt.proxy.guestEndpoint -> afakt.proxy.proxyEndpoints "Hands requests to internal names" "In process"
+        afakt.proxy.guestEndpoint -> afakt.supervisor.egressMediator "Passes each name, port and protocol" "Pipe"
         afakt.proxy.reconcileLoop -> afakt.proxy.guestEndpoint "Has containers created, started and stopped" "In process"
-        afakt.proxy.internalNames -> afakt.supervisor.control "Opens streams to the server" "Pipe"
+        afakt.proxy.proxyEndpoints -> afakt.supervisor.control "Opens streams to the server" "Pipe"
         afakt.guest.s6 -> afakt.guest.guestAgent "Supervises" "Process"
         afakt.guest.s6 -> afakt.guest.containerd "Supervises" "Process"
         afakt.guest.guestAgent -> afakt.guest.containerd "Creates containers and starts processes" "containerd's Go client"
@@ -163,8 +163,8 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         # Watching the server
         afakt.watchdog -> afakt.server "Checks, and ends it if it hangs" "HTTP, signal"
         afakt.watchdog -> afakt.worker "Checks, and ends it if it hangs (proposed)" "HTTP, signal"
-        afakt.watchdog -> afakt.repairAgent "Attempts to start independently during an outage or by explicit request (proposed request)" "Process"
-        afakt.server.faultManager -> afakt.watchdog "Explicitly requests a repair agent if it cannot start one (proposed)" "Local"
+        afakt.watchdog -> afakt.repairAgent "Attempts to start when the server stays down" "Process"
+        afakt.server.faultManager -> afakt.watchdog "Could later request a repair agent (proposed)" "Local"
         afakt.watchdog -> afakt.observer "Sends a regular signal and expects a reply (proposed)" "HTTPS"
         afakt.watchdog -> messaging "Sends alarms and asks for answers" "HTTPS"
         afakt.observer -> messaging "Sends alarms and asks for answers" "HTTPS"

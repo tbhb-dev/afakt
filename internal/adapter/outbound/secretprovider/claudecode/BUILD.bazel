@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# gazelle:exclude real_claude_test.go
+
+repo_files()
+
+go_library(
+    name = "claudecode",
+    srcs = [
+        "check.go",
+        "claudecode.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/vendortool",
+        "//internal/domain/port",
+    ],
+)
+
+go_test(
+    name = "claudecode_test",
+    srcs = [
+        "check_internal_test.go",
+        "check_test.go",
+        "claudecode_test.go",
+    ],
+    data = ["testdata/claude.sh"],
+    embed = [":claudecode"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/domain/port",
+        "//internal/support/safego",
+    ],
+)
+
+go_test(
+    name = "real_claude_test",
+    timeout = "eternal",
+    srcs = ["real_claude_test.go"],
+    env = {"AFAKT_REAL_CLAUDE_TEST": "1"},
+    env_inherit = ["HOME"],
+    tags = [
+        "local",
+        "manual",
+        "no-cache",
+        "requires-network",
+    ],
+    deps = [
+        ":claudecode",
+        "//internal/domain/port",
+    ],
+)

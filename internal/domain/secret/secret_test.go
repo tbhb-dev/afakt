@@ -5,10 +5,34 @@ package secret_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
+
+func TestCheckName(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]error{
+		"a":                           nil,
+		"a-0":                         nil,
+		"a" + strings.Repeat("0", 62): nil,
+		"a" + strings.Repeat("0", 63): secret.ErrInvalidName,
+		"":                            secret.ErrInvalidName,
+		"0a":                          secret.ErrInvalidName,
+		"-a":                          secret.ErrInvalidName,
+		"Abc":                         secret.ErrInvalidName,
+		"a_b":                         secret.ErrInvalidName,
+		"a\n":                         secret.ErrInvalidName,
+		"é":                           secret.ErrInvalidName,
+	} {
+		err := secret.CheckName(name)
+		if !errors.Is(err, want) {
+			t.Errorf("CheckName(%q) = %v, want %v", name, err, want)
+		}
+	}
+}
 
 func TestCheckTransition(t *testing.T) {
 	t.Parallel()

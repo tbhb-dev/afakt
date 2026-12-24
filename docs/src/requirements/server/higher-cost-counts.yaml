@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - gateways
+x-afakt-id: 01mak76y9ce978a58n8t74yvfq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a provider reports another cost than the server's own sum
+  system: server
+  shall: compare the higher of the two with the limit
+x-afakt-reason: A bill can arrive late, and the server's own sum can miss charges.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/decide-spending.yaml"
+x-afakt-verification:
+  provider-is-higher:
+    method: test
+    level: part
+    shows: With a limit of 10 dollars, a sum of 8 and a report of 10, the next request gets a refusal.
+  sum-is-higher:
+    method: test
+    level: part
+    shows: When only the server's own sum is at the limit, and not the report, it refuses too.
+  both-below:
+    method: test
+    level: part
+    shows: With a limit of 10 dollars, a sum of 8 and a report of 9, the next request goes out.

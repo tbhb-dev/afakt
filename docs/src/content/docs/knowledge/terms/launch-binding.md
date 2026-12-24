@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-Requests from a supervisor have an identity of their own. A workload on its own may only read its record and report its ports and telemetry. afakt plans for the server to look the binding up in its own records each time a stream opens, out of the guest's reach. When an [agent launch](agent-launch.md) ends, its streams are to end too, but the server doesn't do any of this yet. [Workload identity](../engineering/architecture/workloads/identity.md) describes the design.
+The design gives the supervisor's own requests a separate identity and interface on the [supervisor connection](supervisor-connection.md). A workload on its own may only read its record and report its ports and telemetry. afakt plans for the server to look the binding up in its own records each time a stream opens, out of the guest's reach. When an [agent launch](agent-launch.md) ends, its streams are to end too, but the server doesn't do any of this yet. [Workload identity](../engineering/architecture/workloads/identity.md) describes the design.

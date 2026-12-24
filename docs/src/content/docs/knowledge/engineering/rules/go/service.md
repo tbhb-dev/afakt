@@ -6,15 +6,13 @@ title: Go service standard
 description: Lifecycle, readiness, shutdown, HTTP boundary, and settings rules for long-running Go services.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    surface: sdk-cli
+    at: "2026-12-24T05:37:04Z"
 ---
 
 # Go service standard
@@ -51,7 +49,7 @@ Other standards own what this page leaves out. Logs, metrics, and traces belong 
 
 ## Exceptions
 
-This standard has no exceptions.
+- `go-service-002`: in `afakt server`, `GET /healthz` also fails if the [fault manager](../../architecture/fdir/watchdog.md#what-it-checks) itself hangs, even though the process runs and can handle a request. Nothing in the process could react then. The fault manager is a part of the process, and not a dependency.
 
 ## Related
 

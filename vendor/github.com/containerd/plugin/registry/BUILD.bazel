@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "registry",
+    srcs = ["register.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/plugin/registry",
+    importpath = "github.com/containerd/plugin/registry",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/containerd/plugin"],
+)

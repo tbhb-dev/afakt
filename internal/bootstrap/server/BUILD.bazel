@@ -9,15 +9,12 @@ repo_files()
 go_library(
     name = "server",
     srcs = [
-        "agents.go",
         "doc.go",
         "listeners.go",
         "run.go",
         "secrets.go",
         "store.go",
         "temporal.go",
-        "workload_darwin.go",
-        "workload_other.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
@@ -32,21 +29,8 @@ go_library(
         "//internal/app/secrets",
         "//internal/config",
         "//internal/domain/port",
-        "//internal/domain/workload",
-        "//internal/workflow",
-        "//internal/workflow/activities",
-        "//vendor/go.temporal.io/api/enums/v1:enums",
         "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/worker",
-    ] + select({
-        "@rules_go//go/platform:darwin": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 # The linked test binary exceeds the 64 MiB upload limit on bazel-r2-cache.
@@ -57,10 +41,9 @@ go_test(
         "run_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
+        "store_internal_darwin_test.go",
         "store_internal_test.go",
-        "workload_internal_test.go",
     ],
-    data = glob(["testdata/**"]),
     embed = [":server"],
     tags = ["no-remote-cache-upload"],
     visibility = ["//:__pkg__"],
@@ -69,15 +52,9 @@ go_test(
         "//internal/adapter/inbound/webhook",
         "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/adapter/outbound/store/sqlite",
-        "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/app/secrets",
         "//internal/config",
         "//internal/domain/port",
         "//internal/domain/secret",
-        "//internal/domain/workload",
-        "//internal/workflow",
-        "//internal/workflow/activities",
-        "//vendor/go.temporal.io/api/serviceerror",
-        "//vendor/go.temporal.io/sdk/worker",
     ],
 )

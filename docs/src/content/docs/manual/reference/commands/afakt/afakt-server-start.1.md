@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -40,13 +40,13 @@ Starts the server and runs it in the foreground until you interrupt it or it get
 
 The routes for secrets answer only on the Unix socket that the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table) names, and only to the user that runs the server. Without that key, the server has no socket. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
 
-Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit, and then it shuts down as it does on an interrupt. If the secret store can't be reached during recovery, the server logs a warning and continues.
+Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store can't be reached during recovery, the server logs a warning and continues.
 
-You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`.
+You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
 
-The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't keep a second server off the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual.
+The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual.
 
-With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It waits up to one minute for the database, or for another server that's updating it, and then exits. It also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
+With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It waits up to one minute for the database, or for another server that's updating it. When that minute is over, it exits. It also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
@@ -137,10 +137,10 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The path to a protected file containing the secret that signs GitHub webhooks sent to `/webhooks/github`. The server reads the file at startup and removes one trailing line break (LF or CRLF). Without a secret, the server rejects every webhook with status 401.
 
 `AFAKT_STORAGE_ASSETS`
-: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. On a Mac, the variable also turns on the server's support for workloads.
+: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`, in place of any other location.
 
 `STATE_DIRECTORY`
-: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_STORAGE_ASSETS` or `storage.assets`. On Linux, the server refuses to use a database folder owned by another user. It sets permissions on its own folder to `0700` and warns if it changes them.
+: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_STORAGE_ASSETS` or `storage.assets`.
 
 `LOGS_DIRECTORY`
 : On Linux, afakt uses the first log directory that systemd supplies. Logs default to the state directory.
@@ -149,6 +149,17 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : On Linux, afakt uses the first runtime directory that systemd supplies for sockets. Otherwise it uses `$XDG_RUNTIME_DIR/afakt/`. If neither variable supplies an absolute path, afakt uses a private `run/` folder under the state directory.
 
 ## Files
+
+`~/Library/Application Support/dev.afakt/run/server.db`
+: The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory.
+
+Only `AFAKT_STORAGE_ASSETS` moves the database on a Mac, to `run/server.db` in the folder that it names. A `storage.assets` in a configuration file doesn't. Each folder has its own database, so after you change the variable, the server doesn't show the records that it kept in the previous folder. To run a second server beside the first, give it another folder.
+
+On Linux and macOS, the server refuses a database folder that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them.
+
+To erase the database, stop the server and delete `server.db`. Don't treat it like a leftover socket file, because afakt has no copy of its records.
+
+The values of secrets stay in your login keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/`. The server keeps an item that has no record, and logs a warning for it at each start.
 
 [afakt.toml(5)](afakt.toml.5.md) describes the configuration files that the server reads.
 

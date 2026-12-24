@@ -1,12 +1,12 @@
 ---
 type: Fault
 title: The server process crashes
-description: The server's process ends, and the API, the jobs, and the workers end with it.
+description: The server's process ends, and the API and the jobs end with it.
 x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T04:03:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
@@ -33,11 +33,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Panic | 2 | 2 | 4 | Assumed | No |
 
-By default, one process runs the API, the built-in Temporal, the message bus, the database, and the workers. If one of them crashes, the others stop too.
+By default, one process runs the API, the built-in Temporal, the message bus, and the database. If one of them crashes, the others stop too.
 
 ## Effect
 
-No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_STORAGE_ASSETS`. No afakt command stores anything there yet. Severity is 2.
+No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_STORAGE_ASSETS`. None of the commands in afakt store anything there yet. Severity is 2.
 
 ## Cause
 

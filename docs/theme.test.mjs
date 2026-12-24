@@ -29,13 +29,9 @@ try {
     all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
   assert.ok(groups.length > 2, "Sidebar has groups")
   assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
-  // The language standards groups take their labels from their index pages and start collapsed here.
   const groupLabels = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.map(d => [d.querySelector(":scope > summary")?.textContent.trim(), d.open]))
   assert.ok(!groupLabels.some(([label]) => label === "Development"), "Development group removed")
-  for (const language of ["Go", "Python", "TypeScript"]) {
-    assert.deepEqual(groupLabels.filter(([label]) => label === language), [[language, false]], `${language} standards group`)
-  }
   const architectureItems = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.filter(d => d.querySelector(":scope > summary")?.textContent.trim() === "Architecture")
       .map(d => [...d.querySelectorAll(":scope > ul > li")].map(li =>
@@ -43,7 +39,7 @@ try {
   assert.deepEqual(architectureItems, [[
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
-    "Quality requirements", "Risks and technical debt", "Glossary", "Workloads", "Secrets", "FDIR", "Observability",
+    "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
   ]])
   const rulesGroups = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()
@@ -54,12 +50,13 @@ try {
     const rules = find(design, "Rules")
     return {
       design: groups(design),
-      engineering: groups(engineering),
+      engineering: [...engineering.querySelectorAll(":scope > ul > li")].slice(0, 2)
+        .map(li => li.querySelector(":scope > a")?.getAttribute("href") ?? label(li.querySelector(":scope > details"))),
       cli: [...rules.querySelectorAll(":scope > ul > li > a")].map(link => link.getAttribute("href")),
     }
   })
   assert.equal(rulesGroups.design.indexOf("Rules"), rulesGroups.design.indexOf("Components") + 1)
-  assert.deepEqual(rulesGroups.engineering.slice(0, 2), ["Architecture", "Rules"])
+  assert.deepEqual(rulesGroups.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
   assert.deepEqual(rulesGroups.cli.sort(), [
     "/knowledge/design/rules/ux-cli-agent/",
     "/knowledge/design/rules/ux-cli-human/",

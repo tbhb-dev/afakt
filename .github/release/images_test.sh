@@ -4,6 +4,7 @@
 set -euo pipefail
 
 root=$PWD
+packages=$PWD/${1:?usage: images_test.sh PROGRAM_PACKAGES}
 dir=$(mktemp -d "${TEST_TMPDIR:?}/images.XXXXXX")
 case_name="repository setup"
 cleanup() {
@@ -30,7 +31,7 @@ export PUBLISHED=""
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
-[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions" ]]
+[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions?per_page=100" ]]
 if [[ -z $PUBLISHED ]]; then
   echo '{"message":"Not Found"}'
   exit 1
@@ -46,13 +47,17 @@ case_name="first image publication"
 first=$(select_image vm-base-arm64)
 [[ $first == *image=v0.1.0-dev.* ]]
 
+# check_change PATH EXPECTED [IMAGE...]: a change to PATH selects the images that
+# EXPECTED names, of the given ones or of all.
 check_change() {
   PUBLISHED=$(git rev-parse --short HEAD)
-  local image actual
+  local image actual images=("${@:3}")
+  ((${#images[@]})) || images=(base-alpine base-ubuntu vm-base-arm64 vm-base-amd64 vm-base-hyperv-amd64)
+  mkdir -p "$(dirname "$1")"
   echo change >>"$1"
   git add .
   git commit -qm change
-  for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64 vm-base-hyperv-amd64; do
+  for image in "${images[@]}"; do
     case_name="selection after changing $1 ($image)"
     actual=$(select_image "$image")
     if [[ $2 == all || $image == "$2"* ]]; then
@@ -79,6 +84,18 @@ check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change cmd/afakt-launch/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
+check_change api/guest/v1/exec.json vm-base
+check_change internal/support/guestconn/tunnel.go vm-base
+check_change internal/support/wire/wire.go vm-base
+check_change third_party/oapi-codegen/go.mod vm-base
+for package in api/guest/v1 internal/support/{guestconn,wire}; do
+  check_change "$package/code_test.go" none
+done
+# Bazel names every package of this repository that the VM image's programs build from.
+[[ -s $packages ]]
+while IFS= read -r package; do
+  check_change "$package/code.go" vm-base vm-base-{arm64,amd64,hyperv-amd64}
+done <"$packages"
 check_change .bazelrc all
 check_change .github/release/sign-image.sh all
 check_change .github/release/push-built.sh all
@@ -273,7 +290,7 @@ if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
 STUB
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
-[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-base-alpine/versions" ]] || exit 1
+[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-base-alpine/versions?per_page=100" ]] || exit 1
 echo '[[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}}],
   [{"metadata":{"container":{"tags":["latest","v0.1.0-dev.'"$NEWEST"'_abcdef0"]}}}]]'
 STUB

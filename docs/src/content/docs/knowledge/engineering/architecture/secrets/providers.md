@@ -52,33 +52,46 @@ type Person interface {
 
 ![The server checks the name and calls the provider, which runs codex in an empty folder. The person gets the link and code, and approves in a browser. The provider returns the value. The server writes the item and the record, and answers without the value.](./sign-in.d2)
 
+### Looking for the tool first
+
+**A provider that needs a vendor's tool also has `Prepare`,** which says before the sign-in whether a check can work afterward. Otherwise a person could sign in for nothing. Only Claude's provider has it.
+
+```go
+type SecretPreparer interface {
+	Prepare(ctx context.Context, home string) (tool string, err error)
+}
+```
+
+- **It finds the tool as `Check` does,** with the same folders, signature check, versions, and errors, such as `tool-missing`. Then it returns the absolute path of the program, so that the person runs the one that the server verified.
+- **Before the call, the server checks the name, the type, and the store.** It doesn't store anything. If the provider doesn't have `Prepare`, or the request doesn't need the tool, the path is empty and the server doesn't create a folder.
+
 ### Panics, limits, and cancelling
 
 **Each call has goroutines of its own, and each of them turns a panic into the error `internal-error` and logs only the place in the code.** At the time limit, the server ends the vendor's tool and stops waiting. It ignores a late result, so a call that hangs holds up only its own secret.
 
-`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check or a refresh has 2 minutes. The server never writes an answer to the database.
+`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check, a refresh, or a `Prepare` has 2 minutes. The server never writes an answer to the database.
 
 ## Vendors' tools
 
 `claude`, `codex`, and `agy` run as child processes of the server, which needs them for refreshes and checks too. Beside the person, a finished sign-in would have to cross the network.
 
 1. Before the run, the server creates a folder that only its user can open, as the tool's temporary home. On Linux it's in memory, under `$XDG_RUNTIME_DIR` or the service's runtime folder. On macOS and Windows it's in the user's temporary folder on disk, where disk encryption has to protect the bytes of a deleted file.
-2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. Only `claude setup-token` also gets what it needs to open a browser on a Linux desktop. A value goes into a file and not into a variable, with [one exception](#checks).
+2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. A value goes into a file and not into a variable, with [one exception](#checks).
 3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Google [documents](https://antigravity.google/docs/cli/install) only the keyring. The variable's name is in the program itself, in versions 1.6.0 and 1.6.2.
-4. For a refresh or a check, the tool can connect only to the vendor's hosts that it needs, through a proxy on the same machine.
+4. Checks don't run behind a proxy yet. A local proxy to restrict connections to the vendor's hosts comes later.
 5. After the run, the server deletes the folder, but not before the store has the value.
 
-**The tool's output is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because `claude` prints the token there. At output that it doesn't recognize, it fails with `tool-failed`, and the error has only the exit status.
+**The output of a tool that the server runs is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because a sign-in can print a credential there. At output that it doesn't recognize, a sign-in fails with `tool-failed` and a [check](#checks) with `check-failed`. The error never quotes the output.
 
 **Ending a tool ends everything that it started,** through its process group, or a job object on Windows. A file in the folder has the tool's process ID and start time. After a crash of the server, the next start ends a tool that's still running. Then it deletes the folder, unless a [refresh](rotation.md#after-a-crash) can still use it.
 
-**Tested versions only.** Each provider lists the versions of the tool that its tests cover, and refuses others, because the output changes between versions.
+**Accepted version ranges.** Providers accept a range of versions rather than an exact list, because `claude` updates itself in the background. Unknown output fails closed, and `claude` confirms the token during the check.
 
 ## Each provider
 
 | Provider | What it runs | What the person does | What it returns |
 | --- | --- | --- | --- |
-| `claude-code-oauth-token` | [`claude setup-token`](https://code.claude.com/docs/en/authentication), or nothing | [Approves in the browser, or pastes a token](#claude) | The token |
+| `claude-code-oauth-token` | Nothing | [Runs `claude setup-token` and pastes the token](#claude) | The token |
 | `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link on any computer, and types a one-time code there | `auth.json`, and the account that it names |
 | `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link on any computer, approves, pastes a code, and picks a plan | The token files, and the account's address |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
@@ -89,12 +102,9 @@ type Person interface {
 
 ### Claude
 
-**With a browser on the server's machine,** as on a Mac with `--local`, the provider runs `claude setup-token`. The tool opens the browser itself, and the provider reads the token from its output.
-
-**Without one, the person runs `claude setup-token` on their own computer,** and gives the token to `afakt secret create` at a hidden prompt. That also happens over SSH, and with `--no-browser` or `--stdin` (proposed).
+**A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--no-browser` or `--stdin` (proposed). No server opens a browser, and nothing in afakt reads the output of `claude setup-token`. The [check](#checks) of the pasted token still runs in the server.
 
 - **Tested with a real account:** on a server without a browser, the command failed twice with a pasted code. The reason may be the test's helper, which had changed the address that the browser returns to. On a computer with a browser it worked, and the person pasted the printed token at a hidden prompt.
-- **Tested only with a made-up answer:** reading the token from the tool's output. If that fails, the prompt takes its place on a Mac too.
 
 ## Checks
 
@@ -113,3 +123,13 @@ type Person interface {
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
 - **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
 - **`--no-check` skips the check of a new value,** which helps while the vendor is down.
+
+For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table:
+
+| Answer | Result |
+| --- | --- |
+| `is_error` is `false`, exit status `0`, positive `num_turns`, no API error status | Accepted |
+| `rate_limit` with API error status `429` | Accepted (account quota reached, so Claude recognized the account) |
+| `authentication_failed`, `oauth_org_not_allowed`, or `account_on_hold` with status `401` or `403` | `value-refused` |
+| Those same categories without an API error status | `check-failed` (`claude` didn't use the token) |
+| Anything else, missing or duplicate results, or unreadable output | `check-failed` |

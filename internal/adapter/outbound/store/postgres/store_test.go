@@ -90,6 +90,7 @@ func TestStore(t *testing.T) {
 	storetest.Outbox(t, store, store, database, true)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
+	storetest.LLMProfiles(t, store, store)
 }
 
 func TestMigrations(t *testing.T) {

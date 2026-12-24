@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -173,22 +174,6 @@ func TestFollow(t *testing.T) {
 		return rpc.Send(conn, rpc.Frame{Kind: "exit", Data: []byte("7"), Offset: req.Offset})
 	})
 
-	var local Provider
-
-	local.State = t.TempDir()
-
-	_, ended, err := local.Exited("workload")
-	if ended || err != nil {
-		t.Fatal("ended before it ran:", err)
-	}
-
-	folder := local.Folder("workload")
-
-	err = os.Mkdir(folder, privateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	var req rpc.Request
 
 	job, err := host.Call("RunContainer", req, stopLimit)
@@ -198,11 +183,9 @@ func TestFollow(t *testing.T) {
 		return
 	}
 
-	follow(host, req, job, folder)
-
-	status, ended, err := local.Exited("workload")
-	if status != 7 || !ended || err != nil || <-offsets != 0 || <-offsets != 1 {
-		t.Fatal(status, ended, err)
+	status, ended := follow(host, req, job)
+	if status != 7 || !ended || <-offsets != 0 || <-offsets != 1 {
+		t.Fatal(status, ended)
 	}
 }
 
@@ -212,7 +195,6 @@ func TestFollowFailsGuest(t *testing.T) {
 	host := guestSession(t, func(conn net.Conn, _ string, _ rpc.Request) error {
 		return rpc.Send(conn, rpc.Frame{Kind: "exit", Data: []byte("seven"), Offset: 0})
 	})
-	folder := t.TempDir()
 
 	var req rpc.Request
 
@@ -223,10 +205,98 @@ func TestFollowFailsGuest(t *testing.T) {
 		return
 	}
 
-	follow(host, req, job, folder)
+	_, known := follow(host, req, job)
+	if known || !host.IsClosed() {
+		t.Fatal("status taken or session open")
+	}
+}
 
-	_, err = os.Lstat(filepath.Join(folder, exitedRecord))
-	if !errors.Is(err, os.ErrNotExist) || !host.IsClosed() {
-		t.Fatal("status recorded or session open:", err)
+// A status that can't be written is written once there's space again. If the
+// machine ends first, the process counts as ended with an unknown status.
+func TestKeepExit(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]string{
+		"space again": "one exited 3 ;", "machine ends": "one lost - ;",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				provider, end := localFolder(t)
+				dir := provider.Folder("one")
+				kept, ended := make(chan struct{}), make(chan struct{})
+
+				allow := func(mode os.FileMode) {
+					err := os.Chmod(dir, mode)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				allow(0o500) // Stands for a Mac without space on its disk.
+
+				go func() { defer close(kept); keepExit(ended, dir, 3) }()
+
+				time.Sleep(time.Minute)
+
+				select {
+				case <-kept:
+					t.Error("gave up")
+				default:
+				}
+
+				if name == "machine ends" {
+					close(ended)
+				} else {
+					allow(privateDir)
+				}
+
+				<-kept
+				allow(privateDir) // For the cleanup too.
+
+				if name == "machine ends" {
+					end()
+				}
+
+				found, _, err := provider.List()
+				if got := summarize(found); err != nil || got != want {
+					t.Fatalf("list: %q, %v", got, err)
+				}
+
+				checkView(t, provider, want)
+			})
+		})
+	}
+}
+
+// The guest's reason is in the error, and can't fill or command a terminal.
+func TestPrepareGivesReason(t *testing.T) {
+	t.Chdir(t.TempDir()) // prepare writes to the workload's folder.
+
+	//nolint:err113 // A guest's text.
+	reason := errors.New("no /srv\x1b[2J\n" + strings.Repeat("x", 1000))
+
+	const want = `container did not start: "no /srv\x1b[2J\nxxx`
+
+	for _, refused := range []string{"EnsureImage", "RunContainer"} {
+		host := guestSession(t, func(_ net.Conn, operation string, _ rpc.Request) error {
+			switch operation {
+			case refused:
+				return reason
+			case "Exec":
+				return workload.ErrUnsupported // There's no container to enter.
+			case "WatchPorts":
+				<-t.Context().Done() // It never ends by itself.
+			}
+
+			return nil
+		})
+
+		var plan boot
+
+		err := plan.prepare(host, attachment{})
+		if err == nil || !strings.HasPrefix(err.Error(), want) || len(err.Error()) > 300 {
+			t.Errorf("%s: %.99v", refused, err)
+		}
 	}
 }

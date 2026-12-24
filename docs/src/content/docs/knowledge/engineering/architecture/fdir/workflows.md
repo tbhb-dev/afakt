@@ -6,7 +6,7 @@ x-afakt-id: 01maj9dz5xeh6ryvnzazm063f1
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T20:26:15Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Workflows, order: 3}
 ---
@@ -30,7 +30,7 @@ Most of afakt's work runs in Temporal workflows. The [fault handling standard](.
 
 ## Who reports
 
-Workflow code can't call the [`Reporter`](reports.md) itself. Temporal runs that code again after a restart, so it would report again. Instead, two wrappers do it, one around activities, and one around workflows. Each worker sets them up once, as Temporal interceptors, so nobody has to remember them.
+Workflow code can't call the [`Reporter`](reports.md) itself. Temporal runs that code again after a restart, so it would report again. Instead, two wrappers do it, one around activities, and one around workflows. Each worker sets them up once, as Temporal interceptors, next to the ones for [telemetry](../observability/instrumentation.md#the-wrappers). Nobody has to remember them.
 
 | Wrapper | Sees | Reports |
 | --- | --- | --- |
@@ -55,9 +55,13 @@ return faults.Wrap(faults.GuestBootFails, workloadID, err)
 | --- | --- | --- |
 | Someone is waiting for it | Cleans up, and ends with an error that has the name of the fault | `workload create` |
 | It can wait | Asks the fault manager every minute (proposed) if it may go on, until its own deadline | A scheduled agent launch |
-| It has to finish | Reports `unresolved`, and then tries again at a slow, fixed interval, as `fault-handling-008` allows | Destroying a virtual machine |
+| It has to finish | Reports `unresolved`, and then makes one try at a time, at a slow, fixed interval, as `fault-handling-008` says | Destroying a virtual machine |
 
 Waiting is what Temporal is good at. A waiting workflow doesn't need a process, and a restart doesn't end it.
+
+**For a cleanup that has to finish, only the first run of the activity has the usual limit of tries.** After it, each slow check runs the activity with a limit of one try. From then on, only the workflow tries again, and the fault stays `unresolved` until a check works. Each run of the activity also has a time limit, and the fault that a timeout stands for. That way, rules 003, 004, 005, 008, and 018 hold.
+
+**A loop like this starts a new run of its workflow now and then,** with `ContinueAsNew`, because Temporal [limits the history of a run](https://docs.temporal.io/workflow-execution/limits). The new run goes on with the slow checks, and doesn't repeat the first tries. Waiting for the fault manager's permission, with a question every minute, needs this too.
 
 The last row changes something. Today, the cleanup after a failed create tries forever. Only the log says so.
 
@@ -75,4 +79,4 @@ For that, a [detector](detectors.md) in the server looks for workflows that can'
 
 - **The fault manager, and its [recovery actions](recovery.md).** Temporal can fail too, and then something has to fix it.
 - **Most detectors.** They [run as goroutines](detectors.md#goroutines-and-schedules), for the same reason.
-- **The alarm about Temporal.** An agent's answer to an alarm is a workflow. Because of that, this alarm can't depend on Temporal. How it reaches someone is a question for alarm management.
+- **The alarm about Temporal.** An agent's answer to an alarm is a workflow. Because of that, this alarm can't depend on Temporal. For now, it goes [only to the operator](../alarms/index.md#while-the-server-is-down), because the server can't start an agent without Temporal.

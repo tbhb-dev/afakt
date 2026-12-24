@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person asks for the logs of a workload
   system: logs command
-  shall: print the output of the workload's main command
+  shall: print the output of the workload's main command, also after the workload has ended
 x-afakt-reason: A job that ran in the background is only useful if someone can read what it printed.
 x-afakt-relations:
   derived-from:
@@ -16,4 +16,16 @@ x-afakt-verification:
   ended-command:
     method: test
     level: whole
-    shows: After a command ends, `logs` prints its whole output.
+    shows: After a command with 1 MB of output ends, `logs` prints the whole output.
+  after-a-stop:
+    method: test
+    level: whole
+    shows: After `stop`, `logs` prints the same as before.
+  after-a-crash:
+    method: test
+    level: whole
+    shows: After the supervisor gets the signal `SIGKILL`, `logs` still prints every line that it had shown before.
+  more-than-afakt-keeps:
+    method: test
+    level: part
+    shows: When afakt has deleted the oldest part of a long output, `logs` prints the rest and says that the beginning is missing.

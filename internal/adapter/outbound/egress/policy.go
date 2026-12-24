@@ -61,7 +61,7 @@ type Policy struct {
 // those that the host is in, so that its neighbors are out of reach even with
 // public addresses, and the addresses of the afakt server. Each check calls own,
 // so a change applies at once. A nil own means the networks of the host's
-// interfaces.
+// interfaces. A caller's own replaces those, so it has to include them.
 func NewPolicy(own func() ([]netip.Prefix, error)) *Policy {
 	return &Policy{own: own}
 }

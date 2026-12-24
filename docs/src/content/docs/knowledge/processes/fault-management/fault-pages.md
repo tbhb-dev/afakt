@@ -1,12 +1,12 @@
 ---
-type: Rules
+type: Guide
 title: How to write a fault page
 description: The fields, sections, and scores of a page that describes one failure condition.
 x-afakt-id: 01mag2b39rfehbnqdhpwjfbttq
-x-afakt-rules-status: draft
+x-afakt-guide-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:09:23Z"
+  at: "2026-12-24T05:35:24Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -15,7 +15,7 @@ sidebar:
 
 # How to write a fault page
 
-Each fault has one page in [the faults folder](../../engineering/faults/index.md). These are the rules for it.
+Each fault has one page in [the faults folder](/knowledge/engineering/faults/). These are the rules for it.
 
 ## Fault or defect
 
@@ -31,7 +31,7 @@ To tell, ask: could this still happen if afakt's code did what its authors meant
 | **A limit that afakt enforces and reports** | afakt refuses a command that's too long | The manual |
 | **A limit that afakt enforces and doesn't report** | `exec` fails at a limit without a reason | An issue |
 
-Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't. That stays an issue even if it has serious effects.
+Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person gets told about goes on the manual page of the command. One that nobody notices becomes an issue.
 
 ## One page for each condition
 
@@ -39,7 +39,7 @@ Conditions share a page if a person sees the same thing and does the same thing 
 
 If one condition can set off another, give each a page and link them with `can-cause`.
 
-A step that fails because of such a condition isn't a condition of its own. For example, a status that afakt can't save because the disk is full belongs on the page about the full disk, under Effect or Detection.
+A step that fails because of such a condition isn't a condition of its own. One example is a status that afakt can't save because the disk is full. It belongs under Effect or Detection on the page about the full disk.
 
 The filename says what the condition is, such as `mac-disk-full`, and not what afakt gets wrong.
 
@@ -56,7 +56,7 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | `x-afakt-fault-response` | The [response](#responses), which is what afakt does about it today |
 | `x-afakt-fault-severity`, `x-afakt-fault-probability` | The [scores](#scores), from 1 to 4 |
 | `x-afakt-fault-criticality` | Severity times probability. The schema refuses another value. |
-| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. If the evidence comes from more than one test or commit, say which claim each one supports. |
+| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. `reproduced` counts only for the commit that the page records. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. If the evidence comes from more than one test or commit, say which claim each one supports. |
 | `x-afakt-tests` | Tests in the repository that cause the fault. `shows` says what the test used: `stand-in`, `real-guest`, `real-service`, or `manual`. An empty list is a gap. |
 | `x-afakt-code` | The files and functions where it happens |
 | `x-afakt-relations` | `handled-by` names the [system](#the-system) that handles the fault, by its file in `docs/src/systems/`. `can-cause` lists the faults that this one can set off, and it's optional. |
@@ -90,7 +90,7 @@ Each outcome is one of afakt's duties going wrong, such as keeping someone's wor
 
 ## Responses
 
-The response is what NASA calls a failure response ([2](#sources)). It says what happens now, not what should happen. When the handling changes, change it in the same pull request. If commands handle a fault in different ways, use the most common one and explain the rest in the text.
+The response is what the National Aeronautics and Space Administration calls a failure response ([2](#sources)). It says what happens now, not what should happen. When the handling changes, change it in the same pull request. If commands handle a fault in different ways, use the most common one and explain the rest in the text.
 
 | Response | What afakt does today |
 | --- | --- |
@@ -109,7 +109,7 @@ The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-
 | --- | --- | --- |
 | 4 | Catastrophic | Someone loses work, or data gets out |
 | 3 | Critical | A person has to repair something |
-| 2 | Major | Work stops until a person acts, or gets much slower, and nothing is lost |
+| 2 | Major | Work stops until a person acts, or gets much slower, without loss in either case |
 | 1 | Negligible | A delay, a leftover, or less |
 
 | Probability | Name in the standard | How often it happens in ordinary use |
@@ -137,17 +137,17 @@ The first paragraph says what the condition is. These sections follow, in this o
 5. **Handling,** with three parts:
    - **What afakt does** today.
    - **What to do:** the steps for a person or an agent, today. If a step stops or deletes something, say so before the step.
-   - **Not built yet:** the handling that's missing. Start with "The plan" if a design or an issue has it, and "Nobody has decided" if not. Write "Nothing." if today's handling is good enough.
+   - **Not built yet:** the handling that's missing. Start with “The plan” if a design or an issue has it, and “Nobody has decided” if not. Write “Nothing.” if today's handling is good enough.
 
 Don't link an issue or a pull request from the page. They close, and the fault stays. The issue links to the page.
 
 A test that you wrote only to trigger the fault doesn't go in `x-afakt-tests`, because nobody can run it later. Describe it under Cause, with its result.
 
-## The tables
+## The table
 
-The table at the top of each page repeats the fields, and [the index](../../engineering/faults/index.md) lists every fault with some of them. When you change a field, change the tables too. `//docs:faults_test` fails if they differ, and prints the row that it wants.
+The table at the top of each page repeats the fields. When you change a field, change the table too. `//docs:faults_test` fails if they differ, and prints the row that it wants. The site makes [the index](/knowledge/engineering/faults/) and the lists on the system pages from the fields, so you don't edit those.
 
 ## Sources
 
 1. European Cooperation for Space Standardization. *Space product assurance: Failure modes, effects (and criticality) analysis (FMEA/FMECA)*. [ECSS-Q-ST-30-02C](https://ecss.nl/standard/ecss-q-st-30-02c-failure-modes-effects-and-criticality-analysis-fmeafmeca/), 6 March 2009. Clause 4.2 covers severity, 5.2 covers probability and criticality, and 5.3 says which items are critical.
-2. National Aeronautics and Space Administration. *Fault Management Handbook*. [NASA-HDBK-1002, Draft 2](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf), 2 April 2012. See "Failure Response" in the definitions.
+2. National Aeronautics and Space Administration. *Fault Management Handbook*. [NASA-HDBK-1002, Draft 2](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf), 2 April 2012. See “Failure Response” in the definitions.

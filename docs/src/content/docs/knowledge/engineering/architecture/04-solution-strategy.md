@@ -30,7 +30,7 @@ sidebar: {order: 4}
 
 ## Structure
 
-- **One program for each role.** `afakt` is the command that people use, `afakt-server` is the server, and `afakt-worker` is the worker. With everything in one program, each command started the server's code. That made `afakt` slow and large. The server never starts a worker. The split is still a plan. Today, `afakt` contains the server and the worker. `afakt-workload` runs as one process per workload, with its confined child `afakt-workload-proxy`.
+- **One program for each role.** `afakt` is the command that people use, `afakt-server` is the server, and `afakt-worker` is the worker. With everything in one program, each command started the server's code. That made `afakt` slow and large. The server never starts a worker. The split is still a plan. Today, the one program `afakt` runs both the server and the worker, each with a command of its own. `afakt-workload` runs as one process per workload, with its confined child `afakt-workload-proxy`.
 - **Control plane and data plane.** The server decides and orchestrates. Workers, guests and workload supervisors run the work and enforce the server's decisions.
 - **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part. The direction is to describe a deployment by the capabilities it enables instead of a named mode. That design is a draft. Until it settles, these pages keep the two terms.
 - **Hexagonal layers.** The domain defines ports, adapters provide them, and four composition roots wire the processes. Contract suites require every adapter of a port to behave the same way.
@@ -44,7 +44,7 @@ sidebar: {order: 4}
 | Workflow engine | Temporal |
 | Store | SQLite for embedded mode, PostgreSQL for hosted mode, with one schema |
 | Events, transcripts, and content | NATS JetStream, with an event stream fed by the outbox and one capped stream per session transcript. Key-value and object stores keep content |
-| Policy | Cedar, at the egress floor in `afakt-workload`, and at API admission |
+| Policy | The supervisor checks the built-in deny list before applying [Cedar](../../terms/cedar.md) to egress requests. The API also uses Cedar for admission in this design. |
 | Identity | afakt's own certificate authority issuing SPIFFE X.509 SVIDs |
 | Guest | s6 as Process Identifier (PID) 1, containerd, and the workload's containers |
 | Links | Transport Layer Security (TLS) 1.3 and HTTP/2 streams carrying JSON-RPC 2.0 control and one stream per tunnel |

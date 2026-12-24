@@ -16,7 +16,9 @@ go_library(
 go_test(
     name = "hosttest_test",
     srcs = [
+        "exec_test.go",
         "host_test.go",
+        "input_test.go",
         "tunnel_test.go",
     ],
     visibility = ["//:__pkg__"],
@@ -24,6 +26,7 @@ go_test(
         "//api/guest/v1",
         "//internal/adapter/inbound/guestconn",
         "//internal/guest/hostconn",
+        "//internal/guest/tasklog",
         "//internal/support/guestconn",
     ],
 )

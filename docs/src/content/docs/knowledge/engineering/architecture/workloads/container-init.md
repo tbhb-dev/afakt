@@ -5,14 +5,16 @@ description: The processes in a container. Covers process 1, the launcher that a
 x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-24T01:58:00Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
       effort: high
-      at: "2026-12-23T06:34:53Z"
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 13}
 ---
@@ -182,7 +184,7 @@ The shim keeps open the ends of a task's pipes, or its terminal. It copies the o
 
 - **The log belongs to one task.** The guest agent creates it with `O_EXCL`, and next to it stores a hash of the request. The same request a second time finds the existing task, while a different request with the same ID fails.
 - **No container can see the logs.** They're in the guest's own `/var/lib/afakt/tasks` (proposed), and no container mounts that folder.
-- **The pipes preserve all output while the guest agent is down.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing. In the first version, the workload [ends after such a crash](vm-init.md#when-the-guest-agent-crashes) all the same.
+- **The pipes preserve all output while the guest agent is down.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing. In the first version, the workload [ends after such a crash](vm-init.md#guest-agent-crashes) all the same.
 - **The input remains open meanwhile,** because the shim keeps it open. The end of the input is a call to containerd, and never a side effect of a crash.
 
 **The exit code comes last.** For a main process, all other processes in the container have ended by then, so the log is complete. A command from `exec` can leave children behind with its output pipes still open. After its first process has ended, the guest agent reads what's left for up to 1 second, and then writes the exit code (proposed). Nobody reads what such children print later.
@@ -248,7 +250,7 @@ A program of afakt's own as process 1 could do more. These points are the price 
 | **The program doesn't exist, or can't run** | The task ends with 127 or 126. Everything else in the container goes on. If it's the main process, the container ends |
 | **`catatonit` ends** | The kernel ends all processes of the container. The proxy starts a container with `hold` again (proposed) |
 | **containerd ends** | Running tasks go on, because each container has a shim of its own that holds it. s6 starts containerd again. The guest agent connects to it and looks up its containers and tasks. A new command waits for that |
-| **The guest agent ends** | The containers and tasks run on, and wait when their pipes are full. s6 starts the guest agent again after about a second. In the first version, it can't authenticate to the host anymore, and the workload is `lost` after 30 seconds. See [VM init](vm-init.md#when-the-guest-agent-crashes) |
+| **The guest agent ends** | The containers and tasks run on, and wait when their pipes are full. s6 starts the guest agent again after about a second. In the first version, it can't authenticate to the host anymore, and the workload is `lost` after 30 seconds. See [VM init](vm-init.md#guest-agent-crashes) |
 | **containerd has no record of a task** | The guest agent adds an exit with the mark `lost` to its log. `afakt workload exec` exits with 125 |
 | **A container runs out of memory** | The kernel ends a process in it. If that's the main process, the report says `oom_killed` |
 
@@ -274,7 +276,7 @@ If a program escapes, it ends up in the guest, and the virtual machine is still 
 - **A held container that stops.** A command with a handler for `TERM` has the whole grace period. When it ends earlier, or when no command runs, the container stops at once.
 - **Commands that start while the container stops.** Each one either fails to start or ends with 137 (in 120 of 120 stops), with no leftover process.
 - **1,000 commands in a row.** The number of open files in the guest agent and in the shim doesn't grow.
-- **Crashes.** containerd dies while a task writes output. The task goes on, and its input is still open. The client gets each entry once. The same has to work for the guest agent once it can keep its [token](identity.md#open-questions).
+- **Crashes.** containerd dies while a task writes output. The task goes on, and its input is still open. The client gets each entry once. The same has to work for the guest agent once it can keep its [key](identity.md#open-questions).
 - **Attacks from inside.** Root in the container tries to move `/.afakt`, write there, replace a writable folder with a link, leave its cgroup, or trace another command. Each try fails.
 - **Capabilities.** The bounding set of a launch, of a command, and of `catatonit` is empty.
 - **Repeats.** The same request twice starts one task. A changed request with the same ID fails.

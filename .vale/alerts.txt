@@ -8,7 +8,6 @@
 9 deploy/compose/server/README.md
 14 deploy/worker/README.md
 40 design/docs/research/data-table-engines.mdx
-3 docs/src/constraints/macos-unix-socket-path.yaml
 1 docs/src/content/docs/knowledge/design/rules/ux-cli-human.md
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/access.md
 9 docs/src/content/docs/knowledge/engineering/architecture/secrets/rotation.md
@@ -45,7 +44,6 @@
 1 docs/src/content/docs/knowledge/engineering/faults/database-silent.md
 5 docs/src/content/docs/knowledge/engineering/faults/guest-stops-answering.md
 1 docs/src/content/docs/knowledge/engineering/faults/image-program-missing.md
-3 docs/src/content/docs/knowledge/engineering/faults/index.md
 4 docs/src/content/docs/knowledge/engineering/faults/main-output-stream-breaks.md
 1 docs/src/content/docs/knowledge/engineering/faults/migration-interrupted.md
 1 docs/src/content/docs/knowledge/engineering/faults/nats-down.md
@@ -67,7 +65,6 @@
 2 docs/src/content/docs/knowledge/engineering/rules/go/index.md
 4 docs/src/content/docs/knowledge/engineering/rules/go/security.md
 2 docs/src/content/docs/knowledge/engineering/rules/go/testing.md
-5 docs/src/content/docs/knowledge/engineering/rules/index.md
 1 docs/src/content/docs/knowledge/engineering/rules/python/index.md
 1 docs/src/content/docs/knowledge/engineering/rules/python/security.md
 30 docs/src/content/docs/knowledge/engineering/rules/relations.md
@@ -98,19 +95,4 @@
 1 docs/src/needs/asked-only-when-needed.yaml
 1 docs/src/needs/say-it-and-get-it-built.yaml
 2 docs/src/needs/unattended-without-risk.yaml
-4 docs/src/requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml
-1 docs/src/requirements/ended-workload-files.yaml
-1 docs/src/requirements/no-credentials.yaml
-5 docs/src/requirements/supervisor/bounded-data-memory.yaml
-1 docs/src/requirements/supervisor/command-limit.yaml
-1 docs/src/requirements/supervisor/confined-reader.yaml
-2 docs/src/requirements/supervisor/control-key.yaml
-4 docs/src/requirements/supervisor/control-socket-path.yaml
-2 docs/src/requirements/supervisor/create-keeps-running.yaml
-1 docs/src/requirements/supervisor/exec-disconnect.yaml
-1 docs/src/requirements/supervisor/no-computer-files.yaml
-1 docs/src/requirements/supervisor/own-machine.yaml
-1 docs/src/requirements/supervisor/paused-workload.yaml
-2 docs/src/requirements/supervisor/shutdown-writes.yaml
-1 docs/src/requirements/supervisor/workload-fixed-size.yaml
 2 third_party/README.md

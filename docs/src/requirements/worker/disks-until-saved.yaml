@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mak76yb5f8z8ew4hvvrwc592
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the worker suspends a workspace
+  system: worker
+  shall: keep the disks until the server has confirmed the saved copy
+x-afakt-reason: A crash while saving could otherwise cost the only copy of a day's work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  crash-before-confirmation:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: When the worker crashes before the server confirms, a new try still saves the workspace with all its files.

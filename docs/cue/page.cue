@@ -20,5 +20,5 @@ basePage: {
 	}
 }
 
-generic: basePage & {frontmatter: status!: string}
+generic: basePage & {frontmatter: {type: !="Rules", status!: string}}
 pages: [string]: basePage

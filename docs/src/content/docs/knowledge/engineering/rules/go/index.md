@@ -8,7 +8,7 @@ sidebar:
 description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -41,7 +41,7 @@ This standard applies to all Go modules and Go source, test, and build files in 
 | `go-005` | `must` | Keep Bazel `BUILD.bazel` files synchronized with Go sources and module dependencies using Gazelle. | Stale `BUILD.bazel` files break incremental builds and dependency visibility checks. | Pull request review |
 | `go-006` | `must` | Pass `golangci-lint` (default-all configuration), `govet` (`enable-all` with strict shadowing), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module. Apply the [Go security standard](security.md) to vulnerability scans. | Static analysis, dead-code elimination, and vulnerability scanning catch defects before review. | `golangci_lint_test`, `//:nogo`, `go_deadcode_test`, and pull request review |
 | `go-007` | `must` | Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers under `tools/lint` registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `rules/lint/ast_grep/rules/`. | Type-aware rules catch aliases and symbol misuse at compile time, while syntactic rules remain declarative. | Pull request review |
-| `go-008` | `must` | Cap each pull request at 400 added code lines and 1,500 added raw lines, and mark `go.sum` and generated files as `linguist-generated`. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count. The check trusts `linguist-generated` from the pull request itself, so a reviewer checks each new use. | Small pull requests remain reviewable and isolate failures. | `af pr size` in CI |
+| `go-008` | `must` | Cap each pull request at 400 added code lines and 1,500 added raw lines, and mark `go.sum` and generated files as `linguist-generated`. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count. The check trusts `linguist-generated` from the pull request itself. For that reason, a reviewer checks each new use. | Small pull requests remain reviewable and isolate failures. | `af pr size` in CI |
 | `go-009` | `must` | Cap non-test Go source files at 400 code lines and Go test files at 800 code lines, moving excess test cases to `testdata/`. | Bounded files stay cohesive and quick to read and review. | Pull request review (automated file ceiling check per module planned) |
 | `go-010` | `must` | Ratchet each Go package to at most 2,000 code lines and 40 exported symbols. | Bounded packages prevent monoliths and keep public APIs minimal. | Pull request review |
 | `go-011` | `must` | Cap function cognitive complexity at 15, `cyclop` max complexity at 15 with package average at 10.0, and `funlen` at 60 lines and 40 statements. | Small, shallow functions are easier to reason about, test, and maintain. | `golangci_lint_test` (`gocognit`, `cyclop`, `funlen`) |

@@ -6,7 +6,7 @@ x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T04:03:00Z"
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -15,14 +15,14 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopFallback"
+  - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [stop, connect]
-  - file: internal/adapter/outbound/vmprovider/stop_darwin.go
+  - file: internal/adapter/outbound/vmprovider/stop.go
     names: [end, Discard]
 ---
 
@@ -48,7 +48,7 @@ None.
 
 ## Detection
 
-None. The command doesn't end, and doesn't print anything. `list` still shows the workload as `running`. For a worker's workload, the server logs `destroy failed: cleanup will retry`.
+None. The command doesn't end, and doesn't print anything. `list` still shows the workload as `running`. For a worker's workload, the log says `destroy failed: cleanup will retry`.
 
 ## Handling
 
@@ -58,7 +58,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What to do
 
-Press Ctrl-C to leave the command, or twice to leave `run`, and then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
+To leave the command, press Ctrl-C once, or twice for `run`. Then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
 
 ### Not built yet
 

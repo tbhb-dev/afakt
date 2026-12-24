@@ -17,13 +17,19 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestAcceptGuestTimeout"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestPrepareGivesReason"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchGivesReason"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [bootLimit]
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
-    names: [launchLimit, removeFiles]
+  - file: internal/adapter/outbound/vmprovider/provider.go
+    names: [launchLimit, removeFiles, guestReason]
+  - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
+    names: [refused]
 ---
 
 # A workload fails to start
@@ -48,19 +54,19 @@ None.
 
 ## Detection
 
-`create` fails and `run` returns 125. If the guest stops during boot, both suggest two possible causes: the image, or the workspace disk. The real cause may be a different one.
+`create` fails and `run` returns 125. If the guest says why it can't start the container, the error of both has that reason, after `container did not start`. If the guest stops during boot without a reason, both suggest two possible causes: the image, or the workspace disk. The real cause may be a different one.
 
 ## Handling
 
 ### What afakt does
 
-It stops the virtual machine and deletes its folder and its log. The guest's console output isn't recorded, so nothing shows what went wrong.
+It stops the virtual machine and deletes its folder and its log. The guest's console output isn't recorded, so without a reason from the guest nothing shows what went wrong.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
 
 ### What to do
 
-Run the command again. If it keeps failing, close other programs first.
+If the error has the guest's reason, fix that first, such as a program that the image lacks. Otherwise run the command again. If it keeps failing, close other programs first.
 
 ### Not built yet
 
