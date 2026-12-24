@@ -52,7 +52,14 @@ func TestOwnedDir(t *testing.T) {
 
 	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
 
-	err := errors.Join(files.OwnedDir(dir), os.Symlink(dir, link))
+	missing := files.CheckOwnedDir(dir)
+
+	_, err := os.Lstat(dir)
+	if !errors.Is(missing, os.ErrNotExist) || !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("expected refusal of a missing folder, which stays missing", missing, err)
+	}
+
+	err = errors.Join(files.OwnedDir(dir), os.Symlink(dir, link))
 
 	orphan := files.OwnedDir(filepath.Join(dir, "no", "parent"))
 	if err != nil || files.OwnedDir(link) == nil || !errors.Is(orphan, os.ErrNotExist) {
