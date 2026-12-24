@@ -49,4 +49,6 @@ assert.deepEqual(equal, ["/manual/lantern/", "/knowledge/design/lantern/", `/${r
 assert.equal((await find("signal FIRE"))[0], "/knowledge/terms/signal-fire/")
 
 assert.throws(() => rank([]), /no pagefind\.js/)
-assert.throws(() => rank([{ path: "pagefind.js", content: "" }]), /no fragments/)
+const script = { path: "pagefind.js", content: "" }
+assert.throws(() => rank([script]), /no pagefind-entry\.json/)
+assert.throws(() => rank([script, { path: "pagefind-entry.json", content: "" }]), /no fragments/)

@@ -516,6 +516,14 @@ mobile-starlight-toc .toggle {
   display: none;
 }
 
+/* Starlight has no style for an excerpt that isn't below a heading of the page. */
+#starlight__search .pagefind-ui__result-inner > .pagefind-ui__result-excerpt {
+  margin: 0;
+  padding: 0 var(--sl-search-result-pad-inline-end) var(--sl-search-result-nested-pad-block);
+  padding-inline-start: var(--sl-search-result-pad-inline-start);
+  background-color: var(--sl-color-black);
+}
+
 /* The list is still last in the document, so Starlight rounds its bottom corners. Round the block that shows last instead. */
 #starlight__search .pagefind-ui__result-inner > :not(.pagefind-ui__result-title) ~ .pagefind-ui__result-tags {
   border-radius: 0;
