@@ -161,15 +161,14 @@ func TestWatch(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		var use watching
+
 		// Many answers, so that a miss often has none beside it.
+		does := []string{refuses, hangsUp, "", partial, answers, answers, answers}
 		for range rapid.IntRange(0, 12).Draw(run, "before") {
-			use.plan = append(
-				use.plan,
-				draw(run, answers, answers, answers, refuses, hangsUp, "", partial),
-			)
+			use.plan = append(use.plan, draw(run, does...))
 		}
 
-		use.plan = append(use.plan, draw(run, refuses, hangsUp, "", partial))
+		use.plan = append(use.plan, draw(run, does[:4]...)) // No answer.
 		// Half a millisecond keeps this apart from everything that the server does.
 		use.leaves = time.Duration(rapid.IntRange(0, 16_000).Draw(run, "leaves"))*time.Millisecond +
 			time.Millisecond/2
