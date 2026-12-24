@@ -63,8 +63,8 @@ The agent's program shows `upstream-unreachable: the model provider gave no answ
 | --- | --- |
 | Isn't reachable, or answers with a 500 or a 529 | Sent the request 11 times in three minutes, and then ended its turn |
 | Breaks off each answer | Sent it 12 times in three minutes, and then ended its turn with `Connection to the API was lost` |
-| Accepts the request, but doesn't answer | Waited 6 minutes for each try. With 10 more tries, that's more than an hour |
-| Begins an answer, but doesn't finish it | Waited 5 minutes. Then it asked again, for the whole answer in one piece |
+| Accepts the request, but doesn't answer | Waited 6 minutes for each try, and was still trying after an hour |
+| Begins an answer, but doesn't finish it | Waited 5 minutes for each of 11 requests, and ended its turn after 57 minutes with `Request timed out` |
 
 The server's log has a line `model request` for each request. Its outcome is `refused` without an answer, `cut-upstream` for one that broke off, and `upstream-error` for an error from the provider. It's `cancelled`, with the status 0, if the agent's program stopped waiting first.
 
