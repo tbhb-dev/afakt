@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The proposed default is 5 minutes, and a command from `exec` or `shell` counts as a use. It applies to an exited `agent` or `empty` workload, and to an idle one whose container has `hold`, but not to other types or to local workloads. Nobody has built it. [Workspace suspension](workspace-suspension.md) follows the delay in the [lifecycle design](../engineering/architecture/workloads/lifecycle.md).
+The proposed default is 5 minutes, and a command from `exec` or `shell` counts as a use, as does an open editor. It applies to an exited `agent` or `empty` workload, and to an idle one whose container has `hold`, but not to other types or to local workloads. Nobody has built it. [Workspace suspension](workspace-suspension.md) follows the delay in the [lifecycle design](../engineering/architecture/workloads/lifecycle.md).
