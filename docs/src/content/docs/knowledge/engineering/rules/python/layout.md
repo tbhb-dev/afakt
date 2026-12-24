@@ -45,6 +45,6 @@ This standard has no exceptions.
 ## Related
 
 - [Python standard](index.md)
-- [Bazel standard](../bazel.md)
-- [Dependencies standard](../dependencies.md)
+- [Bazel standard](../../../../../../rules/engineering/bazel.yaml)
+- [Dependencies standard](../../../../../../rules/engineering/dependencies.yaml)
 - [Go layout standard](../../../../../../rules/engineering/go/layout.yaml)

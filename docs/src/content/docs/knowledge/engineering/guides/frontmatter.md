@@ -1,43 +1,21 @@
 ---
-type: Standard
-id: frontmatter
-practice: software-development
+type: Guide
 title: Frontmatter reference
 description: The frontmatter fields of a Markdown file, their values, and how they map to commit trailers.
-status: active
-owner: tools
-updated: "2026-12-24"
+x-afakt-id: 01mamewh9af748yxgvawqbt84j
+x-afakt-guide-status: approved
 generated:
-  - role: generated
-    harness: claude-code:2.1.346
-    model: anthropic:claude-opus-5-6
-    effort: high
-    surface: sdk-cli
-    session: sha-256-64:4f8049e3233a3764
-    at: "2026-12-24T05:39:25Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T17:18:00Z"
 ---
 
 # Frontmatter reference
 
-## Purpose
-
-Tools can interpret fields consistently.
-
-## Scope
-
-Markdown in repositories using the OKF checker.
-
-## Rules
-
-| ID | Level | Rule | Reason | `enforced_by` |
-| --- | --- | --- | --- | --- |
-| `frontmatter-001` | `must` | Check document metadata against the document schema. | Tools can interpret fields consistently. | Pull request review |
-
-## How it's checked
+According to the [rule on frontmatter](../../../../../rules/engineering/frontmatter.yaml), metadata has to fit the schema. This page describes the fields. On the docs site, `//docs:check_test` applies the JSON Schema below, and `//docs:cue_test` applies `docs/cue/` to the types with a CUE schema.
 
 In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. [frontmatter.schema.json](../../../../../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
 
-### Document fields
+## Document fields
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -59,13 +37,17 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `generated` | no | A non-empty list of contributor entries. |
 | `verified` | no | A human sign-off. Only a human adds it. |
 
-The allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Standard`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
+### Types
 
-The [page and record relations standard](relations.md) defines `x-afakt-relations` for typed links.
+Allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Standard`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
 
-The pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:cue_test` checks them.
+For typed links, the [guide on relations](relations.md) defines `x-afakt-relations`.
+
+Pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:cue_test` checks them.
 
 A design's main document uses `Design Draft`. Supporting documents use `Design Appendix` and reference the main document in `parent`.
+
+### Status
 
 Choose a value for the required `status` field from the document's type:
 
@@ -78,7 +60,7 @@ Choose a value for the required `status` field from the document's type:
 | Component Reference | `draft`, `experimental`, `preview`, `stable`, `deprecated` |
 | Every other type | `draft`, `stable`, `deprecated` |
 
-### Contributor entries
+## Contributor entries
 
 The `generated` list names the agents behind the latest change to the file. Each commit an agent contributes to replaces the list with the contributors to that commit, so it may name more than one agent but doesn't grow from one commit to the next. The fields mirror the attributes of the `Generated-by` and `Assisted-by` commit trailers (`<Key>: LLM attr=value;...`), so a commit and a doc name an agent the same way. As in a trailer, you omit a field you can't determine and never guess it.
 
@@ -97,13 +79,13 @@ Only the list form is valid. Mappings such as `{by: ...}` and `{by: ..., at: ...
 
 A hashed ID is the leftmost 64 bits of the Secure Hash Algorithm 256 hash of the raw ID, with no secret key. Never write a raw session or subagent ID.
 
-### Verification
+## Verification
 
 `verified` is a mapping with `by` and `at`. The `by` value reads `human:<name>` with a lowercase name, and `at` has the same format as a contributor's. Agents never write it.
 
-### Examples
+## Examples
 
-#### How-to
+### How-to
 
 ```yaml
 ---
@@ -125,7 +107,7 @@ verified:
 ---
 ```
 
-#### Design draft
+### Design draft
 
 ```yaml
 ---
@@ -140,7 +122,7 @@ type: Design Draft
 ---
 ```
 
-#### Design appendix
+### Design appendix
 
 ```yaml
 ---
@@ -153,11 +135,11 @@ type: Design Appendix
 ---
 ```
 
-### Sidebar
+## Sidebar
 
 The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. For pages that the site makes from data, set `link: true` in the folder that matches their address. The folder then shows as one link. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. A decimal, such as `1.5`, puts an entry between two others. On a security page, the order is always the number in its label. Entries without an order follow by name, with an unordered index first. Use `Overview` as the label for section indexes.
 
-### Site indexes
+## Site indexes
 
 Pages live under `docs/src/content/docs/`. Each directory index, including `architecture/index.md`, uses the same frontmatter as a page. Use `type: Index` and include a title. Standards use `type: Standard` and status `draft`, `active` or `deprecated`.
 
@@ -166,16 +148,8 @@ An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `d
 | Value | Meaning |
 | --- | --- |
 | `wip` | The design still has open decisions. |
-| `draft` | The design is settled, but the code may not match it yet. |
+| `draft` | The design has no open decisions, but the code may not match it yet. |
 | `approved` | A review accepted the page, and it matches the code. |
 | `retired` | The page no longer applies. |
 
 Pages with the types Architecture, Process, Procedure, Guide, RFC, RFC Page, and Fault have their date in `generated.at`. Every other page there sets `updated`. The docs build fails without a date. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its date moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A moved page keeps its date, as does a page whose relative or site links only follow files that moved in the same pull request. Site links in frontmatter keep their literal addresses.
-
-## Exceptions
-
-No other exceptions apply.
-
-## Related
-
-[Repository standards](../../../../../rules/engineering/standards.yaml)

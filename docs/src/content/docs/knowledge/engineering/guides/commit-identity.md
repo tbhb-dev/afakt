@@ -1,35 +1,23 @@
 ---
-type: Standard
-id: commit-identity
-practice: software-development
+type: Guide
 title: Commit identity
 description: Allowed commit identities and required agent identity trailers.
-status: active
-owner: tools
-updated: "2026-12-24"
+x-afakt-id: 01mamewh8cef096gs9s7bbge8t
+x-afakt-guide-status: approved
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T17:18:00Z"
 ---
 
 # Commit identity
 
-## Purpose
+The [rule on commit identity](../../../../../rules/engineering/commit-identity.yaml) limits who can appear as the author and the committer. This page describes the program that checks it, and the trailers that have to be in an agent's commit. CI doesn't run that program for afakt.
 
-Reviewers can trace who produced the change.
-
-## Scope
-
-Commits checked by the identity rule.
-
-## Rules
-
-| ID | Level | Rule | Reason | `enforced_by` |
-| --- | --- | --- | --- | --- |
-| `commit-identity-001` | `must` | Use an allowed author and committer pair. | Reviewers can trace who produced the change. | Pull request review |
-
-## How it's checked
+## Check a range of commits
 
 Run `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD [HEAD_BRANCH]` from a consumer workspace. It skips merge commits and checks the rest of `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. The author and committer together must match an allowed pair.
 
-### Agent messages
+## Agent messages
 
 A commit with `agent@tonyburns.net` as author or committer requires agent trailers. If the caller supplies a head branch, the same commit also requires the branch to start with `agent/` or `renovate/`.
 
@@ -57,9 +45,9 @@ A tool line reports a commit that a command wrote, such as one made by `afakt`.
 Generated-by: afakt command=launch;version=1.2.3
 ```
 
-### Value grammar
+## Value grammar
 
-The same value grammar applies to `Generated-by`, `Assisted-by`, and `Merged-by`. A value starts with the literal token `LLM` or, on `Generated-by` and `Assisted-by` only, the literal token `afakt`. `Merged-by` refuses a `afakt` value. A value contains exactly one whitespace-delimited attribute blob containing `=`. Other tokens may contain prose. Semicolons separate attributes within the blob, with no whitespace. An attribute splits at its first `=`. Its value must be nonempty and contain no whitespace, semicolon, or comma. Values can contain more equals signs.
+The same value grammar applies to `Generated-by`, `Assisted-by`, and `Merged-by`. A value starts with the literal token `LLM` or, on `Generated-by` and `Assisted-by` only, the literal token `afakt`. `Merged-by` refuses an `afakt` value. A value contains one whitespace-delimited attribute blob containing `=`. Other tokens may contain prose. Semicolons separate attributes within the blob, with no whitespace. An attribute splits at its first `=`. Its value must be nonempty and contain no whitespace, semicolon, or comma. Values can contain more equals signs.
 
 The `LLM` value requires `harness` and `model`. The `afakt` value requires `command` and `version`. Attributes appear once each, in the order below. Unknown attributes print a warning and don't fail. Model and surface have no constraints beyond the attribute syntax.
 
@@ -71,27 +59,19 @@ The `LLM` value requires `harness` and `model`. The `afakt` value requires `comm
 | `harness` | Required. Before its first colon, the value must be `claude-code`, `codex`, or `antigravity`. A version suffix is optional. |
 | `model` | Required. Identifies the model. |
 | `run` | Optional. Hash of the run identifier, in the `session` hash format. |
-| `session` | Optional. `sha-256-64:` followed by exactly 16 lowercase hexadecimal digits. |
+| `session` | Optional. `sha-256-64:` followed by 16 lowercase hexadecimal digits. |
 | `started_at` | Optional. Run start timestamp. |
 | `subagent` | Optional. The same hash format as `session`. |
 | `surface` | Optional. Identifies the interface. |
 | `variant` | Optional. No constraint beyond the attribute syntax. |
 | `version` | Required for `afakt`. Names the version of the command. |
 
-Attribute names must match `[a-z_]+`. `run` must use the `session` hash format. `started_at` must be a real Coordinated Universal Time (UTC) instant in exactly `YYYY-MM-DDTHH:MM:SSZ` format, with uppercase `T` and `Z` and whole seconds. It must be at most 300 seconds after the committer date. Earlier times have no age limit. Without a committer date, the checker validates only the timestamp format and instant.
+Attribute names must match `[a-z_]+`. `run` must use the `session` hash format. `started_at` must be a real Coordinated Universal Time (UTC) instant in the format `YYYY-MM-DDTHH:MM:SSZ`, with uppercase `T` and `Z` and whole seconds. It must be at most 300 seconds after the committer date. Earlier times have no age limit. Without a committer date, the checker validates only the timestamp format and instant.
 
 The committer date comes from `git log --format=%ct`, which the committing agent can set with `GIT_COMMITTER_DATE`. The bound checks consistency between self-reported timestamps and doesn't prove when the agent made the commit.
 
-### Output
+## Output
 
 Each problem prints `commit_identity: FAIL: <full sha> <problem>`. The summary counts failing commits, even when a commit has more than one problem. The target exits with status 1 if any commit fails, or prints the number checked and exits with status 0 when all pass.
 
 Both revisions must name commits available in the clone. The command accepts two or three arguments and exits with status 2 for other argument counts.
-
-## Exceptions
-
-No other exceptions apply.
-
-## Related
-
-[Repository standards](../../../../../rules/engineering/standards.yaml)

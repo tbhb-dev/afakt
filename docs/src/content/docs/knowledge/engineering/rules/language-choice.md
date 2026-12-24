@@ -23,7 +23,7 @@ This standard applies to each new project, binary, or top-level component in afa
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `language-choice-001` | `must` | Write Bazel rules, macros, and repository rules in `.bzl` files. | Bazel loads build logic only from its own configuration language. See the [Bazel standard](bazel.md). | Pull request review |
+| `language-choice-001` | `must` | Write Bazel rules, macros, and repository rules in `.bzl` files. | Bazel loads build logic only from its own configuration language. See the [Bazel standard](../../../../../rules/engineering/bazel.yaml). | Pull request review |
 | `language-choice-003` | `must` | Write code that runs in a browser or a Cloudflare Worker in TypeScript, along with the Node build tooling of a web project. | These runtimes execute JavaScript, and the [TypeScript standard](typescript/index.md) checks it with strict types. | Design review |
 | `language-choice-005` | `must` | Write a backend service or shared Go library in Go. | Services and their shared packages share a toolchain, gates, and a module graph when they use the same language. See the [Go service standard](../../../../../rules/engineering/go/service.yaml). | Design review |
 | `language-choice-006` | `must` | Add afakt commands to the [Go command-line tool](../../../../../rules/engineering/go/cli.yaml). | One command-line tool provides consistent flags and exit codes. | Pull request review |
@@ -50,4 +50,4 @@ This standard has no exceptions.
 - [Python standard](python/index.md)
 - [TypeScript standard](typescript/index.md)
 - [Shell standard](../../../../../rules/engineering/shell.yaml)
-- [Bazel standard](bazel.md)
+- [Bazel standard](../../../../../rules/engineering/bazel.yaml)
