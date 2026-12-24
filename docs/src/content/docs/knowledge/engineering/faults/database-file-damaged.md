@@ -17,6 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-cause: [secrets-database-mismatch.md]
 x-afakt-code:
   - file: internal/adapter/outbound/store/sqlite/store.go
     names: [Open]
@@ -56,7 +57,7 @@ The server exits with the error, and leaves the file alone.
 
 ### What to do
 
-Move the file away and start the server, which makes an empty one.
+Move the file away and start the server, which makes an empty one. Once afakt keeps secrets, the empty one [doesn't know them](secrets-database-mismatch.md).
 
 ### Not built yet
 

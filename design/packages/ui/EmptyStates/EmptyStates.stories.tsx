@@ -17,7 +17,7 @@ function Results({ initial = 'Filter miss', focus = false }) {
     [query, filter] = useState('Glacier'),
     [task, write] = useState('')
   return (
-    <Screen title="Linked work" counts={{ 'Active alarms': 2 }}>
+    <Screen title="Linked work" counts={{ now: 0, today: 2 }}>
       <div className="row">
         <label>
           Read result{' '}

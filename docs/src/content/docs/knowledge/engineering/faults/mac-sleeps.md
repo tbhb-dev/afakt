@@ -17,7 +17,7 @@ x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
-  can-cause: [guest-stops-answering.md]
+  can-cause: [guest-stops-answering.md, keychain-locked.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
     names: [prepare]
@@ -33,7 +33,7 @@ When the Mac sleeps, its workloads stop too. afakt sets the guest's clock when t
 
 ## Effect
 
-After the Mac wakes, the guest's clock may be behind. Files get the wrong time, which can confuse build tools. Severity is 1 while workloads have no network. It'll rise with network access, because encrypted connections need the right time.
+After the Mac wakes, the guest's clock may be behind. Files get the wrong time, which can confuse build tools. If someone set the keychain to lock during sleep, [the server can't read secrets](keychain-locked.md). Severity is 1 while workloads have no network. It'll rise with network access, because encrypted connections need the right time.
 
 ## Cause
 

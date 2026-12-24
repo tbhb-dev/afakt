@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "releaselist",
     srcs = [
+        "clean.go",
         "releaselist.go",
         "root.go",
     ],

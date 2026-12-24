@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "changed.go",
         "load.go",
+        "query.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/kb",
     visibility = ["//:__subpackages__"],
@@ -21,6 +22,7 @@ go_library(
         "//internal/domain/kb",
         "//internal/domain/kblint",
         "//internal/domain/kblint/rules",
+        "//internal/domain/kbquery",
     ],
 )
 
@@ -30,10 +32,12 @@ go_test(
         "bench_test.go",
         "changed_test.go",
         "load_test.go",
+        "query_test.go",
     ],
     deps = [
         ":kb",
         "//internal/domain/kb",
         "//internal/domain/kblint",
+        "//internal/domain/kbquery",
     ],
 )
