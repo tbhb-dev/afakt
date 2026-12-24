@@ -70,7 +70,7 @@ afakt has no backwards compatibility code. A change replaces the old way everywh
 
 ## Standards
 
-Repository rules live in `docs/src/rules/`, one YAML file per topic. Run `grep -r '^description:' docs/src/rules` to find topics. Topics still in Markdown live under [Engineering Rules](docs/src/content/docs/knowledge/engineering/rules/) and [Design Rules](docs/src/content/docs/knowledge/design/rules/). Follow the [Go layout standard](docs/src/rules/engineering/go/layout.yaml) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
+Repository rules live in `docs/src/rules/`, one YAML file per topic. Run `grep -r '^description:' docs/src/rules` to find topics. Follow the [Go layout standard](docs/src/rules/engineering/go/layout.yaml) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
 
 ## Commits and pull requests
 
