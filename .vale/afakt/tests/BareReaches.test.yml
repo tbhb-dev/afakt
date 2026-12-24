@@ -62,6 +62,11 @@
   input: The catalog reaches the store through a server.
   contains: afakt.BareReaches
 
+- name: flags a store reached across the network
+  rule: ../BareReaches.yml
+  input: The catalog reaches the store across the network.
+  contains: afakt.BareReaches
+
 - name: flags a non-network object before its relative clause
   rule: ../BareReaches.yml
   input: This is the store that a catalog reaches.
