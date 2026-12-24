@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhv6ez1r96w58gpagvgd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody looks at a launch that hasn't started
+  system: server
+  shall: show what the launch waits for, since when, and its place in the queue
+x-afakt-reason: A launch that's stuck otherwise looks like one that's about to start.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  no-free-slot:
+    method: test
+    level: part
+    shows: Launches wait for a slot on a Mac. The third in line shows that reason, the time, and place 3.
+  stuck-step:
+    method: test
+    level: part
+    shows: Another step holds up a launch at its start. The launch shows which step, and since when.

@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mam9vhxmfckrb4rmj0s7sg8h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a launch in a queue could have started for three minutes and hasn't
+  system: server
+  shall: raise an alarm that says what the queue is waiting for
+x-afakt-reason: When every part only waits, nothing fails, and nobody hears about it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  held-lock:
+    method: test
+    level: part
+    shows: Something holds the lock that each start needs, while a launch waits and a slot is free. The alarm comes within four minutes and says who holds the lock.
+  full:
+    method: test
+    level: part
+    shows: While other launches use the slots that fit, a launch waits for ten minutes and the server doesn't raise an alarm.
+  account-limit:
+    method: test
+    level: part
+    shows: A slot is free, and the only waiting launch needs an account at its usage limit. The server doesn't raise an alarm.

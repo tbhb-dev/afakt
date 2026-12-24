@@ -96,3 +96,23 @@ x-afakt-rules:
         shows: Outside `rules/go`, each module that a change imports has a `require` line in the importing module's `go.mod`, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.
       - method: inspection
         shows: Neither `rules/go/go.mod`, where `go_mod_tidy_test` accepts a `replace` line, nor another `go.mod` outside the root and the fixtures has one.
+  go-layout-011:
+    level: must
+    rule: Put Go code that's only for some operating systems in `internal/driver/{linux,macos,windows}`, and have every other package call `internal/driver/<concern>` or its `host` package, which picks the driver at build time.
+    reason: Otherwise a shared package differs from system to system, and a change that builds and passes on the author's system can break on another.
+    verification:
+      - method: test
+        program: //test/systems:systems_test
+        shows: Outside the driver trees and the `host` packages, each Go file builds on all three systems with and without cgo, and its name has no suffix such as `_linux` or `_unix`.
+      - method: test
+        program: //test/systems:systems_test
+        shows: No Go file outside the driver trees uses cgo, `runtime.GOOS`, `golang.org/x/sys`, or a `syscall` name that one of the systems lacks.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Each package that imports a driver tree is a `host` package or a driver itself.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Each file in a driver tree builds on that tree's system alone, and each `host` package builds on all three.
+x-afakt-exceptions:
+  - "`go-layout-011` doesn't apply to the rules module in `rules/go`, or to code that never runs on a host system, such as the guest's code in `internal/guest`. The test lists the folders of such code in `exempt`."
+  - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer. New code doesn't go on that list. A file leaves it with the change that moves its code into the driver layer. The list only shrinks."

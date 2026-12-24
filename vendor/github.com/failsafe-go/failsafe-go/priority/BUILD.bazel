@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "priority",
+    srcs = [
+        "doc.go",
+        "prioritizer.go",
+        "priority.go",
+        "usage.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/failsafe-go/failsafe-go/priority",
+    importpath = "github.com/failsafe-go/failsafe-go/priority",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/failsafe-go/failsafe-go/internal/util"],
+)
