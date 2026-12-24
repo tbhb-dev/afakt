@@ -410,7 +410,7 @@ deps:
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, driver_files_host, in_supervisorlink,
-                  out_llmupstream, out_egress, in_llmproxy, out_llmlink]
+                  out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:

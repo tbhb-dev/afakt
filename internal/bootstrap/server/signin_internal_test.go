@@ -6,6 +6,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -68,18 +70,24 @@ func stateFolder(t *testing.T) string {
 // what sends a request, and what stops the server.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
+	dial llmupstream.Dial, roots *x509.CertPool,
 ) (func(target, body string) (int, string), func()) {
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store = state
+
+	if dial != nil {
+		cfg.Folders.Link = filepath.Join(state, "link.sock")
+	}
+
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	//nolint:exhaustive // As in secretProviders.
 	claudeOnly := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: claude}
 
-	go func() { done <- run(ctx, log, cfg, values, claudeOnly, dialPublic, nil) }()
+	go func() { done <- run(ctx, log, cfg, values, claudeOnly, dial, roots) }()
 
 	for range 2 {
 		select {
@@ -123,7 +131,7 @@ func TestSignInSurvivesRestart(t *testing.T) {
 		if err == nil {
 			home, mode = folder, info.Mode()
 		}
-	})
+	}, nil, nil)
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusCreated || mode != fs.ModeDir|private ||
@@ -137,7 +145,7 @@ func TestSignInSurvivesRestart(t *testing.T) {
 	// A killed server leaves the home of a check behind.
 	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
 
-	send, stop = startSignIns(t, &logs, state, values, nil)
+	send, stop = startSignIns(t, &logs, state, values, nil, nil, nil)
 	checkKept(t, state, values)
 
 	_, list := send("GET /api/v1/secrets", "")
@@ -162,7 +170,7 @@ func TestSignInNeedsDisk(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil)
+	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil, nil, nil)
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusServiceUnavailable ||
@@ -206,7 +214,8 @@ func TestSignInHomes(t *testing.T) {
 	} {
 		store := filepath.Join(root, name, "run")
 		left := filepath.Join(store, signInFolder, "home-left")
-		requireOK(t, errors.Join(os.MkdirAll(left, private), prepare(store)))
+		requireOK(t, os.MkdirAll(left, private))
+		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), prepare(store)))
 
 		cfg, want := listenerConfig("", ""), "<nil>"
 		cfg.Folders.Store = store
@@ -221,8 +230,10 @@ func TestSignInHomes(t *testing.T) {
 		got := fmt.Sprint(signInHomes(t.Context(), slog.New(slog.DiscardHandler), cfg))
 
 		_, err := os.Stat(left)
-		if got != want || errors.Is(err, fs.ErrNotExist) != (name == good) {
-			t.Errorf("%s: got %s, want %s, and what was there: %v", name, got, want, err)
+		_, linkErr := os.Stat(store + "/link.sock")
+
+		if got != want || errors.Is(err, fs.ErrNotExist) != (name == good) || linkErr != nil {
+			t.Errorf("%s: got %s, want %s, and what's left: %v, %v", name, got, want, err, linkErr)
 		}
 	}
 

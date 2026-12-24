@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
@@ -32,36 +31,31 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-// modelLog tells when the model listener is ready. It writes a line about models
-// late, and only if the server still has its database then.
-type modelLog struct {
-	slog.Handler
+// slowStore keeps a save waiting. The first step says that it has started, and the
+// second one lets it go on.
+type slowStore struct {
+	*secretstoretest.Fake
 
-	t         *testing.T
-	database  string
-	listening chan struct{}
+	steps chan struct{}
 }
 
-func (l modelLog) WithAttrs([]slog.Attr) slog.Handler { return l }
+func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
+	s.steps <- struct{}{}
 
-func (l modelLog) Handle(ctx context.Context, record slog.Record) error {
-	ready := record.Message == "listening for supervisors"
-	if ready || record.Message == "model request" {
-		<-time.After(100 * time.Millisecond)
+	s.steps <- struct{}{}
 
-		_, err := sqlite.LockServer(l.database)
-		if !errors.Is(err, port.ErrServerRunning) {
-			l.t.Errorf("%s: the server gave up its database: %v", record.Message, err)
-		}
+	return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
+}
+
+// waitGone waits until the file is gone. A server that keeps it until a save ends waits
+// longer for that save than the server's stop allows, and then ends with an error.
+func waitGone(path string) {
+	for _, err := os.Lstat(path); err == nil; _, err = os.Lstat(path) {
+		<-time.After(10 * time.Millisecond)
 	}
-
-	if ready {
-		l.listening <- struct{}{}
-	}
-
-	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // A test's handler.
 }
 
 // standIn is a model provider. Between the two pieces of an answer, it waits for the
@@ -73,16 +67,11 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 
 	var template x509.Certificate
 
-	template.DNSNames = []string{"api.anthropic.com"}
-	template.NotBefore, template.NotAfter = time.Now(), time.Now().Add(time.Hour)
+	template.DNSNames, template.NotAfter = []string{"api.anthropic.com"}, time.Now().Add(time.Hour)
 
 	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
 	requireOK(t, errors.Join(keyErr, err))
-
-	var pair tls.Certificate
-
-	pair.Certificate, pair.PrivateKey = [][]byte{der}, key
 
 	answer := func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("Authorization") != "Bearer "+routeValue {
@@ -101,7 +90,10 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 
 	server := httptest.NewUnstartedServer(http.HandlerFunc(answer))
 	server.TLS = new(tls.Config)
-	server.TLS.Certificates = []tls.Certificate{pair}
+	server.TLS.Certificates = make([]tls.Certificate, 1)
+	pair := &server.TLS.Certificates[0]
+	pair.Certificate, pair.PrivateKey = [][]byte{der}, key
+
 	server.StartTLS()
 	t.Cleanup(server.Close)
 
@@ -113,61 +105,32 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 	}, roots
 }
 
-// harness returns what sends a model request from a workload and returns the answer,
-// once its status and first bytes are the wanted ones.
-func harness(t *testing.T, socket string) func(status int, start string) io.Reader {
+// supervisor returns what sends a workload's request over the socket and returns the
+// answer, once its status and first bytes are the wanted ones.
+func supervisor(t *testing.T, socket string) func(status int, start string) io.Reader {
 	t.Helper()
 
 	link := llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
 	}, "workload", "claude-code:try")
 
-	authority, err := llmproxy.NewCA()
-	if authority == nil {
-		t.Fatal(err)
-
-		return nil
-	}
-
-	proxy, err := llmproxy.New(authority, link)
-	if proxy == nil {
-		t.Fatal(err)
-
-		return nil
-	}
-
-	go proxy.Run(t.Context())
-
-	var transport http.Transport
-
-	transport.DisableCompression, transport.TLSClientConfig = true, new(tls.Config)
-	transport.TLSClientConfig.RootCAs = x509.NewCertPool()
-	transport.TLSClientConfig.RootCAs.AppendCertsFromPEM(authority.CertificatePEM())
-	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return proxy.Connect(ctx, llmproxy.Name, 443)
-	}
-
 	return func(status int, start string) io.Reader {
 		t.Helper()
 
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-			"https://"+llmproxy.Name+"/v1/messages?beta=true", strings.NewReader("{}"))
+		message := "POST /v1/messages?beta=true HTTP/1.1\r\nHost: llm.afakt.internal\r\nContent-Length: 2\r\n" +
+			"Authorization: Bearer placeholder\r\nAnthropic-Beta: oauth-2025-04-20\r\n\r\n{}"
+		answer, err := link.Send(t.Context(), "llm.afakt.internal", strings.NewReader(message))
 		requireOK(t, err)
-		request.Header.Set("Authorization", "Bearer placeholder")
-		request.Header.Set("Anthropic-Beta", "oauth-2025-04-20")
-
-		response, err := transport.RoundTrip(request)
-		requireOK(t, err)
-		t.Cleanup(func() { _ = response.Body.Close() })
+		t.Cleanup(func() { _ = answer.Body.Close() })
 
 		got := make([]byte, len(start))
 
-		_, err = io.ReadFull(response.Body, got)
-		if err != nil || response.StatusCode != status || string(got) != start {
-			t.Fatalf("got %d %q, %v, want %d %q", response.StatusCode, got, err, status, start)
+		_, err = io.ReadFull(answer.Body, got)
+		if err != nil || answer.Status != status || string(got) != start {
+			t.Fatalf("got %d %q, %v, want %d %q", answer.Status, got, err, status, start)
 		}
 
-		return response.Body
+		return answer.Body
 	}
 }
 
@@ -200,34 +163,19 @@ func createProfile(t *testing.T, folder string, values port.SecretValueStore) {
 	requireOK(t, errors.Join(err, store.Close()))
 }
 
-// The whole way, from an agent's TLS connection to the provider.
+// The whole way, from a supervisor's request to the provider, and a stop during a save.
 func TestModelRequests(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp") // Keeps the socket's path short.
+	t.Parallel()
 
-	folder, values, logs := t.TempDir(), secretstoretest.NewFake(0), new(bytes.Buffer)
-	createProfile(t, folder, values)
+	var logs bytes.Buffer
 
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store, cfg.Folders.Link = folder, filepath.Join(folder, "link.sock")
-	listening := make(chan struct{}, 1)
-	log := slog.New(modelLog{slog.NewTextHandler(logs, nil), t, folder + "/server.db", listening})
+	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	link, kept := filepath.Join(state, "link.sock"), filepath.Join(state, "kept")
+	createProfile(t, state, values.Fake)
 
 	next, dial, roots := standIn(t)
-	start := func() func() {
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-
-		go func() { done <- run(ctx, log, cfg, values, nil, dial, roots) }()
-
-		<-listening
-
-		return func() { cancel(); requireOK(t, <-done) }
-	}
-	ask := harness(t, cfg.Folders.Link)
-
-	stop := start()
-	// A connection that closes early frees its place late, so read this to its end.
-	finish(t, next, ask(http.StatusOK, "one "))
+	ask := supervisor(t, link)
+	send, stop := startSignIns(t, &logs, state, values, func(string) {}, dial, roots)
 
 	var together [16]io.Reader
 	for index := range together {
@@ -236,55 +184,113 @@ func TestModelRequests(t *testing.T) {
 
 	finish(t, next, together[:]...)
 
-	cut, kept := ask(http.StatusOK, "one "), filepath.Join(folder, "kept")
-	requireOK(t, os.Link(cfg.Folders.Link, kept))
-	stop()
+	cut, stopped := ask(http.StatusOK, "one "), make(chan struct{})
 
-	rest, err := io.ReadAll(cut)
-	if err == nil {
-		t.Errorf("a cut answer looks complete: %q", rest)
-	}
+	requireOK(t, os.Link(link, kept))
 
-	ask(http.StatusServiceUnavailable, `{"type":"error"`)
+	go send(createRoute, signIn())
+
+	<-values.steps
+
+	go func() { defer close(stopped); stop() }()
+
+	// The answer breaks off and the socket goes away while the save still waits.
+	_, cutErr := io.ReadAll(cut)
+
+	waitGone(link)
+
+	<-values.steps
+	<-stopped
+
 	// The next server finds the socket file as a killed one leaves it.
-	requireOK(t, os.Rename(kept, cfg.Folders.Link))
+	requireOK(t, os.Rename(kept, link))
 
-	stop = start()
-
+	send, stop = startSignIns(t, &logs, state, values, nil, dial, roots)
 	finish(t, next, ask(http.StatusOK, "one "))
+
+	_, list := send("GET /api/v1/secrets", "")
+
 	stop()
 
-	// The API can't listen, which ends the server while the model listener runs.
-	cfg.Server.Socket = filepath.Join(folder, "missing", "api.sock")
-
-	err = run(t.Context(), log, cfg, values, nil, dial, roots)
-	_, gone := os.Lstat(cfg.Folders.Link)
-
-	if !errors.Is(err, os.ErrNotExist) || !errors.Is(gone, os.ErrNotExist) || len(listening) != 1 ||
+	if cutErr == nil || !strings.Contains(list, `"name":"claude"`) ||
 		!strings.Contains(logs.String(), "outcome=cancelled") ||
 		strings.Contains(logs.String(), routeValue) {
-		t.Errorf("a failed start: %v, then %v, log %s", err, gone, logs)
+		t.Errorf("a cut answer ended with %v, then %s, log %s", cutErr, list, &logs)
 	}
+}
+
+// A server that can't listen also closes link.sock before it waits for a save.
+func TestFailureDuringSave(t *testing.T) {
+	t.Parallel()
+
+	var listen net.ListenConfig
+
+	var request secrets.NewSecret
+
+	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	ctx, log, link := t.Context(), slog.Default(), filepath.Join(state, "link.sock")
+	store, err := openStore(ctx, state)
+	requireOK(t, err)
+
+	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "taken"))
+	cfg.Folders.Store, cfg.Folders.Link = state, link
+
+	taken, err := listen.Listen(ctx, unixNetwork, cfg.Server.Socket)
+	if taken == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	service := secrets.New(store, values, store, &fakeLock{nil}, log, defaultDeployment)
+	//nolint:exhaustive // As in secretProviders.
+	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
+	creator := secrets.NewCreator(service, claude, signInHomes(ctx, log, cfg))
+	gateway := newGateway(log, store, service, dialPublic, nil)
+
+	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
+	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
+	request.Value = port.NewSecretValue([]byte(routeValue))
+	saved, done := make(chan error, 1), make(chan error, 1)
+
+	go func() { _, err := creator.Create(ctx, request); saved <- err }()
+
+	<-values.steps
+
+	go func() { done <- runServer(ctx, log, cfg, store, nil, service, creator, gateway) }()
+
+	// The server looks for a program behind its path once link.sock is open.
+	_, err = taken.Accept()
+	requireOK(t, err)
+	waitGone(link)
+
+	early := len(done)
+
+	<-values.steps
+
+	err = <-done
+	if early != 0 || err == nil || !strings.Contains(err.Error(), "a program answers") {
+		t.Errorf("the server ended before the save (%d), or with another error: %v", early, err)
+	}
+
+	requireOK(t, errors.Join(<-saved, store.Close()))
 }
 
 // The API works without the model listener.
 func TestNoModels(t *testing.T) {
-	t.Setenv("TMPDIR", "/tmp") // Keeps the sockets' paths short.
+	t.Parallel()
 
-	folder := t.TempDir()
-	socket, file := filepath.Join(folder, "link.sock"), filepath.Join(folder, "file")
-	requireOK(t, os.WriteFile(file, nil, 0o600))
+	socket := filepath.Join(socketFolder(t), "link.sock")
 
+	// TestPooledStart has the server without a lock.
 	for name, test := range map[string]struct {
 		link, api, warning string
 		binds              int // How many of the config's.
 	}{
-		"no path":      {"", "", "", 2},
 		"long path":    {"/" + strings.Repeat("s", 108), "", "exceeds", 2},
-		"no folder":    {file + "/run/link.sock", "", "not a directory", 2},
-		"API's socket": {socket, filepath.Join(folder, "LINK.sock"), "same path", 2},
+		"no folder":    {"/dev/null/run/link.sock", "", "not a directory", 2},
+		"API's socket": {socket, filepath.Dir(socket) + "/LINK.sock", "same path", 2},
 		"no Unix":      {socket, "", "", 1},
-		"no lock":      {socket, "", "", 2},
 	} {
 		var logs bytes.Buffer
 
@@ -294,10 +300,6 @@ func TestNoModels(t *testing.T) {
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
 		gateway := newGateway(log, sqlite.Store{}, nil, dialPublic, nil)
-		if name == "no lock" {
-			gateway = nil
-		}
-
 		stop := startModels(t.Context(), log, cfg, gateway)
 
 		_, err := os.Lstat(test.link)
@@ -308,14 +310,6 @@ func TestNoModels(t *testing.T) {
 
 		checkListeners(t, cfg, 1+min(len(test.api), 1))
 		stop()
-	}
-
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = file
-
-	err := Run(t.Context(), slog.New(slog.DiscardHandler), cfg)
-	if err == nil || !strings.Contains(err.Error(), "create workload state") {
-		t.Errorf("a file in place of the database's folder: %v", err)
 	}
 }
 

@@ -148,9 +148,17 @@ func runServer(
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
-	defer startModels(ctx, log, cfg, gateway)()
-
+	stopModels := startModels(ctx, log, cfg, gateway)
 	err = serve(ctx, log, cfg, checks, secret, service, creator)
+
+	// First, because ctx goes on when serve fails by itself, and a save can take long.
+	stopModels()
+
+	// A save can outlast its request. The caller closes the database after this.
+	saves, cancel := context.WithTimeout(context.WithoutCancel(ctx), secrets.SaveLimit)
+	defer cancel()
+
+	err = errors.Join(err, creator.Shutdown(saves))
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -194,13 +202,7 @@ func serve(
 		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, mux})
 	}
 
-	err = serveAll(ctx, log, endpoints, checks)
-
-	// A save can outlast its request. The caller closes the database after this.
-	saves, cancel := context.WithTimeout(context.WithoutCancel(ctx), secrets.SaveLimit)
-	defer cancel()
-
-	return errors.Join(err, creator.Shutdown(saves))
+	return serveAll(ctx, log, endpoints, checks)
 }
 
 func serviceChecks(
