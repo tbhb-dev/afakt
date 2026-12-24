@@ -7,7 +7,7 @@ sidebar:
 description: Run a command in a workload and return its exit status.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -36,6 +36,8 @@ afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
 
 `exec` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+
+A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` then waits until it answers, and the workload keeps running. Press Ctrl-C to stop waiting.
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
 
