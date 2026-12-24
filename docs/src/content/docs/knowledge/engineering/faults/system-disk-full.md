@@ -71,4 +71,4 @@ Press Ctrl-C to leave an `exec`, or close the terminal window of a `shell`. If y
 
 The plan is that a command that runs out of space or loses its output or exit status gets an error, and that the workload still runs the next one. The guest should limit how much space a command's output takes and delete it when nobody can read it anymore.
 
-The guest on `main` does this for output. It keeps at most 16 MiB for each running command, and only until the command ends. Lost output is an error there. The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration), and this page describes that one.
+On `main`, the guest does this for output already. It keeps at most 16 MiB for each running command, and only until the command ends. Lost output is an error there. This page describes [the older guest](../architecture/workloads/vm-images.md#in-the-first-iteration) that the commands still run.

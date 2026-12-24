@@ -78,4 +78,4 @@ Copy the workload's folder if you need its files, then run `delete`.
 
 Nobody has decided whether the guest should restart containerd, or whether the health check should cover it.
 
-The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration), so what this page says about the new connection is about the guest on `main`. That one doesn't restart containerd either.
+Only the guest on `main` has the new connection, and it doesn't restart containerd either. The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration).
