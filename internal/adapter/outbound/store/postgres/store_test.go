@@ -67,10 +67,8 @@ func open(ctx context.Context, path string) error {
 	return errors.Join(store.Close())
 }
 
-func TestStore(t *testing.T) {
-	t.Parallel()
-
-	path := emptySchema(t)
+func openStore(t *testing.T, path string) postgres.Store {
+	t.Helper()
 
 	store, err := postgres.Open(t.Context(), path)
 	if err != nil {
@@ -84,6 +82,14 @@ func TestStore(t *testing.T) {
 		}
 	})
 
+	return store
+}
+
+func TestStore(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "pgx", path)
 
 	storetest.Workloads(t, store, store, database, true)
@@ -91,6 +97,14 @@ func TestStore(t *testing.T) {
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
+}
+
+func TestProperties(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t) + " synchronous_commit=off"
+	database := storetest.OpenSQL(t, "pgx", path)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database, true)
 }
 
 func TestMigrations(t *testing.T) {
