@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - gateways
+x-afakt-id: 01mak76y95f3dsetz3mxa7y6y8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the operator hasn't approved paying for a model by the token
+  system: server
+  shall: refuse to send a request with an API key that costs money for each token
+x-afakt-reason: When a subscription runs out, that isn't a permission to start paying for each token.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/decide-spending.yaml"
+x-afakt-verification:
+  no-approval:
+    method: test
+    level: whole
+    shows: With a used-up subscription and an API key without approval, the test provider doesn't get a paid request.
