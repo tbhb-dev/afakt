@@ -812,6 +812,19 @@ vale_test(
     ]
 ]
 
+sh_test(
+    name = "vale_folder_test",
+    srcs = ["vale_folder_test.sh"],
+    args = [
+        "$(rootpath //lint/private:vale.sh)",
+        "$(rootpath @afakt_rules_vale//:vale)",
+    ],
+    data = [
+        "//lint/private:vale.sh",
+        "@afakt_rules_vale//:vale",
+    ],
+)
+
 cspell_test(
     name = "cspell_local_vocabulary_test",
     srcs = [
