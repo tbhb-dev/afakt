@@ -402,7 +402,7 @@ deps:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
-  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
+  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api], canUse: [containerd]}
 
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
