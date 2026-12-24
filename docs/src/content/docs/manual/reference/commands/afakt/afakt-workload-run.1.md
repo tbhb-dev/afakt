@@ -74,7 +74,7 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them. It's the status too when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `run` hasn't downloaded anything or printed an ID. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
 
 `126`
 : The command exists but can't run.

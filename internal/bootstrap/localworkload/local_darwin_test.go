@@ -123,12 +123,17 @@ func TestUnknownWorkload(t *testing.T) {
 
 // A failed start that left files names the command that deletes them.
 func TestCreateReportsFilesLeft(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
+	t.Parallel()
 
-	var workloadID string
+	var (
+		local      vmprovider.Provider
+		workloadID string
+	)
 
-	_, err := create(t.Context(), "", nil,
+	local.Assets = t.TempDir()
+
+	// create would first ask for the free space of this Mac.
+	_, err := start(local, "", nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -172,7 +177,7 @@ func TestCreateRefusesOption(t *testing.T) {
 func TestCreateRefusesBadImage(t *testing.T) {
 	t.Parallel()
 
-	_, err := (Workloads{}).Create(t.Context(), "user:hunter2@example.invalid/repo:tag", nil)
+	_, err := resolveImage("user:hunter2@example.invalid/repo:tag", t.TempDir())
 	if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("unexpected error: %v", err)
 	}
