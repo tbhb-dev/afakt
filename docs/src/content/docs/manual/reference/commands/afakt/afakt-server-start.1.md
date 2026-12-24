@@ -46,7 +46,7 @@ The routes for secrets and for the server's status answer only on that socket, a
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests and model requests that it's working on (`requests`). That number leaves out requests for the status itself, `/healthz`, and `/readyz`.
 
-`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
+`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your default keychain. That's the login keychain, unless you chose another one. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
 
 On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It adds the secret of the LLM profile that a request names, and sends the request to the model provider. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
@@ -203,7 +203,7 @@ On a Mac, the server leaves old workload folders and disks in place when it star
 
 To erase the database, stop the server and delete `server.db`. Don't treat it like a leftover socket file, because afakt has no copy of its records.
 
-The values of secrets stay in your login keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/`. The server keeps an item that has no record, and logs a warning for it at each start.
+The values of secrets stay in your keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/`. The server keeps an item that has no record, and logs a warning for it at each start.
 
 [afakt.toml(5)](afakt.toml.5.md) describes the configuration files that the server reads.
 

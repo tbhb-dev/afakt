@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:testpackage // The constructor over a driver is private.
+//nolint:testpackage // The tests shorten the limit.
 package secretstore
 
 import (
@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -90,7 +91,7 @@ func TestStore(t *testing.T) {
 			driver := newMemory(limit)
 
 			return secretstoretest.Fixture{
-				Store:  newStore(driver),
+				Store:  newStore(driver, slog.New(slog.DiscardHandler)),
 				Lock:   func(*testing.T) { driver.failure = secret.ErrLocked },
 				Unlock: func(*testing.T) { driver.failure = nil },
 			}
@@ -105,7 +106,7 @@ func TestCorruptItem(t *testing.T) {
 		driver := newMemory(0)
 		driver.items["key"] = []byte(item)
 
-		value, err := newStore(driver).Get(t.Context(), "key")
+		value, err := newStore(driver, slog.New(slog.DiscardHandler)).Get(t.Context(), "key")
 		if !errors.Is(err, port.ErrSecretStoreDenied) || value != nil {
 			t.Errorf("Get of %q = %d bytes, %v, want denied", item, len(value), err)
 		}
@@ -123,10 +124,11 @@ func TestErrors(t *testing.T) {
 		secret.ErrUnavailable: port.ErrSecretStoreUnavailable,
 		secret.ErrTooLarge:    port.ErrSecretTooLarge,
 		context.Canceled:      port.ErrSecretStoreUnavailable,
+		errors.Join(secret.ErrUnavailable, secret.ErrDenied): port.ErrSecretStoreDenied,
 	} {
 		driver := newMemory(0)
 		driver.failure = cause
-		values, ctx := newStore(driver), t.Context()
+		values, ctx := newStore(driver, slog.New(slog.DiscardHandler)), t.Context()
 
 		_, get := values.Get(ctx, "key")
 		_, list := values.List(ctx, "")
@@ -150,7 +152,7 @@ func TestCancellation(t *testing.T) {
 	t.Parallel()
 
 	driver := newMemory(0)
-	values := newStore(driver)
+	values := newStore(driver, slog.New(slog.DiscardHandler))
 	ctx, cancel := context.WithCancel(t.Context())
 
 	// The caller gives up during the call, and the driver returns that error.
@@ -192,7 +194,8 @@ func TestUnanswered(t *testing.T) {
 	driver := slow{newMemory(0), make(chan []byte)}
 	// Nobody answers before the test ends.
 	driver.before = func(context.Context) { <-t.Context().Done() }
-	values := newStore(driver)
+	logged := make(lines, 1)
+	values := newStore(driver, slog.New(slog.NewTextHandler(logged, nil)))
 	values.limit = 100 * time.Millisecond
 	value := []byte("made-up")
 
@@ -208,6 +211,20 @@ func TestUnanswered(t *testing.T) {
 	if item := <-driver.wrote; string(item) != "key\x00made-up" {
 		t.Errorf("the late item has %d bytes", len(item))
 	}
+
+	line := <-logged
+	if !strings.Contains(line, "key=key ") || strings.Contains(line, "made-up") {
+		t.Errorf("the late Put logged %q, want the key without the value", line)
+	}
+}
+
+// lines hands over each line of a log.
+type lines chan string
+
+func (l lines) Write(line []byte) (int, error) {
+	l <- string(line)
+
+	return len(line), nil
 }
 
 func TestPanic(t *testing.T) {
@@ -216,7 +233,7 @@ func TestPanic(t *testing.T) {
 	driver := newMemory(0)
 	driver.before = func(context.Context) { panic("made-up value") }
 
-	_, err := newStore(driver).Get(t.Context(), "key")
+	_, err := newStore(driver, slog.New(slog.DiscardHandler)).Get(t.Context(), "key")
 	if !errors.Is(err, port.ErrSecretStoreUnavailable) || strings.Contains(err.Error(), "made-up") {
 		t.Fatalf("Get = %v, want unavailable without the panic's value", err)
 	}

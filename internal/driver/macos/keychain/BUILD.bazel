@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+config_setting(
+    name = "darwin_cgo",
+    constraint_values = ["@platforms//os:macos"],
+    flag_values = {"@rules_go//go/config:pure": "false"},
+)
+
+go_library(
+    name = "keychain",
+    srcs = ["keychain_darwin.go"],
+    cgo = True,
+    clinkopts = select({
+        "@rules_go//go/platform:darwin": [
+            "-framework CoreFoundation -framework Security",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-framework CoreFoundation -framework Security",
+        ],
+        "//conditions:default": [],
+    }),
+    importpath = "go.tbhb.dev/afakt/internal/driver/macos/keychain",
+    # The linter can't type-check the cgo dependency, so nogo alone checks this
+    # package.
+    tags = ["no-go-lint"],
+    # Every file needs cgo, so a pure build has nothing to compile.
+    target_compatible_with = select({
+        ":darwin_cgo": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = ["//:__subpackages__"],
+    # keep
+    # Gazelle cannot infer the pure transition from the cgo build tag.
+    deps = select({
+        ":darwin_cgo": [
+            "//internal/driver/secret",
+            "//vendor/github.com/keybase/go-keychain",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "keychain_test",
+    srcs = ["keychain_darwin_test.go"],
+    embed = [":keychain"],
+    # keep
+    pure = "off",
+    tags = ["no-go-lint"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__pkg__"],
+    # keep
+    deps = [
+        "//internal/driver/secret",
+        "//vendor/github.com/keybase/go-keychain",
+    ],
+)

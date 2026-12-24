@@ -10,44 +10,25 @@ go_library(
     name = "secretstore",
     srcs = [
         "doc.go",
-        "keychain_darwin.go",
-        "keychain_other.go",
         "store.go",
     ],
-    cgo = True,
-    clinkopts = select({
-        "@rules_go//go/platform:darwin": [
-            "-framework CoreFoundation -framework Security",
-        ],
-        "@rules_go//go/platform:ios": [
-            "-framework CoreFoundation -framework Security",
-        ],
-        "//conditions:default": [],
-    }),
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretstore",
     visibility = ["//:__subpackages__"],
-    # Every build imports these, and no rule needs one list for each system.
     deps = [
         "//internal/domain/port",
         "//internal/driver/secret",
         "//internal/support/safego",
-    ],  # keep
+    ],
 )
 
 go_test(
     name = "secretstore_test",
-    srcs = [
-        "keychain_darwin_test.go",
-        "keychain_other_test.go",
-        "store_test.go",
-    ],
+    srcs = ["store_test.go"],
     embed = [":secretstore"],
-    # The Mac's test starts a sandbox of its own, and sandboxes can't nest.
-    tags = ["no-sandbox"],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/domain/port",
         "//internal/driver/secret",
-    ],  # keep
+    ],
 )

@@ -46,7 +46,8 @@ type SecretValueStore interface {
 	// Delete deletes the item. Deleting a missing item succeeds.
 	Delete(ctx context.Context, key string) error
 	// List returns the keys that start with prefix, sorted as plain strings, so
-	// version 10 comes before 2.
+	// version 10 comes before 2. It can leave out an item while another program
+	// changes the store, so only Get shows that one is missing.
 	List(ctx context.Context, prefix string) ([]string, error)
 	// Status reports what the store can do, and as its error why it doesn't
 	// work right now.

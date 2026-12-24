@@ -10,7 +10,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestBridgeDropsAbandonedOpens
   TestDisconnect TestDisconnectBeforeStart TestDisconnectBusyGuest TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
-  TestKeepExit TestKeychain TestKeychainMissing TestKeychainStatusErrors
+  TestKeepExit TestKeychain TestKeychainEmptyKey TestKeychainEnded TestKeychainErrors
+  TestKeychainListRetries TestKeychainMissing
   TestMachineChecksScratch TestMainProcess
   TestOwnerProtocol TestPrepareGivesReason TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize
@@ -38,9 +39,10 @@ pattern=$(
 )
 "${BAZEL:-bazel}" test "$@" --@rules_go//go/config:pure=false --nocache_test_results \
   --test_output=all --test_arg=-test.v --test_arg="-test.run=^($pattern)\$" \
-  //internal/adapter/outbound/secretstore:secretstore_test \
   //internal/adapter/outbound/vmprovider:vmprovider_test \
-  //internal/adapter/outbound/vz:vz_test 2>&1 | tee "$log" || status=1
+  //internal/adapter/outbound/vz:vz_test \
+  //internal/driver/macos/keychain:keychain_test \
+  //internal/driver/macos/keychain/integration:integration_test 2>&1 | tee "$log" || status=1
 
 # `go test` exits 0 after a skip, or when a name matches no test.
 if grep -q -e '--- SKIP:' "$log"; then

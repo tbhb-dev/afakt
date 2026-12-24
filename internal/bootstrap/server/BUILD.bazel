@@ -42,6 +42,7 @@ go_library(
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/driver/files/host",
+        "//internal/driver/secret/host",
         "//vendor/go.temporal.io/sdk/client",
     ],
 )

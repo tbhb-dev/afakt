@@ -22,18 +22,18 @@ sidebar: {label: Store, order: 4}
 
 # Secret store
 
-The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter.
+The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or a driver.
 
 ## Interface
 
-Its port is in `internal/domain/port`, and each adapter is a package under `internal/adapter/outbound/secretstore`. Methods and errors (proposed):
+Its port is in `internal/domain/port`. The adapter `internal/adapter/outbound/secretstore` holds the rules that every store shares, such as the limit on waiting. Below it, a driver in `internal/driver` calls the system's own store. Methods and errors:
 
 | Method | Does |
 | --- | --- |
 | `Put(key, value)` | Writes a new item. Fails with `exists` if the key has one |
 | `Get(key)` | Returns the value |
 | `Delete(key)` | Deletes the item. Deleting a missing item succeeds |
-| `List(prefix)` | Returns keys, never values |
+| `List(prefix)` | Returns keys, never values. It can miss an item while another program changes the store, so only `Get` shows that one is missing |
 | `Status()` | Says whether the store works right now, and what it can do |
 
 A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
@@ -44,7 +44,7 @@ A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps
 | `locked` | A person has to open the store first | After that |
 | `denied` | The system or a person refused access | After a person changes it |
 | `unavailable` | The store can't answer now | Yes |
-| `too-large` | The value is larger than the adapter allows | No |
+| `too-large` | The value is larger than the store allows | No |
 
 `Status()` also has these capabilities:
 
@@ -52,7 +52,7 @@ A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps
 - `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, and run at start instead of in a request where possible.
 - `max_bytes`: the size of the largest value. The server refuses a type that needs more, before a sign-in starts.
 
-One test suite runs against every adapter. It covers each error and a value of the largest size.
+One test suite runs against every driver, through the adapter. It covers each error and a value of the largest size.
 
 ## Adapters
 
@@ -69,12 +69,13 @@ One key in the keychain and all values in encrypted files would have no size lim
 
 ### macOS
 
-The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person. `afakt-server` is still a plan. Today, the server is part of `afakt`, and the list contains that program.
+The driver calls the `SecItem` functions through Keybase's [go-keychain](https://github.com/keybase/go-keychain) library, which Docker's credential helper uses too. It writes to the user's default keychain, which is the login keychain unless the person chose another one. It reads, lists, and deletes in every keychain of the user's search list. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person. `afakt-server` is still a plan. Today, the server is part of `afakt`, and the list contains that program.
 
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
-- **Sign development builds too.** Otherwise macOS asks again after each build.
+- **Sign development builds too.** Otherwise macOS asks again after each build. In a test with ad hoc signatures, a new build also couldn't delete the items of an older one: macOS refused with status -25244, and the server got `denied`. Nobody has tried that with a Developer ID signature.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
-- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests ran only with an open keychain.
+- **A locked keychain** gives `locked` at once, without a window. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. A test locks a real keychain and calls each method.
+- **Keep the default keychain in the search list.** Otherwise the server can write an item, but doesn't find it again. afakt doesn't look elsewhere, and doesn't move items when the default changes.
 
 ### Linux desktop
 
