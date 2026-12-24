@@ -25,8 +25,8 @@ const (
 	unloading = 10 * time.Second       // How long a job may take to end.
 	polling   = 100 * time.Millisecond // How often to ask whether it has ended.
 
-	// The statuses of launchctl for a job that it doesn't know, and without a
-	// login at the screen.
+	// The statuses of launchctl for a job that it doesn't know, and for a user who
+	// isn't signed in at the screen. Another user may be.
 	unknownJob, noSession = 113, 125
 )
 
@@ -41,7 +41,7 @@ const (
 var _ error = (*exec.ExitError)(nil)
 
 var (
-	errNoSession = errors.New("nobody is signed in at the screen, so launchd runs no jobs")
+	errNoSession = errors.New("you aren't signed in at the screen, so launchd doesn't run your jobs")
 	errStillRuns = fmt.Errorf("its last run hasn't ended after %s: try again later", unloading)
 )
 

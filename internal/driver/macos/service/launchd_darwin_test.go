@@ -76,7 +76,7 @@ func TestNoSession(t *testing.T) {
 	}
 
 	_, err = driver.Enabled(t.Context(), "it")
-	if err == nil || !strings.Contains(err.Error(), "nobody is signed in") {
+	if err == nil || !strings.Contains(err.Error(), "aren't signed in") {
 		t.Errorf("its status: %v", err)
 	}
 }
