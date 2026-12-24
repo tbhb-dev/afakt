@@ -15,6 +15,8 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/adapter/outbound/vmimage/tries_test.go#TestSavedDamage"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmimage/cache_test.go#TestDamaged"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestHalfWrittenFolder"
@@ -26,6 +28,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
     names: [Place, download]
+  - file: internal/adapter/outbound/vmimage/fetch.go
+    names: [place, fetch]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [prepareAssets, finished]
 ---
@@ -52,13 +56,13 @@ A failing disk, or another program that writes to the file. Probability is 1, a 
 
 ## Detection
 
-None. A terminal shows the progress of the new download.
+afakt compares each saved part with its digest before each use. The workload's log then has a line with `cached-image-damaged` and the digest, and another one after the new download. A terminal shows the progress of that download.
 
 ## Handling
 
 ### What afakt does
 
-`create` replaces the damaged part with a new download. Without a connection, it fails.
+`create` replaces the damaged part with a new download. Without a connection, it fails with the error of that download, such as `image-registry-unreachable`, and deletes the log.
 
 ### What to do
 

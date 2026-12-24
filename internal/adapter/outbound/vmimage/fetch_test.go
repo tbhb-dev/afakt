@@ -86,7 +86,10 @@ func TestFetchCore(t *testing.T) {
 	registry.Close()
 
 	err = get(t, fetcher, reference)
-	if err == nil || !strings.Contains(err.Error(), "resolved to sha256:") {
+	// A command prints only what comes after the fault's name.
+	hint := "image-registry-unreachable: " + registry.Host() + ": the registry can't be reached ("
+	if err == nil || !strings.Contains(err.Error(), hint) ||
+		!strings.Contains(err.Error(), "resolved to sha256:") {
 		t.Fatalf("unreachable: %v", err)
 	}
 }

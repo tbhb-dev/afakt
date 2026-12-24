@@ -9,12 +9,16 @@ generated:
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-response: fail
+x-afakt-fault-response: retry
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
+  - test: "internal/adapter/outbound/vmimage/tries_test.go#TestRegistryFails"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchLog"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmimage/fetch_test.go#TestFetchCore"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/archive_test.go#TestArchiveFromCache"
@@ -27,7 +31,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/fetch.go
-    names: [resolve]
+    names: [resolve, ask, unopened]
+  - file: internal/adapter/outbound/registryhttp/registry.go
+    names: [Unreachable]
   - file: internal/adapter/outbound/vmimage/image.go
     names: [cachedDescriptor]
   - file: internal/adapter/outbound/vmprovider/images.go
@@ -38,7 +44,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Retry | 2 | 2 | 4 | Read in code | Stand in |
 
 Each workload needs two images. The VM image belongs to the installed afakt, which knows its digest. The container image is afakt's own or the one from `--image`. For a container image with a tag, such as `latest`, `create` and `run` ask the registry for the current digest.
 
@@ -60,7 +66,15 @@ A registry can also answer that it no longer has the VM image of an older afakt.
 
 ## Detection
 
-`create` fails, names the image it couldn't resolve, and says why. `run` returns 125. The original run change reproduced a dead proxy. The current command-line test uses a stand-in image error. If afakt resolved the image before, the error also says that `afakt` doesn't work offline yet.
+`create` fails with the error `image-registry-unreachable`, which names the registry and says why. `run` returns 125. If afakt resolved the image before, the error also says that `afakt` doesn't work offline yet.
+
+These count as this fault:
+
+- No connection, a failed lookup of the host name, or a certificate that isn't trusted
+- The status 408, 429, or any from 500 on
+- 30 seconds without data, when afakt asks which image a name stands for
+
+A registry that refuses the image, or doesn't have it, did answer. That's an error of the kind `failure`.
 
 For a missing VM image, the error is `the registry no longer has the VM image that this afakt boots`, with its name and `install a newer afakt`.
 
@@ -68,7 +82,9 @@ For a missing VM image, the error is `the registry no longer has the VM image th
 
 ### What afakt does
 
-`create` fails. For a container image by tag, it doesn't use the saved image.
+`create` and `run` try up to three times and wait a moment before each new try. A registry that stays silent takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image.
+
+If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
 ### What to do
 

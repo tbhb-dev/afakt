@@ -27,6 +27,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -195,7 +196,10 @@ func TestImageStoppedRegistry(t *testing.T) {
 	start := time.Now()
 
 	err := fix.image(t.Context(), t)
-	if err == nil || !strings.Contains(err.Error(), "no data arrived") ||
+
+	fault, _ := faults.Of(err)
+	if err == nil || fault != faults.ImageDownloadSlow ||
+		!strings.Contains(err.Error(), "no data arrived") ||
 		!strings.Contains(err.Error(), fix.reference) || time.Since(start) > 10*time.Second {
 		t.Fatalf("stalled fetch: %v", err)
 	}
@@ -500,10 +504,15 @@ func TestImageSignatureUnavailable(t *testing.T) {
 				return result
 			})
 
+			var reports recorder
+
+			fix.fetcher.Reporter = &reports
 			err := fix.image(t.Context(), t)
-			if err == nil || !strings.Contains(err.Error(), "the registry answered 500") ||
-				len(*got) != 0 || len(fix.parts(t)) != 0 {
-				t.Errorf("%s: %v, checked %q", failing, err, *got)
+
+			fault, _ := faults.Of(err)
+			if fault != faults.ImageRegistryUnreachable || len(reports) != 2 ||
+				!strings.Contains(err.Error(), "the registry answered 500") || len(*got) != 0 || len(fix.parts(t)) != 0 {
+				t.Errorf("%s: %v, checked %q, reports %q", failing, err, *got, reports)
 			}
 		})
 	}

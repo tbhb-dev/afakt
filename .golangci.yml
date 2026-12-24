@@ -93,6 +93,8 @@ linters:
               desc: "Use math/rand/v2 instead"
             - pkg: golang.org/x/net/bpf
               desc: "only a test runs a BPF program here"
+            - pkg: oras.land/oras-go/v2/registry/remote/retry
+              desc: "use faults.Retry"
         "non-main files":
           files:
             - "!**/cmd/*/main.go"
@@ -150,7 +152,7 @@ linters:
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
       # Tests can connect as they like, and the guest never reports faults.
-      - path: '(_test\.go$|(^|/)vmimagetest/|(^|/)internal/guest/)'
+      - path: '(_test\.go$|(^|/)internal/adapter/outbound/vmimage/vmimagetest/|(^|/)internal/guest/)'
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Exceptions to "crypto building blocks", one entry per package.

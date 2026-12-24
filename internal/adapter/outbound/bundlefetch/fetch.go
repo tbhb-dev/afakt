@@ -5,6 +5,7 @@
 package bundlefetch
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -40,6 +41,8 @@ var errRelease = errors.New("invalid release bundle")
 // Fetcher downloads anonymously. Transport overrides the default HTTP transport.
 type Fetcher struct {
 	Transport http.RoundTripper
+	//exhaustruct:optional
+	Silence time.Duration // How long no byte may arrive. Zero means 30 seconds.
 }
 
 // Signature returns the .sigstore.json file of platform's bundle in release, and
@@ -182,7 +185,8 @@ func (f Fetcher) repository(address string) (*remote.Repository, error) {
 
 	var client auth.Client
 
-	client.Client, client.Cache = faults.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
+	client.Client = faults.NewHTTPClient(f.Transport, cmp.Or(f.Silence, silenceLimit))
+	client.Cache = auth.NewCache()
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
 	return repo, nil

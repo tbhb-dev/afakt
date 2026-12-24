@@ -17,6 +17,9 @@ import (
 	"oras.land/oras-go/v2/content"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -110,6 +113,26 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 		return nil
 	}
 
+	var bundles [][]byte
+
+	limits := p.limits("vmimage.signatures", resolveLimit, faults.ImageRegistryUnreachable)
+
+	err := faults.Retry(ctx, limits, func(ctx context.Context) error {
+		var err error
+
+		bundles, err = p.bundles(ctx, image)
+
+		return err
+	})
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return p.Verify(ctx, image.Digest.String(), bundles)
+}
+
+// bundles asks the registry once for the signatures of image.
+func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte, error) {
 	var listed []ocispec.Descriptor
 
 	err := p.repo.Referrers(ctx, image, bundleType, func(page []ocispec.Descriptor) error {
@@ -121,11 +144,11 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 		return nil
 	})
 	if errors.Is(err, ErrTooManySignatures) {
-		return ErrTooManySignatures
+		return nil, ErrTooManySignatures
 	}
 
 	if err != nil {
-		return fmt.Errorf("list the signatures: %w", classify(ctx, err))
+		return nil, p.unsigned(ctx, "list the signatures", err)
 	}
 
 	var bundles [][]byte
@@ -133,7 +156,7 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 	for _, desc := range listed {
 		bundle, found, err := p.bundle(ctx, desc, image.Digest)
 		if err != nil {
-			return fmt.Errorf("read a signature: %w", classify(ctx, err))
+			return nil, p.unsigned(ctx, "read a signature", err)
 		}
 
 		if found {
@@ -141,7 +164,19 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 		}
 	}
 
-	return p.Verify(ctx, image.Digest.String(), bundles)
+	return bundles, nil
+}
+
+// unsigned says what failed, and names the fault if the registry can't be reached.
+func (p *pull) unsigned(ctx context.Context, what string, err error) error {
+	failure := fmt.Errorf("%s: %w", what, classify(ctx, err))
+	if !registryhttp.Unreachable(ctx, err) {
+		return failure
+	}
+
+	return errors.Join(
+		faults.Wrap(faults.ImageRegistryUnreachable, p.repo.Reference.Registry, failure),
+	)
 }
 
 // bundle reads the Sigstore bundle of one listed signature. It finds none in a
