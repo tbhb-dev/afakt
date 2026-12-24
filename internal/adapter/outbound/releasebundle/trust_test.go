@@ -4,7 +4,6 @@
 package releasebundle_test
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 // testdata/mirror is a TUF repository with an empty trusted root, signed once
@@ -32,7 +32,7 @@ func TestTrustedRoot(t *testing.T) {
 		t.Run(title, func(t *testing.T) {
 			t.Parallel()
 
-			server := httptest.NewServer(http.FileServer(http.Dir("testdata/mirror")))
+			server := httptest.NewServer(testkit.FileServer("testdata/mirror"))
 			t.Cleanup(server.Close)
 
 			dir := t.TempDir()

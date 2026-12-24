@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package faults names the known faults of afakt. The build makes one Fault for each fault page.
+// Package faults names the known faults of afakt, and makes calls that can meet them. The build makes one Fault for
+// each fault page. For the Go tools outside Bazel, go generate writes them into this folder.
 package faults
 
 import (
@@ -10,6 +11,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
+//go:generate bazel run :generate
+
 // Fault is a known fault. Only the build makes one, from the fault's page.
 type Fault struct{ name string }
 
@@ -17,9 +20,10 @@ type Fault struct{ name string }
 func (f Fault) String() string { return f.name }
 
 type faultError struct {
-	fault Fault
-	coded *errs.CodeError
-	err   error
+	fault   Fault
+	subject string
+	coded   *errs.CodeError
+	err     error
 }
 
 func (e *faultError) Error() string   { return e.coded.Code + ": " + e.coded.Message }
@@ -28,9 +32,12 @@ func (e *faultError) Unwrap() []error { return []error{e.coded, e.err} }
 // Wrap says that err is fault, and that subject has it, such as a registry's host. A command that fails with the
 // result prints the fault's name as the code. The result is nil if err is nil, and err itself if fault is zero.
 //
+// If err already names a fault, that one counts, and the result is err itself. It was named closest to the failure, so
+// it says the most about the cause, and a person sees one name.
+//
 // People and logs get the text of subject and err as it is. It must never have a secret, or text from outside afakt.
 func Wrap(fault Fault, subject string, err error) error {
-	if err == nil || fault.name == "" {
+	if _, named := Of(err); named || err == nil || fault.name == "" {
 		return err
 	}
 
@@ -39,10 +46,10 @@ func Wrap(fault Fault, subject string, err error) error {
 		coded.Message = subject + ": " + coded.Message
 	}
 
-	return &faultError{fault: fault, coded: coded, err: err}
+	return &faultError{fault: fault, subject: subject, coded: coded, err: err}
 }
 
-// Of returns the fault that err names. If there's more than one, it's the outermost.
+// Of returns the fault that err names. If errors.Join put more than one into err, it's the first.
 func Of(err error) (Fault, bool) {
 	var fault Fault
 
