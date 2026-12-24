@@ -35,9 +35,9 @@ afakt workload create --local [--image REF] [-- COMMAND [ARG...]]
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. It resolves a tag to a digest once and records both. It refuses an image that doesn't exist, needs a sign-in, has no build for this Mac's CPU, sets `ENTRYPOINT`, or sets a `USER` other than `1000` or `1000:1000` before booting the VM.
+Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images, images without a build for this Mac's CPU, images with `ENTRYPOINT`, and images whose `USER` isn't `1000` or `1000:1000`.
 
-The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use, so a later workload downloads only what changed. For a container image given by digest whose manifest and layers are already cached, it needs no network for that image. It still resolves the VM image tag. When standard error is a terminal, it shows the progress of each download there.
+The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use, so a later workload downloads only what changed. For a container image given by digest, when the cache already holds its manifest and layers, the command doesn't use the network for that image. It still resolves the VM image tag. When standard error is a terminal, it shows the progress of each download there.
 
 A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache in between.
 
