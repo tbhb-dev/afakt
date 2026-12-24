@@ -328,8 +328,10 @@ func TestContainerExited(t *testing.T) {
 	})
 }
 
-// started is a container.start of the container in exited.
-var started = guestv1.ContainerStartParams{Name: "a"} //nolint:exhaustruct_v5 // a held one
+// started is a container.start of the container in exited, which is held.
+//
+//nolint:exhaustruct_v5,gochecknoglobals // nothing changes it
+var started = guestv1.ContainerStartParams{Name: "a"}
 
 // Each of these ends the session, with little of the guest's text in the reason.
 func TestBadMessages(t *testing.T) {
@@ -338,12 +340,12 @@ func TestBadMessages(t *testing.T) {
 	long := strings.Repeat("a", 4000)
 
 	for name, message := range map[string]string{
-		"an exit without a start": strings.ReplaceAll(exited, "ID", "c_00000000000000000000000000"),
+		"an exit without a start":   strings.ReplaceAll(exited, "ID", "c_00000000000000000000000000"),
 		"an exit with another name": strings.Replace(exited, `"a"`, `"b"`, 1),
 		"a lost container's code":   strings.Replace(exited, `"exited","code"`, `"lost","code"`, 1),
-		"an unknown notification": `{"jsonrpc":"2.0","method":"taskExited","params":{}}`,
-		"a request":               `{"jsonrpc":"2.0","id":"ID","method":"health","params":{}}`,
-		"a long field":            `{"jsonrpc":"2.0","id":"ID","result":{},"` + long + `":1}`,
+		"an unknown notification":   `{"jsonrpc":"2.0","method":"taskExited","params":{}}`,
+		"a request":                 `{"jsonrpc":"2.0","id":"ID","method":"health","params":{}}`,
+		"a long field":              `{"jsonrpc":"2.0","id":"ID","result":{},"` + long + `":1}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -474,7 +476,8 @@ func TestCallWaits(t *testing.T) {
 
 		machine.receive(t)
 		time.Sleep(10 * time.Minute)
-		machine.send(t, callID, `{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
+		machine.send(t, callID,
+			`{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
 
 		err := <-answered
 		if err != nil {
@@ -532,12 +535,13 @@ func TestDone(t *testing.T) {
 			machine := commanded(t)
 			_ = machine.dial().Close() // a stray connection
 
-			<-machine.ended
+			stray := <-machine.ended
+
 			synctest.Wait()
 
 			select {
 			case <-machine.control.Done():
-				t.Fatal("a stray connection closed Done")
+				t.Fatal("a stray connection closed Done:", stray)
 			default:
 			}
 
@@ -572,8 +576,8 @@ func TestExitBeforeDone(t *testing.T) {
 			ids[i] = machine.receive(t)
 		}
 
-		for _, id := range ids {
-			machine.send(t, id, exited)
+		for _, callID := range ids {
+			machine.send(t, callID, exited)
 		}
 
 		synctest.Wait() // both reports have arrived
@@ -584,14 +588,15 @@ func TestExitBeforeDone(t *testing.T) {
 			t.Fatal("the session is open")
 		}
 
-		for _, id := range ids {
+		for _, callID := range ids {
 			select {
 			case <-machine.control.Done():
 				t.Fatal("Done closed before Exited")
 			default:
 			}
 
-			if got := <-machine.exited; got.RequestId != id {
+			got := <-machine.exited
+			if got.RequestId != callID {
 				t.Error("exited:", got)
 			}
 		}
@@ -622,13 +627,15 @@ func TestDroppedAnswers(t *testing.T) {
 			drop(1)
 		}
 
-		if reason := machine.reason(); reason != nil {
+		reason := machine.reason()
+		if reason != nil {
 			t.Fatal("within the limit:", reason)
 		}
 
 		drop(1)
 
-		if reason := machine.reason(); !errors.Is(reason, guestconn.ErrLimit) {
+		reason = machine.reason()
+		if !errors.Is(reason, guestconn.ErrLimit) {
 			t.Error("past the limit:", reason)
 		}
 	})
@@ -641,23 +648,23 @@ func TestManyCommands(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 
-		for i := range 1000 {
+		for turn := range 1000 {
 			time.Sleep(10 * time.Millisecond) // within the limit on dropped answers
 
 			ctx, cancel := context.WithCancel(t.Context())
-			done := machine.call(ctx, "container.start", started)
+			machine.call(ctx, "container.start", started)
 			callID := machine.receive(t)
 
-			switch i % 3 {
+			switch turn % 3 {
 			case 0:
 				machine.send(t, callID, exited)
 				<-machine.exited
 			case 1:
 				machine.send(t, callID, refused)
-				<-done
+				synctest.Wait()
 			case 2:
 				cancel()
-				<-done
+				synctest.Wait()
 				machine.send(t, callID, refused) // late
 			}
 

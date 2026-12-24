@@ -334,7 +334,7 @@ func TestTooManyHealthCalls(t *testing.T) {
 			Health: func(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
 				<-ctx.Done()
 
-				return guestv1.HealthResult{}, ctx.Err() //nolint:exhaustruct_v5,wrapcheck // none
+				return guestv1.HealthResult{}, ctx.Err() //nolint:exhaustruct_v5 // none
 			},
 		})
 

@@ -114,14 +114,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 
-	// Commands that wait mustn't hold up health or shutdown.
-	slots := c.slots
-	switch name {
-	case "health":
-		slots = c.checks
-	case "shutdown":
-		slots = make(chan struct{}, 1) // its own, so without a limit
-	}
+	slots := c.slotsFor(name)
 
 	select {
 	case slots <- struct{}{}:
@@ -158,6 +151,19 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 		return c.finish(got, params, result)
 	default:
 		return fmt.Errorf("%w: %w", ErrNoAnswer, cmp.Or(ctx.Err(), ErrSessionEnded))
+	}
+}
+
+// slotsFor is where a call of name takes its slot, so that commands that wait
+// don't hold up health or shutdown.
+func (c *Control) slotsFor(name string) chan struct{} {
+	switch name {
+	case "health":
+		return c.checks
+	case "shutdown":
+		return make(chan struct{}, 1) // its own, so without a limit
+	default:
+		return c.slots
 	}
 }
 

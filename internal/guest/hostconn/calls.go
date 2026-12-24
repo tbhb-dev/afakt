@@ -21,6 +21,9 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 )
 
+// The methods that admission counts on their own.
+const methodHealth, methodShutdown guestv1.Method = "health", "shutdown"
+
 const (
 	// shutdownLinger is how long the session stays after the answer to
 	// shutdown, so that the answer leaves before the guest powers off.
@@ -119,7 +122,7 @@ func bind[P, R any](
 
 func (c Calls) table() map[guestv1.Method]method {
 	return map[guestv1.Method]method{
-		"health":           bind(quick, quickest, c.Health, nil),
+		methodHealth:       bind(quick, quickest, c.Health, nil),
 		"syncClock":        bind(quick, quickest, c.SyncClock, nil),
 		"container.create": bind(unlimited, longest, c.ContainerCreate, guestrules.ContainerCreate),
 		"container.start":  bind(unlimited, slowest, c.ContainerStart, guestrules.ContainerStart),
@@ -127,7 +130,7 @@ func (c Calls) table() map[guestv1.Method]method {
 		"attach":           bind(unlimited, quickest, c.Attach, guestrules.Attach),
 		"signal":           bind(unlimited, quickest, c.Signal, guestrules.Signal),
 		// The grace period comes on top of the default.
-		"shutdown": bind(save, shutdownLimit, c.Shutdown, checkGrace),
+		methodShutdown: bind(save, shutdownLimit, c.Shutdown, checkGrace),
 	}
 }
 
@@ -159,7 +162,9 @@ type server struct {
 func (s *Session) Serve(ctx context.Context, calls Calls) error {
 	ctx, cancel := context.WithCancel(ctx)
 	//nolint:exhaustruct_v5 // zero is right
-	server := &server{session: s, table: calls.table(), open: map[guestv1.RequestId]guestv1.Method{}}
+	server := &server{
+		session: s, table: calls.table(), open: map[guestv1.RequestId]guestv1.Method{},
+	}
 	stop := context.AfterFunc(ctx, s.end)
 
 	err := server.read(ctx)
@@ -202,7 +207,7 @@ func (s *server) read(ctx context.Context) error {
 
 // call starts one call, or refuses it.
 func (s *server) call(ctx context.Context, request guestv1.Request) {
-	shutdown := request.Method == "shutdown"
+	shutdown := request.Method == methodShutdown
 
 	work, timeout, err := s.prepare(request)
 	if err == nil {
@@ -263,13 +268,13 @@ func (s *server) admit(call guestv1.RequestId, name guestv1.Method) error {
 	running := 0
 
 	for _, other := range s.open {
-		if other != "shutdown" && (other == "health") == (name == "health") {
+		if other != methodShutdown && (other == methodHealth) == (name == methodHealth) {
 			running++
 		}
 	}
 
 	// A save is never refused as one call too many.
-	if name != "shutdown" && running >= maxCalls {
+	if name != methodShutdown && running >= maxCalls {
 		return failure(guestv1.ErrorCodeResourceExhausted, "too_many_calls", errBusy)
 	}
 

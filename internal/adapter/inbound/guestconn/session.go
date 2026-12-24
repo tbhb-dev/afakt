@@ -77,7 +77,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	defer stop()
 
 	// Also ends a connection that arrives after another one is chosen.
-	lost := context.AfterFunc(s.taken, func() {
+	lost := context.AfterFunc(s.taken, func() { //nolint:contextcheck // ends with the choice
 		if s.chosen != current {
 			current.end(ErrSuperseded)
 		}

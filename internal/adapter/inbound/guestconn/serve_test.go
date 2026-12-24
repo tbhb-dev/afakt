@@ -684,14 +684,22 @@ func TestOneSession(t *testing.T) {
 			t.Errorf("another connection counts: %d, %d, %v", early, after, err)
 		}
 
-		for range 3 { // first, spare, and late
-			if reason := <-machine.ended; !errors.Is(reason, guestconn.ErrSuperseded) {
-				t.Error("ended:", reason)
-			}
-		}
-
 		if len(machine.control) != 0 || control == nil {
 			t.Error("Ready ran more than once")
 		}
+
+		superseded(t, machine, 3) // first, spare, and late
 	})
+}
+
+// superseded checks that count connections ended because another one counts.
+func superseded(t *testing.T, machine *workload, count int) {
+	t.Helper()
+
+	for range count {
+		reason := <-machine.ended
+		if !errors.Is(reason, guestconn.ErrSuperseded) {
+			t.Error("ended:", reason)
+		}
+	}
 }
