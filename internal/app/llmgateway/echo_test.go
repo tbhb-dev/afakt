@@ -144,7 +144,7 @@ func TestRelayRefusesTokenInHeader(t *testing.T) {
 	got := relay(t, http.StatusOK,
 		http.Header{"X-Echo": {"clean", "Bearer " + token}}, strings.NewReader("body"))
 
-	if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Gateway-Error") != echoed ||
+	if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Llm-Gateway-Error") != echoed ||
 		got.Header().Get("X-Should-Retry") != "false" {
 		t.Fatalf("status %d, body %q", got.Code, got.Body)
 	}
@@ -197,7 +197,8 @@ func TestRelayChecksGzip(t *testing.T) {
 		body := compress(t, strings.Repeat(".", 32<<10-offset)+token)
 		got = relay(t, http.StatusUnauthorized, header, strings.NewReader(body))
 
-		if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Gateway-Error") != echoed {
+		if got.Code != http.StatusBadGateway ||
+			got.Header().Get("Afakt-Llm-Gateway-Error") != echoed {
 			t.Fatalf("offset %d: status %d, body %q", offset, got.Code, got.Body)
 		}
 	}

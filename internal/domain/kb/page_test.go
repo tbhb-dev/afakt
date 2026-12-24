@@ -83,3 +83,27 @@ func TestCorpus(t *testing.T) {
 		t.Error("ID lookup failed")
 	}
 }
+
+func TestIsRecord(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		name string
+		want bool
+	}{
+		{"docs/src/constraints/one.yaml", true},
+		{"docs/src/needs/one.yaml", true},
+		{"docs/src/requirements/team/deep/one.yaml", true},
+		{"docs/src/systems/_one.yaml", true},
+		{"docs/src/requirements-extra/one.yaml", false},
+		{"docs/src/records/config.yaml", false},
+		{"docs/src/systems/one.yml", false},
+		{"docs/src/systems.yaml", false},
+		{"docs/src/systems/../records/config.yaml", false},
+		{"other/docs/src/systems/one.yaml", false},
+	} {
+		if kb.IsRecord(row.name) != row.want {
+			t.Errorf("record %q: want %v", row.name, row.want)
+		}
+	}
+}
