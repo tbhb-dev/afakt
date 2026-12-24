@@ -8,6 +8,7 @@
 package boottest_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -28,7 +29,8 @@ import (
 )
 
 const (
-	bootLimit = time.Minute
+	bootLimit   = time.Minute
+	refusalWait = 20 * time.Second
 
 	memory      = 2 << 30
 	scratchSize = 2 << 30
@@ -78,18 +80,24 @@ func machine(t *testing.T, inputs string) workload.Machine {
 	}
 }
 
+func inputs(t *testing.T) string {
+	t.Helper()
+
+	folder := os.Getenv("AFAKT_VZ_TEST")
+	if folder == "" {
+		t.Fatal("run images/vm-base/driver-test.sh, which sets AFAKT_VZ_TEST")
+	}
+
+	return folder
+}
+
 // start boots a VM and waits for its guest. It destroys the VM after the test.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
 func start(t *testing.T) (port.VM, guest, workload.Machine) {
 	t.Helper()
 
-	inputs := os.Getenv("AFAKT_VZ_TEST")
-	if inputs == "" {
-		t.Fatal("run images/vm-base/driver-test.sh, which sets AFAKT_VZ_TEST")
-	}
-
-	spec := machine(t, inputs)
+	spec := machine(t, inputs(t))
 	began := time.Now()
 
 	var driver vz.Driver
@@ -161,6 +169,58 @@ func TestDestroy(t *testing.T) {
 	destroy(t, running)
 	ends(t, running, workload.VMExit{Status: 0, Reason: workload.VMDestroyed})
 	t.Logf("destroy to the VM's end: %v", time.Since(began))
+}
+
+// Nobody has told this guest that its scratch disk is empty, so it looks for data
+// itself, and stops before it formats a disk that has some.
+//
+//nolint:paralleltest // One VM at a time keeps the times comparable.
+func TestScratchWithData(t *testing.T) {
+	spec := machine(t, inputs(t))
+
+	const last = scratchSize - 1<<19
+
+	disk, err := os.OpenFile(spec.Disks[1].Path, os.O_RDWR, 0)
+	if err != nil || disk == nil {
+		panic(fmt.Sprint("open the scratch disk: ", err))
+	}
+
+	defer func() { _ = disk.Close() }()
+
+	_, err = disk.WriteAt([]byte("x"), last)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var driver vz.Driver
+
+	running, err := driver.Start(t.Context(), spec)
+	if err != nil || running == nil {
+		panic(fmt.Sprint("start: ", err))
+	}
+
+	t.Cleanup(func() { destroy(t, running) })
+
+	// The VM restarts whenever its init fails, so it never ends by itself. An
+	// ordinary guest dials in within a second, or a few on a busy Mac.
+	time.AfterFunc(refusalWait, func() { _ = running.Guest().Close() })
+
+	conn, err := running.Guest().Accept()
+	if err == nil {
+		_ = conn.Close()
+
+		t.Error("the guest started")
+	}
+
+	// mkfs.ext4 writes the superblock into the first blocks.
+	first, late := make([]byte, 1<<20), make([]byte, 1)
+	_, firstErr := disk.ReadAt(first, 0)
+	_, lateErr := disk.ReadAt(late, last)
+
+	if errors.Join(firstErr, lateErr) != nil || late[0] != 'x' ||
+		!bytes.Equal(first, make([]byte, len(first))) {
+		t.Errorf("the guest changed the disk: %v, %v", firstErr, lateErr)
+	}
 }
 
 // hypervisor finds the process in which macOS runs the VM that holds disk. Other
