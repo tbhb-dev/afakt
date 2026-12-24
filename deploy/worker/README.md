@@ -15,15 +15,15 @@ The updater verifies the release workflow signature and checks the embedded vers
 
 ## Prepare macOS VM launches
 
-The worker fetches the VM and base images from public GHCR packages itself, so it needs no registry program and no sign-in. For `afakt workload --local`, the `afakt` command does the same. It fetches and verifies the images before it starts the workload supervisor, which fetches nothing. Both keep every download by digest in `~/Library/Caches/dev.afakt/`, and a later workload downloads only what changed. Nothing removes old entries. A fetch fails when no data arrives for 30 seconds, and working offline isn't supported. By default, afakt creates local disks under `~/Library/Application Support/dev.afakt/` on first use. With `AFAKT_STORAGE_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
+`afakt` fetches the VM and base images from public GHCR packages itself, so it doesn't need a registry program or a sign-in. That goes for the workloads of `afakt server` and for local ones. For a local workload, it fetches and verifies the images before it starts the workload supervisor, which doesn't fetch anything. `afakt` keeps downloads by digest in `~/Library/Caches/dev.afakt/`, and a later workload downloads only what changed. When the cache has more than 50 GB, `afakt` removes the files that nobody used for the longest time, apart from those that a workload uses. A fetch fails when no data arrives for 30 seconds, and working offline isn't supported. By default, afakt creates local disks under `~/Library/Application Support/dev.afakt/` on first use. With `AFAKT_STORAGE_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
 
-Each new managed VM pulls `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest` on Apple silicon. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. The worker resolves the platform digest before boot. Running guests keep their own files. Custom digest references use the local `oci/` layout.
+Each new managed VM uses `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest` on Apple silicon. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. `afakt server` resolves the platform digest before boot. Running guests keep their own files. Custom digest references use the local `oci/` layout.
 
 ## Configure the worker
 
 Create `~/.config/afakt/worker.env` on Linux or `~/Library/Application Support/dev.afakt/worker.env` on macOS with mode 600, or `$env:ProgramData\afakt\worker.env` on Windows after the preparation step below. The service definitions read this file, so it must exist. Use UTF-8 with LF endings, one literal `NAME=value` per line, without quotes, shell expansion or `export`.
 
-The worker serves its health probes and runs no work yet, so it needs no connection settings and the file can be empty.
+The worker serves its health probes and doesn't run any work yet, so it doesn't need connection settings and the file can be empty.
 
 ## Linux and WSL2
 
@@ -71,7 +71,7 @@ Stop with `launchctl bootout "gui/$(id -u)/dev.afakt.worker"`. Repeat the bootst
 
 Before installing or updating, remove any credentials from `%ProgramData%\afakt\config.toml`. The installer gives the local Users group read access to this file alone. It creates an empty file if needed.
 
-Use an elevated PowerShell session. Grant the operator **Log on as a service** and **Log on as a batch job**. Start with a new directory. The installer grants SYSTEM and administrators full control. The operator gets read and execute access to the service directory and Modify access to `logs` and `bin`. The installer grants the operator permission to check dependencies, query, start and stop this service. It registers the update task under that account.
+Use an elevated PowerShell session. Grant the operator **Log on as a service** and **Log on as a batch job**. Start with a new directory. The installer grants SYSTEM and administrators full control. The operator gets read and execute access to the service directory and Modify access to `logs` and `bin`. The installer grants the operator permission to check dependencies, query, start, and stop this service. It registers the update task under that account.
 
 ```powershell
 $credential = Get-Credential
@@ -90,7 +90,7 @@ Stop with `Stop-Service afakt-worker`. After editing the environment file, rerun
 
 ## Collect logs
 
-Use [worker.alloy](worker.alloy) with your existing `loki.write.default` destination. Set `AFAKT_ENVIRONMENT` in Alloy's environment from the deployment inventory. Alloy takes the `host` label from the local machine. Give Alloy journal access on Linux. On macOS and Windows, replace the two journal sources with a file source like this one. Grant Alloy read access and set `AFAKT_LOG_GLOB` to the absolute log pattern shown above.
+Use [worker.alloy](worker.alloy) with your existing `loki.write.default` destination. Set `AFAKT_ENVIRONMENT` in Alloy's environment from the deployment inventory. Alloy takes the `host` label from the local machine. Give Alloy journal access on Linux. On macOS and Windows, replace the two journal sources with a file source like this one. Grant Alloy read access and set `AFAKT_LOG_GLOB` to the absolute log pattern above.
 
 ```alloy
 loki.source.file "worker" {

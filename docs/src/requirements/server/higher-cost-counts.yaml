@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: When only the server's own sum is at the limit, and not the report, it refuses too.
+  both-below:
+    method: test
+    level: part
+    shows: With a limit of 10 dollars, a sum of 8 and a report of 9, the next request goes out.
