@@ -9,7 +9,6 @@ const session = await startVitest('test', [], {
   include: stories ? ['stories.test.mjs'] : files,
   cache: false,
   testTimeout: 0, // Bazel ends a test that hangs.
-  setupFiles: ['setup-tests.mjs'],
 }, {
   resolve: { preserveSymlinks: Boolean(process.env.TEST_TMPDIR), alias: Object.fromEntries(['ui','views','tokens','fixtures'].map(name => ['@afakt/'+name, resolve('packages', name, 'index.ts')])) },
   cacheDir: process.env.TEST_TMPDIR,

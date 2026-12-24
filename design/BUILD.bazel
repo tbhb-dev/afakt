@@ -30,7 +30,6 @@ js_library(
     srcs = [
         "accessibility.mjs",
         "package.json",
-        "setup-tests.mjs",
         "stories.test.mjs",
     ],
     types = ["accessibility.mjs"],
