@@ -48,16 +48,13 @@ func TestRunCutsOnlyTheImage(t *testing.T) {
 type lost struct{ factory.LocalWorkloads }
 
 func (lost) List(context.Context) ([]workload.Local, error) {
-	code := 7
-
 	return []workload.Local{
 		{ID: "a", State: workload.LocalLost, ExitCode: nil, Image: "", CreatedAt: time.Now()},
-		{ID: "b", State: workload.LocalLost, ExitCode: &code, Image: "", CreatedAt: time.Now()},
 		{ID: "c", State: workload.LocalRunning, ExitCode: nil, Image: "", CreatedAt: time.Now()},
 	}, nil
 }
 
-// The main process of a lost workload has ended, with or without a known status.
+// The main process of a lost workload has ended, and nobody saved its status.
 func TestRunShowsUnknownStatus(t *testing.T) {
 	t.Parallel()
 
@@ -65,11 +62,11 @@ func TestRunShowsUnknownStatus(t *testing.T) {
 
 	var opts list.Options
 
-	opts.Limit, opts.Out, opts.Errors = 3, &out, &errs
+	opts.Limit, opts.Out, opts.Errors = 2, &out, &errs
 
 	err := list.Run(t.Context(), lost{LocalWorkloads: nil}, opts)
 
-	for _, want := range []string{"a   lost     unknown", "b   lost     7  ", "c   running  -  "} {
+	for _, want := range []string{"a   lost     unknown", "c   running  -  "} {
 		if err != nil || !strings.Contains(out.String(), want) {
 			t.Errorf("table without %q: %q, %v", want, out.String(), err)
 		}

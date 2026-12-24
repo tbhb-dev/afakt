@@ -43,7 +43,7 @@ The virtual machine's image belongs to the installed `afakt`: each version boots
 
 A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
 
-That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
+That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload, or of an `exited` one after a restart of the Mac. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
 
 Each time, `create` sets the mode of the workloads folder, its state folder, and the cache folder to `0700`, so other accounts can't open them. It does the same to the log folder, unless `AFAKT_STORAGE_ASSETS` or `storage.assets` names the workloads folder. A folder that you name is included, and the command fails if it can't change a mode.
 

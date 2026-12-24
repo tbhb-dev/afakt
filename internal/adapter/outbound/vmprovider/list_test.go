@@ -43,8 +43,8 @@ func TestList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// "one" is running, then its command ends, then it loses its supervisor. The
-	// later listings show that the earlier ones removed nothing.
+	// "one" is running, then its command ends, then its supervisor does. The later
+	// listings show that the earlier ones removed nothing.
 	for _, step := range []struct {
 		want string
 		next func()
@@ -58,7 +58,7 @@ func TestList(t *testing.T) {
 			}
 		}},
 		{"one exited 7", end},
-		{"one lost 7", func() {}},
+		{"one exited 7", func() {}},
 	} {
 		found, skipped, err := provider.List()
 

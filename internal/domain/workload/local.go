@@ -12,8 +12,8 @@ type LocalState string
 // States of a local workload.
 const (
 	LocalRunning LocalState = "running"          // A process holds the workload, even while it boots.
-	LocalExited  LocalState = LocalState(Exited) // It's held, and its main process has ended.
-	LocalLost    LocalState = "lost"             // The supervisor is gone and the disks remain.
+	LocalExited  LocalState = LocalState(Exited) // Its main process has ended.
+	LocalLost    LocalState = "lost"             // The supervisor ended first. The disks remain.
 	LocalUnknown LocalState = "unknown"          // The records don't say.
 )
 
