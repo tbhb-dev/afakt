@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: VM init
-description: How the guest starts its programs and restarts them after a crash. How it saves its disks before stopping.
+description: How the guest starts and restarts its programs. How it saves its disks before stopping.
 x-afakt-id: 01mag7azs8e41s7wcbgckwse6a
 x-afakt-architecture-status: wip
 generated:
@@ -151,7 +151,7 @@ These settings differ from the defaults, which are for servers:
 | The guest agent | Starts it again, after about 1 second | See the next section |
 | A service of an add-on | Starts it again | The condition `AddonsReady` is false until the service's check passes |
 | A process whose parent has ended | Collects it | Nothing |
-| The first process of a container | Nothing | The container ends with it. The reconcile loop either restarts the container or ends the workload. See [Supervision](supervision.md) |
+| The first process of a container | Nothing | The container ends with it. The reconcile loop selects the next action, either a restart or the end of the workload. See [Supervision](supervision.md) |
 
 - **At most one start each second, and without a limit on the number.** The host alone counts the starts of the guest agent, giving up after the third in 10 minutes (proposed). afakt doesn't leave that decision to the guest.
 - **Dependencies are for starting and stopping only.** When containerd restarts, s6 doesn't restart the guest agent.

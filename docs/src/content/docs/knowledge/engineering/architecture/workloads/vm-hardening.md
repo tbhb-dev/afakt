@@ -131,7 +131,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 ## Supervisor
 
-The supervisor has the rights to start the virtual machine and connect to the network, and it has the keys. Those rights belong to the supervisor alone. For its protection, the supervisor never interprets anything from the guest.
+The supervisor starts the virtual machine and connects to the network. It has the keys as well. Those rights belong to the supervisor alone. For its protection, the supervisor never interprets anything from the guest.
 
 - **From the proxy, it takes a small, fixed set of messages,** each with a size limit. It checks every name, address, and size as if the guest had written it, because the guest might have. A message that isn't in the set ends the workload.
 - **It picks the file names.** For logs and saved state, the proxy sends contents, and never a path. Each file has a limit.
@@ -255,7 +255,7 @@ The test in CI records these gaps as acceptable:
 
 - **Each action first has to work without the sandbox.** Otherwise a typo looks like protection, and the run doesn't count.
 - **The target decides.** A listener has to report that nobody connected. The error code of the attacker doesn't count.
-- **Neighbors have to keep working without faults** while the test uses up its limits.
+- **Neighbors have to keep working as before** while the test uses up its limits.
 - **Report the versions** of the kernel and the system in the result. An unknown version fails the test. Skipping is never an option.
 - **The known gaps are a list in the test.** A new one fails, and so does one that has closed.
 - **For a pass,** actions 1 to 6 must fail, and action 7 must stop at a limit or a known gap. Action 8 must not get a forbidden connection or crash anything, and action 9 fails.

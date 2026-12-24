@@ -68,7 +68,7 @@ A **target** is a kind of host. There's one kernel for each:
 | Target | Hypervisor | Kernel file | Disks | Socket | Console |
 | --- | --- | --- | --- | --- | --- |
 | `vz-arm64` | [Apple's Virtualization framework](macos-vmm.md) | `Image` | `virtio`, found by serial | `virtio` | `hvc0` |
-| `virtio-amd64` | [`cloud-hypervisor`](linux-vmm.md) | `vmlinux`, uncompressed, with an entry for the kernel's `PVH` option | `virtio`, found by serial | `virtio` | `ttyS0` |
+| `virtio-amd64` | [`cloud-hypervisor`](linux-vmm.md) | `vmlinux`, uncompressed, with the boot entry for the kernel's `PVH` option | `virtio`, found by serial | `virtio` | `ttyS0` |
 | `hyperv-amd64` | [Hyper-V](windows-vmm.md) | `vmlinux`, uncompressed | SCSI, found by position | `hv_sock` | `ttyS0` |
 
 - **Each amd64 target has its own kernel.** Linux lets one driver carry connections from a guest to its host. With the drivers for `virtio` and Hyper-V both built in, the `virtio` driver takes that place, and `hv_sock` can't register. In a test, a setting on the kernel's command line got around that. With two kernels, nobody can forget the setting, and neither kernel has drivers that it doesn't need.
@@ -103,7 +103,7 @@ These options put the designs on other pages into effect. A change to one is a c
 | --- | --- | --- |
 | Containers | Namespaces, cgroup v2, and `SECCOMP_FILTER` | What `runc` needs for a container |
 | Connection to the host | `VIRTIO_VSOCKETS` or `HYPERV_VSOCKETS`, never both | See [Targets](#targets) |
-| Linux hypervisor | `PVH` and `HOTPLUG_PCI_ACPI`, in `virtio-amd64` | It only starts a kernel with an entry for the `PVH` option, and it announces new disks through ACPI |
+| Linux hypervisor | `PVH` and `HOTPLUG_PCI_ACPI`, in `virtio-amd64` | It only starts a kernel with the boot entry for the `PVH` option, and it announces new disks through ACPI |
 | Security modules | `landlock,yama,bpf` | [Container hardening](container-hardening.md) |
 | Terminals | `LEGACY_TIOCSTI` off | A program can't type into its terminal on behalf of the user |
 | TCP over more than one path | `MPTCP` off | Its sockets got around Landlock's rules for TCP on Linux 6.12 |

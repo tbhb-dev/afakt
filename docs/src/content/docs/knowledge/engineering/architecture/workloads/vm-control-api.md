@@ -22,7 +22,7 @@ sidebar: {order: 11}
 
 # VM control API
 
-One connection joins the host and its guest. Over it, the host sends requests to mount disks and create containers. It can also start commands and request a shutdown. In return, the guest sends answers and output as well as news, such as the end of a container. All network traffic of the workload goes over this connection. This page defines the contract.
+One connection joins the host and its guest. Over it, the host sends requests to mount disks and create containers. It can also request commands to run and request a shutdown. In return, the guest sends answers and output as well as news, such as the end of a container. All network traffic of the workload goes over this connection. This page defines the contract.
 
 On the host, the [workload proxy](supervision.md) speaks it, and inside the virtual machine, the guest agent does. A second kind of guest or host has to follow the whole contract.
 
