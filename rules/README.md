@@ -125,6 +125,8 @@ Pages that already have alerts can go into a list of `COUNT PATH` lines, which `
 
 Vale skips a rule that takes too long on a file. `vale_test` fails then too, because it would miss alerts. Set `Style.Rule[timeout]` in the config to a higher number of seconds.
 
+To split a slow `vale_test`, set `shard_count`. With `shard_count = 4`, the test runs as four processes, and each one reads every fourth file. The baseline works as before, and a part without files passes. Each part copies the tree and unpacks the packages again, so choose the smallest number that leaves enough time on a busy machine.
+
 ### Design content
 
 Designs have a README and optional appendices. Load `design_test` from `@afakt_rules//lint:defs.bzl` over your repository's files. Supply private terms through `forbidden_terms`.

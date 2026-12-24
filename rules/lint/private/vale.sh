@@ -21,6 +21,8 @@
 # The files to lint are chosen before the packages are synced, so the
 # synced styles are never linted themselves. PATTERN is a bash [[ == ]]
 # pattern matched against the tree-relative path and the basename.
+#
+# With Bazel's test sharding, each part reads every n-th of these files.
 
 set -euo pipefail
 
@@ -61,6 +63,20 @@ done <"$listing"
 if [[ -z ${files[0]+set} ]]; then
   echo "vale: no files match ${includes[*]-}, so nothing was checked" >&2
   exit 1
+fi
+
+# Bazel fails a sharded test that doesn't touch this file.
+if [[ -n ${TEST_SHARD_STATUS_FILE-} ]]; then
+  touch "$TEST_SHARD_STATUS_FILE"
+fi
+matched=("${files[@]}")
+files=()
+for ((i = ${TEST_SHARD_INDEX:-0}; i < ${#matched[@]}; i += ${TEST_TOTAL_SHARDS:-1})); do
+  files+=("${matched[i]}")
+done
+if [[ -z ${files[0]+set} ]]; then
+  echo "vale: the other parts read all ${#matched[@]} files"
+  exit 0
 fi
 
 # StylesPath is relative to the config's directory.
@@ -132,7 +148,7 @@ awk '
   END { if (global && !found) print "Vocab = afakt_rules" }
 ' "$config" >"$shared_config"
 
-echo "vale: linting ${#files[@]} files with ${#packages[@]} packages"
+echo "vale: linting ${#files[@]} of ${#matched[@]} files with ${#packages[@]} packages"
 alerts="$TEST_TMPDIR/vale.alerts"
 status=0
 vale --config="$shared_config" --output=line "${files[@]}" >"$alerts" 2>"$alerts.err" || status=$?
@@ -147,6 +163,7 @@ if grep -q 'Skipped ' "$alerts.err"; then
   exit 1
 fi
 
+printf '%s\n' "${matched[@]}" >"$TEST_TMPDIR/vale.matched"
 printf '%s\n' "${files[@]}" >"$TEST_TMPDIR/vale.linted"
 awk -v baseline="$baseline" '
   FILENAME == baseline {
@@ -158,6 +175,7 @@ awk -v baseline="$baseline" '
     }
     next
   }
+  FILENAME ~ /vale\.matched$/ { matched[$0] = 1; next }
   FILENAME ~ /vale\.linted$/ { linted[$0] = 1; order[++files] = $0; next }
   # PATH:LINE:COLUMN:RULE:MESSAGE
   {
@@ -191,10 +209,10 @@ awk -v baseline="$baseline" '
       else print "Its line can go."
     }
     for (path in allowed) {
-      if (path in linted) continue
+      if (path in matched) continue
       printf "vale: the baseline lists %s, which is not checked. Its line can go, or move with the file.\n", path
     }
     printf "vale: %d alerts in %d files\n", total, files
     exit failed
   }
-' "$baseline" "$TEST_TMPDIR/vale.linted" "$alerts"
+' "$baseline" "$TEST_TMPDIR/vale.matched" "$TEST_TMPDIR/vale.linted" "$alerts"

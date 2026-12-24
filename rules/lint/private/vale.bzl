@@ -57,7 +57,8 @@ def vale_test(
         baseline: Path in `srcs` of a list of files that may have alerts, as
             "COUNT PATH" lines. A listed file fails when it has more alerts than that.
         tool: The vale binary. Its basename must be `vale`.
-        **kwargs: Passed to `tree_check_test`.
+        **kwargs: Passed to `tree_check_test`. With `shard_count`, each part of the
+            test reads its share of the files.
     """
     cache_files = dict(kwargs.pop("cache_files", {}))
     cache_files[Label("//lint/vocabulary:words.txt")] = "vale/words.txt"
