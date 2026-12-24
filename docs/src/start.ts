@@ -29,6 +29,7 @@ export const parts = async (): Promise<{ title: string; pages: Page[] }[]> => [
     title: "Workloads",
     pages: [
       ...await docs("manual/explanation/", ["workloads", "workloads/storage"]),
+      await doc("manual/guides/workloads/take-work-out"),
       ...await docs(`${commands}afakt/`, ["afakt-workload.1", "afakt-workload-run.1", "afakt-workload-exec.1"]),
     ],
   },
