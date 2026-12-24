@@ -11,7 +11,7 @@ names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestBridgeDropsAbandonedOpens
   TestDisconnect TestDisconnectBeforeStart TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
   TestKeychain TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestKeychainUnanswered
-  TestMainProcess
+  TestMachineChecksScratch TestMainProcess
   TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize
   TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)

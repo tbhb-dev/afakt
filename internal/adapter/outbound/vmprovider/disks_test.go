@@ -78,6 +78,24 @@ func TestDamagedDiskRefused(t *testing.T) {
 	}
 }
 
+// writeLate puts data into the last megabyte of a disk.
+func writeLate(t *testing.T, path string) {
+	t.Helper()
+
+	//nolint:gosec // The disk is inside the test temporary directory.
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = file.WriteAt([]byte("x"), diskSize-1<<19)
+
+	err = errors.Join(err, file.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The guest formats the scratch disk, so data in its last megabyte counts too.
 func TestScratchWithDataRefused(t *testing.T) {
 	t.Parallel()
@@ -95,20 +113,7 @@ func TestScratchWithDataRefused(t *testing.T) {
 		t.Fatalf("an empty disk: %q, %v", got, err)
 	}
 
-	const last = diskSize - 1<<19
-
-	//nolint:gosec // The disk is inside the test temporary directory.
-	file, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = file.WriteAt([]byte("x"), last)
-
-	err = errors.Join(err, file.Close())
-	if err != nil {
-		t.Fatal(err)
-	}
+	writeLate(t, path)
 
 	got, err = scratchArgument(path)
 	if got != "" || !errors.Is(err, errScratch) {
