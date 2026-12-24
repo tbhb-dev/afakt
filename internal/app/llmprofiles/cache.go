@@ -23,6 +23,8 @@ type loadKey struct {
 	version  uint64
 }
 
+type fetchFunc func(context.Context) (secrets.Grant, error)
+
 // load is one running read of a value. Its result is set once done is closed.
 type load struct {
 	done  chan struct{}
@@ -39,9 +41,7 @@ type cache struct {
 }
 
 func newCache() *cache {
-	return &cache{
-		mu: sync.Mutex{}, grants: map[string]secrets.Grant{}, loads: map[loadKey]*load{},
-	}
+	return &cache{sync.Mutex{}, map[string]secrets.Grant{}, map[loadKey]*load{}}
 }
 
 // has reports whether memory holds this version of the secret or a newer one.
@@ -56,9 +56,7 @@ func (c *cache) has(key loadKey) bool {
 
 // get returns this version of the secret or a newer one. Callers that need the
 // same load share it, and it goes on when they stop waiting.
-func (c *cache) get(
-	ctx context.Context, key loadKey, fetch func(context.Context) (secrets.Grant, error),
-) (secrets.Grant, error) {
+func (c *cache) get(ctx context.Context, key loadKey, fetch fetchFunc) (secrets.Grant, error) {
 	c.mu.Lock()
 
 	grant, found := c.grants[key.secretID]
@@ -100,17 +98,14 @@ func (c *cache) drop(secretID string) {
 	maps.DeleteFunc(c.loads, func(key loadKey, _ *load) bool { return key.secretID == secretID })
 }
 
-func (c *cache) run(
-	ctx context.Context, key loadKey, running *load,
-	fetch func(context.Context) (secrets.Grant, error),
-) {
+func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetchFunc) {
 	ctx, stop := context.WithTimeout(ctx, loadLimit)
 	defer stop()
 
 	running.grant, running.err = safego.Run(ctx, fetch)
 	if running.err != nil && ctx.Err() != nil {
-		// Otherwise a caller takes the end of the load for its own deadline.
-		running.err = fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, running.err)
+		// Without the context's error, which a caller could take for its own.
+		running.err = fmt.Errorf("%w for %s", port.ErrSecretStoreUnavailable, loadLimit)
 	}
 
 	c.mu.Lock()

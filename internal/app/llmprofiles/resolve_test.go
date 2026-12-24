@@ -93,9 +93,9 @@ func (f *resolving) set(secretID string, version uint64, state secret.State) {
 func (f *resolving) update(t *testing.T, revision uint64, secretID string, want llmprofile.State) {
 	t.Helper()
 
-	key := refKey(f.profile.Ref)
+	key, profileID := refKey(f.profile.Ref), f.profile.ID
 
-	view, err := f.svc.Update(t.Context(), testProject, key, f.profile.ID, revision, secretID)
+	view, err := f.svc.Update(t.Context(), testProject, key, profileID, revision, secretID)
 	if err != nil || view.State != want {
 		t.Fatalf("Update() = %+v, %v, want the state %s", view, err, want)
 	}
@@ -238,17 +238,14 @@ func TestResolveErrors(t *testing.T) {
 		llmprofile.ErrSecretNeedsRotation: func(f *resolving) {
 			f.set(f.first, 1, secret.NeedsRotation)
 		},
+		port.ErrSecretStoreUnavailable: func(f *resolving) { time.AfterFunc(2*loadLimit, f.hold()) },
 		secret.ErrNotFound: func(f *resolving) { // The profile has another secret by now.
 			f.set(f.first, 1, secret.Deleted)
-			f.profile.SecretID = f.second
-			f.store.profiles[f.profile.ID] = f.profile
+			_ = f.store.UpdateLLMProfileSecret(context.Background(), f.profile.ID, 1, f.second)
 		},
 		llmprofile.ErrSecretMissing: func(f *resolving) { f.Fail(port.ErrSecretNotFound) },
 		port.ErrSecretStoreLocked:   func(f *resolving) { f.Fail(port.ErrSecretStoreLocked) },
 		safego.ErrPanic:             func(*resolving) { panic(valuePrefix) },
-		port.ErrSecretStoreUnavailable: func(f *resolving) {
-			time.AfterFunc(loadLimit+time.Second, f.hold())
-		},
 	} {
 		t.Run(want.Error(), func(t *testing.T) {
 			t.Parallel()
@@ -260,7 +257,7 @@ func TestResolveErrors(t *testing.T) {
 				wantErr(t, "Resolve", err, want)
 				synctest.Wait()
 				wantNoValue(t, err, fix.svc)
-				time.Sleep(loadLimit) // A read that nobody waits for has to end too.
+				time.Sleep(2 * loadLimit) // A read that nobody waits for has to end too.
 			})
 		})
 	}
