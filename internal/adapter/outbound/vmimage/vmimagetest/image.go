@@ -42,9 +42,9 @@ func (r *Registry) Image(
 	return manifest, layer
 }
 
-// Signature stores bundle as cosign does, as a signature of image. A change edits
-// its manifest first. Refer lists it.
-func (r *Registry) Signature(
+// Sign adds bundle to the signatures of image, as cosign does. A change edits the
+// signature's manifest first.
+func (r *Registry) Sign(
 	tb testing.TB, image ocispec.Descriptor, bundle []byte, changes ...func(*ocispec.Manifest),
 ) ocispec.Descriptor {
 	tb.Helper()
@@ -64,6 +64,11 @@ func (r *Registry) Signature(
 
 	desc := r.Put(ocispec.MediaTypeImageManifest, encode(tb, manifest))
 	desc.ArtifactType = manifest.ArtifactType
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.refer[image.Digest.String()] = append(r.refer[image.Digest.String()], desc)
 
 	return desc
 }

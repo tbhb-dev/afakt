@@ -24,10 +24,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
-const (
-	schema   = 2
-	pageSize = 10 // Referrers in one answer.
-)
+const schema = 2
 
 // Registry serves what a test puts in it, over TLS.
 type Registry struct {
@@ -124,14 +121,6 @@ func (r *Registry) Tagged(repository, tag string) ocispec.Descriptor {
 	return r.Put(mediaType, content)
 }
 
-// Refer lists desc as a referrer of the content with the digest subject.
-func (r *Registry) Refer(subject digest.Digest, desc ocispec.Descriptor) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.refer[subject.String()] = append(r.refer[subject.String()], desc)
-}
-
 // ServeHTTP answers the read half of the registry protocol.
 func (r *Registry) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 	repository, reference := path.Split(req.URL.Path)
@@ -184,16 +173,14 @@ func (r *Registry) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 // referrers answers one page of the referrers of subject. Without any, it answers
 // as GitHub's registry always does, which doesn't know the request.
 func (r *Registry) referrers(writer http.ResponseWriter, req *http.Request, subject string) {
+	const pageSize = 10
+
 	r.mu.Lock()
 	left := r.refer[subject]
 	r.mu.Unlock()
 
 	start, _ := strconv.Atoi(req.URL.Query().Get("start"))
 	left = left[min(start, len(left)):]
-
-	if r.Intercept != nil && r.Intercept(writer, req, nil) {
-		return
-	}
 
 	if len(left) == 0 {
 		http.NotFound(writer, req)

@@ -8,7 +8,6 @@ package vmimage_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +19,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
@@ -379,49 +380,30 @@ func (fix *imageFixture) checked(result error) *[]string {
 func (fix *imageFixture) parts(t *testing.T) []string {
 	t.Helper()
 
-	blobs, err := filepath.Glob(filepath.Join(fix.fetcher.Cache, "blobs", "*"))
-	partial, partialErr := filepath.Glob(filepath.Join(fix.fetcher.Cache, "partial", "*"))
-
-	if err != nil || partialErr != nil {
-		t.Fatal(err, partialErr)
+	paths, err := filepath.Glob(filepath.Join(fix.fetcher.Cache, "[bp]*", "*")) // blobs, partial
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	return append(blobs, partial...)
+	return paths
 }
 
-// The signature is listed under a tag, as on GitHub's registry.
 func TestImageSignatureComesFirst(t *testing.T) {
 	t.Parallel()
 
 	fix := newImageFixture(t)
 	index := fix.registry.Tagged(imageRepo, "latest")
 	want := []string{index.Digest.String(), "bundle"}
+	fix.registry.Sign(t, index, []byte("bundle"))
 
-	var listing ocispec.Index
+	for _, result := range []error{errRefused, nil} {
+		got := fix.checked(result)
 
-	listing.MediaType = ocispec.MediaTypeImageIndex
-	listing.Manifests = []ocispec.Descriptor{fix.registry.Signature(t, index, []byte("bundle"))}
-
-	data, err := json.Marshal(listing)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	fix.registry.Tag(imageRepo, "sha256-"+index.Digest.Encoded(),
-		fix.registry.Put(ocispec.MediaTypeImageIndex, data))
-
-	got := fix.checked(errRefused)
-
-	err = fix.image(t.Context(), t)
-	if !errors.Is(err, errRefused) || !slices.Equal(*got, want) || len(fix.parts(t)) != 0 {
-		t.Fatalf("refused: %v, checked %q, cached %q", err, *got, fix.parts(t))
-	}
-
-	got = fix.checked(nil)
-
-	err = fix.image(t.Context(), t)
-	if err != nil || !slices.Equal(*got, want) || len(fix.parts(t)) == 0 {
-		t.Fatalf("signed: %v, checked %q, cached %q", err, *got, fix.parts(t))
+		err := fix.image(t.Context(), t)
+		if !errors.Is(err, result) || !slices.Equal(*got, want) ||
+			(len(fix.parts(t)) == 0) != (result != nil) {
+			t.Fatalf("%v: %v, checked %q, cached %q", result, err, *got, fix.parts(t))
+		}
 	}
 }
 
@@ -450,35 +432,50 @@ func TestImageSignatureOfCachedDigest(t *testing.T) {
 	}
 }
 
-// The registry lists ten at a time. What isn't a signature of the image still
-// counts, and another type of referrer doesn't.
+// Either Verify gets each signature of the image, or nobody gets any part of it.
+// The registry lists ten at a time. What's malformed still counts, and another type
+// of referrer doesn't.
 func TestImageSignatureLimit(t *testing.T) {
 	t.Parallel()
 
-	for count, want := range map[int]error{16: nil, 17: vmimage.ErrTooManySignatures} {
+	rapid.Check(t, func(draw *rapid.T) {
 		fix := newImageFixture(t)
 		index := fix.registry.Tagged(imageRepo, "latest")
+		want := []string{index.Digest.String()}
+		count := rapid.SampledFrom([]int{0, 1, 10, 16, 17, 30}).Draw(draw, "count")
 
-		fix.registry.Refer(
-			index.Digest,
-			fix.registry.Signature(t, index, []byte("a list of software"),
-				func(m *ocispec.Manifest) { m.ArtifactType = "application/spdx+json" }),
-		)
-		fix.registry.Refer(index.Digest, fix.registry.Signature(t, fix.manifest, []byte("0")))
+		for counted := 0; counted < count; {
+			kind := rapid.SampledFrom([]string{"signed", "malformed", "other"}).Draw(draw, "kind")
+			bundle := strconv.Itoa(counted)
 
-		for number := range count - 1 {
-			bundle := []byte(strconv.Itoa(number + 1))
-			fix.registry.Refer(index.Digest, fix.registry.Signature(t, index, bundle))
+			fix.registry.Sign(t, index, []byte(bundle), func(m *ocispec.Manifest) {
+				switch kind {
+				case "signed":
+					want = append(want, bundle)
+				case "malformed":
+					m.Subject = nil
+				case "other":
+					m.ArtifactType = "application/spdx+json"
+					counted--
+				}
+			})
+
+			counted++
+		}
+
+		refused := count > 16
+		if refused {
+			want = nil
 		}
 
 		got := fix.checked(nil)
 
 		err := fix.image(t.Context(), t)
-		if !errors.Is(err, want) || (want == nil) != (len(*got) == count) ||
-			(want == nil) != (len(fix.parts(t)) > 0) {
-			t.Errorf("%d signatures: %v, checked %q", count, err, *got)
+		if (err != nil) != refused || errors.Is(err, vmimage.ErrTooManySignatures) != refused ||
+			!slices.Equal(*got, want) || (len(fix.parts(t)) == 0) != refused {
+			draw.Fatalf("%v, checked %q, want %q", err, *got, want)
 		}
-	}
+	})
 }
 
 func TestImageSignatureSkipped(t *testing.T) {
@@ -488,7 +485,7 @@ func TestImageSignatureSkipped(t *testing.T) {
 	index := fix.registry.Tagged(imageRepo, "latest")
 	largest := bytes.Repeat([]byte("x"), 1<<20)
 	sign := func(bundle []byte, changes ...func(*ocispec.Manifest)) {
-		fix.registry.Refer(index.Digest, fix.registry.Signature(t, index, bundle, changes...))
+		fix.registry.Sign(t, index, bundle, changes...)
 	}
 
 	sign(append([]byte("x"), largest...))
@@ -497,10 +494,7 @@ func TestImageSignatureSkipped(t *testing.T) {
 	})
 	sign([]byte("other subject"), func(m *ocispec.Manifest) { m.Subject = &fix.manifest })
 	sign([]byte("no subject"), func(m *ocispec.Manifest) { m.Subject = nil })
-	sign(
-		[]byte("two layers"),
-		func(m *ocispec.Manifest) { m.Layers = append(m.Layers, m.Layers...) },
-	)
+	sign([]byte("two"), func(m *ocispec.Manifest) { m.Layers = append(m.Layers, m.Layers...) })
 	sign([]byte("other layer"), func(m *ocispec.Manifest) { m.Layers[0].MediaType = "text/plain" })
 	sign(largest)
 
@@ -522,8 +516,7 @@ func TestImageSignatureUnavailable(t *testing.T) {
 
 	fix := newImageFixture(t)
 	index := fix.registry.Tagged(imageRepo, "latest")
-	signature := fix.registry.Signature(t, index, []byte("bundle"))
-	fix.registry.Refer(index.Digest, signature)
+	signature := fix.registry.Sign(t, index, []byte("bundle"))
 
 	got := fix.checked(nil)
 
@@ -533,14 +526,14 @@ func TestImageSignatureUnavailable(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			fix.fetcher.Transport = direct(func(req *http.Request) *http.Response {
 				answer := httptest.NewRecorder()
-				if strings.Contains(req.URL.Path, failing) {
-					answer.WriteHeader(http.StatusInternalServerError)
-				} else {
-					fix.registry.ServeHTTP(answer, req)
-				}
+				fix.registry.ServeHTTP(answer, req)
 
 				result := answer.Result()
 				result.Request = req
+
+				if strings.Contains(req.URL.Path, failing) {
+					result.StatusCode = http.StatusInternalServerError
+				}
 
 				return result
 			})

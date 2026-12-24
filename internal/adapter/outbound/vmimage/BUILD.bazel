@@ -101,7 +101,6 @@ go_test(
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
-            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
@@ -110,7 +109,6 @@ go_test(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
-            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
@@ -119,7 +117,6 @@ go_test(
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
-            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
@@ -128,7 +125,6 @@ go_test(
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
-            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",

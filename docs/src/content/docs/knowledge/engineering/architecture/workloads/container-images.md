@@ -153,7 +153,7 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 
 ### Signature of the private image
 
-The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [Sigstore](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
+The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
 
 The code that fetches images can check this before any part of the image arrives. No command uses the check yet.
 
@@ -166,10 +166,10 @@ The code that fetches images can check this before any part of the image arrives
 | --- | --- |
 | Digest | The signature covers the digest from step 1 |
 | Signer | The certificate names `afakt-workload-agents.yml` on `main` of `tbhb-dev/tbhbdev-private`, and GitHub Actions as the issuer |
-| Certificate | It comes from Sigstore's authority, and a public log of certificates has it |
-| Time | Sigstore's transparency log has the signature, with a time at which the certificate was valid |
+| Certificate | The authority of `sigstore` issued it, and a public log of certificates has it |
+| Time | The transparency log of `sigstore` has the signature, with a time at which the certificate was valid |
 
-If the registry or Sigstore can't be reached, the fetch fails with that reason, and not as a missing signature.
+If the registry or `sigstore` doesn't answer, the fetch fails with that reason, and not as a missing signature.
 
 ### Sign-in to a private registry
 
