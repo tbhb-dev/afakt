@@ -29,18 +29,18 @@ type Reporter interface {
 
 ## The `faults` package
 
-Subsystems seldom call `Report` themselves. A Go package, `faults` (proposed), does it for them, so that the right way is also the shortest one.
+Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for them, so that the right way is also the shortest one. It has the first four of these parts today:
 
 | Name | What it does |
 | --- | --- |
 | `Fault` | One fault of the [catalog](responses.md#the-fault-catalog). The build makes them, and code can't make up another one. |
-| `Wrap` | Adds a fault and its subject to an error |
-| `Call` | Tries something once, with a deadline, a [breaker, and a bulkhead](resilience.md) |
-| `Retry` | Does the same more than once, within the limits of the catalog, and reports each state |
-| `WaitFor` | Waits for something that afakt started, up to a limit. A fault says what it means if the limit passes, and a short fixed text says what it waits for. |
-| `Activity` | Runs a [Temporal activity](workflows.md) with its limits |
-| `Permit` | The fault manager's permission to start new work. With `--local`, there's always one. |
-| `Runner` | Runs the [detectors](detectors.md) |
+| `Wrap` | Adds a fault and its subject to an error. An error that already has a fault keeps that one, because it's closer to the cause. |
+| `Call` | Tries something once, with a deadline, and reports a fault. Later, it also gets a [breaker and a bulkhead](resilience.md) (proposed). |
+| `Retry` | Does the same more than once, and reports each state. It doesn't repeat a try whose error has no fault. The caller gives the limits, until the catalog has them (proposed). |
+| `WaitFor` (proposed) | Waits for something that afakt started, up to a limit. A fault says what it means if the limit passes, and a short fixed text says what it waits for. |
+| `Activity` (proposed) | Runs a [Temporal activity](workflows.md) with its limits |
+| `Permit` (proposed) | The fault manager's permission to start new work. With `--local`, there's always one. |
+| `Runner` (proposed) | Runs the [detectors](detectors.md) |
 
 The [examples](examples.md) show each of them in use.
 
@@ -56,7 +56,7 @@ The [examples](examples.md) show each of them in use.
 | `unavailable` | The [functions](responses.md#functions) that the subsystem can't offer for this subject now | `create-workload` |
 | `since` | When the subsystem first noticed it | |
 | `tries` | How often it tried to fix it | `3` |
-| `last_error` | The code of the last error. Never a secret, or text from a vendor's tool | `guest-timeout` |
+| `last_error` | The text of the last error, without the fault's name and the subject. Never a secret, or text from a vendor's tool | `connection refused` |
 | `source` | What found it | A detector, an activity, or a function |
 | `trace_id` | Where to find [the details](../observability/index.md) | |
 
