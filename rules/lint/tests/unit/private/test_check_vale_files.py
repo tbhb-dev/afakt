@@ -96,10 +96,8 @@ def test_select_filter_zero_and_package() -> None:
         INCLUDES,
     )
     assert picked == ["a.md", "docs/src/requirements/r.yaml"]
-    assert (
-        checker.filter_baseline("# c\n\nbad\n2 a.md\r\n4 b.md\n1 a.md\n", {"a.md"})
-        == "2 a.md\n1 a.md\n"
-    )
+    base_text = "# c\n\nbad\n2 a.md\r\n4 b.md\n1 a.md\n"
+    assert checker.filter_baseline(base_text, {"a.md"}) == "2 a.md\n1 a.md\n"
     assert checker._parse_package("d=s") == ("d", "s")  # noqa: SLF001
     for bad in ("no-eq", "=s", "d="):
         with pytest.raises(argparse.ArgumentTypeError, match="expected DEST=SRC"):
@@ -130,8 +128,7 @@ def test_push_modes_and_isolation(
     kv = dict(x.split("=", 1) for x in out if "=" in x)
     scratch = Path(kv["PWD"]).parent
     assert not scratch.exists()
-    assert Path(kv["TMP"]).parent == scratch
-    assert Path(kv["CACHE"]).parent == scratch
+    assert Path(kv["TMP"]).parent == Path(kv["CACHE"]).parent == scratch
     want = {
         "./.vale.ini", "./.vale/alerts.txt", "./.vale/project/Rule.yml",
         "./a.md", "./docs/src/requirements/r.yaml", "./mv.md",
@@ -157,12 +154,8 @@ def test_manual_errors_and_vale_sh(
     _write(repo, "docs/u.md", "u\n")
     monkeypatch.delenv("PRE_COMMIT_FROM_REF", raising=False)
     monkeypatch.delenv("PRE_COMMIT_TO_REF", raising=False)
-    assert (
-        checker.run_vale(
-            _args(runfiles, ["p.md", "g.md", "u.md", "s.md"]), repo, repo / "docs"
-        )
-        == 0
-    )
+    pages = ["p.md", "g.md", "u.md", "s.md"]
+    assert checker.run_vale(_args(runfiles, pages), repo, repo / "docs") == 0
     assert "./docs/p.md" in capfd.readouterr().out
     assert checker.run_vale(_args(runfiles, [], base=""), repo, repo) == 0
     assert "--baseline" not in capfd.readouterr().out
