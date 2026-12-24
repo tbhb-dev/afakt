@@ -70,6 +70,7 @@ case {scenario} in
       range_binary)
         printf '\\0binary content\\n' >"$repo/binary.dat"
         commit binary
+        set_range "$(git -C "$repo" rev-parse base)"
         ;;
       range_rename_added)
         git -C "$repo" mv a.txt renamed.txt

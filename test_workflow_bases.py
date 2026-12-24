@@ -185,7 +185,7 @@ def test_new_commits_are_scanned() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     steps = [
         step
-        for step in workflow["jobs"]["checks"]["steps"]
+        for step in workflow["jobs"]["files"]["steps"]
         if "//:gitleaks_history_test" in step.get("run", "")
     ]
     assert len(steps) == 1
