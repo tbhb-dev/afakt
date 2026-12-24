@@ -10,6 +10,7 @@ go_library(
     name = "programs",
     srcs = ["programs_linux.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/linux/programs",
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
@@ -25,6 +26,7 @@ go_library(
 go_test(
     name = "programs_test",
     srcs = ["programs_linux_test.go"],
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [

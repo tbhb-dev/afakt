@@ -10,6 +10,7 @@ go_library(
     name = "programs",
     srcs = ["programs_darwin.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/macos/programs",
+    target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
@@ -25,6 +26,7 @@ go_library(
 go_test(
     name = "programs_test",
     srcs = ["programs_darwin_test.go"],
+    target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
