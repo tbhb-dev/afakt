@@ -1,7 +1,0 @@
-.rx-menubar {
-  display: flex;
-  background: var(--afakt-color-surface-level-1);
-}
-.rx-menubar-content {
-  min-width: var(--afakt-layout-width-label);
-}

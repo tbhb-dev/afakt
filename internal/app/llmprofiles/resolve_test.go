@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package llmprofiles //nolint:testpackage // Dropping a secret from memory has no exported caller yet.
+package llmprofiles //nolint:testpackage // The tests look into memory.
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -33,8 +34,10 @@ type resolving struct {
 	profile       llmprofile.Profile
 	first, second string
 	onGrant       func()        // Runs before a grant reads the secret's record.
+	lockErr       error         // What the server's lock says.
+	auditErr      error         // What the audit log says.
 	gate          chan struct{} // Holds each read of a value until it closes.
-	reads         int           // The service of secrets reads one value at a time.
+	reads         atomic.Int64  // A caller that left can count while a load runs.
 }
 
 func newResolving(t *testing.T) *resolving {
@@ -55,18 +58,20 @@ func newResolving(t *testing.T) *resolving {
 	return &fix
 }
 
-func (*resolving) AppendSecretAudit(context.Context, secret.AuditEntry) error { return nil }
+func (f *resolving) AppendSecretAudit(context.Context, secret.AuditEntry) error {
+	return f.auditErr
+}
 
 func (*resolving) Release() error { return nil }
 
 func (f *resolving) Held(context.Context) error {
 	f.onGrant()
 
-	return nil
+	return f.lockErr
 }
 
 func (f *resolving) Get(ctx context.Context, key string) ([]byte, error) {
-	f.reads++
+	f.reads.Add(1)
 	<-f.gate
 
 	return f.Fake.Get(ctx, key) //nolint:wrapcheck // The fake's own error.
@@ -125,14 +130,16 @@ func (f *resolving) start(ctx context.Context) <-chan answer {
 }
 
 // want expects this secret in the answer, after so many reads in all.
-func (f *resolving) want(t *testing.T, got answer, secretID string, version uint64, reads int) {
+func (f *resolving) want(
+	t *testing.T, got answer, secretID string, version uint64, reads int64,
+) {
 	t.Helper()
 	wantErr(t, "Resolve", got.err, nil)
 
-	if got.SecretID != secretID || got.SecretVersion != version || f.reads != reads ||
+	if got.SecretID != secretID || got.SecretVersion != version || f.reads.Load() != reads ||
 		string(got.Value()) != fmt.Sprint(valuePrefix, secretID, version) {
 		t.Fatalf("%+v after %d reads, want version %d of %s after %d",
-			got, f.reads, version, secretID, reads)
+			got, f.reads.Load(), version, secretID, reads)
 	}
 }
 
