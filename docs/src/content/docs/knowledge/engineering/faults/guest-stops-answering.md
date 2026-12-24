@@ -23,7 +23,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
-  can-cause: [mac-disk-full.md]
+  can-cause: [mac-disk-full.md, command-input-cut.md]
 x-afakt-code:
   - file: internal/guest/rpc/session.go
     names: [New, hostLimit]
@@ -45,13 +45,13 @@ A workload's supervisor keeps one connection to its guest. A guest that has hung
 
 ## Effect
 
-Commands that already run wait, and new ones fail after 60 seconds. When a paused guest recovers, it carries on without losing anything. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
+Commands that already run wait, and new ones fail after 60 seconds. When a paused guest recovers, it carries on, and the output of its commands is complete. A pause of more than 5 seconds [can cut the input](command-input-cut.md) of an `exec -i`. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
 
 ## Cause
 
 A bug in the guest's kernel can hang it until the next boot. A Mac that's short of memory could pause it for a while. Nobody has measured either, so probability is a guess.
 
-Reproduced on a real virtual machine during work on tbhb-dev/afakt#564. The test froze the virtual machine's process for 30 seconds. A command sent in that time waited, then succeeded.
+Reproduced on a real virtual machine during work on tbhb-dev/afakt#564. The test froze the virtual machine's process for 30 seconds. A command sent in that time waited, then succeeded. At `00763aa28`, a pause of 12 to 15 seconds lost neither output nor an exit status, but cut the input of `exec -i`.
 
 ## Prevention
 
@@ -71,7 +71,7 @@ The supervisor turns the virtual machine off only when someone asks, when the vi
 
 ### What to do
 
-Try again later, and press Ctrl-C if you want to leave a command that's still waiting. A guest that doesn't recover needs `delete`, which removes the workload's files, so copy its folder first if you need them.
+Try again later, and press Ctrl-C if you want to leave an `exec` that's still waiting. An open `shell` passes Ctrl-C to the workload, so close its terminal window instead. A guest that doesn't recover needs `delete`, which removes the workload's files, so copy its folder first if you need them.
 
 ### Not built yet
 
