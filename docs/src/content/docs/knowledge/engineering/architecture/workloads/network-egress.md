@@ -336,11 +336,30 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 - **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
-The first step (planned):
+This describes the commands of today, because they run an [older guest](vm-images.md#in-the-first-iteration). On the main branch, the guest and the supervisor's code already have the first step. The commands get it together with the [new protocol](vm-control-api.md#in-the-first-iteration).
 
-- **The networking code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. It's going to create the interface, the routes, and the rules itself, before the first container starts. s6 and `afakt-guest-agent` come after that.
-- **Until then, a crash in this code ends the virtual machine,** because `afakt-guest-init` is the first process of the guest.
-- **It gets TCP, UDP, and name lookups.** IP streams come later.
+**The new code works like this:**
+
+- **The guest sets its network up once,** when the host's first `container.create` arrives and before the container exists. The name server starts first, then `/etc/resolv.conf` gets its address, `127.0.0.53`. The capture of connections comes last. In a test on Linux, the sign-in and these steps took less than 0.1 seconds together.
+- **It needs the loopback device.** `afakt-guest-init` brings that up before anything else in the network starts.
+- **If one part fails, the container doesn't start.** The error identifies the part, such as `container did not start: set up the network: the guest's name server did not start`. The guest's own text stays out of that message.
+- **The host refuses every tunnel for now,** and doesn't send a list of names. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
+- **The network ends with the session.** A save doesn't wait for open connections.
+
+A program in the container sees this, each within milliseconds:
+
+| Attempt | Result |
+| --- | --- |
+| A name that isn't on the host's list | The name doesn't exist |
+| An IP address, or a port that the host refuses | A connection that resets |
+| UDP | `operation not permitted` |
+
+**Programs of one workload can see each other's open connections** and their addresses. They share the network, so `/proc/net/tcp` shows the connections of all.
+
+Still planned for the first step:
+
+- **The code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. s6 and `afakt-guest-agent` come after that. Until then, a crash in this code ends the virtual machine, because `afakt-guest-init` is the first process of the guest.
+- **The host sends the names, and connects the tunnels that it allows.** IP streams and UDP come later.
 - **The built-in deny list is the only rule at first.** With `--local`, that stays so, because there's no server that sends others.
 - **`llm.afakt.internal` is going to be the only internal name on the host that works,** and the only connection that needs a server.
 
