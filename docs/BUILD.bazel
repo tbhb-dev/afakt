@@ -224,11 +224,15 @@ js_test(
     name = "requirements_page_test",
     size = "large",
     chdir = "docs",
-    data = [
+    data = glob([
+        "src/needs/*.yaml",
+        "src/requirements/**/*.yaml",
+    ]) + [
         ":dist",
         ":node_modules/axe-core",
         ":node_modules/playwright",
         ":node_modules/vite",
+        ":node_modules/yaml",
         "@afakt_rules_playwright//:browsers_path",
         "@afakt_rules_playwright//:chromium",
     ],

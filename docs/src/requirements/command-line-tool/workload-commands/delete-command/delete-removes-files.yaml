@@ -21,8 +21,8 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: After a running workload is deleted, none of its files are left.
+    shows: "`delete` of a running workload leaves none of its files."
   ended:
     method: test
     level: whole
-    shows: After a workload that crashed is deleted, none of its files are left.
+    shows: "`delete` of a workload that crashed leaves none of its files."
