@@ -7,7 +7,6 @@
 
 1 deploy/compose/server/README.md
 1 deploy/worker/README.md
-1 docs/src/content/docs/knowledge/design/rules/ux-cli-human.md
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/access.md
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/rotation.md
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/stores.md
@@ -38,17 +37,6 @@
 1 docs/src/content/docs/knowledge/engineering/architecture/workloads/windows-vmm.md
 1 docs/src/content/docs/knowledge/engineering/faults/run-client-disconnects.md
 1 docs/src/content/docs/knowledge/engineering/faults/supervisor-hangs.md
-1 docs/src/content/docs/knowledge/engineering/rules/bazel.md
-3 docs/src/content/docs/knowledge/engineering/rules/commit-identity.md
-3 docs/src/content/docs/knowledge/engineering/rules/configuration.md
-4 docs/src/content/docs/knowledge/engineering/rules/database.md
-15 docs/src/content/docs/knowledge/engineering/rules/dependencies.md
-2 docs/src/content/docs/knowledge/engineering/rules/frontmatter.md
-3 docs/src/content/docs/knowledge/engineering/rules/go/cli.md
-2 docs/src/content/docs/knowledge/engineering/rules/go/testing.md
-1 docs/src/content/docs/knowledge/engineering/rules/python/security.md
-15 docs/src/content/docs/knowledge/engineering/rules/relations.md
-1 docs/src/content/docs/knowledge/engineering/rules/web.md
 3 docs/src/content/docs/knowledge/policies/factory-constitution.md
 1 docs/src/content/docs/knowledge/processes/fault-management/analyze-a-change.md
 8 docs/src/content/docs/knowledge/processes/fault-management/fault-pages.md
