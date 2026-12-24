@@ -364,10 +364,10 @@ deps:
     mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
     canUse: [xsys]
   out_releaselist: {mayDependOn: [out_releaselist, s_testkit], canUse: [tuf]}
-  out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
+  out_registryhttp: {mayDependOn: [out_registryhttp, s_faults], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
   out_bundlefetch:
-    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
+    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest, s_faults]
     canUse: [oci_registry]
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
