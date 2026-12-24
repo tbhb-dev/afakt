@@ -6,7 +6,7 @@ x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T06:45:00Z"
+  at: "2026-12-24T08:56:03Z"
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -52,7 +52,7 @@ None.
 
 ## Detection
 
-None. The command doesn't end, and doesn't print anything. `list` still shows the workload as `running`. For a worker's workload, the server logs `destroy failed: cleanup will retry`.
+None. The command doesn't end, and doesn't print anything. `list` still shows the workload as `running`. For a worker's workload, the log says `destroy failed: cleanup will retry`.
 
 ## Handling
 

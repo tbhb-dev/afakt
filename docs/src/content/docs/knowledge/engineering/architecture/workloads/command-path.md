@@ -48,7 +48,7 @@ Each workload has a folder in the [state directory](../../../../manual/reference
 | --- | --- |
 | `owner` | Empty. The supervisor has an exclusive `flock` on it for as long as it runs |
 | `spec` | The launch record as JSON, with the workload's key. Only the user can read it |
-| `exited` | The exit status of the main process, once it has ended |
+| `exited` | The exit status of the main process, once it has ended. If the supervisor can't write it, it tries again every second |
 
 On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use a symbolic link for either folder (`afakt` or `ID`). It also refuses either folder if it belongs to another user or has a mode other than `0700`.
 

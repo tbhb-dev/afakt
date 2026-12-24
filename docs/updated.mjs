@@ -14,11 +14,22 @@ import { parse } from "yaml"
 
 const markdown = unified().use(remark).use(gfm)
 
+/** The page's frontmatter. */
+function frontmatter(text) {
+  const head = /^---\n([\s\S]*?)\n---/.exec(text)
+  return head && parse(head[1])
+}
+
 /** The date of the page's last change, or undefined when its frontmatter has none. */
 export function updated(text) {
-  const head = /^---\n([\s\S]*?)\n---/.exec(text)
-  const data = head && parse(head[1])
+  const data = frontmatter(text)
   return /^\d{4}-\d{2}-\d{2}/.exec(data?.updated ?? data?.generated?.at ?? "")?.[0]
+}
+
+/** The field with the page's date. The other one may not be allowed on this type of page. */
+function dateField(text) {
+  const data = frontmatter(text)
+  return data?.updated === undefined && data?.generated ? "generated.at" : "updated"
 }
 
 /** The site address of a docs page, without its trailing slash. */
@@ -93,10 +104,10 @@ export function stale(changes, today, moved = new Map()) {
     if (status !== "A" && content(before, from, moved, sites) === content(after, path, moved, sites)) continue
     const now = updated(after)
     const was = updated(before) ?? ""
-    if (!now) failures.push(`${path}: set updated: "YYYY-MM-DD"`)
-    else if (now > today) failures.push(`${path}: updated ${now} is later than this change, ${today}`)
+    if (!now) failures.push(`${path}: set ${dateField(after)} to "YYYY-MM-DD"`)
+    else if (now > today) failures.push(`${path}: ${dateField(after)} ${now} is later than this change, ${today}`)
     else if (status !== "A" && (now < was || (now === was && now < dayBefore(today)))) {
-      failures.push(`${path}: content changed, so move updated past ${was}`)
+      failures.push(`${path}: content changed, so move ${dateField(after)} past ${was}`)
     }
   }
   return failures
