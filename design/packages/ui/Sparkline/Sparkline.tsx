@@ -9,10 +9,15 @@ export function Sparkline({
   unit,
   target,
 }: {
+  /** The time of the last sample, in ISO 8601 format. */
   reported: string
+  /** The hourly samples, oldest first, with `null` for a missing one. */
   values: (number | null)[]
+  /** What the samples measure. */
   label: string
+  /** The unit of the samples and the target. */
   unit: string
+  /** The value to aim for. */
   target: number
 }) {
   const valid = values.filter((v) => v !== null)
