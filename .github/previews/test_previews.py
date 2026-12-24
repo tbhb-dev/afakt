@@ -73,7 +73,6 @@ def test_only_main_reaches_the_latest_workers() -> None:
             "CLOUDFLARE_ACCOUNT_ID",
             f"CLOUDFLARE_API_TOKEN_{site.upper()}_LATEST",
         ], site
-        assert "git ls-remote origin refs/heads/main" in deploy, site
     for path in WORKFLOWS:
         assert "latest" not in path.read_text().replace(":latest", ""), path
 
@@ -102,6 +101,64 @@ def test_build_runs_at_once_without_secrets() -> None:
     assert "pull_request.head.repo.full_name == github.repository" in text
     for name in ("build", "deploy", "closed", "cleanup"):
         assert not re.search(r"^  pull_request_target:", workflow(name), re.MULTILINE)
+
+
+def deployed(site: str, head: int, served: int | None) -> bool:
+    """Run a latest deploy of one of three commits while the site serves another."""
+    text = (ROOT / ".github" / "workflows" / f"{site}-latest.yml").read_text()
+    with tempfile.TemporaryDirectory(dir=os.environ["TEST_TMPDIR"]) as tmp:
+        origin, clone = pathlib.Path(tmp, "origin"), pathlib.Path(tmp, "clone")
+
+        def git(folder: pathlib.Path, *args: str) -> str:
+            who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+            command = ["git", *who, "-c", "commit.gpgsign=false", *args]
+            done = subprocess.run(
+                command, cwd=folder, check=True, capture_output=True, text=True
+            )
+            return done.stdout.strip()
+
+        for folder in (origin, clone):
+            folder.mkdir()
+            git(folder, "init", "-q", "-b", "main")
+        commits = []
+        for number in range(3):
+            git(origin, "commit", "-q", "--allow-empty", "-m", str(number))
+            commits.append(git(origin, "rev-parse", "HEAD"))
+        # actions/checkout leaves a clone like this one, with one commit.
+        git(clone, "fetch", "-q", "--depth=1", origin.as_uri(), commits[head])
+        git(clone, "checkout", "-q", "--detach", "FETCH_HEAD")
+        git(clone, "remote", "add", "origin", origin.as_uri())
+        sha, called = pathlib.Path(tmp, "sha"), pathlib.Path(tmp, "called")
+        sha.write_text("" if served is None else commits[served] + "\n")
+        programs = clone / "node_modules" / ".bin"
+        programs.mkdir(parents=True)
+        (clone / site).mkdir()
+        for name, script in {
+            "curl": f"cat '{sha}'",
+            "wrangler": f"touch '{called}'; echo \"$HEAD_SHA\" >'{sha}'",
+        }.items():
+            (programs / name).write_text(f"#!/usr/bin/env bash\n{script}\n")
+            (programs / name).chmod(0o755)
+        subprocess.run(
+            ["bash", "-e", "-c", step_script(text, "Deploy and check the address")],
+            cwd=clone / site,
+            check=True,
+            env={
+                **os.environ,
+                "HEAD_SHA": commits[head],
+                "PATH": f"{programs}:{os.environ['PATH']}",
+            },
+        )
+        return called.exists()
+
+
+def test_latest_deploys_unless_the_site_is_as_new() -> None:
+    for site in ("docs", "storybook"):
+        # main is at commit 2 throughout, so commit 1 finished after a newer merge.
+        assert deployed(site, head=1, served=0), site
+        assert deployed(site, head=1, served=None), site
+        assert not deployed(site, head=1, served=1), site
+        assert not deployed(site, head=1, served=2), site
 
 
 def affected(main_file: str, branch_file: str, event: str = "pull_request") -> str:
@@ -162,8 +219,8 @@ def test_a_pull_request_builds_the_sites_it_changes() -> None:
     assert affected("pnpm-lock.yaml", "other") == "affected=false"
 
 
-def load_resolve() -> types.ModuleType:
-    spec = importlib.util.spec_from_file_location("resolve", PREVIEWS / "resolve.py")
+def load_script(name: str = "resolve") -> types.ModuleType:
+    spec = importlib.util.spec_from_file_location(name, PREVIEWS / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -224,7 +281,7 @@ class GitHub:
 
 
 def test_a_push_before_its_pull_request_deploys_once() -> None:
-    resolve, api = load_resolve(), GitHub()
+    resolve, api = load_script(), GitHub()
     previews = resolve.Previews(api, REPO)
     want = [{"pr": 5, "site": "docs", "sha": "a", "run": 7}]
     assert previews.after_build(7, "work", "a") == []
@@ -247,7 +304,7 @@ def test_a_push_before_its_pull_request_deploys_once() -> None:
 
 def test_the_schedule_does_not_retry_a_failed_deploy() -> None:
     api = GitHub()
-    previews = load_resolve().Previews(api, REPO)
+    previews = load_script().Previews(api, REPO)
     api.open(5, "a")
     api.record(5, "a", "failure", " failed")
     assert previews.sweep(NOW) == []
@@ -256,7 +313,7 @@ def test_the_schedule_does_not_retry_a_failed_deploy() -> None:
 
 def test_only_an_open_pull_request_of_this_repository_deploys() -> None:
     api = GitHub()
-    previews = load_resolve().Previews(api, REPO)
+    previews = load_script().Previews(api, REPO)
     api.open(1, "a", repo="someone/afakt")
     api.open(2, "old")
     api.open(3, "a", state="closed")
@@ -266,7 +323,7 @@ def test_only_an_open_pull_request_of_this_repository_deploys() -> None:
 
 
 def test_an_artifact_cannot_name_another_pull_request() -> None:
-    resolve, api = load_resolve(), GitHub()
+    resolve, api = load_script(), GitHub()
     api.open(5, "a")
     api.open(6, "b")
     api.artifacts = [
@@ -286,3 +343,109 @@ def test_an_artifact_cannot_name_another_pull_request() -> None:
                 "check", env | {"PR": pr, "SITE": "docs", "HEAD_SHA": "a"}, api
             )
         assert out.read().split() == ["deploy=true", "deploy=false"]
+
+
+def test_preview_comment_tracks_both_sites_and_only_edits_its_own_comment() -> None:
+    comment = load_script("comment")
+    root = f"repos/{REPO}"
+    records = {site: [] for site in ALLOWED}
+    comments = [{"id": 1, "user": {"login": "someone"}, "body": comment.MARKER}]
+    statuses = {}
+    files = [
+        {"filename": "docs/src/content/docs/reference/index.md", "status": "modified"}
+    ]
+
+    def api(path: str, method: str = "GET", body: str = "") -> object:
+        if method == "POST":
+            assert path == f"{root}/issues/5/comments"
+            comments.append(
+                {"id": 2, "user": {"login": "github-actions[bot]"}, "body": body}
+            )
+        elif method == "PATCH":
+            assert path == f"{root}/issues/comments/2"
+            comments[1]["body"] = body
+        elif "deployments?" in path:
+            return records[
+                path.split("environment=preview-")[1].split("&", maxsplit=1)[0]
+            ]
+        elif path.endswith("statuses?per_page=100"):
+            return [statuses[path.split("/")[-2]]]
+        elif "/files?" in path:
+            return files
+        else:
+            assert path == f"{root}/issues/5/comments?per_page=100"
+            return comments
+        return None
+
+    def record(site: str, sha: str, state: str) -> None:
+        records[site].insert(
+            0,
+            {
+                "id": sha,
+                "sha": sha,
+                "description": f"pr-5 preview of {site}"
+                + (" failed" if state == "failure" else ""),
+            },
+        )
+        statuses[sha] = {
+            "state": state,
+            "created_at": "2026-12-23T12:00:00Z",
+            "log_url": "https://github.com/tbhb-dev/afakt/actions/runs/7",
+        }
+        comment.refresh(REPO, 5, api)
+
+    record("storybook", "a", "success")
+    record("docs", "b", "success")
+    body = comments[1]["body"]
+    assert "| storybook |" in body
+    assert "| docs |" in body
+    assert "workers.dev/reference/" in body
+    assert "2026-12-23T12:00:00Z" in body
+    record("docs", "c", "failure")
+    assert (
+        "[Failed](https://github.com/tbhb-dev/afakt/actions/runs/7) | `c`"
+        in comments[1]["body"]
+    )
+    assert "| storybook |" in comments[1]["body"]
+    statuses["a"]["state"] = statuses["c"]["state"] = "inactive"
+    comment.refresh(REPO, 5, api)
+    assert comments[1]["body"].count("Removed") == 2
+    assert "workers.dev" not in comments[1]["body"]
+    assert len(comments) == 2
+    assert comments[0]["body"] == comment.MARKER
+
+
+def test_changed_pages_are_safe_and_limited() -> None:
+    comment = load_script("comment")
+    names = [
+        "../index.md",
+        "x/../page.md",
+        "[bad](https://bad).md",
+        "x.md\n",
+        "image.png",
+    ]
+    files = [
+        {"filename": f"docs/src/content/docs/{name}", "status": "added"}
+        for name in names
+    ]
+    files += [{"filename": "docs/src/content/docs/gone.md", "status": "removed"}]
+    files += [
+        {"filename": f"docs/src/content/docs/page_{i}.mdx", "status": "added"}
+        for i in range(12)
+    ]
+    links = comment.pages(files, "https://preview.example.com")
+    assert len(links) == 10
+    assert links[0] == r"- [page\_0](https://preview.example.com/page_0/)"
+
+
+def test_only_comment_jobs_write_pull_requests() -> None:
+    for name, dependency in (("deploy", "deploy"), ("cleanup", "cleanup")):
+        other, comment = workflow(name).split("\n  comment:\n")
+        assert "pull-requests: write" not in other
+        assert "pull-requests: write" in comment
+        assert "secrets." not in comment
+        assert "environment:" not in comment
+        assert "ref: main" in comment
+        assert f"needs: [resolve, {dependency}]" in comment
+        assert "group: previews-comment-${{ matrix.number }}" in comment
+        assert "cancel-in-progress: false" in comment

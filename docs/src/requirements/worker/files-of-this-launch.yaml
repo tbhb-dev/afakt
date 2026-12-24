@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: The agent sees the new version of a file that changed, and none of the files that only the earlier launch had.
+  places:
+    method: test
+    level: whole
+    shows: Files of the new launch replace the old ones in `/input` and in `/context`, and the log of the setup script is still in `/context/setup.log`.

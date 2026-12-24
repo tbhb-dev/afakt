@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: With a used-up subscription and an API key without approval, the test provider doesn't get a paid request.
+  no-subscription:
+    method: test
+    level: whole
+    shows: Without a subscription, a request for a model that only has an unapproved API key gets a refusal, and the test provider doesn't get it.
