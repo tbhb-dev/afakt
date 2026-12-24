@@ -179,32 +179,19 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 		return false
 	}
 
-	violation := func(err error) bool {
-		s.end(fmt.Errorf("%w: %w", ErrViolation, cut{err}))
-		exec.stop(ErrViolation)
-
-		return false
-	}
-
 	for {
-		raw, err := shared.ReadOutput(body)
-		if errors.Is(err, shared.ErrMalformed) {
-			return violation(err)
-		}
-
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				err = fmt.Errorf("%w: missing exit status", ErrLost)
-			}
-
-			send(ExecFrame{err: err}) //nolint:exhaustruct_v5 // error only
+		frame, exited, err := s.nextExec(body)
+		if errors.Is(err, ErrViolation) {
+			s.end(err)
+			exec.stop(ErrViolation)
 
 			return false
 		}
 
-		frame, exited, err := decodeExec(s.server.checker, raw)
 		if err != nil {
-			return violation(err)
+			send(ExecFrame{err: err}) //nolint:exhaustruct_v5 // error only
+
+			return false
 		}
 
 		if !send(frame) {
@@ -215,6 +202,32 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 			return s.waitExitEOF(body, exec)
 		}
 	}
+}
+
+// nextExec reads one frame. An error that wraps ErrViolation says that the guest
+// broke the protocol. Any other one can happen to an honest guest.
+func (s *session) nextExec(body io.Reader) (ExecFrame, bool, error) {
+	var (
+		frame  ExecFrame
+		exited bool
+	)
+
+	raw, err := shared.ReadOutput(body)
+	broken := errors.Is(err, shared.ErrMalformed)
+
+	if err == nil {
+		frame, exited, err = decodeExec(s.server.checker, raw)
+		broken = err != nil
+	}
+
+	switch {
+	case broken:
+		err = fmt.Errorf("%w: %w", ErrViolation, cut{err})
+	case errors.Is(err, io.EOF):
+		err = fmt.Errorf("%w: missing exit status", ErrLost)
+	}
+
+	return frame, exited, err
 }
 
 func (s *session) waitExitEOF(body io.ReadCloser, exec *Exec) bool {
