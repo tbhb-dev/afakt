@@ -415,7 +415,7 @@ The host works out everything that depends on policy or on the image's configura
 | `hold` | Boolean | Runs without a command. `catatonit` is process 1 and holds the container open |
 | `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd`. In an `agent` workload, the one of the launch |
 | `working_dir` | Absolute path | For the main process |
-| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec and the launch. `env` wins |
+| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec and the launch. `env` wins. If a list has a name twice, the last value wins |
 | `user` | Up to 128, `USER` or `USER:GROUP` | Names or numbers, and only digits mean a number. The guest looks names up in the image |
 | `tty`, `stdin` | Boolean | A terminal, and open input, for the main process. Without `stdin`, it reads from `/dev/null` |
 | `shm_bytes` | From 1 MiB | The size of `/dev/shm`. The limit for all numbers of bytes is 2^53 - 1 |
@@ -423,10 +423,12 @@ The host works out everything that depends on policy or on the image's configura
 | `resources` | `cpu_millis` from 10 to 1,024,000, `memory_bytes` from 4 MiB | Limits. A missing one means the size of the virtual machine |
 | `security` | Object | See below |
 | `addons` | Up to 16 names | The [add-ons](add-ons.md) that this container may use |
+| `names` | Up to 64 DNS names in lower case, up to 253 characters each, without a final dot | The names that programs can look up. The guest makes up an address for each, and every other name doesn't exist. The host still decides about each connection |
+| `ca_certificate` | PEM, up to 8,192 characters | The certificate of the workload's own authority, and nothing else. The container has it as `/.afakt/ca/afakt.pem`. The host checks it before sending, and the guest checks it again |
 
-**The schema so far** has only what the guest applies: no `image`, `shm_bytes`, `mounts`, `resources`, or `addons`, and in `security` only `main.landlock` and `exec.landlock`, each `none`, `launch`, or `wide`. The port list is always `common`. The other fields join with the code that applies them.
+**The schema so far** has only what the guest applies: no `image`, `shm_bytes`, `mounts`, `resources`, or `addons`, and in `security` only `main.landlock` and `exec.landlock`, each `none`, `launch`, or `wide`. The port list is always `common`. The guest ignores `names` so far. The other fields join with the code that applies them.
 
-Requests must include each field except `args`, `working_dir`, `image_env`, `env`, `resources`, and `addons`. The host keeps the restart policy, probes, the order of containers, and the spec's `ports` to itself, because the guest decides nothing about them.
+Requests must include each field except `args`, `working_dir`, `image_env`, `env`, `resources`, `addons`, `names`, and `ca_certificate`. The host keeps the restart policy, probes, the order of containers, and the spec's `ports` to itself, because the guest decides nothing about them.
 
 **After a boot, the first call may change a container from the last boot** (proposed). It keeps its writable layer and gets the new settings. This gives each launch its own command.
 
