@@ -23,7 +23,7 @@ go_library(
 go_test(
     name = "githubapp_test",
     srcs = [
-        "account_test.go",
+        "account_internal_test.go",
         "githubapp_test.go",
         "provider_test.go",
     ],
