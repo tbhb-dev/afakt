@@ -32,6 +32,8 @@ type first struct {
 	spec    string
 	exited  chan client.ExitStatus
 	pipes   cio.IO
+	input   *os.File     // for the program
+	held    *os.File     // the same pipe, which containerd holds open until CloseIO
 	begin   func() error // what Start does without a program
 	program string       // for a shell. The exit code 255 gets lost
 }
@@ -83,6 +85,11 @@ func (f *first) Start(ctx context.Context) error {
 		return f.begin()
 	}
 
+	if path := f.pipes.Config().Stdin; path != "" {
+		f.held, _ = os.OpenFile(path, os.O_RDWR, 0) //nolint:gosec // A pipe that cio made.
+		f.input, _ = os.Open(path)                  //nolint:gosec // The same one.
+	}
+
 	if f.program != "" {
 		go f.run(context.WithoutCancel(ctx))
 	}
@@ -99,6 +106,10 @@ func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.Ex
 	return nil, f.pipes.Close() //nolint:wrapcheck // Nothing reads it.
 }
 
+func (f *first) CloseIO(context.Context, ...client.IOCloserOpts) error {
+	return f.held.Close() //nolint:wrapcheck // Nothing reads it.
+}
+
 // Resize waits for a runtime that doesn't answer.
 func (*first) Resize(ctx context.Context, _, _ uint32) error {
 	<-ctx.Done()
@@ -111,8 +122,14 @@ func (f *first) run(ctx context.Context) {
 	errs, _ := os.OpenFile(f.pipes.Config().Stderr, os.O_WRONLY, 0)
 	child := exec.CommandContext(ctx, "/bin/sh", "-c", f.program) //nolint:gosec // The test's own.
 	child.Stdout, child.Stderr = out, errs
+
+	if f.input != nil {
+		child.Stdin = f.input
+	}
+
 	_ = child.Run()
 	_, _ = out.Close(), errs.Close()
+	_ = f.input.Close()
 
 	f.exit(uint32(child.ProcessState.ExitCode())) //nolint:gosec // Not negative.
 }
