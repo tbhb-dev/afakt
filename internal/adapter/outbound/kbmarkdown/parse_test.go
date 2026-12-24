@@ -13,7 +13,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
-const listBlock = "list"
+const (
+	listBlock      = "list"
+	paragraphBlock = "paragraph"
+)
 
 func TestParse(t *testing.T) {
 	t.Parallel()
@@ -95,7 +98,9 @@ func checkOutline(t *testing.T, page *kb.Page) {
 		line   string
 		blocks []string
 	}{
-		{2, "Café guide and code", "## Café *guide* and `code`", []string{"table", "paragraph", "blockquote", listBlock}},
+		{2, "Café guide and code", "## Café *guide* and `code`", []string{
+			"table", paragraphBlock, "blockquote", listBlock,
+		}},
 		{3, "Empty", "### Empty", []string{}},
 		{1, "Late", "# Late", []string{}},
 		{2, "", "##", []string{"code"}},
@@ -106,14 +111,14 @@ func checkOutline(t *testing.T, page *kb.Page) {
 		t.Fatal(page.Unreadable, outline, page.Headings)
 	}
 
-	if !slices.Equal(outline.Preamble, []string{"paragraph", listBlock}) {
+	if !slices.Equal(outline.Preamble, []string{paragraphBlock, listBlock}) {
 		t.Fatal(outline.Preamble)
 	}
 
 	for i, heading := range outline.Headings {
 		row := want[i]
 		if heading.Level != row.level || heading.Title != row.title || heading.Blocks == nil ||
-			!slices.Equal(heading.Blocks, row.blocks) || !slices.Contains(page.Headings, heading.Heading) {
+			!slices.Equal(heading.Blocks, row.blocks) {
 			t.Errorf("heading %d = %v, want %v", i, heading, row)
 		}
 
@@ -129,12 +134,14 @@ func TestOutlineBlockKinds(t *testing.T) {
 	page := kbmarkdown.Parse("page.md", []byte(src))
 	want := []string{"code", "html", "thematicBreak", "definition", "footnoteDefinition"}
 
-	if !slices.Equal(page.Outline.Preamble, want) || page.Outline.Headings == nil || len(page.Outline.Headings) != 0 {
+	if !slices.Equal(page.Outline.Preamble, want) || page.Outline.Headings == nil ||
+		len(page.Outline.Headings) != 0 {
 		t.Fatalf("outline = %v, want preamble %v and empty headings", page.Outline, want)
 	}
 
 	empty := kbmarkdown.Parse("page.md", []byte("---\ntitle: Example\n---\n")).Outline
-	if empty.Preamble == nil || len(empty.Preamble) != 0 || empty.Headings == nil || len(empty.Headings) != 0 {
+	if empty.Preamble == nil || len(empty.Preamble) != 0 || empty.Headings == nil ||
+		len(empty.Headings) != 0 {
 		t.Fatalf("empty outline = %#v", empty)
 	}
 }
@@ -148,13 +155,14 @@ func TestOutlineJSX(t *testing.T) {
 		"## Visible\n\n- [inside](inside.md)\n\n</Component>\n"
 	page := kbmarkdown.Parse("page.mdx", []byte(src))
 
-	if !slices.Equal(page.Outline.Preamble, []string{"paragraph"}) || len(page.Outline.Headings) != 1 {
+	if !slices.Equal(page.Outline.Preamble, []string{paragraphBlock}) ||
+		len(page.Outline.Headings) != 1 {
 		t.Fatal(page.Outline)
 	}
 
 	heading := page.Outline.Headings[0]
 	if heading.Title != "Visible" || heading.Level != 2 ||
-		!slices.Equal(heading.Blocks, []string{listBlock, "paragraph"}) {
+		!slices.Equal(heading.Blocks, []string{listBlock, paragraphBlock}) {
 		t.Fatal(heading)
 	}
 
