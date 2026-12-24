@@ -2,12 +2,27 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//:fixture.bzl", "storybook_fixture")
 
 repo_files()
 
+# What a subpackage's storybook_test shares with this Storybook.
+js_library(
+    name = "config",
+    srcs = glob([".storybook/**"]) + ["package.json"],
+    visibility = ["//react:__subpackages__"],
+)
+
 storybook_fixture(
+    brand = "Smoke design system",
     framework = "react",
     heading = "Hello from React",
     refusals = True,
+    # The library brings Badge.tsx only as its dependency, and its copy of
+    # the story in the output tree beside the source file.
+    stories = [
+        "//react/src/Badge:Badge.stories.tsx",
+        "//react/src/Badge:stories",
+    ],
 )
