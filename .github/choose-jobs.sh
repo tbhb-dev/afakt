@@ -5,14 +5,16 @@
 # Usage: choose-jobs.sh CHECK...
 # Chooses which of the named CI checks the change from BASE_SHA to HEAD needs,
 # and writes CHECK=true or CHECK=false to GITHUB_OUTPUT. A push to main needs
-# every check. So does a change to the workflow or to this script, and a change
-# that the script can't read. The check `mac` is narrow on pull requests and
-# merge groups.
+# every check except the images', which vz.yml and base-images.yml build there. A
+# change to the workflow or to this script needs every check, and so does a
+# change that the script can't read. The check `mac` is narrow on pull requests
+# and merge groups.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
-all=false
-if [[ ${GITHUB_EVENT_NAME:?} == push && ${GITHUB_REF:?} == refs/heads/main ]] ||
+all=false main=false
+[[ ${GITHUB_EVENT_NAME:?} != push || ${GITHUB_REF:?} != refs/heads/main ]] || main=true
+if [[ $main == true ]] ||
   ! git -c core.quotePath=false diff --raw --no-renames "${BASE_SHA:-}" HEAD >"$work/raw"; then
   all=true
   : >"$work/raw"
@@ -142,13 +144,15 @@ needs() {
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/hcs:hcs_test'
     ;;
-  # What goes into the guest images, and the Linux hypervisor's driver.
+  # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
     global || touches .github/release/with-btf-tools.sh ||
       feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
-        //images/vm-base:arm64 + //images/vm-base:hyperv-amd64 +
-        //internal/adapter/outbound/cloudhypervisor:all'
+        //images/vm-base:hyperv-amd64 + //internal/adapter/outbound/cloudhypervisor:all'
     ;;
+  # What goes into one guest image.
+  amd64_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:amd64 ;;
+  arm_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:arm64 ;;
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
   # The Linux driver's boot test: the driver, the launcher and the pinned guest.
   boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
@@ -179,6 +183,10 @@ needs() {
 ! touches .github/workflows/ci.yml .github/choose-jobs.sh || all=true
 for check; do
   value=false
-  if [[ $all == true ]] || needs "$check"; then value=true; fi
+  if [[ $main == true && $check == *_image ]]; then
+    : # Another workflow builds the image.
+  elif [[ $all == true ]] || needs "$check"; then
+    value=true
+  fi
   echo "$check=$value" | tee -a "${GITHUB_OUTPUT:?}"
 done
