@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt0f75r6q9fhvsjawvc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -102,8 +102,8 @@ A small [launcher](container-init.md#the-launcher) applies the rules in the cont
 **These don't run under Landlock:**
 
 - Main processes and hooks in `standard` and `privileged`
-- `catatonit`, which holds a container without a command open. It reads no input and opens no file
-- afakt's own steps, such as collecting the output. The guest agent does them from outside the container, and no call can ask for a command without Landlock
+- `catatonit`, which holds a container without a command open. It doesn't read any input or open any file
+- afakt's own steps, such as collecting the output. The guest agent does them from outside the container, and no call can request a command without Landlock
 - [Debug containers](command-execution.md#debug-containers), and the [editor's container](network-ingress.md#container-of-the-editor). A terminal that somebody opens in the editor is a command, and has the rules
 - Containers that a task starts through Docker
 

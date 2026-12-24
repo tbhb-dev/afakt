@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -234,7 +234,7 @@ The server watches its store for changes, a [key-value bucket in NATS JetStream]
 - **A supervisor only gets the parts for its own workload.** The server picks them by the certificate of the supervisor connection, and not by anything in a request. The supervisor has no account at the store.
 - **Both ends check it.** Before sending, the server checks the rules against the types, and against the ban on `permit` rules about processes. The supervisor repeats that before it uses them. If its check fails, it keeps the old revision and reports the error. A refused revision doesn't extend the [age limit](#age-limit-of-the-rules).
 - **The server signs each revision** (proposed). The supervisor connection ends in the proxy, which could be under the guest's control. With a signature, the proxy can hold back a revision but can't forge one. The signature covers the workload's ID, the number of the revision, and the time. The supervisor refuses a lower number than the one it has.
-- **The guest doesn't get the rules,** and has no connection to the store. It learns the answers to its requests. The answer to a name lookup includes the programs that may use the name, as [Process identity](process-identity.md) describes.
+- **The guest doesn't get the rules,** and has no connection to the store. It gets the answers to its requests. The answer to a name lookup includes the programs that may use the name, as [Process identity](process-identity.md) describes.
 
 ### Effect on open connections
 

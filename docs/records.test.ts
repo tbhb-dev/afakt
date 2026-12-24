@@ -144,6 +144,7 @@ x-afakt-platforms: [macOS]
 x-afakt-look-again: A new major version of macOS
 sources:
   - resource: https://example.com/un.h
+    title: The size of the path
 `
 const need = `type: Need
 title: Example
@@ -181,6 +182,7 @@ for (const [source, from, to, want] of [
   [constraint, "allows 103", "must have 103", /fact/],
   [constraint, "imposed-by: macOS", "imposed-by: afakt", /imposed-by/],
   [constraint, /sources:[\s\S]*/, "", /sources/],
+  [constraint, /\n {4}title:.*/, "", /title/],
   [constraint, "sources", "x-afakt-relations: {part-of: [a.yaml]}\nsources", /part-of.*not allowed/],
   [constraint, "[macOS]", "[macOS, macOS]", /platforms/],
   [need, "", "", undefined],

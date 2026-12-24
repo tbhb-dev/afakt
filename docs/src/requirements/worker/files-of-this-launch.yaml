@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mak76yayewcss9kp5cz90vvk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a launch uses the workspace of an earlier one
+  system: worker
+  shall: replace the caller's files from the earlier launch before the agent starts
+x-afakt-reason: Instructions of the last task could send the agent in the wrong direction.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  changed-and-missing:
+    method: test
+    level: whole
+    shows: The agent sees the new version of a file that changed, and none of the files that only the earlier launch had.

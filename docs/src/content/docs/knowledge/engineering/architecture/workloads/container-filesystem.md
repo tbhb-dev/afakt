@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azsxexc9nrvc2c1bb06d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -40,7 +40,7 @@ Every writable path belongs to a known disk. That way, it's clear what afakt sav
 | Home | The home folder of the run user | Kept |
 | System | Files of the guest itself, the output of commands, `/input`, `/context` | Starts empty |
 
-After a `stop` and a `start`, all of these disks are as before (proposed).
+After a `stop` and a `start`, all these disks are as before (proposed).
 
 **A container's `/tmp` and `/var/tmp` never share a disk with the guest's own system, and people can configure the sizes of disks.** The rest is still a proposal, in [RFC 0001](../../../rfcs/0001-workload-storage/index.md). By default, the workspace has 32 GiB, and home and scratch have 16 GiB each. The system disk always has 2 GiB. A spec sets the other sizes in `resources.disks`, as [Workload model](model.md) describes. [VM disks](vm-disks.md#folders-on-the-disks) has the folder of each path on its disk.
 
@@ -186,11 +186,11 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 
 ## Order of mounts
 
-1. When the guest boots, it has the system disk, the scratch disk, and the disks of the images. The others can arrive later, when someone claims the virtual machine, and the guest agent mounts them. It fills the workspace first.
+1. When the guest boots, it has the system disk, the scratch disk, and the disks of the images. The others can arrive later, when someone claims the virtual machine. The guest agent mounts them. It fills the workspace first.
 2. For the default container, it fills the home disk, if it's new.
 3. For each container, it makes the folders on scratch, and fills the scratch volumes.
 4. For a launch, it writes `/input` and `/context`.
-5. containerd builds the container's tree. Parents come before children: the home folder first, then a volume in it, and `/run` before `/run/user/1000`.
+5. containerd builds the container's tree. Parents come before children. The home folder comes before a volume in it, and `/run` comes before `/run/user/1000`.
 
 At a `start` of an `exited` workload, steps 2 and 3 find everything there already, and only check it.
 
