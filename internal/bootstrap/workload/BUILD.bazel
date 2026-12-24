@@ -10,6 +10,7 @@ go_library(
     name = "workload",
     srcs = [
         "doc.go",
+        "models.go",
         "system_linux.go",
         "system_none.go",
         "workload.go",
@@ -17,7 +18,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/workload",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/adapter/inbound/llmproxy",
+        "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/vmprovider",
+        "//internal/support/files",
+        "//internal/support/process",
     ] + select({
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/vmsandbox",
@@ -32,9 +37,11 @@ go_library(
 go_test(
     name = "workload_test",
     srcs = [
+        "models_internal_test.go",
         "system_linux_test.go",
         "workload_test.go",
     ],
     embed = [":workload"],
     visibility = ["//:__pkg__"],
+    deps = ["//internal/adapter/inbound/llmproxy"],
 )
