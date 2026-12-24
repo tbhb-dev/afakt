@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	slotsPerPeer = 16
-	doneKind     = "done" // The reply to a call that succeeded.
+	slotsPerPeer           = 16
+	connectionWriteTimeout = 5 * time.Second
+	doneKind               = "done" // The reply to a call that succeeded.
 )
 
 // SaveLimit is the longest a guest that answers has to sync its disks.
@@ -55,7 +56,7 @@ type Session struct {
 func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	cfg := yamux.DefaultConfig()
 	cfg.AcceptBacklog = slotsPerPeer
-	cfg.ConnectionWriteTimeout = 5 * time.Second
+	cfg.ConnectionWriteTimeout = connectionWriteTimeout
 	cfg.LogOutput = io.Discard
 
 	// A keepalive or a late stream acknowledgement that times out closes the
@@ -104,7 +105,7 @@ func (s Session) CallContext(ctx context.Context, operation string, req Request)
 	select {
 	case s.opening <- struct{}{}:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, fmt.Errorf("open stream: %w", ctx.Err())
 	}
 
 	type result struct {
@@ -132,40 +133,8 @@ func (s Session) CallContext(ctx context.Context, operation string, req Request)
 	case reply := <-opened:
 		return reply.conn, reply.err
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, fmt.Errorf("open stream: %w", ctx.Err())
 	}
-}
-
-func (s Session) call(ctx context.Context, operation string, req Request, timeout time.Duration) (net.Conn, error) {
-	payload, err := json.Marshal(req) //nolint:musttag // Command uses the shared workload schema.
-	if err != nil {
-		return nil, fmt.Errorf("marshal request: %w", err)
-	}
-
-	conn, err := s.Open()
-	if err != nil {
-		return nil, fmt.Errorf("open stream: %w", err)
-	}
-
-	if err = ctx.Err(); err == nil {
-		deadline := time.Now().Add(timeout)
-		if earlier, ok := ctx.Deadline(); ok {
-			deadline = earlier
-		}
-
-		err = conn.SetDeadline(deadline)
-	}
-	if err == nil {
-		err = Send(conn, Frame{Kind: "v1/" + operation, Data: payload, Offset: 0})
-	}
-
-	if err != nil {
-		_ = conn.Close()
-
-		return nil, err
-	}
-
-	return conn, nil
 }
 
 // Handler receives one validated opening frame.
@@ -270,4 +239,40 @@ func (s Session) Shutdown(limit time.Duration) error {
 	}
 
 	return nil
+}
+
+func (s Session) call(
+	ctx context.Context, operation string, req Request, timeout time.Duration,
+) (net.Conn, error) {
+	payload, err := json.Marshal(req) //nolint:musttag // Command uses the shared workload schema.
+	if err != nil {
+		return nil, fmt.Errorf("marshal request: %w", err)
+	}
+
+	conn, err := s.Open()
+	if err != nil {
+		return nil, fmt.Errorf("open stream: %w", err)
+	}
+
+	err = ctx.Err()
+	if err == nil {
+		deadline := time.Now().Add(timeout)
+		if earlier, ok := ctx.Deadline(); ok {
+			deadline = earlier
+		}
+
+		err = conn.SetDeadline(deadline)
+	}
+
+	if err == nil {
+		err = Send(conn, Frame{Kind: "v1/" + operation, Data: payload, Offset: 0})
+	}
+
+	if err != nil {
+		_ = conn.Close()
+
+		return nil, err
+	}
+
+	return conn, nil
 }
