@@ -35,8 +35,8 @@ Every subsystem of afakt that runs in the server, in a worker, or in a workload 
 | `fault-handling-005` | `must` | Retry an operation at one level only. | Retries inside retries multiply. | Pull request review |
 | `fault-handling-006` | `must` | Retry only an operation that has the same result when it runs twice. | A second try can't do harm after a first one that worked without an answer. | Pull request review |
 | `fault-handling-007` | `must` | Report `unresolved` at the limit, and refuse further work that needs what's broken, with an error that has the name of the fault. | Callers get an answer at once and don't wait for something that can't work. | Pull request review |
-| `fault-handling-008` | `must` | After giving up, keep checking at a slow, fixed interval whether the condition is gone. | The subsystem recovers without a restart. | Pull request review |
-| `fault-handling-009` | `must` | Report `ended` only after a check that the condition is gone. | An action that ran isn't proof that it helped. | Pull request review |
+| `fault-handling-008` | `must` | After giving up, keep checking at a slow, fixed interval whether the condition has ended. | The subsystem recovers without a restart. | Pull request review |
+| `fault-handling-009` | `must` | Report `ended` only after a check that the condition has ended. | An action that ran isn't proof that it helped. | Pull request review |
 | `fault-handling-010` | `must` | Respond only inside the subsystem, and leave the rest to the fault manager. | This way, two subsystems can't work against each other. | Pull request review |
 | `fault-handling-011` | `must` | Never delete files that may hold someone's work as an automatic response to a fault. | Recovery can't cause the worst outcome itself. | Pull request review |
 | `fault-handling-012` | `must` | End running work as an automatic response only if the fault page gives the reason. | Someone has compared the harm of ending it with the harm of going on. | Pull request review |

@@ -116,7 +116,7 @@ The fault catalog lists every known fault, with its scores, the faults that it c
 
 ## Tests that have to pass
 
-- For each fault that a subsystem can report, a test causes it and sees the report.
+- Each fault that a subsystem can report has a test. The test causes the fault and sees the report.
 - For each detector, a test shows all three results, and that an unknown one doesn't end the fault.
 - With the database stopped, the fault manager still answers, and refuses `launch-agent`.
 - With three symptoms and no reported cause, the fault manager has the probable cause checked first.

@@ -140,7 +140,6 @@ See [Terms](/knowledge/terms/) for entries that have their own pages. The remain
 | Term | Meaning |
 | --- | --- |
 | fault | A detected cause that afakt handles automatically in most cases. |
-| detector | A check for one fault that no code path runs into. It only looks, and a shared runner reports what it finds. |
 | alarm | A condition that needs action from a responder in time. It goes first to an agent responder where one can act, then to the operator. Its definition is a repository file. |
 | alert | A condition shown for awareness, with no responder, acknowledgement, or escalation. |
 | refusal | An interlock or limit working as designed. Not a fault. |

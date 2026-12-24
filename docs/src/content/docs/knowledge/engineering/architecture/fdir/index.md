@@ -31,6 +31,7 @@ These pages describe how afakt handles [faults](../../faults/index.md) while it 
 - **It tries to [fix the fault](recovery.md) first,** with the action that interrupts the least. Meanwhile, it [stops new work](responses.md#restrictions) that the fault would hurt. Work that's already running goes on.
 - **[Safe mode](responses.md#safe-mode) stops all new work.** afakt can start it by itself, but only a person can end it.
 - **The [watchdog](watchdog.md) watches the server itself.** It's a separate program, `afakt-watchdog`, that notices when the server hangs.
+- **The [observer](observer.md) watches the server's computer** from another one. It's a program too, `afakt-observer`.
 - **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent first, and then to a person. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to alarm management, which has no design yet.
 
 ## An example
@@ -70,7 +71,8 @@ Decisions exist only for these points. Everything else on these pages is a propo
 - afakt tries to fix a fault by itself first, when that's possible.
 - There's a safe mode. Only a person can end it.
 - New work needs a permit from the fault manager, and code that forgets to ask doesn't compile.
-- A separate program, `afakt-watchdog`, notices when the server hangs. It may restart it by itself, at most once in an hour.
+- A separate program, `afakt-watchdog`, notices when the server hangs. It may restart it by itself, at most once in an hour. If the server stays down, it starts an agent.
+- A program on another computer, `afakt-observer`, notices when the server's computer is down.
 
 ## Today
 
