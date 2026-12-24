@@ -121,41 +121,44 @@ func (r Release) check() error {
 // dev, and reports whether it did. It does nothing when the list holds it with
 // the same bundle digests. It refuses an invalid release before it signs anything.
 //
+// Like Renew, it then removes the files that no reader can still need. The new
+// list is in place by then, so it only returns why any other file stayed.
+//
 // It can't tell that all of dir, or only its signed timestamp.json, was put back
 // to an older state, which rewinds the list. So dir must come from the protected
 // repository's history, never from a download of the website.
 func Publish(
 	dir string, rootData []byte, key ed25519.PrivateKey, release Release, now time.Time,
-) (bool, error) {
+) (bool, []error, error) {
 	now = now.UTC().Truncate(time.Second)
 
 	err := release.check()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
 	root, ids, err := trust(rootData, now)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
 	old, err := listed(dir, root, now)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
 	entries := old.entries
 
 	if slices.ContainsFunc(entries, func(old entry) bool { return release.same(old.Release) }) {
-		return false, nil
+		return false, nil, nil
 	}
 
 	if len(entries) > 0 && release.Sequence <= entries[0].sequence() {
-		return false, errSequence
+		return false, nil, errSequence
 	}
 
 	if clockBehind(entries, now) {
-		return false, errClock
+		return false, nil, errClock
 	}
 
 	entries = slices.Insert(entries, 0, entry{Release: release, Published: now})
@@ -164,9 +167,9 @@ func Publish(
 	expired := func(e entry) bool { return now.Sub(e.Published) > maxAge }
 	older := slices.DeleteFunc(entries[recent:], expired)
 
-	err = signAll(dir, root, ids, key, entries[:recent+len(older)], old.version, now)
+	left, err := signAll(dir, root, ids, key, entries[:recent+len(older)], old, now)
 
-	return err == nil, err
+	return err == nil, left, err
 }
 
 // Renew signs the list in dir again before it expires, with the same releases,
@@ -179,17 +182,17 @@ func Publish(
 // of the list, and Renew signs every role with the new key.
 func Renew(
 	dir string, rootData, previousData []byte, key ed25519.PrivateKey, now time.Time,
-) (bool, error) {
+) (bool, []error, error) {
 	now = now.UTC().Truncate(time.Second)
 
 	root, ids, err := trust(rootData, now)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
 	old, signedBy, err := renewable(dir, root, rootData, previousData, now)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
 	targets, err := topTargets(dir, signedBy, old.snapshot)
@@ -198,18 +201,23 @@ func Renew(
 	}
 
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 
 	if previousData != nil || due(old, targets, now) {
-		err = signAll(dir, root, ids, key, old.entries, old.version, now)
+		left, err := signAll(dir, root, ids, key, old.entries, old, now)
 
-		return err == nil, err
+		return err == nil, left, err
 	}
 
 	stamp := timestampRole(max(old.version+1, now.Unix()), old.snapshot.Signed.Version, now)
 
-	return false, commit(dir, root, key, []role{stamp})
+	err = commit(dir, root, key, []role{stamp})
+	if err != nil {
+		return false, nil, err
+	}
+
+	return false, clean(dir, old.current, old.current, now), nil
 }
 
 // renewable reads the list that Renew signs again, and returns the root whose
@@ -275,31 +283,39 @@ func clockBehind(entries []entry, now time.Time) bool {
 	return slices.ContainsFunc(entries, func(old entry) bool { return now.Before(old.Published) })
 }
 
-// signAll writes the descriptor of each entry, newest first, and signs every role.
+// signAll writes the descriptor of each entry, newest first, signs every role,
+// and then cleans dir.
 func signAll(
 	dir string, root *metadata.Metadata[metadata.RootType], ids []string, key ed25519.PrivateKey,
-	entries []entry, version int64, now time.Time,
-) error {
+	entries []entry, old published, now time.Time,
+) ([]error, error) {
 	files := map[string]*metadata.TargetFiles{}
 
 	var err error
 
 	files[latest], err = target(dir, latest, entries[0])
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	for _, old := range entries {
-		name := fmt.Sprintf("%s/%d.json", channel, old.Release.Sequence)
+	for _, next := range entries {
+		name := fmt.Sprintf("%s/%d.json", channel, next.Release.Sequence)
 
-		files[name], err = target(dir, name, old)
+		files[name], err = target(dir, name, next)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	// All roles signed together share a version, above that of every file.
-	return commit(dir, root, key, roles(root, ids, files, max(version+1, now.Unix()), now))
+	version := max(old.version+1, now.Unix())
+
+	err = commit(dir, root, key, roles(root, ids, files, version, now))
+	if err != nil {
+		return nil, err
+	}
+
+	return clean(dir, old.current, version, now), nil
 }
 
 func (e entry) sequence() int64 { return e.Release.Sequence }
@@ -332,6 +348,7 @@ func sameDigest(a, b Platform) bool { return a.Digest == b.Digest }
 type published struct {
 	entries  []entry // Newest first.
 	version  int64   // The highest of its files.
+	current  int64   // The one that the timestamp names.
 	snapshot *metadata.Metadata[metadata.SnapshotType]
 	dev      *metadata.Metadata[metadata.TargetsType]
 }
@@ -431,6 +448,7 @@ func (p *published) read(folder string, root *metadata.Metadata[metadata.RootTyp
 	}
 
 	want := timestamp.Signed.Meta["snapshot.json"].Version
+	p.current = want
 
 	p.snapshot, err = open[metadata.SnapshotType](root, metadata.SNAPSHOT,
 		filepath.Join(folder, fmt.Sprintf("%d.snapshot.json", want)))

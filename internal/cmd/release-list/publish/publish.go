@@ -17,16 +17,20 @@ import (
 // stays out of process lists and command logs.
 type Options struct {
 	Dir, Root, Release string
-	Stdout             io.Writer
+	Stdout, Stderr     io.Writer
 	Getenv             func(string) string
 }
 
 // NewCmdPublish constructs the publish command.
 func NewCmdPublish(deps factory.Factory, run func(Options) error) *cobra.Command {
-	opts := Options{Dir: "", Root: "", Release: "", Stdout: deps.Stdout, Getenv: deps.Getenv}
+	opts := Options{
+		Dir: "", Root: "", Release: "",
+		Stdout: deps.Stdout, Stderr: deps.Stderr, Getenv: deps.Getenv,
+	}
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "publish", "Add a release to the signed list"
-	cmd.Long = "Add a release to the signed list, with the Ed25519 key in RELEASE_LIST_KEY."
+	cmd.Long = "Add a release to the signed list, with the Ed25519 key in RELEASE_LIST_KEY.\n" +
+		"Then remove the files that no reader can still need."
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(*cobra.Command, []string) error { return run(opts) }
 
