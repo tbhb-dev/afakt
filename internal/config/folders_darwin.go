@@ -65,26 +65,30 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	home, _ := lookup("HOME")
 	library := filepath.Join(home, "Library")
+	support := filepath.Join(library, "Application Support", "dev.afakt")
+	override, _ := lookup("AFAKT_STORAGE_ASSETS")
 
-	// Downloads go to the cache, also with an assets folder of the operator's own.
+	// Only the environment override moves the server's database, never a
+	// storage.assets from a file.
+	if override == "" {
+		f.Store = ""
+	}
+
 	if filepath.IsAbs(home) {
+		// Downloads go to the cache, also with an assets folder of the operator's own.
 		f.Cache = library + "/Caches/dev.afakt"
-	}
+		f.Runtime = filepath.Join(support, "run")
 
-	if f.Assets != "" {
-		// Only the environment override enables the server's disk store on macOS.
-		if assets, _ := lookup("AFAKT_STORAGE_ASSETS"); assets == "" {
-			f.Store = ""
+		if override == "" {
+			f.Store = f.Runtime
 		}
+	}
 
+	if f.Assets != "" || !filepath.IsAbs(home) {
 		return nil
 	}
 
-	if !filepath.IsAbs(home) {
-		return nil
-	}
-
-	f.Assets = filepath.Join(library, "Application Support", "dev.afakt")
+	f.Assets = support
 	f.State = filepath.Join(f.Assets, "state")
 	f.Logs = library + "/Logs/dev.afakt"
 
