@@ -25,8 +25,15 @@ test:macos --@rules_go//go/config:pure
 # `af pr check` starts with bazelisk run and then tests, so both need one
 # configuration to keep Bazel's analysis.
 run:macos --@rules_go//go/config:pure
-build:macos --xcode_version=27.2
-build:macos --action_env=DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+# The only place that names the Xcode version. Each Mac and GitHub's xcode-27
+# image have it at this path, beside another Xcode at /Applications/Xcode.app.
+build:macos --xcode_version=27.3
+build:macos --action_env=DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+# Bazel lists the installed Xcodes once, and again only when this changes.
+common:macos --repo_env=DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+# The oldest macOS that afakt supports. Without it, the SDK's own version counts.
+build:macos --macos_minimum_os=27.0
+build:macos --host_macos_minimum_os=27.0
 build --workspace_status_command=cmd/afakt/status.sh
 # Test runs that also write Go coverage for `af pr coverage`. CI's Build and test
 # job uses it for every command, so that pull requests reuse main's results.

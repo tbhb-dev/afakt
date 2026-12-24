@@ -1,0 +1,216 @@
+---
+type: Rules
+title: Dependencies
+description: What a third-party dependency has to meet before afakt uses it, and how to add, pin, update, and scan it.
+x-afakt-id: 01mamewh79f0n80hwe8tqmd9dj
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every package manager, toolchain pin, GitHub Actions reference, and container image in this repository. Language standards add rules for their own ecosystem, such as the [Go standard](go.yaml) for `go.mod` and `go.sum`. A tool that only builds or tests, and runs without secrets, needs to meet only `dependencies-011`, `dependencies-014`, `dependencies-017`, and `dependencies-018` of the rules from `dependencies-009` to `dependencies-021`. For code that handles secrets, cryptography, or hostile input, well-known users alone don't meet `dependencies-009`.
+x-afakt-rules:
+  dependencies-009:
+    level: must
+    rule: Take a dependency only if two people each made at least 5 commits in the last 12 months, a company or foundation maintains it, or two well-known projects with different owners depend on it.
+    reason: One person can stop. A second maintainer, an organization, or a large user can continue the work on the code. [OpenSSF](https://github.com/ossf/wg-best-practices-os-developers/blob/43f443af0ce43212ea37ce9b365060bc498def5a/docs/Concise-Guide-for-Evaluating-Open-Source-Software.md) asks for more than one maintainer, and [Russ Cox](https://research.swtch.com/deps) counts wide use as a hedge.
+    verification:
+      - method: inspection
+        shows: The pull request says which of the three is true, and links the commits, the owner, or the two projects that show it.
+  dependencies-010:
+    level: must
+    rule: Take a dependency only if its project had a commit or a release in the last 12 months, or if the pull request shows that the code is small and finished.
+    reason: Nobody fixes an abandoned project. [Scorecard](https://github.com/ossf/scorecard/blob/c138c5e688a98b67da39a3bbd54c3289513d4f95/docs/checks.md#maintained) notes that a small utility may not need any maintenance.
+    verification:
+      - method: inspection
+        shows: The pull request links a commit or release that's less than a year old, or gives the number of lines and says why the code needs no more work.
+  dependencies-011:
+    level: must
+    rule: Don't take a fork while the original project is alive, unless an organization maintains the fork as a project of its own.
+    reason: A personal fork can miss the original's fixes and reviews. [OpenSSF](https://github.com/ossf/wg-best-practices-os-developers/blob/43f443af0ce43212ea37ce9b365060bc498def5a/docs/Concise-Guide-for-Evaluating-Open-Source-Software.md) warns against one.
+    verification:
+      - method: inspection
+        shows: On GitHub the project isn't a fork, or its parent is an archive, or the pages of the fork say which organization is behind it.
+  dependencies-012:
+    level: must
+    rule: Name in the pull request a well-known project that depends on it.
+    reason: Other users find faults first.
+    verification:
+      - method: inspection
+        shows: The pull request links the manifest of a project with another owner and at least 1,000 stars that has the same major version, or the package of the dependency in Debian, Ubuntu, Fedora, or Alpine.
+  dependencies-013:
+    level: must
+    rule: Publish only code under Apache-2.0, a license on the [approved list in `cncf/foundation`](https://github.com/cncf/foundation/blob/92d14b725f0c0b7812ccc31c691bf158036593d7/policies-guidance/allowed-third-party-license-policy.md#approved-licenses-for-allowlist), the Mozilla Public License 2.0 if afakt doesn't change the code, or the SIL Open Font License 1.1 for a font. This includes the packages that a dependency brings along.
+    reason: These licenses let afakt publish the programs and still license its own code under Apache-2.0.
+    verification:
+      - method: inspection
+        shows: Each package that's new in a lock file has a license file for one of these licenses, and if it's the Mozilla one, the files in `vendor/` are the same as upstream.
+  dependencies-014:
+    level: must
+    rule: Take a version with no known open vulnerability in the code that afakt uses.
+    reason: Attackers read the [advisories](https://osv.dev/) too.
+    verification:
+      - method: inspection
+        shows: The pull request has the date and the answer of a search for this version in OSV, and for each advisory without a fix it shows that afakt never calls that code.
+  dependencies-015:
+    level: must
+    rule: Let a dependency handle secrets, cryptography, or hostile input only if its project says how to report a vulnerability.
+    reason: Without a [security policy](https://github.com/ossf/scorecard/blob/c138c5e688a98b67da39a3bbd54c3289513d4f95/docs/checks.md#security-policy), a finder has to publish the flaw or keep quiet.
+    verification:
+      - method: inspection
+        shows: For a dependency that handles any of the three, the pull request links a private way to report a flaw, such as a `SECURITY.md`.
+  dependencies-016:
+    level: must
+    rule: Take code only from a project that runs its tests in continuous integration.
+    reason: "[Tests on each change](https://github.com/ossf/scorecard/blob/c138c5e688a98b67da39a3bbd54c3289513d4f95/docs/checks.md#ci-tests) catch a fault before a release brings it to afakt."
+    verification:
+      - method: inspection
+        shows: The pull request links the workflow of the project at the chosen version, and a job in it runs the tests.
+  dependencies-017:
+    level: must
+    rule: Take a tagged release, unless the pull request explains why only a commit works.
+    reason: A release is a point that its makers chose. It has notes and a number that scanners know.
+    verification:
+      - method: inspection
+        shows: The version in the manifest is a release tag of the project, or the pull request says what afakt needs that no tag has yet.
+  dependencies-018:
+    level: must
+    rule: Don't add a second library for a job that one in the same language does already.
+    reason: Each library needs its own updates, scans, and knowledge.
+    verification:
+      - method: inspection
+        shows: The pull request lists the libraries for similar jobs in the manifests of that language, and each does a job that the others don't.
+  dependencies-005:
+    level: must
+    rule: Explain in the pull request why the change adds a dependency and why the standard library or an existing dependency doesn't serve.
+    reason: A reviewer weighs each new dependency's cost against its benefit.
+    verification:
+      - method: inspection
+        shows: The pull request says which job needs the dependency, and what the standard library and the present dependencies lack for it.
+  dependencies-019:
+    level: must
+    rule: For secrets, cryptography, or hostile input, read the source of what afakt calls at the version that it takes, and say in the pull request what it showed.
+    reason: Documentation leaves out the surprises. [Russ Cox](https://research.swtch.com/deps) advises reading some of the code.
+    verification:
+      - method: inspection
+        shows: The pull request links the functions that afakt calls at the version in the manifest, and says what they do with wrong or hostile input.
+  dependencies-020:
+    level: must
+    rule: State in the pull request the number of packages and lines that the dependency brings along, beside the lines of afakt's own code that it replaces.
+    reason: A large library in place of a short function costs more to review and update than it saves. [Chromium](https://chromium.googlesource.com/chromium/src/+/010c81f6209fb247ac6cc57e9e47d495539331aa/docs/adding_to_third_party.md) asks for the weight too.
+    verification:
+      - method: inspection
+        shows: The pull request counts the packages that are new in the lock file and their source lines, next to the lines that afakt no longer needs to write.
+  dependencies-021:
+    level: must
+    rule: Import a dependency only where the import rules list it. That's the adapter or driver that wraps it, or for a framework such as Cobra or React, the code that builds on it.
+    reason: A replacement then changes one place.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: Each vendored package that Go code of the root module imports is on the list of the importing component in `.go-arch-lint.yml`.
+      - method: inspection
+        shows: A component that gets a new vendored package in `.go-arch-lint.yml` is the one adapter or driver around it, or its code builds on it as a framework.
+      - method: inspection
+        shows: In `rules/go` and in Python, TypeScript, and JavaScript, one wrapper alone imports the package, or it's the framework of the code that does.
+  dependencies-006:
+    level: must
+    rule: When adding a dependency, leave the ceilings in the package's `BUILD.bazel` file for test reach, size, and complexity unchanged and trim imports instead.
+    reason: A dependency can't widen what a package pulls in without review.
+    verification:
+      - method: inspection
+        shows: In a change that adds a dependency, the numbers for test reach, size, and complexity in the `BUILD.bazel` files are the same as before.
+  dependencies-001:
+    level: must
+    rule: Commit a lock file beside each manifest, and change the two together.
+    reason: A build resolves the same versions on every host.
+    verification:
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
+        shows: In `rules/go`, `go mod tidy` changes neither `go.mod` nor `go.sum`.
+      - method: test
+        program: bazel test
+        shows: With `--lockfile_mode=error`, as in CI, Bazel stops when it needs a module version that the root `MODULE.bazel.lock` lacks.
+      - method: inspection
+        shows: Each other changed manifest has a lock file that its tool accepts unchanged, such as with `go mod tidy -diff`, `uv lock --check`, or `pnpm install --frozen-lockfile --lockfile-only`.
+  dependencies-002:
+    level: must
+    rule: Pin a GitHub Actions reference to a full commit hash.
+    reason: A moved tag can't change what a build runs.
+    verification:
+      - method: test
+        program: //:zizmor_test
+        shows: Each `uses:` line in `.github/workflows/` and `.github/actions/` names a full commit hash or a path in this repository.
+      - method: inspection
+        shows: In the workflows below `rules/repo/baseline/`, each action has a full commit hash or `{{rules_sha}}`, which stands for one.
+  dependencies-003:
+    level: must
+    rule: Wait 5 days after a third-party release before Renovate proposes a major, minor, patch, or digest update.
+    reason: Maintainers and scanners withdraw a compromised release within that window.
+    verification:
+      - method: test
+        program: //:renovate_test
+        shows: The settings in `renovate.json5` make a patch update wait 5 days.
+      - method: inspection
+        shows: In `renovate.json5`, the entry with `minimumReleaseAge` names all four kinds of update, and no later entry sets another age.
+  dependencies-004:
+    level: must
+    rule: Open security updates at once, without the cooldown.
+    reason: A known vulnerability gets its fix without a wait.
+    verification:
+      - method: test
+        program: //:renovate_test
+        shows: The settings for security updates in `renovate.json5` turn the cooldown off.
+      - method: inspection
+        shows: "In `renovate.json5`, `vulnerabilityAlerts` has `enabled: true` and no `schedule`."
+  dependencies-007:
+    level: must
+    rule: Scan each ecosystem's locked closure for known vulnerabilities in a Bazel test.
+    reason: A vulnerable version fails a check before it merges.
+    verification:
+      - method: inspection
+        shows: Each lock file in the repository has a Bazel test in CI that looks its packages up in a database of vulnerabilities.
+  dependencies-008:
+    level: must
+    rule: Give each held update a comment that states the planned migration and when to lift the hold.
+    reason: A reader can tell when a hold has no reason left.
+    verification:
+      - method: inspection
+        shows: The comment at each `allowedVersions`, `replace`, and `overrides` entry says what has to change before the newer version works, and what ends the hold.
+  dependencies-022:
+    level: must
+    rule: Check a dependency against this page again when its owner archives the project or hands it over, when the release line that afakt uses ends, or when a year goes by without a release.
+    reason: A good choice can turn bad while afakt's code stays the same.
+    verification:
+      - method: inspection
+        shows: After one of these events, the next pull request that updates the dependency has new evidence for each rule about choosing, with the date of the look.
+  dependencies-023:
+    level: must
+    rule: Pin a container image by digest.
+    reason: A registry can put another image behind a tag, but not behind a digest.
+    verification:
+      - method: inspection
+        shows: Each image that a workflow, script, Compose file, or `MODULE.bazel` file pulls has `@sha256:` in its name or a `digest` beside it.
+  dependencies-024:
+    level: must
+    rule: Put a version comment beside the commit hash of a GitHub Actions reference.
+    reason: A reader can tell which release the hash stands for.
+    verification:
+      - method: inspection
+        shows: After the hash in each `uses:` line comes a comment with a tag, and upstream that tag leads to the same commit.
+  dependencies-025:
+    level: must
+    rule: Group Go module security updates and npm security updates by ecosystem, and open other security updates in individual pull requests.
+    reason: Fixes that change the same lock file don't conflict with each other, and any other fix can merge by itself.
+    verification:
+      - method: test
+        program: //:renovate_test
+        shows: In `renovate.json5`, the group of a security update is its ecosystem for Go modules and npm, and the name of the package for anything else.
+x-afakt-exceptions:
+  - "`dependencies-009` and `dependencies-012`: `diff2html` in the diff viewer, and `@headless-tree/core` and `@headless-tree/react` in the file tree. One person makes most of the changes to each, and the check didn't find a well-known user. Each serves one component, which could take another library."
+  - "`dependencies-009`: `astro-expressive-code` in the docs site. One person makes most of the changes. Starlight brings the package along in any case."
+  - "`dependencies-009`: `github.com/Code-Hex/vz` for virtual machines on macOS. One person maintains it. It's a thin layer over Apple's Virtualization framework."
+  - "`dependencies-009`: `github.com/mdlayher/vsock` for the socket between a virtual machine and its host. One person maintains it. It's small, and `golang.org/x/sys` has the calls that could replace it."
+  - "`dependencies-013`: `elkjs` in the design system, under the Eclipse Public License 2.0 or version 3.0 of the GNU General Public License. afakt uses it unchanged, to lay out one example diagram and the overview of lines."
+  - "`dependencies-015`: `github.com/erofs/go-erofs` in the image disk adapter. The adapter uses only the part that writes a disk, and containerd depends on the project."
+  - "`dependencies-015`: `codeberg.org/miekg/dns` in the guest's DNS server. The server runs inside the workload's own machine."
+  - "`dependencies-017`: `go.uber.org/nilaway`, a lint tool, and the schemas of `SchemaStore/schemastore`, which check configuration files. Both projects publish commits only."
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/dependencies.md

@@ -27,7 +27,7 @@ Interactive steps and check summaries use three monochrome, single-column Unicod
 
 ## Process and alarm marks
 
-Tables, status summaries, and live views inherit their process and priority symbols directly from [Iconography](/knowledge/design/foundations/iconography/) and [State and priority](/knowledge/design/patterns/state-and-priority/).
+Tables, status summaries, and live views inherit their process and alarm symbols directly from [Iconography](/knowledge/design/foundations/iconography/) and [States and levels](/knowledge/design/patterns/states-and-levels/).
 
 | Meaning | Unicode glyph | Plain-text fallback | Color role |
 | --- | --- | --- | --- |
@@ -35,9 +35,8 @@ Tables, status summaries, and live views inherit their process and priority symb
 | Watch | `!` | `!` | Emphasis (bold neutral) |
 | Decision | `⇄` | `<->` | Accent (cyan) |
 | Unknown | `?` | `?` | Emphasis (bold neutral) |
-| P1 High alarm | `▲` | `[P1]` | Error mark (red) |
-| P2 Medium alarm | `◆` | `[P2]` | Warning mark (amber) |
-| P3 Low alarm | `●` | `[P3]` | Low alarm mark (plum) |
+| Alarm, now | `▲` | `[now]` | Error mark (red) |
+| Alarm, today | `◆` | `[today]` | Warning mark (amber) |
 
 ## Plain-text fallbacks
 
@@ -78,5 +77,5 @@ Skip emoji such as check boxes, red crosses, warning triangles, or rockets. Emoj
 ## Related
 
 - [Iconography](/knowledge/design/foundations/iconography/)
-- [State and priority](/knowledge/design/patterns/state-and-priority/)
+- [States and levels](/knowledge/design/patterns/states-and-levels/)
 - [Plain mode and accessibility](/knowledge/design/cli/plain-mode/)

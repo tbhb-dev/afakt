@@ -72,7 +72,8 @@ func (*Provider) Create(
 	}
 
 	question := port.SecretQuestion{
-		Prompt: "Paste the token (it stays hidden):", Hidden: true, File: false, Choices: nil,
+		Prompt: "Paste the token (it stays hidden), then press Ctrl+D:",
+		Hidden: true, File: false, Choices: nil,
 	}
 
 	answer, err := person.Ask(ctx, question)

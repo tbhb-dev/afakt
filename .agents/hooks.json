@@ -1,0 +1,12 @@
+{
+  "kb-check": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          { "type": "command", "command": "af kb check --format hook", "timeout": 15 }
+        ]
+      }
+    ]
+  }
+}

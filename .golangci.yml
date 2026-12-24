@@ -62,6 +62,15 @@ linters:
       forbid:
         - pattern: "^time\\.Now$"
           msg: "Pass the clock into domain code"
+        - pattern: '^http\.(Client|Transport|DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$'
+          pkg: '^net/http$'
+          msg: "use faults.NewHTTPClient inside faults.Call or faults.Retry"
+        - pattern: '^net\.(Dialer|Dial|DialTimeout|DialTCP|DialUDP|DialUnix|DialIP)$'
+          pkg: '^net$'
+          msg: "make the connection inside faults.Call or faults.Retry"
+        - pattern: '^tls\.(Dialer|Dial|DialWithDialer)$'
+          pkg: '^crypto/tls$'
+          msg: "make the connection inside faults.Call or faults.Retry"
     depguard:
       rules:
         "domain":
@@ -140,6 +149,10 @@ linters:
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
+      # Tests can connect as they like, and the guest never reports faults.
+      - path: '(_test\.go$|(^|/)(vmimagetest|testkit)/|(^|/)internal/guest/)'
+        linters: [forbidigo]
+        text: 'inside faults\.Call'
       # Exceptions to "crypto building blocks", one entry per package.
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'

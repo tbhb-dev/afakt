@@ -39,7 +39,7 @@ x-afakt-rules:
   shell-005:
     level: must
     rule: Remove scratch files on exit.
-    reason: Leftover scratch files fill the temporary directory and can leave stale data behind. For how to create them, see `temporary-files-001` in [Temporary files](../../content/docs/knowledge/engineering/rules/temporary-files.md).
+    reason: Leftover scratch files fill the temporary directory and can leave stale data behind. For how to create them, see `temporary-files-001` in [Temporary files](temporary-files.yaml).
     verification:
       - method: inspection
         shows: The script registers cleanup before it can exit with scratch files left behind.

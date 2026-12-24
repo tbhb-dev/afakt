@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -40,16 +41,17 @@ const serverProgram = "afakt-server"
 func TestScripts(t *testing.T) {
 	t.Parallel()
 
-	params, alone := testkit.CommandScripts(t, "afakt", os.Getenv("AFAKT_TEST_BINARY"), scripts)
-	server := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
-	params.Cmds[serverProgram] = testkit.Command(serverProgram, server)
+	params, binary := testkit.CommandScripts(t, "afakt", os.Getenv("AFAKT_TEST_BINARY"), scripts)
+
+	serverBinary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
+	params.Cmds[serverProgram] = testkit.Command(serverProgram, serverBinary)
 
 	// A release has its programs in one folder. Bazel builds each in its own, and
 	// afakt looks beside itself, whatever link led to it. The scripts' own afakt
 	// has no other program beside it.
 	release := t.TempDir()
-	binary := install(t, release, alone, "afakt")
-	serverBinary := install(t, release, server, serverProgram)
+	binary = install(t, release, binary, "afakt")
+	serverBinary = install(t, release, serverBinary, serverProgram)
 	params.Cmds["installed"] = testkit.Command("installed", binary)
 
 	if !isWindows {
@@ -235,7 +237,7 @@ func (s *serviceProcess) start(
 
 	s.ended = ended
 
-	checkHealth(ctx, script, name, entry)
+	checkHealth(ctx, script, name, entry, cmd.Process.Pid)
 }
 
 func checkHealth(
@@ -243,6 +245,7 @@ func checkHealth(
 	script *testscript.TestScript,
 	service string,
 	entry testkit.ServiceLog,
+	pid int,
 ) {
 	if entry.Service != service || entry.Source != "--port" {
 		script.Fatalf("unexpected config %+v", entry)
@@ -255,8 +258,19 @@ func checkHealth(
 
 	script.Setenv("AFAKT_SERVER_PORT", port)
 
-	_, err = testkit.Get(ctx, entry.Address, "/healthz")
+	health, err := testkit.Get(ctx, entry.Address, "/healthz")
 	if err != nil {
 		script.Fatalf("%s health: %v", service, err)
+	}
+
+	// The watchdog looks at the process that the answer names.
+	var answer struct {
+		PID int `json:"pid"`
+	}
+
+	err = json.Unmarshal([]byte(health), &answer)
+	// On Windows, afakt runs the server beside itself, as a process of its own.
+	if err != nil || (!isWindows && answer.PID != pid) {
+		script.Fatalf("%s health: process %d, want %d: %v", service, answer.PID, pid, err)
 	}
 }

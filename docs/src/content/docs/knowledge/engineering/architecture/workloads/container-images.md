@@ -127,6 +127,7 @@ The program that runs an agent is its harness. The image contains that program. 
 - **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
 - **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
 - **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The settings are `DISABLE_AUTOUPDATER=1` for Claude Code, `check_for_update_on_startup = false` for Codex, and `AGY_CLI_DISABLE_AUTO_UPDATE=1` for `agy`.
+- **Claude Code starts without questions.** `/home/agent/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
 - **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
 
 Each harness has to fit the image's C library. Ubuntu has `glibc`, and Alpine has `musl`. afakt doesn't use a compatibility layer.
@@ -150,6 +151,26 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 - **The images need package names of their own** (proposed), such as `afakt-agents-ubuntu`. Three packages (`afakt-base-ubuntu`, `afakt-base-alpine`, and `afakt-workload-alpine`) are public already. The last one holds only `base-alpine`, with no agent.
 - **Forks of this repository don't get access,** because the packages don't belong to it.
 - **Storage and traffic of the registry are free at the moment.** GitHub gives a month's notice before changing that.
+
+### Signature of the private image
+
+The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
+
+The code that fetches images can check this before any part of the image arrives. No command uses the check yet.
+
+1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
+2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
+3. It reads each one, and skips those with a manifest over 4 MiB, a bundle over 1 MiB, or another image as their subject.
+4. One signature has to pass every part of the check:
+
+| Part | What has to be true |
+| --- | --- |
+| Digest | The signature covers the digest from step 1 |
+| Signer | The certificate names `afakt-workload-agents.yml` on `main` of `tbhb-dev/tbhbdev-private`, and GitHub Actions as the issuer |
+| Certificate | The authority of `sigstore` issued it, and a public log of certificates has it |
+| Time | The transparency log of `sigstore` has the signature, and a trusted time shows that the certificate was valid then |
+
+If the registry or `sigstore` doesn't answer, the fetch fails with that reason, and not as a missing signature.
 
 ### Sign-in to a private registry
 
