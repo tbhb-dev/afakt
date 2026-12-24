@@ -6,7 +6,7 @@ title: Go security standard
 description: Go rules for secrets, input checks, outbound calls, permissions, and vulnerability scans.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -41,13 +41,13 @@ This standard applies to all Go modules and Go source in this repository. It sta
 | `go-security-007` | `must` | Give each outbound client a total timeout, Transport Layer Security (TLS) 1.2 or later, a fixed destination, and explicit redirect and proxy settings. | A stalled or redirected call can't reach a host the caller didn't choose. | `golangci_lint_test` (`gosec` G402) and pull request review |
 | `go-security-008` | `must` | Create files with mode `0o600` and directories with `0o700`, unless the content is public and the code says so. | Another local user can't read a file that holds state or credentials. | `golangci_lint_test` (`gosec` G301, G302, and G306) |
 | `go-security-009` | `must` | Run `govulncheck_test` and `go_mod_scan_test` on every Go module. | The checks cover different risks. | Pull request review of module coverage and both tests where declared |
-| `go-security-010` | `must` | Don't import cryptographic building blocks (`crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/rc4`, `crypto/md5`, `crypto/sha1`, `crypto/hmac`, `crypto/hkdf`, `crypto/pbkdf2`, `crypto/rsa`, `crypto/dsa`, `crypto/ecdsa`, `crypto/ecdh`, `crypto/elliptic`, `crypto/ed25519`, `crypto/mlkem`, `golang.org/x/crypto`, `encoding/asn1`), `C`, or `unsafe` outside tests. Use a maintained library, or add the package to the list in `.golangci.yml` with a reason. `crypto/rand`, `crypto/sha256`, `crypto/tls`, and `crypto/x509` remain free for random names, checksums, and TLS configuration. | Hand-built cryptography and unsafe memory access carry high risk, and imports don't show everything: a hand-made protocol built on SHA-256 still gets through, and reviewers have to catch it. | `golangci_lint_test` (`depguard`), `crypto_imports_test`, and pull request review |
+| `go-security-010` | `must` | Don't import cryptographic building blocks (`crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/rc4`, `crypto/md5`, `crypto/sha1`, `crypto/hmac`, `crypto/hkdf`, `crypto/pbkdf2`, `crypto/rsa`, `crypto/dsa`, `crypto/ecdsa`, `crypto/ecdh`, `crypto/elliptic`, `crypto/ed25519`, `crypto/mlkem`, `golang.org/x/crypto`, `encoding/asn1`), `C`, or `unsafe` outside tests. Use a maintained library, or add the package to the list in `.golangci.yml` with a reason. `crypto/rand`, `crypto/sha256`, `crypto/tls`, and `crypto/x509` remain free for random names, checksums, and TLS configuration. | Hand-built cryptography and unsafe memory access pose high risks, and imports don't show everything: a hand-made protocol built on SHA-256 still gets through, and reviewers have to catch it. | `golangci_lint_test` (`depguard`), `crypto_imports_test`, and pull request review |
 
 **Retired IDs (never reused)**: none.
 
 ## How it's checked
 
-`golangci_lint_test` runs the `gosec`, `noctx`, `bodyclose`, and `depguard` linters from the repository's default-all configuration on every Go module. `crypto_imports_test` parses every non-test Go file outside `vendor/` and `testdata/` regardless of build constraints, file names, or `nolint` comments, and fails on any unexcepted `crypto building blocks` import from `.golangci.yml` or any exception that is no longer imported. Where a module declares them, `govulncheck_test` reports calls to affected functions, and `go_mod_scan_test` checks the vendor tree for retracted, deprecated, or malicious modules. The [known vulnerabilities standard](../vulnerabilities.md) sets how fast to fix a finding. Reviewers check the rules that cite pull request review against changed Go files and cite the rule ID in each finding.
+`golangci_lint_test` runs the `gosec`, `noctx`, `bodyclose`, and `depguard` linters from the repository's default-all configuration on every Go module. `crypto_imports_test` parses every non-test Go file outside `vendor/` and `testdata/` regardless of build constraints, file names, or `nolint` comments, and fails on any unexcepted `crypto building blocks` import from `.golangci.yml` or any exception for a package that the code no longer imports. Where a module declares them, `govulncheck_test` reports calls to affected functions, and `go_mod_scan_test` checks the vendor tree for retracted, deprecated, or malicious modules. The [known vulnerabilities standard](../vulnerabilities.md) sets how fast to fix a finding. Reviewers check the rules that cite pull request review against changed Go files and cite the rule ID in each finding.
 
 ## Exceptions
 

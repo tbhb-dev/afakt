@@ -7,6 +7,7 @@
 (?i)fix
 (?i)perf
 (?i)refactor
+(?i)requirement
 (?i)revert
 (?i)style
 (?i)test
