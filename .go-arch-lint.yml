@@ -422,7 +422,7 @@ deps:
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
-    mayDependOn: [domain, config, out_vmprovider, s_files, boot_localworkload]
+    mayDependOn: [domain, config, out_vmprovider, s_files, s_program, boot_localworkload]
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}
