@@ -26,6 +26,13 @@ Fill in each section in plain prose and delete the guidance comments. Leave out 
 
 <!-- Optional, at most 80 words. Specific failure modes and who they affect, flags, rollback, and anything irreversible. -->
 
+## Properties
+
+<!-- Optional, without a word limit. Only for a change to Go code with a state, a limit, or an order of events. One table with a row for each property that `go-testing-001` asks for: the property in one plain sentence, its kind (safety, or liveness with its time limit), the state in which it could break, with anything you assume, and the test that fails without it. -->
+
+| Property | Kind | State in which it could break | Test that fails without it |
+| --- | --- | --- | --- |
+
 ## Verification
 
 <!-- Required, at most 150 words of prose plus any commands. Name the committed tests or a command a reviewer can run again, with its result. Leave out what CI reports or runs, and never cite standalone, ad hoc, or uncommitted tests. -->
