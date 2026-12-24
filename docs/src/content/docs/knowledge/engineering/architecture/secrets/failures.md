@@ -42,9 +42,10 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 
 | What stops | What happens |
 | --- | --- |
-| The command | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
+| The command, during a `create` | The [request](access.md#creating-a-secret) ends with its client. The server stops the check and doesn't store the value. If the save has already started, the server finishes it |
+| The command, during a run | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
 | The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. After a refresh, the server first [looks for a new sign-in](rotation.md#after-a-crash). Then it deletes the folder |
-| The server, during a sign-in | The person starts again. The next start ends the tool and deletes the folder |
+| The server, during a sign-in | The person starts again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
 
@@ -60,10 +61,12 @@ The gateway answers in the form that the vendor uses, because the agent's own pr
 | --- | --- | --- |
 | A refresh takes up to 60 seconds | None, the request waits | No |
 | A refresh takes longer | `503` | No |
-| Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-unavailable` | Yes |
+| Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-locked` | Yes |
 | Vendor's tool missing for a refresh | `503`, `tool-missing` | Yes |
-| Secret expired, revoked, or missing | `401`, `secret-needs-rotation` | Yes |
-| Secret [deleted](rotation.md#deletion) during the launch | `401`, `secret-not-found` | Yes |
+| Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
+| Secret's value missing from the store | `403`, `secret-missing` | Yes |
+| Vendor refuses the secret with a `401` | `403`, `secret-refused` | No |
+| Secret [deleted](rotation.md#deletion) during the launch | `403`, `secret-not-found` | Yes |
 
 The message says what the person who runs afakt has to do. The name of the secret isn't in it.
 

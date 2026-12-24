@@ -121,6 +121,25 @@ func TestUnknownWorkload(t *testing.T) {
 	}
 }
 
+// A failed start that left files names the command that deletes them.
+func TestCreateReportsFilesLeft(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
+
+	var workloadID string
+
+	_, err := create(t.Context(), "", nil,
+		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+			workloadID = spec.Labels[workloadLabel]
+
+			return errors.Join(workload.ErrStopped, workload.ErrFilesLeft)
+		})
+	if !errors.Is(err, workload.ErrStopped) ||
+		!strings.Contains(err.Error(), "'afakt workload delete --local "+workloadID+"'") {
+		t.Fatalf("create: %v", err)
+	}
+}
+
 func TestCreateRefusesCommand(t *testing.T) {
 	t.Parallel()
 
@@ -268,9 +287,10 @@ func requireExec(ctx context.Context, t *testing.T, workloadID string) {
 
 	var stdout, stderr bytes.Buffer
 
-	code, err := (Workloads{}).Exec(
-		ctx, workloadID, []string{"echo", "found"}, nil, &stdout, &stderr,
-	)
+	// The workspace belongs to the user that runs commands.
+	command := []string{"sh", "-c", "touch /workspace/mine && echo found"}
+
+	code, err := (Workloads{}).Exec(ctx, workloadID, command, nil, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "found\n" {
 		t.Fatalf("exec: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}

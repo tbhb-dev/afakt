@@ -226,4 +226,13 @@ def test_the_tag_waits_for_the_bundles() -> None:
     tag = names.index("Push the signed tag after all uploads")
     assert names.index(STEP) < tag == len(names) - 1
     assert not any({"if", "continue-on-error"} & step.keys() for step in steps())
-    assert ["git push" in step.get("run", "") for step in steps()].count(True) == 1
+    assert ["push-tag.sh" in step.get("run", "") for step in steps()].count(True) == 1
+
+
+def test_every_job_has_a_time_limit() -> None:
+    prune = yaml.safe_load(Path(".github/workflows/prune.yml").read_text())["jobs"]
+    # A job that calls a workflow can't have a limit of its own.
+    called = {name for name, job in jobs().items() if "uses" in job}
+    assert called == {"prune"}
+    limited = [job for name, job in jobs().items() if name not in called]
+    assert all("timeout-minutes" in job for job in [*limited, *prune.values()])

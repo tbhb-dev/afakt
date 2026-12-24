@@ -52,9 +52,11 @@ SIGNING_LINES = {
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
+    "latest-build.sh",  # sign-image.sh runs it.
     "prune.py",  # prune_bases.py imports it.
     "prune_bases.py",
     "push-built.sh",
+    "push-tag.sh",
     "sign-image.sh",
     "version.sh",
 }
@@ -223,7 +225,7 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "with-btf-tools.sh arm64 build //images/vm-base:arm64\n",
+            "with-btf-tools.sh arm64 build //images/vm-base:arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )

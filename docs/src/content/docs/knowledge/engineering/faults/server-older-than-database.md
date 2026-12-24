@@ -53,11 +53,11 @@ The start fails at once. On PostgreSQL, the error says that the database is newe
 
 ### What afakt does
 
-The server exits. The updater logs that the update failed.
+The server exits. The updater logs that the update failed and that the server is down. It doesn't try the failed version again, and installs the next newer one by itself.
 
 ### What to do
 
-Start the newer version again, or a later one that fixes the problem.
+With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one.
 
 ### Not built yet
 

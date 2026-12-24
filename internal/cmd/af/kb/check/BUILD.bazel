@@ -10,6 +10,7 @@ go_library(
     name = "check",
     srcs = [
         "check.go",
+        "hook.go",
         "report.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/af/kb/check",
@@ -25,7 +26,10 @@ go_library(
 
 go_test(
     name = "check_test",
-    srcs = ["check_test.go"],
+    srcs = [
+        "check_test.go",
+        "hook_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":check",
@@ -33,5 +37,6 @@ go_test(
         "//internal/cmdutil",
         "//internal/domain/kb",
         "//internal/domain/kblint",
+        "//vendor/github.com/spf13/cobra",
     ],
 )

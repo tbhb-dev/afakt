@@ -41,6 +41,7 @@ pack fuse fuse
 pack kvm kvm kvm_intel kvm_amd
 sha256sum packs/* >SHA256SUMS
 echo vmx >proc/cpuinfo
+echo panic=1 >proc/cmdline
 
 cp SHA256SUMS manifest
 : >SHA256SUMS
@@ -81,3 +82,21 @@ sh "$src/load-modules.sh"
 printf '%s\n' bridge veth fuse virtio_gpu >expected
 cmp expected loaded
 grep -qx 1 "$lock"
+
+# Load only the packs that the host names, and fail when one is missing.
+for case in 'fuse:fuse' 'fuse,docker:bridge veth fuse' 'fuse,none:'; do
+  rm -rf run
+  mkdir run
+  echo 0 >"$lock"
+  : >loaded
+  echo "panic=1 afakt.packs=${case%%:*} afakt.work=1" >proc/cmdline
+  if [ -z "${case#*:}" ]; then
+    if sh "$src/load-modules.sh"; then exit 1; fi
+    grep -qx 0 "$lock"
+    continue
+  fi
+  sh "$src/load-modules.sh"
+  echo "${case#*:}" | tr ' ' '\n' >expected
+  cmp expected loaded
+  grep -qx 1 "$lock"
+done

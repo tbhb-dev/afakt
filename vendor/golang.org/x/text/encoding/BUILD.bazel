@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "encoding",
+    srcs = ["encoding.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/encoding",
+    importpath = "golang.org/x/text/encoding",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/text/encoding/internal/identifier",
+        "//vendor/golang.org/x/text/transform",
+    ],
+)

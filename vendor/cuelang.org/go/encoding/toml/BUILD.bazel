@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "toml",
+    srcs = [
+        "decode.go",
+        "encode.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/toml",
+    importpath = "cuelang.org/go/encoding/toml",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/github.com/pelletier/go-toml/v2:go-toml",
+        "//vendor/github.com/pelletier/go-toml/v2/unstable",
+    ],
+)

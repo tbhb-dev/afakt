@@ -39,6 +39,7 @@ components:
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   cmdutil: {in: internal/cmdutil}
+  service: {in: internal/cmdutil/service}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
   afakt_factory: {in: internal/cmd/afakt/factory}
@@ -67,10 +68,13 @@ components:
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
+  workload_entry: {in: internal/cmd/afakt-workload/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
   cmd_apigen: {in: cmd/apigen}
+  faultgen: {in: internal/cmd/faultgen/faultgen}
+  cmd_faultgen: {in: cmd/faultgen}
   api: {in: api/**}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
@@ -94,6 +98,7 @@ components:
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
   out_nats: {in: internal/adapter/outbound/nats/**}
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
+  out_kbcue: {in: internal/adapter/outbound/kbcue}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_imagecache: {in: internal/adapter/outbound/imagecache}
   out_imagedisk: {in: internal/adapter/outbound/imagedisk/**}
@@ -110,6 +115,9 @@ components:
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
   driver_macos: {in: internal/driver/macos}
+  driver_files_host: {in: internal/driver/files/host}
+  driver_linux_files: {in: internal/driver/linux/files}
+  driver_macos_files: {in: internal/driver/macos/files}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -128,7 +136,9 @@ components:
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
+  s_cliprompt: {in: internal/support/cliprompt}
   s_errs: {in: internal/support/errs}
+  s_faults: {in: internal/support/faults/**}
   s_safego: {in: internal/support/safego}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
@@ -138,6 +148,7 @@ components:
   s_wirecheck: {in: internal/support/wirecheck}
   s_guestrules: {in: internal/support/wire/guestrules}
   s_process: {in: internal/support/process}
+  s_program: {in: internal/support/program}
   # guest
   guest: {in: internal/guest/**}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
@@ -147,13 +158,15 @@ components:
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
-  boot_worker_dial: {in: internal/bootstrap/worker/testdata/dial}
+  boot_worker_boot: {in: internal/bootstrap/worker/boottest}
+  boot_worker_dial: {in: internal/bootstrap/worker/boottest/testdata/dial}
 
 
 vendors:
   cgo: {in: C}
   cobra: {in: github.com/spf13/cobra}
   dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
+  temporal_client: {in: go.temporal.io/sdk/client}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
@@ -186,6 +199,7 @@ vendors:
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
+  cue: {in: [cuelang.org/go/**]}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
@@ -246,8 +260,10 @@ deps:
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  systems_test: {mayDependOn: [systems_test]}
+  systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
+  bundle_e2e: {mayDependOn: [s_files, s_program]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
+  service: {mayDependOn: [service, cmdutil, config], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
@@ -256,14 +272,14 @@ deps:
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
-  control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
+  control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
 
-  out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, api, s_files, s_guestrules, s_wirecheck]
@@ -276,6 +292,7 @@ deps:
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
+  out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
@@ -289,6 +306,7 @@ deps:
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
   driver_macos: {mayDependOn: [driver_macos]}
+  driver_files_host: {mayDependOn: [driver_linux_files, driver_macos_files]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
@@ -323,7 +341,9 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
+  s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
+  s_faults: {mayDependOn: [s_errs, s_faults]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
@@ -333,26 +353,30 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
+  s_program: {mayDependOn: [s_files, s_program]}
 
   guest:
-    mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_wire, s_guestrules]
+    mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
 
-  cmd_workload: {mayDependOn: [boot_workload]}
+  cmd_workload: {mayDependOn: [workload_entry]}
+  workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}
   cmd_apigen: {mayDependOn: [apigen_command]}
+  faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
+  cmd_faultgen: {mayDependOn: [faultgen]}
   api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
-                        s_testkit]}
+                        cmdutil, s_program, s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, config, cmdutil, cmdutiltest, domain]
+                  afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra]
-  afakt_factory: {mayDependOn: [config, cmdutil, domain], canUse: [cobra, term]}
+  afakt_factory: {mayDependOn: [service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
@@ -373,15 +397,15 @@ deps:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
     canUse: [cobra]
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
-  afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
+  afakt_worker_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
-  afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
-  afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
+  afakt_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
+  afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, service, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
-    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]
+    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil, s_program]
   afaktup_root:
     mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
@@ -393,14 +417,16 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
-                  out_postgres, out_nats, out_secretstore, out_secretstoretest]
-    canUse: [temporal_sdk]
+                  out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
+                  out_secretprovider_claudecode, driver_files_host]
+    canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
     mayDependOn: [domain, config, out_vmprovider, s_files, boot_localworkload]
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
-  boot_worker:
-    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, out_vmprovider,
-                  out_vmprovidertest, out_sqlite, out_temporalserver, out_postgres, out_nats]
+  boot_worker: {mayDependOn: [config, in_httpapi]}
+  boot_worker_boot:
+    mayDependOn: [domain, app, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
+                  out_temporalserver]
     canUse: [temporal_sdk]

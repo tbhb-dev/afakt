@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { preview } from 'vite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
 const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
@@ -15,7 +15,12 @@ try {
   const page = await browser.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  const stories = entries.filter(entry => entry.type === 'story')
+  // Bazel runs each shard as its own process. Without shards, one process loads every story.
+  const { TEST_TOTAL_SHARDS = 1, TEST_SHARD_INDEX = 0, TEST_SHARD_STATUS_FILE } = process.env
+  if (TEST_SHARD_STATUS_FILE) writeFileSync(TEST_SHARD_STATUS_FILE, '')
+  const stories = entries
+    .filter(entry => entry.type === 'story')
+    .filter((_, index) => index % Number(TEST_TOTAL_SHARDS) === Number(TEST_SHARD_INDEX))
   assert(stories.length > 0)
   for (const { id } of stories) {
     await page.goto(new URL('iframe.html?viewMode=story&id=' + id, server.resolvedUrls.local[0]).href)

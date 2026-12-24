@@ -34,7 +34,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | L2 Data operations | The workspace disk and the scratch disk |
 | L3 Agent frameworks | None |
 | L4 Deployment infrastructure | `afakt`, the supervisor, Apple's virtual machine process, the guest, and the images |
-| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload |
+| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts |
 | L6 Security and compliance | The control key and the image digests |
 | L7 Agent ecosystem | The user |
 

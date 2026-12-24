@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -53,6 +54,7 @@ func TestDiagnostics(t *testing.T) {
 
 	var got config.Config
 
+	deps.Version = "v1.2.3"
 	deps.LookupEnv = func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
 	deps.ServerRun = func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got = cfg
@@ -85,7 +87,8 @@ func checkFlags(t *testing.T, deps factory.Factory, got *config.Config) {
 
 	err := cmd.ExecuteContext(t.Context())
 	if err != nil || got.Port != 42 || got.PostgresURL != "postgres://db" ||
-		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" {
+		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" ||
+		got.Version != deps.Version {
 		t.Fatalf("start: %+v, %v", got, err)
 	}
 }
@@ -181,6 +184,7 @@ var (
 	errAt       = errors.New("postgres://u:" + uncodedMarker + "@db")
 	errQuestion = errors.New("what?")
 	errNumber   = errors.New("item #1")
+	errRefused  = errors.New("connection refused")
 )
 
 const uncodedMarker = "made-up-value"
@@ -199,6 +203,11 @@ func TestCodedErrors(t *testing.T) {
 	const object = `{"code":"server-unreachable","exit_code":1,"hint":"","message":"` + message +
 		`","schema_version":"v1"}` + "\n"
 
+	refused := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", errRefused)
+	image := fmt.Errorf("fetch ghcr.io/a@sha256:0123: %w", fmt.Errorf("resolve: %w", refused))
+
+	const named = "error: image-registry-unreachable: ghcr.io: connection refused\n"
+
 	const redacted = "error: failure: invalid flag or value\n"
 
 	const redactedObject = `{"code":"failure","exit_code":1,"hint":"","message":"invalid flag or value",` +
@@ -210,6 +219,7 @@ func TestCodedErrors(t *testing.T) {
 	}{
 		{coded, line},
 		{wrapped, line},
+		{image, named},
 		{&cmdutil.ModeError{Err: coded, Mode: asJSON}, object},
 		{&cmdutil.ModeError{Err: wrapped, Mode: asJSON}, object},
 		{errAt, redacted},

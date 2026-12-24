@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:38:22Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
 ---
@@ -210,7 +210,7 @@ The guest always connects to the host. It uses vsock, which Hyper-V turns into a
 | `%ProgramData%\afakt\` | Files of services |
 
 - **The paths come from [`SHGetKnownFolderPath`](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath),** and not from the variables, which a program can change. afakt ignores variables such as `XDG_DATA_HOME` on Windows.
-- **Only the account and SYSTEM can open the folder.** Its access list is `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;ACCOUNT_SID)`, and inheritance from the folder above is off. The supervisor checks that at each start.
+- **Only the account, SYSTEM, and administrators can open the folder.** Its access list is `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;ACCOUNT_SID)`, and inheritance from the folder above is off. The supervisor checks that at each start.
 - **The control socket is a named pipe** with an access list for the same account. Set the list explicitly, because nobody has tested the default.
 - **The lock file is open without sharing.** A second process can't open it until the first one exits.
 

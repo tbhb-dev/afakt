@@ -63,7 +63,6 @@ vendored_library(
     visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
     deps = [
         "//vendor/github.com/tetratelabs/wazero/experimental/sys",
-        "//vendor/github.com/tetratelabs/wazero/internal/fsapi",
         "//vendor/github.com/tetratelabs/wazero/internal/platform",
         "//vendor/github.com/tetratelabs/wazero/internal/sock",
         "//vendor/github.com/tetratelabs/wazero/sys",

@@ -5,16 +5,14 @@ description: How traffic leaves a workload that has no network card. Covers capt
 x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T13:20:00Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 ---
@@ -80,7 +78,7 @@ A port on the list isn't a permission to connect. The host still checks each con
 
 ### Number of connections
 
-The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. Each process also has a limit of its own: 1,024 open files, sockets included.
+The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. A workload reaches its [limit of 64 open connections](#limits) long before that. Each process also has a limit of its own: 1,024 open files, sockets included.
 
 A wider range would make each start of a task slower. With Linux's usual range of 28,000 ports, a start took about 55 milliseconds longer in a test.
 
@@ -153,7 +151,7 @@ All traffic shares the guest connection, from the guest agent to the proxy. It's
 | A name lookup | `POST /dns-query` |
 | IP packets, later | `POST /.well-known/masque/ip/TARGET/PROTOCOL/` (proposed) |
 
-Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
+Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. The code for this, which nothing uses yet, answers `502` for a refusal too. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
 
 ### UDP streams
 
@@ -272,7 +270,9 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 | What | Limit |
 | --- | --- |
-| Open connections of a workload | 64 streams on the guest connection, of 144 in total (proposed) |
+| Open connections of a workload | 64 streams on the guest connection, of 144 in total. The guest resets any more at once |
+| New connections of a workload | 64 in any second, counted over the second before each one. Those that the host refuses or that fail count too. The guest resets any more at once |
+| TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
 | Data in flight for each stream | 64 KiB |
 | Connections to the LLM gateway | 16 of the 64 streams |
@@ -284,7 +284,9 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 **The limits for the whole guest connection apply here too.** [VM control API](vm-control-api.md#limits) has them, such as the number of frames per second. If a guest goes over one, the whole guest connection closes, and not only one stream.
 
-**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams are enough. When those are in use, new connections wait in the guest agent (proposed).
+**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams, or 64 new connections a second, are enough. A connection over either limit doesn't wait, because a program that hangs is worse than one that fails.
+
+**The limit on new connections protects the guest connection.** For each one that the guest passes on, the host counts a frame, and it ends the guest connection at 512 of them in a second. IPv4 and IPv6 share the limit.
 
 **A large download** ran at 575 MiB/s with `CONNECT` in a test on macOS. Without afakt's requests, the speed was 642 MiB/s. That was before the split into proxy and supervisor. [Supervision](supervision.md) has the cost of the split.
 
@@ -346,5 +348,4 @@ The first step (planned):
 
 - **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
-- **What happens after 64 open connections?** Recommendation: new ones wait for up to 10 seconds and then fail. Test the number with a browser and with package managers.
 - **Which resolver does the server get later?** Recommendation: run [Unbound](https://nlnetlabs.nl/projects/unbound/about/) beside the server, because it checks DNSSEC signatures. A small resolver inside the server would be simpler, but it would have to trust the one that it asks.

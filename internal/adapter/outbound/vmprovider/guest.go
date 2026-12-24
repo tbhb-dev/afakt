@@ -6,17 +6,12 @@
 package vmprovider
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,10 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-var (
-	errGit            = errors.New("git diff failed")
-	errWorkspaceOwner = errors.New("workspace owner was not set")
-)
+var errWorkspaceOwner = errors.New("workspace owner was not set")
 
 const chunkSize = 32768
 
@@ -67,7 +59,6 @@ type stream struct {
 	net.Conn
 
 	cancel func() bool
-	buf    bytes.Buffer
 	mu     sync.Mutex
 }
 
@@ -130,41 +121,6 @@ func (g *guest) Health(ctx context.Context) error {
 	return g.request(ctx, "Health", req, io.Discard)
 }
 
-func (g *guest) ExtractArchive(ctx context.Context, count int64, dest io.Writer) error {
-	var req rpc.Request
-
-	req.Limit = count
-
-	return g.request(ctx, "ExtractChanges", req, dest)
-}
-
-func (g *guest) ExtractGit(ctx context.Context, ref string, dest io.Writer) error {
-	exit, err := g.Exec(
-		ctx,
-		workload.Command{
-			TTY: false, Size: nil, Env: nil, Dir: "",
-			Args: []string{
-				"git",
-				"-C",
-				"/workspace",
-				"diff",
-				"--binary",
-				"--end-of-options",
-				ref,
-				"--",
-			},
-		},
-		nil,
-		dest,
-		io.Discard,
-	)
-	if err == nil && exit.Code != 0 {
-		return errGit
-	}
-
-	return errors.Join(err)
-}
-
 func (s *stream) Write(data []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -184,93 +140,6 @@ func (s *stream) Write(data []byte) (int, error) {
 	}
 
 	return count, nil
-}
-
-func (s *stream) Read(data []byte) (int, error) {
-	for s.buf.Len() == 0 {
-		frame, err := rpc.Read(s.Conn)
-		if err != nil {
-			return 0, errors.Join(err)
-		}
-
-		switch frame.Kind {
-		case doneFrame:
-			return 0, io.EOF
-		case "stdout":
-			s.buf.Write(frame.Data)
-		default:
-			return 0, errors.Join(workload.Error(frame.Data))
-		}
-	}
-
-	count, err := s.buf.Read(data)
-
-	return count, errors.Join(err)
-}
-
-func (g *guest) Dial(ctx context.Context, portNumber uint16) (net.Conn, error) {
-	var req rpc.Request
-
-	req.Port = portNumber
-
-	return g.call(ctx, "DialPort", req)
-}
-
-func (g *guest) WatchPorts(ctx context.Context) (<-chan workload.PortEvent, error) {
-	var req rpc.Request
-
-	conn, err := g.call(ctx, "WatchPorts", req)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	data, err := os.ReadFile(filepath.Join(g.dir, "internal"))
-	if err != nil {
-		_ = conn.Close()
-
-		return nil, errors.Join(err)
-	}
-
-	internal := strings.Fields(string(data))
-
-	events := make(chan workload.PortEvent)
-	go g.forwardPorts(ctx, conn, events, internal)
-
-	return events, nil
-}
-
-func (g *guest) forwardPorts(
-	ctx context.Context,
-	conn *stream,
-	events chan<- workload.PortEvent,
-	internal []string,
-) {
-	defer close(events)
-	defer func() { _ = conn.Close() }()
-
-	for {
-		frame, err := rpc.Read(conn.Conn)
-		if err != nil {
-			return
-		}
-
-		if slices.Contains(internal, strconv.FormatUint(frame.Offset, 10)) {
-			continue
-		}
-
-		event := portChange(frame)
-		if event == nil {
-			return
-		}
-
-		select {
-		case events <- event:
-		case <-ctx.Done():
-			return
-		case <-g.done:
-			return
-		}
-	}
 }
 
 type guestProcess struct {
@@ -389,21 +258,4 @@ func (g *guest) Exec(
 	exit, err := proc.Wait()
 
 	return exit, errors.Join(err)
-}
-
-//nolint:ireturn // PortEvent is the domain event union.
-func portChange(frame rpc.Frame) workload.PortEvent {
-	const maxPort = 65535
-	if frame.Offset > maxPort {
-		return nil
-	}
-
-	switch frame.Kind {
-	case "listening":
-		return workload.PortListening{Port: uint16(frame.Offset)}
-	case "closed":
-		return workload.PortClosed{Port: uint16(frame.Offset)}
-	default:
-		return nil
-	}
 }
