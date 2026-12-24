@@ -51,7 +51,7 @@ afakt checks the control socket path and makes its folders private before prepar
 
 ## Detection
 
-`run` reports the underlying file or folder error and returns status 125. The folder for the control sockets is an exception. If that's the problem, the error says `stopped while booting: the image may lack a tool` and doesn't say which folder. That part comes from reading the code. When it has printed an ID already, the ID alone doesn't mean the workload started.
+`run` reports the underlying file or folder error and returns status 125. The folder for the control sockets is an exception. If that's the problem, the error says `stopped while booting: the image may lack a tool, or check`, followed by the path of `workspace.ext4`. That's in the folder with the virtual machines' files, which is the wrong one. That part comes from reading the code. When it has printed an ID already, the ID alone doesn't mean the workload started.
 
 ## Handling
 

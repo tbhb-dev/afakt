@@ -46,7 +46,7 @@ The workload doesn't start. Severity is 2 because the workload needs to start ag
 
 ## Cause
 
-A busy Mac, an image that lacks a program, or a guest that hangs while starting. Nobody has measured a busy Mac, so probability is a guess. Stand-in tests exercise the guest connection timeout, and a test supplies a failed launch to `run` and checks the returned status.
+A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), or a guest that hangs while starting. Nobody has measured a busy Mac, so probability is a guess. Stand-in tests exercise the guest connection timeout, and a test supplies a failed launch to `run` and checks the returned status.
 
 ## Prevention
 

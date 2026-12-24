@@ -1,0 +1,68 @@
+---
+type: Fault
+title: A vendor's tool is missing or too new
+description: afakt can't check a new secret, because it doesn't find a version of the vendor's program that it knows.
+x-afakt-id: 01mam1k3zcfg6byqf7zh9nak8v
+x-afakt-fault-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T12:50:00Z"
+x-afakt-fault-step: create-secret
+x-afakt-fault-dormant: true
+x-afakt-fault-leads-to: cannot-start
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 3
+x-afakt-fault-criticality: 6
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/adapter/outbound/vendortool/tool_test.go#TestFind"
+    shows: stand-in
+  - test: "internal/adapter/outbound/secretprovider/claudecode/check_test.go#TestPrepare"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
+x-afakt-code:
+  - file: internal/adapter/outbound/vendortool/vendor.go
+    names: [Find, check, accepts]
+  - file: internal/adapter/outbound/secretprovider/claudecode/claudecode.go
+    names: [Claude, Prepare]
+---
+
+# A vendor's tool is missing or too new
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
+
+Before afakt keeps a Claude Code token, it runs the program `claude` on the server's computer to check it. It accepts only versions that somebody tested.
+
+## Effect
+
+Nobody can add a secret of that type with a check, so agents that need it don't start. The secrets that are there still work. Severity is 2, because a person has to install another version.
+
+## Cause
+
+Nobody installed the program, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. Reproduced at `8b067635d` with a small script as the tool. No afakt command creates a secret yet. It needs a server that takes new secrets.
+
+## Prevention
+
+None.
+
+## Detection
+
+The error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`. The second one also appears for a program with a wrong signature, or one that other users can change. The version may be right in that case, and the error doesn't say so.
+
+## Handling
+
+### What afakt does
+
+It looks for `claude` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `/usr/bin`, in this order. The first one counts, even if another folder has a version that fits. Without a version that fits, afakt doesn't store the secret. A request that skips the check doesn't need the tool.
+
+### What to do
+
+Install a version that the error allows, in the first of these folders that has a `claude`. If the version is right already, check who can write to the file, and install the program again.
+
+### Not built yet
+
+Nobody has decided how afakt keeps up with new versions of the tool.

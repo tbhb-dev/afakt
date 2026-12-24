@@ -17,7 +17,7 @@ x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
-  can-cause: [socket-left-behind.md, migration-interrupted.md, restart-during-create.md]
+  can-cause: [socket-left-behind.md, migration-interrupted.md, restart-during-create.md, server-away-during-request.md]
 x-afakt-code:
   - file: internal/bootstrap/server/run.go
     names: [runServer]
@@ -37,7 +37,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. None of the commands in afakt store anything there yet. Severity is 2.
+No API and no jobs until the server starts again. Once agents run, their [model requests fail](server-away-during-request.md) too. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. None of the commands in afakt store anything there yet. Severity is 2.
 
 ## Cause
 

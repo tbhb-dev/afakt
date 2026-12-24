@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
-  can-cause: [restart-during-create.md]
+  can-cause: [restart-during-create.md, server-away-during-request.md]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/lock.go
     names: [LockServer, Held]
@@ -39,7 +39,7 @@ The PostgreSQL server stops, restarts, or doesn't answer while afakt is running.
 
 ## Effect
 
-The server stops, and the API, the jobs, and the worker stop with it. The built-in Temporal loses its jobs. Severity is 2 because the server stays down until something starts it again.
+The server stops, and so does the API. The built-in Temporal stops with it and loses its jobs. Once agents run, their [model requests fail](server-away-during-request.md) too. Severity is 2 because the server stays down until something starts it again.
 
 ## Cause
 
