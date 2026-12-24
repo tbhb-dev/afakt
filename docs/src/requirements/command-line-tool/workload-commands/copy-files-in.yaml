@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka3471f96arc9a7mwfpf20
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives a workload a file or folder of the computer
+  system: workload commands
+  shall: put a copy in the workspace
+x-afakt-reason: A workload can't see the computer's files, so an agent has no project to work on until someone copies it in.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  project:
+    method: test
+    level: whole
+    shows: A folder with 1,000 files in nested folders has the same names and contents in `/workspace`. A command there can change them, and run the programs among them.
+  original:
+    method: test
+    level: whole
+    shows: After a command changes the copy, the folder on the computer is the same as before.

@@ -21,3 +21,7 @@ x-afakt-verification:
       - Linux
       - Windows
     shows: With one byte less than 10 GiB free on that disk, workloads don't start, even when another disk has space.
+  at-the-limit:
+    method: test
+    level: part
+    shows: With 10 GiB free, and not a byte more, a workload starts.

@@ -22,7 +22,7 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: A program in the workload can't find a network device.
+    shows: The only network devices in the workload are `lo` and `dummy0`, which lead to no other computer.
   no-way-out:
     method: test
     level: whole
