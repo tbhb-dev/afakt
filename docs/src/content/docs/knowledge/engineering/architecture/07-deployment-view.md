@@ -2,11 +2,14 @@
 description: Where afakt's processes run in embedded and hosted mode, on each host OS, and how they receive releases.
 generated:
   - role: generated
-    harness: claude-code
-    model: anthropic:claude-sonnet-5-6
-    at: "2026-12-22T05:04:25Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:a0ecb0699f263ff2
+    at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -17,13 +20,15 @@ sidebar: {order: 7}
 
 ## Embedded mode
 
-One machine runs one `afakt server`. It runs a worker in process, which enrolls like any remote worker, and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
+One machine runs one `afakt-server`, which embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. Embedded mode is always one server.
+
+If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). A workload with `--local` doesn't need a worker.
 
 ## Hosted mode
 
 ![Clients connect to the servers through the ingress gateway. Workers and workload supervisors connect to the servers through a TCP passthrough link balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
 
-- **Servers.** One or more `afakt server`s behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
+- **Servers.** One or more `afakt-server` processes behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream.
 - **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
 - **Link balancer.** TCP passthrough for worker links and supervisor links, so mutual Transport Layer Security (TLS) ends at a server. Each link's hello raises a counter, and the server holding the older count closes its copy (proposed).
@@ -44,7 +49,7 @@ Workers run directly on their hosts, not in containers, because they start light
 | Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
-A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It enrolls with a single-use join token, then keeps an enrollment key and renews its certificate over the worker link.
+A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker link.
 
 On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 

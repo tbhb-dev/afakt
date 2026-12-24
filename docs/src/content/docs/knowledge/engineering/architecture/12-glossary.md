@@ -2,14 +2,14 @@
 description: Definitions of architecture terms that still need their own pages.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-23T06:34:53Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:a0ecb0699f263ff2
+    at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Glossary
 type: Architecture Overview
@@ -24,9 +24,9 @@ See [Terms](/knowledge/terms/) for entries that have their own pages. The remain
 
 | Term | Meaning |
 | --- | --- |
-| `afakt` | The one client, server, and worker binary. It embeds the guest and container init binaries. |
-| `afakt server` | The control plane process. It serves the API and the web UI. It ends the supervisor and worker links. It runs the LLM gateway, the Model Context Protocol (MCP) gateway, the session owners, and Cedar admission. It runs a worker in process, which enrolls like any remote worker, unless started with `--no-worker`. |
-| `afakt worker` | The process on an enrolled machine that runs agent launcher activities and keeps the local Open Container Initiative (OCI) artifact cache. It also prepares workspaces and starts and adopts workload supervisors. |
+| `afakt` | The command that people use. It calls the API, and runs local workloads without a server. `afakt server start` and `afakt worker start` start `afakt-server` and `afakt-worker` from the same folder. |
+| `afakt-server` | The control plane process. It serves the API and the web UI. It ends the supervisor and worker links. It runs the LLM gateway, the Model Context Protocol (MCP) gateway, the session owners, and Cedar admission. It never starts a worker. |
+| `afakt-worker` | The process on an enrolled machine that runs agent launcher activities and keeps the local Open Container Initiative (OCI) artifact cache. It also prepares workspaces and starts and adopts workload supervisors. |
 | `afakt-workload` | The workload supervisor, with one process per workload on the worker's host. It keeps running when the worker restarts. It controls the workload's VM and maintains the supervisor link. It applies the egress floor and the mediator to each connection before dialing it. The hop and the doors run in its confined child, `afakt-workload-proxy`. |
 | `afakt-workload-proxy` | The confined child of `afakt-workload`. It reads everything the guest sends, including the hop, exec streams, and model calls, and has no rights of its own. |
 | s6 | The workload guest's Process Identifier (PID) 1. It starts and supervises containerd and `afakt-guest-agent`. It also loads the eBPF hooks and reaps orphans. It runs shutdown. |
@@ -37,13 +37,13 @@ See [Terms](/knowledge/terms/) for entries that have their own pages. The remain
 
 | Term | Meaning |
 | --- | --- |
-| control plane | The part of afakt that decides and orchestrates: the API, workflows, admission, placement, policy, the store and the operator's configuration, upgrade, and audit functions. It places work on workers but never runs workloads. The worker that `afakt server` runs in process belongs to the data plane. afakt has no separate management plane. |
+| control plane | The part of afakt that decides and orchestrates: the API, workflows, admission, placement, policy, the store and the operator's configuration, upgrade, and audit functions. It places work on workers but never runs workloads. Every worker belongs to the data plane, also one on the server's own machine. afakt has no separate management plane. |
 | data plane | The part of afakt where work runs and its traffic flows: workers, workload guests, workload supervisors and the gateways that pass model and network traffic. It enforces the control plane's decisions. |
-| embedded mode | One `afakt server` with SQLite, embedded Temporal, and the embedded NATS. |
-| hosted mode | One or more `afakt server`s behind the ingress gateway, sharing external PostgreSQL, a Temporal cluster, and a replicated NATS JetStream cluster. |
+| embedded mode | One `afakt-server` with SQLite, embedded Temporal, and the embedded NATS. |
+| hosted mode | One or more `afakt-server` processes behind the ingress gateway, sharing external PostgreSQL, a Temporal cluster, and a replicated NATS JetStream cluster. |
 | ingress gateway | The control plane's front door for the web UI, the command-line tool, session attach, previews, and sign-in. |
 | link balancer | The TCP passthrough balancer that workers and workload supervisors dial in hosted mode, so mutual Transport Layer Security (TLS) ends at a server. |
-| worker | An enrolled machine that runs workloads, through the `afakt worker` daemon or the worker inside `afakt server`. Use “host” for the operating system and hardware underneath it. |
+| worker | An enrolled machine that runs workloads, through the program `afakt-worker`. Use “host” for the operating system and hardware underneath it. |
 | placement | Binding an agent launch to one worker and its task queue before the launch starts. |
 | agent launch slot | One place on a worker for a reserved or claimed agent launch. A worker's slot capacity moves between configured bounds. |
 
@@ -63,7 +63,7 @@ See [Terms](/knowledge/terms/) for entries that have their own pages. The remain
 | agent launcher | The workflow that prepares the workspace, then provisions the workload and runs the harness. Afterward it collects the result and cleans up. |
 | agent session | The agent's conversation, made up of its state, the harness's session ID, and its transcript. A session can continue after its launch ends. A launch can run more than one session, one at a time. |
 | ACP adapter | The harness's own ACP agent, running in a workload container. |
-| session owner | The one `afakt server` that holds a session's ACP client. It appends the transcript and fences writer actions. |
+| session owner | The one `afakt-server` that holds a session's ACP client. It appends the transcript and fences writer actions. |
 | attach | Connecting a client to an agent session over one WebSocket, which replays the transcript from a cursor and then follows it live. |
 | attach envelope | One transcript event, `{seq, session, epoch, kind, payload}`. `seq` is the attach cursor. |
 
