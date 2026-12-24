@@ -6,7 +6,7 @@ sidebar:
 description: "Workloads use up the processors, memory or disk space of the Mac."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsnexyrw3m91cddywp7
 x-afakt-label: R6
 x-afakt-threat-severity: low
@@ -18,6 +18,10 @@ x-afakt-relations:
   carried-out-by:
     - ../actors/hostile-guest-code.md
     - ../actors/runaway-program.md
+x-afakt-values:
+  - text: 50 GB
+    file: internal/adapter/outbound/imagecache/cache.go
+    code: "Limit = 50_000_000_000"
 ---
 
 # Mac exhausted by workloads (R6)
@@ -40,4 +44,4 @@ afakt doesn't limit the number of workloads or how long they run. A workload run
 
 The image cache can stay over 50 GB, because afakt keeps the images of each running or stopped workload. It also skips the cleanup while another `create` or `run` downloads.
 
-While a guest boots, the supervisor collects a list of its open ports. A hostile image can't grow that list without limit, because the boot fails after 128 port events, or if the ports don't settle within 5 seconds.
+While a guest boots, the supervisor collects a list of its open ports. A hostile image can't grow that list without limit, because the boot fails at a [limit on port events](../controls/guest-message-limits.md), or if the ports don't settle in time.

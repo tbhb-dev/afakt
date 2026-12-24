@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tlog",
+    srcs = [
+        "note.go",
+        "tile.go",
+        "tlog.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/mod/sumdb/tlog",
+    importpath = "golang.org/x/mod/sumdb/tlog",
+    visibility = ["//visibility:public"],
+)

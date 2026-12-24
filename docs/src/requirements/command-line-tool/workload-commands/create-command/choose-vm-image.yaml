@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z3f2mtd34wyaztkzsb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person names a VM image by version or by file
+  system: create command
+  shall: start the workload from that VM image
+x-afakt-reason: Testing a new image and going back to an old one both need this.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  version:
+    method: test
+    level: part
+    shows: "`create` with an older version uses that version, and `view` shows it."
+  file:
+    method: test
+    level: whole
+    shows: Without a connection, a workload starts from a file, and `view` shows its digest.
+  file-changed:
+    method: test
+    level: whole
+    shows: When the file changes afterwards, the workload doesn't.

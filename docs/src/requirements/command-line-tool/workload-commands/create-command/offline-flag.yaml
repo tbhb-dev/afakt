@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z0fze8sgssahnz8kjc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives `--offline`
+  system: create command
+  shall: start the workload without a network request
+x-afakt-reason: Someone who pays for each byte, or who wants to know that nothing changed, can rule out a download.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  no-request:
+    method: test
+    level: part
+    shows: With `--offline`, `create` doesn't send anything over the network, and starts from the newest VM image on the computer.

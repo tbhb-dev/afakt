@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xds",
+    srcs = [
+        "xds_credentials.pb.go",
+        "xds_credentials.pb.validate.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/envoyproxy/go-control-plane/envoy/extensions/grpc_service/channel_credentials/xds/v3",
+    importpath = "github.com/envoyproxy/go-control-plane/envoy/extensions/grpc_service/channel_credentials/xds/v3",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cncf/xds/go/udpa/annotations",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafx7s8kevfaenqp0ftyy9vz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a person doesn't choose a VM image and the command can't connect to the image registry
+  system: create command
+  shall: start the workload from the newest VM image on the computer that fits this afakt
+x-afakt-reason: Work goes on when the network is down or a firewall blocks the registry.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  starts:
+    method: test
+    level: whole
+    shows: With two images on the computer and no connection, `create` starts a workload from the newest one.
+  says-so:
+    method: test
+    level: part
+    shows: "`create` prints that it couldn't look for a newer image, and which one it uses."

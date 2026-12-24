@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dsse",
+    srcs = [
+        "envelope.go",
+        "sign.go",
+        "signerverifier.go",
+        "verify.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/secure-systems-lab/go-securesystemslib/dsse",
+    importpath = "github.com/secure-systems-lab/go-securesystemslib/dsse",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/crypto/ssh"],
+)

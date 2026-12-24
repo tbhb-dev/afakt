@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "serde",
+    srcs = [
+        "read_payload_blob.go",
+        "stack.go",
+        "string_arena.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/internal/serde",
+    importpath = "github.com/aws/smithy-go/internal/serde",
+    visibility = ["//vendor/github.com/aws/smithy-go:__subpackages__"],
+)

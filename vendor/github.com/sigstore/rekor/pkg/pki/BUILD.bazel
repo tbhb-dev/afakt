@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pki",
+    srcs = [
+        "factory.go",
+        "pki.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/pki",
+    importpath = "github.com/sigstore/rekor/pkg/pki",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/rekor/pkg/pki/minisign",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/pgp",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/pkcs7",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/pkitypes",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/ssh",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/tuf",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/x509",
+    ],
+)

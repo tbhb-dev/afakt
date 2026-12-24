@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "note",
+    srcs = ["note.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor-tiles/v2/pkg/note",
+    importpath = "github.com/sigstore/rekor-tiles/v2/pkg/note",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/options",
+        "//vendor/github.com/transparency-dev/formats/log",
+        "//vendor/golang.org/x/crypto/cryptobyte",
+        "//vendor/golang.org/x/mod/sumdb/note",
+    ],
+)

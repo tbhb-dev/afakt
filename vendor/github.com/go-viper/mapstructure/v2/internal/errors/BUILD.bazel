@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errors",
+    srcs = [
+        "errors.go",
+        "join.go",
+        "join_go1_19.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-viper/mapstructure/v2/internal/errors",
+    importpath = "github.com/go-viper/mapstructure/v2/internal/errors",
+    visibility = ["//vendor/github.com/go-viper/mapstructure/v2:__subpackages__"],
+)
