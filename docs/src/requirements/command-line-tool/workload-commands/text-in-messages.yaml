@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksvdn2fa1byv1trf6wekf5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: afakt prints text from a workload in a message of its own
+  system: workload commands
+  shall: show each control character, each control sequence, and each character that turns the direction of text as visible text, also with `-t` and in `shell`
+x-afakt-reason: Otherwise a workload gets around the rule for its output through an error message.
+x-afakt-relations:
+  derived-from:
+    - "../../../content/docs/knowledge/engineering/security/threats/misleading-terminal-output.md"
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  error-from-the-guest:
+    method: test
+    level: part
+    shows: An error of the guest has a sequence that writes to the clipboard. In the message of `exec -t`, the sequence appears as text.
+  turned-text:
+    method: test
+    level: part
+    shows: A filename that turns the direction of text appears in an error with that character as visible text.

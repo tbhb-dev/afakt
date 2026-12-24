@@ -453,6 +453,7 @@ jobs:
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}

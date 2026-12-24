@@ -52,7 +52,7 @@ Each workload has a folder in the [state directory](../../../../manual/reference
 
 On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use a symbolic link for either folder (`afakt` or `ID`). It also refuses either folder if it belongs to another user or has a mode other than `0700`.
 
-The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder.
+The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder. After a failed start, a copy stays as `ID.failed.log` in the folder for logs, or beside the workloads' folders if you selected another one.
 
 `enter` refuses the command in four cases:
 
