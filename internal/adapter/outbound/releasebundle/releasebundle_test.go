@@ -10,10 +10,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"testing/iotest"
 
+	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
 	"github.com/sigstore/sigstore-go/pkg/tlog"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -32,9 +34,15 @@ const (
 	archive  = "the archive"
 	// The error for bytes that the list does not name.
 	otherBytes = "another size or digest"
-	// The error for a good signature of someone else.
-	otherSigner = "no matching CertificateIdentity"
 )
+
+func wantMismatch(field, expected, actual string) string {
+	return "expected " + field + ` value "` + expected + `", got "` + actual + `"`
+}
+
+func wantCommit(expected, actual string) string {
+	return `expected SourceRepositoryDigest to be "` + expected + `", got "` + actual + `"`
+}
 
 func check(t *testing.T, err error) {
 	t.Helper()
@@ -151,12 +159,16 @@ func TestVerify(t *testing.T) {
 	t.Parallel()
 
 	sigstore := must(ca.NewVirtualSigstore())
+	otherWorkflow := strings.Replace(workflow, "release.yml", "ci.yml", 1)
+	otherBranch := strings.Replace(workflow, "main", "topic", 1)
+	otherIssuer := "https://issuer.example"
 	other := strings.Replace(workflow, "tbhb-dev", "someone", 1)
+	commit := strings.Repeat("a", 40)
 
 	//nolint:exhaustruct_v5 // A case names only what it changes.
 	for title, test := range map[string]verifyCase{
-		"fits":         {},
-		"wrong digest": {archive: "the ARCHIVE", want: otherBytes},
+		"no source commit": {want: wantCommit(commit, "")},
+		"wrong digest":     {archive: "the ARCHIVE", want: otherBytes},
 		"other listed size": {want: otherBytes, release: func(r *releaselist.Release) {
 			platform := r.Platforms["linux_amd64"]
 			platform.Size++
@@ -171,17 +183,20 @@ func TestVerify(t *testing.T) {
 		"not logged":        {signing: signing{unlogged: true}, want: "log entries"},
 		"no SCT":            {strict: true, want: "certificate timestamp"},
 		"other workflow": {
-			signing: signing{identity: strings.Replace(workflow, "release.yml", "ci.yml", 1)},
-			want:    otherSigner,
+			signing: signing{identity: otherWorkflow},
+			want:    wantMismatch("SAN", workflow, otherWorkflow),
 		},
 		"other branch": {
-			signing: signing{identity: strings.Replace(workflow, "main", "topic", 1)},
-			want:    otherSigner,
+			signing: signing{identity: otherBranch},
+			want:    wantMismatch("SAN", workflow, otherBranch),
 		},
-		"other issuer": {signing: signing{issuer: "https://issuer.example"}, want: otherSigner},
+		"other issuer": {
+			signing: signing{issuer: otherIssuer},
+			want:    wantMismatch("issuer", actions, otherIssuer),
+		},
 		"signer that the list names": {
 			signing: signing{identity: other},
-			want:    otherSigner,
+			want:    wantMismatch("SAN", workflow, other),
 			release: func(r *releaselist.Release) { r.Identity = other },
 		},
 	} {
@@ -223,10 +238,35 @@ func listed() releaselist.Release {
 	sum := sha256.Sum256([]byte(archive))
 
 	return releaselist.Release{
-		Version: "v1", Commit: "c", Sequence: 1, Identity: workflow,
+		Version: "v1", Commit: strings.Repeat("a", 40), Sequence: 1, Identity: workflow,
 		Platforms: map[string]releaselist.Platform{"linux_amd64": {
 			Address: "r/bundle@sha256:0", Digest: "sha256:" + hex.EncodeToString(sum[:]),
 			Size: int64(len(archive)),
 		}},
+	}
+}
+
+// The fixture is the linux_amd64 signature from v0.1.0-dev.2424_b3c8eaf.
+// The saved trusted root and authenticated observer time let Sigstore verify
+// the historical certificate and log keys after their validity periods end.
+func TestReleasedSignature(t *testing.T) {
+	t.Parallel()
+
+	fixture := strings.Fields(string(must(os.ReadFile("testdata/released.txt"))))
+	commit := fixture[len(fixture)-2]
+	sum := must(hex.DecodeString(fixture[len(fixture)-1]))
+	signature := must(os.ReadFile("testdata/released.sigstore.json"))
+	trusted := must(root.NewTrustedRootFromPath("testdata/trusted_root.json"))
+
+	for revision, want := range map[string]string{
+		commit:                  "",
+		strings.Repeat("a", 40): wantCommit(strings.Repeat("a", 40), commit),
+		"":                      "expected a full release commit",
+		commit[:7]:              "expected a full release commit",
+	} {
+		err := releasebundle.VerifyDigestWith(trusted, revision, sum, signature)
+		if (err == nil) != (want == "") || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("commit %q: got %v, want %q", revision, err, want)
+		}
 	}
 }

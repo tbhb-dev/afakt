@@ -11,7 +11,6 @@ go_library(
     srcs = [
         "archive.go",
         "cache.go",
-        "failure.go",
         "fetch.go",
         "image.go",
         "progress.go",
@@ -21,42 +20,38 @@ go_library(
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/cow",
+            "//internal/adapter/outbound/registryhttp",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
-            "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
             "//vendor/oras.land/oras-go/v2/registry/remote/auth",
-            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
             "//vendor/oras.land/oras-go/v2/registry/remote/retry",
         ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/cow",
+            "//internal/adapter/outbound/registryhttp",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
-            "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
             "//vendor/oras.land/oras-go/v2/registry/remote/auth",
-            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
             "//vendor/oras.land/oras-go/v2/registry/remote/retry",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/cow",
+            "//internal/adapter/outbound/registryhttp",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
-            "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
             "//vendor/oras.land/oras-go/v2/registry/remote/auth",
-            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
             "//vendor/oras.land/oras-go/v2/registry/remote/retry",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/cow",
+            "//internal/adapter/outbound/registryhttp",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
-            "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
             "//vendor/oras.land/oras-go/v2/registry/remote/auth",
-            "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
             "//vendor/oras.land/oras-go/v2/registry/remote/retry",
         ],
         "//conditions:default": [],
@@ -76,6 +71,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
@@ -83,6 +79,7 @@ go_test(
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
@@ -90,6 +87,7 @@ go_test(
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
@@ -97,6 +95,7 @@ go_test(
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",

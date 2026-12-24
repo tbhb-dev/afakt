@@ -13,6 +13,7 @@ go_library(
         "connect.go",
         "control.go",
         "doc.go",
+        "exec.go",
         "guard.go",
         "serve.go",
         "session.go",
@@ -23,6 +24,7 @@ go_library(
         "//api/guest/v1",
         "//internal/domain/typeid",
         "//internal/support/guestconn",
+        "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
     ],
 )
@@ -32,6 +34,7 @@ go_test(
     srcs = [
         "connect_test.go",
         "control_test.go",
+        "exec_test.go",
         "guard_test.go",
         "serve_test.go",
     ],

@@ -247,7 +247,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 | `fs.watch` | `watch_id`, `path` |
 | `fs.unwatch` | `watch_id` |
 
-[Containers](#containers) and [Files and Git](#files-and-repository-operations) have the rules for `container.*` and `git.run`.
+[Containers](#containers) and [Files and repository operations](#files-and-repository-operations) have the rules for `container.*` and `git.run`.
 
 **`shutdown`** answers with `saved`, the names of the disks that the guest saved: `workspace`, `home`, and `scratch`.
 

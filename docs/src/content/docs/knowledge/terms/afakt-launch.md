@@ -15,4 +15,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-Today it's part of the VM image, and the commands of `afakt workload exec` and `shell` start through it without Landlock limits. A container's main process doesn't. afakt plans to start agent launches through it too, with Landlock limits, as [container processes](../engineering/architecture/workloads/container-init.md) describes. Its [command page](../../manual/reference/commands/afakt/afakt-launch.8.md) has the request it takes.
+Today it's part of the VM image, and the commands of `afakt workload exec` and `shell` start through it without Landlock limits. A container's main process doesn't. afakt plans to start every main process and `exec` command through it, with Landlock limits where the settings have any, as [container processes](../engineering/architecture/workloads/container-init.md) describes. Its [command page](../../manual/reference/commands/afakt/afakt-launch.8.md) has the request it takes.

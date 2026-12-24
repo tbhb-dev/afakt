@@ -64,7 +64,14 @@ func runGit(t *testing.T, dir string, args ...string) string {
 func write(t *testing.T, root, name, content string) {
 	t.Helper()
 
-	err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600)
+	file := filepath.Join(root, name)
+
+	err := os.MkdirAll(filepath.Dir(file), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(file, []byte(content), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,6 +131,57 @@ func TestSources(t *testing.T) {
 
 	for _, declaration := range []string{"Method", "C", "A", "B"} {
 		checkDeclares(t, index, name, declaration, true)
+	}
+}
+
+const (
+	ignoredFile = "ignored"
+	nestedFile  = "nested/page"
+)
+
+func TestOpenDir(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	root := t.TempDir()
+
+	for _, name := range []string{".git/config", "nested/.git/config", nestedFile, ignoredFile, "gitfile/.git"} {
+		write(t, root, name, "contents")
+	}
+
+	write(t, root, ".gitignore", ignoredFile+"\n")
+
+	if runtime.GOOS != "windows" {
+		err := os.Symlink("nested", filepath.Join(root, "alias"))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	snapshot, err := OpenDir(t.Context(), root)
+	if err != nil || snapshot == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	checkList(t, snapshot, "", []string{".gitignore", ignoredFile, nestedFile})
+
+	data, err := snapshot.ReadAll(t.Context(), []string{nestedFile})
+	if err != nil || string(data[nestedFile]) != "contents" {
+		t.Fatalf("read: %q, %v", data, err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = OpenDir(ctx, root)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled walk: %v", err)
+	}
+
+	_, err = OpenDir(t.Context(), filepath.Join(root, "absent"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing root: %v", err)
 	}
 }
 

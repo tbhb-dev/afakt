@@ -46,4 +46,7 @@ func TestGroup(t *testing.T) {
 	check(t, err)
 	check(t, child.Cancel())
 	waitGone(t, grandchild)
+
+	_ = child.Wait()
+	check(t, process.KillGroup(child.Process.Pid))
 }
