@@ -22,7 +22,7 @@ x-afakt-rules:
         program: //:golangci_lint_test
         shows: No function formats an error with `%v` or as text (`err113`, `errorlint`), makes a new one that isn't a package-level variable (`err113`), or returns another package's error as it came (`wrapcheck`).
       - method: inspection
-        shows: In `rules/go`, where none of these linters runs, no changed function does any of the three.
+        shows: Each changed function in `rules/go`, where none of these linters runs, wraps an error from another package with `%w`, and a new error is a package-level variable or a structured type.
       - method: inspection
         shows: Each new structured error type carries a code, message, fix hint, and exit class, and where a command returns one, the JSON error from `cmdutil.Exit` has a value for all four.
   go-003:
