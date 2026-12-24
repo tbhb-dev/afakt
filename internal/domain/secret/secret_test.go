@@ -27,7 +27,8 @@ func TestCheckName(t *testing.T) {
 		"a\n":                         secret.ErrInvalidName,
 		"é":                           secret.ErrInvalidName,
 	} {
-		if err := secret.CheckName(name); !errors.Is(err, want) {
+		err := secret.CheckName(name)
+		if !errors.Is(err, want) {
 			t.Errorf("CheckName(%q) = %v, want %v", name, err, want)
 		}
 	}

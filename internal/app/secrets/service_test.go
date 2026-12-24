@@ -20,7 +20,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-const madeUpValue = "made-up-91c4"
+const (
+	madeUpValue = "made-up-91c4"
+	secretName  = "claude"
+)
 
 var errDown = errors.New("database down")
 
@@ -128,7 +131,7 @@ func (fix fixture) add(t *testing.T, kind secret.Type) (secret.Secret, error) {
 
 	var record secret.Secret
 
-	record.Name, record.Type = "claude", kind
+	record.Name, record.Type = secretName, kind
 
 	//nolint:wrapcheck // The tests look at the service's own error.
 	return fix.service.Create(t.Context(), "user", record, []byte(madeUpValue))
@@ -154,6 +157,7 @@ func (fix fixture) check(t *testing.T, items int, outputs ...any) {
 func TestCheckNew(t *testing.T) {
 	t.Parallel()
 
+	//nolint:exhaustruct_v5 // Each case sets the fields it needs.
 	for _, test := range []struct {
 		label             string
 		name, project     string
@@ -162,35 +166,38 @@ func TestCheckNew(t *testing.T) {
 		lock, store, list error
 		want              error
 	}{
-		{label: "taken", name: "claude", project: "p1", want: secret.ErrNameTaken},
+		{label: "taken", name: secretName, project: "p1", want: secret.ErrNameTaken},
 		{label: "different name", name: "other", project: "p1"},
-		{label: "different project", name: "claude", project: "p2"},
-		{label: "freed by deletion", name: "claude", project: "p1", state: secret.Deleted},
+		{label: "different project", name: secretName, project: "p2"},
+		{label: "freed by deletion", name: secretName, project: "p1", state: secret.Deleted},
 		{label: "unknown type", kind: "password", want: secrets.ErrUnknownType},
 		{label: "invalid name", name: madeUpValue + "?", want: secret.ErrInvalidName},
-		{label: "lost lock", name: "claude", lock: port.ErrServerLockLost, want: port.ErrServerLockLost},
-		{label: "locked store", name: "claude", store: port.ErrSecretStoreLocked, want: port.ErrSecretStoreLocked},
-		{label: "list failure", name: "claude", list: errDown, want: errDown},
+		{label: "lost lock", name: secretName, lock: port.ErrServerLockLost, want: port.ErrServerLockLost},
+		{label: "locked store", name: secretName, store: port.ErrSecretStoreLocked, want: port.ErrSecretStoreLocked},
+		{label: "list failure", name: secretName, list: errDown, want: errDown},
 	} {
 		fix := newFixture()
 		fix.lock.err, fix.database.listErr = test.lock, test.list
 		fix.values.Fail(test.store)
 
-		existing := secret.Secret{ID: "old", Name: "claude", ProjectID: "p1", Type: secret.GitHubAppKey}
+		var existing, record secret.Secret
+
+		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubAppKey
 		existing.State = test.state
 		fix.database.records[existing.ID] = existing
 
-		kind := test.kind
-		if kind == "" {
-			kind = secret.ClaudeCodeOAuthToken
+		record.Name, record.ProjectID, record.Type = test.name, test.project, test.kind
+		if record.Type == "" {
+			record.Type = secret.ClaudeCodeOAuthToken
 		}
 
-		err := fix.service.CheckNew(t.Context(), secret.Secret{Name: test.name, ProjectID: test.project, Type: kind})
+		err := fix.service.CheckNew(t.Context(), record)
 		if !errors.Is(err, test.want) {
 			t.Errorf("%s: CheckNew() = %v, want %v", test.label, err, test.want)
 		}
 
-		if len(fix.database.entries) != 0 || len(fix.database.records) != 1 || fix.database.records[existing.ID] != existing {
+		if len(fix.database.entries) != 0 || len(fix.database.records) != 1 ||
+			fix.database.records[existing.ID] != existing {
 			t.Errorf("%s: CheckNew changed the database", test.label)
 		}
 
@@ -202,7 +209,10 @@ func TestCheckNew(t *testing.T) {
 func ExampleService_CheckNew() {
 	ctx := context.Background()
 	fix := newFixture()
-	record := secret.Secret{ProjectID: "p1", Type: secret.ClaudeCodeOAuthToken, Name: "primary"}
+
+	var record secret.Secret
+
+	record.ProjectID, record.Type, record.Name = "p1", secret.ClaudeCodeOAuthToken, "primary"
 	record.State = secret.Ready
 
 	fmt.Println("Name check:", fix.service.CheckNew(ctx, record))
@@ -237,7 +247,10 @@ func TestCreateReturnsStoredRecord(t *testing.T) {
 	} {
 		fix := newFixture()
 		fix.database.readErr = test.readErr
-		record := secret.Secret{Name: "claude", Type: secret.ClaudeCodeOAuthToken, Value: secret.Value{State: test.input}}
+
+		var record secret.Secret
+
+		record.Name, record.Type, record.State = secretName, secret.ClaudeCodeOAuthToken, test.input
 		before := time.Now()
 
 		got, err := fix.service.Create(t.Context(), "user", record, []byte(madeUpValue))

@@ -62,7 +62,7 @@ func (s *Service) CheckNew(ctx context.Context, record secret.Secret) error {
 
 	err := secret.CheckName(record.Name)
 	if err != nil {
-		return err
+		return fmt.Errorf("check new secret: %w", err)
 	}
 
 	done, err := s.wait(ctx)
@@ -117,6 +117,12 @@ func (s *Service) Create(
 		return secret.Secret{}, port.ErrSecretTooLarge
 	}
 
+	return s.createHeld(ctx, actor, record, value)
+}
+
+func (s *Service) createHeld(
+	ctx context.Context, actor string, record secret.Secret, value []byte,
+) (secret.Secret, error) {
 	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
 	if record.State != secret.Ready {
 		record.State = secret.Unchecked
@@ -126,7 +132,7 @@ func (s *Service) Create(
 
 	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, record.ID, 1, actor
 
-	err = s.record(ctx, entry)
+	err := s.record(ctx, entry)
 	if err != nil {
 		return secret.Secret{}, err
 	}
