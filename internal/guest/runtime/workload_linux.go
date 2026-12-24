@@ -106,6 +106,11 @@ func (w *Workload) ContainerCreate(
 		w.prepared = true
 	}
 
+	err := writeCertificate(ownFolder, params.CaCertificate)
+	if err != nil {
+		return result, err
+	}
+
 	account := oci.WithUser(params.User)
 	if params.Hold { // catatonit is no command of the image's user.
 		account = oci.WithUIDGID(user, user)
@@ -162,9 +167,10 @@ func mainProcess(params guestv1.ContainerCreateParams) oci.SpecOpts {
 		process.Cwd, process.NoNewPrivileges = "/", true
 		process.Capabilities = new(specs.LinuxCapabilities)
 		host, _ := os.Hostname()
-		env := append([]string{"HOSTNAME=" + host, "HOME=" + home}, value(params.Env)...)
+		own := []string{"HOSTNAME=" + host, "HOME=" + home}
+		process.Env = environment(process.Env, own, value(params.Env))
 
-		return oci.WithEnv(env)(ctx, caller, meta, spec)
+		return nil
 	}
 }
 
