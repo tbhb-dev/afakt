@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package egress
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+)
+
+// ErrDenied reports that a workload may not connect to an address.
+var ErrDenied = errors.New("egress destination denied")
+
+var errNetwork = errors.New("no valid IP network")
+
+//nolint:gochecknoglobals // netip has no constants
+var (
+	// An address in nat64 stands for the IPv4 address in its last 32 bits (RFC 6052).
+	nat64 = netip.MustParsePrefix("64:ff9b::/96")
+	// IPv6 has public addresses in globalUnicast only.
+	globalUnicast = netip.MustParsePrefix("2000::/3")
+	// denied holds multicast, a metadata service, and the ranges of the IANA special-purpose
+	// address registries. Their IPv6 ranges outside globalUnicast need no line here.
+	denied = []netip.Prefix{
+		netip.MustParsePrefix("0.0.0.0/8"),
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("100.64.0.0/10"),
+		netip.MustParsePrefix("127.0.0.0/8"),
+		netip.MustParsePrefix("169.254.0.0/16"),
+		netip.MustParsePrefix("172.16.0.0/12"),
+		netip.MustParsePrefix("192.0.0.0/24"),
+		netip.MustParsePrefix("192.0.2.0/24"),
+		netip.MustParsePrefix("192.31.196.0/24"),
+		netip.MustParsePrefix("192.52.193.0/24"),
+		netip.MustParsePrefix("192.88.99.0/24"),
+		netip.MustParsePrefix("192.168.0.0/16"),
+		netip.MustParsePrefix("192.175.48.0/24"),
+		netip.MustParsePrefix("198.18.0.0/15"),
+		netip.MustParsePrefix("198.51.100.0/24"),
+		netip.MustParsePrefix("203.0.113.0/24"),
+		netip.MustParsePrefix("224.0.0.0/4"),
+		netip.MustParsePrefix("240.0.0.0/4"),
+		netip.MustParsePrefix("168.63.129.16/32"), // Azure's metadata service
+		netip.MustParsePrefix("2001::/23"),
+		netip.MustParsePrefix("2001:db8::/32"),
+		netip.MustParsePrefix("2002::/16"),
+		netip.MustParsePrefix("2620:4f:8000::/48"),
+		netip.MustParsePrefix("3fff::/20"),
+	}
+)
+
+// Policy refuses the addresses that no workload may connect to. No setting
+// turns a rule off, and the zero value applies all of them.
+type Policy struct {
+	own func() ([]netip.Prefix, error)
+}
+
+// NewPolicy returns a Policy that also refuses the networks that own returns:
+// those that the host is in, so that its neighbors are out of reach even with
+// public addresses, and the addresses of the afakt server. Each check calls own,
+// so a change applies at once. A nil own means the networks of the host's
+// interfaces. A caller's own replaces those, so it has to include them.
+func NewPolicy(own func() ([]netip.Prefix, error)) *Policy {
+	return &Policy{own: own}
+}
+
+// Check returns nil if a workload may connect to addr, and otherwise an error
+// that wraps ErrDenied.
+func (p *Policy) Check(addr netip.Addr) error {
+	if !addr.IsValid() || addr.Zone() != "" {
+		return fmt.Errorf("%w: %s is invalid or has a zone", ErrDenied, addr)
+	}
+
+	target := normalize(addr)
+	if target.Is6() && !globalUnicast.Contains(target) {
+		return fmt.Errorf("%w: %s is outside %s", ErrDenied, addr, globalUnicast)
+	}
+
+	for _, prefix := range denied {
+		if prefix.Contains(target) {
+			return fmt.Errorf("%w: %s is in %s", ErrDenied, addr, prefix)
+		}
+	}
+
+	return p.checkOwn(addr, target)
+}
+
+func (p *Policy) checkOwn(addr, target netip.Addr) error {
+	own := p.own
+	if own == nil {
+		own = interfaceNetworks
+	}
+
+	networks, err := own()
+	if err != nil {
+		return fmt.Errorf("%w: %s: list the host's networks: %w", ErrDenied, addr, err)
+	}
+
+	for _, network := range networks {
+		bits := network.Bits()
+		inner := normalize(network.Addr())
+
+		if inner.Is4() && network.Addr().Is6() {
+			bits -= nat64.Bits() // a mapped address has its IPv4 address there too
+		}
+
+		prefix := netip.PrefixFrom(inner, bits)
+		if !prefix.IsValid() {
+			return fmt.Errorf("%w: %s: %w: %s", ErrDenied, addr, errNetwork, network)
+		}
+
+		if prefix.Contains(target) {
+			return fmt.Errorf("%w: %s is in the host's or the server's %s", ErrDenied, addr, prefix)
+		}
+	}
+
+	return nil
+}
+
+// normalize returns the address that the rules compare: the IPv4 address inside
+// a mapped or a NAT64 address, and addr without its zone otherwise.
+func normalize(addr netip.Addr) netip.Addr {
+	addr = addr.Unmap().WithZone("")
+	if nat64.Contains(addr) {
+		bytes := addr.As16()
+
+		return netip.AddrFrom4([4]byte(bytes[12:]))
+	}
+
+	return addr
+}
+
+func interfaceNetworks() ([]netip.Prefix, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, fmt.Errorf("list the network interfaces: %w", err)
+	}
+
+	return parseNetworks(addrs)
+}
+
+func parseNetworks(addrs []net.Addr) ([]netip.Prefix, error) {
+	parsed := make([]netip.Prefix, 0, len(addrs))
+	for _, entry := range addrs {
+		var network netip.Prefix
+
+		switch typed := entry.(type) {
+		case *net.IPNet:
+			addr, _ := netip.AddrFromSlice(typed.IP)
+			addr = addr.Unmap()
+
+			ones, size := typed.Mask.Size()
+			if size == addr.BitLen() {
+				network = netip.PrefixFrom(addr, ones)
+			}
+		case *net.IPAddr: // Windows lists anycast addresses this way.
+			addr, _ := netip.AddrFromSlice(typed.IP)
+			addr = addr.Unmap()
+			network = netip.PrefixFrom(addr, addr.BitLen())
+		}
+
+		if !network.IsValid() {
+			return nil, fmt.Errorf("%w: %v", errNetwork, entry)
+		}
+
+		parsed = append(parsed, network)
+	}
+
+	return parsed, nil
+}

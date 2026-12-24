@@ -2,12 +2,12 @@
 description: Definitions of architecture terms that still need their own pages.
 generated:
   - role: generated
-    harness: claude-code:2.1.330
-    model: anthropic:claude-sonnet-5-6
-    effort: high
-    surface: sdk-cli
-    session: sha-256-64:62a5b28813a5f903
-    at: "2026-12-24T02:47:06Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-23T06:34:53Z"
 status: draft
 updated: "2026-12-24"
 tags: [afakt, architecture]

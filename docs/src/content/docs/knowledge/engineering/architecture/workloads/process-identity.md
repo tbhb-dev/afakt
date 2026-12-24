@@ -158,7 +158,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 | Failure | Result |
 | --- | --- |
 | The hooks don't load at the boot | The guest powers off. See [VM init](vm-init.md) |
-| The guest agent is down | New connections fail with `ECONNREFUSED`. In the first version, the workload [ends after a crash of the guest agent](vm-init.md#when-the-guest-agent-crashes) |
+| The guest agent is down | New connections fail with `ECONNREFUSED`. In the first version, the workload [ends after a crash of the guest agent](vm-init.md#guest-agent-crashes) |
 | The guest agent finds the hooks missing | It refuses all connections, and doesn't load the hooks itself |
 | No entry for a connection | The request goes out without a process. Rules that need one refuse it |
 | The process ended before the check | `verified` is false |

@@ -208,7 +208,23 @@ The built-in deny list has the addresses that afakt refuses to every workload. B
 | Shared addresses of providers, which VPNs use as well | `100.64.0.0/10` | |
 | Link-local, with the metadata services of clouds | `169.254.0.0/16` | `fe80::/10` |
 
-Exact ranges come from the [registries](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) of special addresses (proposed), which contain a few more, such as multicast. IPv6 addresses that contain an IPv4 address, such as those for [NAT64](https://www.rfc-editor.org/rfc/rfc6052), follow the rule for the inner one. Public addresses of the host itself belong on the list too (proposed), because a service on the host may listen on them. A workload uses the afakt server only through internal names, so its addresses are also there (proposed). When these addresses change, the supervisor updates its list.
+**afakt also refuses every range in the registries of special addresses for [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml).** This covers public ranges that serve the operation of the network, such as `192.31.196.0/24` for AS112. The list also has multicast, `168.63.129.16`, where Azure has a metadata service, and every IPv6 address outside `2000::/3`, the block with the public addresses. No address with a zone ID gets through.
+
+Some IPv6 addresses contain an IPv4 address:
+
+| Address | Rule |
+| --- | --- |
+| IPv4-mapped, `::ffff:0:0/96` | Counts as the IPv4 address |
+| [NAT64](https://www.rfc-editor.org/rfc/rfc6052), `64:ff9b::/96` | Allowed if, and only if, the IPv4 address is. Networks with only IPv6 use these addresses for public sites that only have IPv4 |
+| Local NAT64 `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, and IPv4-translated `::ffff:0:0:0/96` | Refused, whatever the IPv4 address is |
+
+The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses. A workload uses the afakt server only through internal names, so the server's addresses are there too. afakt reads these addresses again for each check, and if it can't list them, it refuses the connection.
+
+Some cases aren't covered:
+
+- **Public address of a router.** If a router forwards ports from that address to the host, a workload can use them, as anybody on the internet can. Some routers also show their settings there to devices inside.
+- **Networks with their own NAT64 prefix.** Only the standard one is on this list. If the translator passes on private IPv4 addresses, a workload can use them.
+- **Public addresses that only the host can get to.** A route of a virtual private network, or another IPv6 subnet in a home, can lead to such addresses. They aren't in the network of an interface, so a workload can use them.
 
 Everything else is open by default.
 
@@ -261,7 +277,8 @@ Requests for the server share the supervisor connection, which the supervisor op
 | Data in flight for each stream | 64 KiB |
 | Connections to the LLM gateway | 16 of the 64 streams |
 | Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
-| A write that doesn't progress | 2 seconds, then the stream ends (proposed). A model's answer has 5 minutes |
+| Looking up a name and connecting to it | 10 seconds for both together. With more than one address, each attempt gets a share of the time that's left |
+| A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
 
 [Containment](containment.md) describes the limits on speed and on new connections, and the circuit breaker for a site that's down.
 
@@ -309,7 +326,7 @@ A build of this part needs tests that act as a hostile guest:
 - When a name changes its address after the check, the supervisor still connects to the checked one.
 - Connections to the afakt server and to another machine in the private network fail. The test does this in an idle workload as well as during a launch.
 - Landlock's port rules still work with TPROXY. Earlier tests only covered them with the capture of [Process identity](process-identity.md).
-- Network streams that flood the guest connection, or stop reading, don't hold up control messages. An earlier test with hostile guests didn't cover network streams, or the limit of 2 seconds for them.
+- Network streams that flood the guest connection, or stop reading, don't hold up control messages. An earlier test with hostile guests didn't cover network streams, or the write limit for them.
 
 Each of them runs on every hypervisor, including the one of Windows.
 

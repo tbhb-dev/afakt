@@ -256,6 +256,81 @@ func TestExitJSON(t *testing.T) {
 	}
 }
 
+func TestCodeError(t *testing.T) {
+	t.Parallel()
+
+	const (
+		code    = "server-unreachable"
+		message = "No server answers @ ? #"
+	)
+
+	coded := cmdutil.NewCodeError(code, message)
+	wrapped := fmt.Errorf("postgres://u:%s@db: %w", t.Name(), coded)
+	plain := cmdutil.OutputMode{Format: cmdutil.ModePlain, Agent: false}
+	asJSON := cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}
+
+	check := func(err error, status int, code, message string) {
+		t.Helper()
+
+		checkDiagnostic(t, err, plain, status, "error: "+code+": "+message+"\n")
+		checkDiagnostic(t, err, asJSON, status, fmt.Sprintf(
+			`{"code":%q,"exit_code":%d,"hint":"","message":%q,"schema_version":"v1"}`+"\n",
+			code, status, message,
+		))
+	}
+
+	for _, err := range []error{
+		coded,
+		wrapped,
+		errors.Join(errs.ErrTargetChanged, wrapped),
+		&cmdutil.ModeError{Err: wrapped, Mode: cmdutil.OutputMode{Format: "", Agent: false}},
+	} {
+		if got, ok := cmdutil.ErrorCode(err); !ok || got != code {
+			t.Errorf("ErrorCode(%v) = %q, %t", err, got, ok)
+		}
+	}
+
+	check(coded, 1, code, message)
+	check(wrapped, 1, code, message)
+	check(errors.Join(errs.ErrTargetChanged, wrapped), 1, code, message)
+	check(&cmdutil.ToolError{Err: wrapped}, 125, code, message)
+	check(errors.Join(wrapped, context.Canceled), 2, "interrupted", "interrupted")
+	check(errors.Join(wrapped, &cmdutil.CancelError{}), 2, "interrupted", "interrupted")
+	check(cmdutil.NewCodeError("http-401", message), 1, "http-401", message)
+
+	for _, invalid := range []string{"", "Server", "a b", "a_b", "-a", "a-", "a--b", "1a", "a\nb"} {
+		check(cmdutil.NewCodeError(invalid, message), 1, "failure", message)
+	}
+
+	// A ModeError chooses the format, whatever the caller asks for.
+	text := "error: " + code + ": " + message + "\n"
+	checkDiagnostic(t, &cmdutil.ModeError{Err: wrapped, Mode: plain}, asJSON, 1, text)
+
+	object := fmt.Sprintf(
+		`{"code":%q,"exit_code":1,"hint":"","message":%q,"schema_version":"v1"}`,
+		code,
+		message,
+	)
+	checkDiagnostic(t, &cmdutil.ModeError{Err: coded, Mode: asJSON}, plain, 1, object+"\n")
+
+	for _, err := range []error{nil, errPlain} {
+		if got, ok := cmdutil.ErrorCode(err); ok || got != "" {
+			t.Errorf("ErrorCode(%v) = %q, %t", err, got, ok)
+		}
+	}
+}
+
+func checkDiagnostic(t *testing.T, err error, mode cmdutil.OutputMode, status int, want string) {
+	t.Helper()
+
+	var stderr strings.Builder
+
+	got := cmdutil.Exit(err, &stderr, mode)
+	if got != status || stderr.String() != want {
+		t.Errorf("Exit(%q) returned %d, %q, want %d, %q", err, got, &stderr, status, want)
+	}
+}
+
 type repairError struct{}
 
 func (repairError) Error() string { return "broken" }

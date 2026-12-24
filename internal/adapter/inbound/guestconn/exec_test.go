@@ -232,19 +232,41 @@ func TestExecErrors(t *testing.T) {
 	check("/v1/execs/ok", good.Tunnel.Id, http.StatusOK)
 	check("/v1/execs/ok", good.Tunnel.Id, http.StatusConflict)
 	check("/v1/execs/gone", closed.Tunnel.Id, http.StatusNotFound)
+	check("/v1/execs/gone", closed.Tunnel.InputId, http.StatusNotFound)
+
+	// A stream that breaks off inside a frame ends its own command alone.
+	broken := ctrl.OpenExec("broken")
+	resp := postExec(t, client, "/v1/execs/broken", broken.Tunnel.Id,
+		bytes.NewReader([]byte{byte(shared.Output), 0, 5, 'x'}))
+
+	_, err := broken.ReadFrame()
+	if err == nil || errors.Is(err, guestconn.ErrViolation) {
+		t.Fatalf("broken frame: %v", err)
+	}
+
+	_ = resp.Body.Close()
+
 	check("/v1/execs/x", "t_00000000000000000000000000", 0)
 
 	if !errors.Is(<-ended, guestconn.ErrStream) {
 		t.Fatal("want ErrStream")
 	}
+}
+
+func TestExecViolations(t *testing.T) {
+	t.Parallel()
 
 	for name, body := range map[string][]byte{
 		"bad status":      stFrame(`{"type":"truncated","missed_bytes":1,"code":0}`),
 		"data after exit": append(stFrame(`{"type":"exit","code":0}`), 'x'),
+		"host's channel":  {byte(shared.Input), 0, 1, 'x'},
+		"no payload":      {byte(shared.Output), 0, 0},
+		"long payload":    {byte(shared.Output), 0xff, 0xff},
 	} {
 		vCtrl, vClient, vEnded := tcpExec(t)
 		exec := vCtrl.OpenExec("v")
-		_ = postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body)).Body.Close()
+		// Closing the answer early would reset the stream before all of body is sent.
+		resp := postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body))
 
 		if name == "data after exit" {
 			_, _ = exec.ReadFrame()
@@ -253,5 +275,12 @@ func TestExecErrors(t *testing.T) {
 		if !errors.Is(<-vEnded, guestconn.ErrViolation) {
 			t.Fatalf("%s: want ErrViolation", name)
 		}
+
+		_, err := exec.ReadFrame()
+		if err == nil || errors.Is(err, io.EOF) {
+			t.Fatalf("%s: reader got %v", name, err)
+		}
+
+		_ = resp.Body.Close()
 	}
 }

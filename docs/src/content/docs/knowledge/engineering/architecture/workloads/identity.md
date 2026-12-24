@@ -63,7 +63,7 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 ### Certificate of a supervisor
 
-![The worker writes the control key and the workload configuration for the supervisor. For the guest connection, the supervisor sends the proxy the host certificate with its key, and the guest certificate without its key. It also makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor connection. Separately, the guest agent connects to the proxy with Transport Layer Security (TLS). It checks the host certificate and shows the guest certificate.](./identity.d2)
+![The worker writes the control key and the workload configuration for the supervisor. For the guest connection, the supervisor sends the proxy the host certificate with its key, and the guest certificate without its key. It also makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor connection. Separately, the guest agent connects to the proxy. In one Transport Layer Security (TLS) handshake, the proxy shows the host certificate and the guest agent shows the guest certificate. Each end accepts only the one that it expects.](./identity.d2)
 
 1. The supervisor makes a key in memory. The key never leaves the process.
 2. It sends a certificate request to the worker over the control socket.
@@ -186,7 +186,7 @@ These run on all three systems before a release that uses certificates:
 
 - **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
-- **The guest doesn't authenticate.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port.
+- **The guest doesn't authenticate.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port. The code that makes and checks the two certificates is on the main branch, but nothing puts them into the boot files yet.
 - **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them. Tokens come last. Until then, the server's records alone identify a launch.
 
 ## Open questions
