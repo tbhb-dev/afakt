@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T01:58:00Z"
+  at: "2026-12-24T08:13:18Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -563,7 +563,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 
 ## In the first iteration
 
-**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. Guest [calls for ports](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/guest/rpc/ports.go) compare `/proc/net/tcp` every 100 milliseconds and only connect over IPv4. No command opens a port with them yet. The server's preview port [returns `404`](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/bootstrap/server/run.go#L136-L141).
+**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. Guest [calls for ports](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/guest/rpc/ports.go) compare `/proc/net/tcp` every 100 milliseconds and only connect over IPv4. No command opens a port with them yet. The server doesn't open a preview port yet.
 
 The parts come in this order:
 

@@ -21,7 +21,8 @@ case "$*" in
 *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
 *hostile_test*) echo //internal/adapter/outbound/vmsandbox:launcher.go ;;
 *boottest_test*) printf '%s\n' //internal/adapter/outbound/vmsandbox:launcher.go \
-  //internal/adapter/outbound/cloudhypervisor/boottest:images.txt ;;
+  //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
+  //internal/adapter/outbound/vmimage:images.txt ;;
 *) exit 1 ;;
 esac
 MOCK
@@ -66,6 +67,7 @@ change images/kernel/common.config kernel
 change internal/guest/rpc/rpc.go kernel gazelle
 change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
+change internal/adapter/outbound/vmimage/images.txt boot
 change MODULE.bazel binary mac kernel hostile boot agents gazelle gazelle_js
 change design/a.tsx gazelle_js
 change .github/release/prune.py binary
@@ -122,6 +124,10 @@ BASE_SHA=$(git rev-parse HEAD)
 git rm -q internal/byname/disk_darwin_arm64_test.go
 git commit -qm delete
 chosen mac gazelle
+# The Mac's drivers and what every system's drivers share, but not Linux's own.
+change internal/driver/macos/files/files_darwin.go mac gazelle
+change internal/driver/files/files.go mac gazelle
+change internal/driver/linux/files/files_linux.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change .github/release/macos-sign.sh binary mac

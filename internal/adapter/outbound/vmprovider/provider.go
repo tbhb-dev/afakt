@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
@@ -686,7 +687,8 @@ func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
 // imageSource is where a boot gets its images, with progress for the caller.
 func (p Provider) imageSource() source {
 	images := p.images
-	images.fetcher.Progress = p.Progress
+	images.fetcher.Progress = new(vmimage.Progress)
+	images.fetcher.Progress.Out = p.Progress
 
 	return images
 }

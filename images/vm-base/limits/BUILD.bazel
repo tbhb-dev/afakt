@@ -19,9 +19,11 @@ go_test(
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/guest/launch",
+            "//vendor/github.com/containerd/containerd/v2/client",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/guest/launch",
+            "//vendor/github.com/containerd/containerd/v2/client",
         ],
         "//conditions:default": [],
     }),

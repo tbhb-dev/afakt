@@ -14,8 +14,10 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -286,5 +288,103 @@ func TestExecViolations(t *testing.T) {
 		}
 
 		_ = resp.Body.Close()
+	}
+}
+
+// The guest answers the call, and then opens none of the command's streams, or
+// only the one for its output.
+func TestExecNotOpened(t *testing.T) {
+	t.Parallel()
+
+	for _, opened := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) { checkNotOpened(t, opened) })
+	}
+}
+
+func checkNotOpened(t *testing.T, opened bool) {
+	t.Helper()
+
+	machine := commanded(t)
+	exec := machine.control.OpenExec("a")
+	//nolint:exhaustruct_v5 // fixture
+	done := machine.call(t.Context(), "exec", guestv1.ExecParams{
+		Id: "a", Tunnel: &exec.Tunnel, Command: guestv1.Command{Args: []string{"a"}},
+	})
+	machine.send(t, machine.receive(t),
+		`{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
+
+	err := <-done
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	began, read, written := time.Now(), make(chan error, 1), make(chan error, 1)
+
+	go func() { _, err := exec.ReadFrame(); read <- err }()
+	go func() { _, err := exec.Write([]byte("a")); written <- err }()
+
+	if opened {
+		body, out := io.Pipe()
+		resp := postExec(t, machine.client, "/v1/execs/a", exec.Tunnel.Id, body)
+
+		defer func() { _, _ = out.Close(), resp.Body.Close() }()
+	}
+
+	err = <-written
+	if !errors.Is(err, guestconn.ErrNotOpened) || time.Since(began) != time.Minute {
+		t.Errorf("input after %v: %v", time.Since(began), err)
+	}
+
+	synctest.Wait()
+
+	if opened != (len(read) == 0) {
+		t.Error("only a command without its output stream ends")
+	}
+
+	late := postExec(t, machine.client, "/v1/execs/a", exec.Tunnel.InputId, http.NoBody)
+	_ = errors.Join(late.Body.Close(), exec.Close())
+
+	err = <-read
+	if late.StatusCode != http.StatusNotFound ||
+		errors.Is(err, guestconn.ErrNotOpened) == opened {
+		t.Errorf("late stream: %d, output: %v", late.StatusCode, err)
+	}
+}
+
+// A command that has ended stays that way when its guest goes away, however many
+// frames its reader has read.
+func TestExecEndsBeforeSession(t *testing.T) {
+	t.Parallel()
+
+	for try := range 60 { // an error that comes first by chance shows up
+		synctest.Test(t, func(t *testing.T) { checkEnded(t, try%3) })
+	}
+}
+
+func checkEnded(t *testing.T, read int) {
+	t.Helper()
+
+	machine := commanded(t)
+	cmd := openTask(t, machine.control, machine.client, "a")
+
+	go func() {
+		_, _ = cmd.out.Write([]byte{byte(shared.ErrorOutput), 0, 1, 'a'})
+		exit(cmd.out)
+	}()
+
+	for range read {
+		_, _ = cmd.exec.ReadFrame()
+	}
+
+	synctest.Wait()
+
+	_ = machine.client.Close()
+
+	_, got, err := drainExec(cmd.exec)
+	_, never := machine.control.OpenExec("b").ReadFrame() // the guest can't open it
+
+	if got != []string{"aexit", "exit", ""}[read] || !errors.Is(err, io.EOF) ||
+		!errors.Is(never, guestconn.ErrSessionEnded) {
+		t.Errorf("after %d frames: %q, %v, %v", read, got, err, never)
 	}
 }

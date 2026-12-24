@@ -95,6 +95,9 @@ def _go_targets_test(name, platform, names):
             [f.basename for f in target[OutputGroupInfo].linux_only.to_list()],
         ).contains_exactly(["targets.go"])
         env.expect.that_collection(
+            [f.basename for f in target[OutputGroupInfo].macos_only.to_list()],
+        ).contains_exactly(["targets.go"])
+        env.expect.that_collection(
             [f.basename for f in target[OutputGroupInfo].windows_only.to_list()],
         ).contains_exactly(["targets.go"])
         env.expect.that_collection(
@@ -115,9 +118,9 @@ def _go_targets_test(name, platform, names):
 def _test_go_targets_linux(name):
     _go_targets_test(name, "linux_amd64", ["built_binary", "linux_test", "portable", "portable_test", "run", "tested_test"])
 
-# The restricted rules drop out, but their sources stay known.
+# The rules for other systems drop out, but their sources stay known.
 def _test_go_targets_darwin(name):
-    _go_targets_test(name, "darwin_arm64", ["built_binary", "portable", "run", "tested_test"])
+    _go_targets_test(name, "darwin_arm64", ["built_binary", "macos_test", "portable", "run", "tested_test"])
 
 def _test_rule_kinds(name):
     util.helper_target(tests_only_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)

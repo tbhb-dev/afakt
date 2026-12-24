@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "filetypes",
+    srcs = [
+        "filetypes.go",
+        "registry.go",
+        "tagtype_string.go",
+        "tofile.go",
+        "types.go",
+        "types_gen.go",
+        "unify.go",
+        "util.go",
+    ],
+    embedsrcs = ["types.cue"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/filetypes",
+    importpath = "cuelang.org/go/internal/filetypes",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/build",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/pkg/path",
+    ],
+)

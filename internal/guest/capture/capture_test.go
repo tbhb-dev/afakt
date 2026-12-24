@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"syscall"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/guest/capture"
 )
@@ -92,6 +93,7 @@ func wantReset(t *testing.T, to netip.AddrPort) {
 	if err == nil && conn != nil {
 		closeAfter(t, conn)
 
+		_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 		_, err = conn.Read(make([]byte, 1))
 	}
 

@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "wrap",
+    srcs = ["wrap.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/protocolbuffers/txtpbfmt/wrap",
+    importpath = "github.com/protocolbuffers/txtpbfmt/wrap",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/mitchellh/go-wordwrap",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/ast",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/config",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/unquote",
+    ],
+)
