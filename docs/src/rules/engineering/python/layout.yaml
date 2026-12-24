@@ -1,0 +1,81 @@
+---
+type: Rules
+title: Python layout and build
+description: Lay out each Python project with one lock, a `src` folder, and Bazel inputs that a clean sandbox can build.
+x-afakt-id: 01mamf04xxf97anhgphhdfc4tn
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers the folders, packaging, and Bazel targets of an afakt Python project in this repository. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
+x-afakt-rules:
+  python-layout-001:
+    level: must
+    rule: Give each project one `pyproject.toml` that holds its metadata, dependencies, entry points, and tool configuration.
+    reason: One file shows what the project is and how its checks run.
+    verification:
+      - method: inspection
+        shows: The folder of a project has a `pyproject.toml` with its metadata, dependencies, entry points, and the settings of each tool, and no second file, such as `ruff.toml` or `setup.cfg`, sets any of these.
+  python-layout-002:
+    level: must
+    rule: Lock the dependencies of each project in one `uv.lock`, and let Bazel consume that lock.
+    reason: Local work and builds resolve the same versions.
+    verification:
+      - method: inspection
+        shows: A project has one `uv.lock` beside its `pyproject.toml`, and the extension in `MODULE.bazel` that makes its Python environment takes that file.
+  python-layout-003:
+    level: must
+    rule: Put importable code under `src/<package>` and tests under `tests`, with no test code under `src`.
+    reason: The installed package never contains test code, and tests import what users import.
+    verification:
+      - method: inspection
+        shows: What other code can import is in `src/<package>/`, and test files, fixtures, and fakes are in `tests/` and nowhere in `src/`.
+  python-layout-004:
+    level: must
+    rule: Declare each command-line entry point under `[project.scripts]`, and give the module and function it calls.
+    reason: A reader finds each way to start the project in one table.
+    verification:
+      - method: inspection
+        shows: "`[project.scripts]` has a line with the module and the function of each program that a person, a workflow, or a build starts."
+  python-layout-005:
+    level: must
+    rule: Record the entry points, the supported platforms, and the owner of the lock in the project README.
+    reason: A new contributor learns what to run and who updates the lock.
+    verification:
+      - method: inspection
+        shows: In the README of a project, a reader finds what to run, on which platforms it works, and who updates `uv.lock`.
+  python-layout-006:
+    level: must
+    rule: Declare each Bazel target's sources and data as inputs, and read only declared files.
+    reason: A clean sandbox runs the tests from declared inputs alone.
+    verification:
+      - method: test
+        program: bazel test
+        shows: Each Python test passes in a copy of the repository that has only the files from its target.
+      - method: inspection
+        shows: A Python program that only `bazel run` starts has each module and data file that it needs in its target, and reads other files of the repository only in the checkout that it works on.
+  python-layout-007:
+    level: must
+    rule: Generate the Python `BUILD.bazel` dependencies with Gazelle, and add a manifest entry for each package it can't resolve.
+    reason: Dependency lists written by hand drift from the imports.
+    verification:
+      - method: inspection
+        shows: Gazelle runs for Python and proposes no change to a `BUILD.bazel` file, and its manifest says which package provides each import that it can't find out alone.
+  python-layout-008:
+    level: must
+    rule: Install only wheels for the platforms the README declares, and build a source distribution only when no wheel exists.
+    reason: A build on each supported platform doesn't need a compiler.
+    verification:
+      - method: inspection
+        shows: "`uv` works without a compiler on the platforms from the README, because `uv.lock` has a wheel for each package that offers one, and no setting such as `no-binary` turns wheels off."
+  python-layout-009:
+    level: should
+    rule: Keep one package per project, and split a second package into its own project when it has its own entry point or release.
+    reason: A project releases as one unit.
+    verification:
+      - method: inspection
+        shows: "`src/` has one package in it, and every entry point and every release of the project comes from that package."
+  python-layout-010:
+    level: must
+    rule: Keep generated files out of `src` unless the build creates them and the README lists the generator.
+    reason: A reader knows which files to edit.
+    verification:
+      - method: inspection
+        shows: A person wrote each file in `src/`, or the build creates it and the README says with which generator.

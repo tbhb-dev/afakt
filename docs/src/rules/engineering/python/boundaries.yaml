@@ -1,0 +1,75 @@
+---
+type: Rules
+title: Python boundaries
+description: Keep Python modules in import layers, with pure decision modules and test code in their own packages.
+x-afakt-id: 01mamf04xke42agkjqpz45zcew
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers the imports between modules of an afakt Python project that runs `import-linter`. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
+x-afakt-rules:
+  python-boundaries-001:
+    level: must
+    rule: Declare the project's modules in one `import-linter` `layers` contract, with the command layer on top and shared support code at the bottom.
+    reason: One contract shows the direction of every dependency.
+    verification:
+      - method: inspection
+        shows: One contract of the type `layers` lists every module of the project, from the commands in its first layer to the shared support code in its last one.
+  python-boundaries-002:
+    level: must
+    rule: Don't add an `ignore_imports` entry to pass a contract. Change the design so that the import isn't needed.
+    reason: An ignored import hides the boundary that the contract draws.
+    verification:
+      - method: inspection
+        shows: Each `ignore_imports` list is the same as before the change, or shorter.
+  python-boundaries-003:
+    level: must
+    rule: Set `unmatched_ignore_imports_alerting` to `error`, and delete an ignore entry when its import goes away.
+    reason: A stale entry would let the import return unnoticed.
+    verification:
+      - method: inspection
+        shows: "`unmatched_ignore_imports_alerting` is `error` in each contract that ignores an import, and the code still has every import on those lists."
+  python-boundaries-004:
+    level: must
+    rule: Put each decision in a pure module named `decisions` or `model` and let it import none of the process, network, or file-system modules.
+    reason: A pure module tests with plain values.
+    verification:
+      - method: inspection
+        shows: A function that decides something is in a file named `decisions.py` or `model.py`, and this file doesn't import a module for processes, files, or the network, such as `subprocess`, `pathlib`, or `socket`.
+  python-boundaries-005:
+    level: must
+    rule: Give each component its own contract when domain code needs another component's types, and don't move the code to a shared module.
+    reason: A shared module that holds domain code erases the layers.
+    verification:
+      - method: inspection
+        shows: Where domain code uses a type that belongs to another component, it imports it from there, and `[tool.importlinter]` has a contract for each of the two.
+  python-boundaries-006:
+    level: must
+    rule: Put only helpers with no domain concept in a support package, the bottom layer.
+    reason: A generic helper has any caller.
+    verification:
+      - method: inspection
+        shows: Each helper in the support package would fit a project about something else, because nothing in its name, parameters, or docstring is about afakt's own subjects, such as workloads.
+  python-boundaries-007:
+    level: must
+    rule: Keep test helpers in a `testing` package that production modules never import.
+    reason: Production code never loads fakes.
+    verification:
+      - method: inspection
+        shows: Fakes and other helpers for tests are in a package named `testing`, and no import outside the tests leads there.
+  python-boundaries-008:
+    level: must
+    rule: Import under `TYPE_CHECKING` only the names that a type annotation needs.
+    reason: The contract ignores those imports, so a runtime use would pass unchecked.
+    verification:
+      - method: test
+        program: //:hooks_test
+        shows: In an `if TYPE_CHECKING` block, `ruff` doesn't find a name that the code needs when it runs (`TC004`), or one without any use (`F401`).
+  python-boundaries-009:
+    level: should
+    rule: Keep a module's imports to the modules whose names it calls.
+    reason: Fewer imports mean fewer reasons to retest.
+    verification:
+      - method: test
+        program: //:hooks_test
+        shows: For each import, the `ruff` rule `F401` finds a use in the same file, or an entry in its `__all__`.
+      - method: inspection
+        shows: A changed file uses each imported name in its own code, and doesn't import one merely to offer it in `__all__`.

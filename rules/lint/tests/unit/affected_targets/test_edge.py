@@ -114,7 +114,8 @@ def test_deadline_timeout_group_kill_and_reap(
     ) == (124, b"")
     assert not mark.exists()
     stubborn = "import signal as s,time;s.signal(s.SIGTERM,s.SIG_IGN);time.sleep(10)"
-    assert edge.deadline([sys.executable, "-c", stubborn], 0.1, grace=0.1) == (124, b"")
+    # A child that hasn't ignored SIGTERM yet would die without SIGKILL.
+    assert edge.deadline([sys.executable, "-c", stubborn], 2, grace=0.1) == (124, b"")
     mocker.patch.object(edge, "_killpg", autospec=True, return_value=True)
     assert edge.deadline([sys.executable, "-c", "pass"], 5, reap_polls=1) == (0, b"")
 

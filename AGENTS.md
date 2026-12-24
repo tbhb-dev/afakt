@@ -73,4 +73,4 @@ Repository rules live in `docs/src/rules/`, one YAML file per topic. Run `grep -
 
 ## Commits and pull requests
 
-Use Conventional Commits and follow the [commit identity standard](docs/src/content/docs/knowledge/engineering/rules/commit-identity.md). Omit sign-off trailers. Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords. Close an issue only when evidence shows it meets its acceptance criteria.
+Use Conventional Commits and follow the [commit identity standard](docs/src/rules/engineering/commit-identity.yaml) and its [guide](docs/src/content/docs/knowledge/engineering/guides/commit-identity.md). Omit sign-off trailers. Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords. Close an issue only when evidence shows it meets its acceptance criteria.

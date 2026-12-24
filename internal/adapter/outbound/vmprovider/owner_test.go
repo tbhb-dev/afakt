@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/guest/rpc"
@@ -77,5 +78,34 @@ func TestOwnWorkspaceLeavesManaged(t *testing.T) {
 	err := plan.ownWorkspace(session)
 	if err != nil || len(requests) != 0 {
 		t.Fatalf("managed workload: %d requests, %v", len(requests), err)
+	}
+}
+
+// The guest's words about the workspace can end up on a terminal, so they come cut
+// and quoted.
+func TestOwnWorkspaceQuotesGuest(t *testing.T) {
+	t.Parallel()
+
+	local, remote := net.Pipe()
+	host, hostErr := rpc.New(local, false)
+	guest, guestErr := rpc.New(remote, true)
+
+	if errors.Join(hostErr, guestErr) != nil {
+		t.Fatal(hostErr, guestErr)
+	}
+
+	t.Cleanup(func() { _ = host.Close(); _ = guest.Close() })
+
+	go func() {
+		_ = guest.Serve(func(net.Conn, string, rpc.Request) error {
+			//nolint:err113 // A guest's text.
+			return errors.New("no\x1b[2J\n" + strings.Repeat("x", 1000))
+		})
+	}()
+
+	err := new(boot).ownWorkspace(host)
+	if err == nil || len(err.Error()) > 300 ||
+		!strings.HasPrefix(err.Error(), `workspace owner was not set: "no\x1b[2J\nxxx`) {
+		t.Fatalf("%.99v", err)
 	}
 }

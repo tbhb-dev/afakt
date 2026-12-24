@@ -6,7 +6,7 @@ x-afakt-id: 01maj5xj14f3cvvmg67s13221f
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T04:00:04Z"
+  at: "2026-12-24T16:41:57Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Responses, order: 6}
 ---
@@ -59,7 +59,7 @@ A caller that can wait, such as a workflow, asks again later. That's not another
 
 ## Finding a common cause
 
-The [fault catalog](#the-fault-catalog) says what each fault [can cause](../../rules/relations.md). The fault manager follows these links backward from the reported faults.
+The [fault catalog](#the-fault-catalog) says what each fault [can cause](../../guides/relations.md). The fault manager follows these links backward from the reported faults.
 
 1. **It waits 10 seconds (proposed)** after a new report, because a symptom often arrives before its cause. A restriction for an unavailable function doesn't wait.
 2. **If a reported fault can cause others that came after it or a short time before,** those are its symptoms. They stay in the history, but don't get an alarm or a response of their own.
