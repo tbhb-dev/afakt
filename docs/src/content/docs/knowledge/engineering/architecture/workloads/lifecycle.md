@@ -32,7 +32,7 @@ Most of the design follows from these rules:
 
 ## States
 
-![A workload starts in provisioning. create moves it to created. A start or a resume moves it to idle, and a launch moves it to busy, both also from created. It moves to exited when idle after a stop or because its main processes ended, and from busy when the launch ends. A start or a launch moves it from exited back to provisioning. From provisioning, created, idle, busy, and exited, a termination moves it to terminating, and then to terminated. A suspend does the same from exited.](./lifecycle.d2)
+![A workload starts in provisioning. create moves it to created. A start or a resume moves it to idle, and a launch moves it to busy, both also from created. From idle, it moves to exited after a stop or because its main processes ended, and from busy when the launch ends. A start or a launch moves it from exited back to provisioning. From provisioning, created, idle, busy, and exited, a termination moves it to terminating, and then to terminated. A suspend does the same from exited.](./lifecycle.d2)
 
 | State | Meaning | What runs |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Most of the design follows from these rules:
 - **A launch can only claim a workload that belongs to its agent.** A workload serves one agent, or no agent at all, from its creation to its end. For a machine from the [warm pool](#warm-pool), that's fixed when the workload claims it (proposed). Another agent needs a new workload, which can take over the workspace. That requires `create` to name the agent if a launch comes later (proposed). See [Workload identity](identity.md#from-the-workload-to-the-server).
 - **Any state except `terminated` can turn into `lost`,** and each one with a virtual machine into `quarantined`. The diagram leaves both states out.
 - **`quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the workload is `lost`, with the reason `quarantined`. When an operator accepts the risk and lifts the quarantine, it returns to its earlier state. A `busy` one then stops and is `exited`, because its launch has ended.
-- **A failed `start` leads back to `exited`** (proposed), with the reason. If a workload fails before ever reaching `created`, afakt moves it to `terminated`.
+- **A failed `start` leads back to `exited`** (proposed), with the reason. If a workload fails before ever reaching `created`, afakt terminates it.
 - **After a failed start, the disks stay if they have files from an earlier boot** (proposed). afakt changes nothing on them, and the next `start` checks them again. New disks have nothing to lose, so afakt never uses them again. After a failed [resume](#resume), only the copy goes, and the stored disks stay.
 
 `exited` also has an outcome:
@@ -154,7 +154,7 @@ The supervisor reports the end of step 7, and the server records the workload as
 
 ### Warm pool
 
-Booting takes time. A worker keeps virtual machines ready before anybody asks (proposed):
+Because booting takes time, a worker keeps virtual machines ready before anybody asks (proposed):
 
 - **They're alike in groups.** A group has one set of container images, one CPU architecture, one hypervisor, and one size (proposed). A workload with any other container image boots a machine of its own. For each group, the worker keeps at least one free machine, unless its configuration says otherwise. On macOS there's no pool (proposed), because each disk that arrives after the boot takes over a second.
 - **A claim takes one out of the pool,** and the worker boots a replacement at once. Until then, nothing of any workload has run in the machine, so the claim fixes which agent it serves. Workers never return a machine to the pool, because processes, memory, and secrets of the workload could still be in it.
@@ -217,7 +217,7 @@ The proxy then runs the reconcile loop, with the order from [Workload model](mod
 | Host | Any with the same CPU architecture | The one with the disks |
 | Agent | Any that may use the workspace | The same one |
 
-**afakt starts the same workload again until it suspends the workspace,** and after that creates a new one (proposed). With the delay in [Suspend and resume](#suspend-and-resume), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new.
+**afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the delay in [Suspend and resume](#suspend-and-resume), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new.
 
 **A running agent can take more than one message.** Between two of them, its program waits, and the workload stays `busy` and keeps its memory. After 5 minutes without a message, the server closes the program's input, and the program exits (proposed). It waits longer while somebody has a [preview](network-ingress.md#states) or the editor of the workload open. The next message is a new launch, which loads the conversation from the home folder.
 
@@ -258,19 +258,19 @@ These commands go through the guest, and a hostile guest can ignore them. For `s
 
 ## Exit
 
-When a main process ends, its container ends. Depending on the restart policy, afakt either restarts the container in the same virtual machine or stops it. Once the last main container has ended permanently, the workload ends too:
+When a main process ends, its container ends. If the restart policy requires it, afakt starts the container again in the same virtual machine. Once the last main container has ended permanently, the workload ends too:
 
-1. Host code reads the rest of the output, and stores it with the exit code.
+1. The host reads the rest of the output, and stores it with the exit code.
 2. Sidecars get `TERM`, in reverse order.
-3. Next, the guest sends workspace changes and `/output` (proposed). The supervisor writes them to the host, and nothing there reads what's in them. People can look at them later without a machine.
-4. After that, the guest ends remaining processes, saves its disks, and answers. [VM init](vm-init.md#shutdown) has the order.
-5. Then the supervisor destroys the virtual machine, writes down how the workload ended, and exits.
-6. With that, the workload is `exited`, with the outcome. Its disks stay on the host.
-7. A `delete` or the end of its lease moves it to `terminated`. With `run --rm`, that happens at once.
+3. The guest sends changes in the workspace and `/output` (proposed). The supervisor writes them to the host, and nothing there reads what's in them. People can look at them later without a machine.
+4. The guest ends its remaining processes, saves its disks, and answers. [VM init](vm-init.md#shutdown) has the order.
+5. The supervisor destroys the virtual machine, writes down how the workload ended, and exits.
+6. The workload is `exited`, with the outcome. Its disks stay on the host.
+7. A `delete` or the end of its lease triggers termination. With `run --rm`, that happens at once.
 
 - **Step 3 has 1 minute** (proposed), and the host has its own limit for the sizes. What doesn't arrive is missing, and the record says so. The files themselves are still on the disks.
 - **The host decides about the end,** because it has the restart policy. A guest that never reports the end of its command runs until its lease is over.
-- **A guest that doesn't save in time** loses its virtual machine all the same. The workload is `exited` then too, and its record says that the save isn't confirmed (proposed). The next boot repairs the file systems from their journals. Files that the guest hadn't synced can be missing.
+- **A guest that doesn't save in time** loses its virtual machine all the same. The workload is `exited` then too, and its record says that the save isn't confirmed (proposed). The next boot repairs the file systems from their journals. Files without a completed sync can be missing.
 - **An `app` or `temporal-worker` workload** gets to `exited` in the same way if its policy isn't `always`.
 - **An `empty` workload** has no command that could end. It gets there by a `stop`, or after a time without use.
 
@@ -313,7 +313,7 @@ The reason for the difference is what people expect. `run` stands for one comman
 
 ## Lease
 
-A lease limits the life of a workload. When the first of these runs out, afakt ends the workload:
+A lease limits the life of a workload. When the first of these runs out, afakt terminates it:
 
 | Limit | Counts | Change it with |
 | --- | --- | --- |
@@ -327,7 +327,7 @@ A lease limits the life of a workload. When the first of these runs out, afakt e
 
 ## Termination
 
-Run `delete` to end a workload permanently. It asks for a confirmation, which `--yes` skips. A running workload also needs `-f`, which stops it first. Here are the steps, in order:
+Use `delete` to terminate a workload. It asks for a confirmation, which `--yes` skips. A running workload also needs `-f`, which stops it first. In order:
 
 1. The server sets the state to `terminating`. From here on, launches and commands can't get in.
 2. The worker passes the request to the supervisor, which sets a timer. Then it sends the guest a request to shut down.
@@ -344,7 +344,9 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 | Between `TERM` and `KILL` for the guest's own processes | 1 second (proposed) |
 | The supervisor's timer | The grace period and 10 seconds (proposed) |
 
-**A `delete` keeps the workspace, unless the caller adds `--discard`** (proposed). `run --rm` discards only a workspace that it created itself. With `--local`, all files go. **A termination that keeps the workspace is a suspend** (proposed). The workload stops first, even while commands run, and the steps of a [suspend](#suspend) follow. Except for `quarantined`, that works from any state. afakt destroys the virtual machine even when the guest hasn't saved its disks in time, and then the workspace is `lost`.
+**A `delete` keeps the workspace, unless the caller adds `--discard`** (proposed). `run --rm` discards only a workspace that it created itself. With `--local`, all files go.
+
+**A termination that keeps the workspace is a suspend** (proposed). The workload stops first, even while commands run, and the steps of a [suspend](#suspend) follow. Except for `quarantined`, that works from any state. afakt destroys the virtual machine even when the guest hasn't saved its disks in time, and then the workspace is `lost`.
 
 **When a limit runs out, the supervisor starts the termination itself** and tells the server. It keeps the workspace.
 
@@ -353,7 +355,7 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 
 **The record stays.** It's how afakt answers what ran, with which image, and how it ended. `view` shows a `terminated` workload, and `list -a` includes it.
 
-**`prune` ends more than one workload at once:** all `exited` workloads of the caller in the current project. It asks first, unless there's `--yes`. `--filter` narrows the choice, and can occur more than once:
+**`prune` terminates workloads at once:** all `exited` workloads of the caller in the current project. It asks first, unless there's `--yes`. `--filter` narrows the choice, and can occur more than once:
 
 | Filter | Workloads |
 | --- | --- |
@@ -364,7 +366,7 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 
 ## Suspend and resume
 
-An `exited` workload doesn't use memory, but its disks take up space on one host, and only that host can start it. Suspending the workspace packs and stores the files, and moves the workload to `terminated`. Resuming creates a new workload on the same workspace, which can happen days later and on another host. As with a suspended Kubernetes [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/#suspending-a-job), what ran is gone, and nothing keeps its memory. Here, though, the files stay.
+An `exited` workload doesn't use memory, but its disks take up space on one host, and only that host can start it. Suspending the workspace packs and stores the files, then terminates the workload. Resuming creates a new workload on the same workspace, which can happen days later and on another host. As with a suspended Kubernetes [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/#suspending-a-job), what ran is gone, and nothing keeps its memory. Here, though, the files stay.
 
 The workspace has states of its own:
 
@@ -373,7 +375,7 @@ The workspace has states of its own:
 | `preparing` | afakt gets its image and makes its disks |
 | `attached` | A workload has its disks, also an `exited` one |
 | `suspending`, `resuming` | On the way |
-| `suspended` | No workload has it. The server's registry or a worker stores its disks |
+| `suspended` | No workload has it. Its disks are in storage |
 | `deleted` (proposed) | Somebody deleted it. Final |
 | `lost` | Its files no longer exist. Final, unless an operator restores an older copy |
 
@@ -417,13 +419,13 @@ A suspend starts when the virtual machine is gone. The guest saved the disks at 
 4. Before it mounts anything, the guest checks the generation. Then it mounts the disks. It doesn't run the setup script again.
 5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed), with the command of the launch if there is one.
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.
-7. Now the server records the workspace as `attached`, and the workload as `busy` with the launch, which starts. Without a launch, the workload is `idle`, and an `agent` workload then waits open as with `start --hold` (proposed).
+7. Now the server records the workspace as `attached`, and the workload as `busy` with the launch, which starts. Without a launch, the workload is `idle`, and afakt then holds an `agent` workload open as with `start --hold` (proposed).
 
 The database allows one live workload for each workspace. If two people resume the same one, the second gets `workload-busy`.
 
 | Failure | Result |
 | --- | --- |
-| Something fails before step 7 | afakt moves the new workload to `terminated`. The workspace is `suspended` again, at the same generation. The stored disks haven't changed, because the guest had a copy (proposed) |
+| Something fails before step 7 | afakt terminates the new workload. The workspace is `suspended` again, at the same generation. The stored disks haven't changed, because the guest had a copy (proposed) |
 | None of the workers and no registry has the disks | The workspace is `lost` |
 | No worker has the right architecture | The error is `platform-mismatch`, and the workspace is still `suspended` |
 
@@ -493,9 +495,9 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## Tests that have to pass
 
-- `run --local --rm` boots a virtual machine to run one command and return its exit code, without a server, a worker, or a database.
+- `run --local --rm` boots a virtual machine and runs one command, without a server, a worker, or a database. It returns the command's exit code.
 - `list`, `logs`, `exec`, `stop`, `start`, and `delete` work on a local workload with one container and on one with two.
-- When the command of a workload ends, its virtual machine stops within the time of a save, and `logs`, `diff`, and `wait` still work.
+- When the command of a workload ends, afakt destroys its virtual machine within the time of a save, and `logs`, `diff`, and `wait` still work.
 - After an end and a `start`, the ID, the files, and Docker's images are the same. The boot ID isn't.
 - A worker that restarts finds an `exited` workload as `exited`, and not as `lost`.
 - With a paused container, the guest agent still answers after more than 30 seconds, and `exec` works in another container.
@@ -519,7 +521,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **Does an ended workload start again under the same ID, on all its disks?** Recommendation: yes, as described. `exec` after the end then only takes a `start`, and `/tmp` and installed packages are still there. The other choice is to end the workload for good and continue the workspace in a new one. That's one way less to continue, but it loses those files, and a local workload has no workspace resource to continue with.
 - **Do `idle` and `busy` become one state, `running`?** A launch doesn't wait in a running workload anymore. The difference only says whether an agent works in it. The launch's own record says that too. Recommendation: yes, together with the change to the code. `exec` still needs `--allow-busy` during a launch.
 - **When does an agent's program end that waits for the next message?** The workload keeps its memory until then. Recommendation: after 5 minutes, as with the auto-suspend delay. The price is a boot before the next answer. Nobody has measured how often people come back later than that.
-- **Which way does the next launch of an agent take?** Recommendation: restart the same workload while it's there. After that, create a new workload, as in [Launches](#launches). A new workload each time would be simpler, and would pack and unpack the disks for each message that comes a little late.
+- **Which way does the next launch of an agent take?** Recommendation: start the same workload again while it's there. After that, create a new workload, as in [Launches](#launches). A new workload each time would be simpler, and would pack and unpack the disks for each message that comes a little late.
 - **Which command deletes a workspace?** Recommendation: `afakt workspace delete`, which refuses while a launch runs. For a workload that still exists, `delete --discard` does both.
 - **How long does afakt keep the disks of a suspended workspace?** Recommendation: until somebody deletes the workspace. A limit can come later, once there are numbers on their size.
 - **When does a workload count as in use?** Recommendation: as [Lease](#lease) proposes, because neither the idle timeout nor a suspend then ends a program that somebody started on purpose.

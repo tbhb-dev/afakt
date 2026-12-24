@@ -45,7 +45,7 @@ The guest agent watches which ports programs listen on, so that `afakt workload 
 | A list from the kernel, [`sock_diag`](https://man7.org/linux/man-pages/man7/sock_diag.7.html) | Everything that's there when the watch starts, and a comparison every 5 seconds |
 | `/proc/net/tcp` and its siblings | When the others aren't available |
 
-- **The BPF programs run while a program makes its call.** They capture the process ID, cgroup, socket cookie, and network namespace cookie alongside the address and port. A cookie identifies one object during a boot.
+- **The BPF programs run while a program makes its call.** They capture the process ID, cgroup, socket cookie, and network namespace cookie alongside the address and port. The kernel uses each cookie number only once during a boot.
 - **An event only starts a comparison** (proposed). In a test, one development server caused more than one event for one socket. A program that takes a port doesn't have to listen on it either. After an event, the guest agent looks at the kernel's list and reports what's there.
 - **The list repairs what an event missed.**
 - **The BPF programs come with [Process identity](process-identity.md).** Until then, the guest agent only compares lists, every 100 milliseconds as in today's code.
@@ -131,7 +131,7 @@ A **published port** makes one port of one workload available, and says for whom
 | The workload goes into quarantine | Any | `disabled` |
 | Somebody confirms it after an operator lifted the quarantine | `disabled` | `live`, or `waiting` |
 | The workload is `exited` (proposed) | `live` | `waiting`. After a `start`, the first two rows apply again |
-| Somebody unpublishes it, the workload ends as `terminated`, or the `port forward` command ends | Any | Deleted |
+| Somebody unpublishes it, the workload terminates, or the `port forward` command ends | Any | Deleted |
 
 A deleted preview answers `410`, forever.
 
@@ -162,10 +162,10 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 **The worker isn't on this path.** It can restart while a person uses a preview.
 
 - **A tunnel has a format of its own,** `afakt.tunnel.bytes.v1`. Channel 0 goes to the program, and channel 1 comes from it. [VM control API](vm-control-api.md#tunnels) describes the format.
-- **A message on channel 255 ends one direction,** while the other can go on. A client that has sent everything can still wait for the answer. In a prior test without this signal, the connection remained open after the client had finished, and took a slot from the next one.
+- **A message on channel 255 ends one direction,** while the other can go on. A client that has sent everything can still wait for the answer. In an early test without this signal, the connection remained open after the client had finished, and took a slot from the next one.
 - **`openPort` counts as one of the 16 calls to the guest** until the answer, so for a second at most.
 - **The guest can only answer.** It can't start a connection to a person. A tunnel with an ID that the proxy never sent gets `404`, and counts as a violation of the protocol. The third violation in 10 minutes leads to [quarantine](containment.md). A tunnel that's only late gets `404` too, but it only appears in the log.
-- **A guest that responds late, or not at all,** uses up its own places for connections, and no one else's.
+- **A guest that answers slowly, or not at all,** uses up its own places for connections, and no one else's.
 
 ### Check on the host
 
@@ -202,9 +202,9 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 
 - **Each connection is a WebSocket** to the server, `GET /api/v1/workloads/ID/ports/PORT/forward`, with `afakt.tcp.v1` as its protocol.
 - **The command creates a published port of the kind `forward`** if none exists yet. It deletes the port when it ends. Only the owner can use it. That way, a forward passes the same checks and leaves the same records as a preview.
-- **It binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, which would let a program in a workload read or overwrite the dashboard cookie.
-- **This is the simplest option for one person,** because the browser doesn't need to sign in.
-- **Authentication comes later.** Once the API enforces it, this route takes a token like every other one.
+- **The command binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, which would let a program in a workload read or overwrite the dashboard cookie.
+- **This is the simplest way for one person to see a page,** because the browser doesn't need to sign in.
+- **Authentication comes later.** Once the API has it, this route takes a token like every other one.
 - **UDP support (later)** adds `--udp` with the protocol `afakt.udp.v1`, where each binary message contains one packet.
 
 **With `--local`, there's no server and no published port.** `afakt` opens a stream for each connection through the control socket. Whoever can use the workload's folder can use its ports. The supervisor passes the bytes to the proxy, and steps 4 to 6 are the same.
@@ -215,7 +215,7 @@ A preview renders a workload's web page in the browser. Nobody has reviewed that
 
 Inside `afakt server`, the **preview proxy** serves all previews on a separate port. Its planned setting is `server.preview_address`. On the internet, a gateway in front can handle HTTPS for `*.preview.example.com` and forward requests without replacing server-side checks.
 
-Internally, it wraps Go's [`ReverseProxy`](https://pkg.go.dev/net/http/httputil#ReverseProxy). Instead of dialing TCP, it opens a tunnel to the port.
+The preview proxy is Go's [`ReverseProxy`](https://pkg.go.dev/net/http/httputil#ReverseProxy). Instead of dialing TCP, it opens a tunnel to the port.
 
 ### Address
 
@@ -240,18 +240,18 @@ By itself, the address opens nothing. For each request, the server verifies the 
 
 1. Opening the preview in the dashboard triggers `POST /api/v1/published-ports/ID/handoffs`.
 2. After checking the dashboard's session and the rules, the server writes an audit record and returns a code. It's valid for 30 seconds, and only for this preview's host and this dashboard session. The server stores only its hash.
-3. In a form body, the dashboard posts the code to `/_afakt/enter` on the preview's host in a new tab with `noopener noreferrer`. That keeps the code out of URLs, browser history, `Referer` headers, and logs. The dashboard's content security policy must list preview hosts under `form-action`.
-4. Exchanging the code yields a cookie valid only for this host, with a `303` redirect to `/`. That cookie is `__Host-afakt-pv`, with `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/`. With `Strict`, browsers wouldn't send it on the redirect following a cross-site form.
+3. In a form body, the dashboard posts the code to `/_afakt/enter` on the preview's host in a new tab with `noopener noreferrer`. The code never appears in URLs, browser history, `Referer` headers, or logs. The dashboard's content security policy must list preview hosts under `form-action`.
+4. The server exchanges the code for a cookie valid only for this host and responds with a `303` redirect to `/`. That cookie is `__Host-afakt-pv`, with `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/`. With `Strict`, browsers wouldn't send it on the redirect following a cross-site form.
 5. Thereafter, the server checks each request (including images, scripts, and WebSockets) for the cookie and viewer permission. It caches the answer for up to 30 seconds.
 
-**Direct visits,** such as from a bookmark or a chat, hit the dashboard first at `/previews/enter?to=HOST/PATH`. Passing `to` grants nothing. After sign-in, the dashboard redirects back with a code. People already signed in don't notice the detour.
+**Someone who opens the address directly,** from a bookmark or a chat, goes to the dashboard first, at `/previews/enter?to=HOST/PATH`. Passing `to` grants nothing. After sign-in, the dashboard redirects back with a code. People already signed in don't notice the detour.
 
 ### Preview sessions
 
 - **The cookie only has a random ID.** The server keeps the session in its database, so it outlasts a server restart.
 - **It belongs to one person and one published port,** tied to one dashboard session.
 - **It lasts up to 12 hours.** It ends earlier if the person signs out of the dashboard or loses access, or if the published port or the share ends.
-- **The server closes open streams at once** in these cases. It doesn't wait until the 30 seconds are over. In tests, closing took milliseconds.
+- **The server closes open streams at once** in these cases. It doesn't wait until the 30 seconds are over. In tests, closing took a few milliseconds.
 - **A script can send an afakt token** in the `Authorization` header. The server removes it before the request goes to the workload.
 - **Previews need a server with authentication.** While that's turned off, the server doesn't open the port for previews (proposed).
 
@@ -305,7 +305,7 @@ Paths under `/_afakt/` belong to the server. The program never sees a request fo
 | WebSocket | Works. The server opens it with HTTP/1.1 at the program, also if the browser uses [HTTP/2](https://www.rfc-editor.org/rfc/rfc8441) for it |
 | Live reload | Works without a change to the program, because the page connects to its own host. A project that sets a fixed host or port for it, such as `server.hmr.clientPort` in Vite, has to remove that. When the program stops, the server closes the WebSocket, and the page loads again once the program is back |
 | Server-sent events, streams, long polls | Work, because nothing on the path waits for more data. An open answer has no time limit, only the one for idle connections |
-| Large uploads | The server passes them on as they arrive. If the program lags behind, the browser sends at a lower rate |
+| Large uploads | The server passes them on as they arrive. If the program reads at a low rate, the browser slows down |
 | Parallel requests | On the same computer, the server speaks HTTP/1.1, and a browser opens 6 connections to a host at most. Each preview has its own 6 |
 | Service workers | Work. When a published port ends, the server answers `410` with [`Clear-Site-Data`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data)`: "cache", "storage"`. A service worker can still show pages that it has stored, but it can't reach the program |
 | Messages between windows, with `postMessage` | Previews open in a tab with `noopener`, and the dashboard sends `Cross-Origin-Opener-Policy: same-origin`. Neither listens to the other |
@@ -346,10 +346,10 @@ The editor runs in a container of its own, named `editor`. afakt adds it on requ
 | Language servers, such as for Go | Run in the editor's container, without the tools of the workload | Have the workload's tools |
 
 - **Image.** afakt builds it on its own [Ubuntu base image](container-images.md#base-images), with a fixed version of code-server, 4.151.0 at first. Builds verify the package's SHA-256 before the host attaches the image as a disk. code-server's own image isn't usable, because it contains a `setuid` program and listens on all addresses.
-- **User.** Run user 1000 owns it, so saved files match the agent's owner.
-- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the workload enters `terminated`. Root filesystem mounts are read-only, with no access to task logs or Docker's socket.
+- **User.** The editor runs as user 1000, so saved files have the same owner as the agent's.
+- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the workload terminates. The root filesystem is read-only. The container has no access to task logs or Docker's socket.
 - **Network.** Sharing the workload's network ensures extension downloads follow [network policies](network-policies.md).
-- **Socket.** Rather than opening a port, code-server listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. No other container mounts that folder (`/run/afakt/editor/ID/` in the guest). Read-only [`/.afakt`](container-filesystem.md#paths) includes an empty `editor` folder for this mount. Step 5 of the [path](#path-of-a-connection) connects the guest agent to this socket. `openPort` supports port numbers only so far, and needs a way to name a socket.
+- **Socket.** Rather than opening a port, code-server listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. No other container mounts that folder (`/run/afakt/editor/ID/` in the guest). Read-only [`/.afakt`](container-filesystem.md#paths) includes an empty `editor` folder for this mount. In step 5 of the [path](#path-of-a-connection), the guest agent connects to this socket. `openPort` supports port numbers only so far, and needs a way to name a socket.
 - **Options.** `--auth none`, `--disable-proxy`, `--disable-telemetry`, and `--disable-update-check`. Without `--disable-proxy`, code-server's path `/proxy/PORT` would expose every port in the workload past the published ports. In a test, it returned `403` with the option. afakt's image also leaves out the Copilot runtime that code-server starts by itself.
 - **Workspace trust stays on.** VS Code asks before running folder settings, because agents can write to `.vscode/`.
 
@@ -362,14 +362,14 @@ The editor runs in a container of its own, named `editor`. afakt adds it on requ
 In the editor, terminals should open in the workload's container, which has the tools. VS Code accepts any program as its terminal. It doesn't need an extension. Machine settings put `/.afakt/bin/afakt-term` in `terminal.integrated.profiles.linux` and select it with `defaultProfile.linux` and `automationProfile.linux` (for tasks and debugging). A test showed they override user and folder settings.
 
 1. `afakt-term` connects to `/.afakt/term.sock`, where the guest agent listens for this editor. It sends the size of the terminal and the working folder.
-2. Next, the guest agent sends `openTerminal` to the host with `editor_id`, `dir`, and `tty_size`. The `editor_id` is the ID that the guest agent made for this start of the editor's container (proposed). Proxy code passes that to the server.
-3. Handling it as an ordinary [`exec`](command-execution.md), the server requires a running editor. Whoever started the editor still needs `workloads.editor.start`, and `workloads.exec-busy` during a launch. Audit records log `via: editor`.
-4. After receiving the request, the server sends the `exec`, and the guest agent connects its terminal to `afakt-term`.
+2. The guest agent sends `openTerminal` to the host with `editor_id`, `dir`, and `tty_size`. The `editor_id` is the ID that the guest agent made for this start of the editor's container (proposed). The proxy passes that to the server.
+3. The server treats it as an ordinary [`exec`](command-execution.md). The editor has to be running. Whoever started the editor still needs `workloads.editor.start`, and `workloads.exec-busy` during a launch. Audit records log `via: editor`.
+4. The server sends the `exec`, and the guest agent connects its terminal to `afakt-term`.
 5. Once the terminal closes, the guest agent sends `HUP`, and `KILL` after 5 seconds. `container.stop` on the editor's container does that for all its terminals (proposed). Closed tabs would otherwise use up the 16 tasks.
 
 On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 125.
 
-- **`openTerminal` would be the only request from the guest that starts something on the host.** The guest picks the moment. Permission comes from the right to start the editor. Any caller outside a running editor's socket lacks access, and audit records say `via: editor` because they can't confirm a person typed the command.
+- **`openTerminal` would be the only request from the guest that starts something on the host.** The guest picks the moment. Permission comes from the right to start the editor. Only the socket of a running editor can ask. The audit record says `via: editor`, because it can't prove a person typed the command.
 - **It isn't a boundary.** In tests, New Terminal, shortcuts, shell tasks, and debugging used `afakt-term`. Someone can still pick another terminal profile such as `bash` to open a shell in the editor's container. Tasks of the type `process`, extensions that name their own shell, Git hooks, and language servers run there too.
 - **VS Code blocks each terminal until the person accepts folder trust.**
 
@@ -385,7 +385,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
 - **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](lifecycle.md#suspend-and-resume) the workload because of the time (proposed).
-- **When the workload enters `terminated`,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
+- **During workload termination,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
 - **A launch doesn't stop it.** The editor isn't a launch, so the workload isn't `busy` because of it. During a launch, its traffic counts as the launch's, like that of every program in the workload.
 
 ## Sharing
@@ -409,7 +409,7 @@ A deployment can lower these times.
 2. Close their preview sessions and open streams at once.
 3. Write an audit record without delaying the first two steps.
 
-All shares of a published port end when somebody unpublishes it or the workload enters `terminated`. A `disabled` port rejects its shares. If a person loses their account, or their place in a group, their sessions end within 30 seconds. If somebody takes away the access directly, they end at once.
+All shares of a published port end when somebody unpublishes it or the workload terminates. Shares of a `disabled` port don't work. If a person loses their account, or their place in a group, their sessions end within 30 seconds. If somebody takes away the access directly, they end at once.
 
 ### People outside the network
 
@@ -480,8 +480,8 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 
 | Record | Written | Without it |
 | --- | --- | --- |
-| A person publishes a port, or confirms it | Before the change | It fails |
-| A published port follows a restart, turns `disabled`, or the server deletes it | Before the change | It happens anyway |
+| Publishing or confirming a port | Before the change | It fails |
+| A published port follows a restart, becomes `disabled`, or gets deleted | Before the change | It happens anyway |
 | A share starts | Before the change | It fails |
 | A share ends | At the time | It ends anyway |
 | A preview session starts | Before the server sets the cookie | It fails |
@@ -510,7 +510,7 @@ These numbers are a proposal:
 | Upload in one request | 1 GiB. A setting | `413` |
 | Bandwidth | A limit for each workload that nothing else shares. No number yet | It gets slower |
 
-**They have their own part of the guest connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest connection: 144 streams, and a window of 9 MiB for the connection.
+**They have their own part of the guest connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, a few open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest connection: 144 streams, and a window of 9 MiB for the connection.
 
 **On the supervisor connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a cap, and the bandwidth limit covers the total.
 
@@ -525,17 +525,17 @@ These numbers are a proposal:
 | The supervisor connection breaks | Close. New ones fail at once | A page that tries again |
 | The guest connection breaks | Close | The same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
 | The supervisor or the proxy crashes | Close | The workload is `lost`, and the preview returns `410` |
-| The workload enters `terminated` | Close | `410`, forever. A new workload has new published ports |
+| The workload terminates | Close | `410`, forever. A new workload has new published ports |
 | Over the connection limit | Continue | `429` for new ones |
 
 ### Quarantine
 
 **The server doesn't wait for the host.** It has the record of the quarantine and opens all connections, so it can close them by itself:
 
-1. Record the quarantine on the workload.
-2. Turn off all published ports of the workload. From here on, no connection opens, even before the supervisor knows.
+1. Record the quarantine in the workload's record.
+2. Set all published ports of the workload to `disabled`. From here on, no connection opens, even before the supervisor knows.
 3. Close all open streams. WebSockets receive close code 1001 or 1011, and port forwards end as if the program had closed them.
-4. End all preview sessions and mark all shares off. The shares stay in the database, but nobody can use them.
+4. End all preview sessions and disable all shares. The shares stay in the database, but nobody can use them.
 5. Write the audit records. Every step runs without waiting for one.
 
 Viewers get the page with `503`. A page with live reload that tries to connect again gets the same answer, and stops. [Containment](containment.md#quarantine) has the steps on the host.
@@ -558,12 +558,12 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 - **Requests between sites.** Check that a form from one preview to another and a preview in a frame both get `403`. Calls from a preview to the API or editor must also get `403`.
 - **Headers.** Confirm no cookie or token of afakt reaches the program, and that the program's own pass through.
 - **Local names.** Test `*.preview.localhost` and `Secure` cookies without HTTPS in Chrome, Firefox, and Safari on each system.
-- **Guest behavior.** Send a tunnel with an ID that nobody sent, and test a guest that stops answering.
+- **Guest behavior.** Send a tunnel with an ID that nobody sent, and test a guest that never answers.
 - **Editor checks.** Confirm it doesn't open a TCP port. It must also return `403` for `/proxy/PORT` and refuse `openTerminal` when no editor is running.
 
 ## In the first iteration
 
-**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. Guest [calls for ports](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/guest/rpc/ports.go) compare `/proc/net/tcp` every 100 milliseconds and only connect over IPv4. No command opens a port with them yet. Returning `404` on the preview port, the server [doesn't expose previews yet](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/bootstrap/server/run.go#L136-L141).
+**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. Guest [calls for ports](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/guest/rpc/ports.go) compare `/proc/net/tcp` every 100 milliseconds and only connect over IPv4. No command opens a port with them yet. The server's preview port [returns `404`](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/bootstrap/server/run.go#L136-L141).
 
 The parts come in this order:
 
@@ -574,10 +574,10 @@ The parts come in this order:
 ## Open questions
 
 - **Do previews work before the API has authentication?** Recommendation: no. A person can use `port forward` until then. The code in a preview could otherwise call an API that accepts unauthenticated requests.
-- **What happens when another program takes a published port?** Recommendation: turn off the published port, as this page describes. The other option is a new address after each restart.
+- **What happens when another program takes a published port?** Recommendation: set the published port to `disabled`, as this page describes. The other option is a new address after each restart.
 - **May an agent publish a port without asking?** Recommendation: yes, for the owner only.
 - **Does the editor get a container of its own?** Recommendation: yes. The alternative is to run it as a task in the workload's container. Terminals, tasks, and language servers would then have the workload's tools, and `openTerminal` wouldn't be necessary. Starting the editor would count as permission for everything that it runs, without a record for each command. It would also need access to `/dev/pts`, which other tasks don't have.
-- **May the editor request a terminal from the host?** Recommendation: yes, if it has its own container, as the only exception to the rule that a guest can't start anything on the host. The server decides and writes the record before the terminal starts. Choosing no instead means the editor runs in the workload's container, with no request from a guest starting anything, because checking terminals doesn't limit what the editor's tasks and extensions run and the exception gains little. Starting the editor would then need the same permission as `exec`, and `workloads.exec-busy` during a launch. The call and the kind `editor` stay out of the schemas until this question has a decision.
+- **May the editor request a terminal from the host?** Recommendation: yes, if it has its own container, as the only exception to the rule that a guest can't start anything on the host. The server decides and writes the record before the terminal starts. If the answer is no, the editor runs in the workload's container, and no request from a guest starts anything. Checking terminals can't limit what the editor's tasks and extensions run. The exception gains little for that reason. Starting the editor would then need the same permission as `exec`, and `workloads.exec-busy` during a launch. The call and the kind `editor` stay out of the schemas until this question has a decision.
 - **How do language servers in the editor get the workload's tools?** Recommendation: not at first. Tasks and debugging go through `afakt-term`. Nobody has tested debugging between two containers yet.
 - **Can previews of different people share a domain?** They could set cookies for each other. Recommendation: accept that while afakt runs for one person. Before more people use a server, give previews a domain on the Public Suffix List. Renaming the programs' cookies in the proxy would break pages that read them.
 - **Do all browsers open `*.preview.localhost`?** On a Mac, Chromium, Firefox, and Safari did in a test, and sent a `Secure` cookie without HTTPS. Recommendation: use it, and test the `__Host-` cookie, Linux, and Windows before relying on it.

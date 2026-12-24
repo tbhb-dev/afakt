@@ -85,7 +85,7 @@ All workload pages use these words in this sense.
 | **Adopt** | Take over a running supervisor after a restart of the worker |
 | **`idle`**, **`busy`** | Started workload states: without a launch, and with one |
 | **`exited`** | The state after the end of the command, or after a `stop`. The virtual machine is gone, and the disks are still on the host |
-| **Suspend** | Pack the workspace of an `exited` workload, store it, and end the workload permanently. That frees the space on the host |
+| **Suspend** | Pack the workspace of an `exited` workload, store it, and terminate the workload. That frees the space on the host |
 | **Resume** | Continue with a suspended workspace, in a new workload |
 | **Termination** | The planned end of a workload. Its virtual machine goes, and its record stays. The command is `delete` |
 | **`lost`** | The unplanned end of a workload, such as when its guest or its supervisor stops answering |
@@ -209,7 +209,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 
 These numbers only bound the document. Policy sets the real ones for containers, CPUs, and memory.
 
-afakt checks the size first. Then it checks nesting levels, value counts, duplicate names in an object, and invalid UTF-8. The schema comes next, and then the preceding rules. A document that breaks the schema doesn't get to the rules, so a second try can show new problems. afakt reports up to 64 of them at once, each with its place in the document:
+afakt checks the size first. Then it checks for excess nesting or values, duplicate names in an object, and invalid UTF-8. The schema comes next, and then the preceding rules. A document that breaks the schema doesn't get to the rules, so a second try can show new problems. afakt reports up to 64 of them at once, each with its place in the document:
 
 ```text
 /containers/0/mounts/0/volume: names no volume
@@ -223,7 +223,7 @@ A **template** is a separate resource that fills in part of a spec. It belongs t
 - **Order.** The template's fields come first, then those of the caller's file, and then the flags. A list from the caller replaces the whole list of the template. afakt doesn't merge lists by name.
 - **Record.** The workload stores the filled-in spec, with the name, version, and digest of the template beside it. The settings that the server worked out, for security and add-ons, are there too. A new version doesn't change existing workloads.
 - **Policy.** The policy check reads the filled-in spec, so a template can't get around a rule.
-- **Home folder.** A template doesn't know the user of the image. Its paths start with `~/`.
+- **Home folder.** A template's paths start with `~/` because it doesn't know the user of the image.
 
 A template is the right place for what a kind of project always needs. One for Bazel puts a scratch volume at `~/.cache/bazel`, and one for projects with Docker lists the add-on.
 
@@ -237,7 +237,7 @@ An agent's profile belongs to each launch. It sets the harness, the models, the 
 
 ## Types
 
-Setting the defaults once, the type can't change later.
+The type sets the defaults and can't change later.
 
 | Type | Main containers | Ends | `restart_policy` | Security preset |
 | --- | --- | --- | --- | --- |
@@ -249,7 +249,7 @@ Setting the defaults once, the type can't change later.
 
 An `empty` or `agent` workload can omit `containers`. afakt then adds one named `main`.
 
-**Ending differs from termination.** Afterwards, the workload is `exited` and has no virtual machine, while its files stay. Only an expired lease or `delete` moves it to `terminated`.
+**An end leaves a workload `exited`.** It has no virtual machine, but its files stay. The lease or a `delete` terminates it.
 
 Main containers without an image also get a default from the type (proposed). For `agent`, that's afakt's private image with the harnesses. Other types use the public `base-ubuntu`, as do init containers without an image. See [Container images](container-images.md#images-with-agents).
 
@@ -265,13 +265,15 @@ Main containers without an image also get a default from the type (proposed). Fo
 2. A sidecar lets the next one start as soon as its startup probe passes. Without a probe, that's at once.
 3. All main containers start together.
 
-At a stop, the main containers get `TERM` first. The sidecars follow in reverse order. A database then stops after the program that uses it. Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the preceding example, `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`. **Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `never` fails the workload, and the other two policies try again.
+At a stop, the main containers get `TERM` first. The sidecars follow in reverse order. A database then stops after the program that uses it. Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the preceding example, `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
+
+**Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `never` fails the workload, and the other two policies try again.
 
 **The host decides, and the guest carries out.** The reconcile loop runs in the workload proxy, so a local workload has it too, without a worker. The guest agent creates, starts, and stops containers when the host asks, and reports what happened. If the guest made those decisions, it could lie about them. [Supervision](supervision.md) has the loop's place among the processes.
 
 ### User of the main process
 
-Commands run as the run user, and a launch as the user from its profile. Both are under Landlock. For the main process, the [preset](security-presets.md) decides, because some images need their own user. `postgres` starts as root and prepares its data folder before changing to a user without rights.
+Commands run as the run user, and a launch as the user from its profile. Both are under Landlock. For the main process, the [preset](security-presets.md) decides, because many images need their own user. `postgres` starts as root and prepares its data folder before changing to a user without rights.
 
 | Preset | User of the main process | Landlock |
 | --- | --- | --- |
@@ -287,7 +289,7 @@ Commands run as the run user, and a launch as the user from its profile. Both ar
 | `startup_probe` | Has the container started? | The next container waits for it |
 | `readiness_probe` | Is the container ready for work? | Shows in the status |
 
-A probe is either `exec`, a command that passes with exit code 0, or `tcp`, a port that has to accept a connection on localhost. The guest agent makes that connection, while no HTTP probe exists because the host has no route into the guest's network. `exec` with `curl` does the same. afakt has no liveness probe either, so a program that hangs doesn't restart by itself.
+A probe is either `exec`, a command that passes with exit code 0, or `tcp`, a port that has to accept a connection on localhost. The guest agent makes that connection. afakt has no HTTP probe, because the host has no route into the guest's network. `exec` with `curl` does the same. afakt has no liveness probe either, so a program that hangs doesn't restart by itself.
 
 Probe results come from the guest. afakt shows them and waits for them, but grants nothing because of one.
 
@@ -405,7 +407,7 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 **The direction is the reverse, though.** In Kata, the host connects to the agent. In afakt, the guest agent connects to the host, and nothing in the guest waits for a connection from outside.
 
-**afakt doesn't follow the [Container Runtime Interface](https://kubernetes.io/docs/concepts/containers/cri/) (CRI)** of Kubernetes. That interface expects an IP address for each pod, a runtime that pulls images, and one endpoint for a whole node. afakt has none of them. It borrows only what fits, such as creating a container apart from starting it and matching the log format, plus a grace period before `KILL` and a count of restarts. An adapter for a whole host could come later, to run the CRI tests against afakt's containers (proposed).
+**afakt doesn't implement the [Container Runtime Interface](https://kubernetes.io/docs/concepts/containers/cri/) (CRI)** of Kubernetes. That interface expects an IP address for each pod, a runtime that pulls images, and one endpoint for a whole node. afakt has none of them. It borrows only what fits. The parts are a separate create and start, a grace period before `KILL`, a restart count, and the log format. An adapter for a whole host could come later, to run the CRI tests against afakt's containers (proposed).
 
 ## Agents that a provider runs
 
@@ -452,8 +454,8 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 ## Open questions
 
 - **Does a workload have a list of containers?** This page depends on it, but nobody has decided it yet. Recommendation: yes, and start with one container. The same spec then describes one container or more, and its fields don't have to change later.
-- **May commands and launches connect to the ports that other containers declare?** Otherwise, each launch has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and the guest agent's ports remain unexposed. See [Container hardening](container-hardening.md).
-- **How often does a probe run, and after what number of tries does it fail?** The spec has no fields for that. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
+- **May commands and launches connect to the ports that other containers declare?** Otherwise, each launch has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and the guest agent's ports stay closed. See [Container hardening](container-hardening.md).
+- **How often does a probe run, and after how many tries does it fail?** The spec has no fields for that. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
 - **How does afakt store templates, and which commands manage them?** The rules under [Templates](#templates) don't cover the table and the commands. Recommendation: design both before the first `create --template`.
 - **Does afakt run the tools of agents that a provider hosts?** Recommendation: not now. Before that, these points need an answer:
   - which launch a provider's session belongs to, so that audit records and quotas are right,

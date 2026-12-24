@@ -57,7 +57,7 @@ The launcher and `catatonit` are static programs that don't need any file from t
 
 | Container | Process 1 | When it ends |
 | --- | --- | --- |
-| With a command, from the spec or the image | The command. The launcher starts it and exits | The container ends |
+| With a command, from the spec or the image | The command. The launcher becomes it with `execve` | The container ends |
 | Main container of an `agent` workload | The program that runs the agent, from the launch | The container ends, and with it the launch |
 | With `hold`, as in an `empty` workload | `catatonit -P` | It doesn't end by itself. A `stop` ends it |
 | `debug-ID` | The shell of the toolbox. See [Debug containers](command-execution.md#debug-containers) | The container ends |
@@ -81,11 +81,11 @@ The launcher is small, and stays so. Every main process and every command starts
 
 1. **Mark all open files but input, output, and error output,** so that none of them gets to the command.
 2. **Open the folders that the command may write to,** without following links. In a test, root in a container replaced `/var/tmp` by a link to `/etc`, and a launcher that followed it opened `/etc` to the next command. If one of the work folders is a link, the launcher gives up. [Container hardening](container-hardening.md#files) has the rule for links at the top, such as `/bin`.
-3. **Apply the Landlock rules,** if the settings have any. It doesn't need extra rights for that, because `no_new_privs` is on by then.
+3. **Apply the Landlock rules,** if the settings have any. It doesn't need privileges for that, because `no_new_privs` is on by then.
 4. **Change to the working folder.** This happens with the user and the limits of the command. For `runc`, the guest agent always names `/`, so a path from a request never gets there.
 5. **Become the program,** with `execve`. No process of afakt is left, so signals and the exit code belong to the command.
 
-The launcher gets its request as an argument (proposed), containing the Landlock rules plus the working folder and the command. The guest agent checks the version of Landlock itself, before it starts anything. Below version 6, the start fails with `landlock_unavailable`. afakt's own kernel has version 10 or later, which supports the limits on this page. Only the kernel for GPUs on Windows is between the two, and [Container hardening](container-hardening.md#kernel-versions) lists what's missing there.
+The launcher gets its request as an argument (proposed), containing the Landlock rules plus the working folder and the command. The guest agent checks the version of Landlock itself, before it starts anything. Below version 6, the start fails with `landlock_unavailable`. afakt's own kernel has version 10 or later, which supports all the limits. Only the kernel for GPUs on Windows is between the two, and [Container hardening](container-hardening.md#kernel-versions) lists what's missing there.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -112,7 +112,7 @@ The guest agent creates containers once the workspace is complete, because they 
 
 **Only the image's files are up to the guest.** It looks up names of users and groups there, and the home folder. The host resolves everything else, including the image's `Entrypoint` and `Cmd`.
 
-**A repeated `container.create` is harmless.** Duplicate requests receive the first answer. Different requests under a name in use fail with `container_exists`. Unlike later calls, the first `container.create` after a boot keeps the container's writable layer from the prior boot while replacing its settings (proposed). Each launch in a workload gets its own command that way.
+**A repeated `container.create` is harmless.** Duplicate requests receive the first answer. Different requests under a name in use fail with `container_exists`. The first `container.create` after a boot has an exception (proposed). If the container exists from the earlier boot, afakt keeps its writable layer and replaces its settings. Each launch in a workload gets its own command that way.
 
 **A create takes 10 minutes at most,** or up to an hour if the request says so. Most of it goes to the first copy of a big image home. [Container filesystem](container-filesystem.md) describes that copy.
 
@@ -144,7 +144,7 @@ The settings start from the [defaults of containerd](https://github.com/containe
 
 ## Commands from exec
 
-For each `exec` or `shell`, the guest agent checks that the container runs and creates the log. It then calls `Exec` on the containerd client with the ID of the command. Shims have `runc` start the launcher beside process 1. Commands share the namespaces, mounts, and memory limits of the main process, while their user and Landlock rules come from [Security presets](security-presets.md#of-each-task).
+For each `exec` or `shell`, the guest agent checks that the container runs and creates the log. It then calls `Exec` on the containerd client with the ID of the command. Shims have `runc` start the launcher beside process 1. Commands share the main process's namespaces, mounts, and memory limits. Their user and Landlock rules differ, as [Security presets](security-presets.md#of-each-task) describes.
 
 | Task | User | Working folder |
 | --- | --- | --- |
@@ -182,10 +182,10 @@ The shim keeps open the ends of a task's pipes, or its terminal. It copies the o
 
 - **The log belongs to one task.** The guest agent creates it with `O_EXCL`, and next to it stores a hash of the request. The same request a second time finds the existing task, while a different request with the same ID fails.
 - **No container can see the logs.** They're in the guest's own `/var/lib/afakt/tasks` (proposed), and no container mounts that folder.
-- **When the guest agent is down, the pipes keep output.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing. In the first version, the workload [ends after such a crash](vm-init.md#when-the-guest-agent-crashes) all the same.
+- **The pipes preserve all output while the guest agent is down.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing. In the first version, the workload [ends after such a crash](vm-init.md#when-the-guest-agent-crashes) all the same.
 - **The input remains open meanwhile,** because the shim keeps it open. The end of the input is a call to containerd, and never a side effect of a crash.
 
-**The exit code comes last.** For a main process, all other processes in the container have ended by then, so the log is complete. A command from `exec` can leave children behind that keep writing to its output. After its first process has ended, the guest agent reads what's left for up to 1 second, and then writes the exit code (proposed). Nobody reads what such children print later.
+**The exit code comes last.** For a main process, all other processes in the container have ended by then, so the log is complete. A command from `exec` can leave children behind with its output pipes still open. After its first process has ended, the guest agent reads what's left for up to 1 second, and then writes the exit code (proposed). Nobody reads what such children print later.
 
 **A signal counts as 128 plus its number,** which is all that containerd reports. [Limits of this design](#limits-of-this-design) says what follows from that.
 
@@ -226,7 +226,7 @@ A program of afakt's own as process 1 could do more. These points are the price 
 
 | Case | What happens |
 | --- | --- |
-| **A command returns 137 itself** | It looks as if `KILL` had ended it. Every code from 129 on does the same |
+| **A command returns 137 itself** | It looks as if `KILL` had ended it. Every code from 129 on looks like a signal too |
 | **The program of a command doesn't exist** | The start succeeds, and the exit code is 127. A program that returns 127 looks the same. Only the message on the error output tells them apart |
 | **An `exec` leaves processes behind** | They run until the container ends, and count against its memory. They keep the user and the Landlock rules of the command |
 | **`KILL` for a command from `exec`** | It reaches the first process, and not its children |
@@ -264,7 +264,7 @@ See [VM control API](vm-control-api.md#containers) for the errors of `container.
 | Root in the container overwrites `runc` while it enters (CVE-2019-5736) | 695,050 tries against 100 commands failed |
 | A large `/etc/passwd` in the image makes `runc` slow (CVE-2026-135844) | `runc` only reads the file when `HOME` is missing. afakt always sets it |
 
-An escape enters the guest, and the virtual machine is still the boundary.
+If a program escapes, it ends up in the guest, and the virtual machine is still the boundary.
 
 ## Tests that have to pass
 

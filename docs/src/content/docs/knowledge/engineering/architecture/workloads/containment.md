@@ -144,7 +144,7 @@ The guest always connects to the host, and never the other way around. That isn'
 
 - **The guest has no listener** for the host, so there's one less thing in it to attack.
 - **Cutting a workload off is simple.** The supervisor closes its end and refuses new connections. Nothing in the guest has to take part.
-- **A guest can't come back by itself** after a pause or from a saved copy, because the supervisor checks which connections to accept.
+- **A guest can't come back by itself** after a pause or from a saved copy, because the supervisor chooses which connections to accept.
 
 ### Forensic data
 
@@ -220,7 +220,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 - The supervisor crashes between each pair of steps of a quarantine. The virtual machine is gone, and the next worker reports the workload as `lost`, with the reason `quarantined`.
 - A worker and a server restart during a quarantine. Both read the flag before they do anything.
 - A program connects with the right token during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same token.
-- The guest floods the guest connection when the quarantine starts. The workload loses access in the usual time.
+- The guest floods the guest connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
 - The disk or the queue for audit records is full. The quarantine isn't slower, and the workload remains cut off.
 - The save fails. The supervisor destroys the machine and records why.
 - A pause that takes longer than 500 milliseconds causes the supervisor to destroy the virtual machine (proposed).
@@ -236,9 +236,9 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 
 ## Open questions
 
-- **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after collecting weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
+- **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after collecting a few weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
 - **Does a guest need a new token when an operator lifts its quarantine?** Recommendation: no. Nobody has found a safe way to deliver one, and the old one gives an attacker nothing new. The operator accepts the risk.
 - **How does afakt save the memory of a paused machine on Linux?** Freezing the hypervisor process from outside probably prevents it from answering its own API, which is what saves the memory. Recommendation: test it while keeping the freeze as step 2, because it needs nothing from a process that may be hostile. If the save doesn't work then, unfreeze the process after step 5, and have its API pause the machine and save the memory, with a time limit. The guest runs on for a moment, but it has no connection left. Until that's tested, a quarantine on Linux keeps the disks only.
-- **What does the watchdog do if it started running before a pause?** Recommendation: when its time is over, the guest agent tries to connect one last time before it shuts down. Nobody has tested a running timer across a pause. That has to happen on all three hypervisors before anyone can lift a quarantine.
+- **What does the watchdog do if its timer was running before a pause?** Recommendation: when its time is over, the guest agent tries to connect one last time before it shuts down. Nobody has tested a running timer across a pause. That has to happen on all three hypervisors before anyone can lift a quarantine.
 - **How long does afakt keep forensic data?** Recommendation: until an operator deletes it, with a warning when it takes up much space.
 - **Can Hyper-V save the memory of a machine?** [An interface for it](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcssavecomputesystem) exists. One test failed with an access error, and a later one with other rights worked. Recommendation: test it with the service that manages virtual machines, before Windows workers run code that nobody trusts.
