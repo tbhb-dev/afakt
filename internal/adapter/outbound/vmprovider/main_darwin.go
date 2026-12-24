@@ -6,6 +6,7 @@
 package vmprovider
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -27,6 +28,9 @@ const (
 	// disconnectGrace is what a main process has to end after TERM once the
 	// command that waits for it is gone.
 	disconnectGrace = 10 * time.Second
+	// killLimit is how long it then has to end after KILL. A guest may pause for
+	// 30 seconds and go on, so the machine isn't turned off before that.
+	killLimit = 30 * time.Second
 )
 
 // mainProcess is the container's command: command behind the gate, or one that
@@ -44,6 +48,8 @@ func mainProcess(command []string) []string {
 type attachment struct {
 	gone   <-chan struct{} // Closes when that command is gone, however it went.
 	remove func()          // Deletes the workload, if the command asked for that.
+	// turnOff ends the machine, after a save if the guest still takes one.
+	turnOff func()
 	// claimed goes to what happens first: the main process starts, or the
 	// command that waits for it is gone.
 	claimed *atomic.Bool
@@ -51,7 +57,7 @@ type attachment struct {
 
 // attach watches life, a pipe that ends when the command does. discard runs if
 // that happens before the main process has started.
-func attach(life io.Reader, discard, remove func()) attachment {
+func attach(life io.Reader, discard, remove, turnOff func()) attachment {
 	gone, claimed := make(chan struct{}), new(atomic.Bool)
 
 	go func() {
@@ -64,7 +70,7 @@ func attach(life io.Reader, discard, remove func()) attachment {
 		close(gone)
 	}()
 
-	return attachment{gone: gone, remove: remove, claimed: claimed}
+	return attachment{gone: gone, remove: remove, turnOff: turnOff, claimed: claimed}
 }
 
 // start reports whether the main process may start.
@@ -73,27 +79,71 @@ func (a attachment) start() bool {
 }
 
 // abandon waits for the command to go. A main process that still runs then gets
-// TERM, and KILL after grace. ended closes when the process has ended.
-func (a attachment) abandon(session rpc.Session, ended <-chan struct{}, grace time.Duration) {
+// TERM, and KILL after grace. If it outlives that by limit, its machine goes too.
+// ended closes when the process has ended.
+func (a attachment) abandon(
+	session rpc.Session, ended <-chan struct{}, grace, limit time.Duration,
+) {
 	<-a.gone
 
 	defer a.remove()
 
+	if insist(session, ended, workload.Terminate, grace) ||
+		insist(session, ended, workload.Kill, limit) {
+		return
+	}
+
+	slog.Error("main process outlived its run command: turning the virtual machine off")
+	a.turnOff()
+}
+
+// insist sends the main process a signal until the guest takes it, because a
+// guest with 16 open calls refuses more. It reports whether the process ends
+// within limit, and a guest that doesn't answer can't delay that.
+func insist(
+	session rpc.Session, ended <-chan struct{}, signal workload.Signal, limit time.Duration,
+) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+
+	go func() {
+		for !takes(ctx, session, signal) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(followDelay):
+			}
+		}
+	}()
+
+	select {
+	case <-ended:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// takes reports whether the guest takes a signal for the main process.
+func takes(ctx context.Context, session rpc.Session, signal workload.Signal) bool {
 	var req rpc.Request
 
-	for _, req.Signal = range []workload.Signal{workload.Terminate, workload.Kill} {
-		conn, err := session.Call("Signal", req, time.Second)
-		if err == nil {
-			_, _ = rpc.Read(conn) // The wait below says whether it worked.
-			_ = conn.Close()
-		}
+	req.Signal = signal
 
-		select {
-		case <-ended:
-			return
-		case <-time.After(grace):
-		}
+	conn, err := session.Call("Signal", req, time.Second)
+	if err != nil {
+		return false
 	}
+
+	defer func() { _ = conn.Close() }()
+
+	// A paused guest acts on the call when it goes on, so it gets no second one.
+	deadline, _ := ctx.Deadline()
+	_ = conn.SetReadDeadline(deadline)
+
+	answer, err := rpc.Read(conn)
+
+	return err == nil && answer.Kind == doneFrame
 }
 
 // release ends the command's input, and opens the gate unless the command that

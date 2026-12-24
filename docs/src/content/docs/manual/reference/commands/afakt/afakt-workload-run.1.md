@@ -50,6 +50,8 @@ A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the
 
 If `run` is gone before the command ends, the supervisor stops the command. That happens when you close the terminal, when `afakt` is killed, or when the connection to it drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
 
+A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 30 seconds after the first `KILL`, the supervisor turns the virtual machine off. Without `--rm`, the workload is `lost` then: every command in it ends, writes that hadn't reached its disks are gone, and nobody knows the exit status. Its other files stay until you delete it.
+
 ## Arguments
 
 `COMMAND`, `ARG`

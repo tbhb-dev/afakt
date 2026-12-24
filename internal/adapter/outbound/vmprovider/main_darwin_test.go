@@ -97,30 +97,115 @@ func TestRelease(t *testing.T) {
 	}
 }
 
-// The end of the command that waits gets the main process TERM, then KILL.
+// The end of the command that waits gets the main process TERM, then KILL. One
+// that outlives both ends with its machine.
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
 	life, lifeEnd := io.Pipe()
-	signals, removed := make(chan workload.Signal, 2), make(chan struct{})
+	signals, removed := make(chan workload.Signal, 3), make(chan struct{})
 	host := guestSession(t, func(_ net.Conn, _ string, req rpc.Request) error {
 		signals <- req.Signal
 
 		return nil
 	})
 
-	attached := attach(life, func() { t.Error("discarded") }, func() { close(removed) })
+	attached := attach(life, func() { t.Error("discarded") }, func() { close(removed) },
+		func() { signals <- "off" })
 	if !attached.start() {
 		t.Fatal("not started")
 	}
 
-	go attached.abandon(host, nil, time.Millisecond)
+	go attached.abandon(host, nil, 200*time.Millisecond, 200*time.Millisecond)
 
 	_ = lifeEnd.Close()
 	<-removed
 
-	if first, second := <-signals, <-signals; first != workload.Terminate || second != workload.Kill {
-		t.Fatal(first, second)
+	close(signals)
+
+	var got []workload.Signal
+	for signal := range signals {
+		got = append(got, signal)
+	}
+
+	if !slices.Equal(got, []workload.Signal{workload.Terminate, workload.Kill, "off"}) {
+		t.Fatal(got)
+	}
+}
+
+// A guest with 16 open calls refuses every signal. The main process ends after
+// all: by TERM once the guest takes a call again, or else with its machine.
+func TestDisconnectBusyGuest(t *testing.T) {
+	t.Parallel()
+
+	for name, frees := range map[string]bool{"a call ends": true, "no call ends": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			life, lifeEnd := io.Pipe()
+			open, finish := make(chan struct{}), make(chan struct{})
+			ended, removed := make(chan struct{}), make(chan struct{})
+			signals := make(chan workload.Signal, 2)
+			host := guestSession(t, func(_ net.Conn, operation string, req rpc.Request) error {
+				switch operation {
+				case "Exec":
+					open <- struct{}{}
+
+					<-finish
+				case "Signal":
+					signals <- req.Signal
+
+					close(ended)
+				}
+
+				return nil
+			})
+
+			for range maxOpens {
+				_, err := host.Call("Exec", rpc.Request{}, time.Hour)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				<-open
+			}
+
+			vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+			stopping, done := newHalt(), make(chan error, 1)
+
+			go func() { done <- supervise(vm, host, stopping, pingEvery, io.Discard) }()
+
+			attached := attach(life, nil, func() { close(removed) }, stopping.stop)
+			attached.start()
+
+			go attached.abandon(host, ended, 2*time.Second, 2*time.Second)
+
+			_ = lifeEnd.Close()
+
+			if frees {
+				time.Sleep(500 * time.Millisecond) // The first TERM is refused by then.
+				close(finish)
+			}
+
+			<-removed
+
+			if off := stopping.stopped.Err() != nil; off == frees {
+				t.Fatalf("machine turned off: %v", off)
+			}
+
+			if frees {
+				if got := <-signals; got != workload.Terminate {
+					t.Fatal("ended by", got)
+				}
+
+				stopping.request(true, nil)
+			}
+
+			err := <-done
+			if err != nil || !vm.destroyed.Load() || len(signals) != 0 {
+				t.Fatalf("machine left on: %v, %d signals", err, len(signals))
+			}
+		})
 	}
 }
 
@@ -130,7 +215,7 @@ func TestDisconnectBeforeStart(t *testing.T) {
 
 	life, lifeEnd := io.Pipe()
 	discarded := make(chan struct{})
-	attached := attach(life, func() { close(discarded) }, nil)
+	attached := attach(life, func() { close(discarded) }, nil, nil)
 
 	_ = lifeEnd.Close()
 	<-discarded
