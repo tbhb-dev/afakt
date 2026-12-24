@@ -10,6 +10,7 @@ go_library(
     name = "terminal",
     srcs = ["terminal_linux.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/linux/terminal",
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [

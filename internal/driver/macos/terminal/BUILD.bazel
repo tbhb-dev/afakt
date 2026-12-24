@@ -10,6 +10,7 @@ go_library(
     name = "terminal",
     srcs = ["terminal_darwin.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/macos/terminal",
+    target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
