@@ -1097,12 +1097,12 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A repeated ID, and one that comes 3 s late | `409` and `404` | Passed for tasks. Not tested for transfers |
 | A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks. Not tested for ports and transfers |
 | A message in a tunnel, one byte at a time | Only this tunnel closes | Passed |
-| A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Not tested |
+| A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Passed |
 | A guest that doesn't end the stream after `exit` | The host resets it within 1.1 s | 1.0 s |
 | Uploads whose answers nobody reads | Only those tunnels hang, and their writers return in time | Passed |
 | Each direction of a port ends first | The other one goes on | Not tested |
 | **After a break** | | |
-| The tunnel breaks in the middle of a command, and then the whole session | `attach` continues, with no entry missing or repeated, and the input is still open | Not tested |
+| The tunnel breaks in the middle of a command, and then the whole session | `attach` continues, with no entry missing or repeated, and the input is still open | Passed for the input. For the output, passed after a broken tunnel, and not tested after a lost session |
 | A call is open when the session ends | Its wait ends within 100 ms | One case waited for 2 s, and nobody knows why yet |
 | Something sets a deadline after the handler has returned | An error, and no crash | Passed |
 | **Transfers** | | |
