@@ -1,0 +1,76 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "platform",
+    srcs = [
+        "cpuid.go",
+        "cpuid_amd64.go",
+        "cpuid_arm64.go",
+        "cpuid_unsupported.go",
+        "crypto.go",
+        "mmap_linux.go",
+        "mmap_other.go",
+        "mmap_unix.go",
+        "mmap_unsupported.go",
+        "mmap_windows.go",
+        "path.go",
+        "path_windows.go",
+        "platform.go",
+        "time.go",
+        "time_notwindows.go",
+        "time_windows.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/platform",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/api",
+        "//vendor/github.com/tetratelabs/wazero/experimental",
+        "//vendor/github.com/tetratelabs/wazero/sys",
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }) + select({
+        "@rules_go//go/platform:amd64": [
+            "//vendor/golang.org/x/sys/cpu",
+        ],
+        "@rules_go//go/platform:arm64": [
+            "//vendor/golang.org/x/sys/cpu",
+        ],
+        "//conditions:default": [],
+    }),
+)

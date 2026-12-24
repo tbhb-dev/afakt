@@ -5,8 +5,8 @@ description: The process that runs a local workload's virtual machine ends, and 
 x-afakt-id: 01maff46v6f0pv5as0hqastga2
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
@@ -59,7 +59,7 @@ A waiting `run` reports a failed call with status 125. That comes from reading t
 
 ### What to do
 
-Before you run `delete`, copy the workload's folder if you need anything from it. The work is in `workspace.ext4`, a Linux disk image. macOS can't open it by itself, so use a Linux computer.
+Before you run `delete`, copy the workload's folder if you need anything from it. `afakt workload view --local ID` shows the folder. The work is in its file `work`, a Linux disk image. macOS can't open it by itself, so use a Linux computer.
 
 ### Not built yet
 

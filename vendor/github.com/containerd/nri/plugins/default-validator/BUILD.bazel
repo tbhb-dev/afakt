@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "default-validator",
+    srcs = ["default-validator.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/nri/plugins/default-validator",
+    importpath = "github.com/containerd/nri/plugins/default-validator",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/nri/pkg/api",
+        "//vendor/github.com/containerd/nri/pkg/log",
+        "//vendor/github.com/containerd/nri/pkg/plugin",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
+)

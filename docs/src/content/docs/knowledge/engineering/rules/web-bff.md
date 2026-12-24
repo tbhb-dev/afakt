@@ -6,7 +6,7 @@ title: Browser apps with a same-origin backend for frontend
 description: Session, token, contract, and error rules for a browser app whose server calls go through a same-origin backend for frontend.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Browser apps with a same-origin backend for frontend
@@ -51,7 +51,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Web standard](web.md)
 - [TypeScript boundaries standard](typescript/boundaries.md)
 - [TypeScript testing standard](typescript/testing.md)

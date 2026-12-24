@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "prometheus",
+    srcs = [
+        "client_metrics.go",
+        "client_options.go",
+        "constants.go",
+        "doc.go",
+        "options.go",
+        "reporter.go",
+        "server_metrics.go",
+        "server_options.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus",
+    importpath = "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors",
+        "//vendor/github.com/prometheus/client_golang/prometheus",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/reflection",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)
