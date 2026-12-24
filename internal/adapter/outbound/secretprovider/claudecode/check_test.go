@@ -34,6 +34,7 @@ func failed(category, status string) string {
 func TestCheckAnswers(t *testing.T) {
 	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
 	refused, undecided := port.SecretValueRefused, port.SecretCheckFailed
+	other := `{"type":"assistant","error":"other"}` + "\n"
 
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
 		name, out string
@@ -53,8 +54,8 @@ func TestCheckAnswers(t *testing.T) {
 		{"quota, 500", failed("rate_limit", apiCode+"500"), 1, undecided},
 		{"billing", failed("billing_error", apiCode+"402"), 1, undecided},
 		{"other error", failed("other", apiCode+"401"), 1, undecided},
-		{"two errors", failed("rate_limit", "") + failed("other", ""), 1, undecided},
-		{"error and success", strings.Split(failed("other", ""), "\n")[0] + "\n" + okLine, 0, undecided},
+		{"two errors", other + failed("account_on_hold", apiCode+"403"), 1, undecided},
+		{"error and success", other + okLine, 0, undecided},
 		{"exit status", okLine, 1, undecided},
 		{"success, 500", strings.Replace(okLine, "}", apiCode+"500}", 1), 0, undecided},
 		{"no turns", strings.Replace(okLine, "1", "0", 1), 0, undecided},
