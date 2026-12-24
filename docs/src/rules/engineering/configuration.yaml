@@ -265,7 +265,7 @@ x-afakt-rules:
         program: //internal/driver/linux/folders:folders_test
         shows: A path of 107 bytes fits a socket and a longer one is an error, and an existing folder that others can open gets the mode `0700`.
       - method: inspection
-        shows: Code that creates one of these folders gives it the mode `0700`, contexts are in the folder of the user file, and without a runtime folder from the environment, the first use of a socket prints one warning.
+        shows: Code that creates one of these folders gives it the mode `0700`, and contexts are in the folder of the user file.
   configuration-033:
     level: must
     rule: Read layer 4 from `ROOT/.afakt/config.toml`.
