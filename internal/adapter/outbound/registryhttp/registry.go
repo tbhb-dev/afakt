@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
-package vmimage
+// Package registryhttp bounds registry downloads and classifies their errors.
+package registryhttp
 
 import (
 	"context"
@@ -23,17 +22,18 @@ import (
 	"oras.land/oras-go/v2/registry/remote/errcode"
 )
 
-var errSilent = errors.New("no data arrived within the time limit")
+// ErrSilent marks a request that stopped receiving data.
+var ErrSilent = errors.New("no data arrived within the time limit")
 
 var (
 	_ error = syscall.Errno(0)
 	_ error = (*fs.PathError)(nil)
 )
 
-// classify says why a request failed, in fixed words. An error from the client
+// Classify says why a request failed, in fixed words. An error from the client
 // repeats URLs, which can carry a signed token, and the registry's own words, so
 // none of it is kept.
-func classify(ctx context.Context, err error) error {
+func Classify(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return errors.Join(ctx.Err())
 	}
@@ -41,16 +41,16 @@ func classify(ctx context.Context, err error) error {
 	var answer *errcode.ErrorResponse
 
 	switch {
-	case errors.Is(err, errSilent):
-		return errSilent
+	case errors.Is(err, ErrSilent):
+		return ErrSilent
 	case errors.As(err, &answer):
 		return statusError(answer.StatusCode)
 	case errors.Is(err, errdef.ErrNotFound):
 		return errdef.ErrNotFound
 	case errors.Is(err, content.ErrMismatchedDigest):
-		return ErrMismatch
+		return content.ErrMismatchedDigest
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET):
-		return ErrShort
+		return io.ErrUnexpectedEOF
 	}
 
 	return transportFailure(err)
@@ -93,8 +93,8 @@ func statusError(status int) error {
 	return fmt.Errorf("the registry answered %d %s%s", status, http.StatusText(status), hint)
 }
 
-// unreachable reports whether err means that no registry answered.
-func unreachable(ctx context.Context, err error) bool {
+// Unreachable reports whether err means that no registry answered.
+func Unreachable(ctx context.Context, err error) bool {
 	var (
 		answer   *errcode.ErrorResponse
 		requests *url.Error
@@ -107,26 +107,27 @@ func unreachable(ctx context.Context, err error) bool {
 		return answer.StatusCode >= http.StatusInternalServerError
 	}
 
-	return errors.Is(err, errSilent) || errors.As(err, &requests)
+	return errors.Is(err, ErrSilent) || errors.As(err, &requests)
 }
 
-// silence fails a request when no byte of its answer arrives for limit. A slow
+// Transport fails a request when no byte of its answer arrives for limit. A slow
 // transfer goes on for as long as bytes keep coming.
-type silence struct {
-	base  http.RoundTripper
-	limit time.Duration
+type Transport struct {
+	Base  http.RoundTripper
+	Limit time.Duration
 }
 
-func (s *silence) RoundTrip(req *http.Request) (*http.Response, error) {
+// RoundTrip watches the response until the caller closes it.
+func (s *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancelCause(req.Context())
-	timer := time.AfterFunc(s.limit, func() { cancel(errSilent) })
+	timer := time.AfterFunc(s.Limit, func() { cancel(ErrSilent) })
 
-	resp, err := s.base.RoundTrip(req.Clone(ctx))
+	resp, err := s.Base.RoundTrip(req.Clone(ctx))
 	if err != nil {
 		timer.Stop()
 
-		if errors.Is(context.Cause(ctx), errSilent) {
-			err = errSilent
+		if errors.Is(context.Cause(ctx), ErrSilent) {
+			err = ErrSilent
 		}
 
 		cancel(nil)
@@ -134,8 +135,8 @@ func (s *silence) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
-	timer.Reset(s.limit)
-	resp.Body = &watched{body: resp.Body, ctx: ctx, cancel: cancel, timer: timer, limit: s.limit}
+	timer.Reset(s.Limit)
+	resp.Body = &watched{body: resp.Body, ctx: ctx, cancel: cancel, timer: timer, limit: s.Limit}
 
 	return resp, nil
 }
@@ -154,8 +155,8 @@ func (w *watched) Read(data []byte) (int, error) {
 		w.timer.Reset(w.limit)
 	}
 
-	if err != nil && errors.Is(context.Cause(w.ctx), errSilent) {
-		err = errSilent
+	if err != nil && errors.Is(context.Cause(w.ctx), ErrSilent) {
+		err = ErrSilent
 	}
 
 	return count, err

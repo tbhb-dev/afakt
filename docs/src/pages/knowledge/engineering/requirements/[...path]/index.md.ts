@@ -8,6 +8,7 @@ import { getCollection } from "astro:content"
 import { link, page } from "../../../../../records/markdown"
 import { capital, index, requirement, systems } from "../../../../../records/model"
 import { withArticle } from "../../../../../records/sentence"
+import { COMES_FROM } from "../../../../../records/target"
 
 export async function getStaticPaths() {
   return [
@@ -30,7 +31,7 @@ export async function GET({ props }: APIContext<InferGetStaticPropsType<typeof g
     `**Status:** ${badge.label}`,
     `**Part of afakt:** ${part.map(({ title, page }) => link(title, page)).join(" › ")}`,
     `## Why\n\n${reason}`,
-    `**Comes from:**\n\n${origins.map(({ kind, text, href }) => `- ${kind}: ${link(text, href)}`).join("\n")}`,
+    `**${COMES_FROM}:**\n\n${origins.map(({ kind, text, href }) => `- ${kind}: ${link(text, href)}`).join("\n")}`,
     `## Verification\n\n${verifications.map(({ shows, how }) => `- ${shows} (${how})`).join("\n") || "Nobody has written how to verify this yet."}`,
   ].join("\n\n"))
 }

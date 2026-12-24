@@ -24,3 +24,13 @@ func VerifyWith(
 
 	return local.verify(context.Background(), release, "linux_amd64", archive, signature, "")
 }
+
+// VerifyDigestWith exercises strict signature checking with saved trust material.
+func VerifyDigestWith(trusted root.TrustedMaterial, commit string, sum, signature []byte) error {
+	return (verifier{trusted: trusted, noSCT: false}).verifySignature(
+		trusted,
+		commit,
+		sum,
+		signature,
+	)
+}

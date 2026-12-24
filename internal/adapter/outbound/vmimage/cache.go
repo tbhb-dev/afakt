@@ -20,7 +20,10 @@ import (
 	"syscall"
 	"time"
 
+	"oras.land/oras-go/v2/content"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 )
 
 const (
@@ -358,4 +361,18 @@ func fill(ctx context.Context, blob Blob, file *os.File, source Source) (bool, e
 	}
 
 	return resumed, verify(ctx, file.Name(), blob)
+}
+
+// classify maps registry errors to the cache's transfer errors.
+func classify(ctx context.Context, err error) error {
+	err = registryhttp.Classify(ctx, err)
+
+	switch {
+	case errors.Is(err, content.ErrMismatchedDigest):
+		return ErrMismatch
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return ErrShort
+	}
+
+	return errors.Join(err)
 }
