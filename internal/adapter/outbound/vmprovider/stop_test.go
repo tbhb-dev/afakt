@@ -15,12 +15,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
@@ -190,9 +192,9 @@ func TestStopRunsToItsEnd(t *testing.T) {
 			func(handle *guest, _ *net.UnixListener, _ *os.Process) { handle.owner.Generation = 0 },
 			(*guest).Shutdown, workload.ErrUnsaved, true,
 		},
-		"slow answer":   {answering, (*guest).Shutdown, nil, false},
-		"long save":     {saving, (*guest).Shutdown, nil, false},
-		"two shutdowns": {answering, twoShutdowns, nil, false},
+		"slow answer":   {answering, (*guest).Shutdown, nil, true},
+		"long save":     {saving, (*guest).Shutdown, nil, true},
+		"two shutdowns": {answering, twoShutdowns, nil, true},
 		// The handle reaches our own child though its record names another.
 		"own child": {
 			func(handle *guest, _ *net.UnixListener, process *os.Process) {
@@ -224,4 +226,81 @@ func TestStopRunsToItsEnd(t *testing.T) {
 			}
 		})
 	}
+}
+
+// undeletable keeps a file in dir from being deleted until the returned function runs.
+func undeletable(t *testing.T, dir string) func() {
+	t.Helper()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete any file")
+	}
+
+	folder := filepath.Join(dir, "readonly")
+
+	err := errors.Join(
+		os.Mkdir(folder, privateDir),
+		os.WriteFile(filepath.Join(folder, "file"), nil, privateFile),
+	)
+	//nolint:gosec // The owner has to list the folder.
+	err = errors.Join(err, os.Chmod(folder, 0o500))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:gosec // A folder needs the execute bit.
+	unlock := func() { _ = os.Chmod(folder, privateDir) }
+	t.Cleanup(unlock)
+
+	return unlock
+}
+
+// checkFilesLeft fails unless err says which folder is still there, and why.
+func checkFilesLeft(t *testing.T, err error, dir string) {
+	t.Helper()
+
+	_, statErr := os.Stat(dir)
+	if err == nil || statErr != nil || !errors.Is(err, workload.ErrFilesLeft) ||
+		!errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), dir+" is still there") {
+		t.Fatalf("files left: %v, folder: %v", err, statErr)
+	}
+}
+
+// A kill that can't delete the folder of a worker's workload says so.
+func TestKillReportsFilesLeft(t *testing.T) {
+	t.Parallel()
+
+	handle, listener, process := fakeSupervisor(t)
+	undeletable(t, handle.dir)
+	answering(handle, listener, process)
+
+	checkFilesLeft(t, handle.Kill(t.Context()), handle.dir)
+}
+
+// The caller of `run --rm` gets the error of the cleanup after its supervisor ended.
+func TestRemoveReportsFilesLeft(t *testing.T) {
+	t.Parallel()
+
+	provider, end := localFolder(t)
+	dir := provider.Folder("one")
+
+	undeletable(t, dir)
+	end()
+
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", ":")
+
+	err = errors.Join(err, cmd.Start())
+	if err != nil || lock == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	attached := Attached{guestProcess: new(guestProcess), life: nil}
+	attached.g = new(guest)
+	attached.g.dir, attached.g.done = dir, make(chan struct{})
+	attached.g.reap(cmd, dir, lock)
+
+	checkFilesLeft(t, attached.Remove(t.Context()), dir)
 }

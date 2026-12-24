@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -129,9 +130,16 @@ func Serve() error {
 			log, socket := plan.Log, plan.Socket // The boot replaces plan.
 
 			// This runs after the socket is closed.
+			//coverage:ignore Only a supervisor process runs Serve.
 			defer func() {
-				if discard.Load() {
-					_ = removeLocal(dir, log, socket)
+				if !discard.Load() {
+					return
+				}
+
+				// With the command gone, only the log can say that files stayed.
+				err := removeLocal(dir, log, socket)
+				if err != nil {
+					slog.Error("workload files not deleted", "folder", dir, "reason", err)
 				}
 			}()
 		}

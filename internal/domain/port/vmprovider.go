@@ -35,7 +35,9 @@ type Guest interface {
 	Dial(ctx context.Context, port uint16) (net.Conn, error)
 	// WatchPorts stops on context cancellation or teardown. Events never grant access.
 	WatchPorts(ctx context.Context) (<-chan workload.PortEvent, error)
+	// Shutdown saves the guest's files and keeps them.
 	Shutdown(ctx context.Context) error
+	// Kill deletes the guest's files, or returns ErrFilesLeft.
 	Kill(ctx context.Context) error
 }
 

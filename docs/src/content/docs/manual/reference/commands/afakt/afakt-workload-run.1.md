@@ -7,7 +7,7 @@ sidebar:
 description: Run a command in a new workload and return its exit status.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex
@@ -71,7 +71,7 @@ If `run` is gone before the command ends, the command is stopped. That happens w
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
 
 `125`
-: `afakt` failed. For example, the workload didn't start, someone deleted it, or the command line is wrong.
+: `afakt` failed. For example, the workload didn't start, someone deleted it, or the command line is wrong. With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
 
 `126`
 : The command can't be executed.

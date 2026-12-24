@@ -42,6 +42,10 @@ type Session struct {
 	pending            int
 	finished           chan struct{}
 	result             error
+	// A checkpoint has put the work elsewhere.
+	stored bool //exhaustruct:optional
+	// The disk that an ending kept. Set before finished closes.
+	kept string //exhaustruct:optional
 }
 
 // Create records the request and waits for the guest to become healthy.
@@ -118,12 +122,13 @@ func (s *Session) Wait() error {
 	return s.result
 }
 
-// Terminate shuts the guest down.
+// Terminate shuts the guest down. Unless a checkpoint stored the work, the
+// guest's files stay. Use [Session.Revoke] to delete them.
 func (s *Session) Terminate(ctx context.Context) error {
 	return s.end(ctx, workload.TerminateLease)
 }
 
-// Revoke forcibly withdraws the lease.
+// Revoke forcibly withdraws the lease and deletes the guest's files.
 func (s *Session) Revoke(ctx context.Context) error { return s.end(ctx, workload.Revoke) }
 
 // Check probes for crashes. Caller cancellation is not a crash.
@@ -204,6 +209,7 @@ func (s *Session) finish(ctx context.Context, action workload.Action) error {
 	forwards := s.forwards
 	s.forwards = nil
 	cleanup := context.WithoutCancel(ctx)
+	keep := s.keeps(action)
 	next, err := s.lease.Transition(action)
 	s.lease = next
 	s.mu.Unlock()
@@ -212,14 +218,16 @@ func (s *Session) finish(ctx context.Context, action workload.Action) error {
 		_ = f.Close()
 	}
 
-	if s.guest != nil {
-		if action == workload.TerminateLease {
-			err = errors.Join(err, s.guest.Shutdown(ctx))
-		}
+	switch {
+	case s.guest == nil:
+	case keep:
+		err = errors.Join(err, s.guest.Shutdown(ctx))
 
-		if action != workload.TerminateLease || err != nil {
-			err = errors.Join(err, s.guest.Kill(cleanup))
+		if disk, ok := s.guest.(interface{ WorkDisk() string }); ok {
+			s.kept = disk.WorkDisk()
 		}
+	default:
+		err = errors.Join(err, s.guest.Kill(cleanup))
 	}
 
 	err = errors.Join(err, s.store.RecordLease(cleanup, next, action))
@@ -227,6 +235,16 @@ func (s *Session) finish(ctx context.Context, action workload.Action) error {
 	close(s.finished)
 
 	return err
+}
+
+// keeps reports whether an ending has to leave the guest's files. They may be
+// the only copy of the work, so a shutdown that fails isn't followed by a kill.
+func (s *Session) keeps(action workload.Action) bool {
+	// Neither an expiry nor a crash may cost a push its work.
+	pushing := s.lease.State == workload.Checkpointing &&
+		(action == workload.Expire || action == workload.Crash)
+
+	return !s.stored && (pushing || action == workload.TerminateLease)
 }
 
 func (s *Session) configure(spec workload.WorkloadSpec) {

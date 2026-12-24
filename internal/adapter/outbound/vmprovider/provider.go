@@ -55,6 +55,7 @@ type Provider struct {
 type guest struct {
 	owner    workload.Owner
 	stops    atomic.Int32 // Stops in progress, or that ended the guest.
+	kills    atomic.Int32 // Kills in progress, or that ended the guest.
 	mu       sync.Mutex
 	shutdown func() error // The shutdown in progress.
 	child    *os.Process  // Set only for a supervisor this worker started.
@@ -64,7 +65,8 @@ type guest struct {
 	key      []byte
 	done     chan struct{}
 	dialed   func()      // Set only by tests, to delay a request.
-	keep     atomic.Bool // A supervisor that ends unasked leaves its folder.
+	keep     atomic.Bool // Only a kill deletes the folder of an unmanaged guest.
+	left     error       // Why files stayed. Set before done closes.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
@@ -212,8 +214,13 @@ func liveSupervisor(dir string) (bool, error) {
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }
 
-// Shutdown joins a shutdown that's already running and returns its result.
+// WorkDisk is the file with the guest's workspace. A shutdown keeps it.
+func (handle *guest) WorkDisk() string { return filepath.Join(handle.dir, workDisk) }
+
+// Shutdown keeps the guest's folder, so only a caller that needs nothing in it
+// may delete it. It joins a shutdown that's already running.
 func (handle *guest) Shutdown(ctx context.Context) error {
+	handle.keep.Store(true)
 	handle.mu.Lock()
 
 	run := handle.shutdown
@@ -236,8 +243,27 @@ func (handle *guest) Shutdown(ctx context.Context) error {
 	return run()
 }
 
-// Kill forces the guest to stop, even while a shutdown is running.
-func (handle *guest) Kill(ctx context.Context) error { return handle.stop(ctx, 'K') }
+// Kill forces the guest to stop, even while a shutdown is running, and deletes
+// its folder. It returns [workload.ErrFilesLeft] if the folder is still there.
+func (handle *guest) Kill(ctx context.Context) error {
+	ended := handle.exited(0)
+
+	handle.kills.Add(1)
+
+	err := handle.stop(ctx, 'K')
+	if err != nil {
+		handle.kills.Add(-1)
+
+		return err
+	}
+
+	// The disks of a managed guest that ended by itself may be the only copy.
+	if handle.owner.Generation != 0 && !ended {
+		return handle.filesLeft(os.RemoveAll(handle.dir))
+	}
+
+	return handle.filesLeft(handle.left)
+}
 
 func (handle *guest) ready(ctx context.Context) error {
 	timeout := time.NewTimer(launchLimit)
@@ -357,7 +383,7 @@ func (handle *guest) ask(ctx context.Context, kind byte, limit time.Duration) (n
 	return conn, nil
 }
 
-// stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved] and keeps disks.
+// stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved].
 // Once begun it runs to its end, whatever the caller does: every wait has a limit.
 func (handle *guest) stop(ctx context.Context, operation byte) error {
 	select {
@@ -396,8 +422,22 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 		return err
 	case operation == 'S' && result[0] != savedResult:
 		return workload.ErrUnsaved
-	case handle.owner.Generation != 0:
-		return errors.Join(os.RemoveAll(handle.dir))
+	}
+
+	return nil
+}
+
+// filesLeft reports what a kill didn't delete. A nil cause and a folder mean
+// that the guest ended before the kill.
+func (handle *guest) filesLeft(cause error) error {
+	_, err := os.Lstat(handle.dir)
+
+	switch {
+	case !errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%w: %s is still there: %w",
+			workload.ErrFilesLeft, handle.dir, cmp.Or(cause, errEndedFirst))
+	case cause != nil: // Only the log is left.
+		return fmt.Errorf("%w: %w", workload.ErrFilesLeft, cause)
 	}
 
 	return nil
@@ -474,10 +514,13 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return errors.Join(err)
 }
 
-// removeFiles removes the boot assets, and the whole directory for generation zero.
+// removeFiles removes the boot assets of a managed guest. Without a manager, it
+// removes the whole directory, unless that's to be kept and no kill asked for it.
 func (handle *guest) removeFiles(dir string) {
 	if handle.owner.Generation == 0 {
-		_ = removeLocal(dir, handle.logPath, handle.socket)
+		if !handle.keep.Load() || handle.kills.Load() > 0 {
+			handle.left = removeLocal(dir, handle.logPath, handle.socket)
+		}
 
 		return
 	}
@@ -502,9 +545,7 @@ func (handle *guest) monitor(dir string) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock) {
 	_ = cmd.Wait()
 
-	if !handle.keep.Load() || handle.stops.Load() > 0 {
-		handle.removeFiles(dir)
-	}
+	handle.removeFiles(dir)
 
 	_ = lock.Close()
 
