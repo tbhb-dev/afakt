@@ -78,7 +78,8 @@ func (t tunnel) ReadFrame() (shared.Frame, error) {
 		frame.Data, err = json.Marshal(frame.Status)
 	}
 
-	return shared.Frame{Channel: frame.Channel, Payload: frame.Data}, err //nolint:wrapcheck // as it is
+	//nolint:wrapcheck // as it is
+	return shared.Frame{Channel: frame.Channel, Payload: frame.Data}, err
 }
 
 // WriteFrame sends one frame of the input. It waits as long as the command

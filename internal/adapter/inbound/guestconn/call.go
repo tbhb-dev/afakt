@@ -137,13 +137,9 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	select {
 	case c.outbox <- request:
 	case <-ctx.Done():
-		c.forget(callID)
-
-		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
+		return c.forget(callID, ctx.Err())
 	case <-c.done:
-		c.forget(callID)
-
-		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
+		return c.forget(callID, ErrSessionEnded)
 	}
 
 	select {
@@ -206,13 +202,15 @@ func (c *Control) expect(callID string, params any, known method) *call {
 	return waiting
 }
 
-// forget drops a call that the guest never got.
-func (c *Control) forget(callID string) {
+// forget drops a call that the guest never got, and returns the call's error.
+func (c *Control) forget(callID string, why error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	delete(c.pending, callID)
 	delete(c.starts, callID)
+
+	return fmt.Errorf("%w: %w", ErrNotSent, why)
 }
 
 // abandon drops a call that nobody waits for anymore, and tells the guest to

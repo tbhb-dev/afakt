@@ -42,12 +42,12 @@ type testVM struct {
 
 	sequence string
 	calls    hostconn.Calls
-	flaky    bool                      // the guest loses its first connection
-	until    atomic.Pointer[time.Time] // when the guest reads again
-	deaf     int                       // how many of the first requests it loses
-	session  chan *hostconn.Session    // the guest's, once it has signed in
-	started  chan guestv1.RequestId    // of each container.start
-	over     chan struct{}             // closes once the guest has lost its session
+	flaky    bool                   // the guest loses its first connection
+	deaf     int                    // how many of the first requests it loses
+	session  chan *hostconn.Session // the guest's, once it has signed in
+	started  chan guestv1.RequestId // of each container.start
+
+	until atomic.Pointer[time.Time] // when the guest reads again
 }
 
 func answer[P, R any](result R) func(context.Context, P) (R, error) {
@@ -77,8 +77,9 @@ func newMachine(t *testing.T) *testVM {
 		conns: make(chan net.Conn), gone: make(chan struct{}), credentials: credentials,
 		sequence: filepath.Join(t.TempDir(), "sequence"),
 		session:  make(chan *hostconn.Session, 1), started: make(chan guestv1.RequestId, 1),
-		over: make(chan struct{}),
 	}
+	machine.until.Store(new(time.Time))
+
 	security := guestv1.Security{Exec: guestv1.TaskSecurity{Landlock: "none"}, Main: nil}
 	machine.calls = hostconn.Calls{ //nolint:exhaustruct_v5 // what Start calls
 		SyncClock: answer[guestv1.SyncClockParams](guestv1.SyncClockResult{}),
@@ -149,11 +150,9 @@ type pausing struct {
 
 func (p pausing) Read(data []byte) (int, error) {
 	count, err := p.Conn.Read(data)
-	if until := p.machine.until.Load(); until != nil {
-		time.Sleep(time.Until(*until))
-	}
+	time.Sleep(time.Until(*p.machine.until.Load()))
 
-	return count, err
+	return count, err //nolint:wrapcheck // as it is
 }
 
 // raw connects as the guest does, and then sends data and nothing else.
@@ -190,8 +189,6 @@ func (m *testVM) boot(ctx context.Context) {
 	m.session <- session
 
 	_ = session.Serve(ctx, m.calls)
-
-	close(m.over)
 }
 
 // connect boots the guest, and ends the context of Start after that.
@@ -391,19 +388,7 @@ func TestFailedContainer(t *testing.T) {
 			"the guest's clock isn't set: no answer from the guest: context canceled",
 		},
 		"clock that is late at once": {
-			func(machine *testVM) {
-				tries := 0
-				machine.calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
-					tries++
-
-					return struct{}{}, &hostconn.CallError{
-						Code: guestv1.ErrorCodeDeadlineExceeded, Reason: "late",
-						Err: fmt.Errorf("try %d", tries), //nolint:err113 // any error
-					}
-				}
-
-				time.AfterFunc(1050*time.Millisecond, machine.cancel)
-			}, time.Second,
+			lateClock, time.Second,
 			`the guest's clock isn't set: context canceled, after guest error -32005 "late": "try 11"`,
 		},
 		"refused": {
@@ -449,6 +434,21 @@ const (
 	refused    = "the guest and its supervisor refused each other's certificates"
 	notStarted = "container did not start: "
 )
+
+// lateClock makes the guest say at once that it's late, each time.
+func lateClock(machine *testVM) {
+	tries := 0
+	machine.calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
+		tries++
+
+		return struct{}{}, &hostconn.CallError{
+			Code: guestv1.ErrorCodeDeadlineExceeded, Reason: "late",
+			Err: fmt.Errorf("try %d", tries), //nolint:err113 // any error
+		}
+	}
+
+	time.AfterFunc(1050*time.Millisecond, machine.cancel)
+}
 
 // create makes the guest do work when it creates the container.
 func (m *testVM) create(work func() error) {
@@ -563,19 +563,16 @@ func TestMainProcess(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				machine, closed := newMachine(t), make(chan struct{})
-				machine.config.Exited = func(code int) {
-					<-closed
-					machine.codes = append(machine.codes, code)
-				}
+				exited := machine.config.Exited
+				machine.config.Exited = func(code int) { <-closed; exited(code) }
 				guest, session := machine.connect(t)
 
 				sent := session.Send([]byte(`{"jsonrpc":"2.0","method":"container.exited",` +
 					`"params":{"name":"main","finished_at_ms":1,"request_id":"` +
 					<-machine.started + `","reason":` + ending + `}}`))
-				lost := isOver(guest)
+				lost := isOver(guest) // By now, the code is being delivered.
 				_ = session.Close()
 
-				<-machine.over
 				close(closed)
 				<-guest.Ended()
 
