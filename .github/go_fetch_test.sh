@@ -42,9 +42,9 @@ for step in (
     if step not in workflow:
         sys.exit(f"CI must run {step}")
 
-prefix = "build:macos --repo_env=GOPROXY="
-[policy] = [line.strip()[len(prefix):] for line in workflow.splitlines()
-            if line.strip().startswith(prefix)]
+prefix = "common --repo_env=GOPROXY="
+[policy] = [line[len(prefix):] for line in Path(".bazelrc").read_text().splitlines()
+            if line.startswith(prefix)]
 module = "example.org/retry"
 version = "v1.0.0"
 mod = f"module {module}\n".encode()
@@ -60,15 +60,15 @@ files = {
 
 class Proxy(BaseHTTPRequestHandler):
     def do_GET(self):
-        name = self.path.rsplit(".", 1)[-1]
-        if self.path != f"/{module}/@v/{version}.{name}" or name not in files:
+        source, _, path = self.path[1:].partition("/")
+        name = path.rsplit(".", 1)[-1]
+        if path != f"{module}/@v/{version}.{name}" or name not in files:
             self.send_error(404)
             return
-        if name == self.server.failure:
-            self.server.attempts += 1
-            if self.server.attempts == 1:
-                self.send_error(503)
-                return
+        if source == "proxy" and name == self.server.failure:
+            self.server.failed = True
+            self.send_error(503)
+            return
         self.send_response(200)
         self.end_headers()
         self.wfile.write(files[name])
@@ -77,12 +77,13 @@ class Proxy(BaseHTTPRequestHandler):
 for failure in ("info", "zip"):
     with HTTPServer(("127.0.0.1", 0), Proxy) as server:
         server.failure = failure
-        server.attempts = 0
+        server.failed = False
         threading.Thread(target=server.serve_forever, daemon=True).start()
         local = f"http://127.0.0.1:{server.server_port}"
         env = dict(
             os.environ,
-            GOPROXY=policy.replace("https://proxy.golang.org", local),
+            GOPROXY=policy.replace("https://proxy.golang.org", f"{local}/proxy")
+            .replace("direct", f"{local}/direct"),
             GOSUMDB="off",
             GOPATH=os.path.join(os.environ["TEST_TMPDIR"], failure),
         )
@@ -91,6 +92,6 @@ for failure in ("info", "zip"):
             env=env, check=True, timeout=15,
         )
         server.shutdown()
-        if server.attempts != 2:
-            sys.exit(f"expected two {failure} requests, got {server.attempts}")
+        if not server.failed:
+            sys.exit(f"the proxy never failed for {failure}")
 PY

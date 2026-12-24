@@ -847,6 +847,7 @@ sh_test(
     srcs = [".github/go_fetch_test.sh"],
     args = ["$(rootpath @rules_go//go)"],
     data = [
+        ".bazelrc",
         ".github/workflows/ci.yml",
         "go.mod",
         "go.sum",

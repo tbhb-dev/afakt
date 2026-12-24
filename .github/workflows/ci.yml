@@ -385,13 +385,10 @@ jobs:
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
         with:
-          # Gazelle uses Go for downloads. The pipe retries any proxy error.
-          # Keep the trailing slash so Go does not reuse a cached metadata error.
           bazelrc: |
             # Set this as a regular build option after the workspace rc.
             # Automatic platform configs expand before its build options.
             ${{ runner.os == 'Windows' && 'build --workspace_status_command=' || '' }}
-            build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
             # Most jobs wait for the remote cache, so make more lookups at once.
             # Bazel still runs no more local actions than CPU and memory allow.
             build:macos --jobs=32
