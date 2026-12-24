@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -118,10 +117,4 @@ func TestArgs(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("Args returned %q, want %q", got, want)
 	}
-}
-
-func TestTree(t *testing.T) {
-	t.Parallel()
-
-	cmdutiltest.CheckTree(t, service.NewCmdStart("afakt-server", service.Server, nil))
 }

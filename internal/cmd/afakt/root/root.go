@@ -72,16 +72,17 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 
 	ran, err := cmd.ExecuteContextC(ctx)
 
-	return cmdutil.Exit(printable(ran, err), cmd.ErrOrStderr(), mode)
-}
-
-// printable takes credentials out of the text of err.
-func printable(ran *cobra.Command, err error) error {
-	_, usage := errors.AsType[*cmdutil.FlagError](err)
-	if usage || runsService(ran) {
-		return service.Redact(err)
+	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage || runsService(ran) {
+		err = service.Redact(err)
+	} else {
+		err = cutError(err)
 	}
 
+	return cmdutil.Exit(err, cmd.ErrOrStderr(), mode)
+}
+
+// cutError applies cutURLs to the text of err.
+func cutError(err error) error {
 	// Exit writes only the message of a coded error, even from inside a SafeError.
 	if _, coded := cmdutil.ErrorCode(err); err == nil || coded {
 		return err

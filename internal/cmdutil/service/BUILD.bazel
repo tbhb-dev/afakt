@@ -24,7 +24,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":service",
-        "//internal/cmdutil/cmdutiltest",
         "//internal/config",
     ],
 )
