@@ -20,7 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
-const typesFile = "docs/frontmatter.schema.json"
+const typesFile = "rules/docs/schemas/frontmatter.schema.json"
 
 // ErrSchema reports invalid or incomplete schema inputs.
 var ErrSchema = errors.New("invalid schema")

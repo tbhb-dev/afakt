@@ -17,8 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
-const testJSON = "docs/frontmatter.schema.json"
-
 type errorFixture struct {
 	Name   string            `json:"name"`
 	Want   string            `json:"want"`
@@ -48,7 +46,9 @@ func repoSchemas(tb testing.TB) map[string][]byte {
 		tb.Fatalf("glob cue schemas: %v (%d)", err, len(entries))
 	}
 
-	files := map[string][]byte{testJSON: mustRead(tb, filepath.Join(root, testJSON))}
+	files := map[string][]byte{
+		typesFile: mustRead(tb, filepath.Join(root, "docs", "frontmatter.schema.json")),
+	}
 
 	for _, src := range entries {
 		files["docs/cue/"+filepath.Base(src)] = mustRead(tb, src)
@@ -209,7 +209,7 @@ func FuzzCompile(f *testing.F) {
 	)
 	f.Add([]byte("package docs\nbad {"), []byte("{"))
 	f.Fuzz(func(_ *testing.T, cueSrc, jsonSrc []byte) {
-		schema, err := Compile(map[string][]byte{"docs/cue/a.cue": cueSrc, testJSON: jsonSrc}, nil)
+		schema, err := Compile(map[string][]byte{"docs/cue/a.cue": cueSrc, typesFile: jsonSrc}, nil)
 		if err != nil {
 			return
 		}

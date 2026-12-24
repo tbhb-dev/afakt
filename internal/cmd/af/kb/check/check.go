@@ -22,9 +22,11 @@ var errRoot = errors.New(
 )
 
 // Load checks the repository and returns its report and current and base views.
-type Load func(ctx context.Context, dir, tree, base string, staged bool, pages []string) (
-	kblint.Report, *kb.Corpus, *kb.Corpus, error,
-)
+// With changed, only those pages are checked against the schemas.
+type Load func(
+	ctx context.Context, dir, tree, base string, staged bool, pages []string,
+	changed func(page string) bool,
+) (kblint.Report, *kb.Corpus, *kb.Corpus, error)
 
 // NewCmdCheck constructs the check command.
 func NewCmdCheck(
@@ -59,7 +61,7 @@ func NewCmdCheck(
 
 		dir := cmdutil.StartDir(deps.Getenv)
 
-		got, now, before, err := load(command.Context(), dir, *tree, commit, *staged, args)
+		got, now, before, err := load(command.Context(), dir, *tree, commit, *staged, args, nil)
 		if err != nil {
 			return fmt.Errorf("check pages: %w", err)
 		}

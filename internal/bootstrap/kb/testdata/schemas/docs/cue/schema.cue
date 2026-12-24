@@ -8,4 +8,4 @@ generic: frontmatter: {
 	status?: string
 }
 pages: {Index: generic, Standard: generic}
-records: systems: #Record
+records: {systems: #Record, requirements: #Record}

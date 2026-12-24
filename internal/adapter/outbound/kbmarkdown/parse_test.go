@@ -241,6 +241,17 @@ func TestUnreadable(t *testing.T) {
 	}
 }
 
+func TestRecordHasToBeMapping(t *testing.T) {
+	t.Parallel()
+
+	for _, src := range []string{"# Only a comment\n", "null\n", "- type: Need\n", "Need\n"} {
+		page := kbmarkdown.Parse("a.yaml", []byte(src))
+		if page.Unreadable != "Record must be a YAML mapping." {
+			t.Errorf("%q: %q", src, page.Unreadable)
+		}
+	}
+}
+
 func TestQuoted(t *testing.T) {
 	t.Parallel()
 

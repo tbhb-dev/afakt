@@ -377,18 +377,6 @@ _others: [
 		#"error page.missing-key 0-1 x-afakt-id: The key x-afakt-id is missing. It has to be =~"^[0-7][0-9a-hjkmnp-tv-z]{9}[ef][0-9a-hjkmnp-tv-z]{2}[89abrstv][0-9a-hjkmnp-tv-z]{12}$". []"#,
 		#"error page.missing-key 0-1 x-afakt-need-status: The key x-afakt-need-status is missing. It has to be one of 4 values. ["wip" "draft" "approved" "retired"]"#,
 	], page: {Path: "docs/src/needs/a.yaml", Data: {type: "Need", "x-afakt-need": {who: "operator", "needs-to": "run it"}}}},
-	// The parser returns no data for these.
-	for label, source in {
-		"record with only a comment": '# Nothing here yet.\n'
-		"record with a list":         '- type: Need\n'
-		"record with a scalar":       'Need\n'
-	} {name: label, want: [
-		#"error page.incomplete 0-1 title: The key title is missing. It has to be =~"\\S" & !~"[\\r\\n]" & strings.MaxRunes(40). []"#,
-		#"error page.incomplete 0-1 x-afakt-need: The key x-afakt-need is missing. It has to be a mapping with who, needs-to. []"#,
-		#"error page.missing-key 0-1 type: The key type is missing. It has to be "Need". []"#,
-		#"error page.missing-key 0-1 x-afakt-id: The key x-afakt-id is missing. It has to be =~"^[0-7][0-9a-hjkmnp-tv-z]{9}[ef][0-9a-hjkmnp-tv-z]{2}[89abrstv][0-9a-hjkmnp-tv-z]{12}$". []"#,
-		#"error page.missing-key 0-1 x-afakt-need-status: The key x-afakt-need-status is missing. It has to be one of 4 values. ["wip" "draft" "approved" "retired"]"#,
-	], page: {Path: "docs/src/needs/a.yaml", Data: null, Source: source}},
 	{name: "record in the folder of another type", want: [
 		#"error page.bad-value 0-1 type: type has to be "Need", not "Need List". []"#,
 	], page: {Path: "docs/src/needs/a.yaml", Data: {type: "Need List", title: "A", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-need-status": "draft", "x-afakt-need": {who: "operator", "needs-to": "run it"}}}},
