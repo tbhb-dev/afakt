@@ -1,0 +1,2 @@
+# As many alerts as the file has.
+5 lint/tests/testdata/coined_terms/known_hits.md
