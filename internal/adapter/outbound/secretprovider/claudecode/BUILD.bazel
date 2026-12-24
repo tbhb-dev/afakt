@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "claudecode",
+    srcs = ["claudecode.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/vendortool",
+        "//internal/domain/port",
+    ],
+)
+
+go_test(
+    name = "claudecode_test",
+    srcs = ["claudecode_test.go"],
+    embed = [":claudecode"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/domain/port",
+        "//internal/support/safego",
+    ],
+)
