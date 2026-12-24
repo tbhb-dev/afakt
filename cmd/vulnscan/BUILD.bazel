@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "vulnscan_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/vulnscan",
+    visibility = ["//:__pkg__"],
+    deps = ["//internal/cmd/vulnscan/vulnscan"],
+)
+
+go_binary(
+    name = "vulnscan",
+    embed = [":vulnscan_lib"],
+    visibility = ["//visibility:public"],
+)

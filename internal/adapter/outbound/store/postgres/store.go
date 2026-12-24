@@ -56,12 +56,7 @@ func Await(ctx context.Context, address, passwordFile string, wait time.Duration
 	}
 	defer func() { _ = database.Close() }()
 
-	files, err := records.Files(migrations)
-	if err != nil {
-		return err //nolint:wrapcheck // It already says that it's about migrations.
-	}
-
-	return await(ctx, database, len(files), wait)
+	return await(ctx, database, len(records.Files(migrations)), wait)
 }
 
 // A database that's too old or out of reach may become ready, so only those wait.

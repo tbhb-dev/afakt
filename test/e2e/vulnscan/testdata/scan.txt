@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The fake scanner is a shell script, and the only program on PATH.
+[windows] skip
+chmod 755 bin/osv-scanner
+env PATH=$WORK/bin
+cd tree
+
+vulnscan
+cmp stdout ../clean
+! stderr .
+
+env FINDING=1
+! vulnscan
+cmp stdout ../finding
+! stderr .
+
+-- clean --
+go.mod: 1 packages
+pnpm-lock.yaml: 1 packages
+uv.lock: 1 packages
+-- finding --
+go.mod: 1 packages
+  VULNERABLE: domutils 3.2.2: CVE-2026-145165, GHSA-42h4-gpjh-8xhf
+pnpm-lock.yaml: 1 packages
+  VULNERABLE: domutils 3.2.2: CVE-2026-145165, GHSA-42h4-gpjh-8xhf
+uv.lock: 1 packages
+  VULNERABLE: domutils 3.2.2: CVE-2026-145165, GHSA-42h4-gpjh-8xhf
+-- bin/osv-scanner --
+#!/bin/sh
+read -r settings <"$4"
+[ "$settings" = "ScanGoModVersion = true" ] || exit 127
+shift 11
+report=$1
+shift
+groups=
+[ -z "$FINDING" ] || groups='{"aliases":["CVE-2026-145165","GHSA-42h4-gpjh-8xhf"]}'
+separator='{"results":['
+while [ $# -gt 0 ]; do
+  printf '%s{"source":{"path":"%s"},"packages":[{"package":{"name":"domutils","version":"3.2.2"},"groups":[%s]}]}' \
+    "$separator" "$2" "$groups"
+  separator=,
+  shift 2
+done >"$report"
+echo ']}' >>"$report"
+[ -z "$FINDING" ]
+-- tree/go.mod --
+-- tree/pnpm-lock.yaml --
+-- tree/uv.lock --
+-- tree/rules/go/e2e/smoke/govulncheck/go.mod --
+-- tree/rules/go/tests/deadcode/fixture/go.mod --
+-- tree/rules/go/tests/fmt/clean/go.mod --
+-- tree/rules/go/tests/fmt/dirty/go.mod --
+-- tree/rules/go/tests/gofix/modern/go.mod --
+-- tree/rules/go/tests/gofix/outdated/go.mod --
+-- tree/rules/go/tests/golangci/fixture/go.mod --
+-- tree/rules/go/tests/golangci/outside/go.mod --
+-- tree/rules/go/tests/gomod/retracted/go.mod --
+-- tree/rules/go/tests/gomod/tampered/go.mod --
+-- tree/rules/go/tests/gomod/tidy/go.mod --
+-- tree/rules/go/tests/gomod/untidy/go.mod --
+-- tree/rules/go/tests/siblings/app/go.mod --
+-- tree/rules/go/tests/siblings/lib/go.mod --
+-- tree/rules/repo/tests/testdata/required_files/bad/bad_exception/go.mod --
+-- tree/rules/repo/tests/testdata/required_files/bad/missing_dir/go.mod --
+-- tree/rules/repo/tests/testdata/required_files/bad/private_license/go.mod --
+-- tree/rules/repo/tests/testdata/required_files/clean/go/go.mod --
+-- tree/rules/tools/testdata/lock_cooldown/uv.lock --
+-- tree/rules/typescript/e2e/bare/pnpm-lock.yaml --

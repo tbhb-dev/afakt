@@ -313,6 +313,7 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 	}
 }
 
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
 	if len(handle.key) != control.KeySize {
 		return nil, workload.ErrStopped

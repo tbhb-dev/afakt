@@ -143,6 +143,8 @@ bazelisk run --run_under='install -m 0755' //cmd/af -- ~/.local/bin/af
 
 Repeat this for each new rule. An older `af` can say `no mistakes` where CI finds one.
 
+In this repository, `.claude/settings.json` and `.agents/hooks.json` call the command after each edit and shell command. An edit goes through even if `af` is missing, fails, or takes longer than 15 seconds. No file does this for Codex, because Codex replaces the result of an edit if its hook ends with status `2`, as a crashed `af` does.
+
 Codex skips a hook until you trust it. In a linked worktree, Codex can read the hook from the main checkout.
 
 ## Exit status

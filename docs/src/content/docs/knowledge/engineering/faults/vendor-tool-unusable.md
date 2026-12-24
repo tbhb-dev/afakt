@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: create-secret
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -43,7 +42,7 @@ Nobody can add a secret of that type with a check, so agents that need it don't 
 
 ## Cause
 
-Nobody installed the program, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. Reproduced at `8b067635d` with a small script as the tool. No afakt command creates a secret yet. It needs a server that takes new secrets.
+Nobody installed the program, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. Reproduced at `8b067635d` with a small script as the tool. No afakt command creates a secret yet, but on a Mac, `afakt-server` takes [requests to create one](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) over its socket.
 
 ## Prevention
 

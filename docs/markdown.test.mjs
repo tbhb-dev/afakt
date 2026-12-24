@@ -85,7 +85,7 @@ for (const [file, { data, tree, html }] of copies) {
     attribute(shown.find(({ tagName }) => tagName === "time") ?? {}, "datetime"),
   ], file)
 }
-if (existsSync(root + "llms.txt")) checkLinks("/llms.txt", markdown.parse(read("llms.txt")))
+checkLinks("/llms.txt", markdown.parse(read("llms.txt")))
 
 for (const [from, list, id] of [
   ["supervisor/control-socket-path", "engineering/constraints", "macos-unix-socket-path"],

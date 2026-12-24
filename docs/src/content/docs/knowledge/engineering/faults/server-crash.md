@@ -6,14 +6,14 @@ x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:56:03Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
-x-afakt-fault-evidence: assumed
+x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -31,7 +31,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Panic | 2 | 2 | 4 | Assumed | No |
+| [Server](../../../../../systems/server.yaml) | Panic | 2 | 2 | 4 | Reproduced | No |
 
 By default, one process runs the API, the built-in Temporal, the message bus, and the database. If one of them crashes, the others stop too.
 
@@ -41,7 +41,7 @@ No API and no jobs until the server starts again. Once agents run, their [model 
 
 ## Cause
 
-A bug in afakt or in one of the libraries, or the system ending the process to free memory. The built-in Temporal comes from the test tools of Temporal, which end the process on errors that they don't expect. Nobody has seen a running server crash, so probability is a guess.
+A bug in afakt or in one of the libraries, or the system ending the process to free memory. Closing the terminal ends the server at once too, because it doesn't handle the hangup signal. That's reproduced at `00763aa28`. It then doesn't finish its open work, as it does after Ctrl-C. The built-in Temporal comes from the test tools of Temporal, which end the process on errors that they don't expect. Nobody has seen a running server crash by itself, so probability is a guess.
 
 ## Prevention
 

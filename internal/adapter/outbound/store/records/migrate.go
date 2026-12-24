@@ -46,22 +46,16 @@ type Dialect struct {
 
 // Files lists the migrations in order. They're numbered from 1 without gaps, so
 // a file's place is its version.
-func Files(migrations fs.FS) ([]string, error) {
-	files, err := fs.Glob(migrations, "migrations/*.up.sql")
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrMigration, err)
-	}
+func Files(migrations fs.FS) []string {
+	files, _ := fs.Glob(migrations, "migrations/*.up.sql") // Only a bad pattern fails.
 
-	return files, nil
+	return files
 }
 
 // Migrate applies the files that the database hasn't recorded. They share one
 // transaction, so a server that ends partway leaves nothing behind.
 func Migrate(ctx context.Context, database *sql.DB, migrations fs.FS, dialect Dialect) error {
-	files, err := Files(migrations)
-	if err != nil {
-		return err
-	}
+	files := Files(migrations)
 
 	transaction, err := database.BeginTx(ctx, nil)
 	if err != nil {
@@ -105,7 +99,11 @@ func apply(
 ) error {
 	var failed error
 
-	for _, file := range files[version:] {
+	for index, file := range files {
+		if index < version {
+			continue
+		}
+
 		body, err := fs.ReadFile(migrations, file)
 		if err != nil {
 			return fmt.Errorf("read migration: %w", err)
@@ -116,7 +114,7 @@ func apply(
 			return fmt.Errorf("%w", err)
 		}
 
-		version++
+		version = index + 1
 
 		_, failed = transaction.ExecContext(ctx, string(body))
 		if failed == nil {

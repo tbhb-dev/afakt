@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"results\":[{\"source\":{\"path\":\"/tree/a\"},\"packages\":[{}]},{\"source\":{\"path\":\"/tree/b\"},\"packages\":[{},{}]}]}")

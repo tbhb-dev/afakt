@@ -13,13 +13,13 @@ x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
-x-afakt-fault-evidence: assumed
+x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
-  can-cause: [mac-disk-full.md]
+  can-cause: [mac-disk-full.md, workload-ends-during-command.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [Serve, supervise]
@@ -31,17 +31,19 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 2 | 8, critical | Assumed | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 Each workload has one supervisor process, which runs its virtual machine. If the supervisor crashes or something kills it, the virtual machine ends at once.
 
 ## Effect
 
-Everything running in the workload ends, and so does anything not yet written to its disk. The files stay. Severity is 4 because people lose running work.
+Everything running in the workload ends, and so does anything not yet written to its disk. The files stay. Nothing can connect to the virtual machine's guest again, because it's gone. Severity is 4 because people lose running work.
 
 ## Cause
 
 A bug in the supervisor or the hypervisor library, or macOS ending the process. Nobody has seen one, so probability is a guess.
+
+Reproduced at `34fcbfc18` with a real workload: a test ended its supervisor with `SIGKILL` while a command wrote a line to a file each second. The virtual machine ended within 2 seconds. Its disk had a file that the command had synced, but none of the lines from the 6 seconds before the crash.
 
 ## Prevention
 
@@ -49,7 +51,7 @@ None.
 
 ## Detection
 
-A waiting `run` reports a failed call with status 125. That comes from reading the code. Other callers may not see it when it happens. The next command for that workload reports it as `lost`, and so does `list`. If the supervisor saved the exit status before the crash, the workload stays `exited`, with that status.
+A waiting `run` reports a failed call with status 125. That comes from reading the code. A waiting `exec` prints `the output stream ended early read length: EOF`, and returns 1. The next command for that workload reports it as `lost`, and so does `list`. If the supervisor saved the exit status before the crash, the workload stays `exited`, with that status.
 
 ## Handling
 
