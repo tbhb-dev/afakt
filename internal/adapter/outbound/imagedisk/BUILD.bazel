@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "imagedisk",
     srcs = [
+        "container.go",
         "disk.go",
         "image.go",
         "layer.go",
@@ -17,8 +18,10 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/guest/rpc",
+        "//api/guest/v1",
         "//internal/support/files",
+        "//internal/support/wire/guestrules",
+        "//internal/support/wirecheck",
         "//vendor/github.com/erofs/go-erofs",
         "//vendor/github.com/klauspost/compress/zstd",
         "//vendor/github.com/opencontainers/go-digest",
@@ -30,15 +33,18 @@ go_test(
     name = "imagedisk_test",
     srcs = [
         "boot_linux_test.go",
+        "container_test.go",
         "disk_test.go",
         "image_test.go",
         "layer_test.go",
         "publish_test.go",
     ],
-    pure = "on",
     visibility = ["//:__pkg__"],
     deps = [
         ":imagedisk",
+        "//api/guest/v1",
+        "//internal/support/wire/guestrules",
+        "//internal/support/wirecheck",
         "//vendor/github.com/klauspost/compress/zstd",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
