@@ -8,8 +8,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 var errAPISocket = errors.New("server.socket has the same path")
@@ -34,14 +37,19 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 	// Without both parts, the service is empty, and no number.
 	host, service, _ := net.SplitHostPort(address)
 
-	port, err := strconv.ParseUint(service, 10, 16)
+	number, err := strconv.ParseUint(service, 10, 16)
 	if err != nil {
 		return nil, fmt.Errorf("dial %q: %w", address, err)
 	}
 
 	var policy egress.Config // Its zero value is the strictest.
 
-	return egress.New(policy).Dial(ctx, host, uint16(port)) //nolint:wrapcheck // Has the address.
+	conn, err := egress.New(policy).Dial(ctx, host, uint16(number))
+	if denied, ok := errors.AsType[*egress.DeniedError](err); ok {
+		return nil, &port.ModelAddressError{Name: host, Kind: denied.Kind}
+	}
+
+	return conn, err //nolint:wrapcheck // Has the address.
 }
 
 // newGateway returns what answers model requests with the secrets in sql. Without
@@ -55,12 +63,30 @@ func newGateway(
 	return llmgateway.NewGateway(llmprofiles.New(sql, sql, service), forwarder, defaultProject)
 }
 
+// countedGateway counts each model request in requests until its answer ends, and
+// refuses it as [httpapi.Requests.Count] does.
+type countedGateway struct {
+	supervisorlink.Gateway
+
+	requests *httpapi.Requests
+}
+
+func (g countedGateway) Serve(
+	ctx context.Context, writer http.ResponseWriter, message io.Reader, workloadID, profile string,
+) {
+	g.requests.Count(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		g.Gateway.Serve(ctx, writer, message, workloadID, profile)
+	})).ServeHTTP(writer, new(http.Request)) // Count only passes the request on.
+}
+
 // startModels answers the model requests of this user's supervisors on
-// cfg.Folders.Link until ctx ends. The function that it returns ends that too, and
-// waits for the open requests. Without a gateway, a path, or leave to use Unix
-// sockets, it does nothing. If the socket doesn't open, it only logs a warning.
+// cfg.Folders.Link until ctx ends, and counts them in requests. The function that
+// it returns ends that too, and waits for the open requests. Without a gateway, a
+// path, or leave to use Unix sockets, it does nothing. If the socket doesn't open,
+// it only logs a warning.
 func startModels(
 	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
+	requests *httpapi.Requests,
 ) func() {
 	if gateway == nil || cfg.Folders.Link == "" ||
 		!slices.Contains(cfg.Server.UnauthenticatedBinds, unixNetwork) {
@@ -80,7 +106,8 @@ func startModels(
 	go func() {
 		defer close(done)
 
-		err := supervisorlink.Serve(ctx, log, listener, sameUser, gateway)
+		err := supervisorlink.Serve(ctx, log, listener, sameUser,
+			countedGateway{gateway, requests})
 		if err != nil {
 			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)
 		}

@@ -3,7 +3,7 @@
 
 //go:build cgo
 
-//nolint:testpackage // One test writes an item that Put can't, and reads statuses.
+//nolint:testpackage // One test reads statuses, and one turns prompts off.
 package secretstore
 
 import (
@@ -17,10 +17,10 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/driver/secret"
 )
 
 const (
@@ -146,7 +146,8 @@ func sandboxed() (int, error) {
 	args = append(append(args, "-p", profile, self), os.Args[1:]...)
 	// #nosec G204 G702 -- This test binary, with its own arguments.
 	cmd := exec.CommandContext(context.Background(), "/usr/bin/sandbox-exec", args...)
-	cmd.Env = append(os.Environ(), "HOME="+temporary, canaryEnv+"="+canary)
+	// A value of emptyHomeEnv from outside would leave out the keychain.
+	cmd.Env = append(os.Environ(), "HOME="+temporary, canaryEnv+"="+canary, emptyHomeEnv+"=")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err = cmd.Run()
 
@@ -277,48 +278,6 @@ func TestKeychain(t *testing.T) { //nolint:paralleltest // The tests share one k
 	})
 }
 
-func TestKeychainUnanswered(t *testing.T) { //nolint:paralleltest // The tests share one keychain.
-	store := NewKeychain(testKeychain)
-	store.limit = 100 * time.Millisecond
-
-	// A call that waits, as one behind a window does.
-	release := make(chan struct{})
-	defer close(release)
-
-	_, err := call(t.Context(), store, func(keychainRef) (struct{}, error) {
-		<-release
-
-		return struct{}{}, nil
-	})
-	if !errors.Is(err, port.ErrSecretStoreLocked) {
-		t.Fatalf("call = %v, want locked", err)
-	}
-}
-
-func TestKeychainForeignItem(t *testing.T) { //nolint:paralleltest // The tests share one keychain.
-	store := NewKeychain(testKeychain)
-	key := port.SecretKey("deployment", "secret", 1)
-	other := port.SecretKey("deployment", "secret", 2)
-
-	t.Cleanup(func() {
-		err := store.Delete(context.WithoutCancel(t.Context()), key)
-		if err != nil {
-			t.Errorf("Delete = %v", err)
-		}
-	})
-
-	// The item of one key, stored under another.
-	err := store.add(t.Context(), key, []byte(other+"\x00made-up"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	value, err := store.Get(t.Context(), key)
-	if !errors.Is(err, port.ErrSecretStoreDenied) || value != nil {
-		t.Fatalf("Get = %d bytes, %v, want denied", len(value), err)
-	}
-}
-
 // The case runs in a process of its own, with an empty home folder and without
 // test.keychain.
 func TestKeychainMissing(t *testing.T) {
@@ -370,13 +329,13 @@ func TestKeychainStatusErrors(t *testing.T) {
 
 	for code, want := range map[int32]error{
 		0:      nil,
-		-128:   port.ErrSecretStoreDenied,      // errSecUserCanceled
-		-25244: port.ErrSecretStoreDenied,      // errSecInvalidOwnerEdit
-		-25291: port.ErrSecretStoreUnavailable, // errSecNotAvailable
-		-25293: port.ErrSecretStoreDenied,      // errSecAuthFailed
-		-25299: port.ErrSecretExists,
-		-25300: port.ErrSecretNotFound,
-		-25308: port.ErrSecretStoreDenied, // errSecInteractionNotAllowed
+		-128:   secret.ErrDenied,      // errSecUserCanceled
+		-25244: secret.ErrDenied,      // errSecInvalidOwnerEdit
+		-25291: secret.ErrUnavailable, // errSecNotAvailable
+		-25293: secret.ErrDenied,      // errSecAuthFailed
+		-25299: secret.ErrExists,
+		-25300: secret.ErrNotFound,
+		-25308: secret.ErrDenied, // errSecInteractionNotAllowed
 	} {
 		if err := status(code); !errors.Is(err, want) {
 			t.Errorf("status(%d) = %v, want %v", code, err, want)

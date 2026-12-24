@@ -213,7 +213,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
 | 413 `request-too-large`, 431 `head-too-large` | Too large |
 | 426 `upgrade-refused` | The harness asked for a WebSocket. Codex goes on without one |
-| 502 `upstream-unreachable`, `credential-echo`, `response-unscannable`, `discovery-refused` | No connection to the provider, or its answer isn't safe to pass on |
+| 502 `upstream-unreachable`, `upstream-redirect`, `credential-echo`, `response-unscannable`, `discovery-refused` | No connection to the provider, or its answer isn't safe to pass on. afakt also refuses some addresses and certificates |
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
@@ -309,6 +309,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
 | A secret doesn't load for a request | For one minute, each request that needs it gets the same error, which says so, without another prompt or audit record. A new version of the secret ends this pause at once |
 | The provider is down | Its error goes to the harness |
+| afakt refuses the provider's address, certificate, or redirect | Requests get `502`. The server's log has [the reason](../../faults/provider-unreachable.md#detection). For an address, that's the name and the kind, such as `private address` |
 | Somebody deletes the secret | Requests that the gateway has already sent finish, and new ones fail. See [Deletion](../secrets/rotation.md#deletion) |
 | An operator blocks the workload's egress | Model requests stop too (proposed). See [Containment](containment.md) |
 
