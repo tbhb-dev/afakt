@@ -33,4 +33,4 @@ The type `Alarm` has what the list shows. It isn't the [record of an alarm](/kno
 | `tried` | What somebody has tried so far, oldest first |
 | `raised_at` | When the alarm began. It only affects the order. |
 
-Pass each time with its offset from UTC, such as `2026-12-21T07:30:00Z`. A time that isn't valid stops the page with an error, so check it before you pass it.
+Pass each time with its offset from UTC, such as `2026-12-21T07:30:00Z`. If the list can't read a time, it shows “Unknown time”. An alarm without a readable `raised_at` counts as the oldest.

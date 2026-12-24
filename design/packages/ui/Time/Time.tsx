@@ -23,6 +23,8 @@ export const useTimeZone = () => useContext(ZoneContext)
 
 export function formatTime(iso: string, zone: Zone, opts: { date?: boolean } = {}) {
   const d = new Date(iso)
+  // One bad record must not take down the page. The title still has the text as it came.
+  if (Number.isNaN(d.getTime())) return 'Unknown time'
   const timeZone = zone === 'UTC' ? 'UTC' : undefined
   const parts = new Intl.DateTimeFormat(undefined, {
     timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',

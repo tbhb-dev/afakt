@@ -56,8 +56,10 @@ test('the same instant with another offset keeps the given order', () => {
   expect(order(open, same)).toEqual(['A-1', 'A-2'])
 })
 
-test('a time that nobody can read fails, and never sorts wrongly', () => {
-  expect(() => show(open, { ...open, number: 'A-2', raised_at: 'yesterday' })).toThrow('Invalid time')
+test('a time that nobody can read hides no alarm', () => {
+  expect(order(open, { ...open, number: 'A-2', raised_at: 'yesterday' })).toEqual(['A-2', 'A-1'])
+  cleanup()
+  expect(agent('soon')).toBe('An agent · until Unknown time')
 })
 
 test('the list says who has the alarm', () => {

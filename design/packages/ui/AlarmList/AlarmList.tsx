@@ -24,17 +24,13 @@ export type Alarm = {
 } & ({ state: 'shelved'; /** When the shelving ends. */ shelved_until: string }
   | { state: Exclude<AlarmState, 'shelved'>; shelved_until?: undefined })
 
-function instant(iso: string) {
-  const time = Date.parse(iso)
-  // A time that isn't a number would compare as equal and put the alarm in the wrong place.
-  if (Number.isNaN(time)) throw new RangeError('Invalid time: ' + iso)
-  return time
-}
+// A time that nobody can read counts as the oldest, so its alarm doesn't sink to the end.
+const began = (alarm: Alarm) => Date.parse(alarm.raised_at) || 0
 
 const byUrgency = (a: Alarm, b: Alarm) =>
   Number(b.level === 'now') - Number(a.level === 'now') ||
   Number(b.responders.includes('operator')) - Number(a.responders.includes('operator')) ||
-  instant(a.raised_at) - instant(b.raised_at)
+  began(a) - began(b)
 
 function responder(responders: Alarm['responders']) {
   if (!responders.length) return 'Nobody yet'
@@ -52,7 +48,8 @@ function timeLeft(milliseconds: number) {
 
 function AgentTime({ until, readAt }: { until: string; readAt: string }) {
   const { zone } = useTimeZone()
-  const left = instant(until) - instant(readAt)
+  const left = Date.parse(until) - Date.parse(readAt)
+  if (Number.isNaN(left)) return <> · until <Time iso={until} date /></>
   if (left <= 0) return <> · time is up</>
   const day = (iso: string) => new Date(iso).toLocaleDateString('en', { timeZone: zone === 'UTC' ? 'UTC' : undefined })
   return <> · {timeLeft(left)}, until <Time iso={until} date={day(until) !== day(readAt)} /></>
