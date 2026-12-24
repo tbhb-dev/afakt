@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "symlink",
+    srcs = [
+        "doc.go",
+        "fs.go",
+        "fs_unix.go",
+        "fs_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/moby/sys/symlink",
+    importpath = "github.com/moby/sys/symlink",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

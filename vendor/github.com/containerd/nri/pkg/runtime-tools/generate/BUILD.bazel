@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "generate",
+    srcs = [
+        "generate.go",
+        "helpers_linux.go",
+        "helpers_other.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/nri/pkg/runtime-tools/generate",
+    importpath = "github.com/containerd/nri/pkg/runtime-tools/generate",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/nri/pkg/api",
+        "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/moby/sys/mountinfo",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/moby/sys/mountinfo",
+        ],
+        "//conditions:default": [],
+    }),
+)

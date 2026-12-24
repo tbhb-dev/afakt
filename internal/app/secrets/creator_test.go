@@ -88,6 +88,18 @@ func (p *fakeProvider) Check(
 	return port.SecretAccount{ClientID: "", Name: ""}, p.checkErr
 }
 
+func (p *fakeProvider) Prepare(ctx context.Context, home string) (string, error) {
+	if p.onCheck != nil {
+		p.onCheck()
+	}
+
+	if p.boom {
+		panic(madeUpValue)
+	}
+
+	return "/" + home + "/tool", errors.Join(p.err, ctx.Err())
+}
+
 type creatorFix struct {
 	fixture
 
@@ -238,6 +250,82 @@ func TestCreatorPreconditions(t *testing.T) {
 	old.ID, old.State = "o", secret.Ready
 	fix.database.records[old.ID] = old
 	assertCreate(t, fix, newReq(val, false), secret.ErrNameTaken, 0)
+}
+
+func TestCreatorPrepare(t *testing.T) {
+	t.Parallel()
+
+	missing := &port.SecretError{Code: port.SecretToolMissing, Detail: "", Granted: false}
+
+	for _, test := range []struct {
+		code  port.SecretCode
+		setup func(*fakeProvider, context.CancelFunc)
+	}{
+		{"", func(*fakeProvider, context.CancelFunc) {}},
+		{port.SecretToolMissing, func(p *fakeProvider, _ context.CancelFunc) { p.err = missing }},
+		{port.SecretInternal, func(p *fakeProvider, _ context.CancelFunc) {
+			p.err = fmt.Errorf("%w: %s", errDown, madeUpValue)
+		}},
+		{port.SecretInternal, func(p *fakeProvider, _ context.CancelFunc) { p.boom = true }},
+		{port.SecretCancelled, func(p *fakeProvider, stop context.CancelFunc) { p.onCheck = stop }},
+	} {
+		fix := newCFix()
+		ctx, cancel := context.WithCancel(t.Context())
+		test.setup(fix.prov, cancel)
+
+		tool, err := fix.cr.Prepare(ctx, newReq(nil, false).Record, false)
+
+		cancel()
+
+		found := err == nil && tool == "/home/tool"
+		if found != (test.code == "") || !found && (tool != "" || !hasCode(err, test.code)) ||
+			fix.homes.active.Load() != 0 || len(fix.database.records) != 0 {
+			t.Fatalf("%q: Prepare() = %q, %v", test.code, tool, err)
+		}
+
+		fix.check(t, 0, tool, err)
+	}
+}
+
+func TestCreatorPrepareStops(t *testing.T) {
+	t.Parallel()
+
+	stops := func(fix creatorFix, rec secret.Secret, skipTool bool, want error) {
+		t.Helper()
+
+		fix.prov.boom = true // No case may reach the provider.
+		tool, err := fix.cr.Prepare(t.Context(), rec, skipTool)
+
+		if tool != "" || !errors.Is(err, want) || fix.homes.active.Load() != 0 {
+			t.Fatalf("Prepare() = %q, %v, want %v", tool, err, want)
+		}
+
+		fix.check(t, 0, err)
+	}
+
+	rec := newReq(nil, false).Record
+
+	fix := newCFix()
+	fix.homes.makeErr = errDown
+	stops(fix, rec, false, errDown)
+	stops(fix, rec, true, nil)
+
+	fix.cr = secrets.NewCreator(
+		fix.service, oneProv(struct{ port.SecretProvider }{fix.prov}), fix.homes,
+	)
+	stops(fix, rec, false, nil)
+
+	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil)
+	stops(fix, rec, true, port.ErrSecretStoreUnavailable)
+
+	other := rec
+	other.Type = secret.GitHubAppKey
+	stops(newCFix(), other, true, secrets.ErrTypeUnavailable)
+
+	fix = newCFix()
+	rec.ID, rec.State = "o", secret.Ready
+	fix.database.records[rec.ID] = rec
+	stops(fix, rec, true, secret.ErrNameTaken)
 }
 
 type blockingValues struct {

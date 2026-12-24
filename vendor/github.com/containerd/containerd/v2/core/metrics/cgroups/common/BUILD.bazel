@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "common",
+    srcs = ["type.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/metrics/cgroups/common",
+    importpath = "github.com/containerd/containerd/v2/core/metrics/cgroups/common",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        ],
+        "//conditions:default": [],
+    }),
+)

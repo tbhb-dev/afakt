@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-pkcs11uri",
+    srcs = ["pkcs11uri.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/stefanberger/go-pkcs11uri",
+    importpath = "github.com/stefanberger/go-pkcs11uri",
+    visibility = ["//visibility:public"],
+)

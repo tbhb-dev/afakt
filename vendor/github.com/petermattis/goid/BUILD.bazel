@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "goid",
+    srcs = [
+        "goid.go",
+        "goid_go1.3.go",
+        "goid_go1.4.go",
+        "goid_go1.4.s",
+        "goid_go1.5.go",
+        "goid_go1.5.s",
+        "goid_slow.go",
+        "runtime_go1.23.go",
+        "runtime_go1.25.go",
+        "runtime_go1.5.go",
+        "runtime_go1.6.go",
+        "runtime_go1.9.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/petermattis/goid",
+    importpath = "github.com/petermattis/goid",
+    visibility = ["//visibility:public"],
+)

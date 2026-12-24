@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cimfs",
+    srcs = [
+        "cim_writer_windows.go",
+        "cimfs.go",
+        "common.go",
+        "doc.go",
+        "mount_cim.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/pkg/cimfs",
+    importpath = "github.com/Microsoft/hcsshim/pkg/cimfs",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/github.com/Microsoft/hcsshim/internal/log",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi/cimfs",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi/cimwriter",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi/types",
+            "//vendor/github.com/Microsoft/hcsshim/osversion",
+            "//vendor/github.com/Microsoft/hcsshim/pkg/cimfs/format",
+            "//vendor/github.com/pkg/errors",
+            "//vendor/github.com/sirupsen/logrus",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

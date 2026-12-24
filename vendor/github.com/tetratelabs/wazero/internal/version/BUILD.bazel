@@ -1,0 +1,8 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "version",
+    srcs = ["version.go"],
+    importpath = "github.com/tetratelabs/wazero/internal/version",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+)
