@@ -90,6 +90,29 @@ try {
   await result.click()
   await page.waitForURL(base + "spiffe-verifiable-identity-document/")
   console.log("Site search SVID:", search[0])
+
+  // One session with several searches. Starlight's own ranking numbers would put a requirement first for --rm.
+  await page.goto(base)
+  await page.keyboard.press("Control+k")
+  const requirement = "/knowledge/engineering/requirements/command-line-tool/workload-commands/exec-command/exec-lost-output/"
+  for (const [text, href, section] of [
+    ["workload", "/knowledge/terms/workload/", "Knowledge › Terms"],
+    ["exec", "/manual/reference/commands/afakt/afakt-workload-exec.1/", "Manual › Reference › Commands"],
+    ["worker", "/knowledge/terms/worker/", "Knowledge › Terms"],
+    ["--rm", "/manual/reference/commands/afakt/afakt-workload-run.1/", "Manual › Reference › Commands"],
+    ["park", "/knowledge/terms/workspace-suspension/", "Knowledge › Terms"],
+    ["exec-lost-output", requirement, "Knowledge › Engineering › Requirements"],
+  ]) {
+    await page.locator(".pagefind-ui__search-input").fill(text)
+    await page.locator(".pagefind-ui__message").filter({ hasText: `for ${text}` }).waitFor()
+    const first = page.locator(".pagefind-ui__result").first()
+    await first.locator(".pagefind-ui__result-title a").first().waitFor()
+    assert.equal(await first.locator(".pagefind-ui__result-title a").first().getAttribute("href"), href, text)
+    const fields = (await first.locator(".pagefind-ui__result-tag:visible").allTextContents()).map(field => field.trim())
+    assert.equal(fields.length, 1, `${text}: ${fields}`)
+    assert.ok(fields[0].startsWith(`Section: ${section}`), `${text}: ${fields}`)
+    console.log(`Site search ${text}: ${href}, ${fields[0]}`)
+  }
   await page.goto(base)
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme })
