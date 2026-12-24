@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+#
+# The VM images that this build of afakt boots, by digest, and no others. An
+# installed afakt then keeps working when the guest changes on main.
+#
+# A change on the host that needs something new from the guest waits until an
+# image with it is published, and brings the new digests with it.
+#
+# To get the digests, run this for amd64 and for arm64:
+#   oras resolve ghcr.io/tbhb-dev/afakt-vm-base-ARCH:latest
+# Pin both from the same commit: their tags v0.N.0-dev.COUNT_COMMIT are equal.
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:7961780938072047879be965454acfb3c470b48beab8a1373ea4faf3c53f2720
+ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:875868de82467aa6368be55f670776ad090a761f443334e36a5d3b9e71ff7fb2

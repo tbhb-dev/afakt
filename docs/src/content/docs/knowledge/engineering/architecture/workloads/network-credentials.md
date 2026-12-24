@@ -187,7 +187,7 @@ The gateway compares the path as it arrived, without cleaning it up. `//` and `%
 | New requests on the supervisor connection | 32 per second, with bursts of 16 |
 | Encrypted handshake | 10 seconds |
 | Head of a request | 64 KiB, within 10 seconds |
-| Body of a request | 32 MiB. 64 MiB at a time for each launch, and 512 MiB for the server |
+| Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
 | Start of the provider's answer | 10 minutes. Claude Code gives up after 5 |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
@@ -219,6 +219,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
 | 403 `launch-not-running` | The workload doesn't have a running launch |
 | 403 `route-refused` | A route that the gateway knows and never forwards |
+| 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 404 `route-not-allowed` | The route isn't on the list |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
@@ -332,6 +333,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
+| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, without another prompt or audit record. A new version of the secret ends this pause at once |
 | The provider is down | Its error goes to the harness |
 | Somebody deletes the secret | Its open requests end, and new ones fail |
 | An operator blocks the workload's egress | Model requests stop too (proposed). See [Containment](containment.md) |

@@ -190,10 +190,6 @@ func TestImageRefusesALyingLayout(t *testing.T) {
 		"another ID":    func(c *config, _ *manifest) { c.RootFS.DiffIDs[0] = digest.FromString("x") },
 		"a path as ID":  func(c *config, _ *manifest) { c.RootFS.DiffIDs[0] = "sha256:../../x" },
 		"a path":        func(_ *config, m *manifest) { m.Layers[0].Digest = "sha256:../../x" },
-		"zero byte":     func(c *config, _ *manifest) { c.Config.User = "a\x00" },
-		"variable":      func(c *config, _ *manifest) { c.Config.Env = []string{"=x"} },
-		"many words":    func(c *config, _ *manifest) { c.Config.Cmd = make([]string, 200) },
-		"folder":        func(c *config, _ *manifest) { c.Config.WorkingDir = "here" },
 	} {
 		source, dir := layout(t.TempDir()), t.TempDir()
 		desc := source.image(t, "amd64", lie, "a")

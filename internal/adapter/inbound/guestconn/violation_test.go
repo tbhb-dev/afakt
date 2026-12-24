@@ -22,7 +22,7 @@ func TestIsViolation(t *testing.T) {
 		true: {guestconn.ErrLimit, guestconn.ErrStream, guestconn.ErrViolation},
 		false: {
 			guestconn.ErrExecClosed, guestconn.ErrLost, guestconn.ErrNoAnswer, guestconn.ErrNoHello,
-			guestconn.ErrNotSent, guestconn.ErrSessionEnded, guestconn.ErrSlow, guestconn.ErrStopped,
+			guestconn.ErrNotSent, guestconn.ErrSessionEnded, guestconn.ErrStopped,
 			guestconn.ErrSuperseded, new(guestconn.GuestError), shared.ErrNegotiation, io.EOF,
 		},
 	} {
@@ -52,7 +52,7 @@ func ExampleIsViolation() {
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 
 	for _, reason := range []error{
-		guestconn.ErrStream, guestconn.ErrSlow, guestconn.ErrLimit, io.EOF, guestconn.ErrViolation,
+		guestconn.ErrStream, guestconn.ErrLost, guestconn.ErrLimit, io.EOF, guestconn.ErrViolation,
 	} {
 		now = now.Add(time.Minute)
 
@@ -66,7 +66,7 @@ func ExampleIsViolation() {
 	}
 	// Output:
 	// counted, act=false: guest opened a stream that isn't allowed
-	// not counted: guest was too slow on the control stream
+	// not counted: guest connection lost
 	// counted, act=false: guest exceeded a connection limit
 	// not counted: EOF
 	// counted, act=true: guest broke the rules of the protocol

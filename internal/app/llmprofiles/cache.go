@@ -18,6 +18,10 @@ import (
 // loadLimit leaves time for a person to answer a prompt, and for the ones before it.
 const loadLimit = 2 * time.Minute
 
+// failurePause is how long a failed load answers for its secret. Without it, each
+// request of a guest could open another prompt and write another audit record.
+const failurePause = time.Minute
+
 type loadKey struct {
 	secretID string
 	version  uint64
@@ -25,11 +29,13 @@ type loadKey struct {
 
 type fetchFunc func(context.Context) (secrets.Grant, error)
 
-// load is one running read of a value. Its result is set once done is closed.
+// load is one read of a value, which runs or has failed. Its result is set once
+// done is closed.
 type load struct {
-	done  chan struct{}
-	grant secrets.Grant
-	err   error
+	done   chan struct{}
+	grant  secrets.Grant
+	err    error
+	failed time.Time // Zero while the load runs. The cache's lock guards it.
 }
 
 // cache keeps the newest version of each secret in memory. A grant holds its
@@ -55,9 +61,11 @@ func (c *cache) has(key loadKey) bool {
 }
 
 // get returns this version of the secret or a newer one. Callers that need the
-// same load share it, and it goes on when they stop waiting.
+// same load share it, and it goes on when they stop waiting. A failed load gives
+// them its error until the pause is over.
 func (c *cache) get(ctx context.Context, key loadKey, fetch fetchFunc) (secrets.Grant, error) {
 	c.mu.Lock()
+	c.forgetFailures(key)
 
 	grant, found := c.grants[key.secretID]
 	if found && grant.Version >= key.version {
@@ -88,8 +96,18 @@ func (c *cache) get(ctx context.Context, key loadKey, fetch fetchFunc) (secrets.
 	}
 }
 
-// drop removes the secret. A load that still runs answers its callers, but no
-// longer fills memory.
+// forgetFailures removes the failed loads whose pause is over, and those of older
+// versions of the secret. The caller holds the lock.
+func (c *cache) forgetFailures(current loadKey) {
+	maps.DeleteFunc(c.loads, func(key loadKey, one *load) bool {
+		outdated := key.secretID == current.secretID && key.version < current.version
+
+		return !one.failed.IsZero() && (outdated || time.Since(one.failed) >= failurePause)
+	})
+}
+
+// drop removes the secret, and forgets a failure to load it. A load that still runs
+// answers its callers, but no longer fills memory.
 func (c *cache) drop(secretID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -116,9 +134,15 @@ func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetch
 		return
 	}
 
+	if running.err != nil {
+		running.failed = time.Now()
+
+		return
+	}
+
 	delete(c.loads, key)
 
-	if running.err == nil && c.grants[key.secretID].Version < running.grant.Version {
+	if c.grants[key.secretID].Version < running.grant.Version {
 		c.grants[key.secretID] = running.grant
 	}
 }
