@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "adapted",
+    srcs = ["signature.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/internal/pgpv3/adapted",
+    importpath = "github.com/sigstore/rekor/internal/pgpv3/adapted",
+    visibility = ["//vendor/github.com/sigstore/rekor:__subpackages__"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/packet",
+        "//vendor/github.com/sigstore/rekor/internal/pgpv3/upstream/algorithm",
+        "//vendor/github.com/sigstore/rekor/internal/pgpv3/upstream/encoding",
+    ],
+)

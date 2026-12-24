@@ -98,3 +98,19 @@ condition = "AND"
 paths = ['^third_party/oapi-codegen/go\.sum$']
 regexTarget = "line"
 regexes = ['(?m)^github\.com/getkin/kin-openapi v0\.153\.0 h1:Qo4qWW\+Pj8o90LUTE6MDyG5TJAtWnfvrcWOBcWg7eBw=$']
+
+[[allowlists]]
+description = "Public Go module checksums that sigstore-go brought in"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['^go\.sum$']
+regexTarget = "line"
+regexes = [
+  '(?m)^cloud\.google\.com/go/auth v0\.24\.4 h1:m49juFKXOaeRwmLgcrd3e4hrwqLDe1\+4g8fH0EoznUU=$',
+  '(?m)^cloud\.google\.com/go/auth/oauth2adapt v0\.3\.1 h1:BKLDdbWS7pafd820dsyFDF6fPEzIGqr7ny6hbTzCCgE=$',
+  '(?m)^github\.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys v1\.5\.0 h1:MaKvxE6D0KkjOg6Wd9M00iqP5PR0kUxCfiezes4JweM=$',
+  '(?m)^github\.com/aws/aws-sdk-go-v2/credentials v1\.21\.7 h1:KtckEwHoY6AlldyiX4QAtekiL0S/AITVIYdqZnWWWcA=$',
+  '(?m)^github\.com/hashicorp/vault/api v1\.23\.0 h1:gXgluBsSECfRWTSW9niY2jwg2e9mMJc4WoHNv4g3h6A=$',
+  '(?m)^golang\.org/x/oauth2 v0\.38\.0 h1:uW7XQbcu1eoiQS7uMJvLOjPMl04bTbmY1VeRPxvbspI=$',
+  '(?m)^google\.golang\.org/api v0\.317\.0 h1:FAf4nkScNr1Zz2ng17GJFT5Cv\+eJCy03T2xGcn0PJ4g=$',
+]

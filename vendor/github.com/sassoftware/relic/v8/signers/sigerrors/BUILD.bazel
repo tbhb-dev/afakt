@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sigerrors",
+    srcs = ["errors.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sassoftware/relic/v8/signers/sigerrors",
+    importpath = "github.com/sassoftware/relic/v8/signers/sigerrors",
+    visibility = ["//visibility:public"],
+)

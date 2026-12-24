@@ -97,18 +97,18 @@ jobs:
           name: binaries-${{ runner.os }}
           path: out/
           if-no-files-found: error
+          overwrite: true  # A re-run of this job uploads the name again.
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: server-image
           path: ${{ runner.temp }}/server-image
           compression-level: 0  # The layers are already compressed.
-          retention-days: 1
           if-no-files-found: error
           overwrite: true  # A re-run of every job uploads the name again.
 
   # The build runs code from other projects, so the certificate stays out of its
-  # reach. This job takes the two Mac programs that it built, and runs neither.
+  # reach. This job takes the three Mac programs that it built, and runs none.
   sign:
     name: Sign and notarize the macOS programs
     needs: build
@@ -133,13 +133,14 @@ jobs:
           APPLE_NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
         run: .github/release/macos-sign.sh release out
-      # Name the two files, so nothing else from the build reaches publish.
+      # Name the three files, so nothing else from the build reaches publish.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: signed-macOS
           path: |
             out/afakt/afakt-darwin_arm64
             out/afakt-workload/afakt-workload-darwin_arm64
+            out/afaktup/afaktup-darwin_arm64
           if-no-files-found: error
 
   publish:
@@ -187,6 +188,12 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Sign worker binaries before publication
         run: |
+          # The first publishing is cosign's. push-built.sh can't refuse this: it
+          # succeeds with neither, as the base images need.
+          if [[ -z $SERVER_IMAGE_DIGEST || ! -d $RUNNER_TEMP/server-image/blobs ]]; then
+            echo "::error::The build handed over no server image digest or no layout."
+            exit 1
+          fi
           for file in out/afakt/afakt-*; do
             cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
@@ -197,14 +204,15 @@ jobs:
           trap 'echo "Publish time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
           go install oras.land/oras/cmd/oras@v1.3.0
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for dir in out/*; do
+          # afaktup ships in the bundles alone: prune.py knows no package for it.
+          for dir in out/afakt out/afakt-guest-init out/afakt-workload; do
             (cd "$dir" && "$(go env GOPATH)/bin/oras" push "ghcr.io/tbhb-dev/${dir##*/}:$IMAGE" ./*)
           done
           gopath=$(go env GOPATH)
           PATH="$gopath/bin:$PATH" .github/release/push-built.sh \
             "$RUNNER_TEMP/server-image" "$SERVER_IMAGE_DIGEST" \
             "ghcr.io/tbhb-dev/afakt-server:$IMAGE"
-      # The bundles stay outside out/, which the step above publishes whole.
+      # The bundles stay outside out/, which holds only what the build made.
       - name: Publish and verify the signed platform bundles
         run: |
           trap 'echo "Bundle time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT

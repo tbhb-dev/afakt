@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3znedvbcr5b8fnt8cba
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person starts a stopped workload
+  system: start command
+  shall: give the workload the files from before the stop
+x-afakt-reason: Stopping a workload frees memory for whatever else runs there, without giving up the work.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  same-file:
+    method: test
+    level: whole
+    shows: A file written before `stop` reads the same after `start`.

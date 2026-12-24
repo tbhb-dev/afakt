@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "limits",
+    srcs = ["limits.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/internal/limits",
+    importpath = "github.com/sigstore/sigstore-go/internal/limits",
+    visibility = ["//vendor/github.com/sigstore/sigstore-go:__subpackages__"],
+)

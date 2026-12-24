@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "params",
+    srcs = ["params.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/sign/internal/dilithium/params",
+    importpath = "github.com/cloudflare/circl/sign/internal/dilithium/params",
+    visibility = ["//vendor/github.com/cloudflare/circl/sign:__subpackages__"],
+)

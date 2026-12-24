@@ -1,0 +1,17 @@
+---
+type: Term
+title: auto-suspend delay
+x-afakt-id: 01majrkvr6f15vkyjgc8yrh3qz
+description: The time after a workload's last use before afakt suspends its workspace.
+x-afakt-term-status: draft
+tags: [workloads]
+x-afakt-synonyms:
+  - label: park delay
+    status: deprecated
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T00:53:29Z"
+updated: "2026-12-24"
+---
+
+The proposed default is 5 minutes, and a command from `exec` or `shell` counts as a use. It applies to an exited `agent` or `empty` workload, and to an idle one whose container has `hold`, but not to other types or to local workloads. Nobody has built it. [Workspace suspension](workspace-suspension.md) follows the delay in the [lifecycle design](../engineering/architecture/workloads/lifecycle.md).

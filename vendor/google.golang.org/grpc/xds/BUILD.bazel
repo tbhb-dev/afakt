@@ -25,6 +25,7 @@ vendored_library(
         "//vendor/google.golang.org/grpc/internal/xds/balancer",
         "//vendor/google.golang.org/grpc/internal/xds/bootstrap",
         "//vendor/google.golang.org/grpc/internal/xds/clusterspecifier/rls",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter/extproc",
         "//vendor/google.golang.org/grpc/internal/xds/httpfilter/fault",
         "//vendor/google.golang.org/grpc/internal/xds/httpfilter/rbac",
         "//vendor/google.golang.org/grpc/internal/xds/httpfilter/router",

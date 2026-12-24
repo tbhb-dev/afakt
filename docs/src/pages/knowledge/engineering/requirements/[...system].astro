@@ -20,6 +20,7 @@ const note = count === 1 ? "1 requirement" : `${count || "No"} requirements`
 const title = `Requirements for ${withArticle(system.title)}`
 ---
 <StarlightPage frontmatter={{ type: "Requirement List", title, description: lead, header: { note, lead }, tableOfContents: false }}>
+  <p><a href={system.page}>About {withArticle(system.title)}</a></p>
   <div class="catalog not-content" data-pagefind-ignore>
     {sections.map(({ level, title, href, rows }) => {
       const Heading = `h${Math.min(level, 6)}` as "h2"

@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "timestamp",
+    srcs = [
+        "borrowed.go",
+        "rfc3161_struct.go",
+        "signing_cert_v2_struct.go",
+        "timestamp.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/digitorus/timestamp",
+    importpath = "github.com/digitorus/timestamp",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/digitorus/pkcs7"],
+)

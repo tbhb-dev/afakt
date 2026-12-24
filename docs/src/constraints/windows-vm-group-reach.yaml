@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups
+    title: Active Directory security groups, Hyper-V Administrators
+x-afakt-id: 01mafxg401e8hr7dh1d9wg9eaf
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Windows
+  fact: allows a member of the Hyper-V Administrators group to control every virtual machine on the computer
+x-afakt-consequence: A program that a member runs can also stop or change the virtual machines of others. Tried on Windows 11 Pro 26H2.
+x-afakt-platforms:
+  - Windows
+x-afakt-look-again: A new release of Windows

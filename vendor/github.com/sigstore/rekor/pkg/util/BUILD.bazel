@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = [
+        "checkpoint.go",
+        "fetch.go",
+        "sha.go",
+        "signed_note.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/util",
+    importpath = "github.com/sigstore/rekor/pkg/util",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/options",
+        "//vendor/golang.org/x/mod/sumdb/note",
+    ],
+)
