@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The props of one design system component, read from its source when the
-// site builds so the table is plain HTML.
-import { builtinResolvers, parse } from "react-docgen"
+// The props of one design system component, as plain HTML.
+import { propsTable } from "../props-table.mjs"
 
 interface Props {
   // The component's source file, imported with ?raw.
@@ -13,24 +12,11 @@ interface Props {
   of: string
 }
 
-const { source, of } = Astro.props
-const docs = parse(source, {
-  filename: of + ".tsx",
-  resolver: new builtinResolvers.FindAllDefinitionsResolver(),
-})
-const doc = docs.find((d) => d.displayName === of)
-if (!doc) throw new Error(`PropsTable: no component named ${of}`)
-const rows = Object.entries(doc.props ?? {})
-  .flatMap(([name, prop]) => (prop.tsType ? [{ name, prop, tsType: prop.tsType }] : []))
-  .map(({ name, prop, tsType }) => ({
-    name,
-    // Literal types carry no raw text; their name is the type.
-    type: "raw" in tsType && tsType.raw ? tsType.raw : tsType.name,
-    required: prop.required ? "Yes" : "No",
-    fallback: prop.defaultValue?.value ?? "",
-    description: prop.description ?? "",
-  }))
+const { note, rows } = propsTable(Astro.props.source, Astro.props.of)
+// Backticks mark code in a description, so each second part is code.
+const parts = (text: string) => text.split("`")
 ---
+{note && <p>{parts(note).map((part, i) => i % 2 ? <code>{part}</code> : part)}</p>}
 <table>
   <thead>
     <tr><th>Prop</th><th>Type</th><th>Required</th><th>Default</th><th>Description</th></tr>
@@ -42,7 +28,7 @@ const rows = Object.entries(doc.props ?? {})
         <td><code>{row.type}</code></td>
         <td>{row.required}</td>
         <td>{row.fallback && <code>{row.fallback}</code>}</td>
-        <td>{row.description}</td>
+        <td>{parts(row.description).map((part, i) => i % 2 ? <code>{part}</code> : part)}</td>
       </tr>
     ))}
   </tbody>

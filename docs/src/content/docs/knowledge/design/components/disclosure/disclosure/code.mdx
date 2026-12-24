@@ -4,7 +4,7 @@ title: Disclosure
 description: Import Disclosure from @afakt/ui.
 tags: [design-system, components, disclosure]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -37,12 +37,12 @@ import accordionSource from "@afakt/ui/Accordion/Accordion.tsx?raw"
 
 ### Collapsible
 
-Collapsible also accepts the props of the Radix Collapsible root, such as `open`, `defaultOpen`, and `onOpenChange`.
+To keep or follow its state, use `open`, `defaultOpen`, and `onOpenChange` from Radix.
 
 <PropsTable source={collapsibleSource} of="Collapsible" />
 
 ### Accordion
 
-Accordion takes the props of the Radix Accordion root, such as `type`, `defaultValue`, and `collapsible`. Build its items from `Accordion` in `radix-ui`, as the example does.
+To choose the items that start open, use `defaultValue` from Radix. With `collapsible`, a `single` accordion can close its last open item.
 
 <PropsTable source={accordionSource} of="Accordion" />

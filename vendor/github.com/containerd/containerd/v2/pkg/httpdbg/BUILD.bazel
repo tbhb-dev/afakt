@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "httpdbg",
+    srcs = ["debug.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/httpdbg",
+    importpath = "github.com/containerd/containerd/v2/pkg/httpdbg",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/containerd/log"],
+)

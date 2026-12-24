@@ -2,10 +2,13 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
+
+# Gazelle would add a second test of it, named after the package.
+# gazelle:exclude containerd_osv_test.go
 
 go_library(
     name = "vm-base_lib",
@@ -31,10 +34,38 @@ go_binary(
     visibility = ["//visibility:public"],
 )
 
+# Each image's name, architecture, guest program, launcher, runc and kernel.
+IMAGES = [
+    ("arm64", "arm64", "//cmd/afakt-guest-init", "//cmd/afakt-launch", "@runc_arm64//file", "//images/kernel:vz-arm64"),
+] + [
+    (image, "amd64", "//cmd/afakt-guest-init:guest_amd64", "//cmd/afakt-launch:launch_amd64", "@runc_amd64//file", kernel)
+    for image, kernel in [
+        ("amd64", "//images/kernel:virtio-amd64"),
+        ("hyperv-amd64", "//images/kernel:hyperv-amd64"),
+    ]
+]
+
+CONTAINERD = "//vendor/github.com/containerd/containerd/v2"
+
+# containerd's daemon and its shim, for each architecture.
+CONTAINERD_PROGRAMS = {
+    arch: [
+        "%s/cmd/%s:%s_%s" % (CONTAINERD, program, program, arch)
+        for program in [
+            "containerd",
+            "containerd-shim-runc-v2",
+        ]
+    ]
+    for arch in [
+        "amd64",
+        "arm64",
+    ]
+}
+
 [
     genrule(
         name = image,
-        srcs = [
+        srcs = CONTAINERD_PROGRAMS[arch] + [
             guest,
             launcher,
             runc,
@@ -44,12 +75,20 @@ go_binary(
             "init",
             "build.sh",
             "package.sh",
+            "containerd-version.sh",
+            "containerd.toml",
+            CONTAINERD + ":LICENSE",
+            CONTAINERD + ":NOTICE",
             "//:MODULE.bazel",
+            "//:go.mod",
         ],
         outs = [image + ".tar"],
         cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
               "$(location " + launcher + ") $(location " + runc + ") " +
               "$(location //:MODULE.bazel) " +
+              "$(location containerd-version.sh) $(location //:go.mod) " +
+              " ".join(["$(location %s)" % program for program in CONTAINERD_PROGRAMS[arch]]) + " " +
+              "$(location containerd.toml) $(location " + CONTAINERD + ":LICENSE) $(location " + CONTAINERD + ":NOTICE) " +
               "$(location load-modules.sh) $(location services.sh) $(locations " + kernel + ")",
         tags = [
             "local",
@@ -57,16 +96,25 @@ go_binary(
             "requires-network",
         ],
     )
-    for image, arch, guest, launcher, runc, kernel in [
-        ("arm64", "arm64", "//cmd/afakt-guest-init", "//cmd/afakt-launch", "@runc_arm64//file", "//images/kernel:vz-arm64"),
-    ] + [
-        (image, "amd64", "//cmd/afakt-guest-init:guest_amd64", "//cmd/afakt-launch:launch_amd64", "@runc_amd64//file", kernel)
-        for image, kernel in [
-            ("amd64", "//images/kernel:virtio-amd64"),
-            ("hyperv-amd64", "//images/kernel:hyperv-amd64"),
-        ]
-    ]
+    for image, arch, guest, launcher, runc, kernel in IMAGES
 ]
+
+# The programs of this repository in the images, for every architecture.
+PROGRAMS = {
+    program: None
+    for _, _, guest, launcher, _, _ in IMAGES
+    for program in (guest, launcher)
+}.keys()
+
+# The packages that they build from, for //:release_images_test. A change to
+# vendor/ comes with one to go.mod, and the root only configures nogo.
+genquery(
+    name = "program_packages",
+    expression = "filter('^//(?!vendor/|:)', kind('source file', deps(%s)))" % " + ".join(PROGRAMS),
+    opts = ["--output=package"],
+    scope = PROGRAMS,
+    visibility = ["//:__pkg__"],
+)
 
 sh_test(
     name = "pins_test",
@@ -93,10 +141,12 @@ sh_test(
     data = [
         "boot.swift",
         "build.sh",
+        "containerd-version.sh",
         "vz.plist",
         ":arm64",
         ":vm-base",
         "//:MODULE.bazel",
+        "//:go.mod",
         "//images/vm-base/limits:limits_test",
     ],
     tags = [
@@ -129,21 +179,57 @@ sh_test(
     ],
 )
 
-# The shim that this machine can run.
-SHIM = "//vendor/github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2:containerd-shim-runc-v2_"
-
-NATIVE_SHIM = select({
-    "@platforms//cpu:aarch64": [SHIM + "arm64"],
-    "//conditions:default": [SHIM + "amd64"],
-})
+# The builds of containerd's programs that this machine can run.
+[
+    alias(
+        name = name,
+        actual = select({
+            "@platforms//cpu:aarch64": CONTAINERD_PROGRAMS["arm64"][index],
+            "//conditions:default": CONTAINERD_PROGRAMS["amd64"][index],
+        }),
+        tags = ["manual"],
+    )
+    for index, name in enumerate([
+        "containerd",
+        "containerd-shim-runc-v2",
+    ])
+]
 
 sh_test(
     name = "versions_test",
     srcs = ["versions_test.sh"],
-    args = ["$(rootpath //:go.mod)"] + select({
-        "@platforms//cpu:aarch64": ["$(rootpath " + SHIM + "arm64)"],
-        "//conditions:default": ["$(rootpath " + SHIM + "amd64)"],
-    }),
-    data = ["//:go.mod"] + NATIVE_SHIM,
+    args = [
+        "$(rootpath containerd-version.sh)",
+        "$(rootpath //:go.mod)",
+        "$(rootpath //vendor:modules.txt)",
+        "$(rootpath :containerd)",
+        "$(rootpath :containerd-shim-runc-v2)",
+    ],
+    data = [
+        "containerd-version.sh",
+        ":containerd",
+        ":containerd-shim-runc-v2",
+        "//:go.mod",
+        "//vendor:modules.txt",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+go_test(
+    name = "containerd_osv_test",
+    srcs = ["containerd_osv_test.go"],
+    data = [
+        "//:go.mod",
+        "//vendor:modules.txt",
+    ],
+    env = {
+        "AFAKT_GO_MOD": "$(rootpath //:go.mod)",
+        "AFAKT_VENDORED": "$(rootpath //vendor:modules.txt)",
+    },
+    rundir = ".",
+    tags = [
+        "manual",
+        "no-cache",
+        "requires-network",
+    ],
 )

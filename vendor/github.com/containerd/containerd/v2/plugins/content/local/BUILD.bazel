@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "local",
+    srcs = [
+        "locks.go",
+        "readerat.go",
+        "store.go",
+        "store_bsd.go",
+        "store_openbsd.go",
+        "store_unix.go",
+        "store_windows.go",
+        "writer.go",
+        "writer_unix.go",
+        "writer_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/content/local",
+    importpath = "github.com/containerd/containerd/v2/plugins/content/local",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/content",
+        "//vendor/github.com/containerd/containerd/v2/internal/fsverity",
+        "//vendor/github.com/containerd/containerd/v2/pkg/filters",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

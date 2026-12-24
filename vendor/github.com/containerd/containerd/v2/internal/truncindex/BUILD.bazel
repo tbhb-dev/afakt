@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "truncindex",
+    srcs = ["truncindex.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/truncindex",
+    importpath = "github.com/containerd/containerd/v2/internal/truncindex",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = ["//vendor/github.com/tchap/go-patricia/v2/patricia"],
+)

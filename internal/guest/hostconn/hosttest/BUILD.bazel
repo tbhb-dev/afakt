@@ -18,6 +18,7 @@ go_test(
     srcs = [
         "exec_test.go",
         "host_test.go",
+        "input_test.go",
         "tunnel_test.go",
     ],
     visibility = ["//:__pkg__"],

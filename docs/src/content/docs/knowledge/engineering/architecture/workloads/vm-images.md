@@ -5,16 +5,16 @@ description: What a virtual machine boots from, and how afakt builds, signs, tes
 x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T08:31:42Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
       surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      session: sha-256-64:40fe36395eecdd5b
+      at: "2026-12-24T08:31:42Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
 ---
@@ -30,7 +30,7 @@ It isn't a container image. A [container image](container-images.md) has the too
 
 - **It decides what the guest can do.** Networking, [Landlock](container-hardening.md), and [process identity](process-identity.md) all need features that a ready-made kernel often doesn't have.
 - **It has to be the right one.** Somebody who can change the kernel or the base controls all containers of each workload that boots from it. To prevent that, afakt signs the images and the host checks them.
-- **It changes on its own schedule.** A fix in the kernel must not wait for a release of afakt.
+- **It changes on its own schedule.** An installed afakt keeps the image that it was tested with, whatever comes out later. A fix in the kernel gets to a person's machine with an update of afakt.
 
 [Workload model](model.md) defines the other terms on this page.
 
@@ -251,7 +251,7 @@ The configuration of a manifest tells the host what it needs to know before it b
     "landlock_abi": 10
   },
   "command_line": "console=hvc0 panic=1",
-  "programs": {"containerd": "2.1.5", "runc": "1.6.1", "s6": "2.15.1.1"},
+  "programs": {"containerd": "2.3.9", "runc": "1.6.1", "s6": "2.15.1.1"},
   "addons": ["docker"],
   "files": {
     "kernel": {"digest": "sha256:…", "size": 0},
@@ -279,7 +279,7 @@ The configuration of a manifest tells the host what it needs to know before it b
 - **The digest of the index is the identity.** A workload records it, together with the digest of each file. `view` shows both.
 - **The version is for people.** It's `v0.1.0-dev.COUNT_COMMIT`: the number of commits on `main`, and the short hash of the commit. A higher count is newer.
 - **Only the tag `latest` moves.** It refers to the newest set.
-- **The version is independent of afakt's.** A new release of afakt doesn't need a new set, and the other way around.
+- **The version is independent of afakt's.** A new release of afakt can use the same set as the one before. A new set doesn't need a new release, but a person's machine only gets it with one.
 
 ### Contract with the guest agent
 
@@ -294,7 +294,7 @@ The rules:
 
 - **The number goes up when the guest agent of today would no longer work.** A new module doesn't change it.
 - **An afakt supports one contract.** `afakt-workload` compares the number before the boot, and refuses other sets with both numbers in the message. It has no code for older ones.
-- **After an update of afakt with a new contract, the sets on the machine don't fit anymore.** The next `create` downloads a new one. If the newest set has a higher number than this afakt, the message says to update afakt.
+- **After an update of afakt with a new contract, the sets on the machine don't fit anymore.** The next `create` downloads the one that the new afakt names.
 - **Machines that are running go on,** because their supervisor and their guest are both from before the update. If the server refuses such a supervisor, the person deletes the workload and starts again.
 - **CI boots the newest set with the newest guest agent,** before either side comes out.
 
@@ -376,7 +376,7 @@ A program that runs during a build can request every token that its job may have
 - **The set comes with a signed list of software** and a signed statement of the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
 - **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host can get them without an account.
-- **The registry keeps the last 10 sets, and every set for at least 90 days** (proposed). The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
+- **Each set stays in the registry for 30 days, and one that a version of afakt boots stays for good.** Publishing the same set again restarts the 30 days. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
 
 ## Tests
 
@@ -419,7 +419,7 @@ This test doesn't cover the confinement of the hypervisor process. [Virtual mach
 
 The [worker](model.md) gets the images and keeps them in a folder of its own. There's no registry on the host. With `--local`, `afakt` does it for the user with the same code, in the user's own cache, such as `~/Library/Caches/dev.afakt/` on macOS.
 
-1. Get the digest of the set: from the server, or from the tag for a local workload.
+1. Get the digest of the set: from the server, or from the installed afakt for a local workload.
 2. Download the index and the signature. Check the digest, and then the signature with [`cosign`'s rules](https://docs.sigstore.dev/cosign/verifying/verify/).
 3. Pick the manifest for the target. Check its digest, the schema, and the contract.
 4. Download the missing files. Check the size and the digest of each one.
@@ -433,7 +433,7 @@ The signature must come from this identity alone. afakt has both values built in
 | Issuer | `https://token.actions.githubusercontent.com` |
 
 - **The signature covers the index, and the digests cover the rest.** Everything in the set is then as good as signed.
-- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could offer an older one, with its bugs. The server isn't affected, because it specifies a digest. For a local workload, afakt compares the versions. If `latest` is older than a set on the machine, it takes the one on the machine, and says so (proposed).
+- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could move `latest` to an older one, with its bugs. That affects no workload, because the server and the installed afakt both specify a digest.
 
 | Limit | Value |
 | --- | --- |
@@ -485,16 +485,16 @@ The signature must come from this identity alone. afakt has both values built in
 
 ### On a person's machine
 
-`create` and `run` take the newest set.
+`create` and `run` take the set that the installed afakt was tested with. Its digest is part of the program, from `internal/adapter/outbound/vmimage/images.txt`. A newer set changes nothing until somebody updates afakt.
 
 | Situation | Result |
 | --- | --- |
-| The newest is already here | afakt requests only the digest, without downloading the set |
-| No connection | It takes the newest one on the machine, and says which one |
-| No connection, and none on the machine that fits this afakt | An error |
-| `--offline` | It doesn't use the network at all, and takes the newest one on the machine |
-| The newest has another contract | An error with both numbers. See [Contract](#contract-with-the-guest-agent) |
-| A download with a wrong digest or signature | **An error, and never a reason to take an older set.** Otherwise, somebody could force an old set by breaking the download |
+| The set is already here | afakt doesn't ask the registry for it |
+| No connection, and the set isn't here | An error |
+| The registry no longer has the set, and it isn't here | An error that says to install a newer afakt |
+| `--offline` | It doesn't use the network at all, and takes the set if it's here |
+| A set from `--vm-image` or `--vm-image-file` has another contract | An error with both numbers. See [Contract](#contract-with-the-guest-agent) |
+| A download with a wrong digest or signature | **An error, and never a reason to take another set.** Otherwise, somebody could force an old set by breaking the download |
 | `--vm-image VERSION` | This version or digest, with the same checks |
 | `--vm-image-file PATH` | A set from a file, for people who work on the image itself. It's a tar archive with an [OCI layout](https://specs.opencontainers.org/image-spec/image-layout/) (proposed). afakt checks it for damage but not for a signature, and says so. The workload gets a copy |
 
@@ -506,11 +506,11 @@ Using both options is an error.
 | --- | --- |
 | `afakt vm-image list` | Version, digest, size, and the workloads that use each set |
 | `afakt vm-image view VERSION` | The configuration and the files of one set |
-| `afakt vm-image pull [VERSION]` | Downloads and checks a set, the newest by default |
+| `afakt vm-image pull [VERSION]` | Downloads and checks a set, by default the one that the installed afakt boots |
 | `afakt vm-image delete VERSION` | Deletes a set. It refuses if a workload uses it, and names the workload |
 | `afakt vm-image prune` | Deletes all sets that no workload uses, except the newest |
 
-`create` takes a new set after each release. The old ones stay on a person's machine unless the person removes them with these commands.
+After an update of afakt, `create` takes the set of the new version. The old ones stay on a person's machine unless the person removes them with these commands.
 
 ### Cleanup
 
@@ -534,7 +534,7 @@ A file goes when no set and no container image needs it. Downloads, cleanup, and
 
 A job looks for new versions and opens a pull request with the new hashes. The tests decide about the rest.
 
-**Only new workloads use a fix.** One that has been there for weeks still has the old kernel, also after a `stop` and a `start`. `view` shows the version. To update it, somebody has to suspend and resume its workspace, or replace the workload.
+**Only new workloads use a fix.** On a person's machine, they get it after an update of afakt. One that has been there for weeks still has the old kernel, also after a `stop` and a `start`. `view` shows the version. To update it, somebody has to suspend and resume its workspace, or replace the workload.
 
 ## When something fails
 
@@ -542,7 +542,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | --- | --- |
 | A boot test fails | Don't publish any target. `latest` stays |
 | The machine with the module key is down | No new set. Everything that's published still works |
-| The registry is down | Workers use what they have. A local `create` falls back to the newest set on the machine |
+| The registry is down | Workers use what they have. A local `create` works if the set of the installed afakt is on the machine |
 | The signature is wrong or missing | The set isn't used. The worker stays on its set, and reports `failed` |
 | A damaged file in the cache | Found before the boot for the kernel and initrd, and by `dm-verity` for the base. The worker downloads it again |
 | The contract doesn't fit | `afakt-workload` refuses, with both numbers |
@@ -556,8 +556,10 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **Each target is one archive,** `ARCH.tar`, with the kernel, initrd, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
-- **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
+- **`create` usually fails without a connection,** even if the VM image is in the cache, because it asks the registry which container image a tag names. It only works with a cached image that `--image` names by digest. tbhb-dev/afakt#645 changes that and adds `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
+- **To boot an image of your own on a Mac,** set `AFAKT_STORAGE_ASSETS` to a folder with the unpacked archive, `scratch`, `workspace.ext4`, `oci/`, and `digest`. The file `digest` contains the digest of the container image in `oci/`. `images/vm-base/supervisor-test.sh` fills such a folder. On Linux, `images/vm-base/test-amd64.sh` builds an image from the checkout and boots it.
 - **The `runc` binary comes from its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
+- **afakt builds containerd itself,** both the daemon and the shim, from the Go module that the guest's client uses. One update of `go.mod` changes all three. [Container processes](container-init.md#in-the-first-iteration) has the parts that are left out. In the base, `/usr/share/afakt/containerd.tsv` records each program's version, license, and SHA-256.
 - **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/sbin`, beside `afakt-guest-init`. afakt doesn't start either program yet.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **The build compresses the initrd** because the host doesn't add anything to it yet.
@@ -566,7 +568,6 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **The build fixes the package versions, without fixing their hashes.** The build gets them from Alpine's servers, so it can fail when Alpine removes an old version. The tools of the build, such as `mkfs.erofs`, have no fixed version at all.
 - **Repeated builds of a commit differ,** because the initrd keeps the time of each file and the build doesn't set the ID of the base.
 - **The kernel doesn't have all modules that `dockerd` loaded in the test.** `ip_set`, `xt_set`, `xfrm_algo`, and `xfrm_user` are missing in the configuration and in the pack.
-- **The size limit only applies to arm64.**
 
 ## Open questions
 

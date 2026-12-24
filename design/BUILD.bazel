@@ -154,4 +154,5 @@ js_test(
         "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
     },
     patch_node_fs = False,
+    shard_count = 4,
 )

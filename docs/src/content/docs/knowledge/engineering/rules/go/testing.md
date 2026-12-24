@@ -119,6 +119,10 @@ Cite the Go test that drives the timer or goroutine. Check for no effect before 
 
 `go-testing-024` allows a wall-clock sleep in an adapter test when an external process or real socket makes virtual time unsuitable and the test has no observable event to await. Put `// ast-grep-ignore: go-testing-024 -- REASON` beside the call with the actual reason and bound the test with a deadline.
 
+`go-testing-006` allows a native fuzz target in place of `rapid` for a property of a parser or decoder whose input is a sequence of bytes. The target checks the property itself, not only that nothing panics. The pull request that adds or changes the parser shows a fuzzing run of at least one minute without a finding, because a normal test run replays only the seeds. Sequences of events or states still need `rapid`.
+
+`go-testing-023` allows a test with a real terminal, pipe, socket, or child process to wait in real time without an injected clock, if it only shows that the code works across that boundary. A test in a `synctest` bubble covers each deadline and quiet period of the code. The test with the real boundary has a deadline, waits for an observable event where there is one, and says in a comment why it needs the boundary.
+
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)

@@ -150,6 +150,7 @@ func TestTrial(t *testing.T) {
 	check(t, guest.ExtractArchive(ctx, 1<<20, &buf))
 	step("extract")
 	check(t, guest.Shutdown(ctx))
+	discardKept(t, provider)
 	step("shutdown")
 }
 
@@ -212,8 +213,6 @@ func checkControlDuringBoot(ctx context.Context, state string) error {
 func TestContract(t *testing.T) {
 	provider, spec := vzFixture(t)
 
-	var proc port.Process
-
 	vmprovidertest.Run(
 		t,
 		vmprovidertest.Fixture{
@@ -222,17 +221,6 @@ func TestContract(t *testing.T) {
 			Spec:       spec,
 			Echo:       shell("cat; exit 7"),
 			Block:      shell("exec cat"),
-			Listen: func(ctx context.Context, guest port.Guest, on bool) error {
-				if !on {
-					return proc.Signal(workload.Kill)
-				}
-
-				var err error
-
-				proc, err = guest.Start(ctx, shell("exec nc -l -p 8080"), io.Discard, os.Stderr)
-
-				return errors.Join(err)
-			},
 		},
 	)
 }
@@ -420,6 +408,24 @@ func checkEmptyState(t *testing.T, provider vmprovider.Provider) {
 	}
 }
 
+// discardKept fails unless a shutdown kept its one workspace disk, and then
+// deletes the folder.
+func discardKept(t *testing.T, provider vmprovider.Provider) {
+	t.Helper()
+
+	disks, err := filepath.Glob(filepath.Join(provider.State, "*", "work"))
+	check(t, err)
+
+	if disks == nil || len(disks) != 1 {
+		t.Fatalf("workspace disks: %v", disks)
+
+		return
+	}
+
+	check(t, os.RemoveAll(filepath.Dir(disks[0])))
+	checkEmptyState(t, provider)
+}
+
 func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec) {
 	t.Helper()
 
@@ -505,7 +511,7 @@ func TestTerminateFence(t *testing.T) {
 	}
 
 	check(t, next.Shutdown(ctx))
-	checkEmptyState(t, provider)
+	discardKept(t, provider)
 }
 
 // TestKeylessKill sends a kill to a running guest with no key and with a wrong
@@ -564,7 +570,7 @@ func TestKeylessKill(t *testing.T) {
 
 	t.Log("guest still healthy under supervisor", child.Pid)
 	check(t, guest.Shutdown(ctx))
-	checkEmptyState(t, provider)
+	discardKept(t, provider)
 }
 
 func sendControl(ctx context.Context, socket string, request []byte) ([]byte, error) {
@@ -651,7 +657,7 @@ func TestRepeatedDial(t *testing.T) {
 	}
 
 	check(t, guest.Shutdown(ctx))
-	checkEmptyState(t, provider)
+	discardKept(t, provider)
 }
 
 // dialHelper builds the guest-side program that dials the host port repeatedly.
@@ -730,7 +736,7 @@ func TestSandboxedSupervisor(t *testing.T) {
 	t.Logf("profile: %s", profile)
 	t.Logf("guest under supervisor %d:\n%s", supervisor(t, provider).Pid, out.String())
 	check(t, guest.Shutdown(t.Context()))
-	checkEmptyState(t, provider)
+	discardKept(t, provider)
 }
 
 // progress keeps what a workload has printed.
@@ -829,7 +835,6 @@ i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 &&
 		output, readErr := io.ReadAll(log)
 		check(t, readErr)
 		t.Errorf("%s: %v after %v, supervisor log:\n%s", name, err, took, output)
-		check(t, guest.Kill(context.Background()))
 	}
 
 	found := lastSaved(t, provider, spec)
@@ -843,7 +848,7 @@ i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 &&
 }
 
 // keep links the workspace disk and opens the supervisor's log. Both outlast the
-// folder that a shutdown removes.
+// folder, which the next launch empties.
 func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 	t.Helper()
 
@@ -969,6 +974,7 @@ func TestEmptyInput(t *testing.T) {
 
 	t.Logf("%d started together ended", together)
 	check(t, guest.Shutdown(t.Context()))
+	discardKept(t, provider)
 }
 
 func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {

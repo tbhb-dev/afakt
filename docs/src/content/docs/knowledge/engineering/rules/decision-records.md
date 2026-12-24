@@ -6,7 +6,7 @@ title: Decision records
 description: Where decision records live, their names and frontmatter, and what the check enforces.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -100,4 +100,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

@@ -5,6 +5,8 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -14,9 +16,11 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -24,6 +28,8 @@ const (
 	unprocessable = http.StatusUnprocessableEntity
 	unavailable   = http.StatusServiceUnavailable
 	cancelled     = string(port.SecretCancelled)
+	badRequest    = "invalid-request"
+	nameRule      = "a name has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter"
 )
 
 var errNotAllowed = errors.New("not-allowed")
@@ -31,7 +37,8 @@ var errNotAllowed = errors.New("not-allowed")
 // secretHandler returns a status and a body, or an error for secretProblem.
 type secretHandler func(http.ResponseWriter, *http.Request) (int, any, error)
 
-// secretRoutes returns what adds one route. It checks the caller before anything else.
+// secretRoutes returns what adds one route for secrets or LLM profiles. It checks the
+// caller before anything else.
 func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, secretHandler) {
 	return func(pattern string, answer secretHandler) {
 		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
@@ -43,12 +50,15 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 				writer.Header().Set("Connection", "close")
 			}
 
+			writer.Header().Set("Content-Type", "application/json")
+
 			if err != nil {
+				writer.Header().Set("Content-Type", "application/problem+json")
+
 				status, body = secretProblem(request.Context(), log, err)
 			}
 
 			writer.Header().Set("Cache-Control", "no-store")
-			writer.Header().Set("Content-Type", "application/json")
 			writer.WriteHeader(status)
 			// The caller has gone if this fails.
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
@@ -89,16 +99,23 @@ var secretProblems = []struct {
 	status        int
 	code, message string
 }{
-	{errNotAllowed, http.StatusForbidden, "not-allowed", "secrets are served only on " +
+	{errNotAllowed, http.StatusForbidden, "not-allowed", "this is served only on " +
 		"the server's Unix socket, to its own user"},
+	{llmprofile.ErrNotFound, http.StatusNotFound, "profile-not-found", "no such LLM profile"},
+	{llmprofile.ErrInvalidID, http.StatusNotFound, "id-prefix-mismatch", "not an LLM profile's ID"},
+	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},
+	{llmprofile.ErrInvalidName, http.StatusBadRequest, badRequest, nameRule},
+	{llmprofile.ErrExists, http.StatusConflict, "profile-exists", "this LLM profile exists"},
+	{llmprofile.ErrUnknownProvider, unprocessable, "unknown-provider", "no such LLM provider"},
+	{llmprofile.ErrSecretTypeMismatch, unprocessable, "secret-type-mismatch", "the LLM " +
+		"provider takes another type of secret"},
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
-	{errInvalidRequest, http.StatusBadRequest, "invalid-request", "the request isn't valid"},
+	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
 	{port.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
-	{secret.ErrInvalidName, unprocessable, "invalid-name", "a name has 1 to 63 lowercase " +
-		"letters, digits, and hyphens, and starts with a letter"},
+	{secret.ErrInvalidName, unprocessable, "invalid-name", nameRule},
 	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
 	{secrets.ErrTypeUnavailable, unprocessable, "type-unavailable", "no provider has this type"},
 	{secrets.ErrEmptyValue, unprocessable, "value-invalid", "this isn't a whole secret value"},
@@ -115,30 +132,44 @@ var secretProblems = []struct {
 	{port.ErrSecretStoreUnavailable, unavailable, "secret-store-unavailable", "the store failed"},
 }
 
-// secretProblem answers an error in words that hold nothing of the error's text,
-// except the detail of a provider's error, which is in afakt's own words.
+// secretProblem answers an error in words that hold nothing of the error's text, except
+// the detail of a provider's error, which is in afakt's own words.
 func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
 	provider, isProvider := errors.AsType[*port.SecretError](err)
 	status := http.StatusInternalServerError
-	body := serverv1.Error{Code: "internal-error", Message: "the server's log says what failed"}
+	trace := [16]byte{}
+
+	var body serverv1.Error
+
+	body.Code, body.Detail = "internal-error", "the server's log says what failed"
 
 	for _, known := range secretProblems {
 		if errors.Is(err, known.cause) || isProvider && known.code == string(provider.Code) {
-			status, body = known.status, serverv1.Error{Code: known.code, Message: known.message}
+			status, body.Code, body.Detail = known.status, known.code, known.message
 
 			break
 		}
 	}
 
 	if isProvider && provider.Detail != "" {
-		body.Message = provider.Detail
+		body.Detail = provider.Detail
 	}
 
+	rand.Read(trace[:])
+
+	body.Title, body.Status = http.StatusText(status), status
+	body.TraceId, body.Errors = hex.EncodeToString(trace[:]), fieldErrors(err, body.Detail)
+
 	if status >= http.StatusInternalServerError && body.Code != cancelled {
-		log.ErrorContext(ctx, "secret request failed", "error", err)
+		log.ErrorContext(ctx, "request failed", "error", err, "trace_id", body.TraceId)
 	}
 
 	return status, body
+}
+
+// secretChanged reports that a secret became unusable after somebody looked up its ID.
+func secretChanged(err error) bool {
+	return errors.Is(err, secret.ErrNotFound) || errors.Is(err, secrets.ErrUnusable)
 }
 
 func secretBody(record secret.Secret) serverv1.Secret {
@@ -188,7 +219,7 @@ func withCaller(ctx context.Context, conn net.Conn) context.Context {
 		unknown error
 	)
 
-	err = raw.Control(func(fd uintptr) { uid, unknown = peerUID(fd) })
+	err = raw.Control(func(fd uintptr) { uid, unknown = process.PeerUID(fd) })
 	if errors.Join(err, unknown) != nil {
 		return ctx
 	}

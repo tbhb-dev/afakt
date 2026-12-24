@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hcn",
+    srcs = [
+        "doc.go",
+        "hcn.go",
+        "hcnendpoint.go",
+        "hcnerrors.go",
+        "hcnglobals.go",
+        "hcnloadbalancer.go",
+        "hcnnamespace.go",
+        "hcnnetwork.go",
+        "hcnpolicy.go",
+        "hcnroute.go",
+        "hcnsupport.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/hcn",
+    importpath = "github.com/Microsoft/hcsshim/hcn",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/github.com/Microsoft/hcsshim/internal/cni",
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcs",
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcserror",
+            "//vendor/github.com/Microsoft/hcsshim/internal/interop",
+            "//vendor/github.com/Microsoft/hcsshim/internal/log",
+            "//vendor/github.com/Microsoft/hcsshim/internal/regstate",
+            "//vendor/github.com/Microsoft/hcsshim/internal/runhcs",
+            "//vendor/github.com/pkg/errors",
+            "//vendor/github.com/sirupsen/logrus",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

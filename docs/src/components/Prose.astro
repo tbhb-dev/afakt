@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Text from a record, where backticks are the only markup.
-interface Props { text: string }
-const parts = Astro.props.text.split(/`([^`]+)`/)
+import type { InlinePart } from "../records/inline"
+
+type Props = { text: string; parts?: never } | { parts: InlinePart[]; text?: never }
+const parts = Astro.props.parts ?? Astro.props.text!.split(/`([^`]+)`/).map((value, i): InlinePart =>
+  ({ kind: i % 2 ? "code" : "text", value }))
 ---
-{parts.map((part, i) => (i % 2 ? <code>{part}</code> : part))}
+{parts.map(part => part.kind === "link"
+  ? <a href={part.href}>{part.label.map(label => label.kind === "code" ? <code>{label.value}</code> : label.value)}</a>
+  : part.kind === "code" ? <code>{part.value}</code> : part.value)}

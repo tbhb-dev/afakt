@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "oleutil",
+    srcs = [
+        "connection.go",
+        "connection_func.go",
+        "connection_windows.go",
+        "go-get.go",
+        "oleutil.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-ole/go-ole/oleutil",
+    importpath = "github.com/go-ole/go-ole/oleutil",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/go-ole/go-ole"],
+)

@@ -29,11 +29,13 @@ import (
 	_event: list.MaxItems(1)
 }
 
+#Shows: #Prose & !~"(?i)\\b(should|must)\\b"
+
 #Expectation: {
 	method!:    "test" | "inspection" | "analysis" | "demonstration"
 	level!:     "part" | "whole"
 	platforms?: [...#OS] & list.MinItems(1) & list.UniqueItems()
-	shows!:     #Prose & !~"(?i)\\b(should|must)\\b"
+	shows!:     #Shows
 }
 
 #Requirement: {

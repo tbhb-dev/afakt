@@ -135,7 +135,9 @@ func (s *Session) Signal(execID string, signal workload.Signal) error {
 	return errors.Join(proc.Signal(signal))
 }
 
-// Checkpoint pushes a WIP ref and optionally streams a bounded archive before termination.
+// Checkpoint pushes a WIP ref and optionally streams a bounded archive, then
+// ends the guest. It deletes the guest's files only if both worked. Otherwise
+// the error says where the work is.
 func (s *Session) Checkpoint(
 	ctx context.Context,
 	publisher port.WIPPublisher,
@@ -153,7 +155,12 @@ func (s *Session) Checkpoint(
 	err = s.transition(ctx, workload.Checkpoint)
 
 	s.mu.Unlock()
-	defer func() { err = errors.Join(err, s.Terminate(ctx)) }()
+	defer func() {
+		err = errors.Join(err, s.Terminate(ctx))
+		if err != nil && s.kept != "" {
+			err = fmt.Errorf("%w: the work is still on the disk %s", err, s.kept)
+		}
+	}()
 
 	if err != nil {
 		return err
@@ -166,6 +173,10 @@ func (s *Session) Checkpoint(
 	if err == nil && archive != nil {
 		err = s.guest.ExtractArchive(child, maxBytes, archive)
 	}
+
+	s.mu.Lock()
+	s.stored = err == nil
+	s.mu.Unlock()
 
 	return errors.Join(err)
 }

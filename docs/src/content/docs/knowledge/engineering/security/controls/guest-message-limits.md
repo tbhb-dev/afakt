@@ -18,8 +18,6 @@ x-afakt-code:
     names: [maxFrame, Read]
   - file: internal/guest/rpc/session.go
     names: [slotsPerPeer, Serve, serveStream]
-  - file: internal/adapter/outbound/vmprovider/snapshot.go
-    names: [snapshotEvents, snapshotLimit, snapshotQuiet, collectPorts]
 x-afakt-values:
   - text: 64 KiB
     file: internal/guest/rpc/frame.go
@@ -30,15 +28,6 @@ x-afakt-values:
   - text: one second
     file: internal/guest/rpc/session.go
     code: "conn.SetDeadline(time.Now().Add(time.Second))"
-  - text: 128 events
-    file: internal/adapter/outbound/vmprovider/snapshot.go
-    code: "snapshotEvents = 128"
-  - text: 200 ms
-    file: internal/adapter/outbound/vmprovider/snapshot.go
-    code: "snapshotQuiet = 200 * time.Millisecond"
-  - text: 5 seconds
-    file: internal/adapter/outbound/vmprovider/snapshot.go
-    code: "snapshotLimit = 5 * time.Second"
 x-afakt-requirements:
   - id: frame-size
     text: The host refuses a frame over 64 KiB.
@@ -71,10 +60,8 @@ x-afakt-requirements:
 | Size of a frame | 64 KiB, checked before the host allocates memory |
 | Open requests at a time | 16 requests |
 | Time to send the first message of a request | One second |
-| Port events that the supervisor keeps during a boot | 128 events |
-| Time for the guest's ports to settle during a boot, with no event for 200 ms | 5 seconds |
 
-A frame with an unknown field ends its stream. A boot fails if the guest goes over either limit on port events.
+A frame with an unknown field ends its stream.
 
 ## Requirements
 
@@ -87,9 +74,9 @@ A frame with an unknown field ends its stream. A boot fails if the guest goes ov
 
 ## Limits
 
-- Fuzz tests feed made-up bytes to the readers of frames, streams, command output, and port events during a boot. They don't cover the reader of port events after the boot.
-- Tests check the frame size, the one-second limit, and both limits on port events. No test checks the limit on open requests or the rule on unknown fields.
+- Fuzz tests feed made-up bytes to the readers of frames, streams, and command output.
+- Tests check the frame size and the one-second limit. No test checks the limit on open requests or the rule on unknown fields.
 
 ## Source files
 
-[`frame.go`](../../../../../../../../internal/guest/rpc/frame.go), [`session.go`](../../../../../../../../internal/guest/rpc/session.go), and `collectPorts` in [`snapshot.go`](../../../../../../../../internal/adapter/outbound/vmprovider/snapshot.go). `TestLimits` and `TestMissingHeader` in [`frame_test.go`](../../../../../../../../internal/guest/rpc/frame_test.go) check the frame size and the one-second limit. In [`guestinput_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/guestinput_test.go), `TestCollectPortsCap` and `TestCollectPortsDeadline` check the limits on port events.
+[`frame.go`](../../../../../../../../internal/guest/rpc/frame.go) and [`session.go`](../../../../../../../../internal/guest/rpc/session.go). `TestLimits` and `TestMissingHeader` in [`frame_test.go`](../../../../../../../../internal/guest/rpc/frame_test.go) check the frame size and the one-second limit.

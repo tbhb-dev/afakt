@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "websocket",
+    srcs = [
+        "client.go",
+        "dial.go",
+        "hybi.go",
+        "server.go",
+        "websocket.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/net/websocket",
+    importpath = "golang.org/x/net/websocket",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "experimental",
+    srcs = [
+        "checkpoint.go",
+        "close.go",
+        "compilationworkers.go",
+        "experimental.go",
+        "features.go",
+        "importresolver.go",
+        "listener.go",
+        "memory.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/experimental",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/api",
+        "//vendor/github.com/tetratelabs/wazero/internal/expctxkeys",
+    ],
+)

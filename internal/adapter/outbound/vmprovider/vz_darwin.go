@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -40,10 +41,10 @@ const (
 	silenceLimit = 3 * time.Second
 	// At most 7 checks wait at once, under the guest's 16 stream slots.
 	probePeriod = 500 * time.Millisecond
-	pingEvery   = 5 * time.Second        // Between checks for a silent guest.
-	openLimit   = 10 * time.Second       // Longest a request waits for a guest stream.
-	openPoll    = 50 * time.Millisecond  // Between hangup checks while opening.
-	maxOpens    = 16                     // Matches rpc's stream-open backlog.
+	pingEvery   = 5 * time.Second       // Between checks for a silent guest.
+	openLimit   = 10 * time.Second      // Longest a request waits for a guest stream.
+	openPoll    = 50 * time.Millisecond // Between hangup checks while opening.
+	maxOpens    = 16                    // Matches rpc's stream-open backlog.
 )
 
 var errVMFailed = errors.New("the VM failed")
@@ -63,7 +64,7 @@ func (plan boot) machine() (workload.Machine, error) {
 
 	resources := plan.Spec.Resources
 
-	args, err := plan.firstBoot("panic=1" + diskArgs + packArgument(resources))
+	args, err := plan.firstBoot("panic=1"+diskArgs+packArgument(resources), workDisk)
 	if err != nil {
 		return none, err
 	}
@@ -130,9 +131,16 @@ func Serve() error {
 			log, socket := plan.Log, plan.Socket // The boot replaces plan.
 
 			// This runs after the socket is closed.
+			//coverage:ignore Only a supervisor process runs Serve.
 			defer func() {
-				if discard.Load() {
-					_ = removeLocal(dir, log, socket)
+				if !discard.Load() {
+					return
+				}
+
+				// With the command gone, only the log can say that files stayed.
+				err := removeLocal(dir, log, socket)
+				if err != nil {
+					slog.Error("workload files not deleted", "folder", dir, "reason", err)
 				}
 			}()
 		}
@@ -173,7 +181,6 @@ func Serve() error {
 
 		handleRequest(conn, opcode, stream, stopping.request, fence, opens)
 	})
-
 	if err != nil {
 		return err
 	}
@@ -654,7 +661,9 @@ func bridge(conn net.Conn, session rpc.Session, opens chan struct{}, limit time.
 // reports a full close as POLLHUP without consuming bytes or treating a
 // half-closed writer as gone.
 func watchHangup(ctx context.Context, conn net.Conn, cancel context.CancelFunc) {
-	rawConn, ok := conn.(interface{ SyscallConn() (syscall.RawConn, error) })
+	rawConn, ok := conn.(interface {
+		SyscallConn() (syscall.RawConn, error)
+	})
 	if !ok {
 		return
 	}

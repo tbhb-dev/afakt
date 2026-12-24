@@ -6,7 +6,7 @@ title: TypeScript security standard
 description: Protect secrets and inputs in TypeScript code and bound its outbound calls.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # TypeScript security standard
@@ -46,7 +46,7 @@ Otherwise this standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [TypeScript service standard](service.md)
 - [TypeScript layout and build standard](layout.md)

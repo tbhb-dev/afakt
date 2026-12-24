@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -140,7 +141,8 @@ func TestPackArgument(t *testing.T) {
 	}
 }
 
-// Only a local workload with a disk marked new gets the script, linked or not.
+// Only a local workload with a blank disk marked new gets the script, linked or
+// not.
 func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
 
@@ -150,15 +152,29 @@ func TestFirstBootGate(t *testing.T) {
 	path, moved := filepath.Join(plan.Assets, workspaceDisk), filepath.Join(t.TempDir(), "disk")
 	made := errors.Join(PrepareDisks(plan.Assets), os.Rename(path, moved),
 		os.Rename(path+newMark, moved+newMark), os.Symlink(moved, path), PrepareDisks(plan.Assets))
-	local, localErr := plan.firstBoot("")
+	local, localErr := plan.firstBoot("panic=1", path)
+
+	used := filepath.Join(t.TempDir(), "used")
+	wrote := os.WriteFile(used, append(make([]byte, 3<<20), 'x'), privateFile)
+	written, writtenErr := plan.firstBoot("", used)
+	_, missingErr := plan.firstBoot("", used+"-missing")
+
 	plan.Managed = true
-	managed, managedErr := plan.firstBoot("")
+	managed, managedErr := plan.firstBoot("", path)
 	plan.Managed = false
 	removed := os.Remove(moved + newMark)
-	unmarked, unmarkedErr := plan.firstBoot("")
+	unmarked, unmarkedErr := plan.firstBoot("", path)
 
-	err := errors.Join(made, localErr, managedErr, removed, unmarkedErr)
-	if err != nil || local == "" || managed != "" || unmarked != "" {
-		t.Fatal(err, local != "", managed != "", unmarked != "")
+	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)
+	if err != nil || !strings.HasPrefix(local, "panic=1 rdinit=") {
+		t.Fatal(err, local)
+	}
+
+	if written != "" || managed != "" || unmarked != "" {
+		t.Fatal(written != "", managed != "", unmarked != "")
+	}
+
+	if !errors.Is(missingErr, os.ErrNotExist) {
+		t.Fatal(missingErr)
 	}
 }

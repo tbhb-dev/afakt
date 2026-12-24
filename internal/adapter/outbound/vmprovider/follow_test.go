@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//go:build darwin || linux
+
+package vmprovider //nolint:testpackage // Exercise the private redial of a main process.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/rpc"
+)
+
+// printStep answers one RunContainer call on listener as a supervisor and its
+// guest do. The stream ends early after the first step, and the second one is
+// the process's last.
+func printStep(listener *net.UnixListener) error {
+	conn, err := listener.Accept()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	_, err = io.CopyN(io.Discard, conn, control.KeySize+1)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	var req rpc.Request
+
+	call, err := rpc.Read(conn)
+	if err == nil {
+		err = json.Unmarshal(call.Data, &req) //nolint:musttag // Shared Command fields.
+	}
+
+	frames := []rpc.Frame{{Kind: "stdout", Data: []byte("step 1\n"), Offset: 0}}
+	if req.Offset > 0 {
+		frames = []rpc.Frame{
+			{Kind: "stderr", Data: []byte("step 2\n"), Offset: 1},
+			{Kind: "exit", Data: []byte("3"), Offset: 2},
+		}
+	}
+
+	for _, frame := range frames {
+		err = errors.Join(err, rpc.Send(conn, frame))
+	}
+
+	return err
+}
+
+// followed is a running workload whose supervisor the test plays on listener.
+// end ends that supervisor.
+func followed(t *testing.T) (*guest, *net.UnixListener, func()) {
+	t.Helper()
+
+	provider, end := localFolder(t)
+
+	listener, err := controlSocket(provider.Folder("one"))
+	if err != nil || listener == nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	adopted, err := provider.Adopt("one")
+	handle, ok := adopted.(*guest)
+
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+
+	return handle, listener, end
+}
+
+// startFollow returns the main process of handle's workload, and all it prints.
+// Only read the output after the process has ended.
+func startFollow(t *testing.T, handle *guest) (*Attached, *bytes.Buffer) {
+	t.Helper()
+
+	proc := new(guestProcess)
+	proc.g, proc.done = handle, make(chan struct{})
+
+	out, attached := new(bytes.Buffer), &Attached{guestProcess: proc, life: nil}
+	attached.Follow(t.Context(), out, out)
+
+	return attached, out
+}
+
+// A run that can't reach its supervisor for a moment dials again, and prints the
+// rest of the output.
+func TestFollowRedials(t *testing.T) {
+	t.Parallel()
+
+	// Each one runs before the first dial, and returns a wait for the interruption
+	// that the second dial meets.
+	for name, interrupt := range map[string]func(*guest, *net.UnixListener) func(){
+		"the socket is away": func(handle *guest, _ *net.UnixListener) func() {
+			return func() {
+				path := filepath.Join(handle.dir, "control")
+				_ = os.Rename(path, path+".away")
+
+				time.Sleep(followDelay + followDelay/2)
+
+				_ = os.Rename(path+".away", path)
+			}
+		},
+		"the connection is dropped": func(handle *guest, listener *net.UnixListener) func() {
+			beforeWrite(handle, listener)
+
+			drop, dropped, dials := handle.dialed, make(chan struct{}), 0
+			handle.dialed = func() {
+				dials++
+				if dials == 2 {
+					drop()
+					close(dropped)
+				}
+			}
+
+			return func() { <-dropped }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, listener, _ := followed(t)
+			wait := interrupt(handle, listener)
+			attached, out := startFollow(t, handle)
+
+			err := printStep(listener)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			wait()
+
+			// Accept fails after this if the run has given up.
+			_ = listener.SetDeadline(time.Now().Add(stopLimit))
+			stepErr := printStep(listener)
+
+			exit, err := attached.Wait()
+			if out.String() != "step 1\nstep 2\n" || exit.Code != 3 || err != nil {
+				t.Fatalf("printed %q, exit %d: %v, %v", out, exit.Code, err, stepErr)
+			}
+		})
+	}
+}
+
+// A run sees its workload as stopped once the supervisor is gone.
+func TestFollowEndsWithSupervisor(t *testing.T) {
+	t.Parallel()
+
+	handle, listener, end := followed(t)
+	attached, out := startFollow(t, handle)
+
+	err := printStep(listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = listener.Close()
+
+	end()
+
+	_, err = attached.Wait()
+	if out.String() != "step 1\n" || !errors.Is(err, workload.ErrStopped) {
+		t.Fatalf("printed %q: %v", out, err)
+	}
+}

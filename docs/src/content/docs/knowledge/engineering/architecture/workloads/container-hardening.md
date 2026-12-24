@@ -305,6 +305,7 @@ Some of this ran with a prototype, on Linux 6.12 with ABI 6 and on a kernel with
 - **The container has the default 14 capabilities.** Its processes run as user 1000 and have none.
 - **`no_new_privs` is on for all processes,** which is the default of containerd. `sudo` doesn't work.
 - **Masked paths** are the defaults of containerd.
+- **Some of containerd's plugins are off,** which are those for [Kubernetes, image transfer, and the Node Resource Interface](container-init.md#in-the-first-iteration).
 - **There's one set of settings,** and no presets.
 
 The [threat model](../../security/threat-model/index.md) and the [assumptions](../../security/assumptions/index.md) say what afakt relies on today.

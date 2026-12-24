@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "md2man",
+    srcs = [
+        "debug.go",
+        "md2man.go",
+        "roff.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cpuguy83/go-md2man/v2/md2man",
+    importpath = "github.com/cpuguy83/go-md2man/v2/md2man",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/russross/blackfriday/v2:blackfriday"],
+)

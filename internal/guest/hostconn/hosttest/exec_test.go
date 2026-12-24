@@ -26,12 +26,23 @@ import (
 func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	t.Helper()
 
+	listener := loopback(t)
+
+	return openSession(t, listener, func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
+	})
+}
+
+func openSession(
+	t *testing.T, listener net.Listener, dial func(context.Context) (net.Conn, error),
+) (*hostconn.Session, *guestconn.Control) {
+	t.Helper()
+
 	host, guest, err := shared.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	listener := loopback(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	ready := make(chan *guestconn.Control, 1)
 	done := make(chan error, 1)
@@ -52,10 +63,7 @@ func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	})
 
 	session, err := hostconn.Connect(ctx, hostconn.Config{
-		Guest: guest, SequenceFile: filepath.Join(t.TempDir(), "sequence"),
-		Dial: func(ctx context.Context) (net.Conn, error) {
-			return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
-		},
+		Guest: guest, SequenceFile: filepath.Join(t.TempDir(), "sequence"), Dial: dial,
 	})
 	if err != nil || session == nil {
 		panic(err)
@@ -66,7 +74,12 @@ func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	return session, <-ready
 }
 
-type process struct{ code *int }
+// process has exited already, and gets no input.
+type process struct {
+	hostconn.Process
+
+	code *int
+}
 
 func (p process) ExitCode(context.Context) (*int, error) { return p.code, nil }
 
@@ -89,11 +102,24 @@ func openExec(
 ) (*guestconn.Exec, <-chan error) {
 	t.Helper()
 
-	exec := control.OpenExec(task)
+	return openTask(t, session, control, task, offset, exited(log, code))
+}
+
+func exited(log *tasklog.Log, code *int) *hostconn.Task {
+	return &hostconn.Task{Process: process{nil, code}, Log: log}
+}
+
+func openTask(
+	t *testing.T, session *hostconn.Session, control *guestconn.Control,
+	name string, offset *int, task *hostconn.Task,
+) (*guestconn.Exec, <-chan error) {
+	t.Helper()
+
+	exec := control.OpenExec(name)
 	exec.Tunnel.Offset = offset
 	done := make(chan error, 1)
 
-	go func() { done <- session.ServeExec(t.Context(), task, exec.Tunnel, log, process{code}) }()
+	go func() { done <- session.ServeExec(t.Context(), name, exec.Tunnel, task) }()
 
 	t.Cleanup(func() { _ = exec.Close() })
 
@@ -271,7 +297,7 @@ func TestExecSlowReader(t *testing.T) {
 	code := 0
 	bulk := bytes.Repeat([]byte("abcdefgh"), 1<<17)
 	writeLog(t, log, tasklog.Stdout, bulk)
-	_, stuck := openExec(t, session, control, "stuck", log, nil, &code)
+	unread, stuck := openExec(t, session, control, "stuck", log, nil, &code)
 
 	type running struct {
 		exec *guestconn.Exec
@@ -289,7 +315,6 @@ func TestExecSlowReader(t *testing.T) {
 		commands = append(commands, running{exec, done})
 	}
 
-	// The guest drops a tunnel that nobody reads for 2 seconds, so none may wait for its turn.
 	var readers sync.WaitGroup
 	for _, command := range commands {
 		readers.Go(func() { checkExec(t, command.exec, command.done, bulk, nil, 0, &code) })
@@ -297,9 +322,11 @@ func TestExecSlowReader(t *testing.T) {
 
 	readers.Wait()
 
+	_ = unread.Close()
+
 	err := <-stuck
 	if err == nil {
-		t.Fatal("the unread tunnel did not time out")
+		t.Fatal("the unread tunnel succeeded")
 	}
 
 	// The detached command can still write enough to roll over both files.
@@ -347,7 +374,7 @@ func TestExecDetachIdle(t *testing.T) {
 	refused := control.OpenExec("idle")
 	_ = refused.Close()
 
-	err = session.ServeExec(t.Context(), "idle", refused.Tunnel, log, process{&code})
+	err = session.ServeExec(t.Context(), "idle", refused.Tunnel, exited(log, &code))
 	if err == nil {
 		t.Fatal("expired tunnel accepted")
 	}

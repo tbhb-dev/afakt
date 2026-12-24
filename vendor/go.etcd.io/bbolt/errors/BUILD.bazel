@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errors",
+    srcs = ["errors.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.etcd.io/bbolt/errors",
+    importpath = "go.etcd.io/bbolt/errors",
+    visibility = ["//visibility:public"],
+)

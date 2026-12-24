@@ -9,12 +9,12 @@ owner: tools
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:fea62c58adb05a25
-    at: "2026-12-20T20:03:55Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:4f8049e3233a3764
+    at: "2026-12-24T05:39:25Z"
 ---
 
 # Frontmatter reference
@@ -51,7 +51,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
 | `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
-| `practice` | for Standard | The practice that owns the standard. |
+| `practice` | for Standard | The practice that the standard belongs to. |
 | `id` | by type | A string matching `^[a-z0-9-]+/[SR]-[0-9]{6}$`, such as `docs/S-000001` or `docs/R-000001`. Required on Spike and Research Report. A Standard instead requires its kebab-case ID. |
 | `platform` | no | A non-empty string, allowed only on Spike. |
 | `decided` | for Decision Records | The decision date as `YYYY-MM-DD`. Quote it. Other types reject this field. |
@@ -170,7 +170,7 @@ An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `d
 | `approved` | A review accepted the page, and it matches the code. |
 | `retired` | The page no longer applies. |
 
-Pages with the types Architecture, Process, Procedure, Rules, RFC, RFC Page, and Fault have their date in `generated.at`. Every other page there sets `updated`. The docs build fails without a date. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its date moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A moved page keeps its date, as does a page whose relative or site links only follow files that moved in the same pull request. Site links in frontmatter keep their literal addresses.
+Pages with the types Architecture, Process, Procedure, Guide, RFC, RFC Page, and Fault have their date in `generated.at`. Every other page there sets `updated`. The docs build fails without a date. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its date moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A moved page keeps its date, as does a page whose relative or site links only follow files that moved in the same pull request. Site links in frontmatter keep their literal addresses.
 
 ## Exceptions
 
@@ -178,4 +178,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

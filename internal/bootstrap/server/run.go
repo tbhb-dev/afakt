@@ -106,22 +106,11 @@ func runServer(
 	secret []byte,
 	service *secrets.Service,
 ) error {
-	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
-	if err != nil {
-		return err
-	}
-
-	srv, err := startTemporal(ctx, cfg.Addresses)
+	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
 		return err
 	}
 	defer srv.stop()
-
-	stopAgents, err := registerAgents(srv.conn, sql, provider)
-	if err != nil {
-		return err
-	}
-	defer stopAgents()
 
 	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
 	if err != nil {
@@ -163,8 +152,14 @@ func serve(
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 
 	endpoints := []endpoint{{"tcp", address, mux}}
+
 	if cfg.Server.Socket != "" {
-		endpoints = append(endpoints, endpoint{"unix", cfg.Server.Socket, mux})
+		err := prepareFolder(cfg)
+		if err != nil {
+			return err
+		}
+
+		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, mux})
 	}
 
 	return serveAll(ctx, log, endpoints, checks)

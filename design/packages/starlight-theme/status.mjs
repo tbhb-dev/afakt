@@ -69,6 +69,7 @@ export const statuses = {
   Process: process,
   Procedure: process,
   Rules: process,
+  Guide: process,
   Requirement: requirement,
   Need: need,
   Constraint: constraint,

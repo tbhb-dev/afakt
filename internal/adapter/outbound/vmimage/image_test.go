@@ -125,13 +125,14 @@ func TestImageSecondFetchDownloadsNothing(t *testing.T) {
 
 	var progress bytes.Buffer
 
-	fix.fetcher.Progress = &progress
-
 	for attempt := range 2 {
 		progress.Reset()
 
+		fix.fetcher.Progress = new(vmimage.Progress)
+		fix.fetcher.Progress.Out = &progress
+
 		err := fix.image(t.Context(), t)
-		drawn := strings.Contains(progress.String(), "Fetching "+fix.reference)
+		drawn := strings.Contains(progress.String(), "Fetching images")
 
 		if err != nil || drawn != (attempt == 0) {
 			t.Fatalf("attempt %d: %q, %v", attempt, progress.String(), err)
@@ -140,6 +141,26 @@ func TestImageSecondFetchDownloadsNothing(t *testing.T) {
 
 	if fix.downloads(fix.manifest) != 1 || fix.downloads(fix.layer) != 1 {
 		t.Fatalf("downloads: %v", fix.registry.Downloads())
+	}
+}
+
+func TestImageDigestCachedOffline(t *testing.T) {
+	t.Parallel()
+
+	fix := newImageFixture(t)
+	fix.reference = fix.registry.Host() + "/" + imageRepo + "@" + fix.manifest.Digest.String()
+
+	err := fix.image(t.Context(), t)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Shut down the registry: a cached digest image must need no network at all.
+	fix.registry.Close()
+
+	err = fix.image(t.Context(), t)
+	if err != nil {
+		t.Fatalf("cached digest fetch hit the network: %v", err)
 	}
 }
 

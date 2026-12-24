@@ -12,6 +12,7 @@ go_library(
         "calls.go",
         "doc.go",
         "exec.go",
+        "input.go",
         "session.go",
         "tunnel.go",
     ],
@@ -30,12 +31,14 @@ go_test(
     name = "hostconn_test",
     srcs = [
         "calls_test.go",
+        "input_test.go",
         "session_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":hostconn",
         "//api/guest/v1",
+        "//internal/guest/tasklog",
         "//internal/support/guestconn",
     ],
 )

@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "interceptors",
+    srcs = [
+        "callmeta.go",
+        "client.go",
+        "doc.go",
+        "reporter.go",
+        "server.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors",
+    importpath = "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+    ],
+)

@@ -7,7 +7,7 @@ sidebar:
 description: Where a workload's files are, how much room they have, and what's left on your Mac after you delete it.
 tags: [afakt, workloads, storage]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -42,7 +42,7 @@ Commands run as user 1000. Only root can change the rest of the container, and `
 
 **A full `/tmp` breaks the workload.** The guest and containerd need room on the same disk to run any command. Without it, `exec` fails or hangs, even for the command that would delete the files. All you can do then is delete the workload. Put large files in `/workspace` instead.
 
-When a workload starts, `afakt` checks that its scratch disk is empty. If there's any data on it, the workload doesn't start.
+When a workload starts, `afakt` checks that the scratch disk is empty before it copies it, and refuses to start if there's any data. It then checks the copy too.
 
 ## Disk space
 

@@ -11,10 +11,8 @@ go_library(
     srcs = [
         "doc.go",
         "health.go",
+        "llmprofiles.go",
         "newsecret.go",
-        "peer_darwin.go",
-        "peer_linux.go",
-        "peer_other.go",
         "secrets.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/httpapi",
@@ -22,34 +20,28 @@ go_library(
     deps = [
         "//api/server/v1",
         "//internal/app/secrets",
+        "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/domain/typeid",
+        "//internal/support/process",
         "//internal/support/wirecheck",
-    ] + select({
-        "@rules_go//go/platform:android": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "@rules_go//go/platform:darwin": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 go_test(
     name = "httpapi_test",
-    srcs = ["newsecret_test.go"],
+    srcs = [
+        "llmprofiles_test.go",
+        "newsecret_test.go",
+    ],
     deps = [
         ":httpapi",
+        "//api/server/v1",
         "//internal/app/secrets",
+        "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/support/wirecheck",
     ],
 )
