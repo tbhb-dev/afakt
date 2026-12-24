@@ -4,7 +4,7 @@ title: Sparkline
 description: Show recent movement beside a value.
 tags: [design-system, components, measures]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -29,7 +29,7 @@ Pair the trace with a value and time window.
 
 Leave gaps where samples are missing.
 
-Plot a trend beside each changing measure, including throughput, queue depth, and failure rate. Plot older to newer over a named window with consistent time steps. Break the line at gaps. With fewer than two observations show “Insufficient history”. Provide a text summary with value, unit, target, window, direction, and gaps. Hide duplicate graphics from speech. On phones wrap the plot below the value and keep the comparison visible.
+Plot a trend beside each changing measure, including throughput, queue depth, and failure rate. Supply one sample per hour, older to newer. The text always gives the window in hours and counts each gap as a missing sample. Break the line at gaps. With fewer than two observations show “Insufficient history”. Provide a text summary with value, unit, target, window, direction, and gaps. Hide duplicate graphics from speech. On phones wrap the plot below the value and keep the comparison visible.
 
 ## Phone
 

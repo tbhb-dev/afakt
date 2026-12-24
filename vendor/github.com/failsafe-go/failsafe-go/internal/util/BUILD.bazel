@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = [
+        "assert.go",
+        "average.go",
+        "median.go",
+        "quantile.go",
+        "semaphore.go",
+        "stats.go",
+        "util.go",
+        "windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/failsafe-go/failsafe-go/internal/util",
+    importpath = "github.com/failsafe-go/failsafe-go/internal/util",
+    visibility = ["//vendor/github.com/failsafe-go/failsafe-go:__subpackages__"],
+    deps = ["//vendor/github.com/bits-and-blooms/bitset"],
+)

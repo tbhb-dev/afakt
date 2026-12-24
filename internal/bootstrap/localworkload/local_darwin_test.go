@@ -412,8 +412,8 @@ func bootKey(t *testing.T, assets string) []byte {
 	return record.Key
 }
 
-// A folder without a lock is a lost workload, even with an exit record. No
-// supervisor or helper is needed.
+// A folder without a lock is a lost workload, unless it has an exit record: then
+// its command has ended. No supervisor or helper is needed.
 func TestLostWorkload(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
@@ -429,6 +429,8 @@ func TestLostWorkload(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "spec"),
 			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`), 0o600),
 		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
+		os.WriteFile(filepath.Join(dir, "supervisor.log"),
+			[]byte("serve: the workload ended: the VM failed\n"), 0o600),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -436,9 +438,16 @@ func TestLostWorkload(t *testing.T) {
 
 	var workloads Workloads
 
-	_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
-	if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), "is lost") {
-		t.Fatal(err)
+	for _, want := range []string{
+		"has ended with status 5",
+		"is lost: its supervisor is gone: the workload ended: the VM failed: run '",
+	} {
+		_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
+		if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("exec without %q: %v", want, err)
+		}
+
+		_ = os.Remove(filepath.Join(dir, "exited")) // The second pass has no record.
 	}
 
 	_, statErr := os.Stat(dir)

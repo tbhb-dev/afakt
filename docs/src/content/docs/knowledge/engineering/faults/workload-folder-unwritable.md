@@ -6,7 +6,7 @@ x-afakt-id: 01mahxmpxbfgxbdgc1dzh5tjd2
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T15:03:32Z"
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -57,7 +57,7 @@ afakt checks the control socket path and makes its folders private before prepar
 
 ## Detection
 
-`run` reports the underlying file or folder error and returns status 125. The folder for the control sockets is an exception. If that's the problem, the error says `stopped while booting` and has the path of the supervisor's log, and that log has the reason. That part comes from reading the code. When it has printed an ID already, the ID alone doesn't mean the workload started.
+`run` reports the underlying file or folder error and returns status 125. The supervisor checks the folder for the control sockets. If that's the problem, the error starts with `the workload ended`, and has the path of the supervisor's log. When it has printed an ID already, the ID alone doesn't mean the workload started.
 
 ## Handling
 

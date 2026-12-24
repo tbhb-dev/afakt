@@ -92,21 +92,23 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 	}
 }
 
-// The caller gets the guest's reason from the log, also after run --rm deleted it.
+// The caller gets the reason from the log, also after run --rm deleted that with
+// the folder. It isn't [workload.ErrStopped], which makes `create` guess.
 func TestLaunchGivesReason(t *testing.T) {
 	t.Parallel()
 
-	const reason = `container did not start: "mkdir /srv/app: no such file or directory"`
+	const reason = `the workload ended: container did not start: "mkdir /srv/app: no such file or directory"`
 
 	provider := standInProvider(t, newFixtureRegistry(t),
-		"echo '2026/12/24 01:02:03 serve: "+reason+"' >&2; rm supervisor.log; exit 1")
+		"echo '2026/12/24 01:02:03 serve: "+reason+"' >&2; rm -r \"$PWD\"; exit 1")
 
 	var spec workload.WorkloadSpec
 
 	spec.ImageRef = fixtureImage
 
 	_, err := provider.Launch(t.Context(), spec)
-	if err == nil || !strings.HasPrefix(err.Error(), reason+": its log is ") {
+	if err == nil || !strings.HasPrefix(err.Error(), reason+": its log is ") ||
+		errors.Is(err, workload.ErrStopped) {
 		t.Fatalf("launch: %v", err)
 	}
 }
