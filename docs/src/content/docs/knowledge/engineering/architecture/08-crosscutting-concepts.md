@@ -107,7 +107,7 @@ Every automatic or agent action has an authority level: `act-alone`, `act-then-t
 
 ## Observability
 
-The [observability standard](../rules/observability.md) sets the rules this section applies.
+The [observability architecture](observability/index.md) has the details, and the [observability standard](../rules/observability.md) sets the rules this section applies.
 
 - **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
 - **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the launch's identity. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.

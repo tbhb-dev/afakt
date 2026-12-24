@@ -56,7 +56,7 @@ The [examples](examples.md) show each of them in use.
 | `tries` | How often it tried to fix it | `3` |
 | `last_error` | The code of the last error. Never a secret, or text from a vendor's tool | `guest-timeout` |
 | `source` | What found it | A detector, an activity, or a function |
-| `trace_id` | Where to find the details | |
+| `trace_id` | Where to find [the details](../observability/index.md) | |
 
 **The states:**
 
