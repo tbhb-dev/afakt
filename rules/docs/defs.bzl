@@ -29,7 +29,7 @@ def standards_docs(name, srcs, **kwargs):
     """Checks standard documentation pages against the shared CUE schema."""
     _docs_check(name, srcs, "standard", [], **kwargs)
 
-def arc42_docs(name, srcs, require_all_sections = True, **kwargs):
+def arc42_docs(name, srcs, require_all_sections = True, optional_sections = [], **kwargs):
     """Checks arc42 architecture pages against the shared CUE schema."""
     flag = "--require-all-sections" if require_all_sections else "--no-require-all-sections"
-    _docs_check(name, srcs, "arc42", [flag], **kwargs)
+    _docs_check(name, srcs, "arc42", [flag] + ["--optional-section=%s" % n for n in optional_sections], **kwargs)

@@ -25,6 +25,7 @@ const (
 const (
 	LLMGateway    = "llm-gateway"
 	ModelRequests = "model-requests"
+	ProfileLoad   = "profile-load" // Loading an LLM profile's secret, for no launch.
 )
 
 // AuditEntry is one entry of the audit log. It never holds a value. Fields that
