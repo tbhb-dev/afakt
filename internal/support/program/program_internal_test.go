@@ -183,11 +183,11 @@ func TestBecome(t *testing.T) {
 func TestBecomeFails(t *testing.T) {
 	t.Parallel()
 
-	//nolint:gosec // Nothing is there.
+	//nolint:gosec // Nothing is there. Windows has its own error, and callers treat both alike.
 	command := exec.CommandContext(t.Context(), filepath.Join(t.TempDir(), "none"))
 
 	err := Become(command)
-	if !errors.Is(err, os.ErrNotExist) {
+	if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, exec.ErrNotFound) {
 		t.Errorf("a missing program: %v", err)
 	}
 }
