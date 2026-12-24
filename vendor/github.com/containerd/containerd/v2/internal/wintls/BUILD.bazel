@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "wintls",
+    srcs = [
+        "wintls_other.go",
+        "wintls_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/wintls",
+    importpath = "github.com/containerd/containerd/v2/internal/wintls",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/google/certtostore",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

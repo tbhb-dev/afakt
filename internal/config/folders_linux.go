@@ -16,6 +16,12 @@ const allowRelativeAssets = false
 
 const linuxFolders = true
 
+// Linux and Windows have no secret store yet, so they have no default socket.
+const (
+	defaultSocket = false
+	socketLimit   = 107
+)
+
 func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	if f.Assets == "" {
 		f.Assets = xdg(lookup, "XDG_DATA_HOME", ".local/share", "workloads")
@@ -87,15 +93,6 @@ func (f *Folders) SocketPath(name string) (string, error) {
 	}
 
 	return path, nil
-}
-
-func checkSocket(path string) error {
-	const limit = 107
-	if len(path) > limit {
-		return fmt.Errorf("socket %q exceeds %d bytes: %w", path, limit, os.ErrInvalid)
-	}
-
-	return nil
 }
 
 func xdg(lookup func(string) (string, bool), name, fallback, child string) string {

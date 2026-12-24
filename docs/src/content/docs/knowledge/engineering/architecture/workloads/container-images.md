@@ -298,7 +298,7 @@ The guest agent sets these variables for each task:
 | Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
-| Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. Small files wait in memory, and larger ones in an unnamed file beside the disk |
+| Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |
 | Layers, toolchain snapshots | None |
 | Certificates | Only the ones of the image. The host doesn't end encryption yet |
 

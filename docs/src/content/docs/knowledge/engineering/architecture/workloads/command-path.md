@@ -48,7 +48,7 @@ Each workload has a folder in the [state directory](../../../../manual/reference
 | --- | --- |
 | `owner` | Empty. The supervisor has an exclusive `flock` on it for as long as it runs |
 | `spec` | The launch record as JSON, with the workload's key. Only the user can read it |
-| `exited` | The exit status of the main process, once it has ended |
+| `exited` | The exit status of the main process, once it has ended. If the supervisor can't write it, it tries again every second |
 
 On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use a symbolic link for either folder (`afakt` or `ID`). It also refuses either folder if it belongs to another user or has a mode other than `0700`.
 
@@ -124,7 +124,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
-| Opening a stream while 16 others wait for the guest | 10 seconds | `openLimit` in `vmprovider` |
+| Opening a stream to the guest, with the wait for a free place when 16 others are opening | 10 seconds | `openLimit` in `vmprovider` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
 | One frame | 65,536 bytes | `maxFrame` in `rpc` |

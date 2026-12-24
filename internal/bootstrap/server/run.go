@@ -152,8 +152,14 @@ func serve(
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 
 	endpoints := []endpoint{{"tcp", address, mux}}
+
 	if cfg.Server.Socket != "" {
-		endpoints = append(endpoints, endpoint{"unix", cfg.Server.Socket, mux})
+		err := prepareFolder(cfg)
+		if err != nil {
+			return err
+		}
+
+		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, mux})
 	}
 
 	return serveAll(ctx, log, endpoints, checks)

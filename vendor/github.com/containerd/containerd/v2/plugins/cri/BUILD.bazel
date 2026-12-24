@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cri",
+    srcs = ["cri.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/cri",
+    importpath = "github.com/containerd/containerd/v2/plugins/cri",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/client",
+        "//vendor/github.com/containerd/containerd/v2/core/sandbox",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/config",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/constants",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/instrument",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/server",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/server/images",
+        "//vendor/github.com/containerd/containerd/v2/internal/nri",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services/warning",
+        "//vendor/github.com/containerd/containerd/v2/version",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/k8s.io/cri-api/pkg/apis/runtime/v1:runtime",
+    ],
+)

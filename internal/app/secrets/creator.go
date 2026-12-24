@@ -49,6 +49,31 @@ func NewCreator(svc *Service, provs map[secret.Type]port.SecretProvider, homes H
 	return &Creator{svc, maps.Clone(provs), homes, sync.Mutex{}, false, sync.WaitGroup{}}
 }
 
+// Prepare says whether Create could store a secret like record, and stores nothing. It
+// returns the absolute path of the program for the person's sign-in, or "" if skipTool
+// is set or the provider needs no program.
+func (c *Creator) Prepare(
+	ctx context.Context, record secret.Secret, skipTool bool,
+) (string, error) {
+	provider, err := c.target(ctx, record)
+	if err != nil {
+		return "", err
+	}
+
+	preparer, ok := provider.(port.SecretPreparer)
+	if skipTool || !ok {
+		return "", nil
+	}
+
+	home, err := c.homes.Make()
+	if err != nil {
+		return "", fmt.Errorf("prepare secret: %w", err)
+	}
+	defer c.removeHome(ctx, home)
+
+	return Prepare(ctx, preparer, home)
+}
+
 // Create checks request.Value, asks its provider to confirm it unless SkipCheck is set,
 // and stores the new secret record and value.
 func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret, error) {
@@ -74,12 +99,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 	if err != nil {
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
-	defer func() {
-		rmErr := c.homes.Remove(home)
-		if rmErr != nil {
-			c.service.log.WarnContext(context.WithoutCancel(ctx), "remove home", "error", rmErr)
-		}
-	}()
+	defer c.removeHome(ctx, home)
 
 	result, state, err := validateNew(ctx, provider, home, request.Value, request.SkipCheck)
 	if err != nil {
@@ -106,7 +126,14 @@ func (c *Creator) Shutdown(ctx context.Context) error {
 	}
 }
 
-//nolint:ireturn // Returns the configured provider interface for Create.
+func (c *Creator) removeHome(ctx context.Context, home string) {
+	err := c.homes.Remove(home)
+	if err != nil {
+		c.service.log.WarnContext(context.WithoutCancel(ctx), "remove home", "error", err)
+	}
+}
+
+//nolint:ireturn // Returns the configured provider interface for Create and Prepare.
 func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretProvider, error) {
 	err := c.service.CheckNew(ctx, rec)
 	if err != nil {

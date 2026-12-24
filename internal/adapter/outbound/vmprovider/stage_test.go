@@ -92,6 +92,25 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 	}
 }
 
+// The caller gets the guest's reason from the log, also after run --rm deleted it.
+func TestLaunchGivesReason(t *testing.T) {
+	t.Parallel()
+
+	const reason = `container did not start: "mkdir /srv/app: no such file or directory"`
+
+	provider := standInProvider(t, newFixtureRegistry(t),
+		"echo '2026/12/24 01:02:03 serve: "+reason+"' >&2; rm supervisor.log; exit 1")
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef = fixtureImage
+
+	_, err := provider.Launch(t.Context(), spec)
+	if err == nil || err.Error() != reason {
+		t.Fatalf("launch: %v", err)
+	}
+}
+
 // wrongContent answers for every blob with bytes of the right length.
 func wrongContent(writer http.ResponseWriter, r *http.Request, content []byte) bool {
 	if !strings.Contains(r.URL.Path, "/blobs/") {

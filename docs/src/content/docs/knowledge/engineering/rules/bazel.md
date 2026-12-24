@@ -6,7 +6,7 @@ title: Bazel standard
 description: Generated build files, separate Go and Python packages, bounded tests, and hard run and CI time limits.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -52,7 +52,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Go standard](go/index.md)
 - [Go boundaries standard](go/boundaries.md)
 - [Repository instructions](../../../../../../../AGENTS.md)

@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "label",
+    srcs = [
+        "label.go",
+        "label_linux.go",
+        "label_stub.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/opencontainers/selinux/go-selinux/label",
+    importpath = "github.com/opencontainers/selinux/go-selinux/label",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/opencontainers/selinux/go-selinux"],
+)

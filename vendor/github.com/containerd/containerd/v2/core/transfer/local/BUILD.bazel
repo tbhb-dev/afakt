@@ -1,0 +1,37 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "local",
+    srcs = [
+        "export.go",
+        "import.go",
+        "progress.go",
+        "pull.go",
+        "push.go",
+        "tag.go",
+        "transfer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/transfer/local",
+    importpath = "github.com/containerd/containerd/v2/core/transfer/local",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/content",
+        "//vendor/github.com/containerd/containerd/v2/core/diff",
+        "//vendor/github.com/containerd/containerd/v2/core/images",
+        "//vendor/github.com/containerd/containerd/v2/core/leases",
+        "//vendor/github.com/containerd/containerd/v2/core/remotes",
+        "//vendor/github.com/containerd/containerd/v2/core/remotes/docker",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer",
+        "//vendor/github.com/containerd/containerd/v2/core/unpack",
+        "//vendor/github.com/containerd/containerd/v2/defaults",
+        "//vendor/github.com/containerd/containerd/v2/pkg/imageverifier",
+        "//vendor/github.com/containerd/containerd/v2/pkg/snapshotters",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/golang.org/x/sync/semaphore",
+    ],
+)

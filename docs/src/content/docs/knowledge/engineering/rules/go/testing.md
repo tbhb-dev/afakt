@@ -121,4 +121,4 @@ Cite the Go test that drives the timer or goroutine. Check for no effect before 
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)

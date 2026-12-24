@@ -52,11 +52,24 @@ type Person interface {
 
 ![The server checks the name and calls the provider, which runs codex in an empty folder. The person gets the link and code, and approves in a browser. The provider returns the value. The server writes the item and the record, and answers without the value.](./sign-in.d2)
 
+### Looking for the tool first
+
+**A provider that needs a vendor's tool also has `Prepare`,** which says before the sign-in whether a check can work afterward. Otherwise a person could sign in for nothing. Only Claude's provider has it.
+
+```go
+type SecretPreparer interface {
+	Prepare(ctx context.Context, home string) (tool string, err error)
+}
+```
+
+- **It finds the tool as `Check` does,** with the same folders, signature check, versions, and errors, such as `tool-missing`. Then it returns the absolute path of the program, so that the person runs the one that the server verified.
+- **Before the call, the server checks the name, the type, and the store.** It doesn't store anything. If the provider doesn't have `Prepare`, or the request doesn't need the tool, the path is empty and the server doesn't create a folder.
+
 ### Panics, limits, and cancelling
 
 **Each call has goroutines of its own, and each of them turns a panic into the error `internal-error` and logs only the place in the code.** At the time limit, the server ends the vendor's tool and stops waiting. It ignores a late result, so a call that hangs holds up only its own secret.
 
-`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check or a refresh has 2 minutes. The server never writes an answer to the database.
+`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check, a refresh, or a `Prepare` has 2 minutes. The server never writes an answer to the database.
 
 ## Vendors' tools
 
@@ -68,7 +81,7 @@ type Person interface {
 4. Checks don't run behind a proxy yet. A local proxy to restrict connections to the vendor's hosts comes later.
 5. After the run, the server deletes the folder, but not before the store has the value.
 
-**The tool's output is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because a sign-in can print a credential there. At output that it doesn't recognize, a sign-in fails with `tool-failed` and a [check](#checks) with `check-failed`. The error never quotes the output.
+**The output of a tool that the server runs is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because a sign-in can print a credential there. At output that it doesn't recognize, a sign-in fails with `tool-failed` and a [check](#checks) with `check-failed`. The error never quotes the output.
 
 **Ending a tool ends everything that it started,** through its process group, or a job object on Windows. A file in the folder has the tool's process ID and start time. After a crash of the server, the next start ends a tool that's still running. Then it deletes the folder, unless a [refresh](rotation.md#after-a-crash) can still use it.
 
@@ -89,7 +102,7 @@ type Person interface {
 
 ### Claude
 
-**A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--no-browser` or `--stdin` (proposed). No server opens a browser.
+**A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--no-browser` or `--stdin` (proposed). No server opens a browser, and nothing in afakt reads the output of `claude setup-token`. The [check](#checks) of the pasted token still runs in the server.
 
 - **Tested with a real account:** on a server without a browser, the command failed twice with a pasted code. The reason may be the test's helper, which had changed the address that the browser returns to. On a computer with a browser it worked, and the person pasted the printed token at a hidden prompt.
 

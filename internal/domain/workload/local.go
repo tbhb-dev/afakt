@@ -21,7 +21,7 @@ const (
 type Local struct {
 	ID        string     `json:"id"`
 	State     LocalState `json:"state"`
-	ExitCode  *int       `json:"exit_code,omitempty"` // Set only when State is LocalExited.
+	ExitCode  *int       `json:"exit_code,omitempty"` // Unset while it runs, or if nobody knows it.
 	Image     string     `json:"image,omitempty"`     // Empty only when a record is damaged.
 	CreatedAt time.Time  `json:"created_at,omitzero"` // Zero only when a record is damaged.
 }

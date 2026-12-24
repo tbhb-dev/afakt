@@ -760,7 +760,9 @@ HTTP/2 can split and join the bytes of a stream anywhere. To delimit messages, e
 
 **The host refuses every other combination.** The guest may only send channels 1, 2, and 3 for a task, 1 and 255 for a port, and 1 and 3 for a transfer. Another channel, a length of 0, or one above 32,768 ends the session. A status with invalid UTF-8 or one that doesn't fit its schema also ends the session (proposed).
 
-**With a terminal,** all output is on channel 1, and `[255, 0]` has no effect. Programs end their input with Ctrl-D there. Each message on channel 4 has one JSON object, with an optional trailing line break.
+**The guest checks a task's input stream too.** Another channel, a wrong length, a wrong terminal size, or anything but a size after `[255, 0]` resets that stream. The session goes on.
+
+**With a terminal,** all output is on channel 1, and `[255, 0]` has no effect. Programs end their input with Ctrl-D there. Each message on channel 4 has one JSON object, with an optional trailing line break. Without a terminal, channel 4 has no effect. A busy task gets only the newest size that waits.
 
 **The numbers are those of [Kubernetes](https://github.com/kubernetes/kubernetes/blob/bc998a1c03da86cbfa27d4904077a94ac827033f/staging/src/k8s.io/apimachinery/pkg/util/remotecommand/constants.go),** version 5 of its protocol for remote commands. afakt differs in these points:
 
@@ -790,7 +792,7 @@ A **transfer's status** is `{"type": "end", "bytes": 1024, "sha256": "…"}`. Th
 
 - **A position counts bytes of output,** across standard output and standard error, from 0. The first output message starts at `offset`, so both sides know the position without sending it.
 - **The guest sends what's in the log first,** and then follows it live, with a look every 10 ms. A tunnel that opens late, or after the end of the task, misses nothing.
-- **One tunnel is the writer.** Only it can send channels 0, 4, and 255. A new writer replaces the old one, whose tunnel the guest closes.
+- **One tunnel is the writer.** Only it can send channels 0, 4, and 255. A new writer replaces the old one, whose input stream the guest resets. The guest first passes on the input that had already arrived there. The task gets each byte once and in order.
 - **Up to 3 readers can be there too.** They get the same output. A reader that sends something loses its tunnel. The server only opens one for a client that wants older output than the writer's.
 - **Closing a tunnel means detaching.** The task goes on, and the shim from containerd holds the task's input open. Only `[255, 0]` closes the input. When a task has to end because a person's connection broke, as with a foreground `run`, the host sends a `signal`. [Workload lifecycle](lifecycle.md#disconnects) has that rule.
 - **After `exit`, the host closes the tunnel in the normal way.** That confirms the exit code, and the guest deletes the log 10 minutes later. After any other end, the next `attach` gets the exit code again. A log that nobody confirms stays until the end of the workload, or until [its space runs out](command-execution.md#logs-of-commands).
@@ -879,7 +881,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | End of a task's tunnel after `exit` | 1 s | Tunnel gets reset |
 | Opening a tunnel after the answer | 1 s | `404` |
 
-A tunnel that closes hurts nobody else. A program that doesn't read its input is slow, and not an attack. Cutting its input would lose bytes. The host waits for it as long as the session lives, and only that stream stands still. The wait also ends with the task, or when the host detaches.
+A tunnel that closes hurts nobody else. A program that doesn't read its input is slow, and not an attack. Cutting its input would lose bytes. The host waits for it as long as the session lives, and only that stream stands still. The wait also ends with the task, or when the host detaches. After the end of the task, the guest resets the input stream, even if nobody reads the output. It gives the exit status up to 250 ms to arrive first.
 
 The limits on rates and times are proposals. They stopped every flood in a test with hostile guests. Tests with a slow but honest guest are still pending.
 
@@ -1093,12 +1095,12 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A repeated ID, and one that comes 3 s late | `409` and `404` | Passed for tasks. Not tested for transfers |
 | A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks. Not tested for ports and transfers |
 | A message in a tunnel, one byte at a time | Only this tunnel closes | Passed |
-| A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Not tested |
+| A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Passed |
 | A guest that doesn't end the stream after `exit` | The host resets it within 1.1 s | 1.0 s |
 | Uploads whose answers nobody reads | Only those tunnels hang, and their writers return in time | Passed |
 | Each direction of a port ends first | The other one goes on | Not tested |
 | **After a break** | | |
-| The tunnel breaks in the middle of a command, and then the whole session | `attach` continues, with no entry missing or repeated, and the input is still open | Not tested |
+| The tunnel breaks in the middle of a command, and then the whole session | `attach` continues, with no entry missing or repeated, and the input is still open | Passed for the input. For the output, passed after a broken tunnel, and not tested after a lost session |
 | A call is open when the session ends | Its wait ends within 100 ms | One case waited for 2 s, and nobody knows why yet |
 | Something sets a deadline after the handler has returned | An error, and no crash | Passed |
 | **Transfers** | | |
@@ -1126,7 +1128,7 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 
 On the main branch, these parts of the new protocol are still unused: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
-At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. It also sends the output of a command, and its exit code last. If writing one piece takes more than 2 seconds, that stream ends and the command runs on. The guest doesn't take input for a command yet. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty. The calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`, each with its default time limit. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it. The host accepts a late answer to the newest 64 of those calls. The host also takes `container.exited` from the guest. An answer without a waiting call, a second answer, a message that doesn't fit its schema, or anything else from the guest ends the session. That's stricter than [Checks on the host](#checks-on-the-host). A session also ends for a message that takes more than 2 seconds to arrive after its length, or one that the host can't write within 10 seconds. Other methods and notifications are still to come.
+At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. It also sends the output of a command, and its exit code last. If writing one piece takes more than 2 seconds, that stream ends and the command runs on. On a second stream, it takes the command's input, the end of the input, and terminal sizes. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty. The calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`, each with its default time limit. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it. The host accepts a late answer to the newest 64 of those calls. The host also takes `container.exited` from the guest. An answer without a waiting call, a second answer, a message that doesn't fit its schema, or anything else from the guest ends the session. That's stricter than [Checks on the host](#checks-on-the-host). A session also ends for a message that takes more than 2 seconds to arrive after its length, or one that the host can't write within 10 seconds. Other methods and notifications are still to come.
 
 Before networking, the new protocol replaces the old one in one step because networking needs it. They don't run side by side. Initially, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. After networking come the calls for files, Git, and workspaces.
 

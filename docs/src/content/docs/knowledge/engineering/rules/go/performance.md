@@ -6,7 +6,7 @@ title: Go performance standard
 description: Start-time and size budgets for the Go command-line tool, each tied to the job that enforces it.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Go performance standard
@@ -43,4 +43,4 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)

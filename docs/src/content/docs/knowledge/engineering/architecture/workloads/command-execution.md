@@ -129,7 +129,7 @@ The paths continue `/api/v1/workloads/{id}`:
 
 - **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a launch (`agent_launch_…`), of a debug container (`debug_container_…`), or of a main process (proposed). `view` shows it. A launch only allows readers.
 - **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
-- **Each event of `logs`** has its [position](#position-and-replay) as its ID. Its data has the stream and the output in Base64. A client that comes back continues after the last ID.
+- **Each event of `logs`** has the [position](#position-and-replay) after its output as its ID. Its data has the stream and the output in Base64. A client that comes back continues with the last ID as its `offset`.
 
 The first releases don't have policies for the API. Until then, whoever can use a workload can use every route.
 

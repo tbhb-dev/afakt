@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "encryption",
+    srcs = [
+        "client.go",
+        "encryption.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/imgcrypt/v2/images/encryption",
+    importpath = "github.com/containerd/imgcrypt/v2/images/encryption",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/client",
+        "//vendor/github.com/containerd/containerd/v2/core/containers",
+        "//vendor/github.com/containerd/containerd/v2/core/content",
+        "//vendor/github.com/containerd/containerd/v2/core/diff",
+        "//vendor/github.com/containerd/containerd/v2/core/images",
+        "//vendor/github.com/containerd/containerd/v2/core/images/converter",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/imgcrypt/v2:imgcrypt",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/github.com/containers/ocicrypt",
+        "//vendor/github.com/containers/ocicrypt/config",
+        "//vendor/github.com/containers/ocicrypt/spec",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

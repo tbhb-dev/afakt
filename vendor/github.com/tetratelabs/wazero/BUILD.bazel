@@ -1,0 +1,34 @@
+load("//:vendor.bzl", "vendored_library")
+
+# gazelle:importmap_prefix github.com/tetratelabs/wazero
+
+vendored_library(
+    name = "wazero",
+    srcs = [
+        "builder.go",
+        "cache.go",
+        "config.go",
+        "fsconfig.go",
+        "runtime.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/api",
+        "//vendor/github.com/tetratelabs/wazero/experimental",
+        "//vendor/github.com/tetratelabs/wazero/experimental/sys",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/interpreter",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo",
+        "//vendor/github.com/tetratelabs/wazero/internal/expctxkeys",
+        "//vendor/github.com/tetratelabs/wazero/internal/filecache",
+        "//vendor/github.com/tetratelabs/wazero/internal/internalapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/platform",
+        "//vendor/github.com/tetratelabs/wazero/internal/sock",
+        "//vendor/github.com/tetratelabs/wazero/internal/sys",
+        "//vendor/github.com/tetratelabs/wazero/internal/sysfs",
+        "//vendor/github.com/tetratelabs/wazero/internal/version",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasm",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasm/binary",
+        "//vendor/github.com/tetratelabs/wazero/sys",
+    ],
+)
