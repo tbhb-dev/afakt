@@ -42,14 +42,7 @@ func loopback(t *testing.T) *net.TCPListener {
 func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
 	t.Helper()
 
-	host, guest, err := shared.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	listener, destination := loopback(t), loopback(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	served := make(chan error, 1)
+	destination := loopback(t)
 	config := guestconn.Config{ //nolint:exhaustruct_v5 // no calls or notifications
 		Ready: func(*guestconn.Control) {}, Ended: func(error) {},
 		Dial: func(_ context.Context, name string, _ uint16) (guestconn.Conn, error) {
@@ -66,6 +59,22 @@ func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
 			return conn, err //nolint:wrapcheck // test dialer
 		},
 	}
+
+	return connected(t, config), destination
+}
+
+// connected returns a guest's session with a host that serves config.
+func connected(t *testing.T, config guestconn.Config) *hostconn.Session {
+	t.Helper()
+
+	host, guest, err := shared.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener := loopback(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	served := make(chan error, 1)
 
 	go func() { served <- guestconn.Serve(ctx, listener, host, config) }()
 
@@ -92,7 +101,7 @@ func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
 
 	t.Cleanup(func() { _ = session.Close() })
 
-	return session, destination
+	return session
 }
 
 func dial(

@@ -8,9 +8,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -25,6 +28,9 @@ const (
 	timeout = 10 * time.Second
 )
 
+// The errortype analyzer needs this to check errors.Is with an Errno.
+var _ error = syscall.Errno(0)
+
 func start(tb testing.TB) (*dns.Table, string) {
 	tb.Helper()
 
@@ -33,9 +39,18 @@ func start(tb testing.TB) (*dns.Table, string) {
 		tb.Fatal(err)
 	}
 
+	// The TCP port of the number that UDP got can be taken, so try again.
 	server, err := dns.Listen(tb.Context(), "127.0.0.1:0", table)
-	if err != nil {
-		tb.Fatal(err)
+	for range 100 {
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			break
+		}
+
+		server, err = dns.Listen(tb.Context(), "127.0.0.1:0", table)
+	}
+
+	if err != nil || server == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	tb.Cleanup(server.Close)
@@ -244,6 +259,97 @@ func exchange(t *testing.T, table *dns.Table, conn net.Conn, data, sentinel []by
 		if reply.ID == binary.BigEndian.Uint16(sentinel) && len(reply.Answer) == 1 {
 			return
 		}
+	}
+}
+
+// ask sends a query on a TCP connection and reads its answer.
+func ask(conn net.Conn, message []byte) error {
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+
+	_, err := conn.Write(message)
+	if err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+
+	length := make([]byte, wire.MsgPrefixSize)
+
+	_, err = io.ReadFull(conn, length)
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
+
+	_, err = io.CopyN(io.Discard, conn, int64(binary.BigEndian.Uint16(length)))
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
+
+	return nil
+}
+
+func dialTCP(t *testing.T, address string) net.Conn {
+	t.Helper()
+
+	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", address)
+	if err != nil || conn == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	return conn
+}
+
+func TestTCPLimit(t *testing.T) {
+	t.Parallel()
+
+	_, address := start(t)
+	message := wire.NewMsg(allowed+".", wire.TypeA)
+
+	err := message.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// An answer shows that the server has admitted the connection, which then
+	// stays idle for longer than one that never sent a query.
+	admitted := make([]net.Conn, 64)
+	for i := range admitted {
+		admitted[i] = dialTCP(t, address)
+
+		err = ask(admitted[i], message.Data)
+		if err != nil {
+			t.Fatalf("connection %d: %v", i, err)
+		}
+	}
+
+	// A query keeps the idle timeout out of it: a server that had admitted this
+	// one would answer.
+	err = ask(dialTCP(t, address), message.Data)
+	if err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("over the limit: got %v, want a closed connection", err)
+	}
+
+	rcode, _ := query(t, "udp", address, wire.NewMsg(allowed+".", wire.TypeA))
+	if rcode != wire.RcodeSuccess {
+		t.Errorf("UDP: %s", wire.RcodeToString[rcode])
+	}
+
+	_ = admitted[0].Close()
+
+	// The server sees the close a little later.
+	deadline := time.Now().Add(timeout)
+	for ask(dialTCP(t, address), message.Data) != nil {
+		if time.Now().After(deadline) {
+			t.Fatal("no answer after a connection closed")
+		}
+
+		<-time.After(10 * time.Millisecond)
+	}
+
+	// The free slot wasn't one that the idle timeout made.
+	err = ask(admitted[1], message.Data)
+	if err != nil {
+		t.Errorf("an admitted connection: %v", err)
 	}
 }
 
