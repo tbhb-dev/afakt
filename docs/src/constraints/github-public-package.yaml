@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility
+    title: Configuring a package's access control and visibility
+x-afakt-id: 01majwd6d2e69rbns3t1sm06hk
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: forbids making a public package private again
+x-afakt-consequence: After someone publishes an image by mistake, they can only delete it.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to GitHub Packages

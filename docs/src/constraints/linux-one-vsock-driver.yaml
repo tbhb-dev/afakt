@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/net/vmw_vsock/af_vsock.c
+    title: 'Linux 6.12, af_vsock.c: vsock_core_register'
+x-afakt-id: 01majwd6bwf01rkef3c3x24q7w
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: allows one driver at a time to connect a guest to its host over vsock
+x-afakt-consequence: A kernel with the drivers for both virtio and Hyper-V can only use the first one that registers.
+x-afakt-platforms:
+  - Linux
+  - macOS
+  - Windows
+x-afakt-look-again: A new version of the guest's kernel

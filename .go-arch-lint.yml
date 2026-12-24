@@ -117,6 +117,7 @@ components:
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_registryhttp: {in: internal/adapter/outbound/registryhttp}
   out_bundlefetch: {in: internal/adapter/outbound/bundlefetch}
+  out_egress: {in: internal/adapter/outbound/egress}
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
@@ -275,6 +276,7 @@ deps:
   driver_macos: {mayDependOn: [driver_macos]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
+  out_egress: {mayDependOn: [out_egress]}
   out_bundlefetch:
     mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
     canUse: [oci_registry]
