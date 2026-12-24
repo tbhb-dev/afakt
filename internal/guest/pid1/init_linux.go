@@ -36,6 +36,7 @@ const (
 	maxArchive     = 64 << 20
 	cgroups        = "/sys/fs/cgroup"
 	workDisk       = "/work"
+	runUser        = 1000 // Runs the containers' commands.
 	sealLimit      = 2 * time.Second
 	// termGrace is what a process has to end after TERM. It's part of the
 	// rpc.SaveLimit that a save has in all.
@@ -264,7 +265,13 @@ func boot() error {
 		}
 	}
 
-	err := unix.Mount("devpts", "/dev/pts", "devpts", 0, "mode=0620,ptmxmode=0666")
+	// The run user can write to a new disk's workspace. What's in it stays as it is.
+	err := os.Chown("/work/workspace", runUser, runUser)
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	err = unix.Mount("devpts", "/dev/pts", "devpts", 0, "mode=0620,ptmxmode=0666")
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}

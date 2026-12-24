@@ -76,6 +76,14 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	stop := context.AfterFunc(ctx, func() { current.end(ErrStopped) })
 	defer stop()
 
+	// Also ends a connection that arrives after another one is chosen.
+	lost := context.AfterFunc(s.taken, func() { //nolint:contextcheck // ends with the choice
+		if s.chosen != current {
+			current.end(ErrSuperseded)
+		}
+	})
+	defer lost()
+
 	// Guard isn't a TLS connection to net/http, so this is HTTP/2 as it is
 	// inside TLS. Nothing that hasn't authenticated gets here.
 	var protocols http.Protocols
