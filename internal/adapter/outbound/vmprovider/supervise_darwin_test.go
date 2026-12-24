@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -329,7 +330,17 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 func unixPair(t *testing.T) (net.Conn, net.Conn) {
 	t.Helper()
 
+	// A child that another test starts meanwhile must not keep a copy open.
+	syscall.ForkLock.RLock()
+
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err == nil {
+		unix.CloseOnExec(fds[0])
+		unix.CloseOnExec(fds[1])
+	}
+
+	syscall.ForkLock.RUnlock()
+
 	if err != nil {
 		t.Fatal(err)
 	}
