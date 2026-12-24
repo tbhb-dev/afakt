@@ -72,7 +72,7 @@ func start(t *testing.T, network string, uid int, creator fakeCreator) *server {
 		return <-done
 	}
 	log := slog.New(slog.NewTextHandler(&srv.logs, nil))
-	requireOK(t, httpapi.RegisterNewSecret(ctx, mux, log, creator, uid))
+	requireOK(t, httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", uid))
 
 	// A request that runs the checks panics.
 	checks := httpapi.Checks{"down": nil}
@@ -249,7 +249,7 @@ func TestNewSecretOutlastsLimits(t *testing.T) {
 	requireOK(t, srv.stop())
 
 	if status != http.StatusCreated || string(got.Value.Reveal()) != madeUp || !got.SkipCheck ||
-		got.Actor != "uid:"+strconv.Itoa(os.Geteuid()) {
+		got.Record.ProjectID != "project" || got.Actor != "uid:"+strconv.Itoa(os.Geteuid()) {
 		t.Errorf("got %d %s, and the creator got %+v", status, text, got)
 	}
 }

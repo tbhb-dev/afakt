@@ -42,9 +42,10 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 
 | What stops | What happens |
 | --- | --- |
-| The command | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
+| The command, during a `create` | The [request](access.md#creating-a-secret) ends with its client. The server stops the check and doesn't store the value. If the save has already started, the server finishes it |
+| The command, during a run | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
 | The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. After a refresh, the server first [looks for a new sign-in](rotation.md#after-a-crash). Then it deletes the folder |
-| The server, during a sign-in | The person starts again. The next start ends the tool and deletes the folder |
+| The server, during a sign-in | The person starts again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
 

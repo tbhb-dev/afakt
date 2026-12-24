@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -48,6 +49,10 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	}
 
 	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // A test's handler.
+}
+
+func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses}
 }
 
 func listenerConfig(host, socket string) config.Config {
@@ -114,7 +119,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, log, cfg, nil, nil, nil) }()
+	go func() { done <- serve(ctx, log, cfg, nil, nil, nil, new(secrets.Creator)) }()
 
 	defer func() {
 		cancel()

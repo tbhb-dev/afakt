@@ -15,7 +15,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-const maxSecretBytes, saveLimit = 32 * 1024, time.Minute
+const maxSecretBytes = 32 * 1024
+
+// SaveLimit is how long an admitted save can take.
+const SaveLimit = time.Minute
 
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
@@ -197,7 +200,7 @@ func (c *Creator) save(
 		rec.Expiry = secret.ExpiryEstimated
 	}
 
-	saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), saveLimit)
+	saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), SaveLimit)
 	defer stop()
 
 	return c.service.Create(saveCtx, req.Actor, rec, res.Value.Reveal())
