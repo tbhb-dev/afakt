@@ -210,6 +210,9 @@ func TestServerLockRefusesAPooler(t *testing.T) {
 
 	direct := emptySchema(t)
 
+	// A pooler can hand a second start the connection of the first.
+	_, _ = postgres.LockServer(t.Context(), pooled(t, direct), "")
+
 	_, err := postgres.LockServer(t.Context(), pooled(t, direct), "")
 	if err == nil || !strings.Contains(err.Error(), "without a pooler") {
 		t.Errorf("through a pooler: %v", err)

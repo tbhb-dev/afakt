@@ -104,7 +104,7 @@ jobs:
         run: |
           target=//internal/adapter/outbound/store/postgres:postgres_test
           if [[ $GITHUB_EVENT_NAME != push ]] && git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
-            "internal/domain/port/*store.go" .github/workflows/ci.yml .github/actions &&
+            "internal/domain/port/*store.go" internal/bootstrap/server .github/workflows/ci.yml .github/actions &&
             ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then
             exit 0
           fi
@@ -129,6 +129,8 @@ jobs:
           # The image creates the extension in its default database, which hides
           # what a database without it does.
           docker exec "$db" createdb -h 127.0.0.1 -U postgres --template=template0 afakt_test
+          # A server takes the whole database it's given, so its tests have their own.
+          docker exec "$db" createdb -h 127.0.0.1 -U postgres --template=template0 afakt_server_test
 
           pooler=$(mktemp -d)
           echo '"postgres" ""' >"$pooler/users"
@@ -142,8 +144,11 @@ jobs:
 
           export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=afakt_test sslmode=disable"
           export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=6543 sslmode=disable"
+          export AFAKT_TEST_SERVER_POSTGRES="${AFAKT_TEST_POSTGRES/afakt_test/afakt_server_test}"
           bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
-            --test_env=AFAKT_TEST_PGBOUNCER --nocache_test_results --test_arg=-test.v --test_output=all "$target"
+            --test_env=AFAKT_TEST_PGBOUNCER --test_env=AFAKT_TEST_SERVER_POSTGRES --nocache_test_results \
+            --test_arg=-test.v --test_output=all "$target" \
+            //internal/bootstrap/server:server_test
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
