@@ -171,7 +171,9 @@ func answerTests(good string) []answerTest {
 func TestNewSecretAnswers(t *testing.T) {
 	t.Parallel()
 
-	fails, created, shown := error(nil), 0, ""
+	var shown strings.Builder
+
+	fails, created := error(nil), 0
 
 	srv := start(t, "unix", os.Geteuid(),
 		func(_ context.Context, asked secrets.NewSecret) (secret.Secret, error) {
@@ -184,7 +186,7 @@ func TestNewSecretAnswers(t *testing.T) {
 	for _, test := range answerTests(withValue(madeUp)) {
 		fails, created = test.err, 0
 		status, header, body := send(srv.dial(t), create+test.query, len(test.body), test.body)
-		shown += body
+		shown.WriteString(body)
 
 		if status != test.status || !strings.Contains(body, test.want) ||
 			header.Get("Cache-Control") != "no-store" ||
@@ -201,9 +203,9 @@ func TestNewSecretAnswers(t *testing.T) {
 
 	requireOK(t, srv.stop())
 
-	shown += srv.logs.String()
-	if strings.Contains(shown, madeUp) || strings.Contains(shown, encode(madeUp)) {
-		t.Errorf("the value left the server: %s", shown)
+	text := shown.String() + srv.logs.String()
+	if strings.Count(text, madeUp)+strings.Count(text, encode(madeUp)) > 0 {
+		t.Errorf("the value left the server: %s", text)
 	}
 }
 
@@ -261,7 +263,7 @@ func TestNewSecretCancelled(t *testing.T) {
 		status         int
 	}{{true, false, 0}, {true, true, 0}, {false, false, 503}, {false, true, 201}} {
 		conn, srv := net.Conn(nil), new(server)
-		stored, stopped := false, make(chan error, 1)
+		stored, stopped, begin := false, make(chan error, 1), time.Now()
 
 		srv = start(t, "unix", os.Geteuid(),
 			func(ctx context.Context, asked secrets.NewSecret) (secret.Secret, error) {
@@ -290,7 +292,7 @@ func TestNewSecretCancelled(t *testing.T) {
 
 		requireOK(t, <-stopped) // Fails if the request held up the server.
 
-		if status != test.status || stored != test.saving ||
+		if status != test.status || stored != test.saving || time.Since(begin) > time.Minute ||
 			strings.Contains(srv.logs.String(), "panic") {
 			t.Errorf("%+v: got %d %s, stored %t", test, status, body, stored)
 		}
