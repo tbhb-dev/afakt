@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import assert from "node:assert/strict"
+import { existsSync, globSync, readFileSync } from "node:fs"
+import { basename, resolve } from "node:path"
+import { pathToFileURL } from "node:url"
+import { sentence } from "./src/records/sentence.ts"
+import { folder, read } from "./terms.mjs"
+
+// Pagefind expects a browser.
+globalThis.fetch = async url => new Response(readFileSync(new URL(String(url).split("?")[0])))
+globalThis.document = { currentScript: null, querySelector: () => ({ getAttribute: () => "en" }) }
+const basePath = pathToFileURL(resolve("docs/dist/pagefind")).href + "/"
+const { destroy, options, search } = await import(basePath + "pagefind.js")
+
+const command = name => `/manual/reference/commands/afakt/${name}/`
+const term = name => `/knowledge/terms/${name}/`
+const rule = name => `/knowledge/engineering/rules/${name}/`
+const requirement = name => `/knowledge/engineering/requirements/${name}/`
+const [start, exec, run, config] = ["afakt-server-start.1", "afakt-workload-exec.1", "afakt-workload-run.1", "afakt.toml.5"].map(command)
+
+// Typical searches, each with the pages that answer it.
+const AUDIT = {
+  "secret-store-locked": ["/knowledge/engineering/architecture/secrets/failures/", command("afakt-secret-create.1")],
+  "AFAKT_STORAGE_ASSETS": [start, config, command("afakt-workload.1"), "/manual/explanation/workloads/storage/"],
+  "park": [term("workspace-suspension")],
+  "SVID": [term("spiffe-verifiable-identity-document")],
+  "commit message": [rule("commit-identity")],
+  "egress": ["/knowledge/engineering/architecture/workloads/network-egress/", term("egress-mediator"), term("egress-floor")],
+  "exec": [exec],
+  "exec -i": [exec],
+  "--rm": [run],
+  "--json": ["afakt-workload-list.1", "afakt-workload-view.1", "afakt-secret-list.1", "afakt-secret-view.1"].map(command),
+  "125": [exec, run],
+  "126": [exec, run],
+  "exit code 126": [exec, run],
+  "run a command": [exec, run],
+  "--image": [run, command("afakt-workload-create.1")],
+  "server-lock-lost": [start],
+  "where is the database": [start],
+  "postgres": [start],
+  "db": [start],
+  "config file": [config, command("afakt-config.1")],
+  "door": [term("model-endpoint")],
+  "supervisor link": [term("supervisor-connection")],
+  "ACP": [term("agent-client-protocol")],
+  "CA": [term("workload-certificate-authority")],
+  "guest image": [term("vm-image")],
+  "install": ["/manual/reference/commands/afaktup/afaktup.1/"],
+  "table name": [rule("database")],
+  "naming tables": [rule("database")],
+  "troubleshoot": ["/knowledge/engineering/faults/"],
+}
+const RULES = {
+  "exit codes": "errors-and-exit-codes",
+  "frontmatter": "frontmatter",
+  "temporary files": "temporary-files",
+  "shell-005": "shell",
+  "shellcheck": "shell",
+  "database migration": "database",
+  "go layout": "go/layout",
+  "markdown links": "markdown-links",
+  "naming": "naming",
+  "review severity": "review-severity",
+  "go-cli-003": "go/cli",
+}
+const QUOTED = {
+  '"username of 20 letters"': "supervisor/control-socket-path",
+  '"files left behind fill the disk"': "command-line-tool/workload-commands/delete-command/delete-removes-files",
+}
+
+// The place of the first right page among the first ten, or Infinity.
+async function place(text, pages) {
+  for (const page of pages) {
+    assert.ok(existsSync(`docs/dist${page}index.html`), `The site has no ${page}. Name the page that answers the search "${text}" now.`)
+  }
+  await options({ basePath, baseUrl: "/" })
+  const { results } = await search(text)
+  const found = await Promise.all(results.slice(0, 10).map(result => result.data()))
+  for (const { url, meta } of found) assert.ok(meta.section, `${url} has no section in the search for "${text}"`)
+  const at = found.findIndex(({ url }) => pages.includes(url))
+  return at < 0 ? Infinity : at + 1
+}
+// Scores change with the parts of the index that Pagefind has loaded, so start again without any.
+async function fresh(text, pages) {
+  await destroy()
+  return place(text, pages)
+}
+
+const audit = new Map()
+for (const [text, pages] of Object.entries(AUDIT)) audit.set(text, await fresh(text, pages))
+console.log("Place of the right page:", Object.fromEntries(audit))
+const answered = [...audit.values()].filter(at => at <= 3).length
+console.log(`Audit: ${answered} of ${audit.size} in the first three`)
+assert.equal(audit.size, 29)
+assert.ok(answered >= 22, `Only ${answered} of 29 audit searches have a right page in the first three`)
+for (const text of ["--rm", "--json", "exec -i"]) assert.ok(audit.get(text) <= 3, `${text}: place ${audit.get(text)}`)
+
+for (const [text, name] of Object.entries(RULES)) {
+  const at = await fresh(text, [rule(name)])
+  assert.ok(at <= 3, `The rule ${name} has place ${at} in the search for "${text}"`)
+}
+
+const load = pattern => globSync(pattern).map(file => read(file, readFileSync(file, "utf8")))
+const names = load(`${folder}*.md`).flatMap(({ file, data }) => {
+  const of = data.type === "Term Alias" ? data["x-afakt-relations"]["alias-of"][0] : file
+  return [data.title, ...(data["x-afakt-synonyms"] ?? []).map(({ label }) => label)].map(name => [name, term(basename(of, ".md"))])
+})
+assert.ok(names.length > 0)
+const lost = []
+for (const [name, page] of names) {
+  const at = await fresh(name, [page])
+  if (at !== 1) lost.push(`${name}: ${page} has place ${at}`)
+}
+assert.deepEqual(lost, [], "A search for a name of a term lists its page first")
+console.log(`Terms: ${names.length} names first`)
+
+for (const [text, name] of Object.entries(QUOTED)) {
+  const at = await fresh(text, [requirement(name)])
+  assert.equal(at, 1, `${name} has place ${at} in the search for ${text}. If its text changed, choose another phrase from it.`)
+}
+
+const requirements = load("docs/src/requirements/**/*.yaml").map(({ file, data }) => {
+  const id = file.replaceAll("\\", "/").replace(/^docs\/src\/requirements\/|\.yaml$/g, "")
+  return { page: requirement(id), id: basename(id), title: sentence(data["x-afakt-ears"]).replaceAll("`", "") }
+})
+assert.ok(requirements.length > 0)
+for (const key of ["title", "id"]) {
+  const missing = []
+  for (const each of requirements) if (await place(each[key], [each.page]) > 5) missing.push(each.page)
+  console.log(`Requirements by ${key}: ${requirements.length - missing.length} of ${requirements.length} in the first five`)
+  assert.ok(missing.length <= requirements.length / 10, `Not in the first five by ${key}: ${missing.join(", ")}`)
+}

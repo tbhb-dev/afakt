@@ -9,10 +9,32 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/config"
 )
+
+func TestServerSocketPath(t *testing.T) {
+	t.Parallel()
+
+	const name = "/server.sock"
+
+	var folders config.Folders
+
+	// The longest path has 103 bytes on a Mac, and 107 on Linux.
+	fits := "/" + strings.Repeat("r", 102-len(name))
+	for runtime, want := range map[string]string{
+		"/home/run": "/home/run" + name, fits: fits + name, fits + "12345": "",
+	} {
+		folders.Runtime = runtime
+
+		path, err := folders.ServerSocket()
+		if path != want || errors.Is(err, os.ErrInvalid) != (want == "") {
+			t.Errorf("%s: got %q, %v, want %q", runtime, path, err, want)
+		}
+	}
+}
 
 func TestPrepareDirectory(t *testing.T) {
 	t.Parallel()
