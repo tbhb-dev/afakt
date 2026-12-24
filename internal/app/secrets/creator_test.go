@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package secrets_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+)
+
+type fakeHomes struct {
+	makeErr, remErr error
+	active          atomic.Int32
+}
+
+func (h *fakeHomes) Make() (string, error) {
+	if h.makeErr != nil {
+		return "", h.makeErr
+	}
+
+	h.active.Add(1)
+
+	return "home", nil
+}
+
+func (h *fakeHomes) Remove(string) error {
+	h.active.Add(-1)
+
+	return h.remErr
+}
+
+type fakeProvider struct {
+	expires        time.Time
+	err, checkErr  error
+	askTwice, boom bool
+	onCheck        func()
+	checks         atomic.Int32
+}
+
+func (p *fakeProvider) Create(
+	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
+) (port.SecretResult, error) {
+	if p.boom {
+		panic(madeUpValue)
+	} else if p.err != nil {
+		return port.SecretResult{}, p.err
+	}
+
+	_ = person.Show(ctx, "line")
+	_ = person.Open(ctx, "https://example.invalid", "code")
+
+	var question port.SecretQuestion
+
+	val, err := person.Ask(ctx, question)
+	if err == nil && p.askTwice {
+		_, err = person.Ask(ctx, question)
+	}
+
+	if err != nil {
+		return port.SecretResult{}, err //nolint:wrapcheck // Forward error.
+	}
+
+	return port.SecretResult{
+		Value: val, Account: port.SecretAccount{ClientID: "", Name: ""},
+		Expires: p.expires, AccessExpires: time.Time{},
+	}, nil
+}
+
+func (p *fakeProvider) Check(
+	context.Context, string, port.SecretValue,
+) (port.SecretAccount, error) {
+	p.checks.Add(1)
+
+	if p.onCheck != nil {
+		p.onCheck()
+	}
+
+	return port.SecretAccount{ClientID: "", Name: ""}, p.checkErr
+}
+
+type creatorFix struct {
+	fixture
+
+	homes *fakeHomes
+	prov  *fakeProvider
+	cr    *secrets.Creator
+}
+
+func oneProv(prov port.SecretProvider) map[secret.Type]port.SecretProvider {
+	//nolint:exhaustive // Only ClaudeCodeOAuthToken is registered in this fixture.
+	return map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: prov}
+}
+
+func newCFix() creatorFix {
+	fix := newFixture()
+	homes, prov := &fakeHomes{nil, nil, atomic.Int32{}}, &fakeProvider{
+		time.Time{}, nil, nil, false, false, nil, atomic.Int32{},
+	}
+
+	return creatorFix{fix, homes, prov, secrets.NewCreator(fix.service, oneProv(prov), homes)}
+}
+
+func newReq(data []byte, skip bool) secrets.NewSecret {
+	var rec secret.Secret
+
+	rec.ProjectID, rec.Name, rec.Type = "p1", secretName, secret.ClaudeCodeOAuthToken
+
+	return secrets.NewSecret{
+		Record: rec, Value: port.NewSecretValue(data), SkipCheck: skip, Actor: "uid:501",
+	}
+}
+
+func hasCode(err error, code port.SecretCode) bool {
+	se, ok := errors.AsType[*port.SecretError](err)
+
+	return ok && se.Code == code
+}
+
+func assertCreate(t *testing.T, fix creatorFix, req secrets.NewSecret, want error, items int) {
+	t.Helper()
+
+	_, err := fix.cr.Create(t.Context(), req)
+	if !errors.Is(err, want) {
+		t.Fatalf("Create() = %v, want %v", err, want)
+	}
+
+	fix.values.Fail(nil)
+	fix.check(t, items, err)
+}
+
+func TestCreatorSuccessAndSkipCheck(t *testing.T) {
+	t.Parallel()
+
+	exp := time.Date(2027, 12, 23, 0, 0, 0, 0, time.UTC)
+
+	for _, test := range []struct {
+		skip  bool
+		exp   time.Time
+		state secret.State
+		xpy   secret.Expiry
+		chk   int32
+	}{
+		{false, exp, secret.Ready, secret.ExpiryEstimated, 1},
+		{false, time.Time{}, secret.Ready, secret.ExpiryUnknown, 1},
+		{true, exp, secret.Unchecked, secret.ExpiryEstimated, 0},
+	} {
+		fix := newCFix()
+		fix.prov.expires = test.exp
+		req := newReq([]byte(madeUpValue), test.skip)
+
+		got, err := fix.cr.Create(t.Context(), req)
+		if err != nil || got.State != test.state || got.Expiry != test.xpy ||
+			!got.ExpiresAt.Equal(test.exp) || got.CreatedAt.IsZero() ||
+			fix.prov.checks.Load() != test.chk || fix.homes.active.Load() != 0 ||
+			strings.Contains(fmt.Sprintf("%+v", req), madeUpValue) {
+			t.Fatalf("got=%+v err=%v checks=%d", got, err, fix.prov.checks.Load())
+		}
+
+		fix.check(t, 1, got, err)
+	}
+}
+
+func TestCreatorProviderFailures(t *testing.T) {
+	t.Parallel()
+
+	refused := &port.SecretError{Code: port.SecretValueRefused, Detail: "", Granted: false}
+	failed := &port.SecretError{Code: port.SecretCheckFailed, Detail: "", Granted: false}
+
+	for _, test := range []struct {
+		code  port.SecretCode
+		setup func(*fakeProvider)
+	}{
+		{port.SecretValueRefused, func(p *fakeProvider) { p.err = refused }},
+		{port.SecretCheckFailed, func(p *fakeProvider) { p.checkErr = failed }},
+		{port.SecretInternal, func(p *fakeProvider) { p.boom = true }},
+		{port.SecretValueInvalid, func(p *fakeProvider) { p.askTwice = true }},
+	} {
+		fix := newCFix()
+		test.setup(fix.prov)
+
+		_, err := fix.cr.Create(t.Context(), newReq([]byte(madeUpValue), false))
+		if !hasCode(err, test.code) || len(fix.database.records) != 0 ||
+			fix.homes.active.Load() != 0 {
+			t.Fatalf("%s: err=%v records=%d", test.code, err, len(fix.database.records))
+		}
+
+		fix.check(t, 0, err)
+	}
+}
+
+func TestCreatorPreconditions(t *testing.T) {
+	t.Parallel()
+
+	const limit = 32 * 1024
+
+	val := []byte(madeUpValue)
+
+	assertCreate(t, newCFix(), newReq(nil, false), secrets.ErrEmptyValue, 0)
+	assertCreate(t, newCFix(), newReq(make([]byte, limit+1), false), port.ErrSecretTooLarge, 0)
+	assertCreate(t, newCFix(), newReq(make([]byte, limit), false), nil, 1)
+
+	fix := newCFix()
+	fix.homes.remErr = errDown
+	assertCreate(t, fix, newReq(val, false), nil, 1)
+
+	if !strings.Contains(fix.output.String(), "remove home") {
+		t.Fatalf("missing remove log: %q", fix.output.String())
+	}
+
+	req := newReq(val, false)
+	req.Record.Type = secret.GitHubAppKey
+	assertCreate(t, newCFix(), req, secrets.ErrTypeUnavailable, 0)
+
+	fix = newCFix()
+	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil)
+	assertCreate(t, fix, newReq(val, false), port.ErrSecretStoreUnavailable, 0)
+
+	fix = newCFix()
+	fix.homes.makeErr = errDown
+	assertCreate(t, fix, newReq(val, false), errDown, 0)
+
+	fix = newCFix()
+	fix.prov.onCheck = func() { fix.values.Fail(port.ErrSecretStoreLocked) }
+	assertCreate(t, fix, newReq(val, false), port.ErrSecretStoreLocked, 0)
+
+	fix = newCFix()
+	old := newReq(val, false).Record
+	old.ID, old.State = "o", secret.Ready
+	fix.database.records[old.ID] = old
+	assertCreate(t, fix, newReq(val, false), secret.ErrNameTaken, 0)
+}
+
+type blockingValues struct {
+	port.SecretValueStore
+
+	started, release chan struct{}
+}
+
+func (b *blockingValues) Put(ctx context.Context, key string, value []byte) error {
+	close(b.started)
+	<-b.release
+
+	err := ctx.Err()
+	if err != nil {
+		return fmt.Errorf("put cancelled: %w", err)
+	}
+
+	return b.SecretValueStore.Put(ctx, key, value) //nolint:wrapcheck // Test wrapper.
+}
+
+func TestCreatorCancelAndShutdown(t *testing.T) {
+	t.Parallel()
+
+	for _, act := range []func(creatorFix, context.CancelFunc){
+		func(_ creatorFix, cancel context.CancelFunc) { cancel() },
+		func(fix creatorFix, _ context.CancelFunc) { _ = fix.cr.Shutdown(t.Context()) },
+	} {
+		fix := newCFix()
+		ctx, cancel := context.WithCancel(t.Context())
+		fix.prov.onCheck = func() { act(fix, cancel) }
+
+		_, err := fix.cr.Create(ctx, newReq([]byte(madeUpValue), false))
+		if !hasCode(err, port.SecretCancelled) || len(fix.database.records) != 0 {
+			t.Fatalf("cancelled check: err=%v", err)
+		}
+
+		fix.check(t, 0, err)
+	}
+
+	fix := newCFix()
+	blocked := &blockingValues{fix.values, make(chan struct{}), make(chan struct{})}
+	svc := secrets.New(
+		fix.database, blocked, fix.database, fix.lock,
+		slog.New(slog.NewTextHandler(fix.output, nil)), "d1",
+	)
+	fix.cr = secrets.NewCreator(svc, oneProv(fix.prov), fix.homes)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	res := make(chan error, 1)
+
+	go func() { _, e := fix.cr.Create(ctx, newReq([]byte(madeUpValue), false)); res <- e }()
+
+	<-blocked.started
+	cancel()
+
+	shortCtx, shortCancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer shortCancel()
+
+	err := fix.cr.Shutdown(shortCtx)
+	_, lateErr := fix.cr.Create(t.Context(), newReq([]byte(madeUpValue), false))
+
+	if !errors.Is(err, context.DeadlineExceeded) || !hasCode(lateErr, port.SecretCancelled) {
+		t.Fatalf("Shutdown=%v late=%v", err, lateErr)
+	}
+
+	close(blocked.release)
+
+	err = fix.cr.Shutdown(t.Context())
+	if err != nil || <-res != nil || len(fix.database.records) != 1 ||
+		fix.homes.active.Load() != 0 {
+		t.Fatalf("shutdown=%v records=%d", err, len(fix.database.records))
+	}
+
+	fix.check(t, 1)
+}
