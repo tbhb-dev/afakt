@@ -22,7 +22,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/workflow/activities/create.go
     names: [CreateWorkload, boot]
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [reap, Running]
 ---
 

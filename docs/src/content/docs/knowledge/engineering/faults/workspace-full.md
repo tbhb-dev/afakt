@@ -18,7 +18,7 @@ x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/disks_darwin.go
+  - file: internal/adapter/outbound/vmprovider/disks.go
     names: [diskSize]
 ---
 

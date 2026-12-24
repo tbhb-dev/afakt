@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider
 
 // These serve unmanaged workloads by ID. Unlike worker discovery, they never
@@ -12,11 +14,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const (
@@ -56,25 +57,19 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 		return false, os.ErrNotExist
 	}
 
-	//nolint:gosec // The owner lock lives in the private workload directory.
-	lock, err := os.Open(filepath.Join(dir, "owner"))
-	if errors.Is(err, os.ErrNotExist) {
-		return true, nil
-	}
+	// A shared lock, so that two readers never see each other as a supervisor.
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 
-	if err != nil {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return true, nil
+	case errors.Is(err, files.ErrLocked):
+		return false, nil
+	case err != nil:
 		return false, errors.Join(err)
 	}
 
-	defer func() { _ = lock.Close() }()
-
-	// A shared lock, so that two readers never see each other as a supervisor.
-	err = unix.Flock(int(lock.Fd()), unix.LOCK_SH|unix.LOCK_NB)
-	if errors.Is(err, unix.EWOULDBLOCK) {
-		return false, nil
-	}
-
-	return err == nil, errors.Join(err)
+	return true, errors.Join(lock.Close())
 }
 
 // Adopt returns the guest of a running unmanaged workload. It never boots one.
@@ -84,19 +79,18 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	dir := p.Folder(workloadID)
 
-	//nolint:gosec // The owner lock lives in the private workload directory.
-	lock, err := os.Open(filepath.Join(dir, "owner"))
-	if err != nil {
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
+	if !errors.Is(err, files.ErrLocked) {
+		if err == nil {
+			err = lock.Close()
+		}
+
 		return nil, errors.Join(workload.ErrStopped, err)
 	}
 
-	err = unix.Flock(int(lock.Fd()), unix.LOCK_SH|unix.LOCK_NB)
-
 	record, recordErr := readBoot(dir)
-	if !errors.Is(err, unix.EWOULDBLOCK) || recordErr != nil || record.Managed ||
+	if recordErr != nil || record.Managed ||
 		len(record.Key) != control.KeySize || record.Spec.Labels[idLabel] != workloadID {
-		_ = lock.Close()
-
 		return nil, errors.Join(workload.ErrStopped, recordErr)
 	}
 
@@ -108,7 +102,7 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 		handle.socket = p.controlSocket(dir)
 	}
 
-	go handle.watch(dir, lock)
+	go handle.watch(dir)
 
 	return handle, nil
 }
@@ -130,15 +124,17 @@ func (p Provider) Booting(workloadID string) bool {
 
 // watch waits for the supervisor to drop its lock. Only a stop that this handle
 // asked for removes the folder: after a crash, its disks may be the only copy.
-func (handle *guest) watch(dir string, lock *os.File) {
-	if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil && handle.stops.Load() > 0 {
-		handle.removeFiles(dir)
-	}
+func (handle *guest) watch(dir string) {
+	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	if err == nil {
+		if handle.stops.Load() > 0 {
+			handle.removeFiles(dir)
+		}
 
-	// The lock goes first: whoever sees the guest done can read the folder's
-	// state. A close alone leaves it held while a fork still shares the file.
-	_ = unix.Flock(int(lock.Fd()), unix.LOCK_UN)
-	_ = lock.Close()
+		// The lock goes first: whoever sees the guest done can read the folder's
+		// state. A close alone leaves it held while a fork still shares the file.
+		_ = lock.Unlock()
+	}
 
 	close(handle.done)
 }
@@ -157,30 +153,33 @@ func (p Provider) DiscardLost(workloadID string) error {
 
 	dir := p.Folder(workloadID)
 
-	//nolint:gosec // The owner lock lives in the private workload directory.
-	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
+	path := filepath.Join(dir, ownerLock)
+
+	err = files.Create(path)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	defer func() { _ = lock.Close() }()
-
+	lock, err := files.TryLock(path, files.Exclusive)
 	for range lockAttempts {
-		err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-		if !errors.Is(err, unix.EWOULDBLOCK) {
+		if !errors.Is(err, files.ErrLocked) {
 			break
 		}
 
 		time.Sleep(retryDelay)
+
+		lock, err = files.TryLock(path, files.Exclusive)
 	}
 
-	if errors.Is(err, unix.EWOULDBLOCK) {
+	if errors.Is(err, files.ErrLocked) {
 		return errHeld
 	}
 
 	if err != nil {
 		return errors.Join(err)
 	}
+
+	defer func() { _ = lock.Close() }()
 
 	_, err = os.Lstat(filepath.Join(dir, "managed"))
 	if !errors.Is(err, os.ErrNotExist) {
