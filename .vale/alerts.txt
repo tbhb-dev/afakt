@@ -61,10 +61,6 @@
 14 docs/src/content/docs/knowledge/engineering/rules/database.md
 42 docs/src/content/docs/knowledge/engineering/rules/dependencies.md
 7 docs/src/content/docs/knowledge/engineering/rules/frontmatter.md
-3 docs/src/content/docs/knowledge/engineering/rules/go/cli.md
-2 docs/src/content/docs/knowledge/engineering/rules/go/index.md
-4 docs/src/content/docs/knowledge/engineering/rules/go/security.md
-2 docs/src/content/docs/knowledge/engineering/rules/go/testing.md
 1 docs/src/content/docs/knowledge/engineering/rules/python/index.md
 1 docs/src/content/docs/knowledge/engineering/rules/python/security.md
 30 docs/src/content/docs/knowledge/engineering/rules/relations.md

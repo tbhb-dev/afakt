@@ -1,0 +1,209 @@
+---
+type: Rules
+title: Go testing
+description: Specify what Go tests must show about safety and progress.
+x-afakt-id: 01makvv56bej6shr6myc875pd6
+x-afakt-rules-status: approved
+x-afakt-scope: Apply these rules to new and changed tests for the afakt command-line tool and its supporting packages.
+x-afakt-rules:
+  go-testing-001:
+    level: must
+    rule: Before changing code, record each safety or liveness property in plain language with its kind, assumptions, reachable witness, and the test or model check that can falsify it.
+    reason: Reviewers can judge the property before reading the code.
+    verification:
+      - method: inspection
+        shows: The pull request lists each safety or liveness property with its kind, its assumptions, a state that shows it, and the test or model check that fails when the property breaks.
+  go-testing-002:
+    level: must
+    rule: For each safety property, reach a state where the forbidden outcome could occur and assert its absence.
+    reason: A test that never enters the relevant state can pass even when the guard fails.
+    verification:
+      - method: inspection
+        shows: The test gets into a state where the forbidden outcome is possible and asserts that it didn't happen, and an allowed case in the same fixture shows that the assertion can fail.
+  go-testing-003:
+    level: must
+    rule: For each bounded liveness property, assert that the required result or effect occurs within the stated bound under the recorded assumptions.
+    reason: A stalled operation fails the check at a known point.
+    verification:
+      - method: inspection
+        shows: The test starts the operation under the recorded assumptions and fails if the result isn't there by the stated bound on a controlled clock.
+  go-testing-004:
+    level: must
+    rule: Check unbounded liveness in a state model under explicit fairness and fault assumptions.
+    reason: A finite trace can finish without exercising a schedule that stalls forever.
+    verification:
+      - method: inspection
+        shows: A state model in the repository checks the property and states its fairness and fault assumptions, and a failed check leaves a counterexample.
+  go-testing-005:
+    level: must
+    rule: Run affected Go tests with the race-enabled `go_test` wrapper.
+    reason: Concurrent accesses that reach the same state can expose data races.
+    verification:
+      - method: inspection
+        shows: The Go test targets of each changed package come from the `go_test` wrapper that turns on the race detector.
+  go-testing-006:
+    level: must
+    rule: Use `rapid` to generate inputs or event sequences for properties with a range of valid states.
+    reason: Generated inputs exercise combinations that a fixed fixture can miss.
+    verification:
+      - method: inspection
+        shows: For each property with a range of valid states, a test draws inputs or event sequences from `rapid`, or, where the exception allows it, a fuzz target asserts the property itself and the pull request shows a run of at least a minute without a finding.
+  go-testing-007:
+    level: must
+    rule: Give each external parser or decoder a native Go fuzz target with valid and malformed seeds checked into `testdata/fuzz`.
+    reason: Affected tests run the seed corpus, and nightly fuzzing explores new inputs.
+    verification:
+      - method: inspection
+        shows: Each parser or decoder of outside input has a `Fuzz` function, with at least one valid and one malformed seed in its folder under `testdata/fuzz/`.
+  go-testing-008:
+    level: must
+    rule: "Keep condition coverage at 100% in `internal/domain`: tests of each package exercise both outcomes of each of its conditions."
+    reason: Coverage reveals untested outcomes in the package.
+    verification:
+      - method: test
+        program: //internal/domain:all
+        shows: "`gobco` sees each condition in the domain both true and false, and no domain package with a function is missing from the list that it checks."
+  go-testing-009:
+    level: must
+    rule: Exercise the built command as a child process for each changed command-line contract.
+    reason: A linked process exposes its actual argument handling, streams, and exit status.
+    verification:
+      - method: inspection
+        shows: A test under `test/e2e/` starts the built program as a child process and compares the arguments, streams, or exit status that the change affects with the contract.
+  go-testing-010:
+    level: must
+    rule: Replay shared event traces through the production transition function and the model.
+    reason: A shared trace can pinpoint where the code and model disagree.
+    verification:
+      - method: inspection
+        shows: One test sends a recorded trace through the production transition function and the model, and compares their state and effects after each event.
+  go-testing-011:
+    level: should
+    rule: Start with a cheap real dependency and introduce a fake for a slow, unsafe, or nondeterministic boundary or to trigger a specific failure.
+    reason: A real dependency exercises behavior a fake might omit.
+    verification:
+      - method: inspection
+        shows: Each fake in the change replaces a dependency that's slow, unsafe, or nondeterministic, or triggers a failure that the test names.
+  go-testing-012:
+    level: must
+    rule: Exercise filesystem permissions, rename, confinement, and lock behavior against real files in `t.TempDir()` when the changed code relies on those semantics.
+    reason: Real files exercise the operating system's filesystem behavior.
+    verification:
+      - method: inspection
+        shows: A test runs the changed code on files in `t.TempDir()` and looks at the mode, name, path, or lock that it leaves there.
+  go-testing-013:
+    level: must
+    rule: Exercise subprocess exit, signal, timeout, and pipe behavior with a real child when changing the process runner.
+    reason: A real child exercises the operating system's process behavior.
+    verification:
+      - method: inspection
+        shows: A test starts a real child process and looks at the exit status, signal, timeout, or pipe that the change to the runner affects.
+  go-testing-014:
+    level: must
+    rule: Define a fake's interface at the consumer, with at most five methods for interfaces the repository owns.
+    reason: A narrow interface keeps the fake focused on the consumer's needs.
+    verification:
+      - method: inspection
+        shows: The package that uses the dependency declares the interface, and an interface from this repository has at most five methods.
+  go-testing-015:
+    level: must
+    rule: Keep a hand-written fake in the consumer's `_test.go` until another consumer needs it.
+    reason: A local fake keeps test code close to the behavior it supports.
+    verification:
+      - method: inspection
+        shows: A handwritten fake with one consumer is in a `_test.go` file of that consumer.
+  go-testing-016:
+    level: must
+    rule: Mark a shared fake's Bazel target `testonly`.
+    reason: Bazel keeps test doubles out of production builds.
+    verification:
+      - method: inspection
+        shows: The `go_library` of a fake that two or more packages import has `testonly = True`.
+  go-testing-017:
+    level: must
+    rule: Assert on the fake's visible results or state, and limit assertions about call counts and order to those the contract requires.
+    reason: A code change can preserve behavior while changing the call sequence.
+    verification:
+      - method: inspection
+        shows: The assertions read results or the state of the fake, and each one on the number or order of calls has a sentence in the contract behind it.
+  go-testing-018:
+    level: must
+    rule: Restrict generated fakes to wide third-party interfaces where a hand-written fake would obscure the contract.
+    reason: Owned interfaces can stay narrow enough for a small hand-written fake.
+    verification:
+      - method: inspection
+        shows: Each generated fake replaces a third party's interface that's too wide for a readable fake by hand.
+  go-testing-019:
+    level: must
+    rule: Check in each generated fake and verify it against the output of a pinned generator.
+    reason: Go tools can use the checked-in copy, and comparison with fresh output catches drift.
+    verification:
+      - method: inspection
+        shows: A Bazel test runs the pinned generator and finds the same content as in the copy that's checked in.
+  go-testing-020:
+    level: must
+    rule: Use `testing/synctest.Test` for in-process tests of deadlines, retries, and goroutine coordination.
+    reason: Virtual time advances when the goroutines in the bubble block durably.
+    verification:
+      - method: inspection
+        shows: A test of deadlines, retries, or goroutines that work together in one process runs in `synctest.Test`.
+  go-testing-021:
+    level: must
+    rule: Observe asynchronous state after `synctest.Wait()` using channels created inside the bubble when the test needs to coordinate goroutines.
+    reason: The assertion observes completed work without relying on the order in which runnable goroutines happen to execute.
+    verification:
+      - method: inspection
+        shows: The test reads what another goroutine did only after `synctest.Wait()`, through channels that it made inside the bubble.
+  go-testing-022:
+    level: must
+    rule: Exercise real sockets and child processes outside the virtual time bubble.
+    reason: External I/O can keep the bubble from advancing its clock.
+    verification:
+      - method: inspection
+        shows: No code inside `synctest.Test` opens a real socket or starts a child process.
+  go-testing-023:
+    level: must
+    rule: Inject a small clock backed by `clockwork` when time and external I/O must interact outside the bubble, and document why.
+    reason: The test can advance time while preserving the external boundary.
+    verification:
+      - method: inspection
+        shows: The code takes a `clockwork` clock and a comment says why a bubble doesn't work, or, where the exception allows a wait in real time, the test has a deadline and a comment on the boundary that it needs, and `synctest` tests cover the code's deadlines and quiet periods.
+  go-testing-024:
+    level: must
+    rule: Keep test calls to `time.Sleep` inside a `synctest` bubble.
+    reason: A wall-clock sleep makes the test slower and leaves scheduling to the host.
+    verification:
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_test_sleep_test"
+        shows: No test of the rules module calls `time.Sleep` outside a bubble without a comment that gives the reason.
+      - method: inspection
+        shows: In every other Go module, a `time.Sleep` in a test runs inside a `synctest.Test` bubble, or a comment beside it gives `go-testing-024` and the reason, and the test has a deadline.
+  go-testing-025:
+    level: must
+    rule: Run at least 80% of the changed lines that can run in a test, where a change has ten or more.
+    reason: Coverage of the change finds untested code before it merges.
+    verification:
+      - method: test
+        program: af pr coverage
+        shows: Tests run at least 80% of the lines that the change adds or edits and that can run, or there are fewer than ten of those.
+  go-testing-026:
+    level: must
+    rule: Run branch and condition coverage for production packages outside `internal/domain` whose tests can run without executable `runfiles`.
+    reason: Coverage reveals untested outcomes in the package.
+    verification:
+      - method: inspection
+        shows: Each changed production package outside `internal/domain` has a `gobco_test` target, unless its tests need a program from `runfiles`.
+  go-testing-027:
+    level: must
+    rule: Mark a package that runs only in a VM once, in `.gitattributes`, with `-pr-coverage` and the reason. Leave out code that only a child process can run with `//coverage:ignore REASON`, never under `internal/domain`.
+    reason: A mark on any other code would hide that no test runs it.
+    verification:
+      - method: inspection
+        shows: A package that runs only in a VM has one `-pr-coverage` line in `.gitattributes` with the reason above it, and each `//coverage:ignore` comment names what runs the code in a child process.
+x-afakt-exceptions:
+  - "`go-testing-024` allows a wall-clock sleep in an adapter test when an external process or real socket makes virtual time unsuitable and the test has no observable event to await. Put `// ast-grep-ignore: go-testing-024 -- REASON` beside the call with the actual reason and bound the test with a deadline."
+  - "`go-testing-006` allows a native fuzz target in place of `rapid` for a property of a parser or decoder whose input is a sequence of bytes. The target checks the property itself, not only that nothing panics. The pull request that adds or changes the parser shows a fuzzing run of at least one minute without a finding, because a normal test run replays only the seeds. Sequences of events or states still need `rapid`."
+  - "`go-testing-023` allows a test with a real terminal, pipe, socket, or child process to wait in real time without an injected clock, if it only shows that the code works across that boundary. A test in a `synctest` bubble covers each deadline and quiet period of the code. The test with the real boundary has a deadline and waits for an observable event where there is one. It says in a comment why it needs the boundary."
+x-afakt-relations:
+  explained-by:
+    - ../../../content/docs/knowledge/engineering/guides/go-testing.md

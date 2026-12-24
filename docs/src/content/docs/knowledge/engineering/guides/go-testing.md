@@ -1,0 +1,95 @@
+---
+type: Guide
+title: How to test Go code
+description: How to record a property, start a built program in a test, control time, and find the lines that no test ran.
+x-afakt-id: 01makvv56cf0dab3j7g2mgm1tv
+x-afakt-guide-status: approved
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T11:11:40Z"
+---
+
+# How to test Go code
+
+<!-- cspell:words testscript -->
+
+The [Go testing rules](../../../../../rules/engineering/go/testing.yaml) say what a test has to show. This page explains how to get there.
+
+## Record a property
+
+Write the record before the code, and put it into the pull request. For each property, say:
+
+- Its kind, such as an invariant or an expected result
+- The state it starts from, and the inputs or events that follow
+- What you observe if it holds, and what you observe if it doesn't
+- For progress: what makes the next step possible, and the time limit in the contract if there is one
+- The name of the test and its Bazel target, or the configuration of the model that covers it
+
+Then break the property on purpose, and see the test fail.
+
+## Show that something doesn't happen
+
+A test for an outcome that isn't allowed can pass for the wrong reason, such as a counter that never counts. Take a reservation that fails: after it, the number of requests is zero. Send an allowed request through the same fixture too, and see the counter go up.
+
+## Replay a trace
+
+Use one trace from a real incident, without its private data, and one that ends in success. Compare the state and the effects after each event, so that the first difference points to the cause.
+
+When a model finds a way for progress to stop, keep its counterexample. It's often the next trace to replay.
+
+## Keep what a generated test finds
+
+Bazel runs the generated cases and the seeds of each fuzz target like any other test. When one of them fails, reduce the input and add it as a regression case.
+
+## Start the built program
+
+1. Add the binary to the `data` of the `go_test` target.
+2. Find it through `runfiles`.
+3. Start it with `testscript`, with a home folder, environment, and `PATH` of its own.
+4. Compare each output stream and the exit status with what you expect.
+
+If the program calls another one, build a small helper and put it on that `PATH`.
+
+## Test across a real boundary
+
+- **HTTP:** use a real client and a local `httptest` server.
+- **Processes:** start a child that the test controls.
+- **Files:** look at the result on the disk.
+
+If someone imports a shared fake into production code by mistake, Bazel refuses the build, because the fake's target has `testonly = True`.
+
+## Control time
+
+In a `synctest` bubble, time moves only when every goroutine waits. Check that nothing happens before the deadline, and that the effect is there when it passes. Call `synctest.Wait()` before you look at what other goroutines did. The Go blog has [an introduction](https://go.dev/blog/testing-time).
+
+## Reach every condition of the domain
+
+`//internal/domain:<package>_gobco_test` fails on a condition that the tests of a package never saw both true and false. If no input can give a condition one of its outcomes, remove the condition.
+
+The tool counts only conditions. The check also passes if no test runs a function without one.
+
+`//internal/domain:gobco_packages_test` compares the list of packages in `internal/domain/BUILD.bazel` with the folders that declare a function. Add a new package to that list.
+
+## Find the lines that no test ran
+
+CI runs the affected tests with `--config=cover`. If Go code changed, it then runs `af pr coverage`, which lists each block that no test ran. Run both locally to get the same list, and write a test for each block on it.
+
+A test binary that starts itself again as a child doesn't count yet, and neither does a program that a test starts. A block can be on the list although a test runs it.
+
+### Leave out code for a child process
+
+Some code runs only in a child process, such as the last step before `exec`. Mark its function or block with `//coverage:ignore REASON`, in one of these places:
+
+- In the doc comment of the function
+- At the end of the line that opens the function or block
+- On the line above it
+
+A `case` of a `switch` or `select` is a block too. Unless the whole block is on one line, the lines that open and close it still count.
+
+The check fails on some markers:
+
+- One without a reason
+- One that belongs to no function or block
+- One under `internal/domain`
+
+It also lists each marker that the pull request adds or changes. A reviewer then judges the reason.

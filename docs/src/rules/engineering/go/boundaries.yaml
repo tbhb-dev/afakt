@@ -1,0 +1,93 @@
+---
+type: Rules
+title: Go boundaries
+description: Layered, acyclic Go modules and packages with no leaked test helpers or transport dependencies.
+x-afakt-id: 01makvv54sfjer6grwnb2cysz3
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to all Go modules, internal packages, shared support packages, and Go test helpers in this repository.
+x-afakt-rules:
+  go-boundaries-001:
+    level: must
+    rule: "Separate binary modules into four layers: `internal/cmd` (flag parsing and request/result translation), `internal/domain` (policies, requests, results, errors, and port interfaces), `internal/adapters` (SDK, git, process, and filesystem implementations), and `cmd/<binary>` / `internal/cmd/<binary>/<binary>` (wiring, IO binding, and `main`). `internal/cmd/<binary>` holds that binary's command tree, and `internal/cmdutil` holds command code that every binary shares."
+    reason: Layering isolates business policy from transport, SDK, and details of the command-line tool.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: Each Go package belongs to a component of `.go-arch-lint.yml`, and an import from one component to another is on the first one's `mayDependOn` list.
+  go-boundaries-002:
+    level: must
+    rule: Allow command leaves to import their own domain package, `internal/cmdutil`, and their binary's factory package (`internal/cmd/<binary>/factory`). Forbid leaf-to-leaf, leaf-to-adapter, domain-to-adapter, domain-to-cmd, and adapter-to-wiring imports.
+    reason: Deny-by-default edges prevent cross-command coupling and keep domain packages free of transport dependencies.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: No command leaf, domain package, or adapter imports something that its component's `mayDependOn` list leaves out.
+      - method: inspection
+        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a command leaf has only itself, its domain package, `cmdutil`, and its binary's factory, the domain's list has no adapter or command, and no adapter's list has a `boot_` component.
+  go-boundaries-003:
+    level: must
+    rule: Forbid domain packages from importing `flag`, `os/exec`, `net`, `net/http`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm).
+    reason: Keeping I/O and framework imports out of domain packages preserves pure, testable logic.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`depguard` doesn't find an import of `net/http` or `os/exec` under `internal/domain`."
+      - method: test
+        program: //:go_arch_lint_test
+        shows: No domain package imports a vendored library, because the domain has no `canUse` list.
+      - method: inspection
+        shows: No file under `internal/domain` imports `flag` or `net`.
+  go-boundaries-004:
+    level: must
+    rule: Put private packages under the module’s `internal/` directory.
+    reason: Go limits imports to callers within that tree.
+    verification:
+      - method: inspection
+        shows: A new package outside `internal/` is a program, a test, or a set of API types that other modules import.
+  go-boundaries-005:
+    level: must
+    rule: Keep shared libraries independent of command packages.
+    reason: A library can serve more than one command without importing an entry point.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: No package of the domain, an adapter, or `internal/support` imports a command package or `internal/cmdutil`.
+  go-boundaries-006:
+    level: must
+    rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists.
+    reason: Unclassified packages would bypass boundary enforcement.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: Every Go file belongs to a component, and each of its imports is on that component's `mayDependOn` or `canUse` list.
+      - method: inspection
+        shows: Each component in `.go-arch-lint.yml` has the path of one package or vendor root.
+  go-boundaries-007:
+    level: must
+    rule: Forbid production code from importing test helpers.
+    reason: Test harnesses and fixtures stay out of production binaries.
+    verification:
+      - method: test
+        program: bazel build
+        shows: Each production target builds, and Bazel refuses to build one that depends on a target with `testonly = True`.
+  go-boundaries-008:
+    level: must
+    rule: Forbid direct filesystem or process calls in command leaves.
+    reason: A test can run a command without touching files or starting processes.
+    verification:
+      - method: inspection
+        shows: No command leaf calls `os` or `os/exec` to open a file or start a program, because its factory or runner gives it a function for that.
+  go-boundaries-009:
+    level: must
+    rule: Place package fakes in `<pkg>/<pkg>test` beside the package under test, shared test harnesses in a shared test package (or the domain module's own test package), and binary integration tests in `test/e2e`. Mark test-helper targets `testonly = True` in Bazel.
+    reason: Bazel can keep a helper out of production binaries only if the helper has its own marked target.
+    verification:
+      - method: inspection
+        shows: A new fake is in `<pkg>test` below its package, a new harness is in a shared test package, a test that starts a built program is in `test/e2e`, and the `go_library` of each helper has `testonly = True`.
+  go-boundaries-010:
+    level: must
+    rule: "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, and include all Go targets in `go_arch_lint_test`'s `srcs`."
+    reason: Implicit vendor access, or a target that the test never sees, would bypass boundary enforcement.
+    verification:
+      - method: inspection
+        shows: Beside each `go.mod` that isn't a fixture is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out no folder with Go code.

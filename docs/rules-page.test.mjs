@@ -30,7 +30,7 @@ try {
   const verified = search.getByLabel("Verified by")
   const rows = page.locator("[data-rule]:visible")
   const ids = () => rows.evaluateAll(nodes => nodes.map(node => node.dataset.rule))
-  const shell = (...numbers) => numbers.map(n => `shell-00${n}`)
+  const shell = (...numbers) => numbers.map(n => `shell-${String(n).padStart(3, "0")}`)
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
   const accessible = async () => {
     await page.evaluate(axe.source)
@@ -45,10 +45,10 @@ try {
   await accessible()
   await topic.selectOption({ label: "Shell" })
   for (const [label, want] of [
-    ["Review only", shell(1, 2, 5, 6, 7, 8, 9)],
+    ["Review only", shell(1, 2, 5, 6, 7, 8, 9, 10)],
     ["Program", shell(3, 4)],
-    ["Review", shell(1, 2, 5, 6, 7, 8, 9)],
-    ["Any", shell(1, 2, 3, 4, 5, 6, 7, 8, 9)],
+    ["Review", shell(1, 2, 5, 6, 7, 8, 9, 10)],
+    ["Any", shell(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)],
   ]) {
     await verified.selectOption({ label })
     assert.deepEqual(await ids(), want)
@@ -60,7 +60,7 @@ try {
   await level.selectOption("must")
   assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
   await level.selectOption("should")
-  assert.deepEqual(await ids(), shell(1, 8))
+  assert.deepEqual(await ids(), shell(1, 8, 10))
   await verified.selectOption({ label: "Program" })
   assert.equal(await rows.count(), 0)
   assert.equal(await search.getByRole("status").textContent(), "No rules match")
@@ -88,7 +88,23 @@ try {
   await page.evaluate(() => history.pushState(null, "", "?topic=shell&level=should"))
   await page.evaluate(() => history.pushState(null, "", "?level=must"))
   await page.goBack()
-  assert.deepEqual(await ids(), shell(1, 8))
+  assert.deepEqual(await ids(), shell(1, 8, 10))
+
+  // A topic below another one has its own rules, page, and copy.
+  await page.goto(list)
+  await search.waitFor()
+  const rulesOf = file => Object.keys(parse(readFileSync(join(folder, file), "utf8"))["x-afakt-rules"]).sort()
+  for (const [label, file] of [["Go", "go.yaml"], ["Go testing", "go/testing.yaml"]]) {
+    await topic.selectOption({ label })
+    assert.deepEqual(await ids(), rulesOf(file))
+  }
+  await rows.getByRole("link", { name: "go-testing-025", exact: true }).click()
+  await page.waitForURL(`${list}go/testing/#go-testing-025`)
+  assert.ok(await page.getByRole("heading", { name: "go-testing-025", exact: true }).isVisible())
+  await page.getByRole("main").getByRole("link", { name: "How to test Go code" }).click()
+  await page.waitForURL("**/knowledge/engineering/guides/go-testing/")
+  await page.goto(`${list}go/#go-013`)
+  assert.ok(await page.getByRole("heading", { name: "go-013", exact: true }).isVisible())
 
   const noScript = await browser.newPage({ javaScriptEnabled: false })
   await noScript.goto(`${list}?topic=shell&level=should&verification=program`)
@@ -101,6 +117,9 @@ try {
   assert.ok(copy("").includes(`- [shell-009](${source}shell/#shell-009) (must) Explain each \`shellcheck disable\` comment.`))
   assert.match(copy("shell/"), /^## shell-005$/m)
   assert.match(copy("shell/"), /^## shell-009$/m)
+  assert.match(copy("go/"), /^## go-013$/m)
+  assert.match(copy("go/testing/"), /^## go-testing-025$/m)
+  assert.doesNotMatch(copy("go/"), /^## go-testing-/m)
   for (const text of [copy(""), copy("shell/")]) {
     assert.match(text, /Program `\/\/:shellcheck_test` — The `shellcheck` run/)
     assert.ok(!text.includes("mktemp_test"))

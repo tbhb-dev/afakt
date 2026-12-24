@@ -6,7 +6,7 @@ x-afakt-id: 01majd78yaezbay4hgw8v2fds3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:53:37Z"
+  at: "2026-12-24T11:09:09Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Watchdog, order: 7}
 ---
@@ -61,7 +61,7 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 **Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. Its alarm goes [only to the operator](../alarms/index.md#while-the-server-is-down) for now. Later, once a real outage has shown the need, the watchdog could also start an agent at the server's request, because the server can't do that itself without its database or Temporal.
 
-**`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../rules/go/service.md) says. It also fails if the fault manager itself hangs, because nothing in the process could react then.
+**`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../../../../../rules/engineering/go/service.yaml) says. It also fails if the fault manager itself hangs, because nothing in the process could react then.
 
 **For any other part that hangs, the fault manager restarts only that part,** and raises an alarm if that doesn't help. The server as a whole keeps running, because a restart would end the live jobs in the built-in Temporal. Each part that the server can't do without gives a regular sign of life. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
 

@@ -1,0 +1,114 @@
+---
+type: Rules
+title: Go command-line tool
+description: Build every Go binary's command tree from one constructor per command under a shared root.
+x-afakt-id: 01makvv551fg095ecpafe132yd
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../../../content/docs/knowledge/design/rules/ux-cli-human.md), [agent command-line experience](../../../content/docs/knowledge/design/rules/ux-cli-agent.md), and [configuration](../../../content/docs/knowledge/engineering/rules/configuration.md) standards set the output, input, exit classes, and settings these commands use.
+x-afakt-rules:
+  go-cli-001:
+    level: must
+    rule: Build the command tree under one root command that each binary creates, and register each namespace and leaf on its parent from its own constructor.
+    reason: One root gives every binary the same help, flags, and error handling.
+    verification:
+      - method: inspection
+        shows: A binary calls `NewCmdRoot` once, and each other command enters the tree through an `AddCommand` call in the constructor of its parent.
+  go-cli-002:
+    level: must
+    rule: Give each command its own constructor named `NewCmd<Name>` that takes its binary's factory and returns the command.
+    reason: A reader finds the whole definition of a command in one function.
+    verification:
+      - method: inspection
+        shows: The package of a command exports one `NewCmd<Name>` function, which takes the binary's `factory.Factory` and returns the `*cobra.Command`.
+  go-cli-003:
+    level: must
+    rule: Let a namespace construct and register only its own children.
+    reason: A command can move or go away without edits elsewhere.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: No command imports one that isn't its own child, because the `mayDependOn` list of a namespace has only its children.
+  go-cli-004:
+    level: must
+    rule: Build the tree without reading configuration, credentials, or the network, and defer those reads to the command's run function.
+    reason: Help, version, and completion work with a broken environment.
+    verification:
+      - method: inspection
+        shows: No constructor from `NewCmdRoot` down opens a file or a connection or loads a setting, so such calls appear only in `RunE` and in what it calls.
+  go-cli-005:
+    level: must
+    rule: Give each command a runner argument that a test can replace, and keep the parsing in the constructor separate from the work in the runner.
+    reason: A test checks the parsed request without running the command.
+    verification:
+      - method: inspection
+        shows: The constructor has a parameter for the runner, and its `RunE` only turns flags and arguments into a request for that runner.
+  go-cli-006:
+    level: must
+    rule: Pass domain code values instead of the factory.
+    reason: Domain code has no import of the command layer.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: No package outside `internal/cmd/` imports a `factory` package.
+  go-cli-007:
+    level: must
+    rule: Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, using the command vocabulary defined by the noun and verb lists in `internal/cmdutil/cmdutiltest/tree.go`.
+    reason: Callers can predict a command's path.
+    verification:
+      - method: test
+        program: //internal/cmd/af/root:root_test
+        shows: Apart from the exceptions, `CheckTree` finds only paths of `af` with one or two nouns and a verb from its lists.
+      - method: test
+        program: //internal/cmd/afakt/root:root_test
+        shows: The paths of `afakt` pass `CheckTree` too.
+      - method: test
+        program: //internal/cmd/afaktup/root:root_test
+        shows: "`CheckTree` accepts each path of `afaktup` as well."
+  go-cli-008:
+    level: must
+    rule: Call `os.Exit` and `fmt.Print*` from no command.
+    reason: One function writes each diagnostic once.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: "`TestCommandLayout` finds neither call in the code under `internal/cmd/`, nor in a helper that a command calls directly."
+  go-cli-009:
+    level: must
+    rule: Exercise each changed command as a built binary through `testscript`, and compare each stream and the exit status.
+    reason: A linked process shows the real arguments, streams, and status.
+    verification:
+      - method: inspection
+        shows: For each command that a change touches, a script under `test/e2e/` runs the built program and compares standard output, standard error, and the exit status with what it expects.
+  go-cli-010:
+    level: must
+    rule: Put each binary's tree in `internal/cmd/<binary>/`. Its entry is in `<binary>/`, its root is in `root/`, and its factory type is in `factory/`. Below them, one directory per command mirrors the command path. Give each command directory the command word as typed.
+    reason: A reader finds a command's code from its path.
+    verification:
+      - method: inspection
+        shows: The folder of a command is `internal/cmd/<binary>/` followed by the words that a person types after the binary's name, and `internal/cmd/<binary>/` also contains `<binary>/`, `root/`, and `factory/`.
+  go-cli-011:
+    level: must
+    rule: Copy into a command's options only the factory fields that the command uses.
+    reason: The options show a command's dependencies.
+    verification:
+      - method: inspection
+        shows: The runner reads each field that the constructor takes from the factory.
+  go-cli-012:
+    level: must
+    rule: Return errors from the runner to the shared exit function in `internal/cmdutil`.
+    reason: One function maps each error to its exit class.
+    verification:
+      - method: inspection
+        shows: The runner returns its errors without printing them, and the function that executes the root command passes them to `cmdutil.Exit`.
+  go-cli-013:
+    level: must
+    rule: Give each command's package its command word without hyphens.
+    reason: A check can match each package to its directory.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: The package clause of each file under `internal/cmd/` is the name of its folder without the hyphens.
+x-afakt-exceptions:
+  - "`go-cli-007`: each binary provides a root-level `version` command. Agents and release scripts read build metadata from `af version` and `afakt version`."
+  - "`go-cli-007`: `release-list publish`, `release-list renew`, `release-root create`, and `release-root renew` name their noun in the program's name."
+  - "`go-cli-007`: `afakt server` and `afakt worker` with no verb run `server start` and `worker start`. Installed service units and the release images call these forms, so they stay as aliases."

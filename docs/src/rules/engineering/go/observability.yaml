@@ -1,0 +1,71 @@
+---
+type: Rules
+title: Go observability
+description: Rules for logs, traces, and metrics in Go services and commands, including the export of logs.
+x-afakt-id: 01makvv55ffdv8h1a513s5c6mg
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to Go services and command-line tools in this repository that emit logs, traces, or metrics. Field names, cardinality limits, and destinations belong to the language-neutral observability standard. This file doesn't repeat them.
+x-afakt-rules:
+  go-observability-001:
+    level: must
+    rule: Log through an injected `*slog.Logger` and pass the active `context.Context` with `LogAttrs` or the `*Context` methods. Workflow code uses `workflow.GetLogger` instead.
+    reason: Context lets the handler add the trace and span IDs to the record.
+    verification:
+      - method: inspection
+        shows: Each log call uses a `*slog.Logger` that the code received and passes it `ctx`, and in workflow code the logger comes from `workflow.GetLogger`.
+  go-observability-002:
+    level: must
+    rule: Build the logger on the `otelslog` bridge and export logs with `OTLP` to the collector.
+    reason: Each service sends logs the same way, and a log line links to its trace.
+    verification:
+      - method: inspection
+        shows: A program makes its logger in one place, from an `otelslog` handler whose exporter sends `OTLP` to the collector, and before a release, one log line in the store leads to its trace.
+  go-observability-003:
+    level: must
+    rule: Never log raw `argv`, raw configuration values, credentials, file paths, request bodies, or signatures. Record the value of a flag, an argument, or a setting only through its type, as `observability-018` says. Cap and sanitize each request-supplied value you do log.
+    reason: A sender can't leak a secret or forge a log line.
+    verification:
+      - method: inspection
+        shows: No log call gets `os.Args`, a credential, a path, a body, or a signature, a setting's value appears only as its type allows, and the code shortens and cleans a value from a request before it logs it.
+  go-observability-004:
+    level: must
+    rule: Take the log handler, `TracerProvider`, and `MeterProvider` from the caller. Don't read the environment or set a global provider outside `main`. Fall back to a no-op provider when one is nil.
+    reason: Tests and libraries don't depend on ambient state, and a missing collector doesn't cost the program anything.
+    verification:
+      - method: inspection
+        shows: Each constructor takes the log handler, `TracerProvider`, and `MeterProvider` as parameters and uses a no-op for a nil one, and only `main` reads the environment or sets a global provider.
+  go-observability-005:
+    level: must
+    rule: Give each span a fixed name, such as the command path or route pattern, and set a bounded error class on failure.
+    reason: A span name from user input floods the trace backend with unique names.
+    verification:
+      - method: inspection
+        shows: The name of each span is a constant, the command path, or the route pattern, and a failed span gets its error class from a fixed list.
+  go-observability-006:
+    level: must
+    rule: Extract the W3C parent context in the boundary middleware and start a child span for a valid parent.
+    reason: A request or command joins the trace of its caller.
+    verification:
+      - method: inspection
+        shows: The middleware at the boundary extracts `traceparent` before it starts a span, and a test finds the trace ID of a valid parent on the span that arrives at an `OTLP` receiver.
+  go-observability-007:
+    level: must
+    rule: Record each request in one middleware. It starts the span and logs one completion line while the span is active. It also records the status and the duration.
+    reason: One middleware writes every signal for a request, so a handler can't omit them.
+    verification:
+      - method: inspection
+        shows: One middleware around every route starts the span and logs the status and duration before the span ends, and a test finds one log line and one span with the same IDs at an `OTLP` receiver.
+  go-observability-008:
+    level: must
+    rule: Create each metric instrument once at construction with a constant name. Take attribute values from a fixed set.
+    reason: A per-call instrument or an open-ended value grows memory and series without bound.
+    verification:
+      - method: inspection
+        shows: A constructor creates each instrument, under a constant name, and each attribute value is a constant or has a type with a fixed set of values.
+  go-observability-009:
+    level: must
+    rule: End the span before flushing, flush logs, traces, and metrics under one shutdown deadline with retries off, discard output from the SDK logger and error handler, and keep the exit status when an export fails.
+    reason: A slow or absent collector can't delay or change the result of the work.
+    verification:
+      - method: inspection
+        shows: The shutdown code ends the span and then flushes logs, traces, and metrics once under one deadline, and tests with a collector that's off, denied, absent, and stalled get the same exit status and no output from the SDK.
