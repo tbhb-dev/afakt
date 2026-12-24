@@ -21,7 +21,7 @@ These pages describe how afakt handles [faults](/knowledge/engineering/faults/) 
 
 ![Inside afakt server, the secrets service, the workloads service, and the LLM gateway run and send reports to the fault manager. Workload supervisors on other computers send theirs over their connection to the server. Before new work, each part of the server has to find out from the fault manager whether it may start. The fault manager tells the parts of the server, and the supervisors and workers, to recover. It reads the fault catalog and writes a history to the database. Safe mode stays in a file that it keeps. It also raises alarms. They go to an agent, and to a person if the agent can't finish. If they're urgent, both get them at once.](./overview.d2)
 
-- **A subsystem handles its own faults first,** within a fixed number of tries and a time limit. The [fault handling standard](../../rules/fault-handling.md) has the rules.
+- **A subsystem handles its own faults first,** within a fixed number of tries and a time limit. The [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml) has the rules.
 - **It [reports](reports.md) each one,** even if it fixed it. A report says what's wrong and what the subsystem can't do now. It doesn't say what others should do.
 - **Code doesn't run into every fault. [Detectors](detectors.md) find the others,** such as a disk that's filling up. They all follow one contract, and report in the same way.
 - **[Workflows](workflows.md) leave the tries to Temporal,** and wrappers report for them.
@@ -80,7 +80,7 @@ Decisions exist only for these points. Everything else on these pages is a propo
 
 ## Without a server
 
-Workloads with `--local` have no fault manager. The subsystem's own handling is all there is, and it works the same. Reports go into the workload's log, and the command shows the fault to the person. The first version of `--local` needs only the [standard](../../rules/fault-handling.md) and the [report](reports.md), not the fault manager.
+Workloads with `--local` have no fault manager. The subsystem's own handling is all there is, and it works the same. Reports go into the workload's log, and the command shows the fault to the person. The first version of `--local` needs only the [standard](../../../../../../rules/engineering/fault-handling.yaml) and the [report](reports.md), not the fault manager.
 
 ## Names
 

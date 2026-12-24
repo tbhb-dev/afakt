@@ -183,7 +183,7 @@ func (h hook) text(ctx context.Context, root string, touched func(string) bool) 
 	findings, shown := arrange(report.Findings, touched)
 	if len(findings) == 0 {
 		return fmt.Sprintf("af kb check: no mistakes on any of %d %s.\n",
-			report.Pages, plural(report.Pages, "page"))
+			report.Pages, cmdutil.Plural(report.Pages, "page"))
 	}
 
 	if now == nil {
@@ -276,5 +276,5 @@ func notShown(findings []finding, limit int, root string) string {
 		"The check can't tell whether your last change caused them. "+
 		"If the total is higher than in the answer before, something since then did.\n"+
 		"`af kb check --base \"\" --plain --all` in %s shows them.\n",
-		len(findings), plural(len(findings), "finding"), pages, root)
+		len(findings), cmdutil.Plural(len(findings), "finding"), pages, root)
 }
