@@ -47,7 +47,7 @@ None.
 
 ## Detection
 
-`launchctl` ends with status 125. Turning the job on then succeeds with the note `starts when you next sign in at the screen`. Asking for its state fails with `you aren't signed in at the screen, so launchd doesn't run your jobs`.
+`launchctl` ends with status 125. Turning the job on then succeeds with the note `starts when you next sign in at the screen`. Asking for its state fails with `you aren't signed in at the screen, so your jobs don't run`.
 
 ## Handling
 

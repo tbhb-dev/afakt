@@ -41,7 +41,7 @@ const (
 var _ error = (*exec.ExitError)(nil)
 
 var (
-	errNoSession = errors.New("you aren't signed in at the screen, so launchd doesn't run your jobs")
+	errNoSession = errors.New("you aren't signed in at the screen, so your jobs don't run")
 	errStillRuns = fmt.Errorf("its last run hasn't ended after %s: try again later", unloading)
 )
 

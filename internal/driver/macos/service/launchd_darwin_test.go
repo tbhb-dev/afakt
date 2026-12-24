@@ -40,8 +40,9 @@ func TestForeignAgentStays(t *testing.T) {
 	driver := service.New()
 	driver.Run = nil // A call of launchctl panics.
 
-	err := errors.Join(
-		os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("theirs"), 0o600))
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
+
+	err = errors.Join(err, os.WriteFile(path, []byte("theirs"), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
