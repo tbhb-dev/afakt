@@ -26,8 +26,5 @@ go_library(
         "//internal/domain/secret",
         "//internal/domain/typeid",
         "//internal/domain/workload",
-        "//vendor/github.com/golang-migrate/migrate/v4:migrate",
-        "//vendor/github.com/golang-migrate/migrate/v4/database",
-        "//vendor/github.com/golang-migrate/migrate/v4/source/iofs",
     ],
 )

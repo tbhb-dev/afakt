@@ -35,6 +35,8 @@ var scripts embed.FS
 // serverProgram is a program of its own, which takes the options of "afakt server start".
 const serverProgram = "afakt-server"
 
+const windows = "windows"
+
 func TestScripts(t *testing.T) {
 	t.Parallel()
 
@@ -43,16 +45,8 @@ func TestScripts(t *testing.T) {
 	serverBinary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
 	params.Cmds[serverProgram] = testkit.Command(serverProgram, serverBinary)
 
-	if runtime.GOOS != "windows" {
-		// A socket's path has a limit, and Bazel's own folder is too long for it.
-		root, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		t.Cleanup(func() { _ = os.RemoveAll(root) })
-
-		params.WorkdirRoot = root
+	if runtime.GOOS != windows {
+		params.WorkdirRoot = shortFolder(t)
 	}
 
 	params.Setup = func(env *testscript.Env) error {
@@ -92,6 +86,25 @@ func TestScripts(t *testing.T) {
 	testscript.Run(t, params)
 }
 
+// shortFolder stands in for t.TempDir on systems where a socket's path has a
+// limit, because Bazel's own folder is too long for it.
+func shortFolder(t *testing.T) string {
+	t.Helper()
+
+	if runtime.GOOS == windows {
+		return t.TempDir()
+	}
+
+	folder, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+
+	return folder
+}
+
 func scriptService(script *testscript.TestScript) *serviceProcess {
 	service, ok := script.Value("service").(*serviceProcess)
 	if !ok {
@@ -123,7 +136,7 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 		script.Fatalf("no running service")
 	}
 
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == windows {
 		t.Log("Skipped SIGTERM check because Windows cannot send SIGTERM to a child process.")
 		s.kill()
 

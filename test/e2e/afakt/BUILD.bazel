@@ -10,7 +10,10 @@ repo_files()
 
 go_test(
     name = "afakt_test",
-    srcs = ["afakt_test.go"],
+    srcs = [
+        "afakt_test.go",
+        "killed_test.go",
+    ],
     data = [
         "//cmd/afakt:afakt_pure",  # keep: scripts are embedded
         "//cmd/afakt-server:afakt-server_pure",  # keep

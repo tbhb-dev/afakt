@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afakt_test
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/support/testkit"
+)
+
+// The test ends kills first starts, and spreads the first migrationKills of them
+// over the time that the migrations take. The others come later in the start.
+const kills, migrationKills = 12, 10
+
+// look separates two looks at the server's files.
+const look = 100 * time.Microsecond
+
+func TestKilledFirstStart(t *testing.T) {
+	t.Parallel()
+
+	binary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
+	root := shortFolder(t)
+
+	// A slow machine migrates for longer, so a whole start sets the moments.
+	server := startServer(t, binary, filepath.Join(root, "whole"))
+	migrating := server.migrating(t)
+	server.kill()
+
+	interrupted := 0
+
+	for number := range kills {
+		folder := filepath.Join(root, strconv.Itoa(number))
+		moment := migrating * time.Duration(number) / migrationKills
+
+		server = startServer(t, binary, folder)
+		server.awaitDatabase(t)
+		<-time.After(moment)
+		server.kill()
+
+		if exists(server.journal()) {
+			interrupted++
+		}
+
+		server = startServer(t, binary, folder)
+
+		err := <-server.ready
+		if err != nil {
+			t.Errorf("the start after a kill %s into the migrations: %v", moment, err)
+		}
+
+		server.kill()
+	}
+
+	t.Logf("%d of %d kills interrupted migrations of %s", interrupted, kills, migrating)
+
+	if interrupted == 0 {
+		t.Error("no kill interrupted the migrations")
+	}
+}
+
+type serverRun struct {
+	cmd      *exec.Cmd
+	database string
+	ready    <-chan error // Gets nil once the server listens.
+}
+
+func startServer(t *testing.T, binary, folder string) serverRun {
+	t.Helper()
+
+	err := os.MkdirAll(folder, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// #nosec G204 G702 -- Test binary.
+	cmd := exec.CommandContext(t.Context(), binary, "--port=0", "--no-user-config")
+	cmd.Env = []string{"AFAKT_STORAGE_ASSETS=" + folder, "HOME=" + folder}
+
+	logs, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmd.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ready := make(chan error, 1)
+
+	go func() {
+		var log bytes.Buffer
+
+		_, _, err := testkit.AwaitTCP(io.TeeReader(logs, &log))
+		if err != nil {
+			err = fmt.Errorf("%w: %s", err, &log)
+		}
+
+		ready <- err
+	}()
+
+	return serverRun{cmd: cmd, database: filepath.Join(folder, "run", "server.db"), ready: ready}
+}
+
+// journal is the file that SQLite keeps beside the database during a transaction.
+func (s serverRun) journal() string { return s.database + "-journal" }
+
+// kill sends SIGKILL, or what Windows has instead.
+func (s serverRun) kill() {
+	_ = s.cmd.Process.Kill()
+	_ = s.cmd.Wait() // It reports the kill.
+}
+
+func (s serverRun) awaitDatabase(t *testing.T) {
+	t.Helper()
+
+	for !exists(s.database) {
+		select {
+		case err := <-s.ready:
+			t.Fatalf("the server made no database: %v", err)
+		case <-time.After(look):
+		}
+	}
+}
+
+// migrating returns the time from the database's first moment to the end of its
+// last transaction before the server listens.
+func (s serverRun) migrating(t *testing.T) time.Duration {
+	t.Helper()
+	s.awaitDatabase(t)
+
+	var last time.Duration
+
+	for began := time.Now(); ; {
+		if exists(s.journal()) {
+			last = time.Since(began)
+		}
+
+		select {
+		case err := <-s.ready:
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			return last
+		case <-time.After(look):
+		}
+	}
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path) // #nosec G703 -- The test's own folder.
+
+	return err == nil
+}
