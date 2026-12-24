@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/torvalds/linux/blob/adc218676eef25575469234709c2d87185ca223a/net/netfilter/nft_tproxy.c
+    title: 'Linux 6.12, nft_tproxy.c: only the prerouting hook'
+  - resource: https://docs.kernel.org/networking/tproxy.html
+    title: Transparent proxy support
+x-afakt-id: 01majv3fateb2aw3cy1rcz55ez
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: allows TPROXY only for packets that arrive
+x-afakt-consequence: Packets from programs on the same computer have to go through the loopback interface first. Then they count as arriving.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A new way in Linux to redirect connections
