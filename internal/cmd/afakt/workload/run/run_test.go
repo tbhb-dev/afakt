@@ -151,6 +151,10 @@ func TestExitStatus(t *testing.T) {
 			diagnostic: "error: failure: fetch workload images: not found\n",
 		},
 		{
+			name: "coded error", main: ended{err: cmdutil.NewCodeError("no-room", "too little")},
+			code: 125, diagnostic: "error: no-room: too little\n",
+		},
+		{
 			name: "interrupted", main: ended{err: context.Canceled}, code: 2,
 			diagnostic: "error: interrupted: context canceled\n",
 		},

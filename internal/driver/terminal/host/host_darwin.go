@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package host picks the terminal driver of the system that runs the program.
+package host
+
+import (
+	"time"
+
+	"go.tbhb.dev/afakt/internal/driver/macos/terminal"
+)
+
+// Check returns an error if [Read] can't wait for fd.
+func Check(fd int) error {
+	return terminal.Check(fd) //nolint:wrapcheck // It names the descriptor.
+}
+
+// Read waits for input at fd for a limited time and reads once. It returns 0 bytes
+// when none came or a signal arrived, and [io.EOF] at the end of the input.
+func Read(fd int, wait time.Duration, buf []byte) (int, error) {
+	return terminal.Read(fd, wait, buf) //nolint:wrapcheck // It says what failed.
+}
