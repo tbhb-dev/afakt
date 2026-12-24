@@ -197,6 +197,7 @@ func assertCreateOutcome(
 	}
 
 	if person.asks != 1 || !person.question.Hidden || len(person.shown) != 1 ||
+		person.question.Prompt != "Paste the token (it stays hidden), then press Ctrl+D:" ||
 		person.shown[0] != "Run this on a computer with a browser: claude setup-token" {
 		t.Fatalf("bad interaction: %d %+v %v", person.asks, person.question, person.shown)
 	}

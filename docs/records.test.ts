@@ -19,7 +19,7 @@ const schemas = ["definitions", "common", "relations", "requirement", "rules"].m
 const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
 assert.equal(exported.status, 0, exported.stderr)
 const relations: Record<string, { says: string; back: string; pairs: Record<string, string[]>; one: string[] }> = JSON.parse(exported.stdout)
-const relationPage = readFileSync("docs/src/content/docs/knowledge/engineering/rules/relations.md", "utf8")
+const relationPage = readFileSync("docs/src/content/docs/knowledge/engineering/guides/relations.md", "utf8")
 const table = [...relationPage.matchAll(/^\| `([a-z-]+)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| (Yes|No) \|$/gm)]
   .map(row => row.slice(1))
 const expected = Object.entries(relations).flatMap(([name, relation]) =>

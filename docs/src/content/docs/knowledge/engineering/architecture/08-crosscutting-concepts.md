@@ -88,7 +88,7 @@ Process config loads in layers, and each layer overrides the one before it. The 
 
 ## Errors
 
-The [errors and exit codes standard](../rules/errors-and-exit-codes.md) sets the shared exit codes.
+The [errors and exit codes standard](../../../../../rules/engineering/errors-and-exit-codes.yaml) sets the shared exit codes.
 
 - **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `trace_id` and a list of field errors.
 - **Command-line tool errors** have types, and each exit code has one meaning across commands: success, failure, interruption, a write a check refused, missing credentials, and a write whose target changed. `workload exec` and `workload shell` pass the remote command's status through. Which codes they use for afakt's own failures is open.
@@ -107,7 +107,7 @@ Every automatic or agent action has an authority level: `act-alone`, `act-then-t
 
 ## Observability
 
-The [observability architecture](observability/index.md) has the details, and the [observability standard](../rules/observability.md) sets the rules this section applies.
+The [observability architecture](observability/index.md) has the details, and the [observability standard](../../../../../rules/engineering/observability.yaml) sets the rules this section applies.
 
 - **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
 - **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the launch's identity. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
