@@ -20,19 +20,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/app/secrets"
 )
-
-// socketFolder returns a private folder whose path is short enough for a socket.
-func socketFolder(t *testing.T) string {
-	t.Helper()
-
-	//nolint:usetesting // Bazel's own folder is too long for a socket.
-	folder, err := os.MkdirTemp("/tmp", "afakt")
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
-
-	return folder
-}
 
 // leaveSocket leaves a socket file behind, as a killed server does.
 func leaveSocket(t *testing.T, path string) {
@@ -148,7 +138,8 @@ func TestServerStatus(t *testing.T) {
 	// The test starts itself again as the server.
 	if socket := os.Getenv(statusSocket); socket != "" {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
-		requireOK(t, serve(t.Context(), log, listenerConfig("127.0.0.1", socket), nil, nil, nil))
+		cfg := listenerConfig("127.0.0.1", socket)
+		requireOK(t, serve(t.Context(), log, cfg, nil, nil, nil, new(secrets.Creator)))
 
 		return
 	}
@@ -189,7 +180,7 @@ func TestStatusCount(t *testing.T) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 	tcp := serveSecrets(t, log, addresses, socket, nil)
 
-	status, body := caller(t, "tcp", tcp)("/api/v1/server")
+	status, body := caller(t, "tcp", tcp)("GET /api/v1/server", "")
 	if status != http.StatusForbidden || !strings.Contains(body, "not-allowed") {
 		t.Errorf("over TCP: %d %s", status, body)
 	}

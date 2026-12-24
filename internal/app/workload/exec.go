@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -133,52 +132,6 @@ func (s *Session) Signal(execID string, signal workload.Signal) error {
 	}
 
 	return errors.Join(proc.Signal(signal))
-}
-
-// Checkpoint pushes a WIP ref and optionally streams a bounded archive, then
-// ends the guest. It deletes the guest's files only if both worked. Otherwise
-// the error says where the work is.
-func (s *Session) Checkpoint(
-	ctx context.Context,
-	publisher port.WIPPublisher,
-	ref string,
-	archive io.Writer,
-	maxBytes int64,
-) (err error) {
-	s.mu.Lock()
-	if !s.running() {
-		s.mu.Unlock()
-
-		return workload.ErrStopped
-	}
-
-	err = s.transition(ctx, workload.Checkpoint)
-
-	s.mu.Unlock()
-	defer func() {
-		err = errors.Join(err, s.Terminate(ctx))
-		if err != nil && s.kept != "" {
-			err = fmt.Errorf("%w: the work is still on the disk %s", err, s.kept)
-		}
-	}()
-
-	if err != nil {
-		return err
-	}
-
-	child, cancel := s.bind(ctx)
-	defer cancel()
-
-	err = publisher.PushWIP(child, s.guest, ref)
-	if err == nil && archive != nil {
-		err = s.guest.ExtractArchive(child, maxBytes, archive)
-	}
-
-	s.mu.Lock()
-	s.stored = err == nil
-	s.mu.Unlock()
-
-	return errors.Join(err)
 }
 
 // Count stream traffic as activity without letting a quiet shell renew itself.

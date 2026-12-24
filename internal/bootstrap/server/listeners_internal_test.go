@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
@@ -38,6 +39,18 @@ func requireOK(t *testing.T, err error) {
 	}
 }
 
+// socketFolder returns a private folder whose path is short enough for a socket.
+func socketFolder(t *testing.T) string {
+	t.Helper()
+
+	//nolint:usetesting // Bazel's own folder is too long for a socket.
+	folder, err := os.MkdirTemp("/tmp", "afakt")
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
+
+	return folder
+}
+
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	if record.Message == "listening" {
 		record.Attrs(func(attr slog.Attr) bool {
@@ -50,6 +63,10 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	}
 
 	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // A test's handler.
+}
+
+func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses}
 }
 
 func listenerConfig(host, socket string) config.Config {
@@ -130,7 +147,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, log, cfg, nil, nil, nil) }()
+	go func() { done <- serve(ctx, log, cfg, nil, nil, nil, new(secrets.Creator)) }()
 
 	defer func() {
 		cancel()

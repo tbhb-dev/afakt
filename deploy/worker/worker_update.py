@@ -130,9 +130,6 @@ def update() -> None:
         candidate = download(tag, Path(directory))
         backup = BINARY.with_suffix(".previous")
         shutil.copy2(BINARY, backup)
-        if service("pid") in {"", "0"}:
-            msg = "Worker is stopped"
-            raise RuntimeError(msg)
         LOG.info("Installing %s", tag)
         replaced = False
         try:
@@ -143,13 +140,15 @@ def update() -> None:
             restart()
         except Exception:
             LOG.exception("Worker update failed for %s, restoring previous worker", tag)
-            if replaced:
-                if WINDOWS:
-                    service("stop")
-                backup.replace(BINARY)
-            if replaced or WINDOWS:
-                restart()
-            FAILED.write_text(f"{source} {tag}\n")
+            try:
+                if replaced:
+                    if WINDOWS:
+                        service("stop")
+                    backup.replace(BINARY)
+                if replaced or WINDOWS:
+                    restart()
+            finally:
+                FAILED.write_text(f"{source} {tag}\n")
             raise
 
 

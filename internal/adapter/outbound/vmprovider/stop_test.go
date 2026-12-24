@@ -21,7 +21,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 	"go.tbhb.dev/afakt/internal/support/files"
 )
 
@@ -161,7 +160,7 @@ func answering(_ *guest, listener *net.UnixListener, process *os.Process) {
 
 // The worker doesn't end a supervisor that's waiting for a save.
 func saving(_ *guest, listener *net.UnixListener, process *os.Process) {
-	go answer(listener, process, rpc.SaveLimit)
+	go answer(listener, process, saveLimit)
 }
 
 // twoShutdowns starts a second shutdown while the first one runs.

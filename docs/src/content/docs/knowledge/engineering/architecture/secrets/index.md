@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. [Later](#later) lists what it leaves out.
 
-**Only part of it exists.** `afakt server` has the records, the audit log, and the store in the macOS keychain. Through its Unix socket, it lists secrets and shows their records. It can't create, rotate, or refresh a secret yet, and there's no `afakt secret` command. Before you build a part, look in `internal/app/secrets`, `internal/adapter/outbound/secretprovider`, and `internal/adapter/inbound/httpapi`, which have code that the server doesn't use yet.
+**Only part of it exists.** `afakt server` has the records, the audit log, and the store in the macOS keychain. Through its Unix socket, it lists secrets and shows their records. It also [creates secrets](access.md#creating-a-secret), but only from a Claude token. It can't rotate or refresh a secret yet, and there's no `afakt secret` command. Before you build a part, look in `internal/app/secrets`, `internal/adapter/outbound/secretprovider`, and `internal/adapter/inbound/httpapi`, which have code that the server doesn't use yet.
 
 ## The whole in five minutes
 

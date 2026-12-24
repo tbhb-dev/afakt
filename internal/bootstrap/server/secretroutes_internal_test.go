@@ -24,8 +24,9 @@ import (
 
 const routeValue = "made-up-value-5e02"
 
-// caller asks over one network and address, and returns the status and the body.
-func caller(t *testing.T, network, address string) func(path string) (int, string) {
+// caller sends a body to a method and a path over one network and address, and returns
+// the status and the answer.
+func caller(t *testing.T, network, address string) func(target, sent string) (int, string) {
 	t.Helper()
 
 	var (
@@ -38,11 +39,12 @@ func caller(t *testing.T, network, address string) func(path string) (int, strin
 	}
 	t.Cleanup(transport.CloseIdleConnections)
 
-	return func(path string) (int, string) {
+	return func(target, sent string) (int, string) {
 		t.Helper()
 
+		method, path, _ := strings.Cut(target, " ")
 		req, err := http.NewRequestWithContext(
-			t.Context(), http.MethodGet, "http://localhost"+path, nil,
+			t.Context(), method, "http://localhost"+path, strings.NewReader(sent),
 		)
 		requireOK(t, err)
 
@@ -88,10 +90,10 @@ func TestSecretRoutes(t *testing.T) {
 
 	var answers strings.Builder
 
-	expect := func(send func(string) (int, string), path string, status int, want ...string) {
+	expect := func(send func(string, string) (int, string), path string, status int, want ...string) {
 		t.Helper()
 
-		got, body := send("/api/v1/secrets" + path)
+		got, body := send("GET /api/v1/secrets"+path, "")
 		answers.WriteString(body)
 
 		for _, part := range want {
@@ -102,7 +104,7 @@ func TestSecretRoutes(t *testing.T) {
 	}
 
 	unix := caller(t, "unix", socket)
-	for _, refused := range []func(string) (int, string){
+	for _, refused := range []func(string, string) (int, string){
 		caller(t, "tcp", tcp), caller(t, "unix", otherSocket),
 	} {
 		expect(refused, "", http.StatusForbidden, "not-allowed")
@@ -175,7 +177,7 @@ func serveSecrets(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	go func() { done <- serve(ctx, log, cfg, nil, []byte("signing-key"), service) }()
+	go func() { done <- serve(ctx, log, cfg, nil, []byte("signing-key"), service, new(secrets.Creator)) }()
 
 	t.Cleanup(func() {
 		stop()

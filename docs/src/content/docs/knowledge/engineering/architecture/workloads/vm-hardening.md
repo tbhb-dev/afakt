@@ -5,16 +5,14 @@ description: How afakt limits the damage when a guest takes over a process on th
 x-afakt-id: 01mag7azshf418dkgn7vxe7f0d
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 10}
 ---
@@ -300,7 +298,7 @@ Only macOS runs workloads. [Virtual machine process](../../security/zones/virtua
 | Supervisor and proxy | One process, without a sandbox. It reads the guest's messages with the rights of the user. [Host process taken over by a guest](../../security/threats/host-process-takeover.md) rates that |
 | Control socket | Has its key |
 | Linux | The launcher with the sandbox for the hypervisor process is in `internal/adapter/outbound/vmsandbox`. It has all the layers from this page, but no workload starts with it yet |
-| Windows | Nothing yet |
+| Windows | [The driver](windows-vmm.md#in-the-first-iteration), without a sandbox or a service. Only its boot test uses it |
 | Images | The command downloads and checks them before the supervisor starts |
 | Output | `exec` passes on control characters. There's no `logs` yet |
 | The hostile test | CI runs one on Linux, in place of the hypervisor process. There's none for the proxy, and none on macOS or Windows |
