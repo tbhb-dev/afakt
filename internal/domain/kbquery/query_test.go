@@ -24,6 +24,7 @@ const (
 	fruits = "type:Fruit"
 	reds   = "tag:red"
 	oneID  = "id:apple"
+	noTag  = "tag:rde"
 )
 
 //nolint:exhaustruct_v5 // The query reads only these fields.
@@ -73,7 +74,8 @@ func TestRun(t *testing.T) {
 		{[]string{oneID}, []string{apple}, nil},
 		{[]string{"id:ns:pear"}, []string{pear}, nil},
 		{[]string{"type:fruit"}, nil, []string{"type:fruit"}},
-		{[]string{fruits, "tag:rde"}, nil, []string{"tag:rde"}},
+		{[]string{fruits, noTag}, nil, []string{noTag}},
+		{[]string{noTag, noTag}, nil, []string{noTag}},
 		{[]string{"type:Root", reds}, nil, nil},
 	} {
 		answer := run(t, row.filters...)

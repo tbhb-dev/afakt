@@ -19,7 +19,7 @@ Each limit is an initial value. A reviewed pull request can change it under [`ty
 
 | Budget | Input | Limit | Job |
 | --- | --- | --- | --- |
-| Initial route assets | Unique JavaScript and CSS that the entry route loads in the production Vite build, compressed with gzip. | 200 KiB JavaScript and 50 KiB CSS, as `web-024` in the [web standard](../rules/web.md) states. | A Bazel test of the affected bundle, which doesn't exist yet. Until then, a reviewer reads the build output. |
+| Initial route assets | Unique JavaScript and CSS that the entry route loads in the production Vite build, compressed with gzip. | 200 KiB JavaScript and 50 KiB CSS, as `web-024` in the [web standard](../../../../../rules/engineering/web.yaml) states. | A Bazel test of the affected bundle, which doesn't exist yet. Until then, a reviewer reads the build output. |
 | Worker script size | The bundle that `worker_bundle` produces for each environment. | The Workers platform limit for the account's plan. | `worker_deploy`, which fails an upload past the limit. |
 
 When the bundle test exists, put its target into the verification of [`typescript-performance-004`](../../../../../rules/engineering/typescript/performance.yaml#typescript-performance-004), in place of the inspection.
@@ -37,4 +37,4 @@ find -L "$(bazelisk info bazel-bin)/docs/dist/_astro" -name '*.js' -o -name '*.c
 done | sort -n
 ```
 
-Field measurements, such as how fast a page shows its main content, are for diagnosis only until enough samples come in. The [web standard](../rules/web.md) has their targets in `web-025`.
+Field measurements, such as how fast a page shows its main content, are for diagnosis only until enough samples come in. The [web standard](../../../../../rules/engineering/web.yaml) has their targets in `web-025`.

@@ -34,6 +34,23 @@ tree_check_test(
     ],
 )
 
+tree_check_test(
+    name = "kb_query_test",
+    size = "small",
+    srcs = [":repo_files"],
+    min_files = 1,
+    output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
+    tool = "//cmd/af",
+    tool_args = [
+        "kb",
+        "query",
+        "--plain",
+        "--root",
+        ".",
+        "type:Policy",
+    ],
+)
+
 exports_files(["package.json"])
 
 npm_link_all_packages(name = "node_modules")
@@ -47,8 +64,6 @@ genrule(
 
 SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
     "//docs/src/content/docs/knowledge/engineering/architecture:sidebar_configs",
-    "//docs/src/content/docs/knowledge/design/rules:sidebar_configs",
-    "//docs/src/content/docs/knowledge/engineering/rules:sidebar_configs",
     "//docs/src/content/docs/knowledge/design:sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
 ]
@@ -64,8 +79,6 @@ SITE = glob(
     "tsconfig.json",
     ":schema",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
-    "//docs/src/content/docs/knowledge/design/rules:pages",
-    "//docs/src/content/docs/knowledge/engineering/rules:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
@@ -127,8 +140,6 @@ PAGES = glob(
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
-    "//docs/src/content/docs/knowledge/design/rules:pages",
-    "//docs/src/content/docs/knowledge/engineering/rules:pages",
 ]
 
 RECORDS = glob(
@@ -350,6 +361,7 @@ js_test(
     name = "sidebar_test",
     data = PAGES + SIDEBAR_CONFIGS + [
         "src/design-tabs.ts",
+        "src/pages/knowledge/design/rules/index.astro",
         "src/pages/knowledge/engineering/faults/index.astro",
         "src/pages/knowledge/engineering/rules/index.astro",
         "src/pages/knowledge/terms/index.astro",
