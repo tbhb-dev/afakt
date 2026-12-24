@@ -51,6 +51,6 @@ Otherwise this standard has no exceptions.
 
 - [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
-- [Web standard](../web.md)
+- [Web standard](../../../../../../rules/engineering/web.yaml)
 - [TypeScript boundaries standard](boundaries.md)
 - [TypeScript service standard](service.md)

@@ -21,7 +21,7 @@ Use this standard to make TypeScript programs report what they did with bounded 
 
 This standard applies to any TypeScript or web project in this repository. It covers Workers and browser code. The language-neutral [observability standard](../observability.md) sets the signal policy, such as where logs go, how the OpenTelemetry Protocol (OTLP) exports them, and which label values a metric may take. This page adds the TypeScript practice.
 
-A TypeScript project that adds an OpenTelemetry SDK follows the observability standard for export and naming, and amends this page in the same pull request. Browser diagnostics follow `web-026` in the [web standard](../web.md).
+A TypeScript project that adds an OpenTelemetry SDK follows the observability standard for export and naming, and amends this page in the same pull request. Browser diagnostics follow `web-026` in the [web standard](../../../../../../rules/engineering/web.yaml).
 
 ## Rules
 
@@ -52,6 +52,6 @@ This standard has no exceptions.
 - [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [TypeScript service standard](service.md)
-- [Web standard](../web.md)
+- [Web standard](../../../../../../rules/engineering/web.yaml)
 - [Observability standard](../observability.md)
 - [Go observability standard](../../../../../../rules/engineering/go/observability.yaml)

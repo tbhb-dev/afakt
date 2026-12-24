@@ -19,7 +19,7 @@ Use this standard to keep TypeScript imports acyclic and each package's exports 
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository. It covers imports between modules of one project and between packages. The [TypeScript layout standard](layout.md) covers where files live, and the [web standard](../web.md) covers browser concerns.
+This standard applies to any TypeScript or web project in this repository. It covers imports between modules of one project and between packages. The [TypeScript layout standard](layout.md) covers where files live, and the [web standard](../../../../../../rules/engineering/web.yaml) covers browser concerns.
 
 ## Rules
 

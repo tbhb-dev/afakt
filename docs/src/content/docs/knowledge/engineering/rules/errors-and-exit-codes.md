@@ -46,5 +46,5 @@ Reviewers compare each changed command with this page. For each documented failu
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Go standard](../../../../../rules/engineering/go.yaml)
-- [Command-line UX for agents](../../design/rules/ux-cli-agent.md)
-- [Human command-line experience](../../design/rules/ux-cli-human.md)
+- [Command-line UX for agents](../../../../../rules/design/ux-cli-agent.yaml)
+- [Human command-line experience](../../../../../rules/design/ux-cli-human.yaml)

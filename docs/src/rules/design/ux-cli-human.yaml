@@ -1,0 +1,232 @@
+---
+type: Rules
+title: Human command-line experience
+description: Help, flags, errors, and accessible terminal output for command-line users.
+x-afakt-id: 01mamj1ds2ecqr4h6s4aj87byp
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to help and human-facing behavior for Go command-line result commands.
+x-afakt-rules:
+  ux-cli-human-001:
+    level: must
+    rule: Give each runnable command a short, imperative summary.
+    reason: Readers can scan the command list for an action.
+    verification:
+      - method: inspection
+        shows: In the command list, each command has one line that starts with an imperative verb and says what the command does, such as `Show one workload`.
+  ux-cli-human-002:
+    level: must
+    rule: Include a usage line in each runnable command's help.
+    reason: Readers can see where to put arguments and flags.
+    verification:
+      - method: inspection
+        shows: The `--help` text has a line below `Usage:` with the full path of the command, its arguments, and `[flags]`.
+  ux-cli-human-003:
+    level: must
+    rule: Include a runnable example in each runnable command's help.
+    reason: Readers can start from a working invocation.
+    verification:
+      - method: inspection
+        shows: The `--help` text has an example below `Examples:` that works as soon as a reader replaces the words in capitals.
+  ux-cli-human-004:
+    level: must
+    rule: Document the exit classes in each runnable command's help.
+    reason: Readers can interpret the command's exit status.
+    verification:
+      - method: inspection
+        shows: The `--help` text names each status that the command can end with, and what it means.
+  ux-cli-human-005:
+    level: must
+    rule: Use lowercase words separated by hyphens in long flag names.
+    reason: Readers can predict how to spell a flag.
+    verification:
+      - method: inspection
+        shows: The long flags in the `--help` text consist of lowercase words, with one hyphen between two words.
+  ux-cli-human-006:
+    level: must
+    rule: Give a shared flag the same meaning across commands.
+    reason: Readers can reuse what they learn about a flag.
+    verification:
+      - method: inspection
+        shows: Where the `--help` texts of two commands share a flag name, the flag takes the same kind of value and does the same thing in both.
+  ux-cli-human-007:
+    level: must
+    rule: Suggest the intended command when an unknown name has a probable correction.
+    reason: Readers can fix a typo in their next invocation.
+    verification:
+      - method: inspection
+        shows: A command name with two letters swapped, such as `afakt versoin`, gets an error with the right name in it.
+  ux-cli-human-008:
+    level: must
+    rule: Reject an unknown command without running a suggested correction.
+    reason: This prevents unintended actions after a typo.
+    verification:
+      - method: inspection
+        shows: A misspelled command, at the top or in a group such as `afakt workload`, ends with an error and status 1, and no command runs in its place.
+  ux-cli-human-009:
+    level: must
+    rule: State what failed in each error diagnostic.
+    reason: Readers can identify the failed operation.
+    verification:
+      - method: inspection
+        shows: The error says which operation or which input failed, such as a file that the command couldn't read.
+  ux-cli-human-010:
+    level: must
+    rule: State why it failed in each error diagnostic.
+    reason: Readers can identify the condition to resolve.
+    verification:
+      - method: inspection
+        shows: The error says what stopped the operation, such as a missing file or a refused connection.
+  ux-cli-human-011:
+    level: must
+    rule: Give the next command to run when it can resolve the error.
+    reason: Readers can act on the diagnostic.
+    verification:
+      - method: inspection
+        shows: Where a command can fix the problem, the plain text of the error has that command in full.
+  ux-cli-human-012:
+    level: must
+    rule: Send results to standard output.
+    reason: Readers can capture the result in a pipe or file.
+    verification:
+      - method: inspection
+        shows: A file that takes standard output gets the whole result, and no part of the result is on standard error.
+  ux-cli-human-013:
+    level: must
+    rule: Write error diagnostics to standard error.
+    reason: Diagnostics can appear even when the result goes to a file.
+    verification:
+      - method: test
+        program: //test/e2e/afakt:afakt_test
+        shows: The scripts run the built `afakt` with wrong calls, and find each error on standard error and nothing on standard output.
+      - method: test
+        program: //test/e2e/af:af_test
+        shows: The scripts find the same for wrong calls of `af`.
+      - method: test
+        program: //test/e2e/afaktup:afaktup_test
+        shows: The script for `afaktup` keeps errors apart from results, too.
+      - method: test
+        program: //test/e2e/release-list:release-list_test
+        shows: When `release-list` or `release-root` refuses a call, its error is on standard error and standard output is empty.
+      - method: inspection
+        shows: Every program with a command tree gives `cmdutil.Exit` its standard error, and no command writes a diagnostic to standard output itself.
+  ux-cli-human-014:
+    level: must
+    rule: Send progress to standard error.
+    reason: Readers can follow long operations while redirecting results.
+    verification:
+      - method: inspection
+        shows: The code that reports progress writes to standard error, and no part of a progress line is on standard output.
+  ux-cli-human-015:
+    level: must
+    rule: Apply terminal style to a stream only when that stream connects to a terminal.
+    reason: Readers can open redirected output as plain text.
+    verification:
+      - method: inspection
+        shows: Before the code adds a color or another style to a stream, it checks that this same stream is a terminal.
+  ux-cli-human-016:
+    level: must
+    rule: Suppress color when `NO_COLOR` has a nonempty value.
+    reason: Readers can use their environment to turn color off.
+    verification:
+      - method: inspection
+        shows: In a terminal with `NO_COLOR=1`, neither stream has an escape sequence for a color.
+  ux-cli-human-017:
+    level: must
+    rule: Suppress terminal styling when `TERM=dumb`.
+    reason: Terminals with limited capabilities can still display the output.
+    verification:
+      - method: inspection
+        shows: In a terminal with `TERM=dumb`, both streams have plain characters and no escape sequence.
+  ux-cli-human-018:
+    level: must
+    rule: Suppress terminal styling in `--plain` mode.
+    reason: Readers can request plain text from a terminal.
+    verification:
+      - method: inspection
+        shows: A run with `--plain` in a terminal doesn't write an escape sequence to either stream.
+  ux-cli-human-019:
+    level: must
+    rule: Convey any meaning shown by color also in text.
+    reason: Readers can understand the output with color off.
+    verification:
+      - method: inspection
+        shows: Without its escape sequences, the output still says in words what each color says.
+  ux-cli-human-020:
+    level: must
+    rule: Fit output to the terminal width when the stream connects to a terminal.
+    reason: Readers can read the output in a narrow window.
+    verification:
+      - method: inspection
+        shows: In a terminal with 60 columns, each line of the output has at most 60 characters.
+  ux-cli-human-021:
+    level: must
+    rule: Preserve complete records without terminal-width wrapping in piped output.
+    reason: Readers can capture each record in full.
+    verification:
+      - method: inspection
+        shows: Through a pipe, each record has every field in full, and its line breaks don't depend on a width.
+  ux-cli-human-022:
+    level: must
+    rule: Prompt only in interactive human mode with terminal input.
+    reason: Commands return without waiting for a response from a pipe.
+    verification:
+      - method: inspection
+        shows: A prompt appears only in human mode, with a terminal as standard input, and without an agent marker such as `AI_AGENT` in the environment.
+  ux-cli-human-023:
+    level: must
+    rule: Provide a flag for every prompt.
+    reason: Readers can supply every answer before the command runs.
+    verification:
+      - method: inspection
+        shows: For each question, the `--help` text has a flag that answers it, and a run with that flag doesn't ask.
+  ux-cli-human-024:
+    level: must
+    rule: Require explicit confirmation before a destructive action.
+    reason: A reader can cancel before the command makes changes.
+    verification:
+      - method: inspection
+        shows: A command that deletes or overwrites data changes nothing until a person says yes to its question or passes a flag that stands for the yes.
+  ux-cli-human-025:
+    level: must
+    rule: Use a pager only when its output connects to a terminal.
+    reason: Redirected results complete without waiting for pager input.
+    verification:
+      - method: inspection
+        shows: The code opens a pager only after a check that standard output is a terminal.
+  ux-cli-human-026:
+    level: must
+    rule: Animate progress only when standard error connects to a terminal.
+    reason: A pipe records each progress update without animation control characters.
+    verification:
+      - method: inspection
+        shows: The code redraws a line of progress only after a check that standard error is a terminal.
+  ux-cli-human-027:
+    level: must
+    rule: Provide static progress text when animation is off.
+    reason: Readers can follow progress in a plain transcript.
+    verification:
+      - method: inspection
+        shows: With standard error in a file, a long operation writes its progress there in whole lines, without a carriage return.
+  ux-cli-human-028:
+    level: must
+    rule: "Pass each distinct value as its own argument, such as `afakt llm profile create claude-code primary`, and don't join two values into one argument. A joined value is fine in a flag for one existing item, such as `--llm claude-code:primary`, or where a convention exists already, such as for an image reference."
+    reason: Separate arguments don't need a syntax of their own, and a shell can quote and complete each value.
+    verification:
+      - method: inspection
+        shows: The `Use` line, the `Args` check, and the parsing of each new or changed command take one value per argument, and the code splits an argument at a delimiter only in a flag for one existing item or where a convention exists already, such as for an image reference.
+  ux-cli-human-029:
+    level: must
+    rule: Call the LLM gateway `llm` in every command name, flag, help string, and user-facing message, and never call it `gateway` alone.
+    reason: Other parts of afakt are gateways too, so `gateway` alone doesn't tell a reader which one a command means.
+    verification:
+      - method: test
+        program: //internal/cmd/afakt/root:root_test
+        shows: "`CheckTree` finds only words from its lists in the command names of `afakt`, and `gateway` isn't on a list."
+      - method: test
+        program: //internal/cmd/af/root:root_test
+        shows: The command names of `af` pass the same check.
+      - method: test
+        program: //internal/cmd/afaktup/root:root_test
+        shows: "`CheckTree` accepts the names in `afaktup` as well."
+      - method: inspection
+        shows: No flag, help text, manual page, or message says `gateway` for the LLM gateway without `LLM` or `llm` before it, and neither does the name of a command in a program without `CheckTree` or a word that a change adds to its lists.

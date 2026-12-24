@@ -31,7 +31,7 @@ This standard covers the command-line entry points of first-party Python project
 | `python-cli-006` | `must` | Follow the [errors and exit codes standard](../errors-and-exit-codes.md). | Callers can distinguish errors across commands. | Pull request review |
 | `python-cli-007` | `must` | Read configuration and credentials in the command, and not while the command table exists. | Help works with a broken environment. | Pull request review |
 | `python-cli-008` | `must` | Test each command's parsing separately from its work, and test the built entry point once with real streams. | A linked process shows the real arguments, streams, and status. | Pull request review |
-| `python-cli-009` | `must` | Follow the [human](../../../design/rules/ux-cli-human.md) and [agent](../../../design/rules/ux-cli-agent.md) command-line experience standards for output and input. | Both kinds of caller read the same output. | Pull request review |
+| `python-cli-009` | `must` | Follow the [human](../../../../../../rules/design/ux-cli-human.yaml) and [agent](../../../../../../rules/design/ux-cli-agent.yaml) command-line experience standards for output and input. | Both kinds of caller read the same output. | Pull request review |
 | `python-cli-010` | `should` | Name each command `<noun> <verb>`. | A caller predicts a command's path. | Pull request review |
 
 ## How it's checked

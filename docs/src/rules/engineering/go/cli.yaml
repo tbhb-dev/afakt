@@ -4,7 +4,7 @@ title: Go command-line tool
 description: Build every Go binary's command tree from one constructor per command under a shared root.
 x-afakt-id: 01makvv551fg095ecpafe132yd
 x-afakt-rules-status: approved
-x-afakt-scope: This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../../../content/docs/knowledge/design/rules/ux-cli-human.md), [agent command-line experience](../../../content/docs/knowledge/design/rules/ux-cli-agent.md), and [configuration](../../../content/docs/knowledge/engineering/rules/configuration.md) standards set the output, input, exit classes, and settings these commands use.
+x-afakt-scope: This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../../design/ux-cli-human.yaml), [agent command-line experience](../../design/ux-cli-agent.yaml), and [configuration](../../../content/docs/knowledge/engineering/rules/configuration.md) standards set the output, input, exit classes, and settings these commands use.
 x-afakt-rules:
   go-cli-001:
     level: must

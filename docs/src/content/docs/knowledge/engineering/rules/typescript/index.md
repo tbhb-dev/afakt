@@ -64,6 +64,6 @@ Otherwise this standard has no exceptions.
 - [TypeScript observability](observability.md)
 - [TypeScript performance](performance.md)
 - [TypeScript service](service.md)
-- [Web standard](../web.md)
+- [Web standard](../../../../../../rules/engineering/web.yaml)
 - [Naming standard](../naming.md)
 - [Errors and exit codes for command-line tools](../errors-and-exit-codes.md)

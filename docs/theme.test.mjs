@@ -41,26 +41,15 @@ try {
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
   ]])
-  const rulesGroups = await page.locator("#starlight__sidebar").evaluate(sidebar => {
+  const sidebarItems = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()
-    const find = (root, name) => [...root.querySelectorAll("details")].find(group => label(group) === name)
-    const groups = root => [...root.querySelectorAll(":scope > ul > li > details")].map(label)
-    const design = find(sidebar, "Design")
-    const engineering = find(sidebar, "Engineering")
-    const rules = find(design, "Rules")
-    return {
-      design: groups(design),
-      engineering: [...engineering.querySelectorAll(":scope > ul > li")].slice(0, 2)
-        .map(li => li.querySelector(":scope > a")?.getAttribute("href") ?? label(li.querySelector(":scope > details"))),
-      cli: [...rules.querySelectorAll(":scope > ul > li > a")].map(link => link.getAttribute("href")),
-    }
+    const items = name => [...[...sidebar.querySelectorAll("details")].find(group => label(group) === name)
+      .querySelectorAll(":scope > ul > li")]
+      .map(li => li.querySelector(":scope > a")?.getAttribute("href") ?? label(li.querySelector(":scope > details")))
+    return { design: items("Design"), engineering: items("Engineering") }
   })
-  assert.equal(rulesGroups.design.indexOf("Rules"), rulesGroups.design.indexOf("Components") + 1)
-  assert.deepEqual(rulesGroups.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
-  assert.deepEqual(rulesGroups.cli.sort(), [
-    "/knowledge/design/rules/ux-cli-agent/",
-    "/knowledge/design/rules/ux-cli-human/",
-  ])
+  assert.equal(sidebarItems.design.indexOf("/knowledge/design/rules/"), sidebarItems.design.indexOf("Components") + 1)
+  assert.deepEqual(sidebarItems.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)

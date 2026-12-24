@@ -19,7 +19,7 @@ Use this standard to cap the bytes that TypeScript bundles send and to change a 
 
 ## Scope
 
-Apply this standard to every TypeScript or web project in this repository. Check bundle sizes. Include browser and Worker bundles and the cost of checking them. The [web standard](../web.md) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This page says how authors measure and change those budgets and any new ones. Use the budgets below for browser builds and Worker bundles.
+Apply this standard to every TypeScript or web project in this repository. Check bundle sizes. Include browser and Worker bundles and the cost of checking them. The [web standard](../../../../../../rules/engineering/web.yaml) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This page says how authors measure and change those budgets and any new ones. Use the budgets below for browser builds and Worker bundles.
 
 ## Rules
 
@@ -58,7 +58,7 @@ This standard has no exceptions.
 
 - [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
-- [Web standard](../web.md)
+- [Web standard](../../../../../../rules/engineering/web.yaml)
 - [TypeScript service standard](service.md)
 - [Go performance standard](../../../../../../rules/engineering/go/performance.yaml)
 - [Efficiency standard](../efficiency.md)

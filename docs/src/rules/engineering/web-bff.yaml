@@ -1,0 +1,99 @@
+---
+type: Rules
+title: Browser apps with a same-origin backend for frontend
+description: Session, token, contract, and error rules for a browser app whose server calls go through a same-origin backend for frontend.
+x-afakt-id: 01mamj1drfeqer2arnmhmek17b
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to any web project in this repository whose browser code calls a server only through a backend for frontend (`BFF`) on the app's own origin, together with the `BFF` contract that this code calls. The `BFF` stores the session and every upstream credential, and browser code gets a typed client and a cookie. This standard adds to the [web standard](web.yaml), which still applies in full. It's one architecture, not the default. A static site doesn't follow this page, and neither does an app without its own backend.
+x-afakt-rules:
+  web-bff-001:
+    level: must
+    rule: Generate the browser contract types from the `BFF` OpenAPI document.
+    reason: One contract keeps paths and payloads aligned. [OpenAPI-TypeScript](https://openapi-ts.dev/cli)
+    verification:
+      - method: inspection
+        shows: A build step generates the client's path and payload types from the OpenAPI document of the `BFF`, and a test fails when the generated file and the document differ.
+  web-bff-002:
+    level: must
+    rule: Route browser API calls through the generated types and one same-origin `openapi-fetch` client factory.
+    reason: A shared client applies the same request policy to each call. [openapi-fetch](https://openapi-ts.dev/openapi-fetch/)
+    verification:
+      - method: inspection
+        shows: One file calls `createClient` from `openapi-fetch` with the generated types and a relative address, and the rest of the browser code sends its requests to the `BFF` only through that client.
+  web-bff-003:
+    level: must
+    rule: Render contract-defined errors with safe text and a request ID when available.
+    reason: Users can act on failures, and support can find a trace. [Problem Details](https://www.rfc-editor.org/rfc/rfc9457)
+    verification:
+      - method: inspection
+        shows: For each error in the contract, the page shows its own words or a field that the contract calls safe to show, and the request ID if the response has one.
+  web-bff-004:
+    level: must
+    rule: Keep OAuth and API tokens in the `BFF` and never send them to the browser.
+    reason: The `BFF` keeps upstream credentials away from browser code. [Browser session guidance](https://www.ietf.org/ietf-ftp/rfc/rfc10017.html)
+    verification:
+      - method: inspection
+        shows: In the handlers of the `BFF` and in the network trace of a browser test, no response to the page has an OAuth or API token in its body, headers, or cookies.
+  web-bff-005:
+    level: must
+    rule: Require origin and session-bound `CSRF` checks on unsafe `BFF` requests.
+    reason: Cookie authentication needs a separate request-origin defense. [Web security guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+    verification:
+      - method: inspection
+        shows: For each `BFF` route that changes something, one test sends a foreign `Origin` and another a `CSRF` token from a different session, and the route refuses both.
+  web-bff-006:
+    level: must
+    rule: Verify passkey presence at the `BFF` for each approval that the app's design requires, such as an operator approval.
+    reason: The server verifies proof at the point that grants authority. [WebAuthn](https://www.w3.org/TR/webauthn-3/)
+    verification:
+      - method: inspection
+        shows: For each approval that the design of the app lists, the handler in the `BFF` verifies a passkey assertion with the user present before it grants anything, and refuses a request without one.
+  web-bff-007:
+    level: must
+    rule: Clear protected UI data when the session ends.
+    reason: The next session starts without data from the previous user. [Browser session guidance](https://www.ietf.org/ietf-ftp/rfc/rfc10017.html)
+    verification:
+      - method: inspection
+        shows: After a sign-out, and after a session that ran out, the page, its caches, and the storage of the browser have nothing left that the session loaded.
+  web-bff-008:
+    level: must
+    rule: Keep an app whose design restricts its audience reachable only from the network that design approves, as specified in the deployment policy.
+    reason: Restricted controls have a restricted audience. [Security standard](../../content/docs/knowledge/engineering/rules/security.md)
+    verification:
+      - method: inspection
+        shows: The deployment of an app for a restricted audience accepts connections only from the network that its design and its deployment policy name.
+  web-bff-009:
+    level: must
+    rule: Serve the `BFF` on the app's origin under fixed path prefixes, such as `/auth/` and `/api/v1/`.
+    reason: The session cookie can be host-only, and the browser doesn't need a cross-origin request policy.
+    verification:
+      - method: inspection
+        shows: The `BFF` serves its routes on the same host and port as the HTML of the app, under prefixes that the code fixes, and browser code calls them with relative addresses.
+  web-bff-010:
+    level: must
+    rule: In the client adapter, turn a 401 response into a sign-in prompt and a 403 into a denial message. Turn a 409 into a refresh of the stale view, and make a 429 wait as `Retry-After` says.
+    reason: Every route shows the same next step for the same failure. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110#name-status-codes)
+    verification:
+      - method: inspection
+        shows: Tests give the client adapter a 401, a 403, a 409, and a 429, and expect a sign-in prompt, a denial message, a refresh of the stale view, and a wait as long as `Retry-After` says.
+  web-bff-011:
+    level: must
+    rule: Refetch the affected state before offering another try after a write whose outcome is unknown, such as a network failure after the request left the browser.
+    reason: The user doesn't repeat a change that the `BFF` already applied.
+    verification:
+      - method: inspection
+        shows: After a write without an answer, the code loads the affected state again before the page offers another try.
+  web-bff-012:
+    level: must
+    rule: Verify the OAuth `state` value and the `PKCE` verifier in the `BFF` callback before creating a session.
+    reason: A forged or replayed callback can't sign a user in. [OAuth security](https://www.rfc-editor.org/rfc/rfc9700)
+    verification:
+      - method: inspection
+        shows: The callback handler creates a session only after `state` equals the value that it stored for this browser and its token request with the `PKCE` verifier succeeds.
+  web-bff-013:
+    level: must
+    rule: Test both approval success and rejection when changing the approval flow.
+    reason: Rejection tests prove that the `BFF` requires approval proof. [WebAuthn](https://www.w3.org/TR/webauthn-3/)
+    verification:
+      - method: inspection
+        shows: A change to the approval flow has a test where a valid proof passes and one where the `BFF` refuses a missing or wrong proof.
