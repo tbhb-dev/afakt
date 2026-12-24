@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b37efrbbz93nkt9w93bd
 x-afakt-procedure-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:58:53Z"
+  at: "2026-12-24T04:45:00Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -30,8 +30,8 @@ Use something else in these cases:
 
 ## What you need
 
-- The bug report with its comments, because the evidence may be in one. It needs the version or commit of afakt. If that's missing and nobody can tell you, say so in the issue. Check main in that case.
-- The [fault pages](../../engineering/faults/index.md).
+- The bug report with its comments, because the evidence may be in one. It needs the version or commit of afakt. If that's missing and nobody can tell you, say so in the issue, and check main.
+- The [fault pages](/knowledge/engineering/faults/).
 
 ## Steps
 
