@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +25,6 @@ import (
 	"github.com/containerd/containerd/v2/client"
 
 	"go.tbhb.dev/afakt/internal/guest/launch"
-	"go.tbhb.dev/afakt/internal/guest/runtime"
 )
 
 const (
@@ -200,6 +200,84 @@ func TestVersions(t *testing.T) {
 	}
 }
 
+// startDaemon runs the image's containerd with the image's configuration until
+// ctx ends, and returns its socket. Its files are in a folder of the test.
+func startDaemon(ctx context.Context, t *testing.T) string {
+	t.Helper()
+
+	folder := t.TempDir()
+	socket, log := filepath.Join(folder, "containerd.sock"), filepath.Join(folder, "log")
+
+	output, err := os.Create(log) //nolint:gosec // The test's own path.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = output.Close() }()
+
+	//nolint:gosec // The image's program.
+	daemon := exec.CommandContext(ctx, "/usr/bin/containerd", "--address", socket,
+		"--root", filepath.Join(folder, "root"), "--state", filepath.Join(folder, "state"))
+	daemon.Stdout, daemon.Stderr = output, output
+	daemon.Cancel = func() error { return daemon.Process.Signal(syscall.SIGTERM) }
+	daemon.WaitDelay = 5 * time.Second
+
+	err = daemon.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ended := make(chan struct{})
+
+	go func() { _ = daemon.Wait(); close(ended) }()
+
+	// The test's context has ended by then, which ends the daemon.
+	t.Cleanup(func() {
+		<-ended
+
+		if t.Failed() {
+			data, err := os.ReadFile(log) //nolint:gosec // The test's own path.
+			t.Logf("containerd's output, %v:\n%s", err, data)
+		}
+	})
+
+	for {
+		_, err = os.Stat(socket)
+		if err == nil {
+			return socket
+		}
+
+		select {
+		case <-ended:
+			t.Fatalf("containerd ended early: %v", daemon.ProcessState)
+		case <-ctx.Done():
+			t.Fatal("containerd made no socket in time")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// listening tells whether anything in the guest listens on a TCP port.
+func listening(t *testing.T) bool {
+	t.Helper()
+
+	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(table) //nolint:gosec // The kernel's.
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The fourth field is the state, and 0A is LISTEN.
+		for line := range strings.Lines(string(data)) {
+			fields := strings.Fields(line)
+			if len(fields) > 3 && fields[3] == "0A" {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 // The daemon has what it needs to run containers, and none of the plugins for
 // Kubernetes, for fetching images or for the Node Resource Interface.
 func TestPlugins(t *testing.T) {
@@ -208,12 +286,7 @@ func TestPlugins(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
-	err := runtime.Ready()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	daemon, err := client.New("/run/containerd/containerd.sock")
+	daemon, err := client.New(startDaemon(ctx, t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,6 +325,9 @@ func TestPlugins(t *testing.T) {
 			t.Errorf("the daemon has %s", name)
 		}
 	}
+
+	// The probes of TestLimits listen for a moment. The daemon's would stay.
+	waitFor(t, "have no TCP listener", func() bool { return !listening(t) })
 }
 
 // children lists the processes whose parent is pid.
