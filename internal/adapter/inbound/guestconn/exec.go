@@ -41,6 +41,7 @@ type tunnelEntry struct {
 	input bool // the stream of the command's input
 	exec  *Exec
 	limit *time.Timer // ends the time to open it, once the guest has answered
+	until time.Time   // when limit is due, because it can fire late
 }
 
 // execRegistry has the streams that the guest may still open, by their IDs, and
@@ -50,12 +51,31 @@ type execRegistry struct {
 	tunnels map[string]*tunnelEntry
 }
 
+// open is take for the guest, which can't open a stream anymore once its time is
+// over. Such a stream stays for its timer, which tells the host's side.
+func (r *execRegistry) open(tunnelID, path string) *tunnelEntry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	entry, ok := r.tunnels[tunnelID]
+	if ok && entry.limit != nil && !time.Now().Before(entry.until) {
+		return nil
+	}
+
+	return r.remove(tunnelID, path)
+}
+
 // take removes the stream with this ID and path, which the guest can't open from
-// then on. It returns nil if the guest can't open such a stream now.
+// then on. It returns nil if there's no such stream.
 func (r *execRegistry) take(tunnelID, path string) *tunnelEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	return r.remove(tunnelID, path)
+}
+
+// remove is take for a caller that holds mu.
+func (r *execRegistry) remove(tunnelID, path string) *tunnelEntry {
 	entry, ok := r.tunnels[tunnelID]
 	if !ok || entry.path != path {
 		return nil
@@ -93,6 +113,7 @@ func (c *Control) awaitStreams(params any) {
 
 	for _, id := range []string{tunnel.Id, tunnel.InputId} {
 		if entry, ok := c.execs.tunnels[id]; ok {
+			entry.until = time.Now().Add(openTimeout)
 			entry.limit = time.AfterFunc(openTimeout, func() { entry.exec.expire(id) })
 		}
 	}
@@ -214,7 +235,7 @@ func (e *Exec) stop(err error) {
 
 func (s *session) execStream(writer http.ResponseWriter, request *http.Request) {
 	// An honest guest can be late, so an ID that nobody waits for ends nothing.
-	entry := s.execs.take(request.Header.Get(tunnelHeader), request.URL.Path)
+	entry := s.execs.open(request.Header.Get(tunnelHeader), request.URL.Path)
 	if entry == nil {
 		refuse(writer, http.StatusNotFound)
 
