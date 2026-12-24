@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "value",
+    srcs = ["value.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/value",
+    importpath = "cuelang.org/go/internal/value",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/core/convert",
+        "//vendor/cuelang.org/go/internal/core/runtime",
+    ],
+)

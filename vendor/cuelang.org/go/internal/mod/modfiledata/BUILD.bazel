@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "modfiledata",
+    srcs = ["modfile.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/mod/modfiledata",
+    importpath = "cuelang.org/go/internal/mod/modfiledata",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/internal/mod/semver",
+        "//vendor/cuelang.org/go/mod/module",
+    ],
+)

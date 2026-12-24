@@ -375,7 +375,7 @@ func TestPause(t *testing.T) {
 		session, control, pause := pipeSession(t)
 		log, code := createLog(t, "flow"), 0
 		bulk := bytes.Repeat([]byte("abcdefgh"), 1<<14)
-		exec, done := openExec(t, session, control, "flow", log, nil, &code)
+		exec, done := openExec(t, session, control, "flow", log, &code)
 
 		go func() { _ = session.Serve(t.Context(), calls()) }()
 

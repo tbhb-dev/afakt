@@ -156,6 +156,13 @@ type Problem struct {
 	Related           []Related
 }
 
+// Failure associates schema evidence with its declared rule.
+type Failure struct {
+	Problem
+
+	Rule Name
+}
+
 // Related points to another location relevant to a problem.
 type Related struct {
 	Page string

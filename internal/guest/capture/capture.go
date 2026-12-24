@@ -18,7 +18,8 @@ const Port = 15001
 const (
 	acceptDelay = 100 * time.Millisecond
 	dialTimeout = 30 * time.Second
-	// maxCaptured limits what guest programs can make one listener hold.
+	// maxCaptured limits what guest programs can make one listener hold. A
+	// connection over it gets a reset.
 	maxCaptured = 1024
 )
 
@@ -41,7 +42,7 @@ type DialFunc func(ctx context.Context, name string, port uint16) (Conn, error)
 // Serve takes each connection of listener and joins it to what dial returns for
 // its destination, which is the connection's local address. It resets a
 // connection to an address without a name, and one that dial refuses or doesn't
-// open in time. At the limit of connections, new ones wait. It ends when the
+// open in time, and at once one over the limit of connections. It ends when the
 // listener is closed, which the end of ctx does.
 func Serve(ctx context.Context, listener net.Listener, names Names, dial DialFunc) {
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
@@ -62,12 +63,22 @@ func Serve(ctx context.Context, listener net.Listener, names Names, dial DialFun
 			continue
 		}
 
-		slots <- struct{}{}
+		select {
+		case slots <- struct{}{}:
+			go func() {
+				forward(ctx, conn, names, dial)
+				<-slots
+			}()
+		default:
+			refuse(conn)
+		}
+	}
+}
 
-		go func() {
-			forward(ctx, conn, names, dial)
-			<-slots
-		}()
+// refuse resets a connection that forward doesn't get.
+func refuse(conn net.Conn) {
+	if client, ok := conn.(*net.TCPConn); ok {
+		reset(client)
 	}
 }
 

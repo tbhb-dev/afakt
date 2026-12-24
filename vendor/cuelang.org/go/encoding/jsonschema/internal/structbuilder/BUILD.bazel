@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "structbuilder",
+    srcs = [
+        "path.go",
+        "structbuilder.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/jsonschema/internal/structbuilder",
+    importpath = "cuelang.org/go/encoding/jsonschema/internal/structbuilder",
+    visibility = ["//vendor/cuelang.org/go/encoding/jsonschema:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/token",
+    ],
+)
