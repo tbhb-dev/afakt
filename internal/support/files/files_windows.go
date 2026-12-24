@@ -127,6 +127,30 @@ func (l *Lock) ShareWith(command *exec.Cmd) {
 	)
 }
 
+// Used returns the size of the file of info. Windows doesn't say there how much
+// of a sparse file is allocated.
+func Used(info os.FileInfo) int64 { return info.Size() }
+
+// OwnedDir makes folder unless it exists, refuses a link or a file in its place,
+// and closes it as [MakePrivate] does. Its parent must exist.
+func OwnedDir(folder string) error {
+	err := os.Mkdir(folder, 0) // Windows doesn't use the mode.
+	if err != nil && !errors.Is(err, os.ErrExist) {
+		return wrap("make folder", err)
+	}
+
+	info, err := os.Lstat(folder)
+	if err != nil {
+		return wrap("inspect folder", err)
+	}
+
+	if !info.IsDir() {
+		return fmt.Errorf("%q isn't a folder: %w", folder, os.ErrPermission)
+	}
+
+	return MakePrivate(folder)
+}
+
 // MakePrivate makes folder, or closes it to other accounts if it exists. This
 // account, SYSTEM and Administrators get full control, as in a profile folder.
 // SYSTEM's services start the VMs.

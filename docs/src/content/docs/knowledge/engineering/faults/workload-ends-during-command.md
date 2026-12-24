@@ -20,13 +20,13 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/cmd/afakt/workload/run/run.go
     names: [Run]
-  - file: internal/adapter/outbound/vmprovider/run_darwin.go
+  - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
   - file: internal/cmdutil/exit.go
     names: [classify]
   - file: internal/adapter/outbound/vmprovider/output.go
     names: [readOutput]
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt]
 ---
 

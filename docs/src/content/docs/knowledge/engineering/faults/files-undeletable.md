@@ -18,9 +18,9 @@ x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [removeFiles]
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [watch]
 ---
 

@@ -1,0 +1,68 @@
+---
+type: Reference
+title: Plain mode and accessibility
+sidebar:
+  order: 7
+description: Exact rules for when command output stays plain, animation stops, and prompts are refused.
+tags: [design-system, command-line, accessibility]
+status: draft
+updated: "2026-12-24"
+---
+
+Command output must remain parseable for scripts and readable from top to bottom with a screen reader. Resolve the output and interaction capabilities once per command invocation from flags, environment variables, and per-stream terminal detection.
+
+## Output mode precedence
+
+Follow `ux-cli-agent-001` in descending priority. Conflicting explicit flags (`--json` with `--plain`, or `--format` disagreeing with either) fail with exit status `1` (`usage`).
+
+1. Explicit flags (`--json`, `--plain`, or `--format <human|plain|json>`)
+2. Nonempty `AFAKT_OUTPUT` (`human`, `plain`, or `json`)
+3. Recognized agent markers (nonempty `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID`), which select `json` for structured reads and plain text for acknowledgments
+4. Target stream terminal detection, which selects `human` when `stdout` connects to a terminal and `plain` otherwise
+
+## Capability matrix
+
+Resolve format first, then apply every restriction that matches. An explicit human format can't make a pipe interactive or enable prompts in CI. JSON keeps its schema even when all display features are off.
+
+A prompt requires human mode and terminals on both `stdin` and `stderr`. Nonempty `NO_COLOR` affects only the palette. It leaves questions, emphasis, marks, width, and motion alone. It doesn't override a refusal to prompt.
+
+| Condition | Color | Spinners and progress animation | Interactive prompts | Unicode symbols | Width wrapping |
+| --- | --- | --- | --- | --- | --- |
+| Redirected `stdout` | Off on `stdout` | Depends on `stderr` | Depends on `stdin` and `stderr` | Plain text on `stdout` | Off (full records) |
+| Redirected `stderr` | Off on `stderr` | Off (static lines) | Refused | Plain text on `stderr` | Off on `stderr` |
+| Redirected `stdin` | Off | Off (static lines) | Refused | Plain text | Off |
+| Resolved JSON mode | Off on both streams | Off (suppressed) | Refused | Plain JSON only | Off |
+| Resolved plain mode | Off on both streams | Off (static lines) | Refused | Plain-text fallbacks | Off (full records) |
+| Nonempty `NO_COLOR` | Off on both streams | Unchanged | Unchanged | Unchanged | Unchanged |
+| `TERM=dumb` or empty `TERM` | Off on both streams | Off (static lines) | Line-only on a terminal, or refused | Plain-text fallbacks | Off |
+| Nonempty `CI` | Off | Off (static lines) | Refused | Plain-text fallbacks | Off |
+| Agent marker (`AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`) | Off on both streams (even with `--format human`) | Off (suppressed or static) | Refused | Plain-text fallbacks | Off |
+| Screen reader (`ACCESSIBLE` nonempty) | Off | Off (static lines, no cursor moves) | Line-oriented accessible prompts on a terminal | Plain-text words | Off |
+| Reduced motion (`REDUCED_MOTION` or `PREFERS_REDUCED_MOTION` nonempty) | Unchanged | Off (static lines) | Unchanged | Unchanged | Unchanged |
+
+## Stream independence
+
+Check `stdout` and `stderr` independently (`ux-cli-human-015`). When a person runs `afakt workload list --local > workloads.txt` from a terminal:
+
+- `stdout` points to a file instead of a terminal. The file receives plain, unwrapped, unstyled rows with zero escape codes.
+- `stderr` still connects to the terminal, so warnings, truncation hints, or error lines still display on screen.
+
+A redirected `stdout` selects plain mode by default. With explicit human mode, `stderr` can still show terminal features when input and error output both use a terminal. With no terminal input or in CI, use plain output and skip questions. A command that takes `--stdin` can still read the requested data.
+
+The first code change in the [support plan](/knowledge/design/cli/plan/) updates `ux-cli-human` with the rules for `NO_COLOR`, `CI` and `ACCESSIBLE`.
+
+## Screen readers and linear transcripts
+
+Terminal screen readers read output line by line as bytes arrive. Cursor-up sequences, in-place carriage-return redraws, and box borders break speech order and repeat partial lines.
+
+- **No cursor redraws.** When `ACCESSIBLE` is nonempty, never emit `HideCursor`, `ShowCursor`, alternate-screen switches, or carriage-return spinners.
+- **Meaning in words.** Pair every status change with a spoken word (`ok`, `error`, `warning`) so nothing relies on color or glyph recognition (`ux-cli-human-019`).
+- **One announcement per change.** Emit one line when an operation begins and one line when it finishes.
+- **Line-based prompts.** Present choices as numbered options and read full lines from `stdin`, using the same [hidden reader](/knowledge/design/cli/prompts/) for secrets.
+
+## Related
+
+- [Accessibility](/knowledge/design/foundations/accessibility/)
+- [Writing for accessibility](/knowledge/design/content/writing-for-accessibility/)
+- [Human command-line experience](/knowledge/design/rules/ux-cli-human/)
+- [Command-line UX for agents](/knowledge/design/rules/ux-cli-agent/)

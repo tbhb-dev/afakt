@@ -15,14 +15,14 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/run_darwin_test.go#TestReplayOffset"
+  - test: "internal/adapter/outbound/vmprovider/run_test.go#TestReplayOffset"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestFollow"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/run_darwin.go
+  - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
   - file: internal/adapter/outbound/vmprovider/main_darwin.go
     names: [follow, awaitExit]

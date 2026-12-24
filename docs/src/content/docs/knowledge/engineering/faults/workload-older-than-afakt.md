@@ -6,7 +6,7 @@ x-afakt-id: 01mafncw98fntbjytnknf62bxg
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T03:58:53Z"
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -18,7 +18,7 @@ x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt, Lost]
 ---
 
@@ -28,7 +28,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 3 | 2 | 6, critical | Read in code | No |
 
-A workload keeps running while someone updates `afakt`. Its record, its supervisor and its guest are still from the old version.
+A workload keeps running while someone updates `afakt`. Its record still comes from the old version, as do its supervisor and its guest.
 
 ## Effect
 

@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:38:22Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -34,7 +34,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 
 ## Comparison
 
-[VM hardening](vm-hardening.md#the-three-systems) compares macOS, Linux, and Windows.
+[VM hardening](vm-hardening.md#operating-systems) compares macOS, Linux, and Windows.
 
 ## Processes
 
@@ -177,7 +177,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 | `ComPorts` | The console goes through a named pipe to a file with a size limit. Windows makes the pipe when it creates the virtual machine, with its own access list, and the supervisor connects to it before the start |
 | `HvSocketConfig` | Only this account can listen for the guest. The document allows it, so the usual [entry in the registry](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/user-guide/make-integration-service) isn't necessary |
 
-- **Leave `AllowWildcardBinds` off.** With it, any account on the computer could take the guest's connection, even though the access list names one account. The list also has to name the account itself. One with only `SYSTEM` and the administrators refused the supervisor.
+- **Leave `AllowWildcardBinds` off.** With it, any account on the computer could take the guest's connection, even though the access list specifies one account. The list also has to name the account itself. One with only `SYSTEM` and the administrators refused the supervisor.
 - **The kernel** is afakt's own, from the target `hyperv-amd64`, as an uncompressed `vmlinux` file. It can't be the same kernel as on Linux hosts, because the guest's drivers for the two kinds of socket conflict. [VM images](vm-images.md) covers how afakt builds it.
 
 ## Disks
@@ -187,7 +187,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 - **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a workspace moves to another system, the worker cuts the footer off. In the other direction, it adds one.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
 - **A copy shares its blocks** with the original on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning). On other file systems, afakt copies only the parts with data.
-- **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each disk that comes later: the workspace image, the workspace, and the home folder. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
+- **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each of the disks that come later. These are the workspace image, the workspace, and the home folder. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
 
 ## Connection to the guest
 
@@ -289,7 +289,7 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, and nothing but its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk.
+The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
@@ -299,7 +299,7 @@ The first iteration is `--local`. Windows follows macOS and Linux there. The dri
 ## Open questions
 
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
-- **What happens to the virtual machines when the service crashes?** A machine only survives that if somebody else has a handle, or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
+- **What happens to the virtual machines when the service crashes?** A machine keeps running after the crash only if somebody else has a handle or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
 - **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
 - **Can two accounts use one service?** A worker and a person with `--local` could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
 - **When does the service have to be there?** Recommendation: before the first worker on Windows. Until then, `--local` uses the group.
