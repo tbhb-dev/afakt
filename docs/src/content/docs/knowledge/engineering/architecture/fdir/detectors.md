@@ -6,7 +6,7 @@ x-afakt-id: 01maj9dz5sf2xt1k22emnfcjdn
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:53:37Z"
+  at: "2026-12-24T16:52:21Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Detectors, order: 2}
 ---
@@ -61,7 +61,7 @@ Each process has one runner, which runs all its detectors. It does the parts tha
 
 1. It calls `Check` at a fixed interval, with a time limit.
 2. After enough checks in a row with `Present`, it reports the fault. One bad check alone may mean nothing.
-3. If there's a `Handle`, it reports `handling` and calls it, with the limits and waiting times of the [fault handling standard](../../rules/fault-handling.md). Without one, or after the last try, it reports `unresolved`.
+3. If there's a `Handle`, it reports `handling` and calls it, with the limits and waiting times of the [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml). Without one, or after the last try, it reports `unresolved`.
 4. After enough checks in a row with `Absent`, it reports `ended`.
 
 **`Unknown` never starts or ends a fault.** It isn't the same as healthy, though. If a detector doesn't know anything for the number of checks that a fault needs, the runner reports `detector-blind` (proposed), with the detector as its subject.

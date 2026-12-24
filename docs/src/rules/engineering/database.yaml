@@ -1,0 +1,442 @@
+---
+type: Rules
+title: Database schema
+description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
+x-afakt-id: 01mamhck8cedgtar4tzd94nc38
+x-afakt-rules-status: approved
+x-afakt-scope: Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.yaml) covers stored times in files and payloads, and the [security standard](security.yaml) covers credentials in source and configuration. This page adds the database side of both.
+x-afakt-rules:
+  database-001:
+    level: must
+    rule: Spell each table, column, constraint, index, and role name in lowercase `snake_case`, unquoted, within 63 bytes.
+    reason: Postgres folds unquoted names to lowercase and truncates names past 63 bytes, so a quoted or long name breaks queries that spell it differently. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This)
+    verification:
+      - method: inspection
+        shows: Each name that the migration creates has only lowercase letters, digits, and `_`, stands without quotes, and has at most 63 bytes, which a reader has to count because Postgres cuts a longer name without an error.
+  database-002:
+    level: must
+    rule: Use a plural noun for each table name, such as `users` or `user_sessions`.
+    reason: A plural name describes a collection of rows and avoids reserved words such as `user`.
+    verification:
+      - method: inspection
+        shows: The word after each `CREATE TABLE` is a plural noun, and in a longer name the last word is plural.
+  database-003:
+    level: must
+    rule: Use `id` as the name of each table's primary key column.
+    reason: Joins and lookups use the same key name across tables.
+    verification:
+      - method: inspection
+        shows: Each `CREATE TABLE` declares one column as `PRIMARY KEY`, and its name is `id`.
+  database-004:
+    level: must
+    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`.
+    reason: A reader can tell the referenced table from the column name.
+    verification:
+      - method: inspection
+        shows: A column with a `REFERENCES` clause has the table from that clause in its name, in the singular, with `_id` after it.
+  database-005:
+    level: must
+    rule: End the name of a `timestamptz` column with `_at` or, for an instant that ends a period, `_until` (as in `blocked_until`). Reserve both suffixes for `timestamptz`.
+    reason: Both suffixes identify an instant. The suffix `_until` marks the end of a period without a redundant `_at`.
+    verification:
+      - method: inspection
+        shows: The endings `_at` and `_until` are on every `timestamptz` column and on no other one, and `_until` is on those where a period ends.
+  database-006:
+    level: must
+    rule: Start a `boolean` column's name with `is_` or `has_`.
+    reason: The name reads as a yes-or-no question.
+    verification:
+      - method: inspection
+        shows: Every column of the type `boolean` begins with `is_` or `has_`.
+  database-007:
+    level: must
+    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with the suffix `key` for unique, `fkey`, `check`, `excl`, or `idx`.
+    reason: Postgres picks these names by default. A constraint error then states the table and columns it guards. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
+    verification:
+      - method: inspection
+        shows: Each name after `CONSTRAINT` or `CREATE INDEX` is the table, then in full each column that the key, the check, or the index lists, then the suffix for its kind, and the name of a primary key has no column in it.
+  database-008:
+    level: should
+    rule: Write each constraint and index name in the migration instead of leaving Postgres to choose it.
+    reason: A later migration can drop or change the object by a name the reviewer saw.
+    verification:
+      - method: inspection
+        shows: Every `PRIMARY KEY`, `UNIQUE`, `REFERENCES`, `CHECK`, and `EXCLUDE` in the migration has `CONSTRAINT` and a name in front of it, and every `CREATE INDEX` gives the index a name.
+  database-009:
+    level: must
+    rule: Hold a column's small fixed set of values in `text` with a `check` constraint, and don't create an `enum` type.
+    reason: Postgres can't remove or reorder an `enum` value without recreating the type, and a `check` constraint changes in one migration. [Enumerated types](https://www.postgresql.org/docs/17/datatype-enum.html)
+    verification:
+      - method: inspection
+        shows: A column whose possible values the code lists has the type `text` and a `check` constraint with the same list, and no migration contains `CREATE TYPE` with `AS ENUM`.
+  database-010:
+    level: should
+    rule: Use a lookup table with a foreign key instead of a `check` constraint when the values have their own attributes or change at run time.
+    reason: Rows change without a migration, and the foreign key still guards the column.
+    verification:
+      - method: inspection
+        shows: The values in a `check` list have no further data of their own and change only with a release of afakt, while any others are rows of a table that the column points to.
+  database-011:
+    level: must
+    rule: Give each service its own database with an owner role, an app role, and a read-only role, and keep the service's tables in that database's `public` schema.
+    reason: A leaked login exposes one service's data, and the provisioned grants apply to the tables in that schema.
+    verification:
+      - method: inspection
+        shows: Provisioning creates one database for the service with an owner, an app role, and a role that can only read, and the migrations put every table into `public`.
+  database-012:
+    level: must
+    rule: Make each `id` primary key a `uuid` with the default `uuidv7()`, or a version 7 value from the app's UUID generator. Only a table whose `id` is the subject of a bearer token uses a random version 4 value from `gen_random_uuid()`, and its design says so.
+    reason: Postgres 19 generates version 7 natively. Version 7 values sort by creation time, so new rows go to the end of the key's index. A version 7 `id` shows its creation time to a client. A predictable `id` helps an attacker guess or forge a bearer credential. Associated data for sealed data and certificate subjects need only a unique `id`, which version 7 provides. [UUID functions](https://www.postgresql.org/docs/19/functions-uuid.html)
+    verification:
+      - method: inspection
+        shows: Each `id` is a `uuid` that has `DEFAULT uuidv7()` or gets its value from `typeid.New` in the Go code, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token, and for the fixed `smallint` in the one row of `schema_info`.
+  database-013:
+    level: must
+    rule: Store each instant as `timestamptz`, without a precision modifier, and never as `timestamp`, `date`, or text.
+    reason: "`timestamptz` stores an absolute instant. Values from different sessions compare as `time-001` requires. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This)"
+    verification:
+      - method: inspection
+        shows: Each column for a date or time is a `timestamptz`, with nothing in parentheses after it.
+  database-014:
+    level: must
+    rule: Send and read each `timestamptz` value as a zone-aware instant, such as a Go `time.Time`, and never depend on the session's `TimeZone` setting.
+    reason: Transaction pooling can give each transaction a different server connection. A session setting isn't a stable input there.
+    verification:
+      - method: inspection
+        shows: The Go code gives the driver a `time.Time` and reads one back, and no query turns a `timestamptz` into text or a date, because the result depends on the time zone of the session.
+  database-015:
+    level: must
+    rule: Store text as `text`, and enforce a length limit with a `check` constraint, not `varchar(n)` or `char(n)`.
+    reason: "`text` and `varchar` store data the same way, and changing a `check` constraint never rewrites the table. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This)"
+    verification:
+      - method: inspection
+        shows: Each column for text has the type `text`, and any limit on its length is in a `check` constraint.
+  database-016:
+    level: must
+    rule: Store a document as `jsonb`, not `json`, and only when the code reads and writes it whole.
+    reason: A value that a query filters or constrains needs a typed column.
+    verification:
+      - method: inspection
+        shows: Each document is in a `jsonb` column, and no query, index, or constraint picks a field out of it, for example with `->>`.
+  database-017:
+    level: must
+    rule: Add a `check` constraint that fixes each `jsonb` column's top-level JSON kind, such as `jsonb_typeof(payload) = 'object'`.
+    reason: Readers of the column can rely on its top-level kind.
+    verification:
+      - method: inspection
+        shows: For each `jsonb` column, a `check` constraint compares its `jsonb_typeof` with one kind, such as `'object'`.
+  database-018:
+    level: must
+    rule: Store money as a `bigint` count of millionths of a currency unit and end the column name with `_<currency>_micros`, as in `cost_estimate_usd_micros`.
+    reason: "`money` depends on the locale setting and floating-point types round decimal amounts. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This)"
+    verification:
+      - method: inspection
+        shows: An amount of money is in a `bigint` column with an ending like `_usd_micros`, and the code writes an amount of 1 as 1000000.
+  database-019:
+    level: must
+    rule: Declare each column `NOT NULL` unless null has a stated meaning, such as an `_at` column for an event that hasn't happened yet.
+    reason: Code reads fewer cases, and a missing value fails at the insert instead of later.
+    verification:
+      - method: inspection
+        shows: For each column that allows null, its name, a comment, or a `check` constraint tells a reader what null means there.
+  database-020:
+    level: must
+    rule: Declare a foreign key constraint on each column that holds another row's `id`.
+    reason: The database refuses an orphan row, whatever code wrote it.
+    verification:
+      - method: inspection
+        shows: Each column that's there for the `id` of a row in an existing table has a `REFERENCES` clause, unless an exception covers it.
+  database-021:
+    level: must
+    rule: Use `ON DELETE CASCADE` only when the child row can't exist without its parent, and otherwise leave the default `NO ACTION`.
+    reason: A cascade deletes only rows that belong to the parent. The database refuses to delete a row that an independent row still references. [Constraints](https://www.postgresql.org/docs/17/ddl-constraints.html)
+    verification:
+      - method: inspection
+        shows: Where a foreign key has `ON DELETE CASCADE`, its rows mean nothing once the parent is gone, and the other foreign keys have no `ON DELETE` clause.
+  database-022:
+    level: must
+    rule: Create an index whose leading column is the foreign key column for each foreign key.
+    reason: Postgres doesn't index the referencing side, and a parent delete or a join would otherwise scan the child table. [Constraints](https://www.postgresql.org/docs/17/ddl-constraints.html)
+    verification:
+      - method: inspection
+        shows: For each column with a `REFERENCES` clause, some index has this column first and no `WHERE` clause.
+  database-023:
+    level: must
+    rule: Declare a unique constraint on each column or column set that identifies a row outside the database, such as a provider's user ID.
+    reason: Concurrent writers can't create a duplicate, and an upsert has a conflict target.
+    verification:
+      - method: inspection
+        shows: If a request or another system finds one row by a value other than its `id`, a unique constraint or unique index covers the columns of that value and no others.
+  database-024:
+    level: should
+    rule: Add a `check` constraint for each rule on one row's values that the code relies on, such as a closed set of values or an order between two times.
+    reason: The database refuses a bad row from any writer.
+    verification:
+      - method: inspection
+        shows: What the code takes for granted about the values in a row, such as that only a finished one has an end time, is also in a `check` constraint of its table.
+  database-025:
+    level: must
+    rule: Give each table a `created_at timestamptz NOT NULL DEFAULT now()` column.
+    reason: Every row shows when it arrived, which helps a reader trace an incident.
+    verification:
+      - method: inspection
+        shows: In each `CREATE TABLE`, `created_at` has the type `timestamptz`, `NOT NULL`, and `DEFAULT now()`.
+  database-026:
+    level: must
+    rule: Give each table whose rows the code updates an `updated_at timestamptz NOT NULL DEFAULT now()` column, and set it to `now()` in every `UPDATE` statement.
+    reason: A reader can tell when a row last changed. The statement shows the write, with no trigger to look up.
+    verification:
+      - method: inspection
+        shows: Each `UPDATE` in the Go code also sets `updated_at` to the clock of the database, and the table that it changes declares this column as `timestamptz NOT NULL DEFAULT now()`.
+  database-027:
+    level: must
+    rule: Delete a row that's no longer needed, and record an end state only in a column named for that state, such as `revoked_at`.
+    reason: Queries see only live rows without a filter, and unique constraints and foreign keys keep their meaning.
+    verification:
+      - method: inspection
+        shows: The code deletes a row that nobody needs, no state or column marks one as deleted, and an end state that a row stays in has its own column, such as `revoked_at`.
+  database-028:
+    level: must
+    rule: Never edit, rename, or delete a migration file after it reaches the main branch. Fix it with a new migration.
+    reason: Each database records the versions it has applied. A changed file leaves databases with different schemas at the same version.
+    verification:
+      - method: inspection
+        shows: Compared with the main branch, the diff doesn't change, move, or delete a file that's already in a `migrations` folder.
+  database-029:
+    level: must
+    rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
+    reason: golang-migrate orders files by number, and no deploy runs a down file.
+    verification:
+      - method: inspection
+        shows: The name of a new migration is the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, and no `.down.sql` file comes with it.
+  database-030:
+    level: should
+    rule: Keep each migration file to one change, such as one new table with its constraints and indexes.
+    reason: A failed migration points at one change, and a reviewer judges one change at a time.
+    verification:
+      - method: inspection
+        shows: One short sentence can say what the whole file does, such as that it creates a table with its constraints and indexes.
+  database-031:
+    level: must
+    rule: Put a `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` statement on an existing table alone in its own migration file.
+    reason: golang-migrate runs a file's statements in one transaction, and Postgres refuses a concurrent index build inside a transaction. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) · [golang-migrate](https://github.com/golang-migrate/migrate/blob/3d5d577b61933c0b7a28cad41058d42dc0c87abb/database/postgres/README.md)
+    verification:
+      - method: inspection
+        shows: If a file contains `CONCURRENTLY`, that statement is the only one in it.
+  database-032:
+    level: must
+    rule: Add an index to a table that already holds rows with `CREATE INDEX CONCURRENTLY`.
+    reason: A plain index build blocks writes to the table until it ends. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
+    verification:
+      - method: inspection
+        shows: Each `CREATE INDEX` on a table from an earlier migration has `CONCURRENTLY`, unless that table can't have rows yet in any database.
+  database-033:
+    level: must
+    rule: Add a foreign key or `check` constraint to an existing table as `NOT VALID`, then run `VALIDATE CONSTRAINT` in a later migration.
+    reason: "`VALIDATE CONSTRAINT` takes a lock that lets reads and writes go on. A plain add blocks writes during its scan. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)"
+    verification:
+      - method: inspection
+        shows: Where `ALTER TABLE` adds a `check` constraint or a foreign key, `NOT VALID` stands at its end, and a file with a higher number has the `VALIDATE CONSTRAINT` for it.
+  database-034:
+    level: must
+    rule: Keep the owner role's `lock_timeout` of 10 seconds or less in every migration.
+    reason: A migration waiting on a lock queues every later query on that table, so it must give up fast and retry.
+    verification:
+      - method: inspection
+        shows: No migration contains `lock_timeout`, and provisioning gives the owner role a limit above zero and of at most 10 seconds.
+  database-035:
+    level: must
+    rule: "Change a column or table that the running release reads in two releases: add the new form in the first, and remove the old form only after no running release uses it."
+    reason: The deploy agent can roll the service back without a schema change.
+    verification:
+      - method: inspection
+        shows: A change that adds the new form leaves the old column or table in place, and a change that removes the old one says which earlier release stopped reading it.
+  database-036:
+    level: must
+    rule: Change a column's type, or rename or drop a column or table that the running release reads, only through the two releases in `database-035`.
+    reason: Each of these breaks the release that reads the old form, and a type change rewrites the table under an exclusive lock. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)
+    verification:
+      - method: inspection
+        shows: For each `RENAME`, `DROP COLUMN`, `DROP TABLE`, or new `TYPE` in a migration, the code of the release that runs now doesn't read that column or table any more.
+  database-037:
+    level: must
+    rule: Put an `UPDATE` or `DELETE` of existing rows in its own migration file, apart from schema changes.
+    reason: A long data change in the same transaction holds the schema lock for its whole run.
+    verification:
+      - method: inspection
+        shows: A file whose `UPDATE` or `DELETE` touches existing rows has no `CREATE`, `ALTER`, or `DROP` beside it.
+  database-038:
+    level: must
+    rule: Keep a test that applies every migration to an empty database and then checks that the database is at the latest version and not dirty.
+    reason: Each migration runs in order in the test before a deploy applies it.
+    verification:
+      - method: test
+        program: //internal/adapter/outbound/store/postgres:postgres_test
+        shows: After the store opens an empty database on the Postgres of the CI step `Run store contracts on Postgres 18`, it has the number of the last `.up.sql` file and isn't dirty, but without `AFAKT_TEST_POSTGRES` the test skips and still passes.
+  database-039:
+    level: must
+    rule: Run the migration test on the Postgres major version that production runs, connected as a role without superuser.
+    reason: A migration that works only on another version or only as superuser fails in the test, not in a deploy.
+    verification:
+      - method: inspection
+        shows: The image in the CI step `Run store contracts on Postgres 18` has the major version from production, and `emptySchema` in the test creates its role without `SUPERUSER`.
+  database-040:
+    level: must
+    rule: Run migrations as the database's owner role over a direct Postgres connection that bypasses PgBouncer and any other connection pool.
+    reason: Migration tools such as golang-migrate hold a session advisory lock, which transaction pooling breaks.
+    verification:
+      - method: inspection
+        shows: The connection that applies the migrations logs in as the owner role, at an address where Postgres itself answers and not a pool.
+  database-041:
+    level: must
+    rule: Connect a service at run time as its app role, and never as the owner role or a superuser.
+    reason: A flaw in the service can't change the schema, and the app role's connection limit and timeouts apply.
+    verification:
+      - method: inspection
+        shows: The server's pool logs in with the app role, which isn't a superuser and doesn't own a table.
+  database-042:
+    level: must
+    rule: Grant the app role only `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on tables, and the read-only role only `SELECT`, through the default privileges that provisioning sets on the owner role.
+    reason: Neither role can change the schema, and each new table gets its grants without a role name in the migration. [`ALTER DEFAULT PRIVILEGES`](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html)
+    verification:
+      - method: inspection
+        shows: In provisioning, the `ALTER DEFAULT PRIVILEGES` of the owner role give the app role the four rights to work with rows and the read-only role `SELECT` alone, and no migration contains `GRANT`.
+  database-043:
+    level: must
+    rule: Use on a pooled connection only the SQL features that PgBouncer's feature list marks as supported in transaction pooling.
+    reason: PgBouncer in transaction mode gives each transaction any server connection. Session state from `SET`, `LISTEN`, or `pg_advisory_lock` leaks to other clients or vanishes. [PgBouncer features](https://www.pgbouncer.org/features.html)
+    verification:
+      - method: inspection
+        shows: Each SQL feature in a query on the pool has a yes for transaction pooling in PgBouncer's feature list, which rules out `LISTEN`, a session `SET`, and `pg_advisory_lock`.
+  database-044:
+    level: should
+    rule: Use `SET LOCAL` and `pg_advisory_xact_lock` inside a transaction when a query needs a setting or a lock.
+    reason: Both end with the transaction, so they're safe under transaction pooling. [PgBouncer features](https://www.pgbouncer.org/features.html)
+    verification:
+      - method: inspection
+        shows: If a query on the pool depends on a setting or a lock, `SET LOCAL` or `pg_advisory_xact_lock` comes before it in one transaction.
+  database-045:
+    level: must
+    rule: Use only protocol-level prepared statements, such as those of the `pgx` driver, through PgBouncer, and keep PgBouncer's `max_prepared_statements` greater than zero.
+    reason: PgBouncer tracks protocol-level statements across server connections only when that setting is greater than zero. [PgBouncer configuration](https://www.pgbouncer.org/config.html)
+    verification:
+      - method: inspection
+        shows: Queries go through `pgx` and none is an SQL `PREPARE`, and a line in each PgBouncer configuration, CI's included, sets `max_prepared_statements` to more than zero.
+  database-046:
+    level: must
+    rule: Never store a credential, token, or key in plaintext in a column.
+    reason: A database dump, a backup, or a read-only login would otherwise expose it.
+    verification:
+      - method: test
+        program: //internal/adapter/outbound/store/postgres:postgres_test
+        shows: The audit table on the Postgres of the CI step `Run store contracts on Postgres 18` refuses an entry with a made-up credential in any text field, and no column contains it afterward, but without `AFAKT_TEST_POSTGRES` the test skips and still passes.
+      - method: inspection
+        shows: The code seals or hashes each credential, token, or key before it writes it to a column, and a `jsonb` document has no field for the plain value.
+  database-047:
+    level: must
+    rule: Store a sealed secret as `bytea` in a column named `<name>_sealed`, sealed with an authenticated cipher, with the row's `id` as associated data.
+    reason: The name tells a reader that the column stores a sealed value, and a sealed value copied to another row fails to open.
+    verification:
+      - method: inspection
+        shows: The column for the sealed value is a `bytea` and ends in `_sealed`, and the authenticated cipher that fills it gets the `id` of the row as associated data.
+  database-048:
+    level: must
+    rule: Store the ID of the key that sealed a row's secrets in a `key_id text NOT NULL` column on the same row.
+    reason: A key rotation can find and reseal each row that still uses an old key.
+    verification:
+      - method: inspection
+        shows: A table with a sealed value also has the column `key_id text NOT NULL`, and the code writes the ID of the key there in the statement that stores the value.
+  database-049:
+    level: must
+    rule: Use only extensions that the server's image installs, each at a version pinned in the image's build.
+    reason: Every database on a server shares the installed files, and a pinned version rebuilds the same image.
+    verification:
+      - method: inspection
+        shows: For each extension that a migration or provisioning names, the build of the Postgres image has a line that installs one exact version.
+  database-050:
+    level: must
+    rule: List each extension a database uses in ops provisioning, which creates it as the superuser with `CREATE EXTENSION <name> VERSION '<version>'`.
+    reason: "`pgvector`, `pgvectorscale`, `pg_textsearch` and Apache Graph Extension (AGE) all need a superuser to create, and migrations run as the owner role without one. [`CREATE EXTENSION`](https://www.postgresql.org/docs/19/sql-createextension.html)"
+    verification:
+      - method: inspection
+        shows: Provisioning has an entry for each extension that a migration names, and creates it as the superuser with `CREATE EXTENSION` and a `VERSION`.
+  database-051:
+    level: must
+    rule: Start the first migration that uses an extension with `CREATE EXTENSION IF NOT EXISTS <name>`, and create the database's listed extensions as a superuser in the migration test before it applies the migrations.
+    reason: The statement records the dependency in the schema. As the owner it passes only when provisioning created the extension, so a missing list entry fails in the test.
+    verification:
+      - method: inspection
+        shows: The first migration with a type or function of an extension opens with `CREATE EXTENSION IF NOT EXISTS`, and the setup of the migration test lets a superuser create the extensions from provisioning before the store opens.
+  database-052:
+    level: must
+    rule: Change an extension's version in one change that bumps the image's pin and runs `ALTER EXTENSION <name> UPDATE TO '<version>'` in provisioning.
+    reason: Postgres keeps the old catalog version after new files arrive, until `ALTER EXTENSION` runs. [`ALTER EXTENSION`](https://www.postgresql.org/docs/19/sql-alterextension.html)
+    verification:
+      - method: inspection
+        shows: One pull request has both the new pin in the build of the image and an `ALTER EXTENSION` with the same version in provisioning.
+  database-053:
+    level: must
+    rule: "Use an extension on a pooled connection without `LOAD` or a session `SET`: the server preloads any library that needs it, and provisioning sets any `search_path` the extension needs on the role with `ALTER ROLE ... IN DATABASE ... SET`."
+    reason: Transaction pooling drops session state between transactions. A role setting applies to each new server connection. [PgBouncer features](https://www.pgbouncer.org/features.html)
+    verification:
+      - method: inspection
+        shows: No query on the pool is a `LOAD` or a session `SET`, because the server's preload list has the library and the role's settings have the `search_path`.
+  database-054:
+    level: should
+    rule: Give each Apache Graph Extension (AGE) graph a lowercase `snake_case` name. The schema and label tables that AGE creates for a graph fall outside `database-002` to `database-027`.
+    reason: The Apache Graph Extension (AGE) names and shapes those tables itself, and a migration can't change them.
+    verification:
+      - method: inspection
+        shows: The graph name in each call of `create_graph` has only lowercase words with `_` between them.
+  database-055:
+    level: must
+    rule: Give each table the plural name of the resource that its rows represent. Match the noun in the API collection name, as in `agent_launches` for `/agent-launches`. Don't add `_records`, `_rows`, `_table`, `_data`, `_entries`, or `_items` merely to say the table holds rows.
+    reason: Every row is already a record. A generic suffix hides which resource the table holds.
+    verification:
+      - method: inspection
+        shows: The table has the noun of its collection in the API, or else the plural of what one row is, and no ending such as `_records` or `_data` that only says that it has rows.
+  database-056:
+    level: should
+    rule: When a table belongs to another resource, prefix its name with that resource's singular name, as in `agent_session_turns` for a table that belongs to `agent_sessions`.
+    reason: The prefix tells a reader which resource the rows belong to.
+    verification:
+      - method: inspection
+        shows: If each row is a part of one row in another table, as a turn is of a session, the name of the table starts with that other resource in the singular.
+  database-057:
+    level: must
+    rule: If the rest of a numeric column's name leaves the unit unclear, end the name with an accepted suffix from the [unit suffixes](../../content/docs/knowledge/engineering/guides/database.md#unit-suffixes) table. Put the smallest named part last, as in `cost_estimate_usd_micros`, `size_bytes`, and `timeout_ms`. Never use a disallowed suffix from that table. For money storage, see `database-018`.
+    reason: A reader can tell which unit, currency, and scale a column uses. Seconds don't look like milliseconds, bits don't look like bytes, and a ratio doesn't look like a percentage.
+    verification:
+      - method: inspection
+        shows: Unless the rest of its name already makes the unit clear, each numeric column for a duration, a size, a rate, money, a count, or a fraction ends in a suffix from the second column of the [unit suffixes](../../content/docs/knowledge/engineering/guides/database.md#unit-suffixes) table, and no column ends in one from the third.
+  database-058:
+    level: must
+    rule: Store a duration as `bigint`, never `interval`.
+    reason: A Postgres `interval` can include months, which vary in length. An integer count in a fixed unit makes elapsed time unambiguous.
+    verification:
+      - method: inspection
+        shows: Each column for a length of time is a `bigint`, and no migration uses the type `interval`.
+  database-059:
+    level: should
+    rule: Use `_ms` by default for duration columns, and use `_seconds` or `_days` only for coarse settings such as TTLs and retention.
+    reason: Using one default unit avoids unnecessary conversions between duration columns, and coarse settings are still easy to read.
+    verification:
+      - method: inspection
+        shows: The name of a duration column ends in `_ms`, unless people set the value in whole seconds or days, such as how long to keep data.
+  database-060:
+    level: must
+    rule: Hold the server's lock on its database as a session advisory lock, over a direct connection that bypasses any connection pool.
+    reason: The lock has to start and end with one server's session. This is an exception for session state like the one for migrations in `database-040`, and `database-043` covers only pooled connections.
+    verification:
+      - method: test
+        program: //internal/adapter/outbound/store/postgres:postgres_test
+        shows: A second session can't take the lock on the Postgres of the CI step `Run store contracts on Postgres 18` until the first one ends, and an address that leads through PgBouncer is an error, but without `AFAKT_TEST_POSTGRES` the test skips and still passes.
+      - method: test
+        program: //internal/bootstrap/server:server_test
+        shows: With PgBouncer in its database address in the same CI step, a server takes the lock over the direct address and a second server doesn't start, but without `AFAKT_TEST_SERVER_POSTGRES` the test skips and still passes.
+x-afakt-exceptions:
+  - "`database-020`: `secret_audit_events.secret_id` doesn't declare a foreign key, because an entry can precede its secret's record and remains after that record is gone."
+  - "`database-012`: a singleton `schema_info` table stores one row. It may use `id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)`, because the fixed key keeps it to one row."
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/database.md
