@@ -1,0 +1,106 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import "../terms/terms.css"
+import { status } from "@afakt/starlight-theme/status.mjs"
+import { areaLabel, compareTitles, letter, synonyms, type Alias, type Term } from "../terms/model"
+
+interface Props { terms: Term[]; aliases: Alias[] }
+const { terms, aliases } = Astro.props
+const rows = [...terms, ...aliases].sort((a, b) => compareTitles(a.data.title, b.data.title))
+const letters = Map.groupBy(rows, row => letter(row.data.title))
+const labels = (term: Term, state: string) => synonyms(term, state).map(name => name.label)
+const also = (term: Term) => [...term.shortForms, ...labels(term, "admitted")]
+const names = (term: Term) => [term.data.title, ...also(term), ...term.formerNames, ...labels(term, "deprecated")]
+const badge = (term: Term) => status("Term", term.data["x-afakt-term-status"])
+const anchor = (key: string) => "letter-" + (key === "#" ? "other" : key.toLowerCase())
+---
+<div class="term-list not-content" data-term-list data-pagefind-ignore>
+  <nav aria-label="Letters">
+    <ul>{[...letters.keys()].map(key => <li><a href={"#" + anchor(key)}>{key}</a></li>)}</ul>
+  </nav>
+  {[...letters].map(([key, rows]) => (
+    <section aria-labelledby={anchor(key)}>
+      <h2 id={anchor(key)}>{key}</h2>
+      <dl>
+        {rows.map(row => "target" in row ? (
+          <div>
+            <dt><a href={row.href}>{row.data.title}</a></dt>
+            <dd>{row.data["x-afakt-alias-kind"] === "former-name" ? "Now called " : "See "}<a href={row.target.href}>{row.target.data.title}</a></dd>
+          </div>
+        ) : (
+          <div data-names={JSON.stringify(names(row))} data-areas={row.data.tags.join(" ")}>
+            <dt>
+              <a href={row.href}>{row.data.title}</a>
+              {row.data["x-afakt-term-status"] !== "approved" && (
+                <span class="page-status-badge" data-variant={badge(row).variant}>{badge(row).label}</span>
+              )}
+            </dt>
+            {also(row).length > 0 && <dd class="term-names">Also: {also(row).join(", ")}</dd>}
+            {row.formerNames.length > 0 && <dd class="term-names">Formerly: {row.formerNames.join(", ")}</dd>}
+            {labels(row, "deprecated").length > 0 && <dd class="term-names">Don't use: {labels(row, "deprecated").join(", ")}</dd>}
+            <dd data-definition>{row.data.description}</dd>
+            {row.replacements.map(next => <dd>Use <a href={next.href}>{next.data.title}</a> instead.</dd>)}
+            <dd class="term-areas">{row.data.tags.map(areaLabel).join(", ")}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ))}
+  <section data-term-results aria-labelledby="matching-terms" hidden>
+    <h2 id="matching-terms">Matching terms</h2>
+    <dl></dl>
+  </section>
+</div>
+
+<script>
+  import { rank } from "../terms/filter"
+
+  const filter = document.querySelector<HTMLElement>("[data-term-filter]")!
+  const list = document.querySelector<HTMLElement>("[data-term-list]")!
+  const form = filter.querySelector("form")!
+  const status = filter.querySelector<HTMLElement>("[role=status]")!
+  const clear = filter.querySelector<HTMLButtonElement>("button")!
+  const results = list.querySelector<HTMLElement>("[data-term-results]")!
+  const browse = [...list.children].filter(child => child !== results) as HTMLElement[]
+  const rows = [...list.querySelectorAll<HTMLElement>("[data-names]")].map(element => ({
+    element, home: element.parentElement!, next: element.nextElementSibling,
+    names: JSON.parse(element.dataset.names!) as string[],
+    text: element.querySelector("[data-definition]")!.textContent,
+    areas: element.dataset.areas!.split(" "),
+  }))
+  const query = form.elements.namedItem("q") as HTMLInputElement
+  const boxes = [...form.querySelectorAll<HTMLInputElement>("[name=area]")]
+
+  function apply() {
+    const areas = boxes.filter(box => box.checked).map(box => box.value)
+    const q = query.value.trim()
+    const active = q !== "" || areas.length > 0
+    for (const row of rows.toReversed()) row.home.insertBefore(row.element, row.next)
+    const found = rows.map(row => ({ row, order: rank(row, q, areas) })).filter(({ order }) => order >= 0)
+    if (active) results.querySelector("dl")!.replaceChildren(...found.sort((a, b) => a.order - b.order).map(({ row }) => row.element))
+    for (const element of browse) element.hidden = active
+    results.hidden = !active || found.length === 0
+    clear.hidden = !active
+    status.textContent = !active ? `${rows.length} terms`
+      : found.length ? `${found.length} of ${rows.length} terms` : "No matches in this view"
+    const url = new URL(location.href)
+    url.searchParams.delete("q")
+    url.searchParams.delete("area")
+    if (q) url.searchParams.set("q", q)
+    for (const area of areas) url.searchParams.append("area", area)
+    if (url.href !== location.href) history.replaceState(history.state, "", url)
+  }
+
+  const params = new URLSearchParams(location.search)
+  query.value = params.get("q") ?? ""
+  for (const box of boxes) box.checked = params.getAll("area").includes(box.value)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  query.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(apply, 150) })
+  form.addEventListener("change", event => { if (event.target !== query) apply() })
+  form.addEventListener("submit", event => { event.preventDefault(); clearTimeout(timer); apply() })
+  form.addEventListener("reset", () => { clearTimeout(timer); setTimeout(() => { apply(); query.focus() }) })
+  filter.hidden = false
+  apply()
+</script>

@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { areaLabel } from "../terms/model"
+
+interface Props { areas: { area: string; count: number }[] }
+const { areas } = Astro.props
+---
+<search class="term-filter not-content" data-term-filter hidden>
+  <form>
+    <label class="term-query">
+      <span>Filter terms</span>
+      <input name="q" type="search" autocomplete="off" spellcheck="false" />
+    </label>
+    <fieldset>
+      <legend>Areas</legend>
+      {areas.map(({ area, count }) => (
+        <label><input name="area" type="checkbox" value={area} /> {areaLabel(area)} <span class="term-count">({count})</span></label>
+      ))}
+    </fieldset>
+    <div class="term-result">
+      <p role="status"></p>
+      <button type="reset" hidden>Clear filters</button>
+    </div>
+  </form>
+</search>

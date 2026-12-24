@@ -1,0 +1,14 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import Content from "@afakt/starlight-d2/Content.astro"
+import type { StarlightRouteData } from "@astrojs/starlight/route-data"
+import TermBody from "./TermBody.astro"
+
+const { starlightRoute: route } = Astro.locals as { starlightRoute: StarlightRouteData }
+const { type } = route.entry.data
+---
+{type === "Term" || type === "Term Alias"
+  ? <TermBody><Content><slot /></Content></TermBody>
+  : <Content><slot /></Content>}

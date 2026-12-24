@@ -41,9 +41,9 @@ func defaults(defaultPort uint16) Config {
 	return Config{
 		Folders:         folders,
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
-		PostgresPasswordFile: "",
-		NATSCredsFile:        "",
-		WebhookSecretFile:    "",
+		PostgresDirectURL: "", PostgresPasswordFile: "",
+		NATSCredsFile:     "",
+		WebhookSecretFile: "",
 
 		Port:   defaultPort,
 		Source: "default",
@@ -180,7 +180,7 @@ func CheckAddressFlag(name, value string) error { return checkAddress(nil, name,
 
 func checkAddress(invalid error, name, value string) error {
 	switch {
-	case name == "postgres-url" && value != "":
+	case strings.HasPrefix(name, "postgres-") && value != "":
 		return errors.Join(invalid, checkPostgresURL(value))
 	case name == "nats-url" && strings.ContainsAny(value, "@?#"):
 		return errNATS
@@ -200,6 +200,7 @@ func (c *Config) addressSettings() []addressSetting {
 		{"temporal-namespace", "AFAKT_TEMPORAL_NAMESPACE", &c.TemporalNamespace},
 		{"postgres-url", "AFAKT_POSTGRES_URL", &c.PostgresURL},
 		{"nats-url", "AFAKT_NATS_URL", &c.NATSURL},
+		{"postgres-direct-url", "AFAKT_POSTGRES_DIRECT_URL", &c.PostgresDirectURL},
 	}
 }
 
@@ -281,11 +282,14 @@ type Addresses struct {
 	TemporalNamespace string `toml:"temporal_namespace"`
 	PostgresURL       string `toml:"postgres_url"`
 	NATSURL           string `toml:"nats_url"`
+	// PostgresDirectURL reaches the database of PostgresURL without a pooler.
+	PostgresDirectURL string `toml:"postgres_direct_url"`
 }
 
 var (
-	errPostgres = errors.New("--postgres-url rejects passwords, use AFAKT_POSTGRES_PASSWORD_FILE")
-	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDENTIALS_FILE")
+	errPostgres = errors.New("--postgres-url and --postgres-direct-url reject passwords, " +
+		"use AFAKT_POSTGRES_PASSWORD_FILE")
+	errNATS = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDENTIALS_FILE")
 )
 
 func checkPostgresURL(raw string) error {

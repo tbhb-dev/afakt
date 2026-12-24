@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "githubapp",
+    srcs = ["githubapp.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubapp",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/port",
+        "//vendor/github.com/golang-jwt/jwt/v5:jwt",
+    ],
+)
+
+go_test(
+    name = "githubapp_test",
+    srcs = ["githubapp_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":githubapp",
+        "//internal/domain/port",
+        "//vendor/github.com/golang-jwt/jwt/v5:jwt",
+    ],
+)

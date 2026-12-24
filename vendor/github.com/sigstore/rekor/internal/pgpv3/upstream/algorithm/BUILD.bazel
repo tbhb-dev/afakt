@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "algorithm",
+    srcs = ["hash.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/internal/pgpv3/upstream/algorithm",
+    importpath = "github.com/sigstore/rekor/internal/pgpv3/upstream/algorithm",
+    visibility = ["//vendor/github.com/sigstore/rekor:__subpackages__"],
+)

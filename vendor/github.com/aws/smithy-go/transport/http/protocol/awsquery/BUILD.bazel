@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "awsquery",
+    srcs = ["awsquery.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/transport/http/protocol/awsquery",
+    importpath = "github.com/aws/smithy-go/transport/http/protocol/awsquery",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go",
+        "//vendor/github.com/aws/smithy-go/internal/eventstream",
+        "//vendor/github.com/aws/smithy-go/internal/sync",
+        "//vendor/github.com/aws/smithy-go/traits",
+        "//vendor/github.com/aws/smithy-go/transport/http",
+        "//vendor/github.com/aws/smithy-go/transport/http/protocol/internal/query",
+        "//vendor/github.com/aws/smithy-go/transport/http/protocol/internal/xml",
+    ],
+)

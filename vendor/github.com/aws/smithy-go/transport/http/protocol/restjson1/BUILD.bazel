@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "restjson1",
+    srcs = ["restjson1.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/transport/http/protocol/restjson1",
+    importpath = "github.com/aws/smithy-go/transport/http/protocol/restjson1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go",
+        "//vendor/github.com/aws/smithy-go/internal/eventstream",
+        "//vendor/github.com/aws/smithy-go/internal/serde",
+        "//vendor/github.com/aws/smithy-go/internal/sync",
+        "//vendor/github.com/aws/smithy-go/io",
+        "//vendor/github.com/aws/smithy-go/transport/http",
+        "//vendor/github.com/aws/smithy-go/transport/http/protocol/internal/httpbinding",
+        "//vendor/github.com/aws/smithy-go/transport/http/protocol/internal/json",
+    ],
+)

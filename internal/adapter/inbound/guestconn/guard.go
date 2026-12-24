@@ -35,8 +35,8 @@ var perSecond = map[byte]struct { //nolint:gochecknoglobals // a table that noth
 	limit int
 	name  string
 }{
-	frameHeaders:  {512, "HEADERS"}, // stream starts and trailers
-	frameReset:    {64, "RST_STREAM"},
+	frameHeaders:  {512, "HEADERS"},     // stream starts and trailers
+	frameReset:    {1056, "RST_STREAM"}, // four times the measured peak of 264
 	frameSettings: {16, "SETTINGS"},
 	framePing:     {32, "PING"}, // but for one right after each reset
 }

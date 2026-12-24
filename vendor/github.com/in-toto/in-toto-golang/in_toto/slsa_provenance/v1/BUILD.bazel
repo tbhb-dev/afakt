@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "slsa_provenance",
+    srcs = ["provenance.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/v1",
+    importpath = "github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/v1",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/common"],
+)

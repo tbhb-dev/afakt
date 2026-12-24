@@ -283,16 +283,14 @@ A prototype on a Mac passed the tests with images, capabilities, and attacks, an
 
 ## In the first iteration
 
-A workload has one container. `afakt-guest-init`, process 1 of the guest, starts and signals it with containerd's Go client. It starts each other command with `ctr`, the command-line client of containerd. [The path of a command](command-path.md) describes it.
+A workload has one container. `afakt-guest-init`, process 1 of the guest, starts and signals it, and each command beside it, with containerd's Go client. [The path of a command](command-path.md) describes it.
 
 - **Process 1 in the container** is the container's own command already. A workload without one runs a program from the image that waits.
 - **The virtual machine stays up** after the command has ended, but `exec` refuses to work then.
-- **A command** runs through `ctr tasks exec`, with the settings of the container. When it ends, its children in the container can stay.
+- **A command** starts through the launcher, as user 1000 and without capabilities. Its working folder is the main process's, unless the request names one. When it ends, its children in the container stay.
 - **Output** goes to a file for each command in the guest's `/run`. It stays until the guest ends.
 - **The main process and all other calls share 16 places.** [Issue 632](https://github.com/tbhb-dev/afakt/issues/632) tracks the missing error message.
-- **There's no launcher,** no Landlock, and no `catatonit`.
-
-The Go client replaces the rest of `ctr` together with the new guest connection. The launcher and `catatonit` come after that.
+- **The main process doesn't start through the launcher.** There's no Landlock and no `catatonit`.
 
 ## Open questions
 

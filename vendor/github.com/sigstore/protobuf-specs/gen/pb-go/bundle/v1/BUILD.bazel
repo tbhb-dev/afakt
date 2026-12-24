@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bundle",
+    srcs = ["sigstore_bundle.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1",
+    importpath = "github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/dsse",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1:rekor",
+        "//vendor/google.golang.org/genproto/googleapis/api/annotations",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)
