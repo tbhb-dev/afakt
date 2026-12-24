@@ -69,5 +69,5 @@ func ExampleIsViolation() {
 	// not counted: guest was too slow on the control stream
 	// counted, act=false: guest exceeded a connection limit
 	// not counted: EOF
-	// counted, act=true: guest broke the rules of the control stream
+	// counted, act=true: guest broke the rules of the protocol
 }

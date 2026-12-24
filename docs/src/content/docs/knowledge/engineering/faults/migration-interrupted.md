@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26g2eapaf555azdtd3j5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T03:58:53Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -56,7 +56,7 @@ On SQLite, killing the server during a step should do the same, but nobody has t
 
 ## Prevention
 
-If a step fails, the database undoes the whole step. The tables are then as they were. On PostgreSQL, servers that start together take turns, and a server that stops partway leaves nothing behind. On SQLite, neither is true.
+If a step fails, the database undoes the whole step. The tables are then as they were. On PostgreSQL, servers that start together take turns, and a server that stops partway doesn't leave anything behind. On SQLite, neither is true.
 
 Both stores have tests for a failed migration. The test for concurrent opens covers PostgreSQL alone. SQLite's migration lock belongs to the driver instance in one process.
 

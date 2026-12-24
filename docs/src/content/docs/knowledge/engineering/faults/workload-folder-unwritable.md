@@ -18,7 +18,7 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [prepare, provider, create]
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [Launch, spawn]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

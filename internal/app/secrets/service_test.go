@@ -370,6 +370,87 @@ func TestGrantNeedsAuditAndState(t *testing.T) {
 	}
 }
 
+func TestGrantForProfile(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range secret.Types() {
+		fix := newFixture()
+
+		record, err := fix.add(t, kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		grant, err := fix.service.GrantForProfile(t.Context(), record.ID)
+
+		var want secret.AuditEntry
+
+		want.Event, want.SecretID, want.Version = secret.Granted, record.ID, record.Version
+		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
+
+		switch {
+		case kind == secret.GitHubAppKey:
+			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
+				t.Errorf("%s: %v", kind, err)
+			}
+		case err != nil || string(grant.Value()) != madeUpValue:
+			t.Errorf("%s: %v", kind, err)
+		case fix.database.entries[1] != want:
+			t.Errorf("%s: entries %+v, want %+v", kind, fix.database.entries, want)
+		}
+
+		fix.check(t, 1, grant, record, err)
+	}
+}
+
+func TestGrantForProfileRefuses(t *testing.T) {
+	t.Parallel()
+
+	state := func(state secret.State) func(fixture, secret.Secret) {
+		return func(fix fixture, record secret.Secret) {
+			record.State = state
+			fix.database.records[record.ID] = record
+		}
+	}
+
+	for name, test := range map[string]struct {
+		breaks func(fixture, secret.Secret)
+		want   error
+	}{
+		"deleted":        {state(secret.Deleted), secret.ErrNotFound},
+		"needs rotation": {state(secret.NeedsRotation), secrets.ErrUnusable},
+		"missing":        {state(secret.Missing), secrets.ErrUnusable},
+		"no audit log": {
+			func(fix fixture, _ secret.Secret) { fix.database.logErr = errDown },
+			secrets.ErrAuditUnavailable,
+		},
+		"no lock": {
+			func(fix fixture, _ secret.Secret) { fix.lock.err = port.ErrServerLockLost },
+			port.ErrServerLockLost,
+		},
+	} {
+		fix := newFixture()
+
+		record, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		test.breaks(fix, record)
+		// A read of the locked store would answer differently.
+		fix.values.Fail(port.ErrSecretStoreLocked)
+
+		grant, err := fix.service.GrantForProfile(t.Context(), record.ID)
+		if !errors.Is(err, test.want) || errors.Is(err, port.ErrSecretStoreLocked) ||
+			grant.ID != "" || len(fix.database.entries) != 1 {
+			t.Errorf("%s: %v, entries %+v", name, err, fix.database.entries)
+		}
+
+		fix.values.Fail(nil)
+		fix.check(t, 1, grant, err)
+	}
+}
+
 func created(id string) secret.AuditEntry {
 	var entry secret.AuditEntry
 

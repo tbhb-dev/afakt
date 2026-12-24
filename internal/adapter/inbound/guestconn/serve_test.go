@@ -296,6 +296,8 @@ func TestSilentGuests(t *testing.T) {
 			t.Errorf("silent connection after %v: %v", time.Since(began), err)
 		}
 
+		synctest.Wait() // until the host has freed the silent connection's slot
+
 		// Only four connections without a hello are open at once.
 		for range 3 {
 			_ = machine.dial()

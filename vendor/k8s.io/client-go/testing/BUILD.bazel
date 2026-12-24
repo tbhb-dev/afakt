@@ -4,6 +4,7 @@ vendored_library(
     name = "testing",
     srcs = [
         "actions.go",
+        "doc.go",
         "fake.go",
         "fixture.go",
         "interface.go",

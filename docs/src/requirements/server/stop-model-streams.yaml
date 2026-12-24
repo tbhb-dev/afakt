@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - gateways
+x-afakt-id: 01mak76y9eexktythf2n2r5kk0
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a launch ends
+  system: server
+  shall: close every model stream of that launch within one second
+x-afakt-reason: A long answer can go on using the account after the operator has stopped the work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+    - "../../needs/decide-spending.yaml"
+x-afakt-verification:
+  answer-in-progress:
+    method: test
+    level: whole
+    shows: One second after the end of a launch, the provider sees the connection of a half-finished answer closed.
+  waiting-request:
+    method: test
+    level: part
+    shows: A request that still waits for its answer ends within one second too.

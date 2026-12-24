@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ttrpcutil",
+    srcs = ["client.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/ttrpcutil",
+    importpath = "github.com/containerd/containerd/v2/pkg/ttrpcutil",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/ttrpc/events/v1:events",
+        "//vendor/github.com/containerd/containerd/v2/pkg/dialer",
+        "//vendor/github.com/containerd/ttrpc",
+    ],
+)
