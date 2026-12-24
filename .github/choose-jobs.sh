@@ -106,7 +106,7 @@ mac_signing() {
   after=$(signature_rule HEAD) || true
   [[ $before == "$after" ]] || return 0
   paths "kind('source file', labels(srcs, //:signature_test + $signed)) +
-    buildfiles(//cmd/afakt:afakt + $signed)" || return 0
+    buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
 }
 

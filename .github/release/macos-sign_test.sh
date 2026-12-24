@@ -8,7 +8,7 @@ set -euo pipefail
 
 script=.github/release/macos-sign.sh
 entitlements=images/vm-base/vz.plist
-programs=(afakt afakt-workload afaktup)
+programs=(afakt afakt-server afakt-workload afaktup)
 # The programs that start virtual machines.
 machines='afakt afakt-workload'
 dir=$(mktemp -d)
@@ -90,7 +90,8 @@ done
 
 unsigned=('Developer ID certificate' notarization)
 lacking=('afakt: virtualization entitlement' 'afakt-workload: virtualization entitlement')
-unwanted='afaktup: unwanted virtualization entitlement'
+unwanted=('afakt-server: unwanted virtualization entitlement'
+  'afaktup: unwanted virtualization entitlement')
 adhoc dev.tbhb "$machines" "$entitlements" --options runtime
 refused "${unsigned[@]}" team
 adhoc dev.other "$machines" "$entitlements" --options runtime
@@ -100,14 +101,19 @@ refused "${unsigned[@]}" team 'hardened runtime'
 adhoc dev.tbhb '' "$entitlements" --options runtime
 refused "${unsigned[@]}" team "${lacking[@]}"
 adhoc dev.tbhb "${programs[*]}" "$entitlements" --options runtime
-refused "${unsigned[@]}" team "$unwanted"
+refused "${unsigned[@]}" team "${unwanted[@]}"
 cat >"$dir/string-entitlement.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>com.apple.security.virtualization</key><string>true</string></dict></plist>
 PLIST
 adhoc dev.tbhb "${programs[*]}" "$dir/string-entitlement.plist" --options runtime
-refused "${unsigned[@]}" team "${lacking[@]}" "$unwanted"
+refused "${unsigned[@]}" team "${lacking[@]}" "${unwanted[@]}"
+# Only a key gives an entitlement, and not a value with the same text.
+sed 's|<key>.*</string>|<key>other</key><string>com.apple.security.virtualization</string>|' \
+  "$dir/string-entitlement.plist" >"$dir/value.plist"
+adhoc dev.tbhb "${programs[*]}" "$dir/value.plist" --options runtime
+refused "${unsigned[@]}" team "${lacking[@]}"
 
 security create-keychain -p kept "$dir/kept.keychain-db"
 security list-keychains -d user -s "$dir/kept.keychain-db"
@@ -125,6 +131,7 @@ mkdir "$dir/bin"
 cat >"$dir/bin/xcrun" <<'EOF2'
 #!/bin/sh
 if [ "$2" = log ]; then echo "Apple's log"; exit 0; fi
+unzip -Z1 "$3" >"$HOME/submitted"
 printf '{"id":"1","status":"%s"}' "$STATUS"
 exit "$CODE"
 EOF2
@@ -144,3 +151,7 @@ released Invalid 0 "Apple's log"
 released Invalid 0 "didn't accept the programs (status: Invalid)"
 released 'In Progress' 1 "didn't accept the programs (status: none)"
 released Accepted 0 '::error::afakt: notarization'
+# ditto can add a file of its own, such as ._afakt-darwin_arm64, for attributes.
+submitted=$(sed -nE 's|^(\./)?([a-z-]+)-darwin_arm64$|\2|p' "$HOME/submitted" | sort)
+expected=$(printf '%s\n' "${programs[@]}" | sort)
+[[ $submitted == "$expected" ]] || fail 'submitted other programs' "$submitted"

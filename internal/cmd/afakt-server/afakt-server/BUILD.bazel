@@ -13,7 +13,9 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/bootstrap/server",
+        "//internal/cmdutil",
         "//internal/cmdutil/service",
+        "//internal/support/program",
     ],
 )
 
