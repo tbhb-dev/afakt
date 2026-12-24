@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafxg3z6f4s8z619yg9q57fa
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: "`run` ends before the command and nobody asked to detach"
+  if: '`run` ends or loses its connection for 30 seconds before the command ends, and nobody asked to detach'
   system: supervisor
   shall: stop the command
 x-afakt-reason: "People run one command with `run` and wait for it, so they expect it to end when they close the terminal."
@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: After the terminal closes, the command doesn't run any more.
+  lost-connection:
+    method: test
+    level: whole
+    shows: The network to a server breaks for a minute. The command of a `run` ends within a minute after the break began.

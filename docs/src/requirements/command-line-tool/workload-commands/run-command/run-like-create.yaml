@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqytef429h07fcbre8cd5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: '`run` makes its workload'
+  system: run command
+  shall: take the same options as `create`, and fail in the same cases
+x-afakt-reason: Someone who knows one of the two commands shouldn't have to learn the other.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  same-tests:
+    method: test
+    level: whole
+    shows: The tests of `create` for options, images, and errors pass with `run` too.

@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksvdn5fdeaz87vkkj5sxfs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives `exec` or `run` the `-t` flag
+  system: workload commands
+  shall: pass keys and control sequences unchanged between the terminal and the command
+x-afakt-reason: An editor or a prompt needs the whole terminal, and the person has asked for it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  python-prompt:
+    method: test
+    level: whole
+    shows: At the prompt of `python3`, `Ctrl+C` gives a new prompt, and the program still runs.
+  editor:
+    method: test
+    level: whole
+    shows: '`exec -it` with `vi` shows the file, and the arrow keys move the cursor.'

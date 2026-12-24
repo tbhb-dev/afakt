@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafxg3zjetrsc263dq24m0z7
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a workload doesn't answer for 60 seconds
+  if: a workload doesn't answer for 60 seconds while the computer is awake
   system: exec command
   shall: fail with an error that has the ID of the workload
 x-afakt-reason: A command that waits forever holds up a script, and tells nobody that the workload doesn't answer. After 30 seconds without a connection, a workload shuts itself down, so after 60 no answer comes anymore.

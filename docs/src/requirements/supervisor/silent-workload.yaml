@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqytjf42va4s2n8vwvcwb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload hasn't answered for more than 30 seconds while the computer was awake
+  system: supervisor
+  shall: end the workload and keep its files
+x-afakt-reason: Nobody can reach such a workload or stop its commands, and it still uses memory.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  frozen-guest:
+    method: test
+    level: whole
+    shows: A minute after the guest's kernel stops, the virtual machine doesn't run any more, and the files are still there.

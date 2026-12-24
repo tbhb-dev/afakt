@@ -5,9 +5,10 @@ tags:
 x-afakt-id: 01mafxg3zhf0hbk02kvbaqvs2h
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person interrupts `exec` with Ctrl-C
+  where: a person leaves out `-t`
+  when: a person interrupts `exec` with Ctrl-C or ends it with a `SIGTERM`
   system: exec command
-  shall: end the command in the workload
+  shall: pass the signal to the command, and end the command if it still runs 3 seconds later
 x-afakt-reason: Someone who presses Ctrl-C expects the work to stop, not to go on out of sight.
 x-afakt-relations:
   derived-from:
@@ -30,3 +31,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: It works in a workload that has reached its limit on commands.
+  cleans-up:
+    method: test
+    level: whole
+    shows: A command that deletes its lock file on an interrupt has deleted the file.
+  terminate:
+    method: test
+    level: whole
+    shows: After a `SIGTERM` to `exec`, the command doesn't run any more.

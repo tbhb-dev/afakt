@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqyt8ehatbprja1benw95
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the program of a command doesn't exist or can't run
+  system: exec command
+  shall: return the exit status 127 for a missing program, and 126 for one that can't run
+x-afakt-reason: With 125, a script would try a typing mistake again, as if afakt had failed.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  missing:
+    method: test
+    level: whole
+    shows: '`exec` with the program `no-such-program` returns 127.'
+  not-executable:
+    method: test
+    level: whole
+    shows: '`exec` with a text file that isn''t executable returns 126.'
