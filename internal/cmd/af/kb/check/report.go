@@ -208,17 +208,10 @@ func (s summary) encode(format string) ([]byte, error) {
 func (s summary) text() []byte {
 	var out bytes.Buffer
 
-	fmt.Fprintf(
-		&out,
-		"%d %s and %d advice on %d %s. Checked %d %s.",
-		s.Errors,
-		cmdutil.Plural(s.Errors, "error"),
-		s.Advice,
-		s.pages,
-		cmdutil.Plural(s.pages, "page"),
-		s.PagesChecked,
-		cmdutil.Plural(s.PagesChecked, "page"),
-	)
+	plural := cmdutil.Plural
+	fmt.Fprintf(&out, "%d %s and %d advice on %d %s. Checked %d %s.",
+		s.Errors, plural(s.Errors, "error"), s.Advice, s.pages, plural(s.pages, "page"),
+		s.PagesChecked, plural(s.PagesChecked, "page"))
 
 	if s.Hint != "" {
 		fmt.Fprintf(&out, " Showing %d of %d findings. %s", s.Shown, s.Total, s.Hint)

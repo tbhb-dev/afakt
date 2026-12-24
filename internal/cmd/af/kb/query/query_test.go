@@ -118,13 +118,7 @@ func TestLimit(t *testing.T) {
 			unreadable, results int
 			some                bool // Whether some results fit.
 		}{{0, 500, true}, {2000, 5, false}, {100, 500, true}} {
-			name := fmt.Sprintf(
-				"%s, %d unreadable files, %d results",
-				format,
-				row.unreadable,
-				row.results,
-			)
-			t.Run(name, func(t *testing.T) {
+			t.Run(fmt.Sprint(format, row), func(t *testing.T) {
 				t.Parallel()
 
 				answer := finds(numbered(row.unreadable, row.results))
