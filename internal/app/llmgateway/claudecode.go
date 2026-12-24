@@ -120,7 +120,7 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 	// A failed write means the harness is gone, and nobody is left to tell.
 	err := json.NewEncoder(writer).Encode(errorBody{
 		Type:  "error",
-		Error: errorDetail{Type: kind, Message: "afakt gateway: " + r.Error()},
+		Error: errorDetail{Type: kind, Message: "afakt LLM gateway: " + r.Error()},
 	})
 	if err != nil {
 		return

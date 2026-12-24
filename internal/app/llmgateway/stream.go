@@ -22,7 +22,7 @@ const (
 	requestTimeout = 5 * time.Minute
 	// writeTimeout is how long the caller has to take each piece of an answer.
 	writeTimeout     = 5 * time.Minute
-	gatewayError     = "Afakt-Gateway-Error"
+	gatewayError     = "Afakt-Llm-Gateway-Error"
 	upstreamRedirect = "upstream-redirect"
 	upstreamFailed   = "upstream-unreachable"
 	credentialEcho   = "credential-echo" //nolint:gosec // A code, not a credential.

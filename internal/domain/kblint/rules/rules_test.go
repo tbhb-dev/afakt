@@ -163,14 +163,46 @@ func TestBrokenLink(t *testing.T) {
 		{"mailto:missing.md", false},
 		{"bad%zz.md", false},
 	} {
-		page.Links = []kb.Link{{Target: row.target, At: kb.Span{Start: 2, End: 3}}}
+		checkLink(t, page, corpus, row.target, row.broken)
+	}
+}
 
-		got := corpusProblems(t, "link.broken", page, corpus)
-		if (len(got) != 0) != row.broken {
-			t.Errorf("%s: %+v", row.target, got)
-		} else if len(got) == 1 && (got[0].At != page.Links[0].At || got[0].Got != row.target) {
-			t.Errorf("link evidence: %+v", got)
-		}
+//nolint:exhaustruct_v5 // The fixtures contain paths and links only.
+func TestRecordLinks(t *testing.T) {
+	t.Parallel()
+
+	page := &kb.Page{Path: root + "guide/source.md"}
+	corpus := &kb.Corpus{
+		Pages: []*kb.Page{page, {Path: "docs/src/requirements/team/one item.yaml"}},
+	}
+
+	for _, row := range []struct {
+		target string
+		broken bool
+	}{
+		{"../../../requirements/team/one%20item.yaml?query#fragment", false},
+		{"../../../requirements/team/../team/lost.yaml#heading", true},
+		{"../../../constraints/lost.yaml", true},
+		{"../../../needs/lost.yaml", true},
+		{"../../../systems/lost.yaml", true},
+		{"../../../requirements-extra/lost.yaml", false},
+		{"../../../records/config.yaml", false},
+		{"../../../systems/lost.yml", false},
+	} {
+		checkLink(t, page, corpus, row.target, row.broken)
+	}
+}
+
+func checkLink(t *testing.T, page *kb.Page, corpus *kb.Corpus, target string, broken bool) {
+	t.Helper()
+
+	page.Links = []kb.Link{{Target: target, At: kb.Span{Start: 2, End: 3}}}
+
+	got := corpusProblems(t, "link.broken", page, corpus)
+	if (len(got) != 0) != broken {
+		t.Errorf("%s: %+v", target, got)
+	} else if len(got) == 1 && (got[0].At != page.Links[0].At || got[0].Got != target) {
+		t.Errorf("link evidence: %+v", got)
 	}
 }
 
