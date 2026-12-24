@@ -17,8 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-var errContainer = errors.New("container did not start")
-
 // refuse answers every request from the guest: the host serves none.
 func refuse(net.Conn, string, rpc.Request) error { return workload.ErrUnsupported }
 
@@ -42,7 +40,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 		}
 
 		if blob.Kind != doneFrame {
-			return fmt.Errorf("%s: %w", operation, workload.Error(blob.Data))
+			return fmt.Errorf("%w: %s", errContainer, blob.Reason())
 		}
 
 		fmt.Fprintln(os.Stderr, operation, time.Since(start))
@@ -58,7 +56,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 
 	err = waitForJob(session)
 	if err != nil {
-		return err
+		return refused(job, err)
 	}
 
 	err = b.ownWorkspace(session)
@@ -81,12 +79,27 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 	}
 
 	go func() {
-		defer close(ended)
+		status, known := follow(session, req, job)
+		close(ended)
 
-		follow(session, req, job, ".")
+		if known {
+			keepExit(session.CloseChan(), ".", status)
+		}
 	}()
 
 	return nil
+}
+
+// refused adds to err why the guest couldn't start the container, if it has said.
+func refused(job net.Conn, err error) error {
+	_ = job.SetReadDeadline(time.Now().Add(time.Second))
+
+	answer, readErr := rpc.Read(job)
+	if readErr != nil || answer.Kind != "error" {
+		return err
+	}
+
+	return fmt.Errorf("%w: %s", errContainer, answer.Reason())
 }
 
 func waitForJob(session rpc.Session) error {

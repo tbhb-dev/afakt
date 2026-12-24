@@ -1,0 +1,8 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "u64",
+    srcs = ["u64.go"],
+    importpath = "github.com/tetratelabs/wazero/internal/u64",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+)

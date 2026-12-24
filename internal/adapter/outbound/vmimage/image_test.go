@@ -144,6 +144,26 @@ func TestImageSecondFetchDownloadsNothing(t *testing.T) {
 	}
 }
 
+func TestImageDigestCachedOffline(t *testing.T) {
+	t.Parallel()
+
+	fix := newImageFixture(t)
+	fix.reference = fix.registry.Host() + "/" + imageRepo + "@" + fix.manifest.Digest.String()
+
+	err := fix.image(t.Context(), t)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Shut down the registry: a cached digest image must need no network at all.
+	fix.registry.Close()
+
+	err = fix.image(t.Context(), t)
+	if err != nil {
+		t.Fatalf("cached digest fetch hit the network: %v", err)
+	}
+}
+
 func TestImageSlowRegistry(t *testing.T) {
 	t.Parallel()
 

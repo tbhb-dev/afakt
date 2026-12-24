@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugin",
+    srcs = [
+        "plugin.go",
+        "plugin_linux.go",
+        "plugin_other.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/snapshots/erofs/plugin",
+    importpath = "github.com/containerd/containerd/v2/plugins/snapshots/erofs/plugin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/snapshots/erofs",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/docker/go-units",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/containerd/v2/plugins/snapshots/overlay/overlayutils",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/containerd/v2/plugins/snapshots/overlay/overlayutils",
+        ],
+        "//conditions:default": [],
+    }),
+)

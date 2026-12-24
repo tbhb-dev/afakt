@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "wasip1",
+    srcs = [
+        "args.go",
+        "clock.go",
+        "environ.go",
+        "errno.go",
+        "fs.go",
+        "poll.go",
+        "proc.go",
+        "random.go",
+        "rights.go",
+        "sched.go",
+        "sock.go",
+        "wasi.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/wasip1",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = ["//vendor/github.com/tetratelabs/wazero/experimental/sys"],
+)

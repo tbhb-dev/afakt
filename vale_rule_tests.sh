@@ -18,12 +18,13 @@ cd ..
 # Lint the test records with the real views and section patterns, but only the project rules, because the packages aren't here.
 # A view that no longer reads a field gives no error, so compare the lines that Vale reports with the ones that have the word.
 tree="$TEST_TMPDIR/tree"
-mkdir -p "$tree/docs/src"/{requirements,constraints,needs}
+mkdir -p "$tree/docs/src"/{requirements,constraints,needs,rules/engineering/go}
 cp -RL .vale "$tree/.vale"
 sed -E '/^(Packages|Vocab|[A-Za-z-]+\.[A-Za-z-]+) *=/d; /^  https:/d; s/^(BasedOnStyles = )Vale,.*/\1project/' .vale.ini >"$tree/.vale.ini"
 cp .vale/config/views/tests/requirement*.yaml "$tree/docs/src/requirements"
 cp .vale/config/views/tests/constraint*.yaml "$tree/docs/src/constraints"
 cp .vale/config/views/tests/need*.yaml "$tree/docs/src/needs"
+cp .vale/config/views/tests/rules.yaml "$tree/docs/src/rules/engineering/go"
 cd "$tree"
 grep -rin terminate docs/src | grep -v '# not prose' | cut -d: -f1,2 | sort >expected
 "$vale" --no-global --no-exit --output=line docs/src >report

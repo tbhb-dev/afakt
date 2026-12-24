@@ -83,7 +83,7 @@ func (plan boot) stageImages() (boot, error) {
 
 // Unmanaged digest fixtures supply their own complete offline assets.
 func (plan boot) offline() bool {
-	return !plan.Managed && strings.Contains(plan.Spec.ImageRef, "@sha256:")
+	return !plan.Managed && strings.HasPrefix(plan.Spec.ImageRef, "alpine@sha256:")
 }
 
 // prepareAssets fetches and verifies the images for the workload directory dir.
@@ -226,7 +226,7 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 		func(ctx context.Context) error {
 			var err error
 
-			image, err = plan.fetchBase(ctx, dir, from)
+			image, err = plan.fetchContainer(ctx, dir, from)
 
 			return err
 		})
@@ -282,25 +282,29 @@ func fetchVM(ctx context.Context, dir string, from source) error {
 	)
 }
 
-// fetchBase puts the layout of the workload's image into dir and returns the
+// fetchContainer puts the layout of the container image into dir and returns the
 // image's name.
-func (plan boot) fetchBase(ctx context.Context, dir string, from source) (string, error) {
+func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (string, error) {
 	layout := filepath.Join(dir, "oci")
-
 	base, builtIn := builtInBase(plan.Spec.ImageRef)
+	name, target := base, baseReference(from.prefix, base)
+
 	if !builtIn {
-		// The operator's own layout holds any other image.
-		return plan.Spec.ImageRef, errors.Join(
-			os.Symlink(filepath.Join(plan.Assets, "oci"), layout),
-		)
+		if !strings.Contains(plan.Spec.ImageRef, "/") {
+			// The operator's own layout holds any other local fixture.
+			return plan.Spec.ImageRef, errors.Join(
+				os.Symlink(filepath.Join(plan.Assets, "oci"), layout),
+			)
+		}
+
+		name, _, _ = strings.Cut(plan.Spec.ImageRef, "@")
+		target = plan.Spec.ImageRef
 	}
 
-	digest, err := from.fetcher.Image(
-		ctx, baseReference(from.prefix, base), runtime.GOARCH, layout,
-	)
+	digest, err := from.fetcher.Image(ctx, target, runtime.GOARCH, layout)
 	if err != nil {
 		return "", errors.Join(err)
 	}
 
-	return base + "@" + digest, nil
+	return name + "@" + digest, nil
 }

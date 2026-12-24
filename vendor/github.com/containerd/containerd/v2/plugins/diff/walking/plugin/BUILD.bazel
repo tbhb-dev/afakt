@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugin",
+    srcs = ["plugin.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/diff/walking/plugin",
+    importpath = "github.com/containerd/containerd/v2/plugins/diff/walking/plugin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/diff",
+        "//vendor/github.com/containerd/containerd/v2/core/diff/apply",
+        "//vendor/github.com/containerd/containerd/v2/core/metadata",
+        "//vendor/github.com/containerd/containerd/v2/core/mount",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/diff/walking",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+    ],
+)

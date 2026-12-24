@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "deck",
+    srcs = ["deck.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/google/deck",
+    importpath = "github.com/google/deck",
+    visibility = ["//visibility:public"],
+)

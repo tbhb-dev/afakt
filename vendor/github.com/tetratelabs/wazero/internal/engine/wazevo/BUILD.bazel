@@ -1,0 +1,47 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "wazevo",
+    srcs = [
+        "call_engine.go",
+        "engine.go",
+        "engine_cache.go",
+        "entrypoint_amd64.go",
+        "entrypoint_arm64.go",
+        "entrypoint_other.go",
+        "hostmodule.go",
+        "isa_amd64.go",
+        "isa_arm64.go",
+        "isa_other.go",
+        "memmove.go",
+        "module_engine.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/engine/wazevo",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/api",
+        "//vendor/github.com/tetratelabs/wazero/experimental",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/backend",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/frontend",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/ssa",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/wazevoapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/expctxkeys",
+        "//vendor/github.com/tetratelabs/wazero/internal/filecache",
+        "//vendor/github.com/tetratelabs/wazero/internal/internalapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/platform",
+        "//vendor/github.com/tetratelabs/wazero/internal/u32",
+        "//vendor/github.com/tetratelabs/wazero/internal/u64",
+        "//vendor/github.com/tetratelabs/wazero/internal/version",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasm",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasmdebug",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasmruntime",
+    ] + select({
+        "@rules_go//go/platform:amd64": [
+            "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/backend/isa/amd64",
+        ],
+        "@rules_go//go/platform:arm64": [
+            "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/backend/isa/arm64",
+        ],
+        "//conditions:default": [],
+    }),
+)

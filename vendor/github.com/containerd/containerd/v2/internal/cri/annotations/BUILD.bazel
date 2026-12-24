@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "annotations",
+    srcs = ["annotations.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cri/annotations",
+    importpath = "github.com/containerd/containerd/v2/internal/cri/annotations",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = ["//vendor/k8s.io/cri-api/pkg/apis/runtime/v1:runtime"],
+)

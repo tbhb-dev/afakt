@@ -28,14 +28,16 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [-- COMMAND [ARG...]]
 ```
 
 ## Description
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only what changed. It downloads the VM image and the container image together. If one download fails, the other stops too. When standard error is a terminal, one line there shows the progress of both.
+Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images and images without a build for this Mac's CPU. It also refuses images with `ENTRYPOINT` or a `USER` other than `1000` or `1000:1000`.
+
+The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only what changed. For a container image given by digest, when the cache already stores its manifest and layers, the command doesn't use the network for that image. It still resolves the VM image tag. It downloads the VM image and the container image together. If one download fails, the other stops too. When standard error is a terminal, one line there shows the progress of both.
 
 A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
 
@@ -54,6 +56,9 @@ The command doesn't get any input, and no command shows its output yet.
 
 ## Options
 
+`--image REF`
+: Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
+
 `--local`
 : Run the workload on this Mac, without a server. Required.
 
@@ -63,7 +68,7 @@ The command doesn't get any input, and no command shows its output yet.
 : `afakt` created the workload. Its command might already have ended.
 
 `1`
-: The workload didn't start.
+: The workload didn't start. If the virtual machine said why it couldn't start the container, the error has that reason.
 
 ## Examples
 
@@ -77,6 +82,12 @@ Run one command as the workload's main process:
 
 ```sh
 id=$(afakt workload create --local -- sh -c 'echo done > /workspace/result; sleep 600')
+```
+
+Create a workload from Debian:
+
+```sh
+id=$(afakt workload create --local --image debian:stable)
 ```
 
 ## See also
