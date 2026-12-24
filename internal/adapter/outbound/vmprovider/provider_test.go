@@ -171,14 +171,17 @@ func TestOwnerLockIsReleased(t *testing.T) {
 		"reap": func(_ Provider, handle *guest) {
 			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
 			go handle.reap(new(exec.Cmd), handle.dir, lock) // Its supervisor is gone.
+
 			<-handle.done
 		},
 		"monitor": func(_ Provider, handle *guest) {
 			go handle.monitor(handle.dir)
+
 			<-handle.done
 		},
 		"watch": func(_ Provider, handle *guest) {
 			go handle.watch(handle.dir)
+
 			<-handle.done
 		},
 		"start": func(provider Provider, handle *guest) {
@@ -200,7 +203,8 @@ func TestOwnerLockIsReleased(t *testing.T) {
 
 			err := errors.Join(
 				os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile),
-				os.WriteFile(filepath.Join(dir, "spec"), []byte("unreadable"), privateFile))
+				os.WriteFile(filepath.Join(dir, "spec"), []byte("unreadable"), privateFile),
+			)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -252,28 +256,21 @@ func checkReleased(t *testing.T, path string, use func()) {
 }
 
 // copyOpen looks for descriptors of the file at path in this process, and copies
-// each as a fork does. It sends a copy that it made during a single call.
+// them. It sends each copy that it made during a single call.
 func copyOpen(ctx context.Context, path string, calls *atomic.Int64, copies chan<- int) {
-	var want, got unix.Stat_t
+	var want unix.Stat_t
 
 	_ = unix.Stat(path, &want)
-	isWanted := func(fd int) bool {
-		return unix.Fstat(fd, &got) == nil && got.Dev == want.Dev && got.Ino == want.Ino
-	}
 
-	for fd := 0; ctx.Err() == nil; fd = (fd + 1) % 64 {
+	for number := 0; ctx.Err() == nil; number = (number + 1) % 64 {
 		call := calls.Load()
-		if call%2 == 0 || !isWanted(fd) {
+
+		copied, ok := copyOf(number, &want)
+		if !ok {
 			continue
 		}
 
-		// Close-on-exec, so that no other test's child gets the copy.
-		copied, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
-		if err != nil {
-			continue
-		}
-
-		if isWanted(copied) && calls.Load() == call {
+		if call%2 == 1 && calls.Load() == call {
 			select {
 			case copies <- copied:
 				continue
@@ -283,4 +280,31 @@ func copyOpen(ctx context.Context, path string, calls *atomic.Int64, copies chan
 
 		_ = unix.Close(copied)
 	}
+}
+
+// copyOf copies a descriptor as a fork does, if it's open on the file want.
+func copyOf(number int, want *unix.Stat_t) (int, bool) {
+	if !isOpenOn(number, want) {
+		return 0, false
+	}
+
+	// Close-on-exec, so that no other test's child gets the copy.
+	copied, err := unix.FcntlInt(uintptr(number), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return 0, false
+	}
+
+	if !isOpenOn(copied, want) { // Another file took the number meanwhile.
+		_ = unix.Close(copied)
+
+		return 0, false
+	}
+
+	return copied, true
+}
+
+func isOpenOn(number int, want *unix.Stat_t) bool {
+	var got unix.Stat_t
+
+	return unix.Fstat(number, &got) == nil && got.Dev == want.Dev && got.Ino == want.Ino
 }
