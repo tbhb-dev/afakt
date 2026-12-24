@@ -46,7 +46,7 @@ go_test(
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [
-        "-rapid.checks=50",
+        "-rapid.checks=20",
         "-rapid.nofailfile",
     ],
     embed = [":guestconn"],

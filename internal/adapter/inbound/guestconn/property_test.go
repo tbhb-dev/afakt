@@ -91,7 +91,9 @@ type turn struct {
 // turns draws up to 8 turns of up to 8 steps. The steps that most commands need
 // come up three times as often.
 func turns() *rapid.Generator[[]turn] {
-	common := []string{"open output", "print 1 byte", "print 1000 bytes", "read", "exit 0", "stall"}
+	common := []string{
+		"answer", "open output", "print 1 byte", "print 1000 bytes", "read", "exit 0", "stall",
+	}
 	names := slices.Concat(common, common, slices.Sorted(maps.Keys(steps())))
 
 	return rapid.SliceOfN(rapid.Custom(func(run *rapid.T) turn {
@@ -221,10 +223,11 @@ func (p *player) play(turns []turn, gone bool) {
 	}
 }
 
-// finish reads what's left of each command, and closes it.
+// finish reads what's left of each command and the error after it, and closes it.
 func (p *player) finish() {
 	for _, cmd := range p.commands {
-		for !cmd.over && (p.gone || cmd.ready()) {
+		for done := false; !done && (p.gone || cmd.ready()); {
+			done = cmd.over
 			cmd.read()
 
 			if !p.settled("read the rest") {
