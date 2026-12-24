@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqyt2eaf9dfnttcrwspjv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a program in a workload connects to a destination that the network policy doesn't permit or the built-in deny list has
+  system: supervisor
+  shall: refuse the connection
+x-afakt-reason: An agent that follows a planted instruction could otherwise send files anywhere, or reach the private network.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  others:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With only a package index allowed, a connection to any other destination fails.
+  forbidden:
+    method: test
+    level: part
+    shows: A connection to a permitted destination fails if there's a `forbid` row for it too, or if the built-in deny list has it.
