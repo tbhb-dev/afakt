@@ -147,7 +147,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, log, cfg, nil, nil, nil, new(secrets.Creator)) }()
+	go func() { done <- serve(ctx, log, cfg, nil, nil, nil, new(secrets.Creator), new(httpapi.Requests)) }()
 
 	defer func() {
 		cancel()

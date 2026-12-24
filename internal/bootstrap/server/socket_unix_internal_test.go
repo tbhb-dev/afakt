@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 )
 
@@ -139,7 +140,8 @@ func TestServerStatus(t *testing.T) {
 	if socket := os.Getenv(statusSocket); socket != "" {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
-		requireOK(t, serve(t.Context(), log, cfg, nil, nil, nil, new(secrets.Creator)))
+		requireOK(t, serve(t.Context(), log, cfg, nil, nil, nil,
+			new(secrets.Creator), new(httpapi.Requests)))
 
 		return
 	}
