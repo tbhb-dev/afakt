@@ -8,8 +8,7 @@ def sha: type == "string" and test("^[0-9a-f]{40}$");
 def protected:
   def one($type; f): any(.[]; .type == $type and (.parameters | f));
   one("merge_queue"; true) and one("pull_request"; .dismiss_stale_reviews_on_push == true)
-    and one("pull_request"; .require_last_push_approval == true)
-    and one("pull_request"; .required_approving_review_count >= 1)
+    and one("pull_request"; .require_last_push_approval == true) and one("pull_request"; .required_approving_review_count >= 1)
     and one("required_status_checks"; any(.required_status_checks[];
       .context == "conclusion" and .integration_id == 15368));
 def current($head):
