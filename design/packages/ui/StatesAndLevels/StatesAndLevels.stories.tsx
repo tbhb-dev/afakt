@@ -11,7 +11,7 @@ import '../Disabled/Disabled.css'
 
 export default {
   tags: ['draft'],
-  title: 'Patterns/State and priority',
+  title: 'Patterns/States and levels',
   parameters: { layout: 'fullscreen' },
 }
 function Alarm({ level, cause }: { level: AlarmLevel; cause: string }) {

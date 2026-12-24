@@ -1,10 +1,10 @@
 ---
 type: Reference
-title: State and priority
+title: States and levels
 description: Show a record’s state or a measure’s status where it affects the next decision.
 tags: [design-system, patterns]
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 ## Problem
@@ -13,7 +13,7 @@ Show a record’s state or a measure’s status where it affects the next decisi
 
 ## Rules
 
-Pair a stable symbol with a short word. Use neutral text for routine activity and completion. Omit repeated healthy marks in exception lists. Reserve numbered priority marks for [alarms](/knowledge/design/patterns/alarms/). Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low.
+Pair a stable symbol with a short word. Use neutral text for routine activity and completion. Omit repeated healthy marks in exception lists. Reserve the marks for now and today for [alarms](/knowledge/design/patterns/alarms/). Now is a red triangle, and today is an amber diamond.
 
 Keep Watch neutral and give Decision a cyan tint. Use Watch for a condition under review and Decision for a safe wait on human input. Mark missing observations Unknown with their age. Give a blocked parent the cause and affected count even if other children finished.
 
@@ -25,7 +25,7 @@ Update the session card and list row together. A late plan gets Watch even when 
 
 **Keyboard and speech.** Leave static marks outside Tab order. Hide duplicate icons from speech. Read state, object, and cause together and announce changes once.
 
-**Phone.** Wrap the cause below the title. Preserve the priority number and word at large text sizes.
+**Phone.** Wrap the cause below the title. Keep the symbol and the word of the level at large text sizes.
 
 ## Components used
 
