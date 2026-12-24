@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"go.temporal.io/sdk/activity"
@@ -53,12 +54,18 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 		return err
 	}
 
-	return a.boot(ctx, item)
+	guest, err := a.boot(ctx, item)
+	if err != nil {
+		a.withdraw(context.WithoutCancel(ctx), item, guest)
+	}
+
+	return err
 }
 
 // DestroyWorkload ends a create that failed or was cancelled. It records Lost only
-// when no guest can be running: none was ever launched, or the provider confirmed
-// its destruction. Until then the row stays Terminating and the workflow retries.
+// when it leaves no guest: none was ever launched, or the provider confirmed its
+// destruction. Until then the row stays Terminating and the workflow retries. An
+// attempt that launches its guest later ends it in withdraw.
 // A row the store refuses to insert is given up, as it never had a guest.
 func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload.Resource) error {
 	record, err := a.ensure(ctx, request)
@@ -144,28 +151,65 @@ func (a ResourceWorkloads) ensure(
 	return request, errors.Join(a.Store.InsertWorkload(ctx, request))
 }
 
-// boot never destroys a guest: the next attempt adopts it, or DestroyWorkload ends it.
-func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) error {
+// boot never destroys a guest, and returns the one that it launched even if it fails.
+//
+//nolint:ireturn // The provider returns the guest port.
+func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) (port.Guest, error) {
 	guest, err := a.Provider.Launch(ctx, item.Spec)
 	if errors.Is(err, workload.ErrUnsupported) || errors.Is(err, os.ErrExist) {
-		return final(err)
+		return nil, final(err)
 	}
 
 	if err != nil {
-		return fmt.Errorf("launch: %w", err)
+		return nil, fmt.Errorf("launch: %w", err)
 	}
 
 	err = guest.Health(ctx)
 	// A cancelled health check also reports a stopped guest.
 	if errors.Is(err, workload.ErrStopped) && ctx.Err() == nil {
-		return final(err)
+		return guest, final(err)
 	}
 
 	if err == nil {
 		err = a.move(ctx, item, workload.Idle)
 	}
 
-	return errors.Join(err)
+	return guest, errors.Join(err)
+}
+
+// withdraw ends the guest of a failed boot if the workload is ending or has ended.
+// Temporal can give up on an attempt whose code runs on, and DestroyWorkload may
+// have looked for a guest before that attempt launched one. In any other state, the
+// next attempt adopts the guest, or DestroyWorkload ends it. A check before the
+// launch wouldn't do, because the cleanup can still come between the two.
+func (a ResourceWorkloads) withdraw(
+	ctx context.Context, item workload.Workload, guest port.Guest,
+) {
+	record, err := a.Store.ReadWorkload(ctx, item.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "late guest may remain: can't read the workload",
+			"workload", item.ID, "reason", err)
+
+		return
+	}
+
+	ending := []workload.State{
+		workload.WorkloadTerminating, workload.WorkloadTerminated, workload.Lost,
+	}
+	if !slices.Contains(ending, record.Workload.State) {
+		return
+	}
+
+	if guest != nil {
+		err = guest.Kill(ctx)
+	} else {
+		err = a.Provider.Discard(ctx, item.Spec)
+	}
+
+	if err != nil {
+		slog.WarnContext(ctx, "late guest may remain: can't end it",
+			"workload", item.ID, "reason", err)
+	}
 }
 
 // final marks a failure that another attempt can't fix.
