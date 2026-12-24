@@ -380,6 +380,17 @@ func TestFileLayers(t *testing.T) {
 	}
 }
 
+func TestServerSocket(t *testing.T) {
+	t.Parallel()
+
+	var folders config.Folders
+
+	path, err := folders.ServerSocket()
+	if path != "" || !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("no folder: %q, %v", path, err)
+	}
+}
+
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
