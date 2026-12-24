@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,7 +21,8 @@ import (
 )
 
 // localFolder makes the folder of the workload "one". The returned function
-// drops the owner lock, as a supervisor's end does.
+// drops the owner lock, as a supervisor's end does. Only the test's own goroutine
+// calls it, and the cleanup does so if the test didn't.
 func localFolder(t *testing.T) (Provider, func()) {
 	t.Helper()
 
@@ -45,7 +47,14 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(files.Create(path))
 	lock, err := files.TryLock(path, files.Exclusive)
 	check(err)
-	t.Cleanup(func() { _ = lock.Close() })
+
+	end := sync.OnceFunc(func() {
+		err := lock.Unlock()
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(end)
 
 	var record boot
 
@@ -55,7 +64,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
 
-	return provider, func() { check(lock.Unlock()) }
+	return provider, end
 }
 
 // Only a lost workload is discarded, and asking about one removes nothing.
@@ -169,7 +178,9 @@ func TestDiscardYoungFolder(t *testing.T) {
 }
 
 // acceptStop answers one request as a supervisor does, then ends.
-func acceptStop(listener net.Listener, end func()) {
+func acceptStop(listener *net.UnixListener, end func()) {
+	_ = listener.SetDeadline(time.Now().Add(stopLimit))
+
 	conn, err := listener.Accept()
 	if err != nil {
 		return
@@ -220,9 +231,12 @@ func checkAdopted(t *testing.T, stop bool) {
 	}
 
 	if stop {
-		go acceptStop(listener, end)
+		killed := make(chan error, 1)
+		go func() { killed <- handle.Kill(t.Context()) }()
 
-		err = handle.Kill(t.Context())
+		acceptStop(listener, end)
+
+		err = <-killed
 	} else {
 		end()
 	}
