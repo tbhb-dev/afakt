@@ -59,6 +59,12 @@ components:
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
+  cmd_afaktup: {in: cmd/afaktup}
+  afaktup: {in: internal/cmd/afaktup/afaktup}
+  afaktup_root: {in: internal/cmd/afaktup/root}
+  afaktup_factory: {in: internal/cmd/afaktup/factory}
+  afaktup_version: {in: internal/cmd/afaktup/version}
+  afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
@@ -95,6 +101,7 @@ components:
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
+  out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -154,12 +161,14 @@ vendors:
       - oras.land/oras-go/v2/**
       - github.com/opencontainers/image-spec/**
       - github.com/opencontainers/go-digest
-  containerd: {in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**]}
+  containerd:
+    in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**, github.com/moby/sys/user]
   erofs: {in: github.com/erofs/go-erofs}
   compress: {in: github.com/klauspost/compress/**}
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
+  bpf: {in: golang.org/x/net/bpf}
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
@@ -168,6 +177,7 @@ vendors:
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  jwt: {in: github.com/golang-jwt/jwt/v5}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -249,6 +259,9 @@ deps:
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
+  out_secretprovider_githubapp:
+    mayDependOn: [domain, out_secretprovider_githubapp]
+    canUse: [jwt]
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
@@ -262,7 +275,8 @@ deps:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
                   domain, guest]
     canUse: [oci_registry, winio, vsock, xsys]
-  out_vmsandbox: {canUse: [xsys]}
+  # bpf is for the test of the filter. depguard keeps it out of other files.
+  out_vmsandbox: {canUse: [bpf, xsys]}
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
@@ -329,12 +343,22 @@ deps:
   afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
+  cmd_afaktup: {mayDependOn: [afaktup]}
+  afaktup:
+    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]
+  afaktup_root:
+    mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
+    canUse: [cobra]
+  afaktup_factory: {mayDependOn: [afaktup_factory]}
+  afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
 
   boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, out_vmprovider,
-                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats]
+                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats,
+                  out_secretstore, out_secretstoretest]
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
