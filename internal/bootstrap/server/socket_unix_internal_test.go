@@ -160,7 +160,8 @@ func TestServerStatus(t *testing.T) {
 
 	for range 2 {
 		//nolint:gosec // This test binary.
-		child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServerStatus$", "-test.timeout=1m")
+		child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServerStatus$",
+			"-test.timeout=1m")
 
 		child.Env = append(os.Environ(), statusSocket+"="+socket)
 
@@ -206,14 +207,12 @@ func TestStatusCount(t *testing.T) {
 
 	requireOK(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
-	// The server asks for the body once the webhook reads it.
-	_, err = io.WriteString(conn, "POST /webhooks/github HTTP/1.1\r\nHost: afakt\r\n"+
-		"X-Hub-Signature-256: wrong\r\nExpect: 100-continue\r\nContent-Length: 4\r\n\r\n")
-	requireOK(t, err)
-
 	answers := bufio.NewReader(conn)
-	expect := func(want int) {
+	expect := func(send string, want int) {
 		t.Helper()
+
+		_, err := io.WriteString(conn, send)
+		requireOK(t, err)
 
 		answer, err := http.ReadResponse(answers, nil)
 		requireOK(t, err)
@@ -224,14 +223,13 @@ func TestStatusCount(t *testing.T) {
 		}
 	}
 
-	expect(http.StatusContinue)
+	// The server asks for the body once the webhook reads it.
+	expect("POST /webhooks/github HTTP/1.1\r\nHost: afakt\r\nX-Hub-Signature-256: wrong\r\n"+
+		"Expect: 100-continue\r\nContent-Length: 4\r\n\r\n", http.StatusContinue)
 
 	_, err = io.WriteString(conn, "{}")
 	requireOK(t, err)
 	wantStatus(t, socket, os.Getpid(), 1)
-
-	_, err = io.WriteString(conn, "{}")
-	requireOK(t, err)
-	expect(http.StatusUnauthorized)
+	expect("{}", http.StatusUnauthorized)
 	wantStatus(t, socket, os.Getpid(), 0)
 }

@@ -29,8 +29,5 @@ go_test(
     name = "serverapi_test",
     srcs = ["client_internal_test.go"],
     embed = [":serverapi"],
-    deps = [
-        "//internal/domain/port",
-        "//internal/support/errs",
-    ],
+    deps = ["//internal/support/errs"],
 )
