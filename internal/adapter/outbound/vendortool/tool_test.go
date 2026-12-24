@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vendortool_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/domain/port"
+)
+
+const (
+	fixtureMode   = 0o700
+	privateMarker = "private-fixture-text"
+	windows       = "windows"
+)
+
+func vendor(t *testing.T) vendortool.Vendor {
+	t.Helper()
+
+	answer := regexp.MustCompile(`(v?[^ ]+) \(fixture\)`)
+
+	return vendortool.Vendor{
+		Name:        "fixture",
+		Folders:     []string{t.TempDir(), t.TempDir()},
+		Answer:      answer,
+		Oldest:      "v1.2.3",
+		Before:      "v2.0.0",
+		Requirement: "",
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func script(t *testing.T, path, body string) {
+	t.Helper()
+	//nolint:gosec // This file is the test executable.
+	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body), fixtureMode))
+}
+
+func requireCode(t *testing.T, err error, code port.SecretCode) {
+	t.Helper()
+
+	failure, ok := errors.AsType[*port.SecretError](err)
+	if !ok || failure.Code != code || strings.Contains(err.Error(), privateMarker) {
+		t.Fatalf("want redacted %s, got %v", code, err)
+	}
+}
+
+func TestFind(t *testing.T) {
+	t.Parallel()
+
+	spec, home := vendor(t), t.TempDir()
+
+	_, err := spec.Find(t.Context(), home)
+	if runtime.GOOS == windows {
+		requireCode(t, err, port.SecretToolUntested)
+
+		return
+	}
+
+	requireCode(t, err, port.SecretToolMissing)
+
+	path := filepath.Join(spec.Folders[0], spec.Name)
+	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
+
+	for _, body := range []string{
+		"echo '1.2.2 (fixture)'",
+		"echo '2.0.0 (fixture)'",
+		"echo '1.2.3 (fixture) " + privateMarker + "'",
+	} {
+		script(t, path, body)
+		_, err = spec.Find(t.Context(), home)
+		requireCode(t, err, port.SecretToolUntested)
+	}
+
+	script(t, path, `touch "$HOME/ran"; echo '1.2.3 (fixture)'`)
+
+	if runtime.GOOS == "darwin" {
+		spec.Requirement = `anchor apple generic and identifier "fixture.invalid"`
+		_, err = spec.Find(t.Context(), home)
+		requireCode(t, err, port.SecretToolUntested)
+
+		spec.Requirement = ""
+	}
+
+	//nolint:gosec // Exercise rejection of writable executables.
+	must(t, os.Chmod(path, 0o722))
+	_, err = spec.Find(t.Context(), home)
+	requireCode(t, err, port.SecretToolUntested)
+
+	_, err = os.Stat(filepath.Join(home, "ran"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unverified tool ran: %v", err)
+	}
+}
+
+func fixture(t *testing.T) (vendortool.Tool, string) {
+	t.Helper()
+
+	if runtime.GOOS == windows {
+		t.Skip("process groups unavailable")
+	}
+
+	spec, home := vendor(t), t.TempDir()
+	path := filepath.Join(spec.Folders[0], spec.Name)
+	target, err := filepath.Abs("testdata/fixture.sh")
+	must(t, err)
+	must(t, os.Symlink(target, path))
+	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
+	tool, err := spec.Find(t.Context(), home)
+	must(t, err)
+	must(t, os.Remove(path))
+
+	return tool, home
+}
+
+func TestOutput(t *testing.T) {
+	t.Setenv("PARENT_PRIVATE", privateMarker)
+	tool, home := fixture(t)
+
+	out, status, err := tool.Output(t.Context(), home, []string{"EXTRA=" + home}, "inspect")
+	if string(out) != "ok\n" || status != 7 || err != nil {
+		t.Fatalf("unexpected output or status: %q, %d, %v", out, status, err)
+	}
+
+	_, _, err = tool.Output(t.Context(), home, nil, "overflow")
+	requireCode(t, err, port.SecretToolFailed)
+	must(t, os.RemoveAll(filepath.Join(home, processFile)))
+	must(t, os.Mkdir(filepath.Join(home, processFile), fixtureMode))
+	_, _, err = tool.Output(t.Context(), home, nil, "wait")
+	requireCode(t, err, port.SecretToolFailed)
+}
+
+func TestOutputEndsChildren(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"child", "wait"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			tool, home := fixture(t)
+
+			ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+			defer cancel()
+
+			done := make(chan error, 1)
+
+			go func() {
+				_, _, err := tool.Output(ctx, home, nil, mode)
+				done <- err
+			}()
+
+			pid := childPID(ctx, t, home)
+
+			if mode == "wait" {
+				cancel()
+				requireCode(t, <-done, port.SecretCancelled)
+			} else {
+				must(t, <-done)
+			}
+
+			waitGone(t, pid)
+		})
+	}
+}
+
+func childPID(ctx context.Context, t *testing.T, home string) int {
+	t.Helper()
+
+	ticker := time.NewTicker(pollPause)
+	defer ticker.Stop()
+
+	for ctx.Err() == nil {
+		//nolint:gosec // This file is written by the test fixture.
+		data, err := os.ReadFile(filepath.Join(home, "child"))
+
+		pid, parseErr := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err == nil && parseErr == nil && pid > 1 {
+			return pid
+		}
+
+		<-ticker.C
+	}
+
+	t.Fatal("child did not start")
+
+	return 0
+}
