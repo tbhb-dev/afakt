@@ -480,7 +480,7 @@ for (const [source, want] of [
   [fault.replace("### What to do\n\n", ""), /outline\.handling/],
   [fault.replace("# Example\n", "# Another title\n"), /outline\.headings/],
   [fault.slice(0, fault.indexOf("# Example")), /outline\.headings/],
-  [fault.replace("| System |\n| --- |\n| Server |\n\n", ""), /outline\.headings/],
+  [fault.replace("| System |\n| --- |\n| [Server](../systems/server.yaml) |\n\n", ""), /outline\.headings/],
   [fault.replace("status: draft", "status: draft\nx-afakt-issues: [1]"), /x-afakt-issues.*not allowed/],
 ] as const) assert.throws(() => vet("fault.md", source), want)
 
