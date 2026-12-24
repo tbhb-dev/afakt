@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b39rfehbnqdhpwjfbttq
 x-afakt-rules-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:09:23Z"
+  at: "2026-12-24T04:00:04Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -15,7 +15,7 @@ sidebar:
 
 # How to write a fault page
 
-Each fault has one page in [the faults folder](../../engineering/faults/index.md). These are the rules for it.
+Each fault has one page in [the faults folder](/knowledge/engineering/faults/). These are the rules for it.
 
 ## Fault or defect
 
@@ -143,9 +143,9 @@ Don't link an issue or a pull request from the page. They close, and the fault s
 
 A test that you wrote only to trigger the fault doesn't go in `x-afakt-tests`, because nobody can run it later. Describe it under Cause, with its result.
 
-## The tables
+## The table
 
-The table at the top of each page repeats the fields, and [the index](../../engineering/faults/index.md) lists every fault with some of them. When you change a field, change the tables too. `//docs:faults_test` fails if they differ, and prints the row that it wants.
+The table at the top of each page repeats the fields. When you change a field, change the table too. `//docs:faults_test` fails if they differ, and prints the row that it wants. The site makes [the index](/knowledge/engineering/faults/) and the lists on the system pages from the fields, so you don't edit those.
 
 ## Sources
 
