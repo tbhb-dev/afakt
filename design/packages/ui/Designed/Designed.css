@@ -57,7 +57,7 @@
   padding-block: var(--afakt-space-8);
 }
 @media (max-width: 42rem) {
-  .designed .actions button {
+  .designed .actions :is(.reticle, button) {
     width: 100%;
   }
 }

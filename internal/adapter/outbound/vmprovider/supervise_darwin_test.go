@@ -211,7 +211,8 @@ func TestSuperviseClosedGuest(t *testing.T) {
 	_ = s.guest.Close()
 
 	err := <-s.done
-	if err != nil || !s.machine.destroyed.Load() ||
+	if !errors.Is(err, errEnded) || !errors.Is(err, errGuestClosed) ||
+		!s.machine.destroyed.Load() ||
 		!strings.Contains(s.logs(), "ending the VM: the guest closed its connection\n") {
 		t.Fatalf("%v: %s", err, s.logs())
 	}
@@ -245,7 +246,7 @@ func hangs(ctx context.Context) error {
 }
 
 // Supervision ends for each of its reasons, and only a save that the guest
-// confirmed counts.
+// confirmed counts. It returns the reason only if nobody asked for the end.
 func TestSuperviseEnds(t *testing.T) {
 	t.Parallel()
 
@@ -256,35 +257,38 @@ func TestSuperviseEnds(t *testing.T) {
 		end   func(standIn, *endingVM, *halt)
 		saved bool
 		log   string
+		want  string
 	}{
 		"a save that works": {
 			saves, func(_ standIn, _ *endingVM, h *halt) { h.stop() }, true,
-			forcing,
+			forcing, "",
 		},
 		"a save that fails": {
 			fails, func(_ standIn, _ *endingVM, h *halt) { h.stop() }, false,
-			"save: the disk is full\n" + forcing,
+			"save: the disk is full\n" + forcing, "",
 		},
 		"a kill": {
 			saves, func(_ standIn, _ *endingVM, h *halt) { h.request(true, nil) }, false,
-			forcing,
+			forcing, "",
 		},
 		"a kill during a save": {
 			hangs, func(_ standIn, _ *endingVM, h *halt) {
 				h.stop()
 				time.AfterFunc(100*time.Millisecond, h.force)
 			}, false,
-			forcing,
+			forcing, "",
 		},
 		"the guest goes away": {
 			saves, func(guest standIn, _ *endingVM, _ *halt) { close(guest.ended) }, false,
 			"ending the VM: the guest is gone\n" + forcing,
+			"the workload ended: the guest is gone",
 		},
 		"the VM ends": {
 			saves, func(_ standIn, vm *endingVM, _ *halt) {
 				vm.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
 			}, false,
 			"ending the VM: the VM ended by itself\n",
+			"the workload ended: the VM ended by itself",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -298,12 +302,36 @@ func TestSuperviseEnds(t *testing.T) {
 
 			test.end(guest, vm, stopping)
 
+			got := ""
+
 			err := supervise(vm, guest, stopping, pingEvery, &log)
-			if err != nil || !vm.destroyed.Load() || stopping.saved != test.saved ||
+			if err != nil {
+				got = err.Error()
+			}
+
+			if got != test.want || !vm.destroyed.Load() || stopping.saved != test.saved ||
 				log.String() != test.log {
 				t.Fatalf("%v, saved %v: %s", err, stopping.saved, log.String())
 			}
 		})
+	}
+}
+
+// A VM that fails takes its guest along. Whichever shows first, the VM is the reason.
+func TestSuperviseNamesTheVM(t *testing.T) {
+	t.Parallel()
+
+	for range 20 {
+		guest := standIn{ended: make(chan struct{}), save: saves}
+		vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+
+		close(guest.ended)
+		vm.exited <- workload.VMExit{Status: -1, Reason: workload.VMFailed}
+
+		err := supervise(vm, guest, newHalt(), pingEvery, io.Discard)
+		if !errors.Is(err, errEnded) || !errors.Is(err, errVMFailed) {
+			t.Fatal(err)
+		}
 	}
 }
 

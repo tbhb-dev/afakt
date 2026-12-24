@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 
 // Times render in the operator's selected zone: the device's local zone by default, or UTC.
 // The app shell holds the one global toggle. Every rendered time keeps the exact UTC instant in its title,
@@ -34,6 +34,10 @@ export function formatTime(iso: string, zone: Zone, opts: { date?: boolean } = {
   return `${text} ${name}`.trim()
 }
 
+// A server knows neither the reader's zone nor their locale. It renders the instant itself,
+// and the browser formats it after hydration.
+const never = () => () => {}
+
 export function Time({ iso, date = false }: {
   /** The time, in ISO 8601 format. */
   iso: string
@@ -41,5 +45,6 @@ export function Time({ iso, date = false }: {
   date?: boolean
 }) {
   const { zone } = useTimeZone()
-  return <time dateTime={iso} title={iso}>{formatTime(iso, zone, { date })}</time>
+  const inBrowser = useSyncExternalStore(never, () => true, () => false)
+  return <time dateTime={iso} title={iso}>{inBrowser ? formatTime(iso, zone, { date }) : iso}</time>
 }

@@ -10,6 +10,7 @@ design_project(
     srcs = [
         "Button.tsx",
         "ButtonActions.example.tsx",
+        "ButtonCopyId.example.tsx",
         "ButtonLink.example.tsx",
         "ButtonLoading.example.tsx",
         "ButtonPrimary.example.tsx",

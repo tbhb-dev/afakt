@@ -87,7 +87,7 @@ export function ContactCard({ kind, id, title, children, inspect }: {
   /** Runs when a reader selects Inspect evidence, with the button, so that focus can return to it. */
   inspect: (source: HTMLElement) => void
 }) {
-  return <article className="cell">
+  return <article className="cell rx-stack">
     <span className="signal">{kind} · <RecordText>{id}</RecordText></span>
     <strong><RecordText>{title}</RecordText></strong>
     <div className="row">
