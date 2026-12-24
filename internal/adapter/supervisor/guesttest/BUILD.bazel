@@ -15,14 +15,19 @@ go_library(
 
 go_test(
     name = "guesttest_test",
-    srcs = ["guest_test.go"],
+    srcs = [
+        "commands_test.go",
+        "guest_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
+        "//internal/adapter/control",
         "//internal/adapter/inbound/guestconn",
         "//internal/adapter/outbound/egress",
         "//internal/adapter/supervisor",
         "//internal/guest/hostconn",
+        "//internal/guest/tasklog",
         "//internal/support/guestconn",
     ],
 )

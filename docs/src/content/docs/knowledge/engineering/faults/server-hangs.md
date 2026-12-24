@@ -1,0 +1,80 @@
+---
+type: Fault
+title: The server stops answering
+description: The server's process runs, but it doesn't answer any request.
+x-afakt-id: 01mamxr85dfvk9x91nmjp3apcj
+x-afakt-fault-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T21:01:45Z"
+x-afakt-fault-step: run
+x-afakt-fault-leads-to: service-down
+x-afakt-fault-response: none
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
+    shows: stand-in
+  - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestScripts"
+    shows: stand-in
+  - test: "internal/domain/watchdog/watchdog_test.go#TestNext"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/afakt.yaml]
+  can-cause: [server-port-taken.md, server-away-during-request.md]
+x-afakt-code:
+  - file: internal/adapter/inbound/httpapi/health.go
+    names: [ServeListener]
+  - file: internal/bootstrap/watchdog/watchdog.go
+    names: [Run, check, look]
+  - file: internal/domain/watchdog/watchdog.go
+    names: [Next]
+---
+
+# The server stops answering
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [afakt](../../../../../systems/afakt.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
+
+This isn't a [crash](server-crash.md), which ends the process. The process is still there, and the service manager doesn't notice anything.
+
+## Effect
+
+No API and no model requests until someone restarts the server. A new server can't start beside it, because the old one still has the database and the port. Severity is 2.
+
+## Cause
+
+A bug such as two parts that wait for each other, a debugger, or a computer without free memory. Nobody has seen a server hang, so probability is 2, a guess. Reproduced at `857270600` by stopping a real server with `kill -STOP`, and with a stand-in that accepts connections and never answers.
+
+## Prevention
+
+Requests have time limits of about 5 seconds, so a slow client can't hold the server.
+
+## Detection
+
+None from a running part of afakt. `afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`.
+
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hangs`. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
+
+- **A server that hangs before its first answer** counts as `down`.
+- **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
+- **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
+
+## Handling
+
+### What afakt does
+
+Nothing. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
+
+### What to do
+
+1. Send the server `SIGQUIT`, with `kill -QUIT PID`. This ends it, along with its jobs. First, it writes what each part was doing to its log. Keep that for a bug report.
+2. If it's still there after 10 seconds, use `kill -9 PID`.
+3. Start the server again.
+
+### Not built yet
+
+The plan is that a [watchdog](../architecture/fdir/watchdog.md) has the service manager restart the server, at most once in an hour.

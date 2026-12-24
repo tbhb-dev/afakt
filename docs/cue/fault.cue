@@ -26,7 +26,7 @@ import "list"
 
 	"x-afakt-fault-severity"~(S)!:    #FaultScore
 	"x-afakt-fault-probability"~(P)!: #FaultScore
-	"x-afakt-fault-criticality"!:     S * P
+	"x-afakt-fault-criticality"!:     int & S*P @rule("fault.wrong-criticality")
 	"x-afakt-fault-evidence"!:        "observed" | "reproduced" | "read-in-code" | "assumed"
 
 	// Tests that cause the fault and check what happens. An empty list is a gap.
@@ -41,7 +41,7 @@ import "list"
 	// The one system that handles it. //docs:faults_test checks that the system exists.
 	"x-afakt-relations"!: #Relations & {#type: "Fault", #retired: status == "retired"} & {
 		"handled-by"!: [=~"^(\\.\\./)+systems/[^/]+\\.yaml$"]
-		"can-cause"?: [...=~"^\(#PageFile)"]
+		"can-cause"?:  [...=~"^\(#PageFile)"]
 	}
 }
 
