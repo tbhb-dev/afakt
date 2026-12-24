@@ -6,6 +6,7 @@
 package vmprovider //nolint:testpackage // Write the private folder records.
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -183,29 +184,57 @@ func acceptStop(listener net.Listener, end func()) {
 	end()
 }
 
-// A crash leaves the folder of an adopted guest, and a stop removes it.
+// Only a kill removes the folder of an adopted guest.
 func TestAdopt(t *testing.T) {
 	t.Parallel()
 
-	for name, stop := range map[string]bool{"crash": false, "stop": true} {
+	for name, test := range map[string]struct {
+		stop func(*guest, context.Context) error
+		want error
+		kept bool
+	}{
+		"crash":    {nil, nil, true},
+		"kill":     {(*guest).Kill, nil, false},
+		"shutdown": {(*guest).Shutdown, workload.ErrUnsaved, true}, // Nothing answers the save.
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			checkAdopted(t, stop)
+
+			provider, handle, end := adoptedGuest(t)
+
+			var err error
+
+			if test.stop == nil {
+				end()
+			} else {
+				err = test.stop(handle, t.Context())
+			}
+
+			if !errors.Is(err, test.want) || !handle.exited(stopLimit) {
+				t.Fatalf("the guest didn't end: %v", err)
+			}
+
+			_, statErr := os.Stat(handle.dir)
+			_, again := provider.Adopt("one")
+
+			if (statErr == nil) != test.kept || !errors.Is(again, workload.ErrStopped) {
+				t.Fatalf("folder: %v, adopt again: %v", statErr, again)
+			}
 		})
 	}
 }
 
-func checkAdopted(t *testing.T, stop bool) {
+// adoptedGuest adopts the workload "one", whose supervisor ends after one stop.
+func adoptedGuest(t *testing.T) (Provider, *guest, func()) {
 	t.Helper()
 
 	provider, end := localFolder(t)
-	dir := provider.Folder("one")
 
-	listener, err := controlSocket(dir)
+	listener, err := controlSocket(provider.Folder("one"))
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
-		return
+		return provider, new(guest), end
 	}
 
 	t.Cleanup(func() { _ = listener.Close() })
@@ -216,26 +245,36 @@ func checkAdopted(t *testing.T, stop bool) {
 	if err != nil || !ok {
 		t.Fatal(err)
 
-		return
+		return provider, new(guest), end
 	}
 
-	if stop {
-		go acceptStop(listener, end)
+	go acceptStop(listener, end)
 
-		err = handle.Kill(t.Context())
-	} else {
-		end()
+	return provider, handle, end
+}
+
+// A deletion that fails says so, and the next one removes the rest.
+func TestDeleteReportsFilesLeft(t *testing.T) {
+	t.Parallel()
+
+	provider, handle, _ := adoptedGuest(t)
+	unlock := undeletable(t, handle.dir)
+
+	checkFilesLeft(t, handle.Kill(t.Context()), handle.dir)
+	checkFilesLeft(t, handle.Kill(t.Context()), handle.dir)
+	unlock()
+
+	old := time.Now().Add(-2 * recordGrace) // As if someone had taken a moment.
+	err := errors.Join(os.Chtimes(handle.dir, old, old), provider.DiscardLost("one"))
+	_, statErr := os.Stat(handle.dir)
+
+	if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("delete again: %v, folder: %v", err, statErr)
 	}
 
-	if err != nil || !handle.exited(stopLimit) {
-		t.Fatalf("the guest didn't end: %v", err)
-	}
-
-	_, statErr := os.Stat(dir)
-	_, again := provider.Adopt("one")
-
-	if errors.Is(statErr, os.ErrNotExist) != stop || !errors.Is(again, workload.ErrStopped) {
-		t.Fatalf("folder: %v, adopt again: %v", statErr, again)
+	log := handle.filesLeft(os.ErrPermission) // The log is outside the folder.
+	if !errors.Is(log, workload.ErrFilesLeft) || !errors.Is(log, os.ErrPermission) {
+		t.Fatalf("log left: %v", log)
 	}
 }
 
