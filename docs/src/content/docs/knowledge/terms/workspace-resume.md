@@ -2,7 +2,7 @@
 type: Term
 title: workspace resume
 x-afakt-id: 01majrkvr6f2mbwkepj03xqcyb
-description: Attaching a suspended workspace to a new workload.
+description: Bringing a suspended workspace back by giving its stored disks to a new workload.
 x-afakt-term-status: approved
 tags: [workloads]
 x-afakt-synonyms:

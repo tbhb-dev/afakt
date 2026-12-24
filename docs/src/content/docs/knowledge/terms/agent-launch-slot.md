@@ -2,7 +2,7 @@
 type: Term
 title: agent launch slot
 x-afakt-id: 01majrkvr6edqs2fsg1v47g57t
-description: A unit of a worker's capacity, which one agent launch reserves or claims.
+description: One of the limited places that a worker has for agent launches, held by one launch at a time.
 x-afakt-term-status: approved
 tags: [deployment, agents]
 generated:

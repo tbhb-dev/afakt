@@ -2,7 +2,7 @@
 type: Term
 title: afakt worker
 x-afakt-id: 01majrkvr5ev3rtbec665hh7sv
-description: The process that takes a server's tasks from Temporal and carries them out on a host.
+description: The daemon on a host that handles the jobs that a server queues for it in Temporal.
 x-afakt-term-status: approved
 tags: [programs]
 generated:

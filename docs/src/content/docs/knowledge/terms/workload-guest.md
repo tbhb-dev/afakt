@@ -2,7 +2,7 @@
 type: Term
 title: workload guest
 x-afakt-id: 01majrkvr6e66at9hn18414s3g
-description: The Linux virtual machine that serves one workload.
+description: The Linux virtual machine inside which one workload's containers run.
 x-afakt-term-status: approved
 tags: [workloads]
 x-afakt-synonyms:

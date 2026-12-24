@@ -2,7 +2,7 @@
 type: Term
 title: workload
 x-afakt-id: 01majrkvr6f4bvykmrqdb0d12j
-description: One specification with its containers, their disks, and the record of its execution on one host.
+description: The unit that afakt runs on one host, made of a spec, the containers it describes, their disks, and a record of what happened.
 x-afakt-term-status: approved
 tags: [workloads]
 generated:

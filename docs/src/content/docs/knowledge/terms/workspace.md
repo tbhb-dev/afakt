@@ -2,7 +2,7 @@
 type: Term
 title: workspace
 x-afakt-id: 01majrkvr6e4v9h15n19yyzwjg
-description: The durable files of a workload, in its workspace, output, and home folders.
+description: The files of a workload that are meant to last, kept in its workspace, output, and home folders.
 x-afakt-term-status: approved
 tags: [workloads]
 x-afakt-relations:

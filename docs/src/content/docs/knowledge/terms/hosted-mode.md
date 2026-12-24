@@ -2,7 +2,7 @@
 type: Term
 title: hosted mode
 x-afakt-id: 01majrkvr6erntpb008p9ajrg2
-description: A deployment in which servers share external database, workflow, and messaging services.
+description: The way of running afakt in which servers rely on PostgreSQL, Temporal, and NATS services outside their own processes.
 x-afakt-term-status: approved
 tags: [deployment]
 x-afakt-relations:

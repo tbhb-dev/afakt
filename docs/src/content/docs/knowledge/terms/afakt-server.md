@@ -2,7 +2,7 @@
 type: Term
 title: afakt server
 x-afakt-id: 01majrkvr5ernsefrsy29xkahk
-description: The process that serves afakt's API and coordinates work.
+description: The control plane process that answers afakt's API requests and gives workers their tasks.
 x-afakt-term-status: approved
 tags: [programs, deployment]
 generated:

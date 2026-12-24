@@ -2,7 +2,7 @@
 type: Term
 title: workspace image
 x-afakt-id: 01majrkvr6fnvs086xhap24tcz
-description: The read-only filesystem that a workspace starts from, holding a repository at one commit.
+description: A ready-made, read-only copy of a repository at a commit, used as the base of a new workspace.
 x-afakt-term-status: approved
 tags: [workloads, images]
 x-afakt-relations:

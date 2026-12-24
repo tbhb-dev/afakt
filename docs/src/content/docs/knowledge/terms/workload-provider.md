@@ -2,7 +2,7 @@
 type: Term
 title: workload provider
 x-afakt-id: 01majrkvr6etm9049ejgqz9m9w
-description: The adapter that provisions and manages workloads on one platform.
+description: The code that gets a workload running on a particular platform and looks after it there.
 x-afakt-term-status: approved
 tags: [workloads]
 x-afakt-relations:

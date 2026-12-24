@@ -2,7 +2,7 @@
 type: Term
 title: afakt-workload
 x-afakt-id: 01majrkvr5ebp974ptp1pr9mpb
-description: The host process that runs one workload's virtual machine and handles commands for it.
+description: The supervisor program, run once for each workload, that boots its virtual machine and stays beside it.
 x-afakt-term-status: approved
 tags: [programs, workloads]
 x-afakt-synonyms:

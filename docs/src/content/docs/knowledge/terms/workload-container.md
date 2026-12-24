@@ -2,7 +2,7 @@
 type: Term
 title: workload container
 x-afakt-id: 01majrkvr6f89v4ym9176ef00j
-description: A container that runs inside a workload guest.
+description: One of the containers in a workload guest, where the workload's commands run.
 x-afakt-term-status: approved
 tags: [workloads]
 generated:
