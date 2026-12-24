@@ -31,7 +31,7 @@ sidebar: {order: 2}
 | Database dialects | PostgreSQL in hosted mode and SQLite in embedded mode share one schema. Migrations move forward and never roll back. |
 | No Affero General Public License (AGPL) code linked | afakt compiles in no AGPL code, so it embeds none of the Grafana stores. |
 | Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target. See the [Bazel standard](../rules/bazel.md). |
-| Layered packages | `domain`, `app`, `adapter`, `workflow` and `bootstrap` keep their dependency direction, which CI checks. See the [Go layout standard](../rules/go/layout.md). |
+| Layered packages | `domain`, `app`, `adapter`, `workflow` and `bootstrap` keep their dependency direction, which CI checks. See the [Go layout standard](../../../../../rules/engineering/go/layout.yaml). |
 
 ## Organizational constraints
 

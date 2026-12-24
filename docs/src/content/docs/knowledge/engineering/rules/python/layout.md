@@ -6,7 +6,7 @@ title: Python layout and build standard
 description: Lay out each Python project with one lock, a `src` folder, and Bazel inputs that a clean sandbox can build.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Python layout and build standard
@@ -47,4 +47,4 @@ This standard has no exceptions.
 - [Python standard](index.md)
 - [Bazel standard](../bazel.md)
 - [Dependencies standard](../dependencies.md)
-- [Go layout standard](../go/layout.md)
+- [Go layout standard](../../../../../../rules/engineering/go/layout.yaml)

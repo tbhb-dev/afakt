@@ -31,6 +31,8 @@ x-afakt-rules:
       - method: test
         program: //docs/src/content/docs/knowledge/design/rules:standards_docs_test
         shows: The IDs on the Design pages pass the same check.
+      - method: inspection
+        shows: No ID on a Markdown page is also on another page or in a rules file.
   standards-003:
     level: must
     rule: Reserve a rule ID for the same rule throughout the standard's history.

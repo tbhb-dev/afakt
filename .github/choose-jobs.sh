@@ -144,6 +144,7 @@ needs() {
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/hcs:hcs_test +
+        //internal/support/cliprompt:cliprompt_test +
         //internal/driver/macos/programs:programs_test +
         //internal/driver/windows/programs:programs_test +
         //internal/driver/macos/... + //internal/driver/windows/...'

@@ -17,6 +17,7 @@ type Folders struct {
 	ServiceState, ServiceLogs           string
 	Assets, State, Logs, Cache, Runtime string
 	Store                               string // Empty keeps the embedded database in memory.
+	Link                                string // The socket for supervisors. Empty means none.
 }
 
 // ResolveFolders applies environment overrides to the configured assets path.
@@ -50,10 +51,14 @@ func (c *Config) setSocket() {
 	socket := filepath.Join(c.Folders.Runtime, "server.sock")
 
 	if defaultSocket && c.Server.Socket == "" && c.Folders.Runtime != "" &&
-		slices.Contains(c.Server.UnauthenticatedBinds, "unix") &&
-		host.New().CheckSocket(socket) == nil {
+		slices.Contains(c.Server.UnauthenticatedBinds, "unix") && CheckSocket(socket) == nil {
 		c.Server.Socket = socket
 	}
+}
+
+// CheckSocket refuses a path that's too long for a Unix socket on this system.
+func CheckSocket(path string) error {
+	return host.New().CheckSocket(path) //nolint:wrapcheck // The driver names the path.
 }
 
 // PrepareDirectory creates a private directory. On Unix it also refuses a
