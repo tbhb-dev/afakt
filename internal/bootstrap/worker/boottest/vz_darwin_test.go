@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker_test
+package boottest_test
 
 import (
 	"bytes"
@@ -147,8 +147,6 @@ func TestTrial(t *testing.T) {
 	}
 
 	step("exec")
-	check(t, guest.ExtractArchive(ctx, 1<<20, &buf))
-	step("extract")
 	check(t, guest.Shutdown(ctx))
 	discardKept(t, provider)
 	step("shutdown")

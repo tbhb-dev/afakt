@@ -37,11 +37,11 @@ Starts a new workload and waits until it can run commands. The workload's ID goe
 
 Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images and images without a build for this Mac's CPU. It also refuses images with `ENTRYPOINT` or a `USER` other than `1000` or `1000:1000`. An image can have up to 256 variables, and its settings can take up to 31 KiB.
 
-The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only what changed. For a container image given by digest, when the cache already stores its manifest and layers, the command doesn't use the network for that image. It downloads the VM image and the container image together. If one download fails, the other stops too. When standard error is a terminal, one line there shows the progress of both.
+The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only the parts that changed. For a container image given by digest, when the cache already stores its manifest and layers, the command doesn't use the network for that image. It downloads the VM image and the container image together. If one download fails, the other stops too. When standard error is a terminal, one line there shows the progress of both.
 
-The virtual machine's image belongs to the installed `afakt`: each version boots the one that it was tested with, and a newer one comes with an update of `afakt`. If neither the cache nor the registry has that image anymore, `create` fails and says to install a newer `afakt`.
+The virtual machine's image belongs to the installed `afakt`: each version boots the one that it was tested with, and a newer one comes with an update of `afakt`. It's one part of about 82 MB, so the first workload after such an update downloads all of it. If neither the cache nor the registry has that image anymore, `create` fails and says to install a newer `afakt`.
 
-A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
+A download fails after 30 seconds without a byte, however long the whole download takes. If the registry accepts connections but doesn't send any data, `create` tries for about a minute first. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
 
 That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
 
@@ -49,7 +49,9 @@ Each time, `create` sets the mode of the workloads folder, its state folder, and
 
 A `COMMAND` becomes the workload's main process. `create` prints the workload's ID after the command starts, and doesn't wait for it to finish. A command that fails, or that isn't found, still leaves a workload, which `delete` removes. When the command ends, the workload is `exited`, and `exec` reports the exit status. That status is 127 for a command that isn't found and 126 for one that can't be executed.
 
-The command doesn't get any input, and no command shows its output yet.
+The command doesn't get any input, and you can't see what it prints. Use [`run`](afakt-workload-run.1.md) for that.
+
+If the terminal closes or `afakt` crashes while the images download, a `lost` workload stays, which `delete` removes. If that happens while the virtual machine boots, the workload starts anyway. In both cases, [`list`](afakt-workload-list.1.md) shows its ID.
 
 ## Arguments
 
@@ -71,6 +73,9 @@ The command doesn't get any input, and no command shows its output yet.
 
 `1`
 : The workload didn't start. If the virtual machine said why it couldn't start the container, the error has that reason. If the workload's supervisor had started, the error also has the path of its log, which [stays for a while](afakt-workload.1.md#files). The workload's folder is gone, or the error says which command deletes it.
+
+`2`
+: An interrupt or `SIGTERM` stopped `create`, which deleted the workload.
 
 ## Examples
 

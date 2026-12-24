@@ -22,6 +22,7 @@ go_library(
         "//api/guest/v1",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",
+        "//internal/support/safego",
         "//internal/support/wire",
         "//internal/support/wire/guestrules",
     ],

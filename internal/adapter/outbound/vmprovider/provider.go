@@ -226,9 +226,6 @@ func liveSupervisor(dir string) (bool, error) {
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }
 
-// WorkDisk is the file with the guest's workspace. A shutdown keeps it.
-func (handle *guest) WorkDisk() string { return filepath.Join(handle.dir, workDisk) }
-
 // Shutdown keeps the guest's folder, so only a caller that needs nothing in it
 // may delete it. It joins a shutdown that's already running.
 func (handle *guest) Shutdown(ctx context.Context) error {

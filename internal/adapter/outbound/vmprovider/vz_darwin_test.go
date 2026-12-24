@@ -11,6 +11,9 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,6 +85,38 @@ func TestAcceptGuestTimeout(t *testing.T) {
 	}
 }
 
+// The guest formats the scratch disk on the host's word, so the host has to look
+// at the very copy that it attaches.
+//
+//nolint:paralleltest // The supervisor makes the disks in its working folder.
+func TestMachineChecksScratch(t *testing.T) {
+	var plan boot
+
+	plan.Assets = t.TempDir()
+
+	err := errors.Join(PrepareDisks(plan.Assets),
+		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(t.TempDir())
+
+	spec, err := plan.machine()
+	if err != nil || !strings.Contains(spec.CommandLine, " afakt.scratch.blank=1 ") ||
+		!strings.Contains(spec.CommandLine, " afakt.packs=fuse ") {
+		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
+	}
+
+	writeLate(t, filepath.Join(plan.Assets, scratchDisk))
+	t.Chdir(t.TempDir())
+
+	spec, err = plan.machine()
+	if !errors.Is(err, errScratch) || spec.Disks != nil {
+		t.Fatalf("a scratch disk with data: %+v, %v", spec, err)
+	}
+}
+
 // The launching owner can stop a boot it hasn't adopted. A shutdown that's
 // waiting on the guest doesn't block a kill.
 func TestAuthorityDuringBoot(t *testing.T) {
@@ -123,18 +158,34 @@ func TestHaltReportsTheSync(t *testing.T) {
 
 		go stopping.request(false, local)
 
+		var reply [2]byte
+
+		_, err := io.ReadFull(remote, reply[:1])
 		<-stopping.stopped.Done()
 
-		go stopping.settle(saved)
+		settled := make(chan struct{})
+		go func() { stopping.settle(saved); close(settled) }()
 
-		var reply [1]byte
+		if err == nil {
+			_, err = io.ReadFull(remote, reply[1:])
+		}
 
-		_, err := remote.Read(reply[:])
-		if err != nil || reply[0] != want || stopping.forced.Err() != nil {
+		if err != nil || reply != [2]byte{'S', want} || stopping.forced.Err() != nil {
 			t.Fatalf("saved %v: %q, %v", saved, reply, err)
 		}
 
-		_ = local.Close()
+		<-settled
+
+		_ = remote.SetReadDeadline(time.Now().Add(stopLimit))
+
+		// Nothing waits for a reply now, so a shutdown isn't accepted.
+		go func() { stopping.request(false, local); _ = local.Close() }()
+
+		count, err := remote.Read(reply[:])
+		if count != 0 || !errors.Is(err, io.EOF) {
+			t.Fatalf("after the end: %q, %v", reply[:count], err)
+		}
+
 		_ = remote.Close()
 	}
 }
@@ -167,7 +218,7 @@ func savingGuest(t *testing.T, handle func(operation string)) rpc.Session {
 	return host
 }
 
-// A guest that answers has [rpc.SaveLimit] to save. One that stops answering
+// A guest that answers has [saveLimit] to save. One that stops answering
 // doesn't.
 func TestSave(t *testing.T) {
 	t.Parallel()
@@ -182,7 +233,8 @@ func TestSave(t *testing.T) {
 			saves: 5 * time.Second, slow: 1500 * time.Millisecond, saved: true,
 			atLeast: 5 * time.Second, atMost: 6 * time.Second,
 		},
-		"endless save": {atLeast: rpc.SaveLimit, atMost: rpc.SaveLimit + time.Second},
+		"endless save":   {atLeast: saveLimit, atMost: saveLimit + time.Second},
+		"silent at once": {silent: 1, atLeast: silenceLimit, atMost: 5 * time.Second},
 		"silent midway": {
 			silent: 2 * time.Second, atLeast: 4 * time.Second, atMost: 6 * time.Second,
 		},
@@ -214,11 +266,11 @@ func TestSave(t *testing.T) {
 				time.AfterFunc(test.kill, force)
 			}
 
-			saved := save(session, forced)
+			err := save(session, forced)
 
 			took := time.Since(start)
-			if saved != test.saved || took < test.atLeast || took > test.atMost {
-				t.Fatalf("saved %v after %v", saved, took)
+			if (err == nil) != test.saved || took < test.atLeast || took > test.atMost {
+				t.Fatalf("save: %v after %v", err, took)
 			}
 		})
 	}
@@ -296,7 +348,9 @@ func TestSuperviseEndsTheVM(t *testing.T) {
 			stopping := newHalt()
 			stopping.stop()
 
-			err := supervise(vm, savingGuest(t, func(string) {}), stopping, pingEvery, io.Discard)
+			guest := standIn{ended: make(chan struct{}), save: saves}
+
+			err := supervise(vm, guest, stopping, pingEvery, io.Discard)
 			// A VM that failed can win over the request, and then nothing saves.
 			saved := test.failed || stopping.saved
 			if !errors.Is(err, test.want) || !vm.destroyed.Load() || !saved {
