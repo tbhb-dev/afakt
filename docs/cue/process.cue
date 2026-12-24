@@ -33,6 +33,6 @@ package docs
 	"x-afakt-relations"~(R)?:    #Relations & {#type: "Rules", #retired: S == "retired"}
 }
 
-if frontmatter.type == "Process" {frontmatter: #ProcessPage}
-if frontmatter.type == "Procedure" {frontmatter: #Procedure}
-if frontmatter.type == "Rules" {frontmatter: #Rules}
+pages: "Process":   {frontmatter: #ProcessPage}
+pages: "Procedure": {frontmatter: #Procedure}
+pages: "Rules":     {frontmatter: #Rules}
