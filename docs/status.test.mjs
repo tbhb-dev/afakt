@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { Ajv2020 } from "ajv/dist/2020.js"
 import formats from "ajv-formats"
-import { attributes, status } from "@afakt/starlight-theme/status.mjs"
+import { attributes, status, statuses } from "@afakt/starlight-theme/status.mjs"
 
 const schema = JSON.parse(readFileSync("docs/frontmatter.schema.json", "utf8"))
 const validate = formats(new Ajv2020({ strict: false, allErrors: true })).compile(schema)
@@ -47,6 +47,9 @@ for (const type of ["Architecture", "Process", "Procedure", "Guide", "Rules", "R
 }
 assert.match(status("Architecture", "draft").meaning, /may not match/)
 assert.match(status("RFC", "draft").meaning, /decision/)
+const marks = Object.entries(statuses).flatMap(([type, values]) =>
+  Object.entries(values).filter(([, { mark }]) => mark).map(([value]) => `${type}: ${value}`))
+assert.deepEqual(marks, ["Architecture: wip", "Architecture: draft", "Architecture Overview: draft"], "Statuses with a mark in the sidebar")
 const generated = { at: "2026-12-22T19:00:00Z" }
 assert.deepEqual(attributes({ type: "Term Alias", "x-afakt-term-alias-status": "retired", updated: "2026-12-21" }),
   { state: status("Term Alias", "retired"), updated: "2026-12-21" })
