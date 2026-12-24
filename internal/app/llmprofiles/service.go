@@ -7,7 +7,6 @@ package llmprofiles
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -21,7 +20,7 @@ type SecretReader interface {
 	ReadSecret(ctx context.Context, id string) (secret.Secret, error)
 }
 
-// Service manages LLM profiles. Only Resolve reads secret values.
+// Service manages LLM profiles. Only Get and Resolve read secret values.
 type Service struct {
 	profiles port.LLMProfileStore
 	records  SecretReader
@@ -90,11 +89,12 @@ func (s *Service) Update(
 	return s.readView(ctx, projectID, profileID, "read updated LLM profile")
 }
 
-// Delete removes the profile if its ID and revision still match.
+// Delete removes the profile if its ID and revision still match. The value of a
+// secret that no other profile has also leaves memory.
 func (s *Service) Delete(
 	ctx context.Context, projectID string, key llmprofile.Lookup, profileID string, revision uint64,
 ) error {
-	_, err := s.readExpected(ctx, projectID, key, profileID, revision)
+	current, err := s.readExpected(ctx, projectID, key, profileID, revision)
 	if err != nil {
 		return fmt.Errorf("delete LLM profile: %w", err)
 	}
@@ -102,6 +102,15 @@ func (s *Service) Delete(
 	err = s.profiles.DeleteLLMProfile(ctx, profileID, revision)
 	if err != nil {
 		return fmt.Errorf("delete LLM profile: %w", err)
+	}
+
+	// The profile is gone, so a failed list is no error here. The secret then leaves
+	// memory too, and loads again if another profile needs it.
+	secretID := current.Profile.SecretID
+
+	others, listErr := s.profiles.ListLLMProfiles(ctx, projectID, secretID)
+	if listErr != nil || len(others) == 0 {
+		s.EvictSecret(secretID)
 	}
 
 	return nil
@@ -119,13 +128,7 @@ func (s *Service) readView(
 		return llmprofile.View{}, fmt.Errorf("%s: %w", label, err)
 	}
 
-	view := viewFromRecord(record)
-	if view.State == llmprofile.StateNotLoaded &&
-		s.memory.has(loadKey{record.Profile.SecretID, record.SecretVersion}) {
-		view.State = llmprofile.StateReady
-	}
-
-	return view, nil
+	return s.view(record), nil
 }
 
 func (s *Service) readExpected(
@@ -160,21 +163,4 @@ func (s *Service) checkSecret(
 	}
 
 	return nil
-}
-
-func viewFromRecord(record llmprofile.Record) llmprofile.View {
-	view := llmprofile.View{Record: record, State: llmprofile.StateNotLoaded, Reason: ""}
-	err := record.CheckSecret()
-
-	switch {
-	case errors.Is(err, llmprofile.ErrSecretDeleted):
-		view.State, view.Reason = llmprofile.StateSecretDeleted, llmprofile.ReasonSecretDeleted
-	case errors.Is(err, llmprofile.ErrSecretNeedsRotation):
-		view.State = llmprofile.StateNeedsRotation
-		view.Reason = llmprofile.ReasonSecretNeedsRotation
-	case err != nil:
-		view.State, view.Reason = llmprofile.StateNeedsRotation, llmprofile.ReasonSecretMissing
-	}
-
-	return view
 }

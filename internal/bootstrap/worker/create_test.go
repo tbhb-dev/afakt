@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package server
+package worker_test
 
 import (
 	"context"
@@ -10,12 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
-	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/workflow"
@@ -42,7 +44,7 @@ func TestWorkloadReplay(t *testing.T) {
 	replayer.RegisterWorkflow(workflow.WorkloadCreate)
 
 	for _, name := range []string{"create", "create-failed"} {
-		requireOK(t, replayer.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/"+name+".json"))
+		check(t, replayer.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/"+name+".json"))
 	}
 }
 
@@ -100,6 +102,40 @@ func (p probe) Health(context.Context) error { return p.health() }
 
 func dead() error { return workload.ErrStopped }
 
+// register serves the create workflow and its activities on a Temporal worker.
+func register(
+	t *testing.T, conn client.Client, store port.WorkloadStore, provider port.VMProvider,
+) func() {
+	t.Helper()
+
+	var opts worker.Options
+
+	// A cancel reaches an activity with its next heartbeat, which the SDK holds back.
+	const heartbeat = 10 * time.Second
+
+	opts.MaxHeartbeatThrottleInterval = heartbeat
+	registry := worker.New(conn, workflow.AgentQueue, opts)
+	registry.RegisterWorkflow(workflow.WorkloadCreate)
+	registry.RegisterActivity(&activities.ResourceWorkloads{Store: store, Provider: provider})
+
+	check(t, registry.Start())
+
+	return registry.Stop
+}
+
+// start starts the single durable create for the resource's ID.
+func start(ctx context.Context, conn client.Client, resource workload.Resource) error {
+	var opts client.StartWorkflowOptions
+
+	opts.ID, opts.TaskQueue = "workload/"+resource.Workload.ID, workflow.AgentQueue
+	opts.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
+	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
+
+	_, err := conn.ExecuteWorkflow(ctx, opts, workflow.WorkloadCreate, resource)
+
+	return errors.Join(err)
+}
+
 // The table covers each way a create ends. The calls after it cover a retried
 // boot and an unconfirmed destruction.
 //
@@ -110,16 +146,14 @@ func TestWorkloadCreate(t *testing.T) {
 	ctx := t.Context()
 
 	store, err := sqlite.Open(ctx, ":memory:")
-	requireOK(t, err)
+	check(t, err)
 
 	defer func() { _ = store.Close() }()
 
-	var addresses config.Addresses
+	srv := temporalserver.Start()
+	defer srv.Stop()
 
-	srv, err := startTemporal(ctx, addresses)
-	requireOK(t, err)
-
-	defer srv.stop()
+	conn := srv.GetDefaultClient()
 
 	for name, test := range map[string]struct {
 		provider *faults
@@ -135,26 +169,24 @@ func TestWorkloadCreate(t *testing.T) {
 		"refused row": {&faults{}, "?", 0, ""},
 	} {
 		test.provider.VMProvider = vmprovidertest.NewFake(0)
-		stop, err := registerAgents(srv.conn, store, test.provider)
-		requireOK(t, err)
+		stop := register(t, conn, store, test.provider)
 
 		request := resource()
 		request.Type += test.kind
 
-		api := AgentClient{Temporal: srv.conn}
-		requireOK(t, api.Create(ctx, request))
+		check(t, start(ctx, conn, request))
 
 		workflowID := "workload/" + request.Workload.ID
 
 		if test.provider.booting != nil {
 			<-test.provider.booting
 
-			requireOK(t, srv.conn.CancelWorkflow(ctx, workflowID, ""))
+			check(t, conn.CancelWorkflow(ctx, workflowID, ""))
 		}
 
-		result := srv.conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil)
+		result := conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil)
 
-		err = api.Create(ctx, request)
+		err = start(ctx, conn, request)
 		if _, ok := errors.AsType[*serviceerror.WorkflowExecutionAlreadyStarted](err); !ok {
 			t.Fatal(name, "duplicate create: ", err)
 		}
@@ -166,7 +198,7 @@ func TestWorkloadCreate(t *testing.T) {
 			continue
 		}
 
-		requireOK(t, err)
+		check(t, err)
 
 		lost, health := test.want == workload.Lost, test.provider.guest.Health(ctx)
 		if got.Workload.State != test.want || errors.Is(health, workload.ErrStopped) != lost ||
@@ -190,7 +222,7 @@ func TestWorkloadCreate(t *testing.T) {
 	guest := provider.guest
 	provider.health = nil
 
-	requireOK(t, worker.CreateWorkload(ctx, request))
+	check(t, worker.CreateWorkload(ctx, request))
 
 	if provider.guest != guest {
 		t.Fatal("second guest")
@@ -202,7 +234,7 @@ func TestWorkloadCreate(t *testing.T) {
 	}
 
 	got, err := store.ReadWorkload(ctx, request.Workload.ID)
-	requireOK(t, err)
+	check(t, err)
 
 	if got.Workload.State != workload.WorkloadTerminating {
 		t.Fatal(got)
@@ -210,5 +242,5 @@ func TestWorkloadCreate(t *testing.T) {
 
 	provider.discard = nil
 
-	requireOK(t, worker.DestroyWorkload(ctx, request))
+	check(t, worker.DestroyWorkload(ctx, request))
 }

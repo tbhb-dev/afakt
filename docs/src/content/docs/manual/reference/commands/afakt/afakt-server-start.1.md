@@ -137,7 +137,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The path to a protected file containing the secret that signs GitHub webhooks sent to `/webhooks/github`. The server reads the file at startup and removes one trailing line break (LF or CRLF). Without a secret, the server rejects every webhook with status 401.
 
 `AFAKT_STORAGE_ASSETS`
-: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`, in place of any other location. On a Mac, the variable also turns on the server's support for workloads.
+: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`, in place of any other location.
 
 `STATE_DIRECTORY`
 : On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_STORAGE_ASSETS` or `storage.assets`.

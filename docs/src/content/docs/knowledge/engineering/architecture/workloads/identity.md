@@ -59,7 +59,7 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 - **The supervisor and its workload are different parties.** The supervisor's rights cover its own work, such as reporting the state. They don't extend to requests from the guest.
 - **afakt runs its own certificate authority.** An offline root signs an online intermediate, which signs the rest. The CA is part of the server, so a deployment doesn't need another service for it. It only serves afakt's own parties, and other programs can't get an identity from it.
 - **Certificates last about an hour.** Each party renews its own near the halfway point, at a slightly random time, over the connection it already has, with a new key.
-- **A worker joins with a grant** that works one time and expires soon. It's for one host only. It sends a certificate request with it. The server takes the worker's ID from the grant and its own records, and ignores the one in the request. A person creates the grant on the server and gives it to the worker. A worker on the server's own machine joins in the same way, and nothing depends on both being on one machine.
+- **A worker joins with a grant** that works one time and expires soon. It's for one host only. It sends a certificate request with it. The server takes the worker's ID from the grant and its own records, and ignores the one in the request. A person creates the grant on the server and gives it to the worker. A worker on the server's own machine joins in the same way, and nothing depends on both being on one machine. afakt plans this grant, and `afakt-server` and `afakt-worker` as programs of their own. Today, workers don't join a server.
 
 ### Certificate of a supervisor
 
