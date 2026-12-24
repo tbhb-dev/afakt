@@ -25,7 +25,6 @@ import (
 )
 
 const (
-	defaultDeployment = "default"
 	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
 	lockCheckInterval = 15 * time.Second
 	signInFolder      = "sign-ins" // Beside the database.
@@ -38,7 +37,7 @@ func (memoryLock) Held(context.Context) error { return nil }
 func (memoryLock) Release() error             { return nil }
 
 // noLock stands for the lock of a server that reaches PostgreSQL only through a
-// pooler. Whatever needs the lock is unavailable.
+// pooler, or that can't name its secrets. Whatever needs the lock is unavailable.
 type noLock struct{ memoryLock }
 
 func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
@@ -90,17 +89,25 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 // and runs Recover before the server serves requests. Store failures are warned
 // and do not stop the server; a lost lock or broken audit log is fatal. Without
 // the lock, an orphaned value looks like one that another server is creating,
-// so such a server leaves it.
+// so such a server leaves it. Secrets are unavailable if the database can't say its
+// deployment ID, because no other name keeps its values apart from another server's.
 func startSecrets(
 	ctx context.Context, log *slog.Logger, sql postgres.Store,
 	lock port.ServerLock, values port.SecretValueStore,
 ) (*secrets.Service, error) {
-	service := secrets.New(sql, values, sql, lock, log, defaultDeployment)
+	deployment, err := sql.DeploymentID(ctx)
+	if err != nil {
+		log.ErrorContext(ctx, "secrets unavailable: the database didn't give its ID", "error", err)
+
+		return secrets.New(sql, values, sql, noLock{memoryLock{}}, log, ""), nil
+	}
+
+	service := secrets.New(sql, values, sql, lock, log, deployment)
 	if _, none := lock.(noLock); none {
 		return service, nil
 	}
 
-	err := service.Recover(ctx)
+	err = service.Recover(ctx)
 	if errors.Is(err, port.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
 		return nil, fmt.Errorf("recover secrets: %w", err)
 	}

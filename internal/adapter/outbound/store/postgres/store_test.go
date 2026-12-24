@@ -71,6 +71,19 @@ func TestStore(t *testing.T) {
 	t.Parallel()
 
 	path := emptySchema(t)
+	store := openStore(t, path)
+	database := storetest.OpenSQL(t, "pgx", path)
+
+	storetest.Workloads(t, store, store, database, true)
+	storetest.Outbox(t, store, store, database, true)
+	storetest.SecretAudit(t, store, database)
+	storetest.Secrets(t, store, store, database)
+	storetest.LLMProfiles(t, store, store)
+	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)
+}
+
+func openStore(t *testing.T, path string) postgres.Store {
+	t.Helper()
 
 	store, err := postgres.Open(t.Context(), path)
 	if err != nil {
@@ -84,13 +97,7 @@ func TestStore(t *testing.T) {
 		}
 	})
 
-	database := storetest.OpenSQL(t, "pgx", path)
-
-	storetest.Workloads(t, store, store, database, true)
-	storetest.Outbox(t, store, store, database, true)
-	storetest.SecretAudit(t, store, database)
-	storetest.Secrets(t, store, store, database)
-	storetest.LLMProfiles(t, store, store)
+	return store
 }
 
 func TestMigrations(t *testing.T) {
