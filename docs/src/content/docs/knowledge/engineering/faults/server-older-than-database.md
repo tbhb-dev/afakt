@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26hhf7hbdz9kxpn81we4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -39,7 +39,7 @@ Going back to the previous version doesn't work, and the server is down if the n
 
 ## Cause
 
-The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number, before the PostgreSQL error changed. Nobody has run the updater itself. The probability is a guess, because nobody has counted.
+The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number, before the PostgreSQL error changed. Nobody has run the updater with a real Docker. At `00763aa28`, it did go back with a stand-in. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

@@ -16,6 +16,7 @@ go_library(
 go_test(
     name = "hosttest_test",
     srcs = [
+        "agent_linux_test.go",
         "create_test.go",
         "exec_test.go",
         "flood_test.go",
@@ -31,5 +32,21 @@ go_test(
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",
-    ],
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "//internal/guest/agent",
+            "//internal/guest/runtime",
+            "//vendor/github.com/containerd/containerd/v2/client",
+            "//vendor/github.com/containerd/containerd/v2/pkg/cio",
+            "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/guest/agent",
+            "//internal/guest/runtime",
+            "//vendor/github.com/containerd/containerd/v2/client",
+            "//vendor/github.com/containerd/containerd/v2/pkg/cio",
+            "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        ],
+        "//conditions:default": [],
+    }),
 )

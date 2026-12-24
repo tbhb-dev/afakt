@@ -1,0 +1,22 @@
+{
+  "rules/go/e2e/smoke/govulncheck/go.mod": "Vulnerable on purpose, to prove that govulncheck_test fails.",
+  "rules/go/tests/deadcode/fixture/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/fmt/clean/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/fmt/dirty/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/gofix/modern/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/gofix/outdated/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/golangci/fixture/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/golangci/outside/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/gomod/retracted/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/gomod/tampered/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/gomod/tidy/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/gomod/untidy/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/siblings/app/go.mod": "A test's input that nothing builds with.",
+  "rules/go/tests/siblings/lib/go.mod": "A test's input that nothing builds with.",
+  "rules/repo/tests/testdata/required_files/bad/bad_exception/go.mod": "A test's input that nothing builds with.",
+  "rules/repo/tests/testdata/required_files/bad/missing_dir/go.mod": "A test's input that nothing builds with.",
+  "rules/repo/tests/testdata/required_files/bad/private_license/go.mod": "A test's input that nothing builds with.",
+  "rules/repo/tests/testdata/required_files/clean/go/go.mod": "A test's input that nothing builds with.",
+  "rules/tools/testdata/lock_cooldown/uv.lock": "A test's input that nothing builds with.",
+  "rules/typescript/e2e/bare/pnpm-lock.yaml": "It has no packages, and the scanner lists no file without them."
+}

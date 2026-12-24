@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package folders describes how a host system keeps afakt's folders and sockets.
+// The package host picks the driver of the system that a program is built for.
+package folders
+
+import (
+	"fmt"
+	"os"
+)
+
+// PrivateMode gives a directory to its owner alone.
+const PrivateMode os.FileMode = 0o700
+
+// Resolver is what each system's driver offers.
+type Resolver interface {
+	// PrepareDirectory creates a private directory. Linux and macOS also refuse
+	// a symbolic link or another user's directory, and set the mode to 0700.
+	PrepareDirectory(path string) error
+	// CheckSocket refuses a path that the system can't give to a Unix socket.
+	CheckSocket(path string) error
+}
+
+// Create makes a directory and its missing parents with PrivateMode.
+func Create(path string) error {
+	err := os.MkdirAll(path, PrivateMode)
+	if err != nil {
+		return fmt.Errorf("create directory: %w", err)
+	}
+
+	return nil
+}
+
+// LimitSocket refuses a socket's path that has more than limit bytes.
+func LimitSocket(path string, limit int) error {
+	if len(path) > limit {
+		return fmt.Errorf("socket %q exceeds %d bytes: %w", path, limit, os.ErrInvalid)
+	}
+
+	return nil
+}

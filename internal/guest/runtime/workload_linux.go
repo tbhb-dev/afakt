@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -65,7 +67,8 @@ type Workload struct {
 	main *running // process 1 too, from its reservation on, also after its end
 	// tasks has each process, from its reservation until containerd has deleted it.
 	// Process 1 can be without an ID.
-	tasks map[string]*running
+	tasks    map[string]*running
+	signaled *sync.Cond // on mu, for each end of a running.signals
 }
 
 func refused(code guestv1.ErrorCode, reason string) error {
@@ -131,6 +134,7 @@ func (w *Workload) ContainerCreate(
 	}
 
 	w.container, w.create, w.tasks = container, params, map[string]*running{}
+	w.signaled = sync.NewCond(&w.mu)
 
 	return result, nil
 }
@@ -250,9 +254,10 @@ func (w *Workload) ContainerStart(
 }
 
 // Stop makes all later calls fail, and cancels the starts that run. It returns
-// once each of them has a running process or none, or with ctx's error. It's an
-// error too if the process of a failed start may still run. Stop ends no process
-// that has started: StopContainers does.
+// once each of them has a running process or none, or with ctx's error. If the
+// process of a failed start may still run, each call tries again to end it. It's
+// an error too if that fails. Stop ends no process that has started:
+// StopContainers does.
 func (w *Workload) Stop(ctx context.Context) error {
 	settled := make(chan error, 1)
 
@@ -267,7 +272,7 @@ func (w *Workload) Stop(ctx context.Context) error {
 		w.mu.Unlock()
 		w.starts.Wait()
 
-		settled <- w.lingering()
+		settled <- w.endLingering(ctx)
 	}()
 
 	select {
@@ -306,17 +311,29 @@ func (w *Workload) launchMain(
 	return process, err
 }
 
-// lingering returns the errors of the failed starts whose process may still run.
-// containerd only deletes a process that has ended, and its task then goes.
-func (w *Workload) lingering() error {
+// endLingering tries again to end the processes of failed starts that may still
+// run, and returns the errors of those that still may. It deletes the others
+// without waiting for that, because their output can be held open.
+func (w *Workload) endLingering(ctx context.Context) error {
+	limited, cancel := context.WithCancel(ctx)
+	defer cancel() // A failed kill leaves its wait behind.
+
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	tasks := slices.Collect(maps.Values(w.tasks))
+	w.mu.Unlock()
 
 	var all error
 
-	for _, task := range w.tasks {
-		if errors.Is(task.failed, errLingers) {
-			all = errors.Join(all, task.failed)
+	for _, task := range tasks {
+		if !errors.Is(task.failed, errLingers) {
+			continue
+		}
+
+		err := kill(limited, task.Process)
+		if err != nil {
+			all = errors.Join(all, fmt.Errorf("end task %q: %w: %w", task.id, errLingers, err))
+		} else {
+			go w.forget(context.WithoutCancel(ctx), task)
 		}
 	}
 
@@ -348,7 +365,7 @@ func (w *Workload) follow(ctx context.Context, task *running, finish func()) {
 
 	served.Wait()
 
-	if task != w.main {
+	if !w.isMain(task) {
 		_ = task.log.Remove()
 
 		// Deleting the process closes its output, so this waits for what the
