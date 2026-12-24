@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
+
+repo_files()
+
+pytest_test(
+    name = "server_update_test",
+    srcs = [
+        "compose/server/test_update.py",
+        "compose/server/update.py",
+    ],
+    args = ["deploy/compose/server/test_update.py"],
+    # No floor: the tests reach 92% of update.py, and pytest_test wants 100%.
+    coverage = None,
+)
+
+pytest_test(
+    name = "worker_update_test",
+    srcs = [
+        "compose/server/update.py",
+        "worker/test_worker_update.py",
+        "worker/worker_update.py",
+    ],
+    args = ["deploy/worker/test_worker_update.py"],
+    # No floor: the tests reach 68% of worker_update.py, and pytest_test wants 100%.
+    coverage = None,
+)

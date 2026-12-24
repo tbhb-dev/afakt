@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -373,8 +374,16 @@ func TestBadMessages(t *testing.T) {
 				machine.send(t, machine.receive(t), message)
 
 				err := machine.reason()
-				if !errors.Is(err, guestconn.ErrViolation) || len(err.Error()) > 300 {
+				if !errors.Is(err, guestconn.ErrViolation) || len(err.Error()) > 400 {
 					t.Errorf("reason: %v", err)
+				}
+
+				// What the message check has quoted is still whole.
+				_, quoted, found := strings.Cut(err.Error(), `"`)
+				_, broken := strconv.Unquote(`"` + quoted)
+
+				if found && broken != nil {
+					t.Errorf("a cut quote: %v", err)
 				}
 			})
 		})

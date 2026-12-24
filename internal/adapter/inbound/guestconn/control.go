@@ -21,8 +21,10 @@ import (
 )
 
 const (
-	// maxGuestText is about how much of the guest's text an error carries.
-	maxGuestText = 200
+	// maxGuestText is about how much of the guest's text an error carries. It has
+	// room for the 256 bytes of a wire.Quote and the words before it, so that a
+	// quoted text stays whole.
+	maxGuestText = 320
 	// The most answers that no call waits for: a rate, and a burst.
 	droppedPerSecond, droppedBurst = 100, 200
 )

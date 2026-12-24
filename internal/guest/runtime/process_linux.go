@@ -34,6 +34,7 @@ type running struct {
 	cancel   context.CancelFunc // ends the start
 	settled  chan struct{}      // closes once the start has ended and failed is set
 	failed   error              // why the start failed
+	signals  int                // on their way to the process. The workload's mu guards it
 	exited   <-chan client.ExitStatus
 
 	input  *io.PipeWriter  // nil without input
