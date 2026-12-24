@@ -3,7 +3,7 @@
 
 //go:build darwin || linux
 
-package worker_test
+package boottest_test
 
 import (
 	"context"

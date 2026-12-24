@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestPrepareDisksTogether(t *testing.T) {
@@ -74,6 +76,68 @@ func TestDamagedDiskRefused(t *testing.T) {
 		if err != nil || !bytes.Equal(after, test.data) {
 			t.Fatalf("%s changed: %v", name, err)
 		}
+	}
+}
+
+// writeLate puts data into the last megabyte of a disk.
+func writeLate(t *testing.T, path string) {
+	t.Helper()
+
+	//nolint:gosec // The disk is inside the test temporary directory.
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = file.WriteAt([]byte("x"), diskSize-1<<19)
+
+	err = errors.Join(err, file.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The guest formats the scratch disk, so data in its last megabyte counts too.
+func TestScratchWithDataRefused(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, scratchDisk)
+
+	err := PrepareDisks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := scratchArgument(path)
+	if err != nil || got != " afakt.scratch.blank=1" {
+		t.Fatalf("an empty disk: %q, %v", got, err)
+	}
+
+	writeLate(t, path)
+
+	got, err = scratchArgument(path)
+	if got != "" || !errors.Is(err, errScratch) {
+		t.Fatalf("a disk with data: %q, %v", got, err)
+	}
+
+	got, err = scratchArgument(filepath.Join(dir, "absent"))
+	if got != "" || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("no disk: %q, %v", got, err)
+	}
+}
+
+func TestPackArgument(t *testing.T) {
+	t.Parallel()
+
+	var resources workload.Resources
+
+	plain := packArgument(resources)
+	resources.Docker = true
+
+	docker := packArgument(resources)
+	if plain != " afakt.packs=fuse" || docker != " afakt.packs=fuse,docker" {
+		t.Fatalf("%q, with Docker %q", plain, docker)
 	}
 }
 
