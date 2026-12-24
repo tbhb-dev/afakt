@@ -726,9 +726,12 @@ golangci_lint_test(
     name = "golangci_lint_test",
     srcs = [
         ":go_targets",
-        "//images/kernel/erofstest:go_targets",
         "//images/vm-base:go_targets",
-    ],
+    ] + select({
+        # It holds only a Linux test, and the rule refuses an empty target.
+        "@platforms//os:linux": ["//images/kernel/erofstest:go_targets"],
+        "//conditions:default": [],
+    }),
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     expect_linted_exclude = ["third_party/analyzers.go"],
