@@ -25,7 +25,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/main_darwin.go
-    names: [attach, abandon, insist, release]
+    names: [attach, abandon, insist, sender, release]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [Serve]
   - file: internal/bootstrap/localworkload/local_darwin.go

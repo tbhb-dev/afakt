@@ -65,6 +65,12 @@ func TestList(t *testing.T) {
 		got := summarize(found)
 		checkView(t, provider, got)
 
+		// "older" ended without a saved status.
+		view, viewErr := provider.View("older")
+		if viewErr != nil || view.State != workload.LocalLost || view.ExitCode != nil {
+			t.Fatalf("view: %+v, %v", view, viewErr)
+		}
+
 		want := step.want + " ;older lost - alpine;"
 		if err != nil || got != want || len(skipped) != 1 || skipped[0].Dir != debris {
 			t.Fatalf("list: %q, %+v, %v", got, skipped, err)

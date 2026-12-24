@@ -6,7 +6,6 @@
 package vmprovider
 
 import (
-	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -79,17 +78,15 @@ func (a attachment) start() bool {
 }
 
 // abandon waits for the command to go. A main process that still runs then gets
-// TERM, and KILL after grace. If it outlives that by limit, its machine goes too.
-// ended closes when the process has ended.
-func (a attachment) abandon(
-	session rpc.Session, ended <-chan struct{}, grace, limit time.Duration,
-) {
+// TERM, and KILL after disconnectGrace. If it outlives that by killLimit, its
+// machine goes too. ended closes when the process has ended.
+func (a attachment) abandon(send sendFunc, ended <-chan struct{}) {
 	<-a.gone
 
 	defer a.remove()
 
-	if insist(session, ended, workload.Terminate, grace) ||
-		insist(session, ended, workload.Kill, limit) {
+	if insist(send, ended, workload.Terminate, disconnectGrace) ||
+		insist(send, ended, workload.Kill, killLimit) {
 		return
 	}
 
@@ -97,19 +94,21 @@ func (a attachment) abandon(
 	a.turnOff()
 }
 
-// insist sends the main process a signal until the guest takes it, because a
-// guest with 16 open calls refuses more. It reports whether the process ends
-// within limit, and a guest that doesn't answer can't delay that.
+// sendFunc sends the main process a signal, and reports whether the guest took it
+// before the deadline.
+type sendFunc func(signal workload.Signal, deadline time.Time) bool
+
+// insist sends a signal until the guest takes it. It reports whether the process
+// ends within limit, and a guest that doesn't answer can't delay that.
 func insist(
-	session rpc.Session, ended <-chan struct{}, signal workload.Signal, limit time.Duration,
+	send sendFunc, ended <-chan struct{}, signal workload.Signal, limit time.Duration,
 ) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
+	deadline := time.Now().Add(limit)
 
 	go func() {
-		for !takes(ctx, session, signal) {
+		for time.Now().Before(deadline) && !send(signal, deadline) {
 			select {
-			case <-ctx.Done():
+			case <-ended:
 				return
 			case <-time.After(followDelay):
 			}
@@ -119,31 +118,32 @@ func insist(
 	select {
 	case <-ended:
 		return true
-	case <-ctx.Done():
+	case <-time.After(limit):
 		return false
 	}
 }
 
-// takes reports whether the guest takes a signal for the main process.
-func takes(ctx context.Context, session rpc.Session, signal workload.Signal) bool {
-	var req rpc.Request
+// sender sends signals over session. A guest with 16 open calls refuses them.
+func sender(session rpc.Session) sendFunc {
+	return func(signal workload.Signal, deadline time.Time) bool {
+		var req rpc.Request
 
-	req.Signal = signal
+		req.Signal = signal
 
-	conn, err := session.Call("Signal", req, time.Second)
-	if err != nil {
-		return false
+		conn, err := session.Call("Signal", req, time.Second)
+		if err != nil {
+			return false
+		}
+
+		defer func() { _ = conn.Close() }()
+
+		// A paused guest acts on the call when it goes on, so it gets no second one.
+		_ = conn.SetReadDeadline(deadline)
+
+		answer, err := rpc.Read(conn)
+
+		return err == nil && answer.Kind == doneFrame
 	}
-
-	defer func() { _ = conn.Close() }()
-
-	// A paused guest acts on the call when it goes on, so it gets no second one.
-	deadline, _ := ctx.Deadline()
-	_ = conn.SetReadDeadline(deadline)
-
-	answer, err := rpc.Read(conn)
-
-	return err == nil && answer.Kind == doneFrame
 }
 
 // release ends the command's input, and opens the gate unless the command that

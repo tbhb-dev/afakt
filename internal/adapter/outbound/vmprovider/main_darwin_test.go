@@ -97,115 +97,141 @@ func TestRelease(t *testing.T) {
 	}
 }
 
-// The end of the command that waits gets the main process TERM, then KILL. One
-// that outlives both ends with its machine.
+// The end of the command that waits gets the main process TERM, then KILL. The
+// guest gets each one every second until it takes it. A process that outlives
+// both ends with its machine.
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
-	life, lifeEnd := io.Pipe()
-	signals, removed := make(chan workload.Signal, 3), make(chan struct{})
-	host := guestSession(t, func(_ net.Conn, _ string, req rpc.Request) error {
-		signals <- req.Signal
+	const never = time.Hour
+
+	for name, test := range map[string]struct {
+		takes, ends time.Duration // When the guest first takes a signal, and what that ends.
+		silent      bool
+		want        string
+		after       time.Duration
+	}{
+		"ends by TERM":  {ends: 0, want: "TERM", after: 0},
+		"ends by KILL":  {ends: disconnectGrace, want: "TERM KILL", after: disconnectGrace},
+		"outlives KILL": {ends: never, want: "TERM KILL off", after: disconnectGrace + killLimit},
+		"refused at first": {
+			takes: 2 * time.Second, want: "TERM TERM TERM", after: 2 * time.Second,
+		},
+		"always refused": {
+			takes: never, after: disconnectGrace + killLimit,
+			want: strings.Repeat("TERM ", 10) + strings.Repeat("KILL ", 30) + "off",
+		},
+		"no answer": {silent: true, want: "TERM KILL off", after: disconnectGrace + killLimit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				sent := make(chan string, 64)
+				life, lifeEnd := io.Pipe()
+				removed, ended := false, make(chan struct{})
+				attached := attach(life, func() { t.Error("discarded") },
+					func() { removed = true }, func() { sent <- "off" })
+				attached.start()
+
+				_ = lifeEnd.Close()
+				start := time.Now()
+
+				attached.abandon(func(signal workload.Signal, deadline time.Time) bool {
+					sent <- string(signal)
+
+					if test.silent {
+						time.Sleep(time.Until(deadline))
+					}
+
+					if test.silent || time.Since(start) < test.takes {
+						return false
+					}
+
+					if time.Since(start) >= test.ends {
+						close(ended)
+					}
+
+					return true
+				}, ended)
+
+				took := time.Since(start)
+
+				time.Sleep(time.Minute) // Whatever still tries has given up by then.
+				synctest.Wait()
+				close(sent)
+
+				var got []string
+				for signal := range sent {
+					got = append(got, signal)
+				}
+
+				if strings.Join(got, " ") != test.want || took != test.after || !removed {
+					t.Fatalf("%v after %v, removed: %v", got, took, removed)
+				}
+			})
+		})
+	}
+}
+
+// A guest with 16 open calls refuses the signals of a supervisor, and also the
+// request to save, so its machine can still be turned off. It takes a signal once
+// a call has ended. The session's timers can't be in a synctest bubble.
+func TestDisconnectBusyGuest(t *testing.T) {
+	t.Parallel()
+
+	open, finish := make(chan struct{}), make(chan struct{})
+	signals := make(chan workload.Signal, 1)
+	host := guestSession(t, func(_ net.Conn, operation string, req rpc.Request) error {
+		switch operation {
+		case "Exec":
+			open <- struct{}{}
+
+			<-finish
+		case "Signal":
+			signals <- req.Signal
+		}
 
 		return nil
 	})
 
-	attached := attach(life, func() { t.Error("discarded") }, func() { close(removed) },
-		func() { signals <- "off" })
-	if !attached.start() {
-		t.Fatal("not started")
+	for range maxOpens {
+		var empty rpc.Request
+
+		_, err := host.Call("Exec", empty, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		<-open
 	}
 
-	go attached.abandon(host, nil, 200*time.Millisecond, 200*time.Millisecond)
-
-	_ = lifeEnd.Close()
-	<-removed
-
-	close(signals)
-
-	var got []workload.Signal
-	for signal := range signals {
-		got = append(got, signal)
+	send, deadline := sender(host), time.Now().Add(stopLimit)
+	if send(workload.Terminate, deadline) || send(workload.Kill, deadline) {
+		t.Fatal("a 17th call was taken")
 	}
 
-	if !slices.Equal(got, []workload.Signal{workload.Terminate, workload.Kill, "off"}) {
+	vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+	stopping, done := newHalt(), make(chan error, 1)
+
+	go func() { done <- supervise(vm, host, stopping, pingEvery, io.Discard) }()
+
+	stopping.stop()
+
+	err := <-done
+	if err != nil || !vm.destroyed.Load() || stopping.saved {
+		t.Fatalf("machine left on: %v, saved: %v", err, stopping.saved)
+	}
+
+	close(finish)
+
+	for !send(workload.Terminate, deadline) {
+		if time.Now().After(deadline) {
+			t.Fatal("refused after the calls had ended")
+		}
+	}
+
+	if got := <-signals; got != workload.Terminate {
 		t.Fatal(got)
-	}
-}
-
-// A guest with 16 open calls refuses every signal. The main process ends after
-// all: by TERM once the guest takes a call again, or else with its machine.
-func TestDisconnectBusyGuest(t *testing.T) {
-	t.Parallel()
-
-	for name, frees := range map[string]bool{"a call ends": true, "no call ends": false} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			life, lifeEnd := io.Pipe()
-			open, finish := make(chan struct{}), make(chan struct{})
-			ended, removed := make(chan struct{}), make(chan struct{})
-			signals := make(chan workload.Signal, 2)
-			host := guestSession(t, func(_ net.Conn, operation string, req rpc.Request) error {
-				switch operation {
-				case "Exec":
-					open <- struct{}{}
-
-					<-finish
-				case "Signal":
-					signals <- req.Signal
-
-					close(ended)
-				}
-
-				return nil
-			})
-
-			for range maxOpens {
-				_, err := host.Call("Exec", rpc.Request{}, time.Hour)
-				if err != nil {
-					t.Fatal(err)
-				}
-
-				<-open
-			}
-
-			vm := &endingVM{exited: make(chan workload.VMExit, 1)}
-			stopping, done := newHalt(), make(chan error, 1)
-
-			go func() { done <- supervise(vm, host, stopping, pingEvery, io.Discard) }()
-
-			attached := attach(life, nil, func() { close(removed) }, stopping.stop)
-			attached.start()
-
-			go attached.abandon(host, ended, 2*time.Second, 2*time.Second)
-
-			_ = lifeEnd.Close()
-
-			if frees {
-				time.Sleep(500 * time.Millisecond) // The first TERM is refused by then.
-				close(finish)
-			}
-
-			<-removed
-
-			if off := stopping.stopped.Err() != nil; off == frees {
-				t.Fatalf("machine turned off: %v", off)
-			}
-
-			if frees {
-				if got := <-signals; got != workload.Terminate {
-					t.Fatal("ended by", got)
-				}
-
-				stopping.request(true, nil)
-			}
-
-			err := <-done
-			if err != nil || !vm.destroyed.Load() || len(signals) != 0 {
-				t.Fatalf("machine left on: %v, %d signals", err, len(signals))
-			}
-		})
 	}
 }
 
