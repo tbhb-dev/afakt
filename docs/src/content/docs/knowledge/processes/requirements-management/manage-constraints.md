@@ -54,7 +54,7 @@ Use something else in these cases:
 
 1. Do this when the event in `x-afakt-look-again` happens.
 2. Try the limit on the new version.
-3. Add the new version to the consequence if the limit still holds.
+3. Add the new version to the consequence if nothing changed.
 4. Edit the fact if it changed. Then read each requirement that comes from it again.
 5. Set the status to `retired` if the limit is gone, and keep the file. Retire each requirement that has no other origin.
 

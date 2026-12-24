@@ -56,9 +56,9 @@ Use something else in these cases:
 An agent that didn't write the requirement does this. The maintainer can do it too.
 
 1. Read what the requirement comes from, and then the requirement.
-2. Check that it follows from its origin. Look for anything else in the origin that no requirement covers.
-3. Try to read the sentence in a second way. Two people have to understand the same thing.
-4. Think of something that passes every check in the list and still breaks the sentence.
+2. Check that it follows from its origin. Look for anything else in the origin that still needs a requirement.
+3. Try to read the sentence in a second way. Everybody has to understand the same thing.
+4. Think of something that passes the checks in the list and still breaks the sentence.
 5. Set the status to `approved` if you didn't find a problem. Otherwise, say in the review what's missing.
 
 ### Change a requirement
@@ -87,9 +87,9 @@ An agent that didn't write the requirement does this. The maintainer can do it t
 
 ## Folders
 
-The folders in `docs/src/requirements/` follow the parts of afakt. Each part has a folder inside the folder of the part that contains it, with the same name as its file in `docs/src/systems/`. Put a requirement for afakt as a whole at the top, outside these folders.
+Folders in `docs/src/requirements/` follow the parts of afakt. Each part has a folder inside the folder of the part that contains it, with the same name as its file in `docs/src/systems/`. Put a requirement for afakt as a whole at the top, outside these folders.
 
-Take `delete-command.yaml`: it's part of `workload-commands.yaml`, which is part of `command-line-tool.yaml`. So its requirements are in `command-line-tool/workload-commands/delete-command/`. The checks refuse a file in another folder, and print the right one.
+Take `delete-command.yaml`: it's part of `workload-commands.yaml`, which is part of `command-line-tool.yaml`. Its requirements are in `command-line-tool/workload-commands/delete-command/`. If a file is in another folder, the checks refuse it and print the right one.
 
 The address of a page on the site follows the folders too.
 
