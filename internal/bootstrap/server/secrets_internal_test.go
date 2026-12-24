@@ -57,6 +57,7 @@ func TestPooledStart(t *testing.T) {
 	}
 
 	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Link = filepath.Join(socketFolder(t), "link.sock")
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
 
 	for directURL, warnings := range map[string]int{"": 1, direct: 0} {
@@ -83,8 +84,12 @@ func TestPooledStart(t *testing.T) {
 
 		go func() { _, _ = io.Copy(io.Discard, reader) }()
 
-		if strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL") != warnings {
-			t.Errorf("direct %q: log %s", directURL, &logged)
+		// Without the lock, there's a warning and no socket for model requests.
+		links, _ := filepath.Glob(cfg.Folders.Link)
+		got := [2]int{strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL"), len(links)}
+
+		if got != [2]int{warnings, 1 - warnings} {
+			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
 		}
 
 		if directURL != "" {

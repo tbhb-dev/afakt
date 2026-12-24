@@ -60,5 +60,5 @@ This standard has no exceptions.
 - [TypeScript standard](index.md)
 - [Web standard](../web.md)
 - [TypeScript service standard](service.md)
-- [Go performance standard](../go/performance.md)
+- [Go performance standard](../../../../../../rules/engineering/go/performance.yaml)
 - [Efficiency standard](../efficiency.md)

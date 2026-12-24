@@ -31,7 +31,6 @@ SIGNING_LINES = {
     '.github/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"',
     "if [[ -z $DIGEST ]]; then exit 0; fi",
     '.github/release/sign-image.sh "$repo" "$DIGEST" "$version"',
-    'python3 .github/release/prune_bases.py "$IMAGE"',
     "if [[ -f $RUNNER_TEMP/vm-base/version ]]; then",
     'read -r version < "$RUNNER_TEMP/vm-base/version"',
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
@@ -53,8 +52,6 @@ SIGNING_LINES = {
 SIGNING_SCRIPTS = {
     "bundle.py",
     "latest-build.sh",  # sign-image.sh runs it.
-    "prune.py",  # prune_bases.py imports it.
-    "prune_bases.py",
     "push-built.sh",
     "push-tag.sh",
     "sign-image.sh",
@@ -263,6 +260,20 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert ".github/release/sign-image.sh" in runs
         assert "latest" not in runs
+
+
+def test_pruning_images_only_lists_them() -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/prune-images.yml").read_text())
+    assert workflow[True] == {"schedule": [{"cron": "27 * * * *"}]}
+    assert workflow["permissions"] == {}
+    (job,) = workflow["jobs"].values()
+    assert job["if"] == "github.repository == 'tbhb-dev/afakt'"
+    assert job["concurrency"] == "prune-images"
+    # A deleted signature can't be made again, so deleting waits for the operator's yes.
+    assert job["permissions"] == {"contents": "read", "packages": "read"}
+    run = job["steps"][-1]["run"]
+    assert run.endswith("\npython3 .github/release/prune_bases.py --dry-run\n")
+    assert run.count("prune_bases.py") == 1
 
 
 def check_agent_image(name: str, text: str) -> None:

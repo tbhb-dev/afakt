@@ -11,6 +11,7 @@ path = [
   "internal/adapter/outbound/kbmarkdown/testdata/fuzz/**",
   "internal/adapter/outbound/secretprovider/githubapp/testdata/fuzz/**",
   "internal/adapter/outbound/vmprovider/testdata/fuzz/**",
+  "internal/cmd/af/kb/check/testdata/fuzz/**",
   "internal/domain/llmprofile/testdata/fuzz/**",
   "internal/guest/proxy/testdata/fuzz/**",
   "internal/guest/rpc/testdata/fuzz/**",
