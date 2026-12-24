@@ -109,6 +109,12 @@ filegroup(
     visibility = ["//internal/cmd/afaktup/root:__pkg__"],
 )
 
+filegroup(
+    name = "fault_pages",
+    srcs = glob(["src/content/docs/knowledge/engineering/faults/*.md"]),
+    visibility = ["//internal/support/faults:__pkg__"],
+)
+
 PAGES = glob(
     [
         "src/content/docs/**/*.md",

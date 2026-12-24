@@ -40,5 +40,6 @@ go_test(
         "//internal/cmdutil/cmdutiltest",
         "//internal/config",
         "//internal/domain/workload",
+        "//internal/support/faults",
     ],
 )

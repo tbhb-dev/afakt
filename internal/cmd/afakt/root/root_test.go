@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -181,6 +182,7 @@ var (
 	errAt       = errors.New("postgres://u:" + uncodedMarker + "@db")
 	errQuestion = errors.New("what?")
 	errNumber   = errors.New("item #1")
+	errRefused  = errors.New("connection refused")
 )
 
 const uncodedMarker = "made-up-value"
@@ -199,6 +201,11 @@ func TestCodedErrors(t *testing.T) {
 	const object = `{"code":"server-unreachable","exit_code":1,"hint":"","message":"` + message +
 		`","schema_version":"v1"}` + "\n"
 
+	refused := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", errRefused)
+	image := fmt.Errorf("fetch ghcr.io/a@sha256:0123: %w", fmt.Errorf("resolve: %w", refused))
+
+	const named = "error: image-registry-unreachable: ghcr.io: connection refused\n"
+
 	const redacted = "error: failure: invalid flag or value\n"
 
 	const redactedObject = `{"code":"failure","exit_code":1,"hint":"","message":"invalid flag or value",` +
@@ -210,6 +217,7 @@ func TestCodedErrors(t *testing.T) {
 	}{
 		{coded, line},
 		{wrapped, line},
+		{image, named},
 		{&cmdutil.ModeError{Err: coded, Mode: asJSON}, object},
 		{&cmdutil.ModeError{Err: wrapped, Mode: asJSON}, object},
 		{errAt, redacted},
