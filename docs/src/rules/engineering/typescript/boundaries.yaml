@@ -1,0 +1,81 @@
+---
+type: Rules
+title: TypeScript boundaries
+description: Acyclic TypeScript modules with a declared public surface and no leaked test code.
+x-afakt-id: 01mamfr741fjcah7ffs2w73365
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to any TypeScript or web project in this repository. It covers imports between modules of one project and between packages. The [TypeScript layout standard](layout.yaml) covers where files live, and the [web standard](../../../content/docs/knowledge/engineering/rules/web.md) covers browser concerns.
+x-afakt-rules:
+  typescript-boundaries-001:
+    level: must
+    rule: Keep a `.dependency-cruiser.cjs` at the project root that resolves imports through the project's `tsconfig.json` and stops at `node_modules`.
+    reason: The check reads the same module graph as the compiler and ignores third-party internals. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/400553d9de8389be9c4eeb5fb962137c575cd88e/doc/rules-reference.md)
+    verification:
+      - method: inspection
+        shows: The `.dependency-cruiser.cjs` in the project's root folder points `tsConfig` at the project's own `tsconfig.json`, and its `doNotFollow` has `node_modules`.
+  typescript-boundaries-002:
+    level: must
+    rule: Forbid circular imports with a `no-circular` rule at `error` severity.
+    reason: A cycle ties two modules together, so neither can change or load alone. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/400553d9de8389be9c4eeb5fb962137c575cd88e/doc/rules-reference.md)
+    verification:
+      - method: inspection
+        shows: The `.dependency-cruiser.cjs` file has a `no-circular` rule with the severity `error`, and a `depcruise_test` applies it to all source of the project.
+  typescript-boundaries-003:
+    level: must
+    rule: Forbid production modules from importing a test file or a test helper module, such as `*.test.ts` or `testing.ts`, with a `no-test-imports` rule.
+    reason: Fakes and fixtures stay out of the production bundle.
+    verification:
+      - method: inspection
+        shows: A `no-test-imports` rule in `.dependency-cruiser.cjs` matches the paths of all tests and test helpers, and a `depcruise_test` applies it to all source of the project.
+  typescript-boundaries-004:
+    level: must
+    rule: Give each test helper module a filename that the test-import rule and the coverage and mutation excludes match by path.
+    reason: One path pattern keeps the helper out of the bundle, the coverage count, and the mutation run alike.
+    verification:
+      - method: inspection
+        shows: The path of a new test helper matches the pattern of `no-test-imports`, the coverage `exclude` list, and the files that the mutation run leaves out.
+  typescript-boundaries-005:
+    level: must
+    rule: Import another package by its package name through the `exports` map in its `package.json`, never by a relative path into its folder.
+    reason: Each package keeps one public surface that its owner reviews. [Node packages](https://nodejs.org/api/packages.html#package-entry-points)
+    verification:
+      - method: test
+        program: //design:boundaries_test
+        shows: In the `.ts` and `.tsx` files below `design/packages`, no relative import leads out of its package, and each import of an `@afakt` package is the package's name alone.
+      - method: inspection
+        shows: In all other code, such as an `.mjs`, `.astro`, or `.mdx` file, an import from another package starts with that package's name, and a path after the name is in its `exports`.
+  typescript-boundaries-006:
+    level: must
+    rule: Declare each entry point in `knip.json` and remove each unused file, export, and dependency that the check reports.
+    reason: An unused export widens the public surface, and an unused dependency adds audit and update work. [`knip`](https://knip.dev/overview/configuration)
+    verification:
+      - method: inspection
+        shows: The project's `knip.json` lists its entry points, and a `knip_test` reads that file, covers the whole project, and passes.
+  typescript-boundaries-007:
+    level: must
+    rule: Reach a remote API from browser or Worker code through a typed client generated from that API's contract, not through hand-written request shapes.
+    reason: The compiler then rejects a call that the contract doesn't define. [openapi-fetch](https://openapi-ts.dev/openapi-fetch/)
+    verification:
+      - method: inspection
+        shows: Browser and Worker code calls a remote API through a client that a generator wrote from the API's contract, and no handwritten type describes a request to it.
+  typescript-boundaries-008:
+    level: must
+    rule: Keep runtime-specific APIs, such as Worker bindings or DOM globals, in the entry module and pass plain values to the modules that contain the logic.
+    reason: The logic then runs under Vitest in Node without a Worker or browser.
+    verification:
+      - method: inspection
+        shows: Outside the entry module, a module with logic doesn't use a Worker binding or a DOM global such as `document`, and gets plain values as parameters.
+  typescript-boundaries-009:
+    level: should
+    rule: Export from each module the smallest set of names its callers use.
+    reason: A small export list keeps the import graph shallow and the `knip` report short.
+    verification:
+      - method: inspection
+        shows: For each name that a changed module exports, another module imports it, or a framework such as Astro or Storybook reads it.
+  typescript-boundaries-010:
+    level: should
+    rule: Give each module one reason to change.
+    reason: A change to one behavior touches one module.
+    verification:
+      - method: inspection
+        shows: One short sentence can say what the module is for, and all its code serves that purpose.

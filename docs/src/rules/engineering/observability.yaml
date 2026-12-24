@@ -4,7 +4,7 @@ title: Observability
 description: Language-neutral rules for where logs, traces, and metrics go, how code records them, and shared attribute names with bounded metric labels.
 x-afakt-id: 01mamhr50yep6s240w937dg3ch
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every service, command, and agent run in this repository, in any language. The [Python](python/observability.yaml) and [TypeScript](../../content/docs/knowledge/engineering/rules/typescript/observability.md) pages and rule `web-026` for browsers say how their code exports telemetry. For that, they win over rules 001 to 004, and over 014.
+x-afakt-scope: This standard applies to every service, command, and agent run in this repository, in any language. The [Python](python/observability.yaml) and [TypeScript](typescript/observability.yaml) pages and rule `web-026` for browsers say how their code exports telemetry. For that, they win over rules 001 to 004, and over 014.
 x-afakt-rules:
   observability-001:
     level: must

@@ -1,0 +1,93 @@
+---
+type: Rules
+title: TypeScript layout and build
+description: Give each TypeScript project a clear boundary and repeatable builds under Bazel.
+x-afakt-id: 01mamfr74afjkt71z121j9t6c0
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to the layout and build inputs of any TypeScript or web project in this repository. The [standard for known vulnerabilities](../../../content/docs/knowledge/engineering/rules/vulnerabilities.md) says how fast to fix what the audit of a lock finds.
+x-afakt-rules:
+  typescript-layout-001:
+    level: must
+    rule: Put `package.json`, `tsconfig.json`, `BUILD.bazel`, `README.md` and `OWNERS` at the project root.
+    reason: Authors and reviewers can find the entry points and checks. [TypeScript](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html)
+    verification:
+      - method: inspection
+        shows: The folder with a project's `package.json` has the other four files, too.
+  typescript-layout-002:
+    level: must
+    rule: Keep handwritten source under `src/`.
+    reason: Readers and build rules find source in the same place in each project. [TypeScript](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html)
+    verification:
+      - method: inspection
+        shows: A handwritten module outside `src/` is only there because a tool looks for it in the project's root folder, as Astro does for `astro.config.mjs`.
+  typescript-layout-003:
+    level: must
+    rule: Expose a shared package only through the `exports` field of its `package.json`.
+    reason: Consumers depend on a reviewable public surface. [Node](https://nodejs.org/api/packages.html#package-entry-points)
+    verification:
+      - method: inspection
+        shows: The `package.json` of a shared package has an `exports` field, and other packages import only what that field lists.
+  typescript-layout-004:
+    level: must
+    rule: Import dependencies through declared package names or relative paths within the package.
+    reason: Build and runtime resolution agree on where to find each file. [Node](https://nodejs.org/api/packages.html#package-entry-points)
+    verification:
+      - method: test
+        program: bazel build
+        shows: Vite finds each npm package that the code of the docs site and of Storybook imports.
+      - method: inspection
+        shows: The nearest `package.json` lists each package that a changed file imports, `@afakt` packages included, and no relative import leaves the folder of that `package.json`.
+  typescript-layout-005:
+    level: must
+    rule: Run compiler checks through the repository TypeScript Bazel module.
+    reason: A bundle can succeed with a type error. [Vite](https://vite.dev/guide/features)
+    verification:
+      - method: inspection
+        shows: Each project has a `tsc_test` from `@afakt_rules_typescript` with all its TypeScript in `srcs`.
+  typescript-layout-006:
+    level: must
+    rule: Build static web artifacts with a Vite Bazel target that declares its inputs and outputs.
+    reason: The build can run in a clean sandbox and produce cacheable artifacts. [Bazel](https://bazel.build/concepts/hermeticity)
+    verification:
+      - method: inspection
+        shows: A static site that goes online is the output of a Bazel target that runs Vite, such as `astro_build` or `vite_build`, and that target lists every file it reads in `srcs` and names its output folder.
+  typescript-layout-007:
+    level: must
+    rule: Pin Node, pnpm, and the compiler through repository toolchains.
+    reason: Development and CI resolve compatible tools. [Bazel](https://bazel.build/concepts/hermeticity)
+    verification:
+      - method: inspection
+        shows: The `MODULE.bazel` file sets the versions of Node, pnpm, and the compiler, or reads them from a file in the repository.
+  typescript-layout-008:
+    level: must
+    rule: Commit the workspace pnpm lock and consume it through `rules_js` lock translation.
+    reason: Bazel resolves the same graph that reviewers approve. [rules_js](https://github.com/aspect-build/rules_js)
+    verification:
+      - method: test
+        program: bazel build
+        shows: The npm packages of each Bazel module, those in `rules/` included, come from its committed `pnpm-lock.yaml`, and the build stops without that file or without the entry for one of them.
+      - method: inspection
+        shows: The `pnpm-lock.yaml` file has each package and version range from a changed `package.json`, and no project gets npm packages another way, such as from a `package-lock.json`.
+  typescript-layout-009:
+    level: must
+    rule: Disable dependency lifecycle hooks except for specifically approved packages and hooks.
+    reason: Installation scripts execute with build privileges. [pnpm](https://pnpm.io/settings)
+    verification:
+      - method: inspection
+        shows: For each `npm_translate_lock` in a `MODULE.bazel`, `lifecycle_hooks` turns off the hooks of all packages, and a comment approves the package and hook of each exception there or in `allowBuilds`.
+  typescript-layout-010:
+    level: must
+    rule: Scan the locked dependency graph with the Bazel audit target.
+    reason: A lock diff can add vulnerable, unlicensed, or unexpected transitive packages. [pnpm](https://pnpm.io/cli/audit)
+    verification:
+      - method: inspection
+        shows: A CI job with network access runs `pnpm_audit` or a `pnpm_audit_test` from `@afakt_rules_typescript` over each `pnpm-lock.yaml`.
+  typescript-layout-011:
+    level: should
+    rule: Wait five days after a package release before adding it in a routine lock refresh.
+    reason: A short delay gives maintainers time to withdraw compromised releases. [pnpm](https://pnpm.io/settings#minimumreleaseage)
+    verification:
+      - method: inspection
+        shows: The `pnpm-workspace.yaml` beside each lock sets `minimumReleaseAge` to 7200 minutes or more, and each entry in `minimumReleaseAgeExclude` is a security update.
+x-afakt-exceptions:
+  - A security update skips the wait of `typescript-layout-011`, as `dependencies-004` in the [dependencies standard](../dependencies.yaml) says.

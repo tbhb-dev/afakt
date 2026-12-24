@@ -1,0 +1,81 @@
+---
+type: Rules
+title: TypeScript security
+description: Protect secrets and inputs in TypeScript code and bound its outbound calls.
+x-afakt-id: 01mamfr74webrr8y7cgkacajg0
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to any TypeScript or web project in this repository. That includes Workers, browser code, and Node build tooling. It states TypeScript rules only. The language-neutral [security standard](../../../content/docs/knowledge/engineering/rules/security.md) owns credential sources, redaction policy, and security debt. Browser rules, such as the content security policy and markup sanitizing, belong to the [web standard](../../../content/docs/knowledge/engineering/rules/web.md). The [TypeScript layout and build standard](layout.yaml) states the lifecycle hook and lock audit rules.
+x-afakt-rules:
+  typescript-security-001:
+    level: must
+    rule: Don't write a credential, token, or key as a literal in TypeScript, JSON, or JavaScript configuration, including tests. Use a value that the test generates or a plainly fake name.
+    reason: A literal in source reaches every clone, build log, and bundle.
+    verification:
+      - method: test
+        program: //:gitleaks_test
+        shows: In the files at the head of the change, those in `rules/` included, `gitleaks` finds nothing that looks like a credential.
+      - method: inspection
+        shows: No literal in any commit of the change is a password, token, or key that a real service accepts, even if it looks like ordinary text, and a credential in a test is one that the test generates or a plainly fake name.
+  typescript-security-002:
+    level: must
+    rule: Compare a presented secret with a stored one by comparing their `SHA-256` digests, or with a constant-time comparison, never with `===` on the raw strings.
+    reason: The time a comparison takes reveals nothing about the stored secret.
+    verification:
+      - method: inspection
+        shows: The code hashes both secrets with `SHA-256` and compares the digests, or calls a constant-time function, and no `===` or `!==` has a raw secret beside it.
+  typescript-security-003:
+    level: must
+    rule: Reject a credential that matches entries for two different roles or owners.
+    reason: An ambiguous token doesn't grant authority. A configuration mistake then fails closed.
+    verification:
+      - method: inspection
+        shows: The code looks at every entry that matches a credential instead of stopping at the first, and a unit test with two roles or owners for one credential gets a refusal.
+  typescript-security-004:
+    level: must
+    rule: Match each request path and identifier header against an anchored regular expression before building a storage key or an outbound URL from it, and reject `.` and `..` segments.
+    reason: The handler refuses a crafted path before it builds a key or a host outside the intended namespace.
+    verification:
+      - method: inspection
+        shows: A regular expression from `^` to `$` accepts each path and identifier header before it becomes part of a key or a URL, and a unit test with `.` and `..` segments gets a refusal.
+  typescript-security-005:
+    level: must
+    rule: Check a declared `Content-Length` against a fixed upload limit before reading the body, and answer an oversize request with 413.
+    reason: A client can't make the handler buffer or store an unbounded body.
+    verification:
+      - method: inspection
+        shows: The handler compares `Content-Length` with a constant limit before it reads the body, and a unit test that declares more gets 413.
+  typescript-security-006:
+    level: must
+    rule: Don't call `eval`, `new Function`, or a string form of `setTimeout` or `setInterval`.
+    reason: These turn data into code that runs with the program's authority.
+    verification:
+      - method: inspection
+        shows: Neither `eval` nor `new Function` occurs, and the first argument of each `setTimeout` and `setInterval` is a function.
+  typescript-security-007:
+    level: must
+    rule: Give each outbound `fetch` an `AbortSignal.timeout` deadline.
+    reason: A stalled upstream can't hold a request open until the platform kills it. See `security-008`.
+    verification:
+      - method: inspection
+        shows: Each `fetch` gets a `signal` that `AbortSignal.timeout` made, alone or as part of an `AbortSignal.any`.
+  typescript-security-008:
+    level: must
+    rule: Build each outbound URL from a constant origin in the source, and pass request input only as an encoded path segment, query value, or body field.
+    reason: A request can't redirect a call to a host the code didn't choose.
+    verification:
+      - method: inspection
+        shows: The origin of each URL that the code calls is a constant in the source, and request input gets into the URL only through `encodeURIComponent` or `URLSearchParams`.
+  typescript-security-009:
+    level: must
+    rule: Answer an unexpected failure with a status code and a fixed message, without the exception text, stack, or upstream response body.
+    reason: A caller learns nothing about internal state or a secret from the error.
+    verification:
+      - method: inspection
+        shows: The response to an unexpected failure is a status and a constant text, and in a unit test with a failing fake, it has nothing from the exception or from the upstream response.
+  typescript-security-010:
+    level: must
+    rule: "Set `Cache-Control: no-store` on each response that contains data a caller had to authenticate to read."
+    reason: No shared cache keeps a protected response for another caller.
+    verification:
+      - method: inspection
+        shows: "Each response that depends on a successful credential check has `Cache-Control: no-store`, and a unit test reads that header."

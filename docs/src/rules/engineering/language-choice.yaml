@@ -17,7 +17,7 @@ x-afakt-rules:
   language-choice-003:
     level: must
     rule: Write code that runs in a browser or a Cloudflare Worker in TypeScript, along with the Node build tooling of a web project.
-    reason: These runtimes execute JavaScript, and the [TypeScript standard](../../content/docs/knowledge/engineering/rules/typescript/index.md) checks it with strict types.
+    reason: These runtimes execute JavaScript, and the [TypeScript standard](typescript.yaml) checks it with strict types.
     verification:
       - method: inspection
         shows: The design for a new project cites this rule, and each new file with code for a browser, a Worker, or a web project's build ends in `.ts`, `.tsx`, or `.astro`, unless it only configures a tool.

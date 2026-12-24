@@ -15,6 +15,7 @@ The [rules](/knowledge/engineering/rules/) say what to do and how to verify it. 
 
 - [How to check Go code](go.md): which checks read which code, and how to lint only your changed packages.
 - [How to test Go code](go-testing.md): properties, real boundaries, time, and coverage.
+- [How to measure TypeScript bundles](typescript-performance.md): the byte budgets, and how to compare a change with them.
 - [How to avoid repeated work](efficiency.md): code that breaks the efficiency rules, and how to fix it.
 - [How to check telemetry](observability.md): the automatic checks that the observability rules get later.
 
