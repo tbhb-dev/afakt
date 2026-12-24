@@ -119,6 +119,8 @@ components:
   driver_programs: {in: internal/driver/programs}
   driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
+  driver_service: {in: internal/driver/service}
+  driver_service_host: {in: internal/driver/service/host}
   driver_diskspace: {in: internal/driver/diskspace}
   driver_diskspace_host: {in: internal/driver/diskspace/host}
   driver_linux_diskspace: {in: internal/driver/linux/diskspace}
@@ -326,6 +328,8 @@ deps:
   driver_programs_host:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
+  driver_service: {mayDependOn: [driver_service]}
+  driver_service_host: {mayDependOn: [driver_service]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
