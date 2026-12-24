@@ -55,8 +55,7 @@ var _ error = (*tls.CertificateVerificationError)(nil)
 
 // workload runs Serve and dials it as the guest does.
 type workload struct {
-	listener net.Listener
-	dial     func() net.Conn // a new connection, as the guest opens it
+	listener *memory
 	guest    shared.Guest
 	upstream chan *upstream // what each tunnel was connected to
 	ended    chan error
@@ -65,21 +64,7 @@ type workload struct {
 	stop     func() error // ends Serve, and returns its error
 }
 
-// start runs Serve on a listener in memory.
 func start(t *testing.T) *workload {
-	t.Helper()
-
-	listener := newMemory()
-
-	return serveWorkload(t, listener, func() net.Conn {
-		guest, host := net.Pipe()
-		listener.conns <- host
-
-		return guest
-	})
-}
-
-func serveWorkload(t *testing.T, listener net.Listener, dial func() net.Conn) *workload {
 	t.Helper()
 
 	host, guest, err := shared.New()
@@ -88,7 +73,7 @@ func serveWorkload(t *testing.T, listener net.Listener, dial func() net.Conn) *w
 	}
 
 	machine := &workload{ //nolint:exhaustruct_v5 // stop needs Serve to run
-		listener: listener, dial: dial, guest: guest,
+		listener: newMemory(), guest: guest,
 		upstream: make(chan *upstream, 1024), ended: make(chan error, 1024),
 		control: make(chan *guestconn.Control, 1),
 		exited:  make(chan guestv1.ContainerExitedParams, 8),
@@ -115,6 +100,13 @@ func serveWorkload(t *testing.T, listener net.Listener, dial func() net.Conn) *w
 	})
 
 	return machine
+}
+
+func (w *workload) dial() net.Conn {
+	guest, host := net.Pipe()
+	w.listener.conns <- host
+
+	return guest
 }
 
 // connect authenticates and starts HTTP/2, and sends no stream.
@@ -308,65 +300,58 @@ func TestSilentGuests(t *testing.T) {
 	})
 }
 
-// opening is what HTTP/2 starts with: the preface and empty settings.
-const opening = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n" + "\x00\x00\x00\x04\x00\x00\x00\x00\x00"
+// overTCP gives Serve the host's end of a TCP connection, once Serve accepts,
+// and returns the guest's end.
+func (w *workload) overTCP(t *testing.T) net.Conn {
+	t.Helper()
 
-// announced tells when Serve first asks for a connection. A TCP guest that
-// dials before that spends its handshake's time limit while Serve still starts.
-type announced struct {
-	net.Listener
+	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if listenErr != nil {
+		panic(listenErr) // nilaway doesn't see that t.Fatal ends the test
+	}
 
-	accepting func()
-}
+	defer func() { _ = listener.Close() }()
 
-func (a announced) Accept() (net.Conn, error) {
-	a.accepting()
+	guest, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err != nil {
+		panic(err)
+	}
 
-	return a.Listener.Accept() //nolint:wrapcheck // as the listener says it
+	host, err := listener.Accept()
+	if err != nil {
+		panic(err)
+	}
+
+	w.listener.conns <- host
+
+	return guest
 }
 
 // The refused guest's handshake succeeds on its own end, so it sends HTTP/2 at
-// once. This needs TCP: on a pipe, the host's alert and that write block each
-// other until the handshake's time limit.
+// once. On a pipe, that write and the host's alert would block each other until
+// the handshake's time limit.
 func TestRefusedGuest(t *testing.T) {
 	t.Parallel()
 
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	accepting := make(chan struct{})
-	served := announced{listener, sync.OnceFunc(func() { close(accepting) })}
-	machine := serveWorkload(t, served, func() net.Conn {
-		conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
-		if err != nil {
-			panic(err) // nilaway doesn't see that t.Fatal ends the test
-		}
-
-		t.Cleanup(func() { _ = conn.Close() })
-
-		return conn
-	})
+	machine := start(t)
 
 	_, other, err := shared.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	<-accepting
-
 	// The right host, and another workload's certificate.
 	stranger := machine.guest
 	stranger.ClientCertificate, stranger.ClientKey = other.ClientCertificate, other.ClientKey
 
-	secured, err := stranger.Connect(t.Context(), machine.dial())
+	secured, err := stranger.Connect(t.Context(), machine.overTCP(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// The host may have closed already.
-	_, _ = io.WriteString(secured, opening)
+	// The preface of HTTP/2 and empty settings. The host may have closed already.
+	_, _ = io.WriteString(secured, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"+
+		"\x00\x00\x00\x04\x00\x00\x00\x00\x00")
 
 	reason := <-machine.ended
 	if _, ok := errors.AsType[*tls.CertificateVerificationError](reason); !ok {

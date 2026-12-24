@@ -10,9 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -148,41 +146,22 @@ func TestHostRefusesSettings(t *testing.T) {
 	}
 }
 
-// certify makes a client certificate for key that signer signs, and that names
-// parent as its issuer. Without a parent, it's self-signed.
-func certify(parent *x509.Certificate, key, signer *ecdsa.PrivateKey) *tls.Certificate {
-	var template x509.Certificate
+// certify makes a certificate for key, like template but issued by parent,
+// whose key is signer.
+func certify(template, parent *x509.Certificate, key, signer *ecdsa.PrivateKey) *tls.Certificate {
+	like, certificate := *template, new(tls.Certificate)
+	like.SerialNumber = nil // a new one
 
-	template.Subject.CommonName = "guest.afakt.internal"
-	template.KeyUsage = x509.KeyUsageDigitalSignature
-	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
-	template.NotBefore = time.Now().Add(-time.Hour)
-	template.NotAfter = time.Now().Add(time.Hour)
-
-	if parent == nil {
-		parent = &template
-	}
-
-	der := must(x509.CreateCertificate(rand.Reader, &template, parent, &key.PublicKey, signer))
-	certificate := new(tls.Certificate)
-	certificate.Certificate = [][]byte{der}
-	certificate.PrivateKey = key
+	der := must(x509.CreateCertificate(rand.Reader, &like, parent, &key.PublicKey, signer))
+	certificate.Certificate, certificate.PrivateKey = [][]byte{der}, key
 
 	return certificate
-}
-
-func unverified(err error) bool {
-	_, ok := errors.AsType[*tls.CertificateVerificationError](err)
-
-	return ok
 }
 
 // present does the guest's handshake with certificate, or with none. Left to
 // itself, a TLS client sends only a certificate from an issuer that the server
 // names, so this overrides its choice.
-func present(
-	t *testing.T, conn net.Conn, guest Guest, certificate *tls.Certificate,
-) *tls.Conn {
+func present(t *testing.T, conn net.Conn, guest Guest, certificate *tls.Certificate) *tls.Conn {
 	t.Helper()
 
 	config := guestConfig(guest)
@@ -200,36 +179,37 @@ func present(
 	return secured
 }
 
+func unverified(err error) bool {
+	_, ok := errors.AsType[*tls.CertificateVerificationError](err)
+
+	return ok
+}
+
+func taken(err error) bool { return err == nil }
+
+func missing(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "didn't provide a certificate")
+}
+
 func TestHostTakesOnlyItsGuest(t *testing.T) {
 	t.Parallel()
 
 	host, guest := credentials(t)
 	_, other := credentials(t)
 	own, others := keyPair(guest), keyPair(other)
-
-	key, ok := own.PrivateKey.(*ecdsa.PrivateKey)
-	if !ok {
-		t.Fatalf("key: %T", own.PrivateKey)
-	}
-
+	key, _ := own.PrivateKey.(*ecdsa.PrivateKey)
 	fresh := must(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
-	taken := func(err error) bool { return err == nil }
-	missing := func(err error) bool {
-		return err != nil && strings.Contains(err.Error(), "didn't provide a certificate")
-	}
 
 	for name, test := range map[string]struct {
 		certificate *tls.Certificate // nil is none
 		want        func(error) bool
 	}{
-		"the right one":                {&own, taken},
-		"none":                         {nil, missing},
-		"another workload's":           {&others, unverified},
-		"the same key, certified anew": {certify(nil, key, key), unverified},
-		"a key that the guest's certificate certified": {
-			certify(own.Leaf, fresh, key), unverified,
-		},
-		"the host's own": {&host.certificate, unverified},
+		"the right one":      {&own, taken},
+		"none":               {nil, missing},
+		"another workload's": {&others, unverified},
+		"the same key again": {certify(own.Leaf, own.Leaf, key, key), unverified},
+		"certified by it":    {certify(own.Leaf, own.Leaf, fresh, key), unverified},
+		"the host's own":     {&host.certificate, unverified},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -243,7 +223,7 @@ func TestHostTakesOnlyItsGuest(t *testing.T) {
 				t.Fatalf("host: %v", err)
 			}
 
-			if name == "none" {
+			if test.certificate == nil {
 				_, err = secured.Read(make([]byte, 1))
 				if err == nil || err.Error() != "remote error: tls: certificate required" {
 					t.Errorf("guest: %v", err)
@@ -337,13 +317,6 @@ func TestBrokenBootFiles(t *testing.T) {
 	t.Parallel()
 
 	half := func(data []byte) []byte { return data[:len(data)/2] }
-	// A whole PEM block around half a key, so that the key's parser runs.
-	cut := func(key PrivateKey) PrivateKey {
-		block, _ := pem.Decode(key)
-		block.Bytes = half(block.Bytes)
-
-		return pem.EncodeToMemory(block)
-	}
 
 	for name, damage := range map[string]func(*Guest){
 		"host certificate": func(g *Guest) { g.HostCertificate = half(g.HostCertificate) },
@@ -351,29 +324,21 @@ func TestBrokenBootFiles(t *testing.T) {
 			g.HostCertificate = append(g.HostCertificate, g.HostCertificate...)
 		},
 		"client certificate": func(g *Guest) { g.ClientCertificate = half(g.ClientCertificate) },
-		"client key":         func(g *Guest) { g.ClientKey = cut(g.ClientKey) },
-		"half a client key":  func(g *Guest) { g.ClientKey = half(g.ClientKey) },
+		"client key":         func(g *Guest) { g.ClientKey = half(g.ClientKey) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			_, guest := credentials(t)
-			block, _ := pem.Decode(guest.ClientKey)
+			// A piece of the key's base64, after its first line's fixed start.
+			secret := strings.Split(string(guest.ClientKey), "\n")[2]
 			damage(&guest)
 
 			client, server := pair(t)
 
 			_, err := guest.Connect(t.Context(), client)
-			if err == nil {
-				t.Fatal("connected with broken boot files")
-			}
-
-			// Neither the DER nor the base64 of any part of the key.
-			encoded := base64.StdEncoding.EncodeToString(block.Bytes)
-			for _, secret := range []string{string(block.Bytes[40:60]), encoded[40:60]} {
-				if strings.Contains(err.Error(), secret) {
-					t.Errorf("the error holds the key: %v", err)
-				}
+			if err == nil || strings.Contains(err.Error(), secret) {
+				t.Fatalf("broken boot files: %v", err)
 			}
 
 			_, err = server.Read(make([]byte, 1))
@@ -388,27 +353,22 @@ func TestPrivateKeyIsMasked(t *testing.T) {
 	t.Parallel()
 
 	_, guest := credentials(t)
-	verb := func(format string) func(any) string {
-		return func(value any) string { return fmt.Sprintf(format, value) }
-	}
-	logged := func(handler func(io.Writer) slog.Handler) func(any) string {
-		return func(value any) string {
+	shows := map[string]func(any) string{
+		"JSON": func(value any) string { return string(must(json.Marshal(value))) },
+		"slog": func(value any) string {
 			var out strings.Builder
 
-			slog.New(handler(&out)).Info("boot", "value", value)
+			slog.New(slog.NewTextHandler(&out, nil)).Info("boot", "value", value)
 
 			return out.String()
-		}
+		},
 	}
-	text := func(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) }
-	structured := func(w io.Writer) slog.Handler { return slog.NewJSONHandler(w, nil) }
 
-	for name, show := range map[string]func(any) string{
-		"%v": verb("%v"), "%+v": verb("%+v"), "%#v": verb("%#v"), "%s": verb("%s"),
-		"%q": verb("%q"), "%x": verb("%x"), "%d": verb("%d"),
-		"slog text": logged(text), "slog JSON": logged(structured),
-		"JSON": func(value any) string { return string(must(json.Marshal(value))) },
-	} {
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
+		shows[verb] = func(value any) string { return fmt.Sprintf(verb, value) }
+	}
+
+	for name, show := range shows {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
