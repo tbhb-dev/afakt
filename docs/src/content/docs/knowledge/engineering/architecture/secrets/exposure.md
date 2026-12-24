@@ -4,7 +4,6 @@ title: Exposure of secrets
 description: What someone who breaks into each part gets, what afakt keeps out of logs and backups, and what it can't prevent.
 x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
-updated: "2026-12-24"
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T04:44:00Z"
