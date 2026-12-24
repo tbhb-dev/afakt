@@ -128,8 +128,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 **agy has no such setting.** It always talks to Google's own hosts. For a launch with agy, the supervisor would have to pass connections to those names to the model endpoint (proposed):
 
 - Requests to the model go to the gateway, which adds the sign-in.
-- The gateway answers requests for a new token itself, with another placeholder.
-- It refuses three kinds of requests with `route-refused`. These are reports about usage, remote configuration, and updates.
+- Google's answers go to agy unchanged. An [open question](#open-questions) covers what agy needs for that.
 - For other launches, these names are ordinary sites.
 
 That goes beyond a documented setting, so it's an open question below.
@@ -150,7 +149,7 @@ The gateway compares the path as it arrived, without cleaning it up. `//` and `%
 
 - **Routes for administration are never on the list.**
 - **Before a harness counts as supported,** somebody records a session with it. The session includes a change of the model, turns with tools, and a long conversation. Routes that are missing join the list, with a reason.
-- **The answer of `wham/accounts/check`** contains the real account ID and could send Codex to another host. The gateway replaces both, and refuses an answer that it doesn't know.
+- **The answer of `wham/accounts/check`** goes to Codex unchanged, like any other. An [open question](#open-questions) covers what Codex needs for that.
 - **An empty list of models stops Codex.** If the gateway can't get the list, it answers with an error and never with an empty one.
 
 ### Changes to a request
@@ -206,7 +205,6 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 401 `unknown-credential` | It isn't the placeholder of this launch |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
 | 403 `launch-not-running` | The workload doesn't have a running launch |
-| 403 `route-refused` | A route that the gateway knows and never forwards |
 | 403 `profile-invalid`, `profile-not-found` | The LLM profile's name is malformed, or no profile has it |
 | 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
@@ -353,6 +351,8 @@ The first agent in a workload is going to need these parts (planned):
 - **Who adds the forge's token?** Recommendation: the server, so that no process on the host has it. All clones then go through the server, so measure a large one first. If that's too slow, the supervisor could add the token to a request that the proxy writes in a small and fixed form. As a third way, the proxy could have the token itself, limited to reading one repository until the workload ends. That would put it into the process that reads the guest's data.
 - **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
 - **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only, and a list limits the routes. Without this, agy can't run in a workload.
+- **What does agy need to work with a placeholder sign-in, if Google's answers pass unchanged?** It asks Google for a new token itself, and has only a placeholder for that. It also reports usage, and asks for remote configuration and updates. There's no recommendation yet.
+- **What does Codex need to work with a placeholder sign-in, if its answers pass unchanged?** The answer of `wham/accounts/check` contains the real account ID, and could send Codex to another host. In the guest, the account ID and the tokens are placeholders. There's no recommendation yet.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and turn them off in its settings. Later, add built-in rules that refuse a provider's sign-in hosts.
 - **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.
