@@ -26,16 +26,18 @@ Take out a patch, and read it before you use it. Treat it like a pull request fr
 
 ## Copy a repository in
 
-Run this in your repository, with a workload's ID in `id`. The image needs Git, which afakt's own image has.
+Run all steps in one terminal, in your repository, with a workload's ID in `id`. The image needs Git, which afakt's own image has.
 
 ```sh
+cd "$(git rev-parse --show-toplevel)"
+out=$(mktemp -d)
 start=$(git rev-parse HEAD)
 git bundle create -q - HEAD |
   afakt workload exec -i --local "$id" -- \
     sh -c 'cat >/tmp/in.bundle && git clone -q /tmp/in.bundle /workspace/repo'
 ```
 
-Keep the value of `start`. You need it for the patch.
+The first line goes to the top of the repository, because Git would later apply only a part of the patch in a subfolder, without an error. In `out` is a new folder for the patch and the clone.
 
 ## Get the patch
 
@@ -43,32 +45,34 @@ Keep the value of `start`. You need it for the patch.
 
    ```sh
    afakt workload exec --local "$id" -- \
-     sh -c 'cd /workspace/repo && git add -A && git diff --cached --binary "$1"' sh "$start" >../work.patch
+     sh -c 'cd /workspace/repo && git add -A && git diff --cached --binary --ignore-submodules=none "$1"' \
+     sh "$start" >"$out/work.patch"
    ```
 
-2. Apply it in a new clone beside your repository. This runs nothing from the patch:
+2. Apply it in a new clone. This runs nothing from the patch:
 
    ```sh
-   git clone -q . ../review
-   git -C ../review apply --index "$PWD/../work.patch"
+   git clone -q . "$out/review"
+   git -C "$out/review" apply --index "$out/work.patch"
    ```
+
+Don't go on after an error. The patch leaves out ignored files, and the change can add ignore rules of its own. Files in nested repositories and submodules are missing too.
 
 Don't fetch or clone from the workload's repository on your Mac, and don't copy its `.git` folder. Its settings can name programs that Git then starts.
 
 ## Read it
 
-Before you're done here, don't build or commit anything in the `review` folder, and don't open it in an editor or a coding agent.
+Before you're done here, don't build or commit anything in the clone, and don't open it in an editor or a coding agent.
 
 1. List the files:
 
    ```sh
-   git -C ../review diff --cached --stat --summary
+   git -C "$out/review" --no-pager diff --cached --stat --summary --ignore-submodules=none
    ```
 
 2. Look first at what runs by itself or changes how something runs:
 
-   - settings of Git hooks, editors, and coding agents, such as `.pre-commit-config.yaml`, `.vscode/`, `.claude/`, `CLAUDE.md`, and `AGENTS.md`
-   - `.envrc`, `mise.toml`, and other files that a shell reads when you enter the folder
+   - settings for Git hooks, editors, shells, and coding agents, such as `.pre-commit-config.yaml`, `.vscode/`, `.envrc`, `mise.toml`, `.claude/`, and `AGENTS.md`
    - build files, test setup, CI workflows, and the lists and lock files of dependencies
    - `create mode 100755`, a new program, and `create mode 120000`, a new symbolic link
    - `create mode 160000`, a folder with a repository of its own. The patch doesn't contain its files
@@ -76,7 +80,8 @@ Before you're done here, don't build or commit anything in the `review` folder, 
 3. Read the whole patch, with control characters made visible:
 
    ```sh
-   git -C ../review diff --cached --text --no-ext-diff --no-textconv | LC_ALL=C cat -v | less
+   git -C "$out/review" diff --cached --text --no-ext-diff --no-textconv --ignore-submodules=none |
+     LC_ALL=C cat -v | less
    ```
 
    `^[` is the start of a terminal sequence, which has no place in most source code. Accented letters and emoji show up as `M-` and other characters. `--text` also shows files that the patch marks as binary, because a line in `.gitattributes` can hide a script that way.
@@ -85,14 +90,14 @@ A program in the workload can claim that its tests passed. Run them yourself, af
 
 ## Use it
 
-Once you agree with every change, apply the patch in your repository. Then delete the clone:
+Once you agree with every change, apply the patch in your repository. Then delete the folder with the patch and the clone:
 
 ```sh
-git apply --index ../work.patch
-rm -rf ../review ../work.patch
+git apply --index "$out/work.patch"
+rm -rf "$out"
 ```
 
-If something looks wrong, delete both and the workload. Nothing from the patch has run on your Mac.
+If something looks wrong, delete that folder and the workload. Nothing from the patch has run on your Mac.
 
 ## See also
 
