@@ -56,7 +56,7 @@ func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 		return nil, fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
 	}
 
-	err := config.PrepareDirectory(cfg.Folders.Store)
+	err := prepareFolder(ctx, log, "database", cfg.Folders.Store)
 	if err != nil {
 		return nil, fmt.Errorf("create workload state: %w", err)
 	}

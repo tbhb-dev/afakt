@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
+//go:build linux
 
-package config_test
+package folders
 
 import (
 	"errors"
@@ -11,33 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/config"
 )
-
-func TestServerSocketPath(t *testing.T) {
-	t.Parallel()
-
-	const name = "/server.sock"
-
-	var folders config.Folders
-
-	// The longest path has 103 bytes on a Mac, and 107 on Linux.
-	fits := "/" + strings.Repeat("r", 102-len(name))
-	for runtime, want := range map[string]string{
-		"/home/run": "/home/run" + name, fits: fits + name, fits + "12345": "",
-	} {
-		folders.Runtime = runtime
-
-		path, err := folders.ServerSocket()
-		if path != want || errors.Is(err, os.ErrInvalid) != (want == "") {
-			t.Errorf("%s: got %q, %v, want %q", runtime, path, err, want)
-		}
-	}
-}
 
 func TestPrepareDirectory(t *testing.T) {
 	t.Parallel()
+
+	var driver Resolver
 
 	root := t.TempDir()
 	open, link := filepath.Join(root, "open"), filepath.Join(root, "link")
@@ -62,23 +41,37 @@ func TestPrepareDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = config.PrepareDirectory(link)
+	err = driver.PrepareDirectory(link)
 	if err == nil || mode() != 0o755 {
 		t.Errorf("symbolic link: %v, mode %v", err, mode())
 	}
 
-	err = config.PrepareDirectory(open)
+	err = driver.PrepareDirectory(open)
 	if err != nil || mode() != 0o700 {
 		t.Errorf("repair: %v, mode %v", err, mode())
 	}
 
-	// Root owns the root directory, so as root this would change its mode.
+	// Root owns this directory.
 	if os.Geteuid() == 0 {
 		return
 	}
 
-	err = config.PrepareDirectory("/")
-	if !errors.Is(err, os.ErrPermission) {
+	err = driver.PrepareDirectory("/proc")
+	if err == nil || !strings.Contains(err.Error(), `"/proc" must belong to the current user`) {
 		t.Errorf("another user's directory: %v", err)
+	}
+}
+
+func TestSocketLimit(t *testing.T) {
+	t.Parallel()
+
+	var driver Resolver
+
+	// The limit counts bytes, and this letter has two.
+	longest := strings.Repeat("s", 105) + "é"
+	fits, over := driver.CheckSocket(longest), driver.CheckSocket(longest+"s")
+
+	if fits != nil || !errors.Is(over, os.ErrInvalid) {
+		t.Errorf("107 bytes: %v, 108 bytes: %v", fits, over)
 	}
 }
