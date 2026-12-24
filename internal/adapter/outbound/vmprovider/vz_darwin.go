@@ -40,6 +40,10 @@ const (
 	silenceLimit = 3 * time.Second
 	// At most 7 checks wait at once, under the guest's 16 stream slots.
 	probePeriod = 500 * time.Millisecond
+	pingEvery   = 5 * time.Second        // Between checks for a silent guest.
+	openLimit   = 10 * time.Second       // Longest a request waits for a guest stream.
+	openPoll    = 50 * time.Millisecond  // Between hangup checks while opening.
+	maxOpens    = 16                     // Matches rpc's stream-open backlog.
 )
 
 var errVMFailed = errors.New("the VM failed")
@@ -152,6 +156,7 @@ func Serve() error {
 			return err
 		}
 	}
+	opens := make(chan struct{}, maxOpens)
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		var stream rpc.Session
 
@@ -165,7 +170,7 @@ func Serve() error {
 			}
 		}
 
-		handleRequest(conn, opcode, stream, stopping.request, fence)
+		handleRequest(conn, opcode, stream, stopping.request, fence, opens)
 	})
 
 	if err != nil {
@@ -257,7 +262,7 @@ func (plan *boot) run(
 
 	close(ready)
 
-	return supervise(vm, *session, stopping)
+	return supervise(vm, *session, stopping, pingEvery, os.Stderr)
 }
 
 // stopFunc stops the guest. kill skips the guest's sync. Otherwise it writes
@@ -324,24 +329,37 @@ func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
 	return conn, errors.Join(err)
 }
 
-func supervise(vm port.VM, session rpc.Session, stopping *halt) error {
-	select {
-	case <-stopping.stopped.Done():
-	case <-session.CloseChan():
+// supervise ends the VM when someone asks, when the VM has ended by itself, or
+// when the guest closes its end. A silent guest only gets a line in the log.
+func supervise(
+	vm port.VM, session rpc.Session, stopping *halt,
+	every time.Duration, log io.Writer,
+) error {
+	watching, unwatch := context.WithCancel(context.Background())
+	defer unwatch()
+
+	go watchSilence(watching, session, every, log)
+
+	why, exit, ended := awaitReason(vm.Exited(), session, stopping)
+	if why != "" {
+		_, _ = fmt.Fprintln(log, "ending the VM:", why)
 		stopping.force()
 	}
 
 	saved := stopping.forced.Err() == nil && save(session, stopping.forced)
 
 	// A guest that saved gets a moment to power off.
-	wait := time.Duration(0)
-	if saved {
-		wait = powerLimit
+	if !ended {
+		wait := time.Duration(0)
+		if saved {
+			wait = powerLimit
+		}
+
+		exit, ended = awaitEnd(vm.Exited(), wait, stopping.forced)
 	}
 
-	exit, ended := awaitEnd(vm.Exited(), wait, stopping.forced)
 	if !ended {
-		fmt.Fprintln(os.Stderr, "forcing vz stop")
+		_, _ = fmt.Fprintln(log, "forcing vz stop")
 	}
 
 	// The hypervisor doesn't wait on the guest.
@@ -357,6 +375,45 @@ func supervise(vm port.VM, session rpc.Session, stopping *halt) error {
 	stopping.settle(saved)
 
 	return errors.Join(err)
+}
+
+// awaitReason waits for a reason to end the VM. It returns "" for a request,
+// and keeps the VM's exit value if the VM ended by itself.
+func awaitReason(
+	exited <-chan workload.VMExit, session rpc.Session, stopping *halt,
+) (string, workload.VMExit, bool) {
+	select {
+	case <-stopping.stopped.Done():
+		return "", workload.VMExit{}, false
+	case <-session.CloseChan():
+		return "the guest closed its connection", workload.VMExit{}, false
+	case exit := <-exited:
+		return "the VM ended by itself", exit, true
+	}
+}
+
+// watchSilence logs once when the guest stops answering pings, and once when it
+// answers again. A ping takes none of the guest's 16 call slots.
+func watchSilence(ctx context.Context, session rpc.Session, every time.Duration, log io.Writer) {
+	for silent := false; ; {
+		time.Sleep(every)
+
+		_, err := session.Ping() // It gives up on its own.
+		if ctx.Err() != nil || session.IsClosed() {
+			return
+		}
+
+		if silent == (err != nil) {
+			continue
+		}
+
+		silent = !silent
+		if silent {
+			_, _ = fmt.Fprintln(log, "the guest doesn't answer: the workload keeps running")
+		} else {
+			_, _ = fmt.Fprintln(log, "the guest answers again")
+		}
+	}
 }
 
 // awaitEnd waits for the VM to end by itself. A forced stop ends the wait.
@@ -504,6 +561,7 @@ func (plan boot) storage() ([]workload.Disk, string, error) {
 
 func handleRequest(
 	conn net.Conn, opcode byte, session rpc.Session, stop stopFunc, fence *authority,
+	opens chan struct{},
 ) {
 	switch opcode {
 	case 'F':
@@ -519,11 +577,112 @@ func handleRequest(
 		_, _ = conn.Write([]byte{opcode})
 		stop(opcode == 'K', conn)
 	case 'R':
-		remote, err := session.Open()
-		if err == nil {
-			rpc.Bridge(conn, remote)
+		bridge(conn, session, opens, openLimit)
+	}
+}
+
+type openResult struct {
+	stream net.Conn
+	err    error
+}
+
+// bridge opens a guest stream without holding conn past hangup or limit.
+// A stream that opens after the client is gone is closed unused.
+func bridge(conn net.Conn, session rpc.Session, opens chan struct{}, limit time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+
+	go watchHangup(ctx, conn, cancel)
+
+	if opens != nil {
+		select {
+		case opens <- struct{}{}:
+		case <-ctx.Done():
+			return
 		}
 	}
+
+	opened := make(chan openResult, 1)
+
+	go func() {
+		defer func() {
+			if opens != nil {
+				<-opens
+			}
+		}()
+
+		remote, err := session.Open()
+		opened <- openResult{stream: remote, err: err}
+	}()
+
+	select {
+	case res := <-opened:
+		if res.err != nil {
+			return
+		}
+
+		// select picks either case when both are ready, so look again before
+		// the client's buffered bytes go to the guest.
+		if ctx.Err() != nil {
+			_ = res.stream.Close()
+
+			return
+		}
+
+		cancel()
+		rpc.Bridge(conn, res.stream)
+	case <-ctx.Done():
+		go func() {
+			if res := <-opened; res.err == nil {
+				_ = res.stream.Close()
+			}
+		}()
+	}
+}
+
+// watchHangup cancels the wait once a Unix client closes its end. POLLOUT
+// reports a full close as POLLHUP without consuming bytes or treating a
+// half-closed writer as gone.
+func watchHangup(ctx context.Context, conn net.Conn, cancel context.CancelFunc) {
+	rawConn, ok := conn.(interface{ SyscallConn() (syscall.RawConn, error) })
+	if !ok {
+		return
+	}
+
+	raw, err := rawConn.SyscallConn()
+	if err != nil {
+		return
+	}
+
+	ticker := time.NewTicker(openPoll)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if hungUp(raw) {
+				cancel()
+
+				return
+			}
+		}
+	}
+}
+
+func hungUp(raw syscall.RawConn) bool {
+	var closed bool
+
+	err := raw.Control(func(fd uintptr) {
+		//nolint:gosec // File descriptors are signed 32-bit integers on Darwin.
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT, Revents: 0}}
+		ready, pollErr := unix.Poll(fds, 0)
+		closed = pollErr == nil && ready > 0 &&
+			fds[0].Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) != 0
+	})
+
+	return err != nil || closed
 }
 
 func (plan boot) clone(serial string) (string, error) {
