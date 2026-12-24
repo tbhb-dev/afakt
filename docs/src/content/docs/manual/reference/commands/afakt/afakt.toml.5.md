@@ -7,7 +7,7 @@ sidebar:
 description: The configuration files that the afakt server and worker read.
 tags: [afakt, cli, configuration]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -84,6 +84,9 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 
 `postgres_url`
 : The PostgreSQL database to use. It can contain a password, but `AFAKT_POSTGRES_PASSWORD_FILE` keeps the password out of this file. The worker ignores this key.
+
+`postgres_direct_url`
+: The same database, reached without a connection pooler. Only the server uses it, for its lock. See [afakt-server-start(1)](afakt-server-start.1.md#description).
 
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDENTIALS_FILE` keeps them out of this file. The worker ignores this key.

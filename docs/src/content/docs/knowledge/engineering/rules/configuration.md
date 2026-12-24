@@ -6,7 +6,7 @@ title: Configuration standard
 description: Configuration layers, their permissions, and how the tool reports where a setting came from.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -121,6 +121,7 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `AFAKT_TEMPORAL_NAMESPACE` | `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` | No |
 | `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` | No |
 | `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` | No |
+| `AFAKT_POSTGRES_DIRECT_URL` | `AFAKT_POSTGRES_DIRECT_URL` | Key binding | Server | `postgres.direct_url` | No |
 | `AFAKT_NATS_CREDENTIALS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
 | `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |
 | `AFAKT_STORAGE_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
