@@ -223,6 +223,11 @@ func TestAstroSiteRoutes(t *testing.T) {
 		{[]string{"about/index.astro"}, "/about/more/", true},
 		{[]string{"[id].astro"}, "/", true},
 		{[]string{"[id].astro"}, "/example/", false},
+		{[]string{"systems/[id].astro"}, "/systems/", true},
+		{[]string{"systems/[...id].astro"}, "/systems/", false},
+		{[]string{"systems/[...id].astro"}, "/systems/worker/", false},
+		{[]string{"faults/[...id].astro"}, "/other/", true},
+		{[]string{"[...id].astro"}, "/", false},
 	} {
 		page.Links = []kb.Link{{Target: row.target, At: kb.Span{Start: 2, End: 3}}}
 		siteCorpus := &kb.Corpus{Pages: []*kb.Page{page}, SitePages: row.sites}

@@ -6,7 +6,7 @@ title: Dependencies standard
 description: What a third-party dependency has to meet before afakt uses it, and how to add, pin, update, and scan it.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.330
@@ -66,8 +66,8 @@ A good library for one operating system is welcome. That system's driver uses it
 | `dependencies-001` | `must` | Commit a lock file beside each manifest, and change the two together. | A build resolves the same versions on every host. | `go_mod_tidy_test` for Go modules and pull request review for other lock files |
 | `dependencies-002` | `must` | Pin a GitHub Actions reference to a full commit hash with a version comment, and pin a container image by digest. | A moved tag or image can't change what a build runs. | `zizmor_test` (unpinned uses) and pull request review for images |
 | `dependencies-003` | `must` | Wait 5 days after a third-party release before Renovate proposes a major, minor, patch, or digest update. | Maintainers and scanners withdraw a compromised release within that window. | `renovate_grouping_test` and `lock_cooldown_test` (the Python lock) |
-| `dependencies-004` | `must` | Open a security update at once, without the cooldown, in its own pull request. | A known vulnerability gets its fix without a wait. | `renovate_grouping_test` (`test_security_updates_skip_cooldown`) |
-| `dependencies-007` | `must` | Scan each ecosystem's locked closure for known vulnerabilities in a Bazel test. | A vulnerable version fails a check before it merges. | `govulncheck_test`, `go_mod_scan_test`, and `pip_audit_test` |
+| `dependencies-004` | `must` | Open security updates at once, without the cooldown. Group Go module security updates and npm security updates by ecosystem, and open other security updates in individual pull requests. | A known vulnerability gets its fix without a wait. | `renovate_grouping_test` (`test_security_updates_skip_cooldown`) |
+| `dependencies-007` | `must` | Scan each ecosystem's locked closure for known vulnerabilities in a Bazel test. | A vulnerable version fails a check before it merges. | `govulncheck_test` and `pip_audit_test` |
 | `dependencies-008` | `must` | Give each held update a comment that states the planned migration and when to lift the hold. | A reader can tell when a hold has no reason left. | Pull request review |
 | `dependencies-022` | `must` | Check a dependency against this page again when its project is archived, changes owner, ends the release line that we use, or goes a year without a release. | A good choice can turn bad while our code stays the same. | Pull request review of each update |
 
@@ -77,16 +77,25 @@ A good library for one operating system is welcome. That system's driver uses it
 
 Reviewers check each dependency change against this page. The author puts the evidence for each rule in the pull request, with the date of the look. `go_mod_tidy_test` fails when the Go lock file is stale, and `govulncheck_test` and `pip_audit_test` fail on a known vulnerability. `go_mod_scan_test` fails on a retracted, deprecated, or malicious module. Look each version up in [OSV](https://osv.dev/). The [known vulnerabilities standard](vulnerabilities.md) sets how fast to fix what a scan finds. The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. For `dependencies-022`, nothing watches a project between two updates. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
 
+### What counts as evidence
+
+- **Maintainers, for `dependencies-009`:** count the people with at least 5 commits on the default branch. Leave out bots and merge commits. An organization counts only if the project's own pages say which company or foundation is behind it. A GitHub organization alone doesn't count.
+- **A well-known project, for `dependencies-009` and `dependencies-012`:** link to the file where it declares the dependency, in the same major version. It has another owner, and at least 1,000 stars on GitHub. A package in Debian, Ubuntu, Fedora, or Alpine also counts.
+- **A way to report a vulnerability, for `dependencies-015`:** link to a private one. That's a `SECURITY.md` of the project or its organization, GitHub's private reporting, or a security address on the project's site. A public issue tracker doesn't count.
+- **The weight, for `dependencies-020`:** give the number of new packages in the lock file, and of their source lines. Tests and comments don't count. For a program, an image, or a GitHub Action, the installed size takes the place of the lines.
+
 ## Exceptions
 
-A check of the direct dependencies on 2026-12-23 led to these exceptions.
+These dependencies miss a rule, and stay for the reason given.
 
 - `dependencies-009` and `dependencies-012`: `diff2html` in the diff viewer, and `@headless-tree/core` and `@headless-tree/react` in the file tree. One person makes most of the changes to each, and the check found no well-known user. Each serves one component, which could take another library.
-- `dependencies-009`: `astro-expressive-code` in the docs site. Only one person made 5 or more commits in the last 12 months. Starlight brings the package along in any case.
+- `dependencies-009`: `astro-expressive-code` in the docs site. One person makes most of the changes. Starlight brings the package along in any case.
+- `dependencies-009`: `github.com/Code-Hex/vz` for virtual machines on macOS. One person maintains it. It's a thin layer over Apple's Virtualization framework.
+- `dependencies-009`: `github.com/mdlayher/vsock` for the socket between a virtual machine and its host. One person maintains it. It's small, and `golang.org/x/sys` has the calls that could replace it.
 - `dependencies-013`: `elkjs` in the design system, under EPL-2.0 or GPL-3.0. We use it unchanged, to lay out one example diagram and the overview of lines.
 - `dependencies-015`: `github.com/erofs/go-erofs` in the image disk adapter. The adapter uses only the part that writes a disk, and containerd depends on the project.
 - `dependencies-015`: `codeberg.org/miekg/dns` in the guest's DNS server. The server runs inside the workload's own machine.
-- `dependencies-017`: `go.uber.org/nilaway`, a lint tool. Its project makes no releases.
+- `dependencies-017`: `go.uber.org/nilaway`, a lint tool, and the schemas of `SchemaStore/schemastore`, which check configuration files. Both projects publish commits only.
 
 ## Related
 

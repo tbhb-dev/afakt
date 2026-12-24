@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
@@ -98,7 +98,7 @@ The [errors and exit codes standard](../rules/errors-and-exit-codes.md) sets the
 
 | Kind | Meaning |
 | --- | --- |
-| Fault | A detected cause that the automatic response handles when one applies. |
+| [Fault](../../terms/fault.md) | A known failure condition. It can be harmful even when detection or automatic handling is missing. |
 | Alarm | Needs a responder in time. Its chain of responders ends with the operator. |
 | Alert | For awareness. It has no responder, and it doesn't need an acknowledgement. |
 | Refusal | A limit or interlock holding as designed. |

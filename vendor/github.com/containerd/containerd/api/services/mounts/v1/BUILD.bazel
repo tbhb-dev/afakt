@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mounts",
+    srcs = [
+        "doc.go",
+        "mounts.pb.go",
+        "mounts_grpc.pb.go",
+        "mounts_ttrpc.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/api/services/mounts/v1",
+    importpath = "github.com/containerd/containerd/api/services/mounts/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+        "//vendor/google.golang.org/protobuf/types/known/fieldmaskpb",
+    ],
+)

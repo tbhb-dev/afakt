@@ -10,7 +10,7 @@ import (
 )
 
 // The sixth migration is the one that the failure test stops.
-const latestMigration, failedMigration = 10, 6
+const latestMigration, failedMigration = 13, 6
 
 // EmptyDatabase creates a database and returns how to open a store on it, with
 // a second connection to look at what the store left.

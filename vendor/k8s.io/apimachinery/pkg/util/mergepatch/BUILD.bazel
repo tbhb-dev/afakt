@@ -10,7 +10,7 @@ vendored_library(
     importpath = "k8s.io/apimachinery/pkg/util/mergepatch",
     visibility = ["//visibility:public"],
     deps = [
-        "//vendor/k8s.io/apimachinery/pkg/util/dump",
+        "//vendor/k8s.io/utils/dump",
         "//vendor/sigs.k8s.io/yaml",
     ],
 )

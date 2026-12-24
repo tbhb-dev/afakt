@@ -5,14 +5,16 @@ description: The host processes behind a workload. Covers the supervisor and its
 x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-24T01:58:00Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 ---
@@ -48,7 +50,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | Encryption and HTTP/2 on the guest connection, control messages, output of commands | Proxy |
 | The model endpoint | Proxy |
 | The reconcile loop: start order, restarts, probes, completion | Proxy |
-| The certificate's key and the token of the guest connection | Proxy. They're new for each boot, and useless for any other workload |
+| The key of the host certificate of the guest connection | Proxy. It's new for each boot, and useless for any other workload |
 | The certificate for the server, and the encrypted connection to it | Supervisor. The proxy is the HTTP/2 client on it, and opens the streams through a pipe |
 | Resolving names, checking the network rules, and connecting | Supervisor |
 | Starting, pausing, and destroying the virtual machine | Supervisor |
@@ -95,7 +97,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 | 2 | Write the workload configuration, prepare the disks, and write the boot configuration last | The same |
 | 3 | Start the supervisor so that it doesn't end with its parent | The same |
 | 4 | Take over the lock, and open the control socket | Supervisor |
-| 5 | Make the token and the certificate for the guest connection, and write the guest's part into the files that it boots from | Supervisor |
+| 5 | Make the certificates and keys for the guest connection, and write the guest's part into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Give up all rights and tell the supervisor. On macOS and Windows, the proxy tests the result first (proposed) | Proxy |
 | 8 | Get a certificate through the worker, and open the supervisor connection. [Local workloads](#local-workloads) have no certificate, and need the server for an agent's model requests | Supervisor |
@@ -243,11 +245,11 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | Special case | Result |
 | --- | --- |
 | The boot ID is new | The guest rebooted. The workload is `lost` (proposed) |
-| The guest agent crashed | s6 starts it again after about a second. In the first version, it has no token for the guest connection then, so it can't come back, and the workload is `lost` after 30 seconds. [VM init](vm-init.md#when-the-guest-agent-crashes) has the details |
+| The guest agent crashed | s6 starts it again after about a second. In the first version, it has no key for the guest connection then, so it can't come back, and the workload is `lost` after 30 seconds. [VM init](vm-init.md#guest-agent-crashes) has the details |
 | The guest agent started three times in 10 minutes | The workload is `lost` (proposed). In the first version, the first crash already ends it |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
-**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can keep its [token](identity.md#open-questions). Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
+**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can keep its [key](identity.md#open-questions). Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
 
 - **Calls that are safe to repeat** go out again as new ones. Reading is one of them. Starting a container is another, because the guest agent finds the one that already runs.
 - **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.

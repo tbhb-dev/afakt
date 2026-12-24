@@ -1,0 +1,38 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Faults from "../../../../components/Faults.astro"
+import Prose from "../../../../components/Prose.astro"
+import { faultIndex, FAULTS_DESCRIPTION, FAULTS_INTRODUCTION } from "../../../../records/faults"
+import { capital } from "../../../../records/model"
+
+const { count, groups, retired } = await faultIndex()
+const slug = (id: string) => `system-${id}`
+const headings = [
+  ...groups.map(({ id, title, level }) => ({ depth: level, slug: slug(id), text: capital(title) })),
+  ...(retired.length ? [{ depth: 2, slug: "retired", text: "Retired" }] : []),
+]
+---
+<StarlightPage frontmatter={{ type: "Fault List", title: "Faults", description: FAULTS_DESCRIPTION, header: { note: `${count} faults`, lead: FAULTS_DESCRIPTION } }} {headings}>
+  {FAULTS_INTRODUCTION.map(parts => (
+    <p>{parts.map(part => typeof part === "string" ? <Prose text={part} /> : <a href={part[1]}>{part[0]}</a>)}</p>
+  ))}
+  {groups.map(({ id, title, page, level, rows }) => {
+    const Heading = `h${level}` as "h2"
+    return (
+      <>
+        <Heading id={slug(id)}><a href={page}>{capital(title)}</a></Heading>
+        {rows.length > 0 && <Faults {rows} />}
+      </>
+    )
+  })}
+  {retired.length > 0 && (
+    <>
+      <h2 id="retired">Retired</h2>
+      <p>These can't happen anymore.</p>
+      <Faults rows={retired} showSystem />
+    </>
+  )}
+</StarlightPage>

@@ -52,7 +52,6 @@ linked_test(
         "github.com/felixge/httpsnoop",
         "github.com/go-logr/",
         "github.com/gogo/",
-        "github.com/google/go-cmp/",
         "github.com/hashicorp/yamux",
         "github.com/klauspost/compress",
         "github.com/mdlayher/socket",

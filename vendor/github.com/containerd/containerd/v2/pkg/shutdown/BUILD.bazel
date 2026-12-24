@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "shutdown",
+    srcs = ["shutdown.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/shutdown",
+    importpath = "github.com/containerd/containerd/v2/pkg/shutdown",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/sync/errgroup"],
+)

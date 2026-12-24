@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b34fe8nb1rgf5gc9xzpe
 x-afakt-procedure-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:09:23Z"
+  at: "2026-12-24T05:35:24Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -31,9 +31,9 @@ Use something else in these cases:
 
 ## What you need
 
-- The code, at a commit that you write down.
+- The code, at a commit that you write down. If the change merged earlier, compare its merge commit with that commit's first parent: `git diff COMMIT^1 COMMIT`.
 - [How to write a fault page](fault-pages.md). It explains the fields and the scores.
-- The [fault pages](../../engineering/faults/index.md) that exist.
+- The [fault pages](/knowledge/engineering/faults/) that exist.
 
 ## Steps
 
