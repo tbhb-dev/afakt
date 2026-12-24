@@ -374,5 +374,5 @@ func classify(ctx context.Context, err error) error {
 		return ErrShort
 	}
 
-	return err
+	return errors.Join(err)
 }

@@ -71,8 +71,7 @@ func run(t *testing.T, mode, want string) {
 	defer cancel()
 
 	reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
-		if want == "" || req.Method != http.MethodGet ||
-			!strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
+		if want == "" || !strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
 			return false
 		}
 

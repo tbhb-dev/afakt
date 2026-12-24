@@ -89,7 +89,7 @@ func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, 
 
 	desc, err := repo.Resolve(ctx, repo.Reference.Reference)
 	if err != nil {
-		return manifest, registryhttp.Classify(ctx, err)
+		return manifest, errors.Join(registryhttp.Classify(ctx, err))
 	}
 
 	if desc.Size < 0 || desc.Size > documentLimit {
@@ -98,7 +98,7 @@ func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, 
 
 	data, err := content.FetchAll(ctx, repo.Manifests(), desc)
 	if err != nil {
-		return manifest, registryhttp.Classify(ctx, err)
+		return manifest, errors.Join(registryhttp.Classify(ctx, err))
 	}
 
 	if json.Unmarshal(data, &manifest) != nil {
@@ -165,7 +165,7 @@ func save(
 ) error {
 	_, body, err := repo.Blobs().FetchReference(ctx, desc.Digest.String())
 	if err != nil {
-		return registryhttp.Classify(ctx, err)
+		return errors.Join(registryhttp.Classify(ctx, err))
 	}
 	defer func() { _ = body.Close() }()
 

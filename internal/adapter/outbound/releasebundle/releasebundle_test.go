@@ -239,11 +239,9 @@ func listed() releaselist.Release {
 func TestReleasedSignature(t *testing.T) {
 	t.Parallel()
 
-	const commit = "b3c8eaf58ffcd8828b4d9247c37c4ef11859df0c"
-
-	sum := must(
-		hex.DecodeString("22db104eba81dd5b7183d5ca5b2241633817025cc2f5e560edc5dc1e139bacc1"),
-	)
+	fixture := strings.Fields(string(must(os.ReadFile("testdata/released.txt"))))
+	commit := fixture[len(fixture)-2]
+	sum := must(hex.DecodeString(fixture[len(fixture)-1]))
 	signature := must(os.ReadFile("testdata/released.sigstore.json"))
 	trusted := must(root.NewTrustedRootFromPath("testdata/trusted_root.json"))
 
