@@ -273,7 +273,7 @@ At a stop, the main containers get `TERM` first. The sidecars follow in reverse 
 
 ### User of the main process
 
-Commands run as the run user, and a launch as the user from its profile. Both are under Landlock. For the main process, the [preset](security-presets.md) decides, because many images need their own user. `postgres` starts as root and prepares its data folder before changing to a user without rights.
+Commands run as the run user, and a launch as the user from its profile. Both are under Landlock. For the main process, the [preset](security-presets.md) decides, because an image can need its own user. `postgres` starts as root and prepares its data folder before changing to a user without rights.
 
 | Preset | User of the main process | Landlock |
 | --- | --- | --- |
@@ -407,7 +407,7 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 **The direction is the reverse, though.** In Kata, the host connects to the agent. In afakt, the guest agent connects to the host, and nothing in the guest waits for a connection from outside.
 
-**afakt doesn't implement the [Container Runtime Interface](https://kubernetes.io/docs/concepts/containers/cri/) (CRI)** of Kubernetes. That interface expects an IP address for each pod, a runtime that pulls images, and one endpoint for a whole node. afakt has none of them. It borrows only what fits. The parts are a separate create and start, a grace period before `KILL`, a restart count, and the log format. An adapter for a whole host could come later, to run the CRI tests against afakt's containers (proposed).
+**afakt doesn't provide the [Container Runtime Interface](https://kubernetes.io/docs/concepts/containers/cri/) (CRI)** of Kubernetes. That interface expects an IP address for each pod, a runtime that pulls images, and one endpoint for a whole node. afakt has none of them. It borrows only what fits. The parts are a separate create and start, a grace period before `KILL`, a restart count, and the log format. An adapter for a whole host could come later, to run the CRI tests against afakt's containers (proposed).
 
 ## Agents that a provider runs
 
@@ -454,8 +454,8 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 ## Open questions
 
 - **Does a workload have a list of containers?** This page depends on it, but nobody has decided it yet. Recommendation: yes, and start with one container. The same spec then describes one container or more, and its fields don't have to change later.
-- **May commands and launches connect to the ports that other containers declare?** Otherwise, each launch has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and the guest agent's ports stay closed. See [Container hardening](container-hardening.md).
-- **How often does a probe run, and after how many tries does it fail?** The spec has no fields for that. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
+- **May commands and launches connect to the ports that other containers declare?** Otherwise, each launch has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and commands still can't connect to the ports of the guest agent. See [Container hardening](container-hardening.md).
+- **When does a probe run, and when has it failed?** The spec has no fields for the interval and the number of tries. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
 - **How does afakt store templates, and which commands manage them?** The rules under [Templates](#templates) don't cover the table and the commands. Recommendation: design both before the first `create --template`.
 - **Does afakt run the tools of agents that a provider hosts?** Recommendation: not now. Before that, these points need an answer:
   - which launch a provider's session belongs to, so that audit records and quotas are right,
