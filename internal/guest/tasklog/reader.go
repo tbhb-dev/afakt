@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
-	"io"
 )
 
 // Reader reads a log from one position on. While it's attached, the log drops
@@ -57,7 +56,7 @@ func (r *Reader) Close() {
 }
 
 // Read waits for output and reads the next of it into data, all from one stream.
-// It returns io.EOF after the last output of a closed log.
+// After the last output, it returns io.EOF, or the error that Fail got.
 func (r *Reader) Read(ctx context.Context, data []byte) (Stream, int, error) {
 	log := r.log
 	// Taking the lock makes sure that Read waits before this wakes it.
@@ -79,8 +78,8 @@ func (r *Reader) Read(ctx context.Context, data []byte) (Stream, int, error) {
 			return 0, 0, ErrClosed
 		case r.position < log.written():
 			return r.next(data)
-		case log.closed:
-			return 0, 0, io.EOF
+		case log.end != nil:
+			return 0, 0, log.end
 		case ctx.Err() != nil:
 			return 0, 0, fmt.Errorf("wait for task log: %w", context.Cause(ctx))
 		}

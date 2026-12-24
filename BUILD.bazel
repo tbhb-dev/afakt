@@ -93,8 +93,8 @@ repo_layout_test(
 
 # `repo_files` declares a `go_targets` in every package, which gathers its Go
 # rules and those below it, so a new Go package needs no entry here. These
-# filegroups hold the sources of the targets that only Linux or only Windows
-# builds, and of those tagged no-go-lint.
+# filegroups hold the sources of the targets that only one system builds, and of
+# those tagged no-go-lint.
 filegroup(
     name = "linux_only_go_srcs",
     testonly = True,
@@ -108,6 +108,13 @@ filegroup(
     testonly = True,
     srcs = ["//images/vm-base:go_targets"],
     output_group = "linux_only",
+)
+
+filegroup(
+    name = "macos_only_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "macos_only",
 )
 
 filegroup(
@@ -140,6 +147,46 @@ go_fix_test(
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
         "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
+    ] + [
+        "//vendor/cuelang.org/go/{}:embed_files".format(pkg)
+        for pkg in [
+            "encoding/jsonschema",
+            "encoding/openapi",
+            "internal/filetypes",
+            "pkg/crypto/ed25519",
+            "pkg/crypto/hmac",
+            "pkg/crypto/md5",
+            "pkg/crypto/sha1",
+            "pkg/crypto/sha256",
+            "pkg/crypto/sha512",
+            "pkg/encoding/base64",
+            "pkg/encoding/csv",
+            "pkg/encoding/hex",
+            "pkg/encoding/json",
+            "pkg/encoding/openapi",
+            "pkg/encoding/toml",
+            "pkg/encoding/yaml",
+            "pkg/html",
+            "pkg/list",
+            "pkg/math",
+            "pkg/math/bits",
+            "pkg/net",
+            "pkg/path",
+            "pkg/regexp",
+            "pkg/strconv",
+            "pkg/strings",
+            "pkg/struct",
+            "pkg/text/tabwriter",
+            "pkg/text/template",
+            "pkg/time",
+            "pkg/tool",
+            "pkg/tool/cli",
+            "pkg/tool/exec",
+            "pkg/tool/file",
+            "pkg/tool/http",
+            "pkg/tool/os",
+            "pkg/uuid",
+        ]
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
@@ -636,6 +683,7 @@ go_arch_lint_test(
     # Check the imports of the packages for one system on every platform.
     files = [
         ":linux_only_go_srcs",
+        ":macos_only_go_srcs",
         ":unlinted_go_srcs",
         ":windows_only_go_srcs",
     ],
@@ -651,14 +699,17 @@ golangci_lint_test(
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     expect_linted_exclude = ["third_party/analyzers.go"],
-    # Only Linux or only Windows builds some targets, so only that system
-    # expects their files.
+    # Only one system builds some targets, so only that system expects their
+    # files.
     expect_linted_exclude_files = [":unlinted_go_srcs"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
             ":linux_only_go_srcs",
             ":linux_only_image_go_srcs",
         ],
+    }) + select({
+        "@platforms//os:macos": [],
+        "//conditions:default": [":macos_only_go_srcs"],
     }) + select({
         "@platforms//os:windows": [],
         "//conditions:default": [":windows_only_go_srcs"],

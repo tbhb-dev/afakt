@@ -44,6 +44,7 @@ linked_test(
         "go.tbhb.dev/afakt/api/guest/v1",
         "go.tbhb.dev/afakt/internal/support/errs",
         "go.tbhb.dev/afakt/internal/support/guestconn",
+        "go.tbhb.dev/afakt/internal/support/safego",
     ],
     allowed_prefixes = [
         "github.com/cespare/xxhash/",

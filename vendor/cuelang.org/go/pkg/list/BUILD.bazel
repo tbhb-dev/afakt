@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "list",
+    srcs = [
+        "list.go",
+        "math.go",
+        "pkg.go",
+        "sort.go",
+    ],
+    embedsrcs = ["pkg.cue"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/pkg/list",
+    importpath = "cuelang.org/go/pkg/list",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/iterutil",
+        "//vendor/cuelang.org/go/internal/pkg",
+        "//vendor/cuelang.org/go/internal/value",
+        "//vendor/github.com/cockroachdb/apd/v3:apd",
+    ],
+)

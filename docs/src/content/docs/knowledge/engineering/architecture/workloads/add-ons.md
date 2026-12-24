@@ -113,7 +113,7 @@ An add-on's files are on a read-only disk with the [`erofs`](https://docs.kernel
 
 The guest puts the disk into the file system of the virtual machine, as a layer over the base system. With more than one add-on, the disks go on in the order of their names. That order never decides anything, because two disks with the same file fail the build. Containers don't see it. They only get what the grants give them.
 
-Kernel modules are never on this disk. They come with the kernel of the VM image, because a module only fits its own kernel. The build fails when that kernel lacks a module from a manifest. In afakt's own kernel, those for Docker are in the `docker` pack, and each boot [loads all packs](vm-images.md#modules).
+Kernel modules are never on this disk. They come with the kernel of the VM image, because a module only fits its own kernel. The build fails when that kernel lacks a module from a manifest. In afakt's own kernel, those for Docker are in the `docker` pack, and a boot [loads the packs that the host names](vm-images.md#modules).
 
 ## Start
 

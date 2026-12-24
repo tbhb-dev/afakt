@@ -38,6 +38,9 @@ func Start(ctx context.Context, names Names, dial DialFunc) error {
 		return err
 	}
 
+	// Once, so that IPv4 and IPv6 share the limits.
+	dial = Limit(dial)
+
 	for network, option := range map[string][2]int{
 		"tcp4": {unix.SOL_IP, unix.IP_TRANSPARENT},
 		"tcp6": {unix.SOL_IPV6, unix.IPV6_TRANSPARENT},

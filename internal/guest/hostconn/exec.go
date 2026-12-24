@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"sync"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -36,47 +35,35 @@ type Process interface {
 	Resize(ctx context.Context, width, height uint32) error
 }
 
-// Task is a process with its log. All its tunnels share one Task, also those of
-// a later session.
+// Task is a process with its output. Attach the reader before the process
+// starts, so that no output can pass it.
 type Task struct {
 	Process Process
-	Log     *tasklog.Log
-
-	mu      sync.Mutex // guards the fields of the newest input stream
-	replace func()
-	written <-chan struct{} // closes after its last write to the process
+	Output  *tasklog.Reader
 }
 
-// ServeExec opens a tunnel's two streams, and returns once both have ended.
+// ServeExec opens the only two streams of a task, and returns once both have
+// ended.
 //
-// It sends the output from the requested position and follows the log until it
-// closes. The producer closes the log after its last write. Input goes to the
-// process until the host ends the stream, a newer tunnel of the task opens its
-// own, or the process ends.
+// It sends the output until its log ends, and then the exit code. If the log
+// failed, there's no exit code, so that the host knows that output is lost. The
+// position in the tunnel has no effect. Input goes to the process until the
+// host ends the stream or the process ends.
 //
 // The caller starts this after answering the call, with a tunnel-lifetime
 // context. Neither detaching nor canceling acts on the process itself, whose
 // input stays open. After either, this still waits for a write to the process.
+// It closes the reader in any case.
 func (s *Session) ServeExec(
 	ctx context.Context, taskID string, tunnel guestv1.ExecTunnel, task *Task,
 ) error {
-	var offset uint64
-	if tunnel.Offset != nil {
-		offset = uint64(*tunnel.Offset) //nolint:gosec // The call decoder validates the offset.
-	}
-
-	reader, err := task.Log.Attach(offset)
-	if err != nil {
-		return fmt.Errorf("attach output: %w", err)
-	}
-
 	sent, input := make(chan struct{}), make(chan error, 1)
 
-	go func() { input <- s.serveInput(ctx, taskID, tunnel.InputId, task, sent) }()
+	go func() { input <- s.serveInput(ctx, taskID, tunnel.InputId, task.Process, sent) }()
 
-	err = s.serveOutput(ctx, taskID, tunnel.Id, reader, task.Process)
+	err := s.serveOutput(ctx, taskID, tunnel.Id, task.Output, task.Process)
 
-	reader.Close() // The log waits for a reader, and the input can go on for long.
+	task.Output.Close() // The log waits for a reader, and the input can go on for long.
 	close(sent)
 
 	inputErr := <-input

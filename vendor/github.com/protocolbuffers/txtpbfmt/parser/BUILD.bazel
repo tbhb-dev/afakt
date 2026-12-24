@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "parser",
+    srcs = ["parser.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/protocolbuffers/txtpbfmt/parser",
+    importpath = "github.com/protocolbuffers/txtpbfmt/parser",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/protocolbuffers/txtpbfmt/ast",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/config",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/impl",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/printer",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/sort",
+    ],
+)

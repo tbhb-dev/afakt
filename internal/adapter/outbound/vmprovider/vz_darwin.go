@@ -62,12 +62,13 @@ func (plan boot) machine() (workload.Machine, error) {
 		return none, err
 	}
 
-	args, err := plan.firstBoot("panic=1" + diskArgs)
+	resources := plan.Spec.Resources
+
+	args, err := plan.firstBoot("panic=1"+diskArgs+packArgument(resources), workDisk)
 	if err != nil {
 		return none, err
 	}
 
-	resources := plan.Spec.Resources
 	if resources.VCPUs == 0 {
 		resources.VCPUs = 4
 	}
@@ -556,6 +557,15 @@ func (plan boot) storage() ([]workload.Disk, string, error) {
 		}
 
 		fmt.Fprintf(&diskArgs, " afakt.%s=%d", serial, info.Size())
+
+		if serial == scratchDisk {
+			argument, err := scratchArgument(path)
+			if err != nil {
+				return nil, "", err
+			}
+
+			diskArgs.WriteString(argument)
+		}
 
 		disks = append(disks, workload.Disk{Name: serial, Path: path, ReadOnly: serial == baseDisk})
 	}
