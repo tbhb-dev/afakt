@@ -45,11 +45,7 @@ condition = "AND"
 paths = ['^go\.sum$']
 regexTarget = "line"
 regexes = [
-  '(?m)^cloud\.google\.com/go/auth v0\.20\.0 h1:kXTssoVb4azsVDoUiF8KvxAqrsQcQtB53DcSgta74CA=$',
-  '(?m)^cloud\.google\.com/go/auth/oauth2adapt v0\.2\.8 h1:keo8NaayQZ6wimpNSmW5OPc283g65QNIiLpZnkHRbnc=$',
-  '(?m)^github\.com/aws/aws-sdk-go-v2/credentials v1\.19\.15 h1:fyvgWTszojq8hEnMi8PPBTvZdTtEVmAVyo\+NFLHBhH4=$',
   '(?m)^go\.temporal\.io/api v1\.63\.5 h1:c11\+kPYHkXXL3UiShPdbMD\+xtvqGsbTibUA9ypmiCa4=$',
-  '(?m)^golang\.org/x/oauth2 v0\.37\.0 h1:JUlcxA8oAtauLfiH8FX2/FkAWHAdi0QtGCGc\+hofE98=$',
   '(?m)^k8s\.io/api v0\.35\.4 h1:P7nFYKl5vo9AGUp1Z\+Pmd3p2tA7bX2wbFWCvDeRv988=$',
   '(?m)^k8s\.io/apimachinery v0\.35\.4 h1:xtdom9RG7e\+yDp71uoXoJDWEE2eOiHgeO4GdBzwWpds=$',
   '(?m)^modernc\.org/token v1\.1\.0 h1:Xl7Ap9dKaEs5kLoOQeQmPWevfnk/DM5qcLcYlA8ys6Y=$',
@@ -70,16 +66,6 @@ condition = "AND"
 paths = ['^go\.sum$']
 regexTarget = "line"
 regexes = ['(?m)^github\.com/containerd/containerd/api v1\.10\.0 h1:5n0oHYVBwN4VhoX9fFykCV9dF1/BvAXeg2F8W6UYq1o=$']
-
-[[allowlists]]
-description = "Public Go module checksums that golang-migrate brought in"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = ['^go\.sum$']
-regexTarget = "line"
-regexes = [
-  '(?m)^google\.golang\.org/api v0\.287\.0 h1:CQDMqUiqZZ0U/Yge3zyjAhNQ0OSYEH0PaA7l4xtEen4=$',
-]
 
 [[allowlists]]
 description = "Public Go module checksum for github.com/getkin/kin-openapi v0.153.0"
