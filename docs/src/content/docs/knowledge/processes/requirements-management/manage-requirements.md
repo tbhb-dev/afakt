@@ -48,7 +48,7 @@ Use something else in these cases:
 5. Say why in `x-afakt-reason`, so that somebody can make a good choice without reading the need.
 6. Link what it comes from in `derived-from`: a need, constraint, threat, host guarantee, or broader requirement.
 7. List [what would show that afakt meets it](#what-shows-that-afakt-meets-it) in `x-afakt-verification`.
-8. Set `x-afakt-requirement-status` to `draft`. Use `wip` while a question is open.
+8. Set `x-afakt-requirement-status` to `draft`. Use `wip` while a question is open. Even then, it needs a link in `derived-from`.
 9. Run `bazel test //docs:records_test`, and open a pull request.
 
 ### Approve a requirement
@@ -100,7 +100,7 @@ The site builds each sentence from its parts, in this order. The form is the [Ea
 | Part | Use it for | Example |
 | --- | --- | --- |
 | `where` | A feature that not every setup has | the computer runs Linux |
-| `while` | A state that lasts. It can have more than one. | a command runs |
+| `while` | A state that lasts. It's a list, even with only one state in it. | a command runs |
 | `when` | An event | a person deletes a workload |
 | `if` | Something that goes wrong, or that nobody wants | the terminal closes |
 | `system` | The part of afakt. Required. | supervisor |
@@ -110,6 +110,7 @@ The site builds each sentence from its parts, in this order. The form is the [Ea
 - Use `when` or `if`, and not both.
 - Leave out `when`, `then`, and `shall` in the text of a part, because the site adds them.
 - Say what happens, and not how the code does it.
+- Leave out the period at the end of a part. The site adds it. `x-afakt-reason` and `shows` do end with one.
 
 ## What shows that afakt meets it
 
@@ -137,5 +138,5 @@ print("".join("0123456789abcdefghjkmnpqrstvwxyz"[n >> i * 5 & 31] for i in range
 ## Add a part of afakt
 
 1. Create `docs/src/systems/<name>.yaml`, and copy the form of another part.
-2. In `title`, write the name that requirements use. Leave out `the` at the start.
+2. In `title`, write the name that requirements use. Leave out `the`, `a`, or `an` at the start.
 3. In `part-of`, link the one part that contains it.

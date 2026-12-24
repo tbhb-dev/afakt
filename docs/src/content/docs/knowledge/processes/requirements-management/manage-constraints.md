@@ -43,10 +43,10 @@ Use something else in these cases:
 2. Create `docs/src/constraints/<name>.yaml`, and copy the form of another constraint. [Get an ID](manage-requirements.md#get-an-id) for it.
 3. Write who sets the limit in `imposed-by`, such as `macOS`.
 4. Start `fact` with `allows`, `requires`, `doesn't provide`, or `forbids`. Then say what.
-5. Say in `x-afakt-consequence` what happens when afakt crosses the limit, and where you tried it.
+5. Say in `x-afakt-consequence` what happens when afakt crosses the limit, and where you tried it. End it with a period.
 6. List the operating systems that have the limit in `x-afakt-platforms`.
 7. In `x-afakt-look-again`, write which event could make it untrue, such as a new version of macOS.
-8. In `sources`, link the source. A link to a file on GitHub needs the full commit SHA.
+8. In `sources`, link the source in `resource`, and give it a `title`. A link to a file on GitHub needs the full commit SHA.
 9. Set `x-afakt-constraint-status` to `draft`, run `bazel test //docs:records_test //docs:pinned_links_test`, and open a pull request.
 10. Write the [requirement](manage-requirements.md) that says what afakt does about it.
 
