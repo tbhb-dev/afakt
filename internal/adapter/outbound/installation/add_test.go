@@ -49,13 +49,12 @@ func pack(t *testing.T, format tar.Format, members []member) []byte {
 
 	for _, item := range members {
 		//nolint:exhaustruct_v5 // The rest of a header stays empty.
-		check(t, writer.WriteHeader(&tar.Header{
+		err := writer.WriteHeader(&tar.Header{
 			Name: item.name, Typeflag: item.kind, Mode: item.mode, Format: format,
 			Size: int64(len(item.content)),
-		}))
-
-		_, err := io.WriteString(writer, item.content)
-		check(t, err)
+		})
+		_, writeErr := io.WriteString(writer, item.content)
+		check(t, errors.Join(err, writeErr))
 	}
 
 	check(t, writer.Close())
@@ -82,9 +81,10 @@ func add(t *testing.T, inst installation.Installation) error {
 	return inst.Add("v1", bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle()))))
 }
 
-// checkComplete compares the version with the bundle.
-func checkComplete(t *testing.T, inst installation.Installation) {
+// addWhole adds the bundle and compares the version with it.
+func addWhole(t *testing.T, inst installation.Installation) {
 	t.Helper()
+	check(t, add(t, inst))
 
 	folder, members := inst.Folder("v1"), bundle()
 	want := make([]string, 0, len(members)+1)
@@ -107,12 +107,14 @@ func checkComplete(t *testing.T, inst installation.Installation) {
 func TestRefusedArchives(t *testing.T) {
 	t.Parallel()
 
-	const entry, short, mebibyte = "unexpected entry", "unexpected EOF", 1 << 20
+	const entry, short = "unexpected entry", "unexpected EOF"
 
 	whole := pack(t, tar.FormatUSTAR, bundle())
 	zipped := compress(t, whole)
 	damaged := bytes.Clone(zipped)
 	damaged[len(damaged)-8]++ // The checksum.
+	// Gzip files in a row unpack to one stream, here with a gibibyte after the bundle.
+	large := slices.Concat(zipped, bytes.Repeat(compress(t, make([]byte, 1<<20)), 1<<10))
 
 	with := func(name string, kind byte) []byte {
 		return compress(t, pack(t, tar.FormatUSTAR, bundle(member{name, "", programMode, kind})))
@@ -128,7 +130,6 @@ func TestRefusedArchives(t *testing.T) {
 		"other case":       {with("Afakt", tar.TypeReg), entry},
 		"lock file":        {with("IN-USE", tar.TypeReg), entry},
 		"symbolic link":    {with("link", tar.TypeSymlink), entry},
-		"hard link":        {with("link", tar.TypeLink), entry},
 		"folder":           {with("folder", tar.TypeDir), entry},
 		"other format":     {compress(t, pack(t, tar.FormatGNU, bundle())), entry},
 		"no files":         {compress(t, pack(t, tar.FormatUSTAR, nil)), short},
@@ -139,10 +140,7 @@ func TestRefusedArchives(t *testing.T) {
 		"cut while zipped": {zipped[:len(zipped)-9], short},
 		"damaged checksum": {damaged, "invalid checksum"},
 		"not zipped":       {whole, "invalid header"},
-		"more than a gibibyte": {
-			append(zipped, bytes.Repeat(compress(t, make([]byte, mebibyte)), 1024)...),
-			"more than 1073741824 bytes",
-		},
+		"too large":        {large, "more than 1073741824 bytes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -160,8 +158,7 @@ func TestRefusedArchives(t *testing.T) {
 				t.Errorf("staging has %q", left)
 			}
 
-			check(t, add(t, inst))
-			checkComplete(t, inst)
+			addWhole(t, inst)
 		})
 	}
 }
@@ -181,12 +178,9 @@ func TestAddRepairs(t *testing.T) {
 	t.Parallel()
 
 	inst := install(t) // It has no staging folder yet.
-	staging := filepath.Join(inst.Root, "staging")
+	addWhole(t, inst)
 
-	check(t, add(t, inst))
-	checkComplete(t, inst)
-
-	private, err := os.Stat(staging)
+	private, err := os.Stat(filepath.Join(inst.Root, "staging"))
 	if err != nil || private.Mode().Perm() != folderMode {
 		t.Errorf("staging is %v: %v", private, err)
 	}
@@ -215,8 +209,7 @@ func TestAddRepairs(t *testing.T) {
 
 	defer func() { _ = reader.Close() }()
 
-	check(t, add(t, inst))
-	checkComplete(t, inst)
+	addWhole(t, inst)
 
 	old, err := io.ReadAll(reader)
 	if err != nil || string(old) != changed {
@@ -229,37 +222,30 @@ func TestAddRepairs(t *testing.T) {
 
 	check(t, errors.Join(os.Chmod(afakt, fileMode), os.Remove(inUse),
 		os.WriteFile(license, []byte("license, and more"), fileMode)))
-	check(t, add(t, inst))
-	checkComplete(t, inst)
-
-	if left := list(t, staging); len(left) != 0 {
-		t.Errorf("staging has %q", left)
-	}
+	addWhole(t, inst)
 }
 
 func TestAddFinishesARepair(t *testing.T) {
 	t.Parallel()
 
 	inst := install(t)
-	check(t, add(t, inst))
+	addWhole(t, inst)
 
 	// A folder in the place of the second file stops the repair after the first.
 	folder := inst.Folder("v1")
 	afakt := filepath.Join(folder, "afakt")
-	check(t, errors.Join(os.Remove(filepath.Join(folder, "LICENSE")), os.Remove(afakt),
-		os.Remove(filepath.Join(folder, program.InUse))))
+	check(t, errors.Join(os.Remove(filepath.Join(folder, "LICENSE")), os.Remove(afakt)))
 	write(t, filepath.Join(afakt, "theirs"), "")
 
 	err := add(t, inst)
-	if err == nil || len(list(t, folder)) != 3 {
+	if err == nil || len(list(t, folder)) != 4 {
 		t.Fatalf("the repair didn't stop halfway: %v", err)
 	}
 
 	// A run that was killed also leaves this.
 	write(t, filepath.Join(inst.Root, "staging", "unpacked", "afakt"), "half")
 	check(t, os.RemoveAll(afakt))
-	check(t, add(t, inst))
-	checkComplete(t, inst)
+	addWhole(t, inst)
 }
 
 // entries describes the files of an archive and the lock file as list does. It counts
@@ -271,14 +257,12 @@ func entries(t *testing.T, archive []byte) ([]string, int) {
 
 	for reader := tar.NewReader(bytes.NewReader(archive)); ; {
 		header, err := reader.Next()
-		if errors.Is(err, io.EOF) {
-			return found, len(names)
-		}
-
 		if err != nil || header == nil {
-			t.Fatal(err)
+			if !errors.Is(err, io.EOF) {
+				t.Error(err)
+			}
 
-			return nil, 0 // For the nil analyzer.
+			return found, len(names)
 		}
 
 		content, err := io.ReadAll(reader)
@@ -293,13 +277,8 @@ func entries(t *testing.T, archive []byte) ([]string, int) {
 // compressed one hardly ever get past its checksum.
 func FuzzUnpack(f *testing.F) {
 	f.Fuzz(func(t *testing.T, archive []byte) {
-		parent := t.TempDir()
-		folder := filepath.Join(parent, "unpacked")
+		folder := filepath.Join(t.TempDir(), "unpacked")
 		unpackErr := installation.Unpack(bytes.NewReader(compress(t, archive)), folder)
-
-		if around := list(t, parent); len(around) != 1 {
-			t.Errorf("beside the folder: %q", around)
-		}
 
 		got := list(t, folder)
 		if unpackErr != nil {

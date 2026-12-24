@@ -86,11 +86,7 @@ func repair(fresh, folder string) error {
 		err = files.Create(filepath.Join(folder, program.InUse))
 	}
 
-	if err != nil {
-		return fmt.Errorf("repair: %w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 // same reports whether installed is a file like fresh. One that it can't read
