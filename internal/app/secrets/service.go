@@ -117,12 +117,6 @@ func (s *Service) Create(
 		return secret.Secret{}, port.ErrSecretTooLarge
 	}
 
-	return s.createHeld(ctx, actor, record, value)
-}
-
-func (s *Service) createHeld(
-	ctx context.Context, actor string, record secret.Secret, value []byte,
-) (secret.Secret, error) {
 	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
 	if record.State != secret.Ready {
 		record.State = secret.Unchecked
@@ -132,7 +126,7 @@ func (s *Service) createHeld(
 
 	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, record.ID, 1, actor
 
-	err := s.record(ctx, entry)
+	err = s.record(ctx, entry)
 	if err != nil {
 		return secret.Secret{}, err
 	}
@@ -144,34 +138,7 @@ func (s *Service) createHeld(
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
 
-	// Without the lock, another server's Recover can have taken the value.
-	err = s.lock.Held(ctx)
-	if err != nil {
-		err = errors.Join(err, s.values.Delete(ctx, key))
-
-		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
-	}
-
-	err = s.records.InsertSecret(ctx, record)
-	if err != nil {
-		// A write can fail after it happened. What stays unknown waits for Recover.
-		_, readErr := s.records.ReadSecret(ctx, record.ID)
-		if errors.Is(readErr, secret.ErrNotFound) {
-			err = errors.Join(err, s.values.Delete(ctx, key))
-		}
-
-		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
-	}
-
-	stored, err := s.records.ReadSecret(ctx, record.ID)
-	if err == nil {
-		return stored, nil
-	}
-
-	// The insert succeeded. Use an approximate timestamp if the read fails.
-	record.CreatedAt = time.Now().UTC()
-
-	return record, nil
+	return s.insertHeld(ctx, record, key)
 }
 
 // Grant lets one part of the server use one version of a secret for one purpose.
@@ -265,6 +232,41 @@ func (s *Service) Recover(ctx context.Context) error {
 	}
 
 	return errors.Join(failures...)
+}
+
+func (s *Service) insertHeld(
+	ctx context.Context,
+	record secret.Secret,
+	key string,
+) (secret.Secret, error) {
+	// Without the lock, another server's Recover can have taken the value.
+	err := s.lock.Held(ctx)
+	if err != nil {
+		err = errors.Join(err, s.values.Delete(ctx, key))
+
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	err = s.records.InsertSecret(ctx, record)
+	if err != nil {
+		// A write can fail after it happened. What stays unknown waits for Recover.
+		_, readErr := s.records.ReadSecret(ctx, record.ID)
+		if errors.Is(readErr, secret.ErrNotFound) {
+			err = errors.Join(err, s.values.Delete(ctx, key))
+		}
+
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	stored, err := s.records.ReadSecret(ctx, record.ID)
+	if err == nil {
+		return stored, nil
+	}
+
+	// The insert succeeded. Use an approximate timestamp if the read fails.
+	record.CreatedAt = time.Now().UTC()
+
+	return record, nil
 }
 
 func (s *Service) sweep(ctx context.Context, secretID, key string) error {

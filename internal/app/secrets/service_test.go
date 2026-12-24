@@ -224,7 +224,8 @@ func ExampleService_CheckNew() {
 		return
 	}
 
-	fmt.Printf("Saved: %s (%s), timestamp present: %t\n", stored.Name, stored.State, !stored.CreatedAt.IsZero())
+	fmt.Printf("Saved: %s (%s), timestamp present: %t\n",
+		stored.Name, stored.State, !stored.CreatedAt.IsZero())
 	fmt.Println("Repeat name check:", fix.service.CheckNew(ctx, record))
 
 	// Output:
@@ -258,7 +259,8 @@ func TestCreateReturnsStoredRecord(t *testing.T) {
 			t.Fatalf("Create(%q) = %+v, %v", test.input, got, err)
 		}
 
-		if test.readErr != nil && (got.CreatedAt.Before(before) || got.CreatedAt.After(time.Now())) {
+		if test.readErr != nil &&
+			(got.CreatedAt.Before(before) || got.CreatedAt.After(time.Now())) {
 			t.Errorf("fallback CreatedAt = %v, want current time", got.CreatedAt)
 		}
 
