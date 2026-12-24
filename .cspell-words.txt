@@ -795,7 +795,6 @@ unparseable
 unpushed
 unresolve
 unsandboxed
-unscannable
 unsets
 unstampable
 unstub

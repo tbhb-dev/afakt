@@ -57,7 +57,7 @@ Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each
 
 A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. The harness's vendor documents that setting, so afakt doesn't have to change the harness.
 
-![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor connection that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its LLM profile, and replaces the placeholder. The request with the secret goes to the model provider. In the answer, the gateway looks for the secret before it sends the answer to the harness.](./network-credentials.d2)
+![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor connection that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its LLM profile, and replaces the placeholder. The request with the secret goes to the model provider. The gateway passes the provider's answer on to the harness unchanged.](./network-credentials.d2)
 
 | Step | What happens | Who |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 9 | Read the whole body, up to 32 MiB | Gateway |
 | 10 | Check the placeholder, the state of the secret, and the spending limit | Gateway |
 | 11 | Replace the placeholder with the secret, and send the request to the provider | Gateway |
-| 12 | Check each part of the answer for the secret, and pass it on at once | Gateway |
+| 12 | Pass each part of the answer on at once, unchanged | Gateway |
 
 **The harness's request doesn't say who it's from.** Step 6 uses the supervisor connection and the server's own records. A copied placeholder or a forged header can't change the LLM profile.
 
@@ -161,7 +161,12 @@ The gateway compares the path as it arrived, without cleaning it up. `//` and `%
 - **It doesn't follow redirects.** A redirect becomes `502`.
 - **Launches never share a connection to a provider,** so that an error can't mix up their answers.
 
-**The secret must not come back in an answer.** A provider could quote it in an error, or an attacker could find a way to make it do so. The gateway searches headers and body for each secret value, before the bytes go on. If it finds one, it cuts the answer off with `credential-echo` and raises an alarm. For a compressed answer, it has to read the whole body first, with a limit of 8 MiB.
+### The answer
+
+**The body of a model's answer goes to the harness byte for byte,** and each part as soon as it arrives. The gateway leaves out cookies, trailers, the headers about one connection, and any header that starts with `Afakt-`.
+
+- **Compression works as usual.** `Accept-Encoding` goes to the provider as the harness sent it. The answer comes back with its `Content-Encoding`, and nothing on the way unpacks or packs it.
+- **afakt doesn't search an answer for secrets.** If a provider quotes the secret in one, the harness gets it.
 
 ### Limits
 
@@ -213,7 +218,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
 | 413 `request-too-large`, 431 `head-too-large` | Too large |
 | 426 `upgrade-refused` | The harness asked for a WebSocket. Codex goes on without one |
-| 502 `upstream-unreachable`, `upstream-redirect`, `credential-echo`, `response-unscannable`, `discovery-refused` | No connection to the provider, or its answer isn't safe to pass on. afakt also refuses some addresses and certificates |
+| 502 `upstream-unreachable`, `upstream-redirect`, `discovery-refused` | No connection to the provider, or an answer that the gateway doesn't pass on. afakt also refuses some addresses and certificates |
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
@@ -224,7 +229,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 
 `profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Only a wrong placeholder gets a `401`. The answers about the LLM profile, its secret, the secret store, and the audit log have `X-Should-Retry: false`.
 
-When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it. Only a `401` becomes `secret-refused`, and the log keeps the provider's status.
+When an error comes from the provider, the gateway passes it on unchanged. Only a `401` becomes `secret-refused`, and the log keeps the provider's status.
 
 ## Broken secrets
 
@@ -320,7 +325,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 - A workload has two launches, with a `start` between them. A late request on the first one's supervisor connection never gets the secret of the second, because the gateway checks the launch on each request.
 - A request with the placeholder of another workload fails, and so does one from a launch that has ended.
 - A provider's program sends a request to a logging service. It goes out without the secret.
-- A provider's answer contains the secret, split over two reads at every position. The harness never gets it.
+- A provider sends a compressed stream, and another time a compressed answer in one piece. The harness gets the same bytes, and each part of the stream before the provider sends the next one.
 - A launch ends during an upload, an answer, or a renewal. The request ends within 1 second.
 - An upload of 32 MiB, an answer that takes 10 minutes, and 16 requests at a time, on each hypervisor.
 
@@ -349,7 +354,6 @@ The first agent in a workload is going to need these parts (planned):
 - **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
 - **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only, and a list limits the routes. Without this, agy can't run in a workload.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
-- **What happens with compressed answers?** A provider may compress a stream, and the gateway would have to hold it back until the end. Recommendation: remove `Accept-Encoding` from requests for model answers.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and turn them off in its settings. Later, add built-in rules that refuse a provider's sign-in hosts.
 - **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.
 - **Does an operator's limit for spending follow the calendar month?** Recommendation: yes, in UTC.
