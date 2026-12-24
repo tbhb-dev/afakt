@@ -218,11 +218,18 @@ func TestCall(t *testing.T) {
 	})
 }
 
-// After the limit, only an error that comes from it gets the caller's fault.
+// tardy has the method of a timeout, but isn't a net.Error.
+type tardy struct{ error }
+
+func (tardy) Timeout() bool { return true }
+
+// After the limit, only an error that comes from it gets the caller's fault. A silent connection doesn't.
 func TestLate(t *testing.T) {
 	t.Parallel()
 
-	for result, want := range map[error]bool{errDiskFull: false, os.ErrDeadlineExceeded: true, nil: false} {
+	for result, want := range map[error]bool{
+		errDiskFull: false, os.ErrDeadlineExceeded: true, tardy{errReset}: true, faults.ErrSilent: false, nil: false,
+	} {
 		synctest.Test(t, func(t *testing.T) {
 			err := faults.Call(t.Context(), options(nil, 1, limit), func(context.Context) error {
 				time.Sleep(limit) // It ignores its context.

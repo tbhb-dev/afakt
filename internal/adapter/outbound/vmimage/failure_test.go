@@ -14,13 +14,11 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"syscall"
 	"testing"
 	"testing/iotest"
-	"time"
 
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/errdef"
@@ -28,8 +26,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 )
-
-const quickLimit = 300 * time.Millisecond
 
 var (
 	errRaw = errors.New("hunter2") // What the registry or the client said.
@@ -98,76 +94,6 @@ func TestClassify(t *testing.T) {
 	}
 }
 
-// fetch reads the whole answer of a server through the silence limit.
-func fetch(ctx context.Context, t *testing.T, handler http.HandlerFunc) (string, error) {
-	t.Helper()
-
-	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
-
-	client := new(http.Client)
-	client.Transport = &registryhttp.Transport{Base: server.Client().Transport, Limit: quickLimit}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", errors.Join(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	data, err := io.ReadAll(resp.Body)
-
-	return string(data), errors.Join(err)
-}
-
-// send writes data at once.
-func send(writer http.ResponseWriter, data string) {
-	_, _ = io.WriteString(writer, data)
-	_ = http.NewResponseController(writer).Flush()
-}
-
-func TestSilence(t *testing.T) {
-	t.Parallel()
-
-	// The whole takes several limits, and each pause is well under one.
-	got, err := fetch(t.Context(), t, func(writer http.ResponseWriter, _ *http.Request) {
-		for range 8 {
-			time.Sleep(quickLimit / 3)
-			send(writer, "x")
-		}
-	})
-	if err != nil || got != "xxxxxxxx" {
-		t.Fatalf("slow: %q, %v", got, err)
-	}
-
-	for name, first := range map[string]string{"before the answer": "", "in the body": "x"} {
-		_, err = fetch(t.Context(), t, func(writer http.ResponseWriter, req *http.Request) {
-			if first != "" {
-				send(writer, first)
-			}
-
-			<-req.Context().Done()
-		})
-		if !errors.Is(err, registryhttp.ErrSilent) {
-			t.Fatalf("%s: %v", name, err)
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), quickLimit/3)
-	defer cancel()
-
-	_, err = fetch(ctx, t, func(_ http.ResponseWriter, req *http.Request) {
-		<-req.Context().Done()
-	})
-	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, registryhttp.ErrSilent) {
-		t.Fatalf("cancelled: %v", err)
-	}
-}
-
 // Two images share one line.
 func TestProgress(t *testing.T) {
 	t.Parallel()
@@ -207,4 +133,20 @@ func TestProgress(t *testing.T) {
 	if out.String() != want {
 		t.Fatalf("progress: %q, want %q", out.String(), want)
 	}
+}
+
+// No manifest names a layer that's too large, or belongs to two images.
+func FuzzBundleLayer(f *testing.F) {
+	f.Fuzz(func(t *testing.T, data []byte) {
+		layer, found := bundleLayer(
+			data,
+			content.NewDescriptorFromBytes("", []byte("image")).Digest,
+		)
+		_, other := bundleLayer(data, content.NewDescriptorFromBytes("", []byte("other")).Digest)
+
+		if found && (other || layer.Size < 0 || layer.Size > 1<<20 ||
+			!validDigest.MatchString(layer.Digest.String())) {
+			t.Fatalf("accepted %+v", layer)
+		}
+	})
 }

@@ -20,6 +20,8 @@ const trustLimit = time.Minute
 // the one saved in dir, but only while its TUF metadata has not expired: an
 // older one could keep a revoked key trusted for as long as someone blocks the
 // mirror.
+//
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func trustedRoot(
 	ctx context.Context, dir, mirror string, anchor []byte,
 ) (*root.TrustedRoot, error) {

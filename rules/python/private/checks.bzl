@@ -246,7 +246,15 @@ def pytest_test(
             "--cov-report=term-missing",
             "--cov-fail-under=100",
         ]
-    pytest_args = ["-p", "no:cacheprovider", "--junitxml={env:XML_OUTPUT_FILE}"] + cov_args + args
+
+    # Without its own base folder, pytest writes to one that all of a person's runs
+    # share, and deletes what older runs left there.
+    pytest_args = [
+        "-p",
+        "no:cacheprovider",
+        "--basetemp={env:TEST_TMPDIR}/pytest",
+        "--junitxml={env:XML_OUTPUT_FILE}",
+    ] + cov_args + args
 
     # pytest-xdist's `-n auto` counts the host's CPUs, not a container's CPU
     # quota; setup-bazel-ci exports the quota as this variable, which xdist
