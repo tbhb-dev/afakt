@@ -732,17 +732,17 @@ Bytes don't fit into 64 KiB messages. A slow command shouldn't hold up a `shutdo
 
 The time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command's output is lost. Without the input stream, the command only gets no input. A transfer's tunnel can come as long as its call is open.
 
-| Status | Meaning | Counts as a violation |
-| --- | --- | --- |
-| `200` | The tunnel is open | |
-| `400` | The path or the kind doesn't fit the ID | No |
-| `404` | The ID came too late | No |
-| `404`, and the session ends | The host never issued this ID in this session | Yes |
-| `409` | The guest used the ID before | No |
-| Reset with `REFUSED_STREAM` | Streams of this kind exceed the limit | No |
+| Status | Meaning |
+| --- | --- |
+| `200` | The tunnel is open |
+| `404` | The host isn't waiting for this ID on this path. The ID came too late, the guest used it before, the path or the kind doesn't fit, or the host never issued it |
+| Reset with `REFUSED_STREAM` | Streams of this kind exceed the limit |
 
-- **The host lists each ID it issued in the session.** For each open ID, it records the kind, the path, and the deadline.
-- **A slow guest can be late without bad intentions,** so the host only refuses that and logs it.
+None of these counts as a violation, and the session goes on.
+
+- **The host only lists the IDs that the guest may still open.** For each one, it records the kind, the path, and the deadline. An ID leaves the list when its tunnel opens, its time runs out, or the host closes the tunnel. So the list doesn't grow with each command.
+- **A slow guest can be late without bad intentions,** so the host only refuses that. It can't tell a late ID from one that it never issued, because that would need a list of all old ones.
+- **Each of a task's two streams has a deadline of its own.** An open output stream doesn't stop the time for the input stream.
 - **A tunnel that never arrives ends nothing else.** For a task, the host sends `attach`.
 - **Nothing sends a `PING`,** neither for a tunnel nor for the session.
 
@@ -880,10 +880,10 @@ For a workload on a server, a command or a port also has to get from the host to
 | Writing a task's input or output | None | |
 | Between two messages | None | |
 | End of a task's tunnel after `exit` | 1 s | Tunnel gets reset |
-| Opening a task's tunnel after the answer | 60 s | `404` |
+| Opening each of a task's streams after the answer | 60 s | `404` |
 | Opening a port's tunnel after the answer | 1 s | `404` |
 
-[Silence doesn't end a session](supervision.md#unresponsive-guest), so no limit in this table does. If the guest reads nothing at all from the connection, the host can't tell it that a tunnel has closed. That tunnel then keeps its place until the guest reads again or the session ends.
+[Silence doesn't end a session](supervision.md#unresponsive-guest), so no limit in this table does. If the guest reads nothing at all from the connection, the host can't tell it that a tunnel has closed. That tunnel then keeps its place until the guest reads again or the session ends. Whoever was writing to the tunnel gets an error at once.
 
 A tunnel that closes hurts nobody else. A program that doesn't read its input is slow, and not an attack. Cutting its input would lose bytes. The host waits for it as long as the session lives, and only that stream stands still. The wait also ends with the task, or when the host detaches. Output works the same way: whoever reads it slowly, such as `less`, makes the program wait. After the end of the task, the guest resets the input stream, even if nobody reads the output. It gives the exit status up to 250 ms to arrive first.
 
@@ -1046,9 +1046,9 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 | Kind | Examples | Counts as a violation |
 | --- | --- | --- |
 | Time ran out | No hello after the handshake | No |
-| Late or repeated | A tunnel after its time, or with a reused ID | No, and the session stays |
+| Late, repeated, or unknown | A tunnel after its time, with a reused ID, or with one that the host never issued | No, and the session stays |
 | Wrong format | A message above 64 KiB, invalid UTF-8, an unknown channel, a length of 0 | Yes |
-| Wrong order | A stream before the hello, a second control stream, `GET` on the control path, an ID that the host never issued | Yes |
+| Wrong order | A stream before the hello, a second control stream, `GET` on the control path | Yes |
 | Too much | Frames, requests, or dropped messages above their rate | Yes |
 
 Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
@@ -1095,8 +1095,8 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A real guest floods the network, on each hypervisor | The control stream answers within twice its normal time plus 1 ms, until the flood ends the session | Not tested with network traffic. In 63 other cases with a hostile guest on real hypervisors, the first version failed 18. The corrected one passed 60, but only without a virtual machine |
 | 142 open streams, and 300 at once | The session and streams continue. The host refuses 158 of the 300 | Passed |
 | **Tunnels** | | |
-| An ID that the host never issued | The session ends with one violation | Passed |
-| A repeated ID, and one that comes 3 s late | `409` and `404` | Passed for tasks. Not tested for transfers |
+| An ID that the host never issued | `404`, and the session stays | Passed for tasks. Not tested for transfers |
+| A repeated ID, and one that comes too late | `404`, and the session stays | Passed for tasks. Not tested for transfers |
 | A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks. Not tested for ports and transfers |
 | A message in a tunnel, one byte at a time | Only this tunnel closes | Passed |
 | A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Passed |
@@ -1136,7 +1136,7 @@ At the host's end are sessions, network tunnels, calls on the control stream, an
 
 - **A task's output:** the guest sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, the stream ends without an exit code. A reader that pauses holds up its stream, without a time limit, and gets all of the output.
 - **A task's input:** on a second stream, the guest takes the command's input, the end of the input, and terminal sizes.
-- **Opening the streams:** a task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.start` takes a `tunnel` too, but no terminal size. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream.
+- **Opening the streams:** a task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.start` takes a `tunnel` too, but no terminal size. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream. Without the output stream, it gives up on both.
 - **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it, so such a call runs on and keeps its place.
 - **Checks:** the host drops an answer that no call waits for, up to the rate for dropped messages. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
 - **The end:** the session that opens its control stream first is the only one. When it ends, the exit reports that had arrived reach the supervisor before it learns of the end, and whoever reads a command's output still gets everything that had arrived, with the exit code.
