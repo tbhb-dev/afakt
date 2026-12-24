@@ -439,7 +439,7 @@ func TestCheckImageConfig(t *testing.T) {
 		err := checkImageConfig(img)
 		if testCase.want == "" && err != nil {
 			t.Errorf("%+v: %v", testCase, err)
-		} else if testCase.want != "" && (!errors.Is(err, workload.ErrUnsupported) ||
+		} else if testCase.want != "" && (err == nil || !errors.Is(err, workload.ErrUnsupported) ||
 			!strings.Contains(err.Error(), testCase.want)) {
 			t.Errorf("%s: %v", testCase.want, err)
 		}
