@@ -6,7 +6,7 @@ title: Naming standard
 description: Language-neutral rules for package, field, run, and ref names, including bans on catch-all and coined names.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
