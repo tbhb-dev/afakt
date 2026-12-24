@@ -9,7 +9,7 @@ export function AlarmCounts({ counts }: {
   /** How many alarms that aren't closed each level has. Leave it out when the data is missing, so that nobody reads it as zero. */
   counts?: Record<AlarmLevel, number>
 }) {
-  const known = levels.every(level => counts?.[level] >= 0)
+  const known = levels.every(level => Number.isInteger(counts?.[level]) && counts[level] >= 0) // null >= 0 is true.
   const shown = levels.filter(level => counts?.[level] > 0)
   return (
     <div role="status" className="alarm-counts">

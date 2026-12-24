@@ -97,7 +97,7 @@ export const NoExceptions = () => (
 )
 
 export const MissingObservation = () => (
-  <Screen title="Standby coverage">
+  <Screen title="Standby coverage" counts={undefined}>
     <div className="row"><StateChip state="Unknown" /> <RecordText>Last reply 18 minutes ago</RecordText></div>
   </Screen>
 )

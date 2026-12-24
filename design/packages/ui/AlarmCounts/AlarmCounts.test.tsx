@@ -3,13 +3,14 @@ import { render } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { AlarmCounts } from './AlarmCounts'
 
-const text = (counts?: { now: number; today: number | undefined }) =>
+const text = (counts?: { now: number; today: number | null | undefined }) =>
   render(<AlarmCounts counts={counts} />).container.querySelector('[role=status]')!.textContent
 
 test('missing counts are unknown, never zero', () => {
   expect(text()).toContain('Alarms unknown')
   expect(text()).not.toMatch(/\d|Nobody/)
-  expect(text({ now: 0, today: undefined })).toContain('Alarms unknown')
+  for (const today of [undefined, null, NaN, -1])
+    expect(text({ now: 0, today })).toContain('Alarms unknown')
 })
 
 test('two zeros mean that nobody has to act', () => {
