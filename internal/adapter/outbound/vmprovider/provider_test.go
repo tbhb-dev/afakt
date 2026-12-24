@@ -17,27 +17,25 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 // Each of these is refused before anything reaches a supervisor.
 func TestEarlyRefusals(t *testing.T) {
 	t.Parallel()
 
-	handle, plan := new(guest), new(boot)
-	spec, provider := new(workload.WorkloadSpec), new(Provider)
+	handle, plan, provider := new(guest), new(boot), new(Provider)
 
 	// Nothing can be made under a device.
 	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/a/control"
-	spec.Egress, provider.Sockets = workload.EgressOpen, strings.Repeat("x", maxSocketPath)
+	provider.Sockets = strings.Repeat("x", maxSocketPath)
 
 	_, logErr := handle.openSupervisorLog()
 	_, listenErr := plan.listen(nil)
-	_, launchErr := provider.Launch(t.Context(), *spec)
 	deep := provider.CheckControlPath()
 
-	if logErr == nil || listenErr == nil ||
-		!errors.Is(launchErr, workload.ErrUnsupported) || !errors.Is(deep, os.ErrInvalid) {
-		t.Fatal(logErr, listenErr, launchErr, deep)
+	if logErr == nil || listenErr == nil || !errors.Is(deep, os.ErrInvalid) {
+		t.Fatal(logErr, listenErr, deep)
 	}
 }
 
@@ -96,5 +94,65 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	err = <-result
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLaunchRefusesOpenEgress(t *testing.T) {
+	t.Parallel()
+
+	var spec workload.WorkloadSpec
+
+	spec.Egress = workload.EgressOpen
+
+	_, err := new(Provider).Launch(t.Context(), spec)
+	if !errors.Is(err, workload.ErrUnsupported) {
+		t.Fatal(err)
+	}
+}
+
+// A start that finds a live supervisor with its boot record adopts it, and
+// removes the folder once that supervisor lets go of the lock.
+func TestStartAdopts(t *testing.T) {
+	t.Parallel()
+
+	var plan boot
+
+	plan.Key = make([]byte, control.KeySize)
+	handle := new(guest)
+	handle.dir, handle.done = t.TempDir(), make(chan struct{})
+	lock := filepath.Join(handle.dir, ownerLock)
+
+	err := errors.Join(writeBoot(handle.dir, plan), files.Create(lock))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	held, err := files.TryLock(lock, files.Exclusive)
+	if err != nil || held == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	live, err := liveSupervisor(handle.dir)
+	if !live || err != nil {
+		t.Fatal("a held lock isn't a live supervisor", err)
+	}
+
+	err = new(Provider).start(t.Context(), handle, plan.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = held.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	<-handle.done
+
+	_, err = os.Stat(handle.dir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the folder stayed", err)
 	}
 }

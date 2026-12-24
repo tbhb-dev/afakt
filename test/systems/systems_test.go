@@ -94,11 +94,13 @@ var portable = strings.Fields(`
 const (
 	hcs = "calls the Host Compute Service, beside vm.go, which every system tests"
 	mac = "part of the Mac's VM provider, which unsupported.go stands in for elsewhere"
-	img = "the VM provider's images, which also build on Linux so that their tests run there"
+	img = "the VM provider on macOS and Linux: its image fetcher doesn't build for Windows yet"
 )
 
 // exceptions are files that break a rule. Say why. A file that no longer breaks
-// one has to leave the list.
+// one has to leave the list. A folder with systems after it stands for its files
+// that build on those alone and have no variant for the others. It excuses no
+// other rule.
 //
 //nolint:gochecknoglobals // The list that a change to the layout edits.
 var exceptions = map[string]string{
@@ -106,21 +108,10 @@ var exceptions = map[string]string{
 	"internal/adapter/outbound/hcs/console.go":               hcs,
 	"internal/adapter/outbound/hcs/document.go":              hcs,
 	"internal/adapter/outbound/hcs/driver.go":                hcs,
-	"internal/adapter/outbound/vmprovider/discover.go":       mac,
-	"internal/adapter/outbound/vmprovider/disks.go":          mac,
-	"internal/adapter/outbound/vmprovider/guest.go":          mac,
-	"internal/adapter/outbound/vmprovider/images.go":         img,
-	"internal/adapter/outbound/vmprovider/launch.go":         mac,
-	"internal/adapter/outbound/vmprovider/list.go":           mac,
-	"internal/adapter/outbound/vmprovider/lost.go":           mac,
+	"internal/adapter/outbound/vmprovider [darwin linux]":    img,
 	"internal/adapter/outbound/vmprovider/main_darwin.go":    mac,
 	"internal/adapter/outbound/vmprovider/prepare_darwin.go": mac,
-	"internal/adapter/outbound/vmprovider/provider.go":       mac,
-	"internal/adapter/outbound/vmprovider/run.go":            mac,
-	"internal/adapter/outbound/vmprovider/socket.go":         mac,
-	"internal/adapter/outbound/vmprovider/stop.go":           mac,
 	"internal/adapter/outbound/vmprovider/unsupported.go":    "stands in for the Mac's VM provider elsewhere",
-	"internal/adapter/outbound/vmprovider/view.go":           mac,
 	"internal/adapter/outbound/vmprovider/vz_darwin.go":      mac,
 	"internal/bootstrap/localworkload/shell_darwin.go":       "local_other.go stands in for it elsewhere",
 	"internal/guest/capture/setup_linux.go":                  "only the guest calls it",
@@ -355,7 +346,12 @@ func checkPairs(found map[string][]string, files []source) {
 			continue
 		}
 
-		reportf(found, file.name, "builds on %v only, in a package that other systems build "+
+		name := file.name
+		if entry := fmt.Sprintf("%s %v", path.Dir(name), file.builds); exceptions[entry] != "" {
+			name = entry
+		}
+
+		reportf(found, name, "builds on %v only, in a package that other systems build "+
 			"too%s: add %s_<system>.go files so that %v all have its functions, or move it to "+
 			"a package for %v. If the whole package is for %v, give its other files the same "+
 			"suffix or //go:build line", file.builds, beside, path.Base(function(file.name)),

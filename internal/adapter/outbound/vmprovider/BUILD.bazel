@@ -73,6 +73,7 @@ go_test(
         "lost_test.go",
         "main_darwin_test.go",
         "owner_test.go",
+        "provider_darwin_test.go",
         "provider_local_test.go",
         "provider_test.go",
         "refusal_test.go",
