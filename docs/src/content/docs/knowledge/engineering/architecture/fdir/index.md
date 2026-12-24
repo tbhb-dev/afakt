@@ -32,13 +32,13 @@ These pages describe how afakt handles [faults](/knowledge/engineering/faults/) 
 - **[Safe mode](responses.md#safe-mode) stops all new work.** afakt can start it by itself, but only a person can end it.
 - **The [watchdog](watchdog.md) watches the server itself.** It's a separate program, `afakt-watchdog`, that notices when the server hangs.
 - **The [observer](observer.md) watches the server's computer** from another one. It's a program too, `afakt-observer`.
-- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent, and to a person if the agent can't finish. In [five urgent cases](../alarms/index.md#levels), both get it at once. An alarm from the observer goes only to a person, because an agent can do little for a computer that's off. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to [alarm management](../alarms/index.md).
+- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent, and to a person if the agent can't finish. In [five urgent cases](../alarms/index.md#levels), both get it at once. An alarm from the observer goes only to a person, because an agent can do little for a computer that's off. While the server [can't start an agent](../alarms/index.md#while-the-server-is-down), its own alarms go only to a person too. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to [alarm management](../alarms/index.md).
 
 ## An example
 
 On one Mac, within two minutes, there are three failures: two [guests stop answering](../../faults/guest-stops-answering.md), and a new workload [fails to start](../../faults/guest-boot-fails.md).
 
-1. Each supervisor turns its machine off and reports the fault. The worker tries the new workload again, and then reports that too.
+1. Each supervisor reports the fault, and its workload goes on. The worker tries the new workload again, and then reports that too.
 2. One fault can cause all three, according to the fault catalog: [the Mac is short of memory](../../faults/mac-memory-short.md). It's only a probable cause, because the reports so far don't include that.
 3. The fault manager stops new workloads on that Mac, and has the detector for short memory check right away. It says that the fault is there.
 4. New workloads start on other workers. On this Mac, afakt can't free anything without ending someone's work, so there's no action to try.

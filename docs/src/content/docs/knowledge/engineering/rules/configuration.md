@@ -9,12 +9,10 @@ owner: tools
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    surface: sdk-cli
+    at: "2026-12-24T05:37:04Z"
 ---
 
 # Configuration standard
@@ -146,6 +144,7 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `CLAUDECODE` | `CLAUDECODE` | Command override | `af` client | Agent output mode | No |
 | `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
+| – | `OTEL_EXPORTER_OTLP_ENDPOINT` | Command override | Client, server, and worker | Collector that gets all telemetry instead (`observability-004`) | No |
 | – | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
 | – | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
 

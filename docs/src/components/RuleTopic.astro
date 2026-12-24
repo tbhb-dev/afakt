@@ -1,0 +1,46 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import Prose from "./Prose.astro"
+import { verificationLabel, type topic } from "../records/rules"
+
+interface Props { topic: Awaited<ReturnType<typeof topic>> }
+const { topic: { scope, rules, exceptions, related } } = Astro.props
+---
+<div class="rule-topic">
+  <h2 id="scope">Scope</h2>
+  <p><Prose parts={scope} /></p>
+  {rules.map(({ id, level, rule, reason, verification }) => (
+    <section>
+      <h2 id={id}>{id}</h2>
+      <p><span class="page-status-badge">{level}</span></p>
+      <p><Prose parts={rule} /></p>
+      <p><strong>Reason</strong> <Prose parts={reason} /></p>
+      <p><strong>Verified by</strong></p>
+      <ul>
+        {verification.map(({ method, program, shows }) => (
+          <li>{verificationLabel[method]} {program && <code>{program}</code>}<br /><Prose parts={shows} /></li>
+        ))}
+      </ul>
+    </section>
+  ))}
+  {exceptions.length > 0 && (
+    <section>
+      <h2 id="exceptions">Exceptions</h2>
+      <ul>{exceptions.map(parts => <li><Prose {parts} /></li>)}</ul>
+    </section>
+  )}
+  {related.length > 0 && (
+    <section>
+      <h2 id="related">Related</h2>
+      <ul>{related.map(({ relation, title, href }) => (
+        <li>{relation === "explained-by" ? "Explained by" : "See also"} <a {href}>{title}</a></li>
+      ))}</ul>
+    </section>
+  )}
+</div>
+<style>
+  .rule-topic h2, .rule-topic code { overflow-wrap: anywhere; }
+  .rule-topic section { margin-block-start: var(--afakt-docs-content-heading-gap); }
+</style>

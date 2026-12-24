@@ -151,6 +151,9 @@ func OwnedDir(folder string) error {
 	return MakePrivate(folder)
 }
 
+// SocketOwner fails, because this package can't tell the user of a socket on Windows.
+func SocketOwner(string) (int, error) { return 0, errors.ErrUnsupported }
+
 // MakePrivate makes folder, or closes it to other accounts if it exists. This
 // account, SYSTEM and Administrators get full control, as in a profile folder.
 // SYSTEM's services start the VMs.

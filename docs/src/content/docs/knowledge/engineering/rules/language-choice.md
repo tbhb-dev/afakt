@@ -29,7 +29,7 @@ This standard applies to each new project, binary, or top-level component in afa
 | `language-choice-006` | `must` | Add afakt commands to the [Go command-line tool](go/cli.md). | One command-line tool provides consistent flags and exit codes. | Pull request review |
 | `language-choice-007` | `should` | Write data analysis, model evaluation, or a tool whose core need is a Python-only library in Python. | Go has nothing as deep as Python's data and science libraries. See the [Python standard](python/index.md). | Design review |
 | `language-choice-008` | `must` | State the Python-only library that justifies Python in the README of a tool chosen under `language-choice-007`. | A later owner can tell whether the reason still holds. | Pull request review |
-| `language-choice-009` | `should` | Write a script that only starts a program and sets up its environment in shell, within the limits of `shell-001`. | Shell has no types, tests, or structured errors. See the [shell standard](shell.md). | Pull request review |
+| `language-choice-009` | `should` | Write a script that only starts a program and sets up its environment in shell, within the limits of `shell-001`. | Shell has no types, tests, or structured errors. See the [shell standard](../../../../../rules/engineering/shell.yaml). | Pull request review |
 | `language-choice-010` | `must` | Write any other new program in Go. | Go is the repository's main language, and its gates already run in every pull request. See the [Go standard](go/index.md). | Design review |
 | `language-choice-011` | `must` | Record a design and an approved decision before writing new code in a language other than the one the first matching rule picks. | Each departure adds a toolchain, gates, and review skills to maintain. | Design review |
 
@@ -49,5 +49,5 @@ This standard has no exceptions.
 - [Go service standard](go/service.md)
 - [Python standard](python/index.md)
 - [TypeScript standard](typescript/index.md)
-- [Shell standard](shell.md)
+- [Shell standard](../../../../../rules/engineering/shell.yaml)
 - [Bazel standard](bazel.md)

@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-Conditions in the [fault catalog](/knowledge/engineering/faults/) include a full disk and other situations afakt may fail to detect or handle. Faults can turn up through a [detector](detector.md) or during normal work. While an [alarm](alarm.md) calls for a response and an [alert](alert.md) informs, a [refusal](refusal.md) means a guard enforced a limit. The [fault page rules](../processes/fault-management/fault-pages.md) explain how to record the condition and its current handling.
+Conditions on the [fault pages](/knowledge/engineering/faults/) include a full disk and other situations afakt may fail to detect or handle. Faults can turn up through a [detector](detector.md) or during normal work. While an [alarm](alarm.md) calls for a response and an [alert](alert.md) informs, a [refusal](refusal.md) means a guard enforced a limit. The [fault page rules](../processes/fault-management/fault-pages.md) explain how to record the condition and its current handling.

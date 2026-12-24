@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+engine: dasel
+scopes:
+  - name: title
+    expr: title
+    type: md
+  - name: description
+    expr: description
+    type: md
+  - name: scope
+    expr: x-afakt-scope
+    type: md
+  - name: rule
+    expr: x-afakt-rules.all().rule
+    type: md
+  - name: reason
+    expr: x-afakt-rules.all().reason
+    type: md
+  - name: shows
+    expr: x-afakt-rules.all().verification.all().shows
+    type: md
+  - name: exceptions
+    expr: property(x-afakt-exceptions?).all()
+    type: md

@@ -116,6 +116,22 @@ func Used(info os.FileInfo) int64 {
 	return stat.Blocks * block
 }
 
+// SocketOwner returns the user ID that owns the Unix socket at path. Any other
+// file, also a symbolic link to a socket, gives [os.ErrInvalid].
+func SocketOwner(path string) (int, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, fmt.Errorf("inspect socket: %w", err)
+	}
+
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || info.Mode().Type() != os.ModeSocket {
+		return 0, fmt.Errorf("%q isn't a socket: %w", path, os.ErrInvalid)
+	}
+
+	return int(stat.Uid), nil
+}
+
 // OwnedDir makes folder unless it exists, and refuses one that's a link, that
 // another account owns, or that others can open. Its parent must exist.
 func OwnedDir(folder string) error {

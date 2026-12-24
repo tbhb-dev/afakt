@@ -9,7 +9,7 @@
   box-shadow: none !important;
   cursor: not-allowed;
 }
-:is(button, input, textarea, select, .rx-control, .rx-input, [role='button'], [role='switch'], [role='combobox']):is(:disabled, [data-disabled], [aria-disabled='true']):not(.rx-menubar .rx-item, .rx-navigation-menu .rx-item, .rx-checkbox, .rx-radio, [type='checkbox'], [type='radio'], [role='checkbox'], [role='radio']:not(.rx-toggle-group *), [role^='menuitem']),
+:is(button, input, textarea, select, .rx-control, .rx-input, [role='button'], [role='switch'], [role='combobox']):is(:disabled, [data-disabled], [aria-disabled='true']):not(.rx-checkbox, .rx-radio, [type='checkbox'], [type='radio'], [role='checkbox'], [role='radio']:not(.rx-toggle-group *), [role^='menuitem']),
 .rx-slider[data-disabled] > span:first-child {
   background-image: var(--afakt-surface-disabled-pattern) !important;
 }

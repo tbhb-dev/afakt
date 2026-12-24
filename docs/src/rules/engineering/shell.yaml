@@ -1,0 +1,73 @@
+---
+type: Rules
+title: Shell
+description: Where shell fits, strict mode, linting, portability, and operator scripts.
+x-afakt-id: 01majzmp21fn095h9sxyk7pbkr
+x-afakt-rules-status: approved
+x-afakt-scope: "This standard applies to every shell script in this repository: files named `*.sh` or `*.sh.tpl`, and files with a `sh` or `bash` shebang. It covers build helpers, test scripts, hooks, and operator scripts."
+x-afakt-rules:
+  shell-001:
+    level: should
+    rule: Use shell to start a program and set up its environment. Write a script that parses data or tracks state in Python or Go, and do the same for one that branches over more than one screen.
+    reason: Shell has no types, tests, or structured errors, so logic grows costly to review and to change.
+    verification:
+      - method: inspection
+        shows: The script only starts programs and sets up their environment, and its branches fit on one screen.
+  shell-002:
+    level: must
+    rule: Start a Bash script with `#!/usr/bin/env bash` and `set -euo pipefail`. Start a `sh` script with `#!/bin/sh` and `set -eu`.
+    reason: Failing on an error, an unset variable, or a broken pipe stops a script before it acts on bad input.
+    verification:
+      - method: inspection
+        shows: A Bash script starts with `#!/usr/bin/env bash` and runs `set -euo pipefail` as its first executable statement, while a `sh` script starts with `#!/bin/sh` and runs `set -eu` first.
+  shell-003:
+    level: must
+    rule: Pass `shellcheck` with `-o check-extra-masked-returns`.
+    reason: Static analysis catches quoting, masked exit status, and portability defects before review.
+    verification:
+      - method: test
+        program: //:shellcheck_test
+        shows: The `shellcheck` run includes `check-extra-masked-returns` for tracked scripts and exits with status zero.
+  shell-004:
+    level: must
+    rule: Format scripts with `shfmt` using the style in `.editorconfig` (two-space indent, Bash variant).
+    reason: One layout keeps diffs free of style noise.
+    verification:
+      - method: test
+        program: //:shfmt_test
+        shows: Formatting the tracked shell scripts with the repository settings leaves them unchanged.
+  shell-005:
+    level: must
+    rule: Remove scratch files on exit.
+    reason: Leftover scratch files fill the temporary directory and can leave stale data behind. For how to create them, see `temporary-files-001` in [Temporary files](../../content/docs/knowledge/engineering/rules/temporary-files.md).
+    verification:
+      - method: inspection
+        shows: The script registers cleanup before it can exit with scratch files left behind.
+  shell-006:
+    level: must
+    rule: In a script that runs on Linux and macOS, use options that Linux and macOS tools both accept, or Bash builtins.
+    reason: Hermetic checks and developer machines run the same script on both systems.
+    verification:
+      - method: inspection
+        shows: Each command option that runs on both Linux and macOS appears in both systems’ manuals or belongs to a Bash builtin.
+  shell-007:
+    level: must
+    rule: Take the inputs of an operator script as arguments, check them with `${1:?message}` or a usage message, and exit nonzero on bad input.
+    reason: An operator sees at once what a script needs, and a caller can tell a failed start from success.
+    verification:
+      - method: inspection
+        shows: An operator script takes its inputs as arguments and checks them with `${1:?message}` or a usage message, so that bad input ends it with a nonzero status.
+  shell-008:
+    level: should
+    rule: Make an operator script that changes a host safe to run twice, and print each change it makes.
+    reason: A rerun after a partial failure repairs the host, and the operator can see what changed.
+    verification:
+      - method: inspection
+        shows: An operator script that changes a host is safe to run twice and prints each change it makes.
+  shell-009:
+    level: must
+    rule: Explain each `shellcheck disable` comment.
+    reason: The next reader can tell a checked exception from a defect that someone silenced.
+    verification:
+      - method: inspection
+        shows: Each `shellcheck disable` comment has an explanation.
