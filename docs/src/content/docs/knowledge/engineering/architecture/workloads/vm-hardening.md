@@ -47,7 +47,7 @@ A guest that controls the proxy or the hypervisor process must not be able to do
 | 7 | Stop, delay, or undo a destroy or a quarantine | The supervisor doesn't ask it | The same |
 | 8 | Use more memory or processes than its limit | Limits of the system. Threads have none on macOS and Windows | Limits on Linux. Elsewhere, the size of the machine |
 
-**Taking over a host process leaves the guest with the same abilities it had before.** Within the rules, it can use the network and send model requests as this workload until it ends. It can lie about itself. With the proxy, it also sees its own model requests without encryption.
+**A process that's taken over keeps only the abilities of its guest.** It can use the network within the rules and send model requests as this workload until it ends. It can also lie about itself. With the proxy, it also sees its own model requests without encryption.
 
 **The design assumes that the host's accounts and kernel are trustworthy.** It depends on the virtual machine as the security boundary. This page covers a breach of that boundary or a bug in the code right behind it.
 
@@ -89,7 +89,7 @@ No layer inside the guest is in this list. The guest's own hardening catches acc
 - **No network interface.** Everything goes through the guest connection, so there's one place for the rules, and one place to cut the workload off. A guest that turns off its own firewall still can't send a packet.
 - **No shared folder.** File sharing is a large interface that gives the guest names and paths of the host. On Hyper-V, it even works with the rights of the system. Files travel through calls and disks instead.
 
-**The host never mounts or reads a disk that a guest wrote,** because a crafted file system can attack the kernel that mounts it. For disks, archives, and patches, the host counts and hashes the bytes without reading their contents. Where somebody has to look inside, a program without rights or another virtual machine does it.
+**The host never mounts or reads a disk that a guest wrote,** because a crafted file system can attack the kernel that mounts it. Archives and patches work the same way: the host counts and hashes the bytes. Where somebody has to look inside, a program without rights or another virtual machine does it.
 
 **The hypervisor doesn't offer nested virtualization** (proposed). A guest that can start its own virtual machines gets access to much more of the hypervisor's code. A workload that needs that isn't supported yet.
 
@@ -123,7 +123,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 **Without its sandbox, nothing starts.** The proxy locks itself in before it reads the first byte from the guest. If that fails, there's no virtual machine. No system or flag offers a weaker mode.
 
-**On macOS and Windows, it then tests the sandbox** (proposed). It tries to open a file and connect to the loopback address, both of which must fail. It also tries to start a program and on macOS to list processes. Both must fail. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
+**On macOS and Windows, it then tests the sandbox** (proposed). It tries what must not work: open a file, connect to the loopback address, start a program, and on macOS list processes. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
 
 **The supervisor copies bytes, and never passes on a socket.** [Supervision](supervision.md) has the reasons and the cost.
 
@@ -137,7 +137,7 @@ The supervisor starts the virtual machine and connects to the network. It has th
 - **It picks the file names.** For logs and saved state, the proxy sends contents, and never a path. Each file has a limit.
 - **It decides about time.** The lease, the limits, and the quarantine flag are in its memory and on its disk. A compromised proxy can't extend its workload's life.
 - **It starts only the proxy,** and on Linux the hypervisor process. The worker, or `afakt` with `--local`, downloads the images and checks their signatures before the supervisor starts.
-- **It has a sandbox too, where tests have covered the sandbox.** On macOS, a profile limits it to the workload's folder and the network. On Windows, it's an ordinary account without rights over virtual machines, once the [service](windows-vmm.md) exists. On Linux, it has a systemd unit with limits, and a Landlock layer can follow.
+- **It has a sandbox too, where tests have covered one.** On macOS, a profile limits it to the workload's folder and the network. On Windows, it's an ordinary account without rights over virtual machines, once the [service](windows-vmm.md) exists. On Linux, it has a systemd unit with limits, and a Landlock layer can follow.
 
 ### Control socket
 
@@ -151,7 +151,7 @@ Whoever reaches a supervisor's control socket could end or pause its workload, o
 
 > A destroy never waits for the virtual machine, the guest, or the proxy.
 
-Only after forcibly ending the hypervisor process and the proxy does the supervisor answer. If the worker waits 1 second without an answer, it forcibly ends the supervisor, which also ends the virtual machine. [Supervision](supervision.md) has the times for each system, and [Containment](containment.md) the steps of a quarantine.
+The supervisor forcibly ends the hypervisor process and the proxy, and answers after that. If the worker waits 1 second without an answer, it forcibly ends the supervisor, which also ends the virtual machine. [Supervision](supervision.md) has the times for each system, and [Containment](containment.md) the steps of a quarantine.
 
 The orders only come through the control socket. They never come through the connection to the server, because the proxy reads that connection and a compromised proxy could swallow or invent an order.
 
@@ -161,7 +161,7 @@ The orders only come through the control socket. They never come through the con
 
 - **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest connection.
 - **It replaces control characters** in the output of `exec` and `logs` when that goes to a terminal, and always in names and error messages (proposed). A terminal runs commands in the text that it shows, such as those that change its title or its clipboard. `shell` and `attach` pass everything through, because programs with a full screen need it.
-- **On Windows, it refuses to run from an administrator's shell.** For throwaway machines, a person can use `AFAKT_ALLOW_ELEVATED=1` with `create` or `start` to allow elevation (proposed for `start`). `run`, `exec`, `shell`, `logs`, and `start -a` always refuse.
+- **On Windows, it refuses to run from an administrator's shell.** Only `create` and `start` accept `AFAKT_ALLOW_ELEVATED=1` to allow it, for throwaway machines (proposed for `start`). `run`, `exec`, `shell`, `logs`, and `start -a` always refuse.
 
 ## Operating systems
 
@@ -193,7 +193,7 @@ This table compares macOS, Linux, and Windows. The page of each system has the d
 
 Isolation between two workloads differs by system. afakt reports the level:
 
-| Level | Where | What a guest reaches after it broke out of the hypervisor and its sandbox |
+| Level | Where | What a guest reaches after it broke out of both the hypervisor and its sandbox |
 | --- | --- | --- |
 | `full` | macOS. Windows with the service | The system confines each machine by itself. On macOS, that would be the user's account. On Windows, it's an account that only has this machine's files |
 | `shared user` | Linux | Every other virtual machine on the host, because they all run as the same user |
@@ -241,7 +241,7 @@ The test in CI records these gaps as acceptable:
 
 **A hostile program takes the place of the proxy, and on Linux also of the hypervisor.** In the real sandbox, it tries these actions:
 
-1. Read and write the worker's settings and another workload's settings. Also read and write its own.
+1. Read and write files. These are the worker's settings, another workload's files, and the program's own files.
 2. Connect to the control sockets of other workloads and of the worker.
 3. Connect to the loopback, private, link-local, and public addresses over TCP and UDP.
 4. Take a socket, if it gets one, and point it at another address. On Linux, also with `io_uring`, and on Windows, with direct calls to the network driver.
@@ -255,7 +255,7 @@ The test in CI records these gaps as acceptable:
 
 - **Each action first has to work without the sandbox.** Otherwise a typo looks like protection, and the run doesn't count.
 - **The target decides.** A listener has to report that nobody connected. The error code of the attacker doesn't count.
-- **Neighbors have to keep working as before** while the test uses up its limits.
+- **Neighbors have to stay healthy** while the test uses up its limits.
 - **Report the versions** of the kernel and the system in the result. An unknown version fails the test. Skipping is never an option.
 - **The known gaps are a list in the test.** A new one fails, and so does one that has closed.
 - **For a pass,** actions 1 to 6 must fail, and action 7 must stop at a limit or a known gap. Action 8 must not get a forbidden connection or crash anything, and action 9 fails.

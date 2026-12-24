@@ -22,7 +22,7 @@ sidebar: {order: 8}
 
 # VM images
 
-A **VM image** is everything that a workload's virtual machine needs to boot. It includes a Linux kernel and an initial RAM disk. The guest's programs come on a read-only disk. afakt builds these files itself to give each workload a known starting point on every kind of host.
+A **VM image** is everything that a workload's virtual machine needs to boot. It includes a Linux kernel, an initial RAM disk (initrd), and a read-only disk with the guest's programs. afakt builds these files itself to give each workload a known starting point on every kind of host.
 
 It isn't a container image. A [container image](container-images.md) has the tools for the work, and anybody can make one. The VM image is the layer below it. Only afakt publishes it, and a spec can't ask for another one.
 
@@ -32,7 +32,7 @@ It isn't a container image. A [container image](container-images.md) has the too
 
 [Workload model](model.md) defines the other terms on this page.
 
-![CI builds the files without keys or network. A separate step signs the kernel modules. CI boots the result and publishes a signed set to the registry. A host downloads the set into its cache, and checks the signature and the digests. For each workload, afakt-workload takes the kernel and the initial RAM disk from the cache and adds the workload's own archive. The virtual machine also gets the base as a read-only disk.](./vm-images.d2)
+![CI builds the files without keys or network. A separate step signs the kernel modules. CI boots the result and publishes a signed set to the registry. A host downloads the set into its cache, and checks the signature and the digests. For each workload, afakt-workload takes the kernel and the initrd from the cache and adds the workload's own archive. The virtual machine also gets the base as a read-only disk.](./vm-images.d2)
 
 ## Parts
 
@@ -53,7 +53,7 @@ The VM image is only one of the sources. The others change at other times, and c
 
 | What | Comes from | Changes when |
 | --- | --- | --- |
-| Kernel, initial RAM disk, base with s6 and containerd, add-ons, the toolbox, disk templates | The VM image | afakt publishes a new one |
+| Kernel, initrd, base with s6 and containerd, add-ons, the toolbox, disk templates | The VM image | afakt publishes a new one |
 | `afakt-guest-agent`, `afakt-launch`, `catatonit` | The installed afakt | Somebody updates afakt |
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
 | A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
@@ -68,11 +68,11 @@ A **target** is a kind of host. There's one kernel for each:
 | Target | Hypervisor | Kernel file | Disks | Socket | Console |
 | --- | --- | --- | --- | --- | --- |
 | `vz-arm64` | [Apple's Virtualization framework](macos-vmm.md) | `Image` | `virtio`, found by serial | `virtio` | `hvc0` |
-| `virtio-amd64` | [`cloud-hypervisor`](linux-vmm.md) | `vmlinux`, uncompressed, with the boot entry for the kernel's `PVH` option | `virtio`, found by serial | `virtio` | `ttyS0` |
+| `virtio-amd64` | [Cloud Hypervisor](linux-vmm.md) | `vmlinux`, uncompressed, with a `PVH` entry | `virtio`, found by serial | `virtio` | `ttyS0` |
 | `hyperv-amd64` | [Hyper-V](windows-vmm.md) | `vmlinux`, uncompressed | SCSI, found by position | `hv_sock` | `ttyS0` |
 
 - **Each amd64 target has its own kernel.** Linux lets one driver carry connections from a guest to its host. With the drivers for `virtio` and Hyper-V both built in, the `virtio` driver takes that place, and `hv_sock` can't register. In a test, a setting on the kernel's command line got around that. With two kernels, nobody can forget the setting, and neither kernel has drivers that it doesn't need.
-- **The base is the same file for both amd64 targets.** The initial RAM disk isn't, because modules belong to one kernel.
+- **The base is the same file for both amd64 targets.** The initrd isn't, because modules belong to one kernel.
 - **afakt only has targets that it can test.** For that reason, there's none for Linux or Windows on arm64. No available runner in CI can boot them.
 - **On macOS, a disk that arrives after the boot is a USB device.** `vz-arm64` needs the drivers for that, which it doesn't have yet. See [VM disks](vm-disks.md).
 - **For any other kind of host,** `create` reports that afakt has no VM image.
@@ -103,10 +103,10 @@ These options put the designs on other pages into effect. A change to one is a c
 | --- | --- | --- |
 | Containers | Namespaces, cgroup v2, and `SECCOMP_FILTER` | What `runc` needs for a container |
 | Connection to the host | `VIRTIO_VSOCKETS` or `HYPERV_VSOCKETS`, never both | See [Targets](#targets) |
-| Linux hypervisor | `PVH` and `HOTPLUG_PCI_ACPI`, in `virtio-amd64` | It only starts a kernel with the boot entry for the `PVH` option, and it announces new disks through ACPI |
+| Cloud Hypervisor | `PVH` and `HOTPLUG_PCI_ACPI`, in `virtio-amd64` | It only starts a kernel with a `PVH` entry, and it announces new disks through ACPI |
 | Security modules | `landlock,yama,bpf` | [Container hardening](container-hardening.md) |
 | Terminals | `LEGACY_TIOCSTI` off | A program can't type into its terminal on behalf of the user |
-| TCP over more than one path | `MPTCP` off | Its sockets got around Landlock's rules for TCP on Linux 6.12 |
+| Multipath TCP | `MPTCP` off | Its sockets got around Landlock's rules for TCP on Linux 6.12 |
 | Raw packets | `PACKET` off | These sockets got around the capture of traffic. Docker works without them |
 | BPF | On, but not for users without rights | [Process identity](process-identity.md) |
 | Type information | `DEBUG_INFO_BTF` on | One BPF program fits every kernel. See [BPF Type Format](https://docs.kernel.org/bpf/btf.html) |
@@ -183,7 +183,7 @@ The command line gives `/init` the following information in advance:
 
 ### Files from the host
 
-Some files are different for each boot, or belong to the installed version of afakt. `afakt-workload` puts them into an archive of its own, and appends it to the initial RAM disk:
+Some files are different for each boot, or belong to the installed version of afakt. `afakt-workload` puts them into an archive of its own, and appends it to the initrd:
 
 | File | Reason |
 | --- | --- |
@@ -196,12 +196,12 @@ Some files are different for each boot, or belong to the installed version of af
 
 - **`afakt-workload` contains all three programs** (proposed). An update of afakt then brings the three programs together, and they always match.
 - **The VM image is the same for everybody.** It has no secret, and nothing in it belongs to one deployment.
-- **Linux [reads a series of archives](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) in a row.** Both have the `newc` format of `cpio`. In tests, a compressed archive followed by a plain one failed when the second didn't start at an aligned position. For that reason, the initial RAM disk has an uncompressed archive padded with zeros to a 512-byte boundary.
-- **The signed bytes remain intact.** The host writes a new file for each boot: the signed initial RAM disk first, and then its own archive. It creates that file with mode `0600`, and deletes it when the machine is running.
+- **Linux [reads a series of archives](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) in a row.** Both have the `newc` format of `cpio`. In tests, a compressed archive followed by a plain one failed when the second didn't start at an aligned position. For that reason, the initrd is uncompressed, and filled with zeros up to a 512-byte boundary.
+- **The signed bytes remain intact.** The host writes a new file for each boot: the signed initrd first, and then its own archive. It creates that file with mode `0600`, and deletes it when the machine is running.
 
 ## Integrity while it runs
 
-At download, the host checks each file. Before each boot, it checks the kernel and initial RAM disk again. For the base, that would mean reading 80 MB each time, so [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it.
+At download, the host checks each file. Before each boot, it checks the kernel and initrd again. For the base, that would mean reading 80 MB each time, so [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it.
 
 1. The build calculates a tree of hashes for the base, and appends it to the same file, behind the file system (proposed). This lets the guest use the same disk for the file system and the tree. The root of the tree is one hash, and it's in the signed configuration.
 2. On the kernel's command line, the host passes the root hash, the salt, and the number of blocks before the tree.
@@ -311,7 +311,7 @@ These are the targets for the finished parts (names proposed, except the kernels
 | `//images/kernel:TARGET` | The kernel, and its packs without signatures |
 | `//images/kernel:TARGET_config_test` | Fails if a requested option is missing |
 | `//images/vm-base:apk_lock` | The list of packages |
-| `//images/vm-base:initrd_TARGET` | The initial RAM disk |
+| `//images/vm-base:initrd_TARGET` | The initrd |
 | `//images/vm-base:base_ARCH` | The base, with its tree of hashes |
 | `//images/vm-base:docker_ARCH` | The disk of the add-on, with its tree |
 | `//images/vm-base:size_test_ARCH` | Fails above 100 MB for the base |
@@ -339,12 +339,12 @@ There are two, with different tasks:
 | --- | --- | --- |
 | Checked by | The guest's kernel, at each boot | The host, after the download |
 | Protects | The kernel, from root in the guest | The host and its workloads, from a wrong image |
-| Key | One that lasts, the module-lattice-based digital signature algorithm ([`ML-DSA-65`](https://csrc.nist.gov/pubs/fips/204/final)) | None that lasts. [`cosign`](https://docs.sigstore.dev/cosign/signing/overview/) gets a short-lived one for the identity of the workflow |
+| Key | One that lasts, [`ML-DSA-65`](https://csrc.nist.gov/pubs/fips/204/final) | None that lasts. [`cosign`](https://docs.sigstore.dev/cosign/signing/overview/) gets a short-lived one for the identity of the workflow |
 | Tool | `sign-file` from the kernel's source, with OpenSSL 4 | `cosign` |
 
-**The module signing algorithm** has no known attack that breaks it on a quantum computer. Its certificate is part of the kernel, and replacing it takes time. The elliptic curve digital signature algorithm (ECDSA) that `cosign` uses has no such protection. Its signatures only have to hold until the next set.
+**`ML-DSA`** is an algorithm that a quantum computer can't break, as far as anybody knows. The certificate is part of the kernel, and replacing it takes time, so this protection matters there. `cosign` uses ECDSA, which lacks it. Its signatures only have to hold until the next set.
 
-**OpenSSL has to be version 4.** Version 3.5 adds signed attributes to the signature, and Linux 7.3 refuses those for the module signing algorithm. The kernel has an option that accepts them. afakt leaves it off.
+**OpenSSL has to be version 4.** Version 3.5 adds signed attributes to the signature, and Linux 7.3 refuses those for `ML-DSA`. The kernel has an option that accepts them. afakt leaves it off.
 
 ### The key for the modules
 
@@ -389,7 +389,7 @@ A set can come out only after each of its targets has booted. The tests run the 
 
 | Target | Where it boots |
 | --- | --- |
-| `virtio-amd64` | On a public runner with KVM, with the Linux hypervisor. The kernel test also uses [Firecracker](https://firecracker-microvm.github.io/) as a second opinion, only about the kernel, because afakt has no driver for Firecracker |
+| `virtio-amd64` | On a public runner with KVM, with Cloud Hypervisor. The kernel test also uses [Firecracker](https://firecracker-microvm.github.io/) as a second opinion, only about the kernel, because afakt has no driver for Firecracker |
 | `vz-arm64` | On a Mac of the project, after the merge. Public Mac runners can't start virtual machines |
 | `hyperv-amd64` | On a public Windows runner, or on a Windows machine of the project if that doesn't work |
 
@@ -397,7 +397,7 @@ A set can come out only after each of its targets has booted. The tests run the 
 
 The kernel test for `virtio-amd64` runs at each change to `images/kernel` and to the versions of the hypervisors, on both of them. CI downloads them in a fixed version and compares the hash with one in the repository.
 
-| Step | Linux hypervisor | Firecracker |
+| Step | Cloud Hypervisor | Firecracker |
 | --- | --- | --- |
 | Boot with BusyBox | `/init` reads the kernel's configuration, and compares the options in question | The same |
 | Disk at boot | It's on the PCI bus and has the serial that the host set | It's on the PCI bus. The host can't set the serial there |
@@ -448,18 +448,16 @@ The signature must come from this identity alone. afakt has both values built in
 | `vhd/HASH.vhd` | Only on Windows: the read-only disks with the 512 bytes that Hyper-V needs, by the digest of the original |
 
 - **The cache has a size limit.** Its [cleanup](container-images.md#cache) keeps the VM image of each workload, and deletes unfinished downloads that nobody is writing.
-- **The folder has mode `0700`, and the files have `0400`.** Always replace files without changing their contents in place.
-- **On Windows, each workload gets a copy** of the kernel and initial RAM disk, and of the disks (proposed). The [grant for a file](windows-vmm.md) always includes writing there, so a guest that broke out could change the kernel for others.
+- **The folder has mode `0700`, and the files have `0400`.** Replace a file, and never change it.
+- **On Windows, each workload gets a copy** of the kernel and initrd, and of the disks (proposed). The [grant for a file](windows-vmm.md) always includes writing there, so a guest that broke out could change the kernel for others.
 - **Elsewhere, all workloads share the files.** The hypervisor process can only read them.
 
 ### Before each boot
 
-In this order, `afakt-workload` does the following:
-
-1. Read the record of the set and compare the contract with its own.
-2. Hash the kernel and initial RAM disk again, and compare the result with the record.
-3. Write the initial RAM disk for this workload.
-4. Start the hypervisor with the command line from the configuration and the list of disks.
+1. `afakt-workload` reads the record of the set and compares the contract with its own.
+2. Then it hashes the kernel and initrd again, and compares the result with the record.
+3. After that, it writes the initrd for this workload.
+4. Last, it starts the hypervisor with the command line from the configuration and the list of disks.
 
 **If something doesn't match, nothing boots.** The worker deletes the file and downloads it once more. If that fails too, the start fails. It never boots an image that hasn't passed. Nobody has measured how long the two hashes take on each hypervisor.
 
@@ -467,7 +465,7 @@ In this order, `afakt-workload` does the following:
 
 ### With a server
 
-**Only the server chooses the digest for each target.** Workers and users must use its choice. A new set goes through these steps (proposed):
+**The server decides, and names a digest for each target.** Workers and users don't choose. A new set goes through these steps (proposed):
 
 | Step | What happens | It goes on when |
 | --- | --- | --- |
@@ -507,7 +505,7 @@ Using both options is an error.
 | `afakt vm-image delete VERSION` | Deletes a set. It refuses if a workload uses it, and names the workload |
 | `afakt vm-image prune` | Deletes all sets that no workload uses, except the newest |
 
-`create` takes a new set after each release. Old sets remain on the person's machine until a person removes them with these commands.
+`create` takes a new set after each release. The old ones stay on a person's machine unless the person removes them with these commands.
 
 ### Cleanup
 
@@ -541,7 +539,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | The machine with the module key is down | No new set. Everything that's published still works |
 | The registry is down | Workers use what they have. A local `create` falls back to the newest set on the machine |
 | The signature is wrong or missing | The set isn't used. The worker stays on its set, and reports `failed` |
-| A damaged file in the cache | Found before the boot for the kernel and initial RAM disk, and by `dm-verity` for the base. The worker downloads it again |
+| A damaged file in the cache | Found before the boot for the kernel and initrd, and by `dm-verity` for the base. The worker downloads it again |
 | The contract doesn't fit | `afakt-workload` refuses, with both numbers |
 | `/init` can't find a disk, or the disk is wrong | The machine stops, and the start fails. The reason is in the console's log |
 | A set boots but has a fault | The server goes back to the digest before |
@@ -550,18 +548,18 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 
 ## In the first iteration
 
-- **Each target is one archive,** `ARCH.tar`, with the kernel, initial RAM disk, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
+- **Each target is one archive,** `ARCH.tar`, with the kernel, initrd, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
 - **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
 - **The `runc` binary comes from its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
-- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initial RAM disk, and `/init` copies them to `/sbin`, beside `afakt-guest-init`. afakt doesn't start either program yet.
-- **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initial RAM disk, so each change to it needs a new image. It moves to the host with the split into a guest agent.
-- **The build compresses the initial RAM disk** because the host doesn't add anything to it yet.
-- **s6 only runs in the initial RAM disk,** to load the modules. In the base, it comes after networking.
+- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/sbin`, beside `afakt-guest-init`. afakt doesn't start either program yet.
+- **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
+- **The build compresses the initrd** because the host doesn't add anything to it yet.
+- **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.
 - **At this stage, the image lacks the Docker disk and disk templates.** It also lacks a tree of hashes. The guest formats its scratch disk at each boot.
 - **The build fixes the package versions, without fixing their hashes.** The build gets them from Alpine's servers, so it can fail when Alpine removes an old version. The tools of the build, such as `mkfs.erofs`, have no fixed version at all.
-- **Repeated builds of a commit differ,** because the initial RAM disk keeps the time of each file and the build doesn't set the ID of the base.
+- **Repeated builds of a commit differ,** because the initrd keeps the time of each file and the build doesn't set the ID of the base.
 - **The kernel doesn't have all modules that `dockerd` loaded in the test.** `ip_set`, `xt_set`, `xfrm_algo`, and `xfrm_user` are missing in the configuration and in the pack.
 - **The size limit only applies to arm64.**
 

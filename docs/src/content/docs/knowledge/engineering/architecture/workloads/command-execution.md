@@ -286,7 +286,7 @@ afakt workload fs read W /etc/os-release -c db
 - **It runs as the run user.** Changing a file that belongs to root takes `debug`.
 - **It also works with a stopped container,** as long as the virtual machine runs. In an ended workload, it needs a `start`.
 
-[VM control API](vm-control-api.md#workspace-files-and-repository-operations) has the calls and their limits. There's no verb yet that watches a folder.
+[VM control API](vm-control-api.md#files-and-repository-operations) has the calls and their limits. There's no verb yet that watches a folder.
 
 ## Changes
 
