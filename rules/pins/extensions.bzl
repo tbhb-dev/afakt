@@ -55,29 +55,29 @@ def _tools_impl(mctx):
     http_archive(
         name = "afakt_rules_ast_grep_macos_arm64",
         build_file_content = _EXPORT.format("ast-grep"),
-        sha256 = "7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-apple-darwin.zip",
+        sha256 = "84f40ecf1732d4c3adf62a1a5e4b4d02f825f05cf82acdfcd71a85e7100fea2c",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-apple-darwin.zip",
     )
 
     http_archive(
         name = "afakt_rules_ast_grep_linux_x86_64",
         build_file_content = _EXPORT.format("ast-grep"),
-        sha256 = "22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-unknown-linux-gnu.zip",
+        sha256 = "d45e3e09868fe7feda84a8d3ea507529c651b5a251e4a39b628a4030180b02e1",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-unknown-linux-gnu.zip",
     )
 
     http_archive(
         name = "afakt_rules_ast_grep_linux_arm64",
         build_file_content = _EXPORT.format("ast-grep"),
-        sha256 = "5b44fd68e78744934b359b07badce347d4197ed50b341d50f1f99d056ecedb08",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-unknown-linux-gnu.zip",
+        sha256 = "f69f77886e2facaf1ef953566f2dc50cbdc8a6ee0f491d77bbb213443fc7113b",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-unknown-linux-gnu.zip",
     )
 
     http_archive(
         name = "afakt_rules_ast_grep_windows_x86_64",
         build_file_content = _EXPORT.format("ast-grep.exe"),
-        sha256 = "1f27ff60ee033bdfe5d7ea781a869e410b2d882d6c84a6afea8280fc4bbf0716",
-        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-pc-windows-msvc.zip",
+        sha256 = "815abb95d923b4468dc5cae419b8e5af337de2622711cff51545539294114295",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-pc-windows-msvc.zip",
     )
 
     http_archive(
@@ -158,24 +158,24 @@ def _tools_impl(mctx):
         name = "afakt_rules_git_macos_arm64",
         build_file_content = _EXPORT_TREE.format("bin/git-wrapper"),
         patch_cmds = git_patch_cmds,
-        sha256 = "a882ec6882416b57d212a22bac845ae27944f96cf73453a864f6a12c17863a79",
-        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-macOS-arm64.tar.gz",
+        sha256 = "50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz",
     )
 
     http_archive(
         name = "afakt_rules_git_linux_x86_64",
         build_file_content = _EXPORT_TREE.format("bin/git-wrapper"),
         patch_cmds = git_patch_cmds,
-        sha256 = "e5bc3e8e80b57a5bcd8da18d59b23f5b39533d19019ac1d50b0bd34f051d111d",
-        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-ubuntu-x64.tar.gz",
+        sha256 = "ec5d29407d0cf0a0cbd00bbd89b79a91a8213c03581893fcc5e3709387c9ca19",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-ubuntu-x64.tar.gz",
     )
 
     http_archive(
         name = "afakt_rules_git_linux_arm64",
         build_file_content = _EXPORT_TREE.format("bin/git-wrapper"),
         patch_cmds = git_patch_cmds,
-        sha256 = "8626f036e1235f5b209d8331c368d85a9790988fb21a443e5f61662a178abcb6",
-        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-ubuntu-arm64.tar.gz",
+        sha256 = "6b6ee4dd181bc513d4a5b63be9ddfd11c629c870a6bcd4fa5485ab9348f6e8be",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-ubuntu-arm64.tar.gz",
     )
 
     http_archive(
@@ -387,8 +387,8 @@ def _tools_impl(mctx):
     http_archive(
         name = "afakt_rules_git_windows_x86_64",
         build_file_content = _EXPORT_TREE.format("cmd/git.exe"),
-        sha256 = "e9fa2c78952aa2c2154c26dbd4999f93269896e9fc902fa9fe840412d4ffdb04",
-        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-windows-x64.tar.gz",
+        sha256 = "1f5d4b9bea63233fdf76edd66b5b9555da12e5ca6769fc5bed2937a7d9bd4725",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-windows-x64.tar.gz",
     )
 
     http_archive(
