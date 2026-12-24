@@ -167,6 +167,8 @@ Only `AFAKT_STORAGE_ASSETS` moves the database on a Mac, to `run/server.db` in t
 
 On Linux and macOS, the server refuses a database folder that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them.
 
+On a Mac, the server leaves old workload folders and disks in place when it starts, and doesn't report them.
+
 To erase the database, stop the server and delete `server.db`. Don't treat it like a leftover socket file, because afakt has no copy of its records.
 
 The values of secrets stay in your login keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/`. The server keeps an item that has no record, and logs a warning for it at each start.

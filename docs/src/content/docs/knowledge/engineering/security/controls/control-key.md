@@ -32,7 +32,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/control/control_test.go#TestControlAuthentication
         shows: stand-in
-      - test: internal/bootstrap/worker/vz_darwin_test.go#TestKeylessKill
+      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestKeylessKill
         shows: real-guest
   - id: accepts-right-key
     text: A command that has the key can use the workload.
@@ -78,4 +78,4 @@ Each workload has a key of 32 random bytes, in a folder that's private to the us
 
 ## Source files
 
-`Accept` and `Authenticate` in [`control.go`](../../../../../../../../internal/adapter/control/control.go). `TestControlAuthentication` and `TestControlPendingLimit` in [`control_test.go`](../../../../../../../../internal/adapter/control/control_test.go) check it, and `TestPrepare` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) checks the folder. With a real guest, `TestLocalControlKey` in the same file uses the right key, and `TestKeylessKill` in [`vz_darwin_test.go`](../../../../../../../../internal/bootstrap/worker/vz_darwin_test.go) sends none and a wrong one.
+`Accept` and `Authenticate` in [`control.go`](../../../../../../../../internal/adapter/control/control.go). `TestControlAuthentication` and `TestControlPendingLimit` in [`control_test.go`](../../../../../../../../internal/adapter/control/control_test.go) check it, and `TestPrepare` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) checks the folder. With a real guest, `TestLocalControlKey` in the same file uses the right key, and `TestKeylessKill` in [`vz_darwin_test.go`](../../../../../../../../internal/bootstrap/worker/boottest/vz_darwin_test.go) sends none and a wrong one.
