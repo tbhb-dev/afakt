@@ -36,7 +36,7 @@ If the new version stores or sends something differently, `exec`, `shell`, and `
 
 ## Cause
 
-An update that changes where or how `afakt` stores a workload's record, or how it talks to the supervisor or the guest. Few changes affect those, so probability is 2, a guess. One did on 2026-12-22, when the default folder on a Mac moved to `~/Library/Application Support/dev.afakt/`. From reading the code, a later version doesn't find workloads in the old folder.
+An update that changes where or how `afakt` stores a workload's record, or how it talks to the supervisor or the guest. Such changes are rare, so probability is 2, a guess. One did on 2026-12-22, when the default folder on a Mac moved to `~/Library/Application Support/dev.afakt/`. From reading the code, a later version doesn't find workloads in the old folder.
 
 ## Prevention
 
