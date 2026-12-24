@@ -20,4 +20,8 @@ x-afakt-verification:
   cut-connection:
     method: test
     level: part
-    shows: With a connection cut in the middle, `exec` fails and says so.
+    shows: When the connection breaks and doesn't come back, `exec` fails and says so.
+  short-break:
+    method: test
+    level: part
+    shows: After the connection breaks once, `exec` goes on, and prints every byte of both output streams once and in order.

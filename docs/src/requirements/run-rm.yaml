@@ -6,12 +6,12 @@ x-afakt-id: 01mafxg3z6fr0arfnmfdaq3c7p
 x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a command that `run --rm` started ends
-  system: run command
-  shall: delete the workload
+  system: afakt
+  shall: delete the workload, even if `run` itself has ended
 x-afakt-reason: Nobody has to clean up the computer afterwards.
 x-afakt-relations:
   derived-from:
-    - "../../../../needs/desktop-and-commodity-compute.yaml"
+    - "../needs/desktop-and-commodity-compute.yaml"
 x-afakt-verification:
   after-the-end:
     method: test
@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: After Ctrl-C ends a command that doesn't ignore it, the workload doesn't exist any more.
+  closed-terminal:
+    method: test
+    level: whole
+    shows: After the terminal of `run --rm` closes, the command ends, and the workload and its files don't exist any more.
