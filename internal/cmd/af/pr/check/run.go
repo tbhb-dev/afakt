@@ -162,6 +162,13 @@ func (c *checker) check(ctx context.Context, ref string) error {
 
 	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
 
+	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
+
+	pages, err := c.read(ctx, "git", docs...)
+	if err != nil || pages != "" {
+		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
+	}
+
 	err = c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff")
 	if err != nil {
 		err = fmt.Errorf("bazelisk run //:gazelle_go updates them: %w", err)

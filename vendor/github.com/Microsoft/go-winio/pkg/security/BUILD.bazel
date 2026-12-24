@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "security",
+    srcs = [
+        "grantvmgroupaccess.go",
+        "syscall_windows.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/go-winio/pkg/security",
+    importpath = "github.com/Microsoft/go-winio/pkg/security",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

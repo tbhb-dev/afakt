@@ -10,6 +10,8 @@ import (
 	"io"
 
 	"google.golang.org/protobuf/encoding/protowire"
+
+	"go.tbhb.dev/afakt/internal/support/wire"
 )
 
 const (
@@ -31,6 +33,9 @@ type Frame struct {
 	Data   []byte
 	Offset uint64
 }
+
+// Reason is the text of an error frame, short and quoted for a log or an error.
+func (f Frame) Reason() string { return wire.Quote(string(f.Data)) }
 
 // Send uses the three fields of afakt.guest.v1.Frame without generated code.
 func Send(writer io.Writer, frame Frame) error {

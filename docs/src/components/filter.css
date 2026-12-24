@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+.catalog-filter form { display: grid; gap: var(--afakt-docs-content-gap-y); }
+.catalog-filter[hidden] { display: none; }
+.catalog-filter form > label { display: grid; gap: var(--afakt-docs-popover-gap); max-inline-size: var(--afakt-docs-content-prose); font: var(--afakt-docs-text-h5); }
+.catalog-filter :is(input[type="search"], select) {
+  inline-size: 100%;
+  block-size: var(--afakt-docs-nav-search-height);
+  padding-inline: var(--afakt-docs-nav-search-pad-start);
+  border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong);
+  border-radius: var(--afakt-docs-shape-control);
+  background: var(--afakt-docs-page-bg);
+  color: var(--afakt-docs-text-default);
+  font: var(--afakt-docs-text-body);
+}
+.catalog-filter :is(input, select, button):focus-visible { outline: var(--afakt-docs-stroke-focus) solid var(--afakt-docs-text-accent); outline-offset: var(--afakt-docs-stroke-focus-offset); }
+.filter-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-title-gap); min-block-size: var(--afakt-docs-nav-search-height); }
+.filter-result p { margin: 0; }
+.filter-result button { min-block-size: var(--afakt-docs-nav-search-height); padding-inline: var(--afakt-docs-content-title-gap); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); border-radius: var(--afakt-docs-shape-control); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body-small); }
+
+.catalog-filter label:has(select) { display: grid; gap: var(--afakt-docs-popover-gap); min-inline-size: 0; }
+.filter-result [hidden] { display: none; }

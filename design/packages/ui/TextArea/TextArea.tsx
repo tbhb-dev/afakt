@@ -1,6 +1,7 @@
 import React from 'react'
 
-export function TextArea({ label, ...props }: React.ComponentProps<'textarea'> & {
+export function TextArea({ label, ...props }: Omit<React.ComponentProps<'textarea'>, 'className'> & {
+  /** The visible label above the field. */
   label: string
 }) {
   return (

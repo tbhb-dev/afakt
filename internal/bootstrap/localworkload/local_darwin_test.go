@@ -125,7 +125,7 @@ func TestCreateRefusesCommand(t *testing.T) {
 
 	// JSON would alter the first, and the second doesn't fit in a guest request.
 	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		_, err := (Workloads{}).Create(t.Context(), []string{"echo", arg})
+		_, err := (Workloads{}).Create(t.Context(), "", []string{"echo", arg})
 		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -136,7 +136,7 @@ func TestCreateRefusesOption(t *testing.T) {
 	t.Parallel()
 
 	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), []string{first, "make"})
+		_, err := (Workloads{}).Create(t.Context(), "", []string{first, "make"})
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
 			t.Fatalf("%q: unexpected error: %v", first, err)
 		}
@@ -146,6 +146,15 @@ func TestCreateRefusesOption(t *testing.T) {
 	err := checkCommand([]string{"printf", "-n", "--"})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCreateRefusesBadImage(t *testing.T) {
+	t.Parallel()
+
+	_, err := (Workloads{}).Create(t.Context(), "user:hunter2@example.invalid/repo:tag", nil)
+	if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -165,7 +174,7 @@ func TestLocalControlKey(t *testing.T) {
 
 	var workloads Workloads
 
-	workloadID, err := workloads.Create(ctx, nil)
+	workloadID, err := workloads.Create(ctx, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

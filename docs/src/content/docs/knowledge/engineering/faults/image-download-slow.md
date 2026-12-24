@@ -5,8 +5,8 @@ description: A download takes a long time, or stops and fails the create.
 x-afakt-id: 01maff46v6e04st7rhdtmpfez4
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: recover
@@ -22,8 +22,10 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmimage/failure.go
-    names: [silence]
+  - file: internal/adapter/outbound/registryhttp/registry.go
+    names: [RoundTrip, ErrSilent]
+  - file: internal/adapter/outbound/vmimage/fetch.go
+    names: [silenceLimit]
   - file: internal/workflow/workload.go
     names: [WorkloadCreate]
 ---

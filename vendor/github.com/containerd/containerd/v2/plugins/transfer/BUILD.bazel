@@ -1,0 +1,36 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transfer",
+    srcs = [
+        "plugin.go",
+        "plugin_defaults_darwin.go",
+        "plugin_defaults_linux.go",
+        "plugin_defaults_other.go",
+        "plugin_defaults_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/transfer",
+    importpath = "github.com/containerd/containerd/v2/plugins/transfer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/diff",
+        "//vendor/github.com/containerd/containerd/v2/core/leases",
+        "//vendor/github.com/containerd/containerd/v2/core/metadata",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer/archive",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer/image",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer/local",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer/registry",
+        "//vendor/github.com/containerd/containerd/v2/core/unpack",
+        "//vendor/github.com/containerd/containerd/v2/defaults",
+        "//vendor/github.com/containerd/containerd/v2/internal/kmutex",
+        "//vendor/github.com/containerd/containerd/v2/internal/netpolicy",
+        "//vendor/github.com/containerd/containerd/v2/pkg/imageverifier",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

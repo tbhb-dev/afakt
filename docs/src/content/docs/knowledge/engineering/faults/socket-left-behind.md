@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A killed server leaves its socket file behind
-description: The next server can't listen on the socket until someone deletes the file.
+description: The next server replaces the file, or keeps it and doesn't start.
 x-afakt-id: 01mafp26xhfqgs2hrd03g5tstx
 x-afakt-fault-status: draft
 generated:
@@ -9,55 +9,67 @@ generated:
   at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: listen
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-response: fail
+x-afakt-fault-response: recover
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/bootstrap/server/socket_unix_internal_test.go#TestLeftoverSocket"
+    shows: stand-in
+  - test: "internal/bootstrap/server/socket_unix_internal_test.go#TestSocketKept"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/bootstrap/server/listeners.go
-    names: [serveAll]
-  - file: internal/bootstrap/server/run.go
-    names: [serve]
+    names: [prepareFolder]
+  - file: internal/bootstrap/server/socket_unix.go
+    names: [clearSocket, removeSocket]
 ---
 
 # A killed server leaves its socket file behind
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Recover | 2 | 2 | 4 | Reproduced | Stand in |
 
-The server can also listen on a Unix socket, which is a file. A normal stop removes the file. A killed server can't.
+The server can also listen on a Unix socket, which is a file. On a Mac, it does so by default. A normal stop removes the file. A killed server can't.
 
 ## Effect
 
-The next server doesn't start until someone deletes the file. Severity is 2.
+None if the file is in a private folder, as the default one is. In any other folder, the next server doesn't start until someone deletes the file. Severity is 2 because of that second case.
 
 ## Cause
 
-`kill -9`, a [crash](server-crash.md) or a power loss, on a server with `socket` in its settings. Reproduced with `kill -9`. How often it happens is a guess. The socket is off by default.
+`kill -9`, a [crash](server-crash.md) or a power loss, on a server with a socket. Reproduced with `kill -9`. How often it happens is a guess.
 
 ## Prevention
 
-None. The server doesn't check whether anything still uses the file.
+None. A killed process can't clean up.
 
 ## Detection
 
-The start fails after a few seconds. The error has the file's path and says `address already in use`, which suggests that another server is running.
+If the server keeps the file, the start fails after a few seconds. The error has the file's path and says that nothing answers on the socket. A server that replaces the file doesn't log it.
 
 ## Handling
 
 ### What afakt does
 
-The server exits.
+Before it listens, the server tries to connect to the socket, for at most one second:
+
+- If a program answers, the server exits with `server-already-running` and keeps the file.
+- If nothing answers, the server deletes the file and starts. It does that only if the file is still the same socket, and if both the file and its folder belong to the server's user and the folder has mode `0700`. Otherwise it keeps the file and exits.
+- If the check ends in a timeout or another error, the server keeps the file and exits.
+
+It never deletes a normal file or a symbolic link.
+
+On Windows, the server doesn't check the file, and exits.
 
 ### What to do
 
-Check that no other server is running. Then delete the file and start again.
+If the server exits, check that no other server is running. Then delete the file and start again.
 
 ### Not built yet
 
-Nobody has decided whether the server should remove a socket file that nothing uses, or how it would check that.
+Nothing.

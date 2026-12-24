@@ -11,9 +11,13 @@ export function DropdownMenu({
   disabled,
   defaultOpen,
 }: {
+  /** What the menu is for. The button shows it before the word actions, and it heads the menu. */
   label: string
+  /** The items, built from `DropdownMenu` in `radix-ui`. */
   children: React.ReactNode
+  /** Turns off the button that opens the menu. */
   disabled?: boolean
+  /** Starts with the menu open. */
   defaultOpen?: boolean
 }) {
   return (

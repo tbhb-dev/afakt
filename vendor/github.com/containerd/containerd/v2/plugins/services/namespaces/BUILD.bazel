@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "namespaces",
+    srcs = [
+        "local.go",
+        "service.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/services/namespaces",
+    importpath = "github.com/containerd/containerd/v2/plugins/services/namespaces",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/events",
+        "//vendor/github.com/containerd/containerd/api/services/namespaces/v1:namespaces",
+        "//vendor/github.com/containerd/containerd/v2/core/events",
+        "//vendor/github.com/containerd/containerd/v2/core/metadata",
+        "//vendor/github.com/containerd/containerd/v2/pkg/namespaces",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/go.etcd.io/bbolt",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)

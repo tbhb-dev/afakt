@@ -1,0 +1,35 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "amd64",
+    srcs = [
+        "abi.go",
+        "abi_entry_amd64.go",
+        "abi_entry_amd64.s",
+        "abi_entry_preamble.go",
+        "abi_go_call.go",
+        "cond.go",
+        "ext.go",
+        "instr.go",
+        "instr_encoding.go",
+        "lower_constant.go",
+        "lower_mem.go",
+        "machine.go",
+        "machine_pro_epi_logue.go",
+        "machine_regalloc.go",
+        "machine_vec.go",
+        "operands.go",
+        "reg.go",
+        "stack.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/engine/wazevo/backend/isa/amd64",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/backend",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/backend/regalloc",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/ssa",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/wazevoapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/platform",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasmdebug",
+    ],
+)

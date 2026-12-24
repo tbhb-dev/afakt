@@ -6,7 +6,10 @@ import '../Controls/Controls.css'
 export function Slider({
   invalid,
   ...props
-}: React.ComponentProps<typeof R.Root> & { invalid?: boolean }) {
+}: Omit<React.ComponentProps<typeof R.Root>, 'children'> & {
+  /** Marks each thumb as invalid. */
+  invalid?: boolean
+}) {
   return (
     <R.Root className="rx-slider" {...props}>
       <R.Track>

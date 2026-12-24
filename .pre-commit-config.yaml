@@ -137,7 +137,7 @@ repos:
         language: system
         entry: mise exec -- bazelisk test //:vale_test
         pass_filenames: false
-        files: (\.mdx?|^docs/src/(requirements|constraints|needs)/.*\.yaml)$
+        files: (\.mdx?|^docs/src/(requirements|constraints|needs|rules)/.*\.yaml)$
         stages: [pre-push]
         require_serial: true
 

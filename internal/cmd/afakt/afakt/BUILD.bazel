@@ -26,5 +26,8 @@ go_test(
     pure = "on",
     tags = ["no-remote-cache-upload"],
     visibility = ["//:__pkg__"],
-    deps = [":afakt"],
+    deps = [
+        ":afakt",
+        "//internal/support/testkit",
+    ],
 )

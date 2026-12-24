@@ -20,4 +20,4 @@ x-afakt-verification:
   gone-in-the-guest:
     method: test
     level: part
-    shows: When the guest has thrown away output that `run` hadn't read yet, `run` fails and says so.
+    shows: When the guest has thrown away output that `run` hadn't read yet, `run` fails and says which of the two output streams has a gap.

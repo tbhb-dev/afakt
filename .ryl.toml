@@ -59,7 +59,7 @@ level = "warning"
 [lint.per-file-ignores]
 "**/pnpm-workspace.yaml" = ["document-start"]
 # A record has whole sentences, each on one line like the prose in Markdown.
-"docs/src/{constraints,needs,records,requirements,systems}/*.yaml" = ["line-length"]
+"docs/src/{constraints,needs,records,requirements,rules,systems}/*.yaml" = ["line-length"]
 
 [format]
 quote-style = "preserve"

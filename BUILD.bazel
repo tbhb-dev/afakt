@@ -319,6 +319,7 @@ sh_test(
     name = "release_images_test",
     size = "small",
     srcs = [".github/release/images_test.sh"],
+    args = ["$(rootpath //images/vm-base:program_packages)"],
     data = [
         ".github/release/module_signatures.py",
         ".github/release/prepare-vm-base.sh",
@@ -327,6 +328,7 @@ sh_test(
         ".github/release/sign-image.sh",
         ".github/release/verify_vm.py",
         ".github/release/version.sh",
+        "//images/vm-base:program_packages",
     ],
     target_compatible_with = ["@platforms//os:linux"],
 )
@@ -681,6 +683,7 @@ vale_test(
         "docs/src/constraints/*.yaml",
         "docs/src/needs/*.yaml",
         "docs/src/requirements/*.yaml",
+        "docs/src/rules/*.yaml",
     ],
     # Pages with alerts from before the check could fail. The list only shrinks.
     baseline = ".vale/alerts.txt",
