@@ -67,17 +67,22 @@ func runRenew(opts renew.Options) error {
 		}
 	}
 
-	all, err := releaselist.Renew(opts.Dir, rootData, previous, key, time.Now())
+	all, left, err := releaselist.Renew(opts.Dir, rootData, previous, key, time.Now())
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
 	}
 
 	signed := map[bool]string{true: "dev, targets, snapshot and timestamp", false: "timestamp"}
 
-	return report(opts.Stdout, "signed "+signed[all]+"\n")
+	return report(opts.Stdout, opts.Stderr, "signed "+signed[all]+"\n", left)
 }
 
-func report(stdout io.Writer, line string) error {
+// report writes the result, and a warning for each file that stayed.
+func report(stdout, stderr io.Writer, line string, left []error) error {
+	for _, reason := range left {
+		_, _ = fmt.Fprintf(stderr, "warning: %v\n", reason) // The list is signed all the same.
+	}
+
 	_, err := io.WriteString(stdout, line)
 	if err != nil {
 		return fmt.Errorf("write result: %w", err)
@@ -97,14 +102,14 @@ func runPublish(opts publish.Options) error {
 		return err
 	}
 
-	added, err := releaselist.Publish(opts.Dir, rootData, key, release, time.Now())
+	added, left, err := releaselist.Publish(opts.Dir, rootData, key, release, time.Now())
 	if err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}
 
 	line := map[bool]string{true: "added %q to the list\n", false: "the list already had %q\n"}[added]
 
-	return report(opts.Stdout, fmt.Sprintf(line, release.Version))
+	return report(opts.Stdout, opts.Stderr, fmt.Sprintf(line, release.Version), left)
 }
 
 func readRelease(path string) (releaselist.Release, error) {

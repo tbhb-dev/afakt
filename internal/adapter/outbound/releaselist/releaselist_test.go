@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,7 @@ type fixture struct {
 	dir, url, seen string
 	root           []byte
 	rootKey, key   ed25519.PrivateKey
+	left           []error // What the last publish or renewal said of old files.
 }
 
 func check(t *testing.T, err error) {
@@ -69,7 +71,7 @@ func newFixture(t *testing.T) *fixture {
 
 	list := &fixture{
 		t: t, dir: t.TempDir(), url: "", seen: t.TempDir(),
-		root: nil, rootKey: rootKey, key: online,
+		root: nil, rootKey: rootKey, key: online, left: nil,
 	}
 
 	list.sign(root)
@@ -111,13 +113,18 @@ func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
 		release.Platforms[name] = releaselist.Platform{Address: address, Digest: sum, Size: 1}
 	}
 
-	_, err := releaselist.Publish(f.dir, f.root, f.key, release, now)
+	var err error
+
+	_, f.left, err = releaselist.Publish(f.dir, f.root, f.key, release, now)
 
 	return err //nolint:wrapcheck // Tests read the refusal as it is.
 }
 
 func (f *fixture) renew(now time.Time) (bool, error) {
-	return releaselist.Renew(f.dir, f.root, nil, f.key, now) //nolint:wrapcheck // As publish does.
+	all, left, err := releaselist.Renew(f.dir, f.root, nil, f.key, now)
+	f.left = left
+
+	return all, err //nolint:wrapcheck // As publish does.
 }
 
 // renewed renews the list, and checks whether every role was signed.
@@ -781,7 +788,7 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	first := list.root
 	second, online := list.next(first)
 	renew := func() error {
-		_, err := releaselist.Renew(list.dir, second, first, online, now)
+		_, _, err := releaselist.Renew(list.dir, second, first, online, now)
 
 		return err //nolint:wrapcheck // Tests read the refusal as it is.
 	}
@@ -839,11 +846,11 @@ func TestRenewTakesOnlyThePreviousRootThatTheRootKeySigned(t *testing.T) {
 		"old key signs":        {second, first, list.key, "sign "},
 	} {
 		before := list.files(every)
-		_, err = releaselist.Renew(list.dir, refused.root, refused.previous, refused.key, now)
+		_, _, err = releaselist.Renew(list.dir, refused.root, refused.previous, refused.key, now)
 		list.refused(name, err, refused.reason, before, every)
 	}
 
-	signed, err := releaselist.Renew(list.dir, second, first, online, now)
+	signed, _, err := releaselist.Renew(list.dir, second, first, online, now)
 	check(t, err)
 
 	if !signed {
@@ -853,6 +860,191 @@ func TestRenewTakesOnlyThePreviousRootThatTheRootKeySigned(t *testing.T) {
 	// The list is signed again, so the previous root opens nothing.
 
 	before := list.files(every)
-	_, err = releaselist.Renew(list.dir, second, first, online, now)
+	_, _, err = releaselist.Renew(list.dir, second, first, online, now)
 	list.refused("a second time", err, "Verifying timestamp failed", before, every)
+}
+
+// stay checks how many files match pattern.
+func (f *fixture) stay(pattern string, want int) {
+	f.t.Helper()
+
+	names, err := fs.Glob(os.DirFS(f.dir), pattern)
+	check(f.t, err)
+
+	if len(names) != want {
+		f.t.Fatalf("%s: got %d files, want %d: %v", pattern, len(names), want, names)
+	}
+}
+
+func TestOnlyCurrentFilesAndThoseOfTheLastDayStay(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now().Truncate(time.Second)
+	check(t, os.Mkdir(list.dir+"/metadata", 0o700))
+	list.serve(1, list.root)
+
+	// A publish every 21 hours, the last one 14 hours ago, and renewals between.
+	for step := range 21 {
+		then := now.Add(time.Duration(step-20) * 7 * time.Hour)
+		if step%3 == 0 {
+			check(t, list.publish(then, int64(step/3)+1, "a"))
+		} else {
+			list.renewed(then, false)
+		}
+
+		if len(list.left) != 0 || list.version() != then.Unix() {
+			t.Fatal("unexpected version or files left:", list.version()-then.Unix(), list.left)
+		}
+	}
+
+	// The older one was current a day ago.
+	for _, age := range []time.Duration{14 * time.Hour, 35 * time.Hour} {
+		list.stay(fmt.Sprintf("metadata/%d.*.json", now.Add(-age).Unix()), 3)
+	}
+
+	list.stay("metadata/*", 2*3+2) // And the root and the timestamp.
+	list.stay(every, 7+2)          // Each has its own latest.json.
+	list.want("dev/1.json", `"sequence":1,`)
+	list.want("dev/latest.json", `"sequence":7,`)
+
+	// The clock no longer sets the version, so the files and the timestamp do.
+	list.renewed(now, false)
+	check(t, list.publish(now, 8, "a"))
+
+	if got := list.version() - now.Unix(); got != 2 {
+		t.Fatal("want each version one higher after a removal, got", got)
+	}
+}
+
+func TestDescriptorStaysForADayAfterItsReleaseLeavesTheList(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now()
+	for sequence := range int64(11) {
+		check(t, list.publish(now.Add(-15*day), sequence+1, "a"))
+	}
+
+	check(t, list.publish(now, 12, "a"))
+	list.want("dev/1.json", "not found")
+	list.renewed(now.Add(day), false)
+	list.stay("targets/dev/*.1.json", 1)
+	list.renewed(now.Add(day+time.Second), false)
+	list.stay("targets/dev/*.1.json", 0)
+	list.stay(every, 10+1)
+}
+
+func TestPreviousTimestampOpensItsListAfterTheNextPublish(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now()
+	stamp := filepath.Join(list.dir, "metadata/timestamp.json")
+
+	read := func() []byte {
+		data, err := os.ReadFile(filepath.Clean(stamp))
+		check(t, err)
+
+		return data
+	}
+
+	check(t, list.publish(now.Add(-3*day), 1, "a"))
+
+	// A run that stopped before it replaced the timestamp.
+	first := read()
+
+	check(t, list.publish(now.Add(-2*day), 2, "b"))
+	check(t, os.WriteFile(stamp, first, 0o600))
+	list.renewed(now.Add(-time.Hour), false)
+	list.stay("metadata/*", 3+1)
+	list.stay(every, 1+1)
+
+	previous := read()
+
+	check(t, list.publish(now, 3, "c"))
+	list.want("dev/latest.json", `"sequence":3,`)
+
+	// Another reader, which has only the previous timestamp.
+	check(t, os.WriteFile(stamp, previous, 0o600))
+	list.seen = t.TempDir()
+	list.want("dev/latest.json", `"sequence":1,`)
+}
+
+func TestUnknownFilesStayAndAreReported(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now()
+	check(t, list.publish(now.Add(-3*day), 1, "a"))
+
+	signed := list.files()
+	unknown := map[string]string{
+		"metadata/notes.txt":       "notes",
+		"metadata/5.dev.json":      "half",
+		"metadata/6.snapshot.json": signed["metadata/timestamp.json"],
+		// The content is of another version.
+		"metadata/7.targets.json": signed["metadata/"+filepath.Base(list.newest("targets"))],
+		"targets/dev/notes.txt":   "notes",
+	}
+	unknown["targets/dev/"+strings.Repeat("0", 64)+".1.json"] = "changed"
+
+	for name, data := range unknown {
+		check(t, os.WriteFile(filepath.Join(list.dir, name), []byte(data), 0o600))
+	}
+
+	check(t, os.Mkdir(list.dir+"/metadata/8.dev.json", 0o700))
+	check(t, list.publish(now, 2, "a"))
+
+	said := errors.Join(list.left...).Error()
+	for name := range unknown {
+		if !strings.Contains(said, "kept "+filepath.Join(list.dir, name)+": ") {
+			t.Fatalf("no word of %s in %s", name, said)
+		}
+
+		list.stay(name, 1)
+	}
+
+	if len(list.left) != len(unknown)+1 {
+		t.Fatal("unexpected warnings:", said)
+	}
+}
+
+func TestFailedRemovalDoesNotFailThePublishAndIsTriedAgain(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root removes files from any folder")
+	}
+
+	list, now, saved := newFixture(t), time.Now(), t.TempDir()
+	metadataDir, targets := list.dir+"/metadata", list.dir+"/targets/dev"
+	check(t, list.publish(now.Add(-3*day), 1, "a"))
+	check(t, os.CopyFS(saved, os.DirFS(metadataDir)))
+
+	// This leaves the descriptors of release 2, so a publish makes no new file
+	// in their folder, and one that no list names.
+	check(t, list.publish(now.Add(-3*day), 2, "a"))
+	check(t, errors.Join(os.RemoveAll(metadataDir), os.Rename(saved, metadataDir)))
+
+	orphan := fmt.Sprintf("%x.9.json", sha256.Sum256([]byte("old")))
+	check(t, os.WriteFile(filepath.Join(targets, orphan), []byte("old"), 0o600))
+	check(t, os.Chmod(targets, 0o500))                       //nolint:gosec // A folder.
+	t.Cleanup(func() { check(t, os.Chmod(targets, 0o700)) }) //nolint:gosec // A folder.
+	check(t, list.publish(now, 2, "a"))
+
+	if len(list.left) != 1 || !errors.Is(list.left[0], fs.ErrPermission) {
+		t.Fatal("want one failed removal, got", list.left)
+	}
+
+	list.want("dev/latest.json", `"sequence":2,`)
+	list.stay("targets/dev/"+orphan, 1)
+
+	// Until every version can be read, no descriptor is known to be unused.
+	check(t, os.Chmod(targets, 0o700)) //nolint:gosec // A folder.
+	list.leave(5, "dev")
+
+	check(t, os.Chmod(metadataDir+"/5.dev.json", 0))
+	list.renewed(now, false)
+	list.stay("targets/dev/"+orphan, 1)
+
+	check(t, os.Remove(metadataDir+"/5.dev.json"))
+	list.renewed(now, false)
+	list.stay("targets/dev/"+orphan, 0)
 }
