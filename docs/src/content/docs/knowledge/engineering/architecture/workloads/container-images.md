@@ -167,7 +167,7 @@ The code that fetches images can check this before any part of the image arrives
 | Digest | The signature covers the digest from step 1 |
 | Signer | The certificate names `afakt-workload-agents.yml` on `main` of `tbhb-dev/tbhbdev-private`, and GitHub Actions as the issuer |
 | Certificate | The authority of `sigstore` issued it, and a public log of certificates has it |
-| Time | The transparency log of `sigstore` has the signature, with a time at which the certificate was valid |
+| Time | The transparency log of `sigstore` has the signature, and a trusted time shows that the certificate was valid then |
 
 If the registry or `sigstore` doesn't answer, the fetch fails with that reason, and not as a missing signature.
 
