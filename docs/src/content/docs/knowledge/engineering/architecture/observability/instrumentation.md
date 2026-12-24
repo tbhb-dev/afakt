@@ -83,7 +83,7 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 | A supervisor | The guest | A field in each call |
 | The LLM gateway | A model vendor | Not at all. The gateway leaves a trace ID that the harness itself sends unchanged, because it isn't afakt's. |
 
-**Workflow code runs again after a restart,** and must not record everything twice. While the code runs again, the Temporal [tracing interceptor](https://pkg.go.dev/go.temporal.io/sdk/contrib/opentelemetry) doesn't start spans for activities, and its metrics handler doesn't count anything. It does start the workflow's own span again each time (version 1.44.0), so afakt's wrapper exports that span only once, when the workflow ends outside of such a rerun. A test checks that. Workflow code uses only the logger that Temporal gives it, and never a tracer or a meter of its own.
+**Workflow code runs again after a restart,** and must not record everything twice. While the code runs again, the Temporal [tracing interceptor](https://pkg.go.dev/go.temporal.io/sdk/contrib/opentelemetry) doesn't start spans for activities, and its metrics handler doesn't count anything. It does start the workflow's own span again each time (version 1.44.0), so afakt's wrapper exports that span only once, when the workflow ends and this isn't a rerun. A test checks that. Workflow code uses only the logger that Temporal gives it, and never a tracer or a meter of its own.
 
 **Work that starts later gets a trace of its own,** such as a schedule or a recovery. It has a link to the trace that caused it. Otherwise a trace would never end.
 
