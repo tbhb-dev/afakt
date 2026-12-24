@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/programs"
@@ -21,16 +22,35 @@ const (
 	private = 0o600
 )
 
-// Links checks Point and Sync of a driver.
-func Links(t *testing.T, driver programs.Driver) {
+// Folders checks what a driver answers in the environment env.
+func Folders(
+	t *testing.T, driver programs.Driver, env map[string]string, want programs.Folders, fails error,
+) {
 	t.Helper()
+
+	got, err := driver.Folders(func(name string) (string, bool) {
+		value, ok := env[name]
+
+		return value, ok
+	})
+	if !errors.Is(err, fails) || got != want {
+		t.Errorf("with %v: got %+v, %v; want %+v, %v", env, got, err, want, fails)
+	}
+}
+
+// Run checks the names and the links of a driver. Releases call its system system.
+func Run(t *testing.T, driver programs.Driver, system string) {
+	t.Helper()
+
+	platform, file := driver.Platform(), driver.Executable("afakt")
+	if platform != system+"_"+runtime.GOARCH || file != "afakt" {
+		t.Errorf("got the platform %q and the file %q", platform, file)
+	}
 
 	for name, check := range map[string]func(*testing.T, programs.Driver, string){
 		"replace":      replace,
-		"stopped run":  stoppedRun,
 		"never absent": neverAbsent,
-		"file":         file,
-		"file at next": fileAtNext,
+		"file":         refuseFile,
 		"other errors": otherErrors,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -45,20 +65,15 @@ func replace(t *testing.T, driver programs.Driver, link string) {
 
 	for _, target := range []string{first, second} {
 		want(t, driver.Point(link, target), nil)
-		leadsTo(t, link, target)
+
+		got, err := os.Readlink(link)
+		if err != nil || got != target {
+			t.Errorf("the link leads to %q, want %q: %v", got, target, err)
+		}
+
+		// Nothing is left, so this link can stand for one of a run that stopped.
+		want(t, os.Symlink("versions/0", link+".next"), nil)
 	}
-}
-
-func stoppedRun(t *testing.T, driver programs.Driver, link string) {
-	t.Helper()
-
-	want(t, os.Symlink(first, link), nil)
-	want(t, os.Symlink("versions/0", link+".next"), nil)
-	want(t, driver.Point(link, second), nil)
-	leadsTo(t, link, second)
-
-	_, err := os.Lstat(link + ".next")
-	want(t, err, os.ErrNotExist)
 }
 
 // neverAbsent reads the link for as long as another goroutine moves it.
@@ -79,37 +94,34 @@ func neverAbsent(t *testing.T, driver programs.Driver, link string) {
 		moved <- err
 	}()
 
-	for {
-		select {
-		case err := <-moved:
-			want(t, err, nil)
-
-			return
-		default:
-			got, err := os.Readlink(link)
-			if err != nil || got != first && got != second {
-				t.Fatalf("while it moves, the link leads to %q: %v", got, err)
-			}
+	for len(moved) == 0 {
+		got, err := os.Readlink(link)
+		if err != nil || got != first && got != second {
+			t.Fatalf("while it moves, the link leads to %q: %v", got, err)
 		}
 	}
+
+	want(t, <-moved, nil)
 }
 
-func file(t *testing.T, driver programs.Driver, link string) {
+// refuseFile puts a file in the place of the new link, and then of the old one.
+func refuseFile(t *testing.T, driver programs.Driver, link string) {
 	t.Helper()
 
-	want(t, os.WriteFile(link, []byte(theirs), private), nil)
-	want(t, driver.Point(link, first), programs.ErrNotLink)
-	untouched(t, link)
-}
+	for _, name := range []string{link + ".next", link} {
+		want(t, os.WriteFile(name, []byte(theirs), private), nil)
+		want(t, driver.Point(link, first), programs.ErrNotLink)
 
-func fileAtNext(t *testing.T, driver programs.Driver, link string) {
-	t.Helper()
+		got, err := os.ReadFile(name) //nolint:gosec // The test's own file.
+		if err != nil || string(got) != theirs {
+			t.Errorf("%s has %q, want %q: %v", name, got, theirs, err)
+		}
 
-	want(t, os.Symlink(first, link), nil)
-	want(t, os.WriteFile(link+".next", []byte(theirs), private), nil)
-	want(t, driver.Point(link, second), programs.ErrNotLink)
-	untouched(t, link+".next")
-	leadsTo(t, link, first)
+		want(t, os.Remove(name), nil)
+
+		_, err = os.Lstat(link)
+		want(t, err, os.ErrNotExist)
+	}
 }
 
 func otherErrors(t *testing.T, driver programs.Driver, link string) {
@@ -119,7 +131,7 @@ func otherErrors(t *testing.T, driver programs.Driver, link string) {
 	below := filepath.Join(link, "current")
 	want(t, driver.Point(below, first), os.ErrNotExist)
 	want(t, driver.Sync(link), os.ErrNotExist)
-	want(t, os.WriteFile(link, []byte(theirs), private), nil)
+	want(t, os.WriteFile(link, nil, private), nil)
 
 	err := driver.Point(below, first)
 	if err == nil || errors.Is(err, programs.ErrNotLink) || errors.Is(err, os.ErrNotExist) {
@@ -132,23 +144,5 @@ func want(t *testing.T, got, want error) {
 
 	if !errors.Is(got, want) {
 		t.Fatalf("got the error %v, want %v", got, want)
-	}
-}
-
-func leadsTo(t *testing.T, link, target string) {
-	t.Helper()
-
-	got, err := os.Readlink(link)
-	if err != nil || got != target {
-		t.Errorf("the link leads to %q, want %q: %v", got, target, err)
-	}
-}
-
-func untouched(t *testing.T, name string) {
-	t.Helper()
-
-	got, err := os.ReadFile(name) //nolint:gosec // The test's own file.
-	if err != nil || string(got) != theirs {
-		t.Errorf("the file has %q, want %q: %v", got, theirs, err)
 	}
 }
