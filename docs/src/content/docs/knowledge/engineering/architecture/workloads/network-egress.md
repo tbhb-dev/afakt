@@ -5,14 +5,16 @@ description: How traffic leaves a workload that has no network card. Covers capt
 x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 ---
@@ -296,7 +298,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 | The site doesn't answer | A reset, after the supervisor's attempt has timed out | Nothing more |
 | The host's resolver is down | Names that worked before still resolve for up to 5 minutes. Others get `SERVFAIL` | Tries again with the next query |
 | The guest connection breaks | All open connections reset. New ones fail until the guest agent is back | Waits up to 30 seconds. See [Supervision](supervision.md) |
-| The guest agent crashes | The same | s6 starts it again after about a second. In the first version, it has no token then, and the workload ends. Whether it can keep the token is an [open question](identity.md#open-questions) |
+| The guest agent crashes | The same | s6 starts it again after about a second. In the first version, it has no key then, and the workload ends. Whether it can keep the key is an [open question](identity.md#open-questions) |
 | The supervisor connection breaks | Internal names fail. Other connections go on | Connects again. With rules from the server, [Network policies](network-policies.md) sets a time limit |
 | Someone blocks the workload's egress | New connections fail with a reset, and open ones reset | See [Containment](containment.md#egress-block) |
 | The proxy or the supervisor crashes | The workload ends | See [Supervision](supervision.md) |

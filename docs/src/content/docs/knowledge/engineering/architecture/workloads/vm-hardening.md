@@ -5,14 +5,16 @@ description: How afakt limits the damage when a guest takes over a process on th
 x-afakt-id: 01mag7azshf418dkgn7vxe7f0d
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:38:22Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T05:38:22Z"
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 10}
 ---
@@ -42,7 +44,7 @@ A guest that controls the proxy or the hypervisor process must not be able to do
 | 2 | Reach another workload: its processes, sockets, disks, or virtual machine | Sandbox | Sandbox. Linux depends on the sandbox alone, see [Isolation levels](#isolation-levels) |
 | 3 | Reach the worker's credentials, the keychain, or another service of the host | Sandbox | Sandbox |
 | 4 | Connect to an address that the network rules deny | The supervisor makes every connection | Has no network |
-| 5 | Copy a key that's useful elsewhere or later, or use the supervisor connection from another host | Has only keys for this boot, and no certificate | Has none. Its guest has the guest connection token |
+| 5 | Copy a key that's useful elsewhere or later, or use the supervisor connection from another host | Has only keys for this boot, and not the certificate of the supervisor | Has none. Its guest has the key for the guest connection |
 | 6 | Start a program, or live longer than its workload | Sandbox, and the supervisor ends it. One gap on macOS | The same, without the gap |
 | 7 | Stop, delay, or undo a destroy or a quarantine | The supervisor doesn't ask it | The same |
 | 8 | Use more memory or processes than its limit | Limits of the system. Threads have none on macOS and Windows | Limits on Linux. Elsewhere, the size of the machine |
@@ -117,7 +119,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 | It has | It doesn't have |
 | --- | --- |
 | Pipes to the supervisor | Files, sockets, or a way to open one |
-| The certificate's key and the token of the guest connection, for this boot. The [launch token](network-credentials.md#a-model-request) of a running launch, for 5 minutes (proposed) | The key of the supervisor's certificate, the control key |
+| The key of the host certificate of the guest connection, for this boot. The [launch token](network-credentials.md#a-model-request) of a running launch, for 5 minutes (proposed) | The key of the supervisor's certificate, the control key |
 | Memory up to its limit | A way to start a program |
 | A clock and random numbers | A list of the processes on the host, or their arguments |
 

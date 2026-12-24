@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A call that a rule refuses doesn't run, and the operator doesn't get a question.
+  no-rule:
+    method: test
+    level: whole
+    shows: For a call without a rule, the operator gets a question.

@@ -137,7 +137,6 @@ go_fix_test(
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
         "//vendor/github.com/go-openapi/spec:embed_files",
         "//vendor/github.com/sigstore/sigstore-go/pkg/tuf:embed_files",
-        "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
         "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
@@ -355,6 +354,7 @@ pytest_test(
 pytest_test(
     name = "previews_test",
     srcs = [
+        ".github/previews/comment.py",
         ".github/previews/docs/wrangler.latest.json",
         ".github/previews/resolve.py",
         ".github/previews/storybook/wrangler.latest.json",
