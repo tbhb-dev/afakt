@@ -6,7 +6,7 @@ x-afakt-id: 01mafxg3zte2nsvf8zc3nx8mr7
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: supervisor
-  shall: keep the files of the computer out of a workload
+  shall: deny a workload access to the files of the computer
 x-afakt-reason: People run programs that they don't trust in a workload to protect these files.
 x-afakt-relations:
   derived-from:

@@ -16,8 +16,8 @@ x-afakt-verification:
   no-connection:
     method: test
     level: whole
-    shows: Without a connection and without an image, `create` fails and says how to get one.
+    shows: Without a connection, `create` fails without an image, and with only an image that doesn't fit, and says how to get one.
   offline-flag:
     method: test
     level: part
-    shows: With `--offline` and without an image, `create` fails and says how to get one.
+    shows: With `--offline`, `create` fails without an image, and with only an image that doesn't fit, and says how to get one.
