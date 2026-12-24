@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,45 @@ func WriteJSON(out io.Writer, value any) error {
 	}
 
 	return nil
+}
+
+// WriteBounded writes all items if their encoding fits into limit bytes, and
+// otherwise as many whole items as fit. A limit of 0 means no limit.
+//
+// The function encode returns the complete output for the first shown items. It
+// says that items are missing when shown is less than total. If not even that
+// output without items fits, WriteBounded still writes it.
+//
+//nolint:wrapcheck // The command wraps its own encoding errors and write errors.
+func WriteBounded(
+	out io.Writer, total, limit int, encode func(shown int) ([]byte, error),
+) error {
+	data, err := encode(total)
+	if err != nil {
+		return err
+	}
+
+	if limit > 0 && len(data) > limit {
+		shown := sort.Search(total-1, func(index int) bool {
+			if err == nil {
+				data, err = encode(index + 1)
+			}
+
+			return err != nil || len(data) > limit
+		})
+
+		if err == nil {
+			data, err = encode(shown)
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+
+	_, err = out.Write(data)
+
+	return err
 }
 
 // Age shows how long ago something happened, in its largest whole unit.

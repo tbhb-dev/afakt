@@ -353,6 +353,108 @@ func TestWrapArgs(t *testing.T) {
 	}
 }
 
+// Each item takes 10 bytes, and the line about missing items takes 5.
+func encodeItems(total int) func(int) ([]byte, error) {
+	return func(shown int) ([]byte, error) {
+		text := strings.Repeat("123456789\n", shown)
+		if shown < total {
+			text += "more\n"
+		}
+
+		return []byte(text), nil
+	}
+}
+
+func TestWriteBounded(t *testing.T) {
+	t.Parallel()
+
+	for _, item := range []struct {
+		name                string
+		total, limit, shown int
+	}{
+		{"nothing", 0, 100, 0},
+		{"everything fits", 5, 100, 5},
+		{"exactly the limit", 10, 100, 10},
+		{"one byte over", 10, 99, 9},
+		{"exactly the limit without the last items", 10, 65, 6},
+		{"one byte less", 10, 64, 5},
+		{"only the first item fits", 10, 15, 1},
+		{"first item is too long", 10, 14, 0},
+		{"only item is too long", 1, 9, 0},
+		{"not even zero items fit", 10, 1, 0},
+		{"no limit", 1000, 0, 1000},
+	} {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
+			var out strings.Builder
+
+			encode := encodeItems(item.total)
+
+			err := cmdutil.WriteBounded(&out, item.total, item.limit, encode)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want, _ := encode(item.shown)
+			if out.String() != string(want) {
+				t.Errorf("got %q, want %q", &out, want)
+			}
+		})
+	}
+}
+
+// Whichever call of encode fails, its error comes back and nothing is written.
+func TestWriteBoundedEncodeError(t *testing.T) {
+	t.Parallel()
+
+	const total, limit = 10, 65
+
+	encode := encodeItems(total)
+
+	for failing := 1; ; failing++ {
+		var out strings.Builder
+
+		calls := 0
+
+		err := cmdutil.WriteBounded(&out, total, limit, func(shown int) ([]byte, error) {
+			calls++
+			if calls == failing {
+				return nil, errPlain
+			}
+
+			return encode(shown)
+		})
+
+		if calls < failing {
+			if failing < 4 {
+				t.Errorf("encode ran only %d times", calls)
+			}
+
+			return
+		}
+
+		if !errors.Is(err, errPlain) || calls != failing || out.Len() != 0 {
+			t.Errorf("call %d failed: got %v after %d calls, wrote %q", failing, err, calls, &out)
+		}
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errPlain }
+
+func TestWriteBoundedWriteError(t *testing.T) {
+	t.Parallel()
+
+	for _, limit := range []int{0, 65} {
+		err := cmdutil.WriteBounded(failingWriter{}, 10, limit, encodeItems(10))
+		if !errors.Is(err, errPlain) {
+			t.Errorf("limit %d: got %v", limit, err)
+		}
+	}
+}
+
 // Each unit starts where the one below it is full.
 func TestAge(t *testing.T) {
 	t.Parallel()
