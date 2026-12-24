@@ -336,7 +336,7 @@ deps:
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
 
   guest:
-    mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_wire, s_guestrules]
+    mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}

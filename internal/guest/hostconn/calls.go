@@ -10,13 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/safego"
 	"go.tbhb.dev/afakt/internal/support/wire"
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 )
@@ -30,6 +30,9 @@ const (
 	maxCalls = 16
 	// maxGraceMs is the longest grace_ms of the schema of shutdown.
 	maxGraceMs = 60_000
+	// maxText is the most bytes of an error's text that the host gets. The
+	// schema allows as many characters.
+	maxText = 2048
 
 	// The time limits of the methods: a default, and the most.
 	quick, quickest = time.Second, 5 * time.Second
@@ -311,7 +314,9 @@ func await(ctx context.Context, work run) (any, error) {
 		// A panic here would end the guest, and leave the call open.
 		defer func() {
 			if value := recover(); value != nil {
-				slog.Error("call panicked", "panic", value, "stack", string(debug.Stack()))
+				// The value can hold a secret, so neither the log nor the host gets it.
+				slog.ErrorContext(ctx, "call panicked",
+					"type", fmt.Sprintf("%T", value), "place", safego.Place())
 
 				got = outcome{nil, errPanic}
 			}
@@ -352,8 +357,7 @@ func (s *server) answer(request guestv1.RequestId, result any, failed error) err
 }
 
 // encode builds the response to one request, and returns the error that it
-// reports. The host gets an error's reason, and never its text, which can hold
-// paths of the guest.
+// reports. The host gets the error's text too, as valid UTF-8 and cut to maxText.
 func encode(request guestv1.RequestId, result any, failed error) ([]byte, error) {
 	if failed == nil {
 		var message []byte
@@ -375,7 +379,8 @@ func encode(request guestv1.RequestId, result any, failed error) ([]byte, error)
 	known := failure(guestv1.ErrorCodeInternal, "internal", failed)
 	errors.As(failed, &known) // leaves it as it is without one
 
-	text := strings.ReplaceAll(known.Reason, "_", " ")
+	text := strings.ToValidUTF8(failed.Error(), "\uFFFD")
+	text = strings.ToValidUTF8(text[:min(len(text), maxText)], "") // drops half a character
 	message, err := json.Marshal(guestv1.ErrorResponse{
 		Id: request, Jsonrpc: guestv1.VersionN20,
 		Error: guestv1.Error{
