@@ -39,7 +39,6 @@ go_test(
         "layer_test.go",
         "publish_test.go",
     ],
-    pure = "on",
     visibility = ["//:__pkg__"],
     deps = [
         ":imagedisk",
