@@ -183,7 +183,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 			<-handle.done
 		},
 		"watch": func(_ Provider, handle *guest) {
-			go handle.watch(handle.dir)
+			go handle.watch(handle.dir, nil)
 
 			<-handle.done
 		},

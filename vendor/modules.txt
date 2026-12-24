@@ -531,6 +531,9 @@ github.com/benbjohnson/clock
 # github.com/beorn7/perks v1.0.1
 ## explicit; go 1.11
 github.com/beorn7/perks/quantile
+# github.com/bits-and-blooms/bitset v1.24.4
+## explicit; go 1.16
+github.com/bits-and-blooms/bitset
 # github.com/blang/semver/v4 v4.0.0
 ## explicit; go 1.14
 github.com/blang/semver/v4
@@ -1153,6 +1156,16 @@ github.com/erofs/go-erofs/internal/disk
 # github.com/facebookgo/clock v0.0.0-20150410010913-600d898af40a
 ## explicit
 github.com/facebookgo/clock
+# github.com/failsafe-go/failsafe-go v0.9.8
+## explicit; go 1.22
+github.com/failsafe-go/failsafe-go
+github.com/failsafe-go/failsafe-go/budget
+github.com/failsafe-go/failsafe-go/common
+github.com/failsafe-go/failsafe-go/internal
+github.com/failsafe-go/failsafe-go/internal/util
+github.com/failsafe-go/failsafe-go/policy
+github.com/failsafe-go/failsafe-go/priority
+github.com/failsafe-go/failsafe-go/retrypolicy
 # github.com/felixge/httpsnoop v1.1.0
 ## explicit; go 1.25
 github.com/felixge/httpsnoop

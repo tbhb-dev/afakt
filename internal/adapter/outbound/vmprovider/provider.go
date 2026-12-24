@@ -38,13 +38,21 @@ const (
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
 	bootLog     = 1 << 20 // More than a supervisor logs until the container runs.
+	reasonLog   = 1 << 16 // The end of a log, which has the reason for the end.
 	// Release this lock with Unlock. A close alone leaves it held while a process
 	// that was forked meanwhile still has the file.
 	ownerLock = "owner"
 )
 
-// errContainer starts the line in the supervisor's log that has the guest's reason.
-var errContainer = errors.New("container did not start")
+var (
+	// errEnded comes before the reason in a supervisor's log, if the workload ended
+	// without being asked to.
+	errEnded     = errors.New("the workload ended")
+	errContainer = errors.New("container did not start")
+	errNoGuest   = errors.New("the guest didn't connect")
+	errVMEnded   = errors.New("the VM ended by itself")
+	errVMFailed  = errors.New("the VM failed")
+)
 
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
@@ -74,7 +82,7 @@ type guest struct {
 	socket   string
 	key      []byte
 	done     chan struct{}
-	failure  error  // Why the container didn't start, once done is closed.
+	failure  error  // Why the workload ended, if the log says so. Set before done closes.
 	log      []byte // What our own supervisor logged, once done is closed.
 	// Where that goes if the start fails.
 	failedLog string
@@ -577,7 +585,7 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	// The open file outlasts a supervisor that deletes its own log.
 	if log != nil {
 		handle.log, _ = io.ReadAll(io.NewSectionReader(log, 0, bootLog))
-		handle.failure = guestReason(handle.log)
+		handle.failure = endReason(log)
 		_ = log.Close()
 	}
 
@@ -588,16 +596,53 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	close(handle.done)
 }
 
-// guestReason finds in a supervisor's log why the container didn't start.
-func guestReason(log []byte) error {
-	_, reason, found := strings.Cut(string(log), errContainer.Error()+": ")
-	if !found {
-		return nil
+// unasked is the error of an end that nobody asked for. A VM that ended by itself
+// takes its guest's connection along, so it explains any other reason but the
+// guest's own and its silence.
+func unasked(why error, exit workload.VMExit) error {
+	switch {
+	case errors.Is(why, errContainer) || errors.Is(why, errNoGuest):
+	case exit.Reason == workload.VMFailed:
+		why = errVMFailed
+	case exit.Reason == workload.VMStopped:
+		why = errVMEnded
 	}
 
-	reason, _, _ = strings.Cut(reason, "\n")
+	return fmt.Errorf("%w: %w", errEnded, why)
+}
 
-	return fmt.Errorf("%w: %s", errContainer, reason)
+// endReason finds at the end of a supervisor's log why the workload ended. It
+// returns nil if someone asked for the end, or if there's no log or no reason.
+func endReason(log *os.File) error {
+	info, err := log.Stat()
+	if err != nil {
+		return nil //nolint:nilerr // A log that nobody can read has no reason.
+	}
+
+	start := max(0, info.Size()-reasonLog)
+	data, _ := io.ReadAll(io.NewSectionReader(log, start, reasonLog))
+
+	var reason error
+
+	for line := range strings.Lines(string(data)) {
+		_, why, found := strings.Cut(line, errEnded.Error()+": ")
+		if found {
+			reason = fmt.Errorf("%w: %s", errEnded, strings.TrimSpace(why))
+		}
+	}
+
+	return reason
+}
+
+// explain replaces the error of a broken connection to a local workload with the
+// reason, if the workload has ended or does so in a moment.
+func (handle *guest) explain(ctx context.Context, err error) error {
+	if handle.owner.Generation != 0 || ctx.Err() != nil ||
+		!handle.exited(answerLimit) || handle.failure == nil {
+		return errors.Join(err)
+	}
+
+	return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
 }
 
 func (handle *guest) adoptKey(dir string, plan boot) error {

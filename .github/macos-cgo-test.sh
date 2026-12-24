@@ -15,7 +15,8 @@ names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestMachineChecksScratch TestMainProcess
   TestOwnerLockIsReleased TestOwnerProtocol TestPrepareGivesReason TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize
-  TestSuperviseClosedGuest TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)
+  TestSuperviseClosedGuest TestSuperviseEnds TestSuperviseEndsTheVM TestSuperviseNamesTheVM
+  TestSupervisePausedGuest)
 status=0
 
 # A test added to a cgo file must be named above, and its target run below.
