@@ -476,8 +476,7 @@ func TestCallWaits(t *testing.T) {
 
 		machine.receive(t)
 		time.Sleep(10 * time.Minute)
-		machine.send(t, callID,
-			`{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
+		machine.send(t, callID, executed)
 
 		cancel()
 
@@ -637,7 +636,45 @@ func TestDroppedAnswers(t *testing.T) {
 	})
 }
 
-// Nothing stays of 1,000 starts that ended, were refused, or were given up.
+// runCommand runs one command to its end, or loses it in one of three ways.
+func (g *guest) runCommand(t *testing.T, turn int) {
+	t.Helper()
+
+	exec, done := g.exec(t)
+	callID := g.receive(t)
+
+	if turn%4 == 0 {
+		g.send(t, callID, refused)
+	} else {
+		g.send(t, callID, executed)
+	}
+
+	err := <-done
+	if (err != nil) != (turn%4 == 0) {
+		t.Error("exec:", err)
+	}
+
+	switch turn % 4 {
+	case 0, 1:
+		_ = exec.Close() // before a stream opens
+	case 2: // the guest never opens a stream
+	case 3:
+		body, out := io.Pipe()
+		resp := postExec(t, g.client, "/v1/execs/a", exec.Tunnel.Id, body)
+
+		go exit(out)
+
+		_, _, err = drainExec(exec)
+		if !errors.Is(err, io.EOF) {
+			t.Error(err)
+		}
+
+		_ = resp.Body.Close()
+	}
+}
+
+// Nothing stays of 1,000 starts and 1,000 commands that ended, were refused, or
+// were given up.
 func TestManyCommands(t *testing.T) {
 	t.Parallel()
 
@@ -665,8 +702,10 @@ func TestManyCommands(t *testing.T) {
 			}
 
 			cancel()
+			machine.runCommand(t, turn)
 		}
 
+		time.Sleep(time.Minute) // the limit for the streams that never opened
 		synctest.Wait()
 
 		if kept := machine.control.Kept(); kept != 0 || machine.reason() != nil {

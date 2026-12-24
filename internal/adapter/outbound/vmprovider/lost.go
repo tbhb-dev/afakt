@@ -9,6 +9,7 @@ package vmprovider
 // boot a workload, and they remove a folder only when a caller asks.
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -188,8 +189,21 @@ func (p Provider) DiscardLost(workloadID string) error {
 	return removeLocal(dir, p.supervisorLog(dir), p.controlSocket(dir))
 }
 
+// removeLocal removes the log after the other files, so that a supervisor can
+// still log which of those stayed. The folder goes last: while anything stays,
+// the workload's ID still finds it, and the next deletion removes the rest.
 func removeLocal(dir, log, socket string) error {
-	err := os.RemoveAll(dir)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+
+	for _, entry := range entries {
+		if entry.Name() != filepath.Base(log) {
+			err = cmp.Or(err, os.RemoveAll(filepath.Join(dir, entry.Name())))
+		}
+	}
+
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -200,9 +214,9 @@ func removeLocal(dir, log, socket string) error {
 	}
 
 	err = os.Remove(log)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errors.Join(err)
 	}
 
-	return errors.Join(err)
+	return errors.Join(os.RemoveAll(dir))
 }

@@ -133,16 +133,18 @@ needs() {
       touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
         '.github/release/macos-sign*' .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
-        'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' ||
+        'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
+        'internal/driver/programs/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
-      feeds '//cmd/afakt + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
+      feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
-        //internal/adapter/outbound/hcs:hcs_test'
+        //internal/adapter/outbound/hcs:hcs_test +
+        //internal/driver/macos/programs:programs_test'
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
