@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "host",
+    srcs = [
+        "host_darwin.go",
+        "host_linux.go",
+        "host_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/driver/service/host",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/driver/service",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//internal/driver/service",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/driver/service",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/driver/service",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/driver/service",
+        ],
+        "//conditions:default": [],
+    }),
+)
