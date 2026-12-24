@@ -89,7 +89,7 @@ func (supervisor *guest) bridge(conn net.Conn, kind string) {
 
 	var empty rpc.Request
 
-	h, err := session.Call(kind, empty, time.Hour)
+	h, err := session.CallContext(context.Background(), kind, empty)
 	if err != nil {
 		return
 	}

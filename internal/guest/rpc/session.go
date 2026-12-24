@@ -4,6 +4,7 @@
 package rpc
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,6 @@ import (
 
 const (
 	slotsPerPeer = 16
-	pingPeriod   = 5 * time.Second
 	doneKind     = "done" // The reply to a call that succeeded.
 )
 
@@ -45,31 +45,31 @@ type Request struct {
 }
 
 // Session multiplexes calls and reverse connections over one VM socket.
-type Session struct{ *yamux.Session }
+type Session struct {
+	*yamux.Session
+
+	opening chan struct{}
+}
 
 // New starts the client half in the guest and the server half on the worker.
 func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	cfg := yamux.DefaultConfig()
 	cfg.AcceptBacklog = slotsPerPeer
-	cfg.KeepAliveInterval = pingPeriod
-	cfg.ConnectionWriteTimeout = pingPeriod
+	cfg.ConnectionWriteTimeout = 5 * time.Second
 	cfg.LogOutput = io.Discard
 
 	// A keepalive or a late stream acknowledgement that times out closes the
-	// whole session, and a guest connects only once, so the host runs neither.
-	// Each host call has its own deadline, and opening a stream waits while
-	// AcceptBacklog opens are unanswered.
+	// whole session. Each side keeps the connection and limits individual calls.
 	cfg.EnableKeepAlive, cfg.StreamOpenTimeout = false, 0
 
 	start := yamux.Server
 	if guest {
 		start = yamux.Client
-		cfg.EnableKeepAlive, cfg.StreamOpenTimeout = true, time.Second
 	}
 
 	s, err := start(conn, cfg)
 
-	return Session{s}, err
+	return Session{Session: s, opening: make(chan struct{}, slotsPerPeer)}, err
 }
 
 // Streams and the operations that drive bulk transfers can outlast a control call.
@@ -88,6 +88,55 @@ func operationTimeout(operation string) time.Duration {
 // Call opens a stream with the shorter of timeout and the operation limit.
 // The caller owns the stream.
 func (s Session) Call(operation string, req Request, timeout time.Duration) (net.Conn, error) {
+	return s.call(context.Background(), operation, req, min(timeout, operationTimeout(operation)))
+}
+
+// CallContext bounds stream setup by ctx and applies the same deadline to the
+// returned stream. The caller owns the stream once setup succeeds.
+func (s Session) CallContext(ctx context.Context, operation string, req Request) (net.Conn, error) {
+	timeout := operationTimeout(operation)
+
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	// Yamux can block in Open when its pending opens fill up. Keep the
+	// number of goroutines waiting there bounded even after cancellation.
+	select {
+	case s.opening <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+
+	type result struct {
+		conn net.Conn
+		err  error
+	}
+
+	opened := make(chan result)
+
+	go func() {
+		defer func() { <-s.opening }()
+
+		conn, err := s.call(ctx, operation, req, timeout)
+
+		select {
+		case opened <- result{conn: conn, err: err}:
+		case <-ctx.Done():
+			if conn != nil {
+				_ = conn.Close()
+			}
+		}
+	}()
+
+	select {
+	case reply := <-opened:
+		return reply.conn, reply.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (s Session) call(ctx context.Context, operation string, req Request, timeout time.Duration) (net.Conn, error) {
 	payload, err := json.Marshal(req) //nolint:musttag // Command uses the shared workload schema.
 	if err != nil {
 		return nil, fmt.Errorf("marshal request: %w", err)
@@ -98,7 +147,14 @@ func (s Session) Call(operation string, req Request, timeout time.Duration) (net
 		return nil, fmt.Errorf("open stream: %w", err)
 	}
 
-	err = conn.SetDeadline(time.Now().Add(min(timeout, operationTimeout(operation))))
+	if err = ctx.Err(); err == nil {
+		deadline := time.Now().Add(timeout)
+		if earlier, ok := ctx.Deadline(); ok {
+			deadline = earlier
+		}
+
+		err = conn.SetDeadline(deadline)
+	}
 	if err == nil {
 		err = Send(conn, Frame{Kind: "v1/" + operation, Data: payload, Offset: 0})
 	}

@@ -22,7 +22,7 @@ x-afakt-relations:
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/guest/rpc/session.go
-    names: [New, pingPeriod]
+    names: [New]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [supervise, watchSilence]
 ---
@@ -59,7 +59,7 @@ A command doesn't end, and doesn't print anything. `list` still shows the worklo
 
 Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, or when the guest closes its connection. When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
 
-The guest still checks on its supervisor, so a supervisor that alone pauses for about 10 seconds or more still loses its workload, because the guest closes its connection.
+The guest also keeps the connection when its supervisor pauses. If a call from the guest reaches its deadline, other calls can still use the connection.
 
 ### What to do
 
@@ -67,4 +67,4 @@ Wait, or press Ctrl-C to leave the command. If the guest doesn't recover, run `d
 
 ### Not built yet
 
-The plan is that `exec` and `shell` wait for a limited time, then say that the workload is running and doesn't answer. The guest is to stop checking on its supervisor.
+The plan is that `exec` and `shell` wait for a limited time, then say that the workload is running and doesn't answer.

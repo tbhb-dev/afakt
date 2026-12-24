@@ -17,6 +17,8 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback"
     shows: stand-in
+  - test: "internal/guest/rpc/session_test.go#TestSilentGuestKeepsSession"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -40,7 +42,7 @@ x-afakt-code:
 
 ## Cause
 
-A bug in the supervisor or the hypervisor library, or someone pausing the process. Nobody has seen it, so probability is a guess. That `exec` has no time limit here comes from reading the code. The `run` follower also connects without a caller cancellation deadline. A second interrupt stops the wait. Tests with stand-ins reproduced the failed cleanup and the forced stop.
+A bug in the supervisor or the hypervisor library, or someone pausing the process. An audit paused the supervisor during an `exec` call (tbhb-dev/afakt#957). How often this happens is unknown. The `run` follower also connects without a caller cancellation deadline. A second interrupt stops the wait. Tests with stand-ins cover the failed cleanup, the forced stop, and a silent supervisor.
 
 ## Prevention
 
@@ -54,7 +56,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What afakt does
 
-`exec` waits without a limit. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
+The guest keeps its connection during the pause. `exec` waits without a limit. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
 
 ### What to do
 

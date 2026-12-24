@@ -7,7 +7,7 @@ sidebar:
 description: The programs that make up a workload on your Mac, what each one does, and why they're separate.
 tags: [afakt, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -55,7 +55,7 @@ Between commands, the container stays up. Its main process only sleeps, unless y
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 
-A supervisor stops its virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer, and a command waits until it does.
+A supervisor stops its virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. The guest and supervisor keep their connection while either side is silent. The supervisor logs when the guest stops answering. If a call reaches its deadline, other calls can still use the connection.
 
 ## Why there's a container in the virtual machine
 

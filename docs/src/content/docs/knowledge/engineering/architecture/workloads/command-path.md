@@ -87,7 +87,7 @@ For `R`, the supervisor opens a stream to the guest. Then it copies bytes in bot
 
 Each virtual machine has one vsock connection. At boot, the guest dials the host on port 29173. The supervisor accepts one connection within a minute and then closes the port. A second connection from the guest fails.
 
-`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks the connection. A guest that doesn't answer within 5 seconds loses it, and the supervisor then stops the virtual machine (tbhb-dev/afakt#627).
+`yamux` divides that connection into streams, one for each call. The guest and supervisor keep the connection while either side is silent. A guest call uses its context to limit stream setup and sets the same deadline on the stream.
 
 **Frames.** Every message on a stream is a 4-byte length, in big-endian order, and then a protobuf message of at most 65,536 bytes. It has three fields: `kind`, `data`, and `offset`.
 
@@ -124,7 +124,8 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
-| Accepting a new stream in the guest | 5 seconds, or the supervisor stops the virtual machine | `StreamOpenTimeout` of `yamux`, set by `New` in `rpc` |
+| Opening a stream for a client of the supervisor | 10 seconds | `bridge` in `vmprovider` |
+| A Git call from the guest | 1 hour | `CallContext` and `operationTimeout` in `rpc` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
 | One frame | 65,536 bytes | `maxFrame` in `rpc` |
