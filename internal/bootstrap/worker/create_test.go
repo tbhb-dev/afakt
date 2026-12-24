@@ -103,7 +103,9 @@ func (p probe) Health(context.Context) error { return p.health() }
 func dead() error { return workload.ErrStopped }
 
 // register serves the create workflow and its activities on a Temporal worker.
-func register(t *testing.T, conn client.Client, store port.WorkloadStore, provider port.VMProvider) func() {
+func register(
+	t *testing.T, conn client.Client, store port.WorkloadStore, provider port.VMProvider,
+) func() {
 	t.Helper()
 
 	var opts worker.Options
