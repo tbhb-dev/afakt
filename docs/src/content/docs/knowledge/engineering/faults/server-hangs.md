@@ -31,6 +31,10 @@ x-afakt-code:
     names: [Run, check, look]
   - file: internal/domain/watchdog/watchdog.go
     names: [Next]
+  - file: internal/adapter/outbound/llmlink/client.go
+    names: [New, Send]
+  - file: internal/adapter/inbound/llmproxy/serve.go
+    names: [forward]
 ---
 
 # The server stops answering
@@ -63,6 +67,13 @@ The program `afakt-watchdog` notices this, but it isn't in a release or a servic
 - **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
 - **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
 
+Agents don't notice for a long time. A test paused the server's own code for 10 minutes, with Claude Code 2.1.330 on the other side:
+
+- **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
+- **An answer that had begun** ended after 5 minutes without a new piece.
+
+In both cases, the program's output says only that it's trying again. Once the server goes on, so do the agents that haven't given up.
+
 ## Handling
 
 ### What afakt does
@@ -71,10 +82,11 @@ Nothing. Docker doesn't restart an unhealthy container either. The script that u
 
 ### What to do
 
-1. Send the server `SIGQUIT`, with `kill -QUIT PID`. This ends it, along with its jobs. First, it writes what each part was doing to its log. Keep that for a bug report.
-2. If it's still there after 10 seconds, use `kill -9 PID`.
-3. Start the server again.
+1. Find the server's process number with `lsof -t -sTCP:LISTEN -i TCP:8080`.
+2. Send the server `SIGQUIT`, with `kill -QUIT PID`. This ends it, along with its jobs. First, it writes what each part was doing to its log. Keep that for a bug report.
+3. If it's still there after 10 seconds, use `kill -9 PID`.
+4. Start the server again.
 
 ### Not built yet
 
-The plan is that a [watchdog](../architecture/fdir/watchdog.md) has the service manager restart the server, at most once in an hour.
+The plan is that a [watchdog](../architecture/fdir/watchdog.md) has the service manager restart the server, at most once in an hour. Nobody has decided how long the supervisor should wait for the server.
