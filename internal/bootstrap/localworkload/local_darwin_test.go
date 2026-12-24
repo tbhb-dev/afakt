@@ -107,7 +107,9 @@ func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
 	local, err := provider(t.Context())
-	if err != nil || local.State != "/assets/local" {
+	// No supervisor is beside this test, so create fails before it makes a folder.
+	_, missing := create(t.Context(), "", nil, nil)
+	if err != nil || missing == nil || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}
 

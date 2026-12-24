@@ -142,8 +142,7 @@ func (s *serviceProcess) kill() {
 			// There, afakt runs the server beside itself, and it outlives afakt.
 			pid := strconv.Itoa(s.cmd.Process.Pid)
 			//nolint:gosec // The ID is a number.
-			kill := exec.CommandContext(context.Background(), "taskkill", "/T", "/F", "/PID", pid)
-			_ = kill.Run()
+			_ = exec.CommandContext(context.Background(), "taskkill", "/T", "/F", "/PID", pid).Run()
 		}
 
 		s.cancel()
