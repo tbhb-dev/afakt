@@ -34,6 +34,25 @@ stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages. Skipped base checks.
 ! stderr .
 rm docs/src/requirements/team/item.yaml
 
+# bazelisk run starts the program outside the checkout, and names the folder
+# where somebody typed the command.
+exec git init -q checkout
+mkdir checkout/docs/src/content/docs
+cp docs/src/content/docs/broken.txt checkout/docs/src/content/docs/page.md
+! af kb check --plain --base ''
+stderr 'not a git repository'
+env BUILD_WORKSPACE_DIRECTORY=$WORK/checkout
+env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs/src
+! af kb check --plain --base ''
+stdout '^docs/src/content/docs/page.md$'
+stdout '  4:10 error link.broken:'
+! af kb check --plain --base '' content/docs/page.md
+stdout '  4:10 error link.broken:'
+! af kb check --plain --root ../.. content/docs/page.md
+stdout '  4:10 error link.broken:'
+env BUILD_WORKSPACE_DIRECTORY= BUILD_WORKING_DIRECTORY=
+rm checkout
+
 exec git init -q
 exec git config user.name test
 exec git config user.email test@example.invalid

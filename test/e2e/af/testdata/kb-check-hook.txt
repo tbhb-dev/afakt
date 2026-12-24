@@ -16,6 +16,7 @@ af kb check --format hook
 stdout 'af kb check: 1 error and 0 advice on 1 page\. Checked 5 pages\.\\ndocs/src/content/docs/first.md\\n  4:10 error link.broken: '
 ! stdout 'Not shown here'
 ! stderr .
+cp stdout answer.json
 
 # An edit of the other page still counts that error.
 stdin second.json
@@ -30,6 +31,15 @@ stdout 'Not shown here: 1 finding on docs/src/content/docs/first.md\.'
 ! af kb check --base '' --plain --all
 stdout '^docs/src/content/docs/first.md$'
 stdout '4:10 error link.broken: '
+
+# The variables of bazelisk run don't change the answer.
+mkdir elsewhere
+env BUILD_WORKSPACE_DIRECTORY=$WORK/elsewhere
+env BUILD_WORKING_DIRECTORY=$WORK/elsewhere
+stdin first.json
+af kb check --format hook
+cmp stdout answer.json
+! stderr .
 
 # A file outside the knowledge base.
 stdin outside.json
