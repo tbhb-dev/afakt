@@ -6,7 +6,7 @@ sidebar:
 description: "The processors, memory and disk space that one workload can use."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsmfhfbvgxd6kf04j53
 x-afakt-label: C11
 x-afakt-tested: partial
@@ -18,6 +18,16 @@ x-afakt-code:
     names: [machine, defaultMemory]
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
     names: [diskSize]
+x-afakt-values:
+  - text: 4 processors
+    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    code: "resources.VCPUs = 4"
+  - text: 6 GiB
+    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    code: "defaultMemory = 6 << 30"
+  - text: 2 GiB
+    file: internal/adapter/outbound/vmprovider/disks_darwin.go
+    code: "diskSize = 2 << 30"
 x-afakt-requirements:
   - id: processors-and-memory
     text: Each virtual machine gets 4 processors and 6 GiB of memory.
@@ -37,12 +47,7 @@ x-afakt-requirements:
 
 ## How it works
 
-| Resource | Size |
-| --- | --- |
-| Processors | 4 |
-| Memory | 6 GiB |
-| Scratch disk | 2 GiB |
-| Workspace disk | 2 GiB |
+The guest can write to its scratch disk and its workspace disk.
 
 ## Requirements
 

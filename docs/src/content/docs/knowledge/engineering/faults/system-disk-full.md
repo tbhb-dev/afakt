@@ -6,8 +6,7 @@ x-afakt-id: 01mafncnx8f4bb66cjj4fsg88h
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T18:18:04Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -16,18 +15,20 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: observed
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload.yaml]
 x-afakt-code:
   - file: internal/guest/runtime/container_linux.go
-    names: [Execute, finish, logExit, nextEvent, replay]
+    names: [execute, Write, logExit, nextEvent, replay]
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
     names: [diskSize]
 ---
 
 # A workload's system disk fills up
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 3 | 3 | 9, critical | Observed | No |
+| [Workload](../../../../../systems/workload.yaml) | None | 3 | 3 | 9, critical | Observed | No |
 
 The container's files, `/tmp` and the output of every command share one system disk. When it's full, commands lose their output, fail, or hang.
 

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "timeouts",
+    srcs = [
+        "awsinternal.go",
+        "timeouts.go",
+        "timeouts_services.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go-v2/internal/timeouts",
+    importpath = "github.com/aws/aws-sdk-go-v2/internal/timeouts",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go-v2:__subpackages__"],
+)

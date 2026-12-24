@@ -19,10 +19,29 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 )
 
 const fixtureImage = "fixture"
+
+// checkUses wants the VM image's manifest and layer named, for the cache's cleanup.
+func checkUses(t *testing.T, cache, assets string) {
+	t.Helper()
+
+	//nolint:gosec // The test's own folder.
+	uses, err := os.ReadFile(filepath.Join(assets, imagecache.UsesFile))
+	if err != nil || len(strings.Fields(string(uses))) != 2 {
+		t.Fatalf("uses: %q, %v", uses, err)
+	}
+
+	for name := range strings.FieldsSeq(string(uses)) {
+		_, err = os.Stat(filepath.Join(cache, filepath.Clean(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 // fixtureRegistry is a registry inside the test with an assets folder that uses
 // it.
@@ -140,6 +159,8 @@ func TestPrepareBuiltInImage(t *testing.T) {
 		if err != nil || ready.Spec.ImageRef != "ubuntu@"+manifest.Digest.String() {
 			t.Fatalf("image: %q, %v", ready.Spec.ImageRef, err)
 		}
+
+		checkUses(t, plan.Cache, ready.Assets)
 
 		_, err = os.Stat(filepath.Join(ready.Assets, "oci/blobs/sha256", layer.Digest.Encoded()))
 		index, indexErr := os.ReadFile(filepath.Join(ready.Assets, "oci/index.json"))

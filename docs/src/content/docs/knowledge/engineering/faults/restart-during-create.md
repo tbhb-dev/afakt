@@ -5,9 +5,13 @@ description: The server's built-in Temporal forgets the job, and nobody finishes
 x-afakt-id: 01mafn0a02fd8bzafny9t8k8bw
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: workers
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T03:25:38Z"
+  x-afakt-contributors:
+    - role: assisted
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-23T21:02:40Z"
 x-afakt-fault-step: restart
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: not-cleaned-up
@@ -17,6 +21,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
@@ -30,15 +36,15 @@ x-afakt-code:
 
 # The server restarts during a create
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workers | None | 3 | 2 | 6, critical | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | None | 3 | 2 | 6, critical | Reproduced | No |
 
 The server's built-in Temporal keeps its jobs in memory, but the database is a file. If the server restarts during a create or its cleanup, it forgets the job, and the record stays.
 
 ## Effect
 
-The record says `provisioning` or `releasing` forever. If a virtual machine had started, it may keep running with nothing in charge of it. Severity is 3, because a person has to repair both.
+The record says `provisioning` or `terminating` forever. If a virtual machine had started, it may keep running with nothing in charge of it. Severity is 3, because a person has to repair both.
 
 ## Cause
 

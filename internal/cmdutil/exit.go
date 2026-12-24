@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -64,6 +65,24 @@ type ToolError struct{ Err error }
 func (e *ToolError) Error() string { return e.Err.Error() }
 func (e *ToolError) Unwrap() error { return e.Err }
 
+// NewCodeError returns a failure that [Exit] reports under code, with status 1.
+// The message must never have a value, such as a credential, or text from a
+// vendor.
+func NewCodeError(code, message string) error {
+	return &errs.CodeError{Code: code, Message: message}
+}
+
+// ErrorCode returns the code of the coded error that err holds. [Exit] never
+// writes the text around such an error, so that text needs no redaction.
+func ErrorCode(err error) (string, bool) {
+	coded, ok := errors.AsType[*errs.CodeError](err)
+	if !ok {
+		return "", false
+	}
+
+	return coded.Code, true
+}
+
 // NoResultsError reports a query that required a match.
 type NoResultsError struct{}
 
@@ -73,6 +92,12 @@ func (*NoResultsError) Error() string { return "no results" }
 type FindingsError struct{}
 
 func (*FindingsError) Error() string { return "the check found errors" }
+
+// UpdateAvailableError reports a completed check that found a newer release.
+// An update isn't a failure, so Exit writes nothing to standard error.
+type UpdateAvailableError struct{}
+
+func (*UpdateAvailableError) Error() string { return "update available" }
 
 // ExitError passes through a child's status only when command help documents it.
 type ExitError struct{ ExitCode int }
@@ -115,6 +140,10 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 		return 0
 	}
 
+	if _, ok := errors.AsType[*UpdateAvailableError](err); ok {
+		return exitUpdate
+	}
+
 	if read, ok := errors.AsType[*ModeError](err); ok {
 		mode = read.Mode
 	}
@@ -129,7 +158,7 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	}
 
 	if _, silent := errors.AsType[*SilentError](err); exitCode != 0 && !silent {
-		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(err.Error())
+		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(messageOf(err))
 		if mode.Format == ModeJSON {
 			//nolint:errchkjson // A failed diagnostic must preserve the original exit status.
 			_ = json.NewEncoder(stderr).Encode(diagnostic{
@@ -145,6 +174,21 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	}
 
 	return exitCode
+}
+
+// messageOf is what Exit says about err. The text around a coded error can have
+// anything in it, so none of it is written.
+func messageOf(err error) string {
+	coded, ok := errors.AsType[*errs.CodeError](err)
+
+	switch {
+	case !ok:
+		return err.Error()
+	case interrupted(err):
+		return new(CancelError).Error()
+	default:
+		return coded.Message
+	}
 }
 
 func plainMessage(message string) string {
@@ -169,8 +213,14 @@ const (
 	exitRefused     = 3
 	exitCredentials = 4
 	exitChanged     = 75
+	exitUpdate      = 100
 	exitTool        = 125
 )
+
+const codeFailure = "failure"
+
+// codePattern is the form of a code in errors-and-exit-codes-006.
+var codePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
 func classify(err error) (int, string) {
 	if child, ok := errors.AsType[*ExitError](err); ok {
@@ -181,8 +231,12 @@ func classify(err error) (int, string) {
 		return 1, "usage"
 	}
 
-	if _, ok := errors.AsType[*CancelError](err); ok || errors.Is(err, context.Canceled) {
+	if interrupted(err) {
 		return exitInterrupted, "interrupted"
+	}
+
+	if code, ok := ErrorCode(err); ok {
+		return 1, validCode(code)
 	}
 
 	if _, ok := errors.AsType[*NoResultsError](err); ok {
@@ -197,6 +251,20 @@ func classify(err error) (int, string) {
 	case errors.Is(err, errs.ErrTargetChanged):
 		return exitChanged, "target-changed"
 	default:
-		return 1, "failure"
+		return 1, codeFailure
 	}
+}
+
+func validCode(code string) string {
+	if !codePattern.MatchString(code) {
+		return codeFailure
+	}
+
+	return code
+}
+
+func interrupted(err error) bool {
+	_, ok := errors.AsType[*CancelError](err)
+
+	return ok || errors.Is(err, context.Canceled)
 }

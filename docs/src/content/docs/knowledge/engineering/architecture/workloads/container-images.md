@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azsqeavagytvnafszhd8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:27:23Z"
+  at: "2026-12-24T01:58:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -22,19 +22,19 @@ sidebar: {order: 12}
 
 # Container images
 
-Every container starts with the files of an image: a Linux distribution, tools, and often a program to run. This page describes the images that afakt makes, how the agents get into them, how a project builds on them, and how the files of an image get into a virtual machine.
+Containers start from the files of an image: a Linux distribution, tools, and often a program to run. This page covers afakt's images, how afakt adds agents, how projects build on those images, and how their files get into a virtual machine.
 
-**The guest never downloads its own images.** The worker does that on the host and checks the digests. The files then go to the guest as a disk. A container starts without a download, and the guest doesn't need access to a registry.
+**Guests never download their own images.** Instead, the worker fetches them on the host and checks the digests before passing the files to the guest as a disk. Containers start without a download, and guests don't need registry access.
 
-**afakt's base images for agents have Claude Code, Codex, and Antigravity in them, and are private.** Pulling one takes a sign-in, which the worker does with a short-lived token.
+**afakt's base images for agents include Claude Code, Codex, and Antigravity, and are private.** Pulling one requires a sign-in, which the worker performs using a short-lived token.
 
-[Workload model](model.md) defines the terms. The [VM image](vm-images.md) is something else: it has the kernel and afakt's own programs.
+[Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
-![An image comes from a registry. For a private one, the server makes a short-lived token for the worker. The worker downloads the image by digest into its cache and checks each layer. A small virtual machine turns the layers into one read-only file. That's a disk for the workload's virtual machine. In the guest, a container gets that disk with a writable layer on top. The certificates come separately and don't change the image.](./container-images.d2)
+![An image comes from a registry. For a private one, the server makes a short-lived token for the worker. The worker downloads the image by digest into its cache and checks each layer. A small virtual machine turns the layers into one read-only file. That's a disk for the workload's virtual machine. In the guest, a container gets that disk with a writable layer on top, while certificates arrive separately and don't change the image.](./container-images.d2)
 
 ## Choice of an image
 
-Any Linux image for the host's CPU works, including the ones of other people. The spec has it in the container's `image` field, or `afakt workload run` gets it as an argument.
+Any Linux image for the host's CPU works, including third-party ones. Specify it in the container's `image` field, or pass it to `afakt workload run`.
 
 | Image | When |
 | --- | --- |
@@ -44,7 +44,7 @@ Any Linux image for the host's CPU works, including the ones of other people. Th
 | A project's own image | If the project needs more tools. It can start from one of afakt's, or from any other |
 | Any published image | For a database or another service |
 
-An image doesn't need a shell, an init program, or anything from afakt. The two programs that afakt puts into a container, the launcher and `catatonit`, [come from outside](container-init.md#afakts-files-in-a-container).
+Images don't need a shell, an init program, or anything from afakt. afakt puts two programs into the container, the launcher and `catatonit`. Both [come from outside](container-init.md#afakts-files-in-a-container).
 
 **For agents, there's one condition:** the agent's harness has to be in the image. If it isn't, the server refuses the launch with a reason.
 
@@ -82,7 +82,7 @@ Others build on the images from afakt. Their source is in `images/base-ubuntu` a
 | Alpine, minimal | 4 MB | 9 MB |
 | Alpine, with all languages | 536 to 555 MB | 1,448 to 1,510 MB |
 
-The numbers come from test builds for both CPU types. Expect the final layers to differ a little. The three agents add about 940 MB on disk, and 423 to 430 MB to the download.
+The numbers come from test builds for both CPU types. Expect the final layers to differ a little. Adding those agents increases disk size by about 940 MB and download size by 423 to 430 MB.
 
 - **The run user has the same name on both** (proposed): `run`, with `/home/run` as its home folder and `bash` as its shell. Ubuntu's own image already has a user with ID 1000, `ubuntu`, and `base-ubuntu` renames it.
 - **Certificates are in the minimal layer,** because Ubuntu's own image has none.
@@ -119,13 +119,13 @@ In Bazel, each base image has these targets (proposed):
 
 ## Images with agents
 
-The program that runs an agent, its harness, is part of the image. afakt has one image for each distribution with all three in it: Claude Code, Codex, and Antigravity (`agy`). A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine.
+The program that runs an agent is its harness. The image contains that program. For each distribution, afakt builds one image with Claude Code, Codex, and Antigravity (`agy`). A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine.
 
 - **A layer on top of the base image has the harnesses,** in folders under `/opt` (proposed). Tasks may [read and run](container-hardening.md#files) what's there, and can't change it in the preset for agents.
 - **The build takes each vendor's own file** and checks it against the vendor's hash.
 - **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
 - **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
-- **A new version needs a new image,** and only new workloads get that. A resumed workspace continues with the image that it had, so the harness doesn't change under a conversation.
+- **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
 - **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The settings are `DISABLE_AUTOUPDATER=1` for Claude Code, `check_for_update_on_startup = false` for Codex, and `AGY_CLI_DISABLE_AUTO_UPDATE=1` for `agy`.
 - **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
 
@@ -143,29 +143,29 @@ In tests, all three finished their turns on both distributions and both CPU type
 
 The images with agents are private packages on GitHub's registry, `ghcr.io`, for now. A registry of afakt's own can replace it later, and nothing waits for that.
 
-**This repository doesn't publish them.** It's public, and a package that its workflows create is public too. GitHub can't make a public package private again. The source of each image stays here, and CI here tests `images/workload-alpine` on both CPU types and publishes nothing of it. A private repository checks this one out to build and publish it.
+**This repository doesn't publish them.** Because it's public, any package its workflows create is public too. GitHub can't make a public package private again. Image sources stay here, and CI tests `images/workload-alpine` on both CPU types without publishing it, while a separate private repository checks this one out to build and publish those images.
 
 - **A workflow here names such an image only to run its two tests,** and a test checks that.
 - **The image doesn't go into a public build cache.** Its targets are `manual` and `no-remote-cache`.
-- **The images need package names of their own** (proposed), such as `afakt-agents-ubuntu`. The packages `afakt-base-ubuntu`, `afakt-base-alpine`, and `afakt-workload-alpine` are public already. The last one only has `base-alpine` in it, and no agent.
-- **Forks of this repository get no access,** because the packages don't belong to it.
-- **Storage and traffic of the registry are free at the moment.** GitHub announces a change a month ahead.
+- **The images need package names of their own** (proposed), such as `afakt-agents-ubuntu`. Three packages (`afakt-base-ubuntu`, `afakt-base-alpine`, and `afakt-workload-alpine`) are public already. The last one holds only `base-alpine`, with no agent.
+- **Forks of this repository don't get access,** because the packages don't belong to it.
+- **Storage and traffic of the registry are free at the moment.** GitHub gives a month's notice before changing that.
 
 ### Sign-in to a private registry
 
-The worker pulls the images. Neither the supervisor nor the guest ever sees a token for the registry.
+The worker pulls every image. Neither the supervisor nor the guest ever sees a token for the registry.
 
 1. A GitHub App has the right to read packages, and no other right. Its key is a typed [secret](network-credentials.md#place-of-each-secret) on the server.
 2. When a worker needs an image from this registry, it asks the server.
-3. The server makes a token from the key, and sends it to the worker. Such a token expires after an hour.
-4. The worker pulls the image and forgets the token. It keeps it in memory, and never in a file, an argument, the environment, or a log.
+3. The server uses the key to get a token. It sends the token to the worker. The token expires after one hour.
+4. After pulling the image, the worker discards the token. It lives in memory only, never in a file, an argument, the environment, or a log.
 
 - **No worker has a lasting credential.** Somebody who takes over a worker can read these images for as long as the token works.
 - **With `--local`, `afakt` pulls the image with the same code.** The token comes from `afakt server` on the same computer (proposed), which a local agent needs for its model anyway.
 - **An image in the cache doesn't need a token.** Its digest is enough.
 - **Public images don't need a sign-in,** and the worker doesn't send a token for them.
 
-**Nobody has tested yet whether GitHub's registry accepts such a token outside of GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
+**Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
 
 ## A project's own image
 
@@ -174,10 +174,10 @@ FROM ghcr.io/tbhb-dev/afakt-base-ubuntu@sha256:…
 RUN apt-get update && apt-get install -y postgresql-client
 ```
 
-1. The project has a Dockerfile, which starts from a base image by digest.
-2. The build runs in a workload with the [Docker add-on](add-ons.md), or in the project's own CI.
-3. The result goes to the server's registry, or to another one.
-4. The spec refers to it, or `--image` does.
+1. Projects keep a Dockerfile starting from a base image by digest.
+2. Builds run inside a workload with the [Docker add-on](add-ons.md), or in project CI.
+3. Results go to the server's registry, or to another one.
+4. Refer to the image in the spec or with `--image`.
 
 **An image that starts from one with agents has the agents in it too.** It belongs in a private registry, like its base. The build also needs the sign-in for that base. The token never enters the workload that builds: the host adds it to the requests to the registry, [as it does for other services](network-credentials.md#other-services) (proposed).
 
@@ -212,7 +212,7 @@ The program keeps owners, permissions, and links. The image's settings, such as 
 
 ### Cache
 
-Each worker has a cache in a folder. It's not a registry: only the worker writes to it, no other program serves its files, and guests can't reach it. All that a virtual machine gets from it is a disk. The names in it are digests or keys. An entry never changes.
+Each worker has a cache in a folder. It isn't a registry. Only the worker writes to it, no other program serves its files, and guests can't reach it. A virtual machine receives only a disk from it. Entries use digests or keys as names, and never change.
 
 | Path in the cache (proposed) | Contents | Key | Used by |
 | --- | --- | --- | --- |
@@ -223,11 +223,11 @@ Each worker has a cache in a folder. It's not a registry: only the worker writes
 | `workspace-disks/` | [Saved disks](vm-disks.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
 | `guest/`, `templates/` | [VM images](vm-images.md#cache) and empty disks | The digest, or the size | Virtual machines |
 
-- **The worker has a limit in bytes,** 50 GB by default (proposed). When it's full, the parts that nobody used for the longest time go first.
-- **A disk that's attached to a virtual machine always stays.** A file in the workload's folder says which ones it uses, and goes away with that folder.
-- **Cleanup and downloads take the same lock,** so one can't delete what the other is about to use. A downloaded part goes when no finished disk and no VM image needs it.
+- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
+- **Disks in active use always stay.** The cache keeps both a workload's image disk and its VM image, whether the workload runs or has stopped. The file `cache-uses` in the workload's folder names them, and a link in `workloads/` in the cache points to that folder. If an unmanaged workload's supervisor has ended, the workload is `lost` and no longer keeps any cache entry from removal.
+- **Cleanup and downloads take the same lock,** so one can't delete what the other is about to use. Fetches share it, and the cleanup doesn't run while anyone holds it. Downloaded parts go by age, as finished disks do. A partial download that nobody is writing goes at each cleanup.
 - **A toolchain snapshot only goes to containers with the same C library,** because compiled packages for `glibc` don't work with `musl`.
-- **Workers fetch in advance** (proposed), when the server switches to another VM image, somebody publishes an image, or a project's lock file changes. That happens in the background and never holds up another launch. The record of a launch says whether everything was there.
+- **Workers fetch in advance** (proposed) when the server switches to another VM image or somebody publishes an image, and when a project's lock file changes. That happens in the background and never holds up another launch. The record of a launch says whether everything was there.
 
 ### Downloads that remain in the guest
 
@@ -239,18 +239,18 @@ Each worker has a cache in a folder. It's not a registry: only the worker writes
 
 ## Certificates
 
-To add a credential to a request, the host [ends the encryption itself](network-credentials.md). The program in the container then sees a certificate from the workload's own certificate authority. If that authority isn't in the program's list, the connection fails.
+To add a credential to a request, the host [ends the encryption itself](network-credentials.md). Programs in the container then see a certificate from the workload's own certificate authority. Without that authority in the program's trust list, connections fail.
 
-**Each boot of a workload has an authority of its own.** The supervisor makes it, and the key only exists in its memory. [Workload identity](identity.md) describes it. The guest gets the public certificate with its boot files. No image has it, because it's a different one for each boot.
+**Each boot of a workload creates a fresh authority.** The supervisor generates it and keeps the key in memory only. [Workload identity](identity.md) describes it. Boot files deliver the public certificate to the guest. Images never embed it, because each boot uses a different authority.
 
-Programs look for certificates in different places. The guest agent prepares each place before a container starts:
+Different programs check different certificate paths. Before a container starts, the guest agent prepares each location:
 
 | Place | What the guest agent does | For |
 | --- | --- | --- |
 | The guest's own list | Adds the certificate at boot | containerd, Docker, and Git in the guest |
 | The image's list, `/etc/ssl/certs/ca-certificates.crt` in both base images | Makes a file with the image's certificates and the new one, and mounts it over the original, read-only | Most programs. On Alpine, `/etc/ssl/cert.pem` is a link to it |
 | `/.afakt/ca/afakt.pem` | The certificate by itself, for the variables in the next table | Programs with a list of their own |
-| `~/.pki/nssdb` | Creates the database without a password, and adds the certificate with the trust `C,,`. That has to happen before a browser starts, or the browser asks for a password | Chromium, which ignores the list of the system |
+| `~/.pki/nssdb` | Creates the database without a password, and adds the certificate with the trust `C,,`. That has to happen before a browser starts, or the browser prompts for a password | Chromium, which ignores the list of the system |
 | A copy of Java's `cacerts` | Adds the certificate, if the image has Java. `JAVA_TOOL_OPTIONS` points to the copy, with `-Djavax.net.ssl.trustStore` | Java. Nobody has tested it in a guest yet |
 
 These files are in memory, in the guest's `/run/afakt/ca`, so the image itself doesn't change. Chromium's database is the exception. It's in the home folder, which stays after a `stop` and a [suspend](lifecycle.md), while the next boot has another authority. For that reason, the guest agent replaces the certificate there at each start (proposed). If an image has no list, it gets a new file at the usual path.
@@ -282,7 +282,7 @@ The guest agent sets these variables for each task:
 | Situation | Result |
 | --- | --- |
 | The registry has no such image, or no build for the CPU type | `create` fails with the reference |
-| The registry refuses the sign-in, or the server can't make a token | `create` fails, and the message names the registry and the secret. A cached image still works |
+| The registry refuses the sign-in, or the server can't make a token | `create` fails, and the message specifies the registry and the secret. A cached image still works |
 | The registry doesn't answer | The worker uses its cache, if it has the digest. If not, `create` fails |
 | A part doesn't match its digest | The worker deletes it and downloads it once more. After that, `create` fails |
 | Unpacking fails, or takes too long | `create` fails. The small virtual machine is gone, and nothing gets into the cache |
@@ -306,7 +306,7 @@ The guest agent sets these variables for each task:
 
 ## Open questions
 
-- **Does GitHub's registry accept the token of a GitHub App outside of GitHub Actions?** The recommendation is to test it before anything else here. If it doesn't, the server stores a classic personal access token with the scope `read:packages` as a secret, and gives it to the worker for each pull. That one works until somebody revokes it.
+- **Does GitHub's registry accept the token of a GitHub App outside GitHub Actions?** Recommendation: test that before anything else here. If GitHub rejects it, the server stores a classic personal access token with the scope `read:packages` as a secret and gives it to the worker for each pull. That token works until somebody revokes it.
 - **What type does the secret with the key of the GitHub App have?** The planned types don't fit. The recommendation is a type and a secret provider of its own, `github-app-key`.
 - **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
 - **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.

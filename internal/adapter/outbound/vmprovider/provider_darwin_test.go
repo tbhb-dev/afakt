@@ -72,7 +72,7 @@ func TestOwnerProtocol(t *testing.T) {
 		}
 
 		control.Authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
-			handleRequest(conn, opcode, rpc.Session{}, stop, fence)
+			handleRequest(conn, opcode, rpc.Session{}, stop, fence, nil)
 		})
 
 		err = <-result
@@ -105,7 +105,7 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	handle.key = make([]byte, control.KeySize)
 	proc := &process{g: handle, execID: "exec", done: make(chan struct{})}
 
-	// ctr reports each of these until containerd has started the process.
+	// containerd reports each of these until it has started the process.
 	replies := []rpc.Frame{
 		{Kind: "error", Data: []byte("ctr: process does not exist: not found")},
 		{Kind: "error", Data: []byte("ctr: process not created: failed precondition")},

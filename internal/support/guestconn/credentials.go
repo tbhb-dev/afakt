@@ -9,80 +9,121 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"fmt"
+	"io"
 	"log/slog"
 	"time"
 )
 
 const (
 	serverName = "guestconn.afakt.internal"
-	mask       = "[guest token]"
+	// clientName is the subject of the guest's certificate. The host's has none.
+	clientName = "guest.afakt.internal"
+	mask       = "[guest private key]"
 )
 
-// Token is the secret that a guest proves it holds. It prints as a mask, so
-// copy its bytes to hand it to the guest.
-type Token [32]byte
+// PrivateKey holds a PEM-encoded private key. fmt, slog and JSON show a mask in
+// its place, so copy its bytes to hand it to the guest.
+type PrivateKey []byte
+
+// Format writes the mask for every verb of fmt. Without it, a verb such as %d
+// prints the key's bytes.
+func (PrivateKey) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, mask) }
 
 // String returns the mask.
-func (Token) String() string { return mask }
+func (PrivateKey) String() string { return mask }
 
 // GoString returns the mask.
-func (Token) GoString() string { return mask }
+func (PrivateKey) GoString() string { return mask }
 
 // LogValue returns the mask.
-func (Token) LogValue() slog.Value { return slog.StringValue(mask) }
+func (PrivateKey) LogValue() slog.Value { return slog.StringValue(mask) }
 
 // MarshalText returns the mask.
-func (Token) MarshalText() ([]byte, error) { return []byte(mask), nil }
+func (PrivateKey) MarshalText() ([]byte, error) { return []byte(mask), nil }
 
-// Guest holds the credentials that go into one workload's VM.
+// Guest is what a workload's boot files carry to its guest.
 type Guest struct {
-	// Certificate is the host's certificate in DER form.
-	Certificate []byte
-	Token       Token
+	HostCertificate   []byte     // DER. The one certificate that the guest trusts.
+	ClientCertificate []byte     // PEM. What the guest shows to the host.
+	ClientKey         PrivateKey // PEM. The key of ClientCertificate.
 }
 
-// Host is the host's end of one workload's guest connection. It holds the private key,
-// which never goes into the VM.
+// Host is the host's end of one workload's guest connection. It keeps nothing
+// that's secret to the guest, and its own private key never goes into the VM.
 type Host struct {
 	certificate tls.Certificate
-	token       *Token // A pointer, so that printing a Host shows no bytes.
+	clients     *x509.CertPool // only the guest's certificate
 }
 
 // New makes the credentials for one workload.
 func New() (*Host, Guest, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	var server, client x509.Certificate
+
+	server.DNSNames = []string{serverName}
+	server.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+	client.Subject.CommonName = clientName
+	client.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+
+	host, err := selfSigned(&server)
 	if err != nil {
-		return nil, Guest{}, fmt.Errorf("guest connection key: %w", err)
+		return nil, Guest{}, fmt.Errorf("guest connection host: %w", err)
 	}
 
-	var template x509.Certificate
+	guest, err := selfSigned(&client)
+	if err != nil {
+		return nil, Guest{}, fmt.Errorf("guest connection guest: %w", err)
+	}
 
-	template.DNSNames = []string{serverName}
+	key, err := x509.MarshalPKCS8PrivateKey(guest.PrivateKey)
+	if err != nil {
+		return nil, Guest{}, fmt.Errorf("guest connection guest key: %w", err)
+	}
+
+	clients := x509.NewCertPool()
+	clients.AddCert(guest.Leaf)
+
+	return &Host{host, clients}, Guest{
+		HostCertificate:   host.Certificate[0],
+		ClientCertificate: encode("CERTIFICATE", guest.Certificate[0]),
+		ClientKey:         encode("PRIVATE KEY", key),
+	}, nil
+}
+
+// selfSigned makes a key, and a certificate for it that the key signs itself.
+func selfSigned(template *x509.Certificate) (tls.Certificate, error) {
+	var certificate tls.Certificate
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return certificate, fmt.Errorf("key: %w", err)
+	}
+
 	template.KeyUsage = x509.KeyUsageDigitalSignature
-	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	template.BasicConstraintsValid = true // Not a CA, so the key can't issue more.
 	// A guest's clock can be wrong at boot, and the pin is what ends the trust:
 	// the certificate lives as long as its workload. 9999 means no expiry.
 	template.NotBefore = time.Unix(0, 0)
 	template.NotAfter = time.Date(9999, time.December, 31, 23, 59, 59, 0, time.UTC)
 
-	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
-		return nil, Guest{}, fmt.Errorf("guest connection certificate: %w", err)
+		return certificate, fmt.Errorf("certificate: %w", err)
 	}
 
-	var token Token
-
-	_, err = rand.Read(token[:])
+	leaf, err := x509.ParseCertificate(der)
 	if err != nil {
-		return nil, Guest{}, fmt.Errorf("guest connection token: %w", err)
+		return certificate, fmt.Errorf("certificate: %w", err)
 	}
-
-	var certificate tls.Certificate
 
 	certificate.Certificate = [][]byte{der}
 	certificate.PrivateKey = key
+	certificate.Leaf = leaf
 
-	return &Host{certificate, &token}, Guest{der, token}, nil
+	return certificate, nil
+}
+
+func encode(kind string, der []byte) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: kind, Headers: nil, Bytes: der})
 }

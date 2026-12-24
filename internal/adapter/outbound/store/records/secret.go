@@ -55,7 +55,7 @@ func (s Store) ReadSecret(ctx context.Context, identifier string) (secret.Secret
 	return s.scanSecret(s.db.QueryRowContext(ctx, query, key))
 }
 
-func (s Store) scanSecret(row *sql.Row) (secret.Secret, error) {
+func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secret, error) {
 	var (
 		record                    secret.Secret
 		key, project              string
@@ -81,6 +81,31 @@ func (s Store) scanSecret(row *sql.Row) (secret.Secret, error) {
 	record.ExpiresAt, record.CreatedAt, record.RotatedAt = expires.Time, created.Time, rotated.Time
 
 	return record, errors.Join(err, parsedErr)
+}
+
+// ListSecrets returns the records that aren't deleted, sorted by name.
+func (s Store) ListSecrets(ctx context.Context) ([]secret.Secret, error) {
+	const query = "SELECT " + secretColumns + " FROM secrets WHERE state<>'deleted' ORDER BY name, id"
+
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("list secrets: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }() // rows.Err has what matters.
+
+	var records []secret.Secret
+
+	for rows.Next() {
+		record, err := s.scanSecret(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		records = append(records, record)
+	}
+
+	return records, errors.Join(rows.Err())
 }
 
 // MoveSecretVersion records a new value, if from is still the current version.

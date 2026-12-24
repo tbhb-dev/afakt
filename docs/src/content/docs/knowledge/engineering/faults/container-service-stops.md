@@ -6,8 +6,7 @@ x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -16,18 +15,22 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload.yaml]
 x-afakt-code:
   - file: internal/guest/pid1/init_linux.go
     names: [daemon, handle]
   - file: internal/guest/runtime/container_linux.go
-    names: [command, runJob, Signal]
+    names: [runJob, Signal]
+  - file: internal/guest/runtime/exec_linux.go
+    names: [startCommand]
 ---
 
 # A workload's container service stops
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 3 | 2 | 6, critical | Assumed | No |
+| [Workload](../../../../../systems/workload.yaml) | Fail | 3 | 2 | 6, critical | Assumed | No |
 
 In the guest, a program called containerd starts each command. The guest starts containerd once, at boot. If it ends, nothing starts it again.
 
@@ -45,7 +48,7 @@ None.
 
 ## Detection
 
-Each command fails at once with an error from `ctr`, the tool that talks to containerd. The error arrives as if the command had printed it, with exit status 1. The health check still passes, because it doesn't ask containerd.
+Each command fails with an error from the guest, and `exec` and `shell` exit with status 1. The health check still passes, because it doesn't ask containerd.
 
 ## Handling
 

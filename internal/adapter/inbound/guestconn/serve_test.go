@@ -5,6 +5,7 @@ package guestconn_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -48,6 +49,9 @@ func newMemory() *memory {
 	//nolint:exhaustruct_v5 // the once starts at zero
 	return &memory{conns: make(chan net.Conn), closed: make(chan struct{})}
 }
+
+// errortype has to know how the type is used.
+var _ error = (*tls.CertificateVerificationError)(nil)
 
 // workload runs Serve and dials it as the guest does.
 type workload struct {
@@ -294,4 +298,70 @@ func TestSilentGuests(t *testing.T) {
 			t.Errorf("the fifth connection waited %v", time.Since(began))
 		}
 	})
+}
+
+// overTCP gives Serve the host's end of a TCP connection, once Serve accepts,
+// and returns the guest's end.
+func (w *workload) overTCP(t *testing.T) net.Conn {
+	t.Helper()
+
+	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if listenErr != nil {
+		panic(listenErr) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	guest, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err != nil {
+		panic(err)
+	}
+
+	host, err := listener.Accept()
+	if err != nil {
+		panic(err)
+	}
+
+	w.listener.conns <- host
+
+	return guest
+}
+
+// The refused guest's handshake succeeds on its own end, so it sends HTTP/2 at
+// once. On a pipe, that write and the host's alert would block each other until
+// the handshake's time limit.
+func TestRefusedGuest(t *testing.T) {
+	t.Parallel()
+
+	machine := start(t)
+
+	_, other, err := shared.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The right host, and another workload's certificate.
+	stranger := machine.guest
+	stranger.ClientCertificate, stranger.ClientKey = other.ClientCertificate, other.ClientKey
+
+	secured, err := stranger.Connect(t.Context(), machine.overTCP(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The preface of HTTP/2 and empty settings. The host may have closed already.
+	_, _ = io.WriteString(secured, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"+
+		"\x00\x00\x00\x04\x00\x00\x00\x00\x00")
+
+	reason := <-machine.ended
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](reason); !ok {
+		t.Fatalf("ended: %v", reason)
+	}
+
+	if len(machine.control) != 0 {
+		t.Fatal("ready for a refused guest")
+	}
+
+	machine.command(t) // the right guest
+	<-machine.control
 }

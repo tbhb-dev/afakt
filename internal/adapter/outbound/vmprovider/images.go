@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -166,6 +167,11 @@ func (plan boot) workTemplate() (string, error) {
 	return filepath.Join("workspaces", space.ArtifactDigest+".ext4"), nil
 }
 
+// cachedBlob is the path of a digest in the cache.
+func cachedBlob(digest string) string {
+	return "blobs/" + strings.TrimPrefix(digest, "sha256:")
+}
+
 // source says where the images come from. The zero value is the public registry.
 type source struct {
 	prefix  string // Ends the repository names with "-vm-base-ARCH" and "-base-NAME".
@@ -182,7 +188,7 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 
 	reference := vmReference(prefix, arch)
 
-	vmDigest, err := fetcher.Archive(ctx, reference, arch, dir)
+	vmDigest, vmLayer, err := fetcher.Archive(ctx, reference, arch, dir)
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
 	}
@@ -191,6 +197,14 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 	record := strings.TrimSuffix(reference, ":latest") + "@" + vmDigest
 
 	err = os.WriteFile(filepath.Join(dir, vmImageFile), []byte(record), privateFile)
+	if err != nil {
+		return "", errors.Join(err)
+	}
+
+	// The VM image stays in the cache while the workload uses it.
+	uses := cachedBlob(vmDigest) + "\n" + cachedBlob(vmLayer)
+
+	err = os.WriteFile(filepath.Join(dir, imagecache.UsesFile), []byte(uses), privateFile)
 	if err != nil {
 		return "", errors.Join(err)
 	}

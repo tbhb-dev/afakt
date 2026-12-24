@@ -6,8 +6,7 @@ x-afakt-id: 01mafncytpfndv6rhs0ryf1s8a
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:23Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: fail
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/cmd/afakt/workload/run/run.go
     names: [Run]
@@ -31,9 +32,9 @@ x-afakt-code:
 
 # A workload ends while a command is using it
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 2 | 4 | Reproduced | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Reproduced | No |
 
 Someone deletes a workload while a command runs in it, or its virtual machine ends for another reason. The command's result is then unknown.
 
@@ -43,7 +44,7 @@ A script can act on a wrong answer. `exec` returns 1, and so do ordinary command
 
 ## Cause
 
-A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md) or a [silent guest](guest-stops-answering.md). Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
+A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
 
 ## Prevention
 

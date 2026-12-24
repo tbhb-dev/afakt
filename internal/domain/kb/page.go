@@ -4,7 +4,24 @@
 // Package kb represents knowledge base pages.
 package kb
 
-import "strings"
+import (
+	"path"
+	"slices"
+	"strings"
+)
+
+// IsRecord reports whether a normalized repository-relative path identifies a record.
+func IsRecord(name string) bool {
+	relative, ok := strings.CutPrefix(name, "docs/src/")
+	if !ok || path.Ext(relative) != ".yaml" || path.Clean(name) != name {
+		return false
+	}
+
+	folder, _, nested := strings.Cut(relative, "/")
+
+	return nested &&
+		slices.Contains([]string{"constraints", "needs", "requirements", "systems"}, folder)
+}
 
 // Span identifies a half-open byte interval in the original document.
 type Span struct{ Start, End int }
@@ -14,6 +31,19 @@ type Heading struct {
 	Level int
 	Title string
 	At    Span
+}
+
+// Outline records document-level blocks before and under Markdown headings.
+type Outline struct {
+	Preamble []string
+	Headings []OutlineHeading
+}
+
+// OutlineHeading records a heading and the blocks before the next heading.
+type OutlineHeading struct {
+	Heading
+
+	Blocks []string
 }
 
 // Link records a destination and its location in the document.
@@ -35,6 +65,7 @@ type Page struct {
 	Data       map[string]any
 	Fields     map[string]Span
 	Headings   []Heading
+	Outline    Outline
 	Links      []Link
 	Unreadable string
 }

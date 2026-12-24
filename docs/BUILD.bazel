@@ -8,12 +8,30 @@
 # gazelle:exclude src/records
 # gazelle:exclude src/terms
 
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
 repo_files()
+
+tree_check_test(
+    name = "kb_check_test",
+    size = "small",
+    srcs = [":repo_files"],
+    min_files = 1,
+    output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]* pages?\. Skipped base checks\.$",
+    tool = "//cmd/af",
+    tool_args = [
+        "kb",
+        "check",
+        "--plain",
+        "--all",
+        "--root",
+        ".",
+    ],
+)
 
 exports_files(["package.json"])
 
@@ -85,6 +103,12 @@ filegroup(
     visibility = ["//internal/cmd/afakt/root:__pkg__"],
 )
 
+filegroup(
+    name = "afaktup_command_pages",
+    srcs = glob(["src/content/docs/manual/reference/commands/afaktup/*.md"]),
+    visibility = ["//internal/cmd/afaktup/root:__pkg__"],
+)
+
 PAGES = glob(
     [
         "src/content/docs/**/*.md",
@@ -137,12 +161,47 @@ js_test(
     name = "records_test",
     size = "small",
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
+        "src/records/target.ts",
         ":node_modules/yaml",
         "//docs/src/content/docs/knowledge/engineering/architecture:model",
         "@afakt_rules//pins:cue",
     ],
     entry_point = "records.test.ts",
     env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
+)
+
+js_test(
+    name = "terms_test",
+    data = PAGES + RECORDS + SIDEBAR_CONFIGS + [
+        "src/terms/filter.ts",
+        "terms.mjs",
+        ":node_modules/mdast-util-to-string",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/yaml",
+    ],
+    entry_point = "terms.test.mjs",
+)
+
+js_test(
+    name = "terms_page_test",
+    size = "large",
+    chdir = "docs",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
+    ],
+    entry_point = "terms-page.test.mjs",
+    env = {
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    },
+    patch_node_fs = False,
 )
 
 js_test(
@@ -159,11 +218,15 @@ js_test(
     name = "requirements_page_test",
     size = "large",
     chdir = "docs",
-    data = [
+    data = glob([
+        "src/needs/*.yaml",
+        "src/requirements/**/*.yaml",
+    ]) + [
         ":dist",
         ":node_modules/axe-core",
         ":node_modules/playwright",
         ":node_modules/vite",
+        ":node_modules/yaml",
         "@afakt_rules_playwright//:browsers_path",
         "@afakt_rules_playwright//:chromium",
     ],
@@ -199,8 +262,9 @@ js_test(
 
 js_test(
     name = "sidebar_test",
-    data = PAGES + [
+    data = PAGES + SIDEBAR_CONFIGS + [
         "src/design-tabs.ts",
+        "src/pages/knowledge/terms/index.astro",
         ":node_modules/@astrojs/starlight",
         ":node_modules/yaml",
     ],
@@ -211,6 +275,7 @@ js_test(
 CONTROL_CODE = [
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
+    "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
@@ -303,7 +368,7 @@ js_test(
 js_test(
     name = "faults_test",
     size = "small",
-    data = PAGES + [":node_modules/yaml"],
+    data = PAGES + RECORDS + [":node_modules/yaml"],
     entry_point = "faults.test.mjs",
 )
 
@@ -319,6 +384,7 @@ js_test(
     data = [
         "updated.mjs",
         "updated_check.mjs",
+        "vale_alerts.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",
@@ -333,6 +399,7 @@ js_test(
     name = "updated_check",
     data = [
         "updated.mjs",
+        "vale_alerts.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",

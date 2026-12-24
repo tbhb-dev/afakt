@@ -27,7 +27,6 @@ go_library(
 go_test(
     name = "root_test",
     srcs = [
-        "pages_test.go",
         "root_test.go",
         "workload_test.go",
     ],
@@ -36,9 +35,9 @@ go_test(
     deps = [
         ":root",
         "//internal/cmd/afakt/factory",
+        "//internal/cmdutil",
         "//internal/cmdutil/cmdutiltest",
         "//internal/config",
         "//internal/domain/workload",
-        "//vendor/github.com/spf13/cobra",
     ],
 )

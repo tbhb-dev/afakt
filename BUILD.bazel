@@ -4,6 +4,7 @@
 
 load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
@@ -101,6 +102,14 @@ filegroup(
     output_group = "linux_only",
 )
 
+# The architecture rules don't cover images, so only golangci-lint lists these.
+filegroup(
+    name = "linux_only_image_go_srcs",
+    testonly = True,
+    srcs = ["//images/vm-base:go_targets"],
+    output_group = "linux_only",
+)
+
 filegroup(
     name = "windows_only_go_srcs",
     testonly = True,
@@ -126,6 +135,8 @@ go_fix_test(
         ":go_targets",
         "//vendor:modules.txt",
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
+        "//vendor/github.com/go-openapi/spec:embed_files",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/tuf:embed_files",
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
@@ -141,9 +152,13 @@ pytest_test(
     srcs = [
         ".github/workflows/ci.yml",
         ".github/workflows/renovate.yml",
+        "MODULE.bazel",
+        "mise.lock",
+        "mise.toml",
         "renovate.json5",
         "renovate_validator_test.sh",
         "test_renovate.py",
+        ":rule_files",
     ],
     args = ["test_renovate.py"],
     coverage = ["test_renovate"],
@@ -332,8 +347,10 @@ pytest_test(
         ".github/previews/comment.py",
         ".github/previews/docs/wrangler.latest.json",
         ".github/previews/resolve.py",
+        ".github/previews/storybook/wrangler.latest.json",
         ".github/previews/test_previews.py",
         ".github/workflows/docs-latest.yml",
+        ".github/workflows/storybook-latest.yml",
     ] + glob([
         ".github/previews/*/wrangler.json",
         ".github/workflows/previews-*.yml",
@@ -400,6 +417,14 @@ gitleaks_test(
     name = "gitleaks_test",
     srcs = [":all_files"],
     config = ".gitleaks.toml",
+)
+
+# The checksums in go.sum pass the scan, and a key in their place doesn't.
+gitleaks_allowlist_scenario_test(
+    name = "gitleaks_go_sum_test",
+    config = ".gitleaks.toml",
+    scenario = "go_sum",
+    subject = "@afakt_rules//lint:gitleaks",
 )
 
 tree_check_test(
@@ -614,7 +639,10 @@ golangci_lint_test(
     # expects their files.
     expect_linted_exclude_files = [":unlinted_go_srcs"] + select({
         "@platforms//os:linux": [],
-        "//conditions:default": [":linux_only_go_srcs"],
+        "//conditions:default": [
+            ":linux_only_go_srcs",
+            ":linux_only_image_go_srcs",
+        ],
     }) + select({
         "@platforms//os:windows": [],
         "//conditions:default": [":windows_only_go_srcs"],
@@ -640,6 +668,8 @@ vale_test(
         "docs/src/needs/*.yaml",
         "docs/src/requirements/*.yaml",
     ],
+    # Pages with alerts from before the check could fail. The list only shrinks.
+    baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
 )
 

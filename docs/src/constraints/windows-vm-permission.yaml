@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcshresult
+    title: Host Compute System error codes, 0x8037011B
+x-afakt-id: 01mafxg401e508xjbtdey3nc4d
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Windows
+  fact: requires an administrator or a member of the Hyper-V Administrators group to start a virtual machine
+x-afakt-consequence: Any other account gets the error `0x8037011B` for insufficient privileges. Tried on Windows 11 Pro 26H2.
+x-afakt-platforms:
+  - Windows
+x-afakt-look-again: A new release of Windows

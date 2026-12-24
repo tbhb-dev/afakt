@@ -38,22 +38,22 @@ func summed() []string { return []string{archFile, rootFSFile, kernelFile, initr
 
 // Archive fetches the VM archive that reference names, verifies it for arch and
 // unpacks its files into dir, a private folder of the caller. It returns the
-// digest of the archive's manifest.
-func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (string, error) {
+// digests of the archive's manifest and of its layer, which the cache keeps.
+func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (string, string, error) {
 	puller, err := f.open(reference)
 	// Don't name a reference that didn't parse: it may hold a password.
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	defer puller.finish()
 
 	err = puller.archive(ctx, arch, dir)
 	if err != nil {
-		return "", fmt.Errorf("fetch %s: %w", reference, err)
+		return "", "", fmt.Errorf("fetch %s: %w", reference, err)
 	}
 
-	return puller.resolved, nil
+	return puller.resolved, puller.layer, nil
 }
 
 func (p *pull) archive(ctx context.Context, arch, dir string) error {
@@ -81,6 +81,7 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 	}
 
 	layer := manifest.Layers[0]
+	p.layer = layer.Digest.String()
 
 	err = check(layer, archiveLimit)
 	if err != nil {
@@ -96,7 +97,7 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 	}
 	defer func() { _ = os.Remove(archive) }()
 
-	err = unpack(archive, arch, dir)
+	err = Unpack(archive, arch, dir)
 	if err != nil {
 		// A bad publication stays out of the cache.
 		_ = os.Remove(Cache{Dir: p.Cache}.entry(layer.Digest.String()))
@@ -108,10 +109,12 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 	return nil
 }
 
-// unpack writes the named files of the archive into dir and verifies them
-// against its checksums and against arch.
-func unpack(archive, arch, dir string) error {
-	//nolint:gosec // Verified content in a private folder.
+// Unpack writes the named files of the VM archive at archive into dir, a private
+// folder of the caller that has none of them yet. It verifies them against arch
+// and against the checksums in the archive itself, which show damage and not who
+// made it. After an error, don't use what it wrote.
+func Unpack(archive, arch, dir string) error {
+	//nolint:gosec // The caller's archive.
 	file, err := os.Open(archive)
 	if err != nil {
 		return errors.Join(err)

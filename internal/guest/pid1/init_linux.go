@@ -119,9 +119,9 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 			return err
 		}
 
-		return operationError(operation, runtime.Execute(conn, req, true))
+		return operationError(operation, runtime.Run(conn, req))
 	case "Exec":
-		return operationError(operation, runtime.Execute(conn, req, false))
+		return operationError(operation, runtime.Exec(conn, req))
 	case "Signal":
 		return operationError(operation, runtime.Signal(req))
 	case "DialPort":

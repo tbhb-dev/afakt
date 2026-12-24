@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "security",
+    srcs = [
+        "authenticator.go",
+        "authorizer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/security",
+    importpath = "github.com/go-openapi/runtime/security",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/errors",
+        "//vendor/github.com/go-openapi/runtime",
+    ],
+)

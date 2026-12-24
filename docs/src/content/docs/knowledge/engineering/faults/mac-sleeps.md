@@ -6,8 +6,7 @@ x-afakt-id: 01maff46vcezka9gqaq6qknx35
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
@@ -17,6 +16,7 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [guest-stops-answering.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
@@ -25,9 +25,9 @@ x-afakt-code:
 
 # The Mac sleeps while workloads are running
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 1 | 4 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | None | 1 | 4 | 4 | Assumed | No |
 
 When the Mac sleeps, its workloads stop too. afakt sets the guest's clock when the workload starts and never again.
 
@@ -37,7 +37,7 @@ After the Mac wakes, the guest's clock may be behind. Files get the wrong time, 
 
 ## Cause
 
-Closing a laptop, or leaving the Mac idle. Laptops do this daily, so probability is 4. The pause can also break the output stream of a waiting `run`. This comes from reading the code. Nobody has tested whether macOS corrects the guest's clock, or whether a workload still runs after the wake. The supervisor and the guest check on each other every 5 seconds. If one wakes well before the other, the supervisor could [turn the workload off](guest-stops-answering.md).
+Closing a laptop, or leaving the Mac idle. Laptops do this daily, so probability is 4. The pause can also break the output stream of a waiting `run`. This comes from reading the code. Nobody has tested whether macOS corrects the guest's clock, or whether a workload still runs after the wake. The guest checks on its supervisor every 5 seconds. If the guest wakes well before the supervisor, it closes their connection, and the supervisor turns the workload off.
 
 ## Prevention
 

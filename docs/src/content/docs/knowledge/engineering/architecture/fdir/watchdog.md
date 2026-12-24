@@ -1,0 +1,129 @@
+---
+type: Architecture
+title: The watchdog
+description: How a small separate program notices that the server hangs or is gone, what it does about it, and which agent it starts when the server stays down.
+x-afakt-id: 01majd78yaezbay4hgw8v2fds3
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T21:34:23Z"
+tags: [afakt, faults, architecture]
+sidebar: {label: Watchdog, order: 7}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# The watchdog
+
+<!-- cspell:words WATCHDOG SIGQUIT launchd -->
+
+The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer. Nobody has built it yet.
+
+Decisions exist for these points, and the rest of this page is a proposal:
+
+- It's a separate program on the server's computer.
+- It may restart a server that hangs, at most once in an hour.
+- It starts [an agent](#the-agent-that-it-starts) when the server stays down. That agent works outside a workload.
+- [`afakt-observer`](observer.md), on another computer, notices when nothing comes from the watchdog anymore.
+
+## Reasons for a separate program
+
+**The computer's service manager isn't enough.** It starts the server again after a crash. A server that hangs is still running, though:
+
+| System | Restarts a service that ended | Restarts one that hangs |
+| --- | --- | --- |
+| Linux, with systemd | Yes | [Only if the service sends regular signs of life](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) |
+| macOS, with launchd | Yes | Its manual has nothing about it |
+| Windows | [Yes](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_failure_actionsw) | Its documentation has nothing about it |
+
+**It shares as little as possible with the server.** It doesn't need a database, Temporal, or a message bus, and it isn't a command of `afakt`. A bug that stops the server then can't stop the watchdog as well.
+
+**It seldom changes,** because workloads, agents, and faults aren't part of it.
+
+**The fault manager stays in the server.** It needs the database, the fault catalog, the connections to the workers, and a way to start agents. In the watchdog, all that could make the watchdog hang as well. Permits would also have to come from another program, for each piece of new work.
+
+## Why on the same computer
+
+Only a program on that computer can restart the server without a way in from outside, and a login that lets one computer repair another is a risk of its own. There's a second reason. Seen from another computer, a server that hangs looks the same as a broken network.
+
+Kubernetes splits the work in the same way. On each node, an agent [restarts containers](https://kubernetes.io/docs/concepts/workloads/pods/probes/), and the control plane notices when [a node stops sending its heartbeat](https://kubernetes.io/docs/concepts/architecture/nodes/#node-heartbeats).
+
+**Computers with a worker need a watchdog too (proposed).** `afakt-worker` is a program of its own, also next to a server. The server notices when a worker on another computer hangs, but it can't restart that worker. Running workloads go on during the restart, because each one has its own supervisor.
+
+## What it checks
+
+| Question | Asks | If the answer is no |
+| --- | --- | --- |
+| Is the server alive? | `/healthz`, every 10 seconds | After a minute, it restarts the server |
+| Can the server work? | `/readyz`, every 10 seconds | After 5 minutes, it raises an alarm. It doesn't restart anything, and doesn't start an agent. |
+| Is the worker alive? | The worker's own `/healthz` | After a minute, it restarts the worker, and tells the server |
+
+**Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. If it can't start an agent without the database, it tells the watchdog to do it (proposed). That way, only one of them does.
+
+**`/healthz` has to mean something.** A server can answer requests while one of its parts hangs. For that reason, each part that the server can't do without, such as the fault manager, gives a regular sign of life. If one is missing, the fault manager first restarts only that part, because a restart of the server also ends the jobs in the built-in Temporal. `/healthz` fails if that didn't help, or if the fault manager itself hangs. Its own parts aren't dependencies, so this agrees with `go-service-002`. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
+
+## Restart steps
+
+1. **It saves the evidence.** On Linux and macOS it sends the signal `SIGQUIT`, and a Go program then [writes what each part is doing, and ends](https://pkg.go.dev/os/signal). Windows needs another way.
+2. **After 10 seconds, if the server is still there,** it ends it by force.
+3. **The service manager starts it again.** The watchdog never starts the server itself, so there's only one that does.
+4. **Once the server is ready, it hears why** from the watchdog. The fault then shows in the history, as `server-hangs`.
+
+**This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
+
+**The watchdog restarts the server at most once in an hour.** If the server hangs again before that, the watchdog raises an alarm and starts the agent. The limit counts for that agent too. After it, a restart needs a person's yes. The count is in a file.
+
+**It can start in observe mode,** as [each new action](recovery.md#trying-out-a-new-action) does.
+
+## The agent that it starts
+
+For most alarms, the server starts an agent. When it's down, the watchdog does.
+
+A person gets the alarm at the same moment, even if no agent can start.
+
+**This agent works outside a workload.** Inside one, even with `--local`, it couldn't see the computer that it has to repair. The LLM gateway is down too, and that leaves a direct connection to the vendor.
+
+**Claude does this job, with a token of its own.** The command `claude setup-token` makes one that [lasts a year](https://code.claude.com/docs/en/authentication) and uses a subscription. Because the secrets service is down as well, the token is in the computer's own credential store. Once a day, the watchdog checks that it still works. A month before it ends, the watchdog reports a fault, and a person makes a new one.
+
+| Allowed | Actions |
+| --- | --- |
+| By itself | Read afakt's logs, state, and disk use. Restart the server, within the same limit of once in an hour. Clear afakt's caches. |
+| After a person says yes | Go back to the previous version. Stop running workloads. Change settings. |
+| Never | Delete data. Read other secrets. Change permissions or alarm definitions. Touch anything outside afakt. |
+
+**A user account of its own enforces this.** Rules for shell commands in Claude Code [aren't a security boundary](https://code.claude.com/docs/en/permissions). The account can read afakt's logs and state, but none of its other files. For each allowed action there's one fixed command. The commands of the second row need a person's yes each time. Only one agent runs at once, for at most 30 minutes, and its full record goes into the history when the server is back.
+
+## Its alarm
+
+The alarm can't lead through the server. How it's delivered belongs to alarm management, which has no design yet.
+
+## Planned stops
+
+An update or a person may stop the server on purpose. The program that does it tells the watchdog for how long, at most 10 minutes. After that, the watchdog checks again by itself, so nobody can forget to turn it back on.
+
+## Who watches the watchdog
+
+- **The service manager** starts it again if it crashes.
+- **The server** notices if nothing comes from it anymore, and reports `watchdog-silent`. In this way, each of them watches the other.
+- **[`afakt-observer`](observer.md)** notices if neither of them runs, such as when the computer is off.
+
+## Where it isn't needed
+
+| Place | What does its job |
+| --- | --- |
+| A server in Kubernetes | [Its own checks](https://kubernetes.io/docs/concepts/workloads/pods/probes/) of `/healthz` and `/readyz` |
+| A workload supervisor | Its worker |
+| `afakt` with `--local` | Nothing. There's no server. |
+
+## Tests that have to pass
+
+- A server that hangs is running again within two minutes, and the evidence is there.
+- A part of the server that's stuck, and that a restart of this part doesn't help, makes `/healthz` fail.
+- Without a database, the watchdog raises an alarm, and doesn't restart the server.
+- A server that hangs again right after its restart leads to an alarm, and not to a second restart.
+- Running workloads go on during all this.
+- When the server can't start, an agent starts, and a person gets the alarm even if that fails.
+- The agent can't restart the server a second time in an hour without a person's yes.
+- The agent's account can't read a secret, delete data, or run a command that isn't on its list.
+- When someone ends the watchdog, it comes back. When it stays away, the server reports it.

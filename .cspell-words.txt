@@ -4,6 +4,7 @@ addopts
 adjtimex
 adrs
 afakt
+afaktup
 afenc
 afixture
 ahosts
@@ -102,8 +103,11 @@ CLOEXEC
 closefd
 cmark
 cmdlines
+cmdutil
+cmdutiltest
 cmerged
 cocogitto
+codeberg
 colorjs
 commondir
 compgen
@@ -171,6 +175,7 @@ dunder
 dupl
 edns
 egid
+elkjs
 elts
 endfor
 ENOENT
@@ -420,6 +425,7 @@ netplan
 networkd
 newlen
 nftables
+nilaway
 nilfunc
 nistp
 nkeys
@@ -577,6 +583,7 @@ redirections
 refmap
 refspec
 refspecs
+releasefeed
 remerge
 regclass
 regedit
@@ -623,6 +630,7 @@ sctp
 Sddl
 sdists
 seccomp
+secretprovider
 Segoe
 selectattr
 SERVFAIL
@@ -796,6 +804,7 @@ userspace
 usetesting
 vararg
 vcpus
+vendortool
 virbr
 virsh
 virt
@@ -838,3 +847,4 @@ ZDOTDIR
 zizmor
 zqxw
 ziglang
+svid

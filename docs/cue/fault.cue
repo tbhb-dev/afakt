@@ -13,7 +13,6 @@ import "list"
 	#Common...
 	type:                             "Fault"
 	"x-afakt-fault-status"~(status)!: #Approval
-	"x-afakt-fault-area"!:            "workloads" | "launches" | "llm-gateway" | "workers" | "server"
 	"x-afakt-fault-step"!:            #Slug
 
 	// The code is in place, but nothing in afakt starts it yet.
@@ -39,17 +38,25 @@ import "list"
 		file!:  =~"^[a-z][A-Za-z0-9_./-]*$"
 		names?: [_, ...] & list.UniqueItems() & [...=~"^[A-Za-z_][A-Za-z0-9_]*$"]
 	}]
-	"x-afakt-relations"?: #Relations & {#type: "Fault", #retired: status == "retired"} & {"can-cause"?: [...=~"^\(#PageFile)"]}
+	// The one system that handles it. //docs:faults_test checks that the system exists.
+	"x-afakt-relations"!: #Relations & {#type: "Fault", #retired: status == "retired"} & {
+		"handled-by"!: [=~"^(\\.\\./)+systems/[^/]+\\.yaml$"]
+		"can-cause"?: [...=~"^\(#PageFile)"]
+	}
 }
 
-if frontmatter.type == "Fault" {
+pages: "Fault": {
 	frontmatter: #Fault
 	outline: {
 		preamble: []
-		headings: [{level: 1, title: frontmatter.title, blocks: ["table", "paragraph", ...]}, ...{level: >=2}]
-		sections: [for h in outline.headings if h.level == 2 {h.title}]
 		sections: ["Effect", "Cause", "Prevention", "Detection", "Handling"]
-		handling: [for h in outline.headings if h.level == 3 {h.title}]
 		handling: ["What afakt does", "What to do", "Not built yet"]
+	}
+	if frontmatter.title != _|_ {
+		outline: {
+			headings: [{level: 1, title: frontmatter.title, blocks: ["table", "paragraph", ...]}, ...{level: >=2}]
+			sections: [for h in outline.headings if h.level == 2 {h.title}]
+			handling: [for h in outline.headings if h.level == 3 {h.title}]
+		}
 	}
 }

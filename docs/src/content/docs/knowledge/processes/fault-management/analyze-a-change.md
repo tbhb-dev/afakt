@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b34fe8nb1rgf5gc9xzpe
 x-afakt-procedure-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T18:03:07Z"
+  at: "2026-12-24T02:09:23Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -61,7 +61,7 @@ Use something else in these cases:
 10. Sort each finding with [the table of findings](fault-pages.md#fault-or-defect). A condition that afakt handles well is still a fault, so keep it. Then group the faults into [one page for each condition](fault-pages.md#one-page-for-each-condition).
 11. Search the fault pages for each one. If a page covers it, add your cause to that page.
 12. Search the open issues and the open pull requests, once each. Read the pull requests that change the same files, because a title doesn't say everything that a fix covers.
-13. Write a page for each new fault. Give it the response and the scores that are true now. Missing handling goes under Not built yet. Look in the design first, and don't make up a plan.
+13. Write a page for each new fault. Give it [its system](fault-pages.md#the-system), and the response and the scores that are true now. Missing handling goes under Not built yet. Look in the design first, and don't make up a plan.
 14. File a defect for each thing that's wrong in the code. If it's about a fault, link the fault's page from the issue. If GitHub refuses the issue, put its title and text in the pull request, and ask the reviewer to file it.
 15. Check the pages. Put them in the same pull request as the change, or in one of their own if there's no change.
 

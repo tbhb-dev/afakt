@@ -31,15 +31,23 @@ function exportPage(file: string, source: string) {
       blocks.push(node.type)
     }
   }
-  return JSON.stringify({ frontmatter: parse(header[1]!), outline: { preamble, headings } })
+  return { frontmatter: parse(header[1]!), outline: { preamble, headings } }
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "relations", "process", "rfc", "architecture", "fault"].map(name => `docs/cue/${name}.cue`)
+const schemas = readdirSync("docs/cue").filter(name => name.endsWith(".cue")).sort().map(name => join("docs/cue", name))
+
+const exported = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in pages {name}]"], { encoding: "utf8" })
+if (exported.error) throw exported.error
+assert.equal(exported.status, 0, exported.stderr)
+const specialized = new Set<string>(JSON.parse(exported.stdout))
 
 function vet(file: string, source: string) {
-  const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
-    input: exportPage(file, source),
+  const page = exportPage(file, source)
+  const type = page.frontmatter?.type
+  const schema = specialized.has(type) ? `pages[${JSON.stringify(type)}]` : "generic"
+  const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-", "-d", schema], {
+    input: JSON.stringify(page),
     encoding: "utf8",
   })
   if (result.error) throw result.error
@@ -55,6 +63,22 @@ for (const name of pages) {
 }
 
 console.log(`Validated ${pages.length} docs pages with CUE`)
+
+// Every page schema must be readable without a page; types with expected sections expose a list.
+const unreadable: string[] = []
+for (const name of specialized) {
+  const result = spawnSync(cue, ["export", ...schemas, "-e", `pages[${JSON.stringify(name)}].outline.sections`], {
+    encoding: "utf8",
+  })
+  if (result.error) throw result.error
+  if (result.status === 0) {
+    const sections = JSON.parse(result.stdout)
+    assert.ok(Array.isArray(sections) && sections.every(s => typeof s === "string"), `${name}: outline.sections`)
+  } else if (!/^undefined field: sections:(?:\n    .*)*$/.test(result.stderr.trim())) {
+    unreadable.push(`${name}: ${result.stderr.trim()}`)
+  }
+}
+assert.deepEqual(unreadable, [])
 
 // Run fixtures through the same parser and CUE dispatch as the site.
 const standard = `---
@@ -127,6 +151,10 @@ assert.throws(
   () => vet("label.mdx", index.replace("Overview", "Other") + "- Example"),
   /label\.mdx: frontmatter.sidebar.label/,
 )
+
+const overview = index.replace("type: Index", "type: Overview")
+vet("overview.md", overview)
+assert.throws(() => vet("overview.md", overview.replace("status: draft\n", "")), /frontmatter\.status.*required/)
 
 const threat = `---
 type: Threat
@@ -210,7 +238,7 @@ A summary.
 ## Source files
 `
 vet("control.md", control)
-const cve = "https://www.cve.org/CVERecord?id=CVE-2024-1234"
+const cve = '"https://www.cve.org/CVERecord?id=CVE-2024-1234"'
 vet("control.md", control.replace("example.md]", `example.md, ${cve}]`))
 for (const [from, to, message] of [
   ["x-afakt-tested: automated", "x-afakt-tested: yes", /x-afakt-tested/],
@@ -400,7 +428,6 @@ description: A sample fault.
 x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
 x-afakt-fault-status: draft
 generated: {by: claude-code/claude-opus-5-6, at: "2026-12-22T19:00:00Z"}
-x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -410,13 +437,13 @@ x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: assumed
 x-afakt-tests: [{test: internal/a_test.go#TestA, shows: stand-in}]
 x-afakt-code: [{file: internal/a.go, names: [Run]}]
-x-afakt-relations: {can-cause: [other.md]}
+x-afakt-relations: {handled-by: [../systems/server.yaml], can-cause: [other.md]}
 ---
 # Example
 
-| Area |
+| System |
 | --- |
-| Server |
+| [Server](../systems/server.yaml) |
 
 A condition.
 
@@ -445,9 +472,15 @@ for (const [source, want] of [
   [fault.replace(/x-afakt-fault-response.*\n/, ""), /x-afakt-fault-response.*required/],
   [fault.replace("a_test.go#TestA", "a.go#TestA"), /x-afakt-tests/],
   [fault.replace("can-cause", "causes"), /causes.*not allowed/],
+  [fault.replace("handled-by: [../systems/server.yaml], ", ""), /handled-by.*required/],
+  [fault.replace("handled-by: [../systems/server.yaml]", "handled-by: [../systems/server.yaml, ../systems/worker.yaml]"), /handled-by/],
+  [fault.replace("../systems/server.yaml", "../systems/server.md"), /handled-by/],
+  [fault.replace("x-afakt-fault-step: run", "x-afakt-fault-step: run\nx-afakt-fault-area: server"), /x-afakt-fault-area.*not allowed/],
   [fault.replace("## Prevention\n\n", ""), /outline\.sections/],
   [fault.replace("### What to do\n\n", ""), /outline\.handling/],
   [fault.replace("# Example\n", "# Another title\n"), /outline\.headings/],
+  [fault.slice(0, fault.indexOf("# Example")), /outline\.headings/],
+  [fault.replace("| System |\n| --- |\n| [Server](../systems/server.yaml) |\n\n", ""), /outline\.headings/],
   [fault.replace("status: draft", "status: draft\nx-afakt-issues: [1]"), /x-afakt-issues.*not allowed/],
 ] as const) assert.throws(() => vet("fault.md", source), want)
 

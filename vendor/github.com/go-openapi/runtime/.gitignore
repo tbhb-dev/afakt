@@ -1,0 +1,8 @@
+*.out
+*.cov
+.idea
+.env
+.mcp.json
+go.work
+go.work.sum
+.worktrees/

@@ -7,7 +7,7 @@ sidebar:
 description: Create, use, list, view, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code
@@ -59,6 +59,8 @@ Network
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
+
+The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. A guest that doesn't answer keeps running.
 
 ## Commands
 
@@ -120,7 +122,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : Supervisor logs.
 
 `~/Library/Caches/dev.afakt/`
-: Downloaded images, and under `images/` the read-only disk of each container image.
+: Downloaded images, and under `images/` the read-only disk of each container image. [`create`](afakt-workload-create.1.md) and `run` keep this folder under 50 GB.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.

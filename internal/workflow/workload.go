@@ -18,7 +18,7 @@ const AgentQueue = "agents"
 
 // WorkloadCreate provisions an independent workload on the embedded worker. A
 // failed or cancelled boot ends Lost. If the guest's destruction can't be
-// confirmed, the row stays Releasing and this workflow retries until it is. A
+// confirmed, the row stays Terminating and this workflow retries until it is. A
 // create whose row the store refuses fails without one.
 func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	const attempts, heartbeat, attempt = 3, 30 * time.Second, 3 * time.Minute

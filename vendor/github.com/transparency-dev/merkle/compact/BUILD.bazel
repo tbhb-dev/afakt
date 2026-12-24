@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "compact",
+    srcs = [
+        "nodes.go",
+        "range.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/transparency-dev/merkle/compact",
+    importpath = "github.com/transparency-dev/merkle/compact",
+    visibility = ["//visibility:public"],
+)

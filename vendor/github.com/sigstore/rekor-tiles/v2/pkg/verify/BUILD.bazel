@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "verify",
+    srcs = ["verify.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor-tiles/v2/pkg/verify",
+    importpath = "github.com/sigstore/rekor-tiles/v2/pkg/verify",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1:rekor",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/internal/safeint",
+        "//vendor/github.com/transparency-dev/formats/log",
+        "//vendor/github.com/transparency-dev/merkle/proof",
+        "//vendor/github.com/transparency-dev/merkle/rfc6962",
+        "//vendor/golang.org/x/mod/sumdb/note",
+    ],
+)

@@ -28,6 +28,7 @@ def vale_test(
         config = ".vale.ini",
         packages = {},
         include = ["*.md"],
+        baseline = None,
         tool = Label("@afakt_rules_vale//:vale"),
         **kwargs):
     """Lints prose with Vale, offline, against pinned style packages.
@@ -37,6 +38,8 @@ def vale_test(
     `sha256`, one per `Packages` URL in the config), and the test syncs from
     them with vale's own `vale sync`. The files to lint are picked before the sync, so the synced styles
     are never linted themselves. Keep the synced directories out of `srcs`.
+
+    Every alert at the config's `MinAlertLevel` or above fails, a warning too.
 
     The shared public vocabulary is added alongside the project vocabularies
     in the scratch tree. Accepted entries also accept a possessive suffix.
@@ -51,13 +54,15 @@ def vale_test(
             order of the config's `Packages` list.
         include: bash `[[ == ]]` patterns, matched against each file's
             tree-relative path and its basename, of the files to lint.
+        baseline: Path in `srcs` of a list of files that may have alerts, as
+            "COUNT PATH" lines. A listed file fails when it has more alerts than that.
         tool: The vale binary. Its basename must be `vale`.
         **kwargs: Passed to `tree_check_test`.
     """
     cache_files = dict(kwargs.pop("cache_files", {}))
     cache_files[Label("//lint/vocabulary:words.txt")] = "vale/words.txt"
     cache_files[Label("//lint/vocabulary:vale.txt")] = "vale/accept.txt"
-    include_args = []
+    include_args = ["--baseline", baseline] if baseline else []
     for pattern in include:
         include_args += ["--include", pattern]
     tree_check_test(

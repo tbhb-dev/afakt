@@ -6,6 +6,7 @@ import { getCollection } from "astro:content"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
 import { plain, requirement } from "../../../../records/model"
+import { COMES_FROM } from "../../../../records/target"
 
 export async function getStaticPaths() {
   return (await getCollection("requirements")).map(entry => ({ params: { id: entry.id }, props: { entry } }))
@@ -22,8 +23,8 @@ const headings = [
   <p><Prose text={reason} /></p>
   <dl class="requirement">
     <dt>Part of afakt</dt>
-    <dd>{part.map(({ title, href }, i) => <>{i > 0 && " › "}<a {href}>{title}</a></>)}</dd>
-    <dt>Comes from</dt>
+    <dd>{part.map(({ title, page }, i) => <>{i > 0 && " › "}<a href={page}>{title}</a></>)}</dd>
+    <dt>{COMES_FROM}</dt>
     {origins.map(({ kind, text, href }) => (
       <dd>{kind}: {href ? <a {href}><Prose {text} /></a> : <Prose {text} />}</dd>
     ))}

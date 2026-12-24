@@ -7,7 +7,7 @@ sidebar:
 description: The configuration files that the afakt server and worker read.
 tags: [afakt, cli, configuration]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -85,6 +85,9 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 `postgres_url`
 : The PostgreSQL database to use. It can contain a password, but `AFAKT_POSTGRES_PASSWORD_FILE` keeps the password out of this file. The worker ignores this key.
 
+`postgres_direct_url`
+: The same database, reached without a connection pooler. Only the server uses it, for its lock. See [afakt-server-start(1)](afakt-server-start.1.md#description).
+
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDENTIALS_FILE` keeps them out of this file. The worker ignores this key.
 
@@ -101,7 +104,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket. On Linux the path can take at most 107 bytes.
+: An absolute path to a Unix socket that serves the same API, and the [routes for secrets](afakt-server-start.1.md#description). Without this key, there's no socket. On Linux the path can take at most 107 bytes.
 
 `unauthenticated_binds`
 : The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Whatever the list says, the server refuses a public address.

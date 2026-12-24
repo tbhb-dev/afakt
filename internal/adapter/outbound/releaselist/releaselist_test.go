@@ -29,7 +29,11 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 )
 
-const day, incomplete = 24 * time.Hour, "published list is incomplete"
+const (
+	day        = 24 * time.Hour
+	incomplete = "published list is incomplete"
+	testCommit = "0123456789abcdef0123456789abcdef01234567"
+)
 
 // fixture is one list, served over HTTP to a client that remembers what it saw.
 type fixture struct {
@@ -96,7 +100,7 @@ func (f *fixture) sign(root *metadata.Metadata[metadata.RootType]) {
 
 func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
 	release := releaselist.Release{
-		Version: "v0.1.0-dev", Commit: "abc1234", Sequence: sequence,
+		Version: "v0.1.0-dev", Commit: testCommit, Sequence: sequence,
 		Identity: "https://example.test/release", Platforms: map[string]releaselist.Platform{},
 	}
 	// One artifact holds every platform's bundle.
@@ -309,6 +313,7 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 		f.sign(root)
 	}
 
+	changed := rewrite("dev", 1, testCommit, strings.Repeat("f", 40))
 	future := func(f *fixture) {
 		name := fmt.Sprintf("%s/metadata/%d.dev.json", f.dir, time.Now().Add(2*day).Unix())
 		check(f.t, os.WriteFile(name, []byte("half"), 0o600))
@@ -323,7 +328,7 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 		"lower sequence":    {none, 0, 1, "sequence is not higher"},
 		"other digest":      {none, 0, 2, "sequence is not higher"},
 		"other key":         {otherKey, 0, 3, "sign "},
-		"changed release":   {rewrite("dev", 1, "abc1234", "def5678"), 0, 3, "Verifying targets failed"},
+		"changed release":   {changed, 0, 3, "Verifying targets failed"},
 		"old dev file":      {rewrite("dev", 0, "", ""), 0, 3, incomplete},
 		"old snapshot file": {rewrite("snapshot", 0, "", ""), 0, 3, incomplete},
 		"edited timestamp":  {repoint("timestamp.json", "snapshot.json"), 0, 3, incomplete},

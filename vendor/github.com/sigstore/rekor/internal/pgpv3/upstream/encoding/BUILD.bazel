@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "encoding",
+    srcs = ["mpi.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/internal/pgpv3/upstream/encoding",
+    importpath = "github.com/sigstore/rekor/internal/pgpv3/upstream/encoding",
+    visibility = ["//vendor/github.com/sigstore/rekor:__subpackages__"],
+)

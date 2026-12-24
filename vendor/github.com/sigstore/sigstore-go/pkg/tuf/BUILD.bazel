@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tuf",
+    srcs = [
+        "client.go",
+        "config.go",
+        "options.go",
+    ],
+    embedsrcs = [
+        "repository/pqc_staging_root.json",
+        "repository/root.json",
+        "repository/staging_root.json",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/pkg/tuf",
+    importpath = "github.com/sigstore/sigstore-go/pkg/tuf",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/sigstore-go/pkg/util",
+        "//vendor/github.com/sigstore/sigstore/pkg/httpretry",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/config",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/fetcher",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/updater",
+    ],
+)

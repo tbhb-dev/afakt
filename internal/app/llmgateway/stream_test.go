@@ -4,6 +4,7 @@
 package llmgateway_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -26,7 +27,9 @@ var errStatusLine = errors.New("malformed status line")
 
 type provider func(context.Context, port.ModelRequest) (port.ModelResponse, error)
 
-func (p provider) Send(ctx context.Context, r port.ModelRequest) (port.ModelResponse, error) {
+func (p provider) Send(
+	ctx context.Context, _ port.ModelScope, r port.ModelRequest,
+) (port.ModelResponse, error) {
 	return p(ctx, r)
 }
 
@@ -35,6 +38,13 @@ func answers(header http.Header, body io.Reader) provider {
 		return port.ModelResponse{
 			Status: http.StatusOK, Header: header, Body: io.NopCloser(body),
 		}, nil
+	}
+}
+
+func binding() llmgateway.Binding {
+	return llmgateway.Binding{
+		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+		Profile: "profile",
 	}
 }
 
@@ -48,18 +58,21 @@ type received struct {
 	header http.Header
 	body   string
 	err    error
+	log    string
 }
 
 // serve sends one request through a real server.
 func serve(t *testing.T, upstream provider, http2 bool, message string) received {
 	t.Helper()
 
-	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler))
+	var log bytes.Buffer
+
+	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.NewTextHandler(&log, nil)))
 	done := make(chan struct{})
 	handle := func(writer http.ResponseWriter, r *http.Request) {
 		defer close(done)
 
-		forwarder.Forward(r.Context(), writer, r.Body, token)
+		forwarder.Forward(r.Context(), writer, r.Body, token, binding())
 	}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(handle))
 	server.EnableHTTP2 = http2
@@ -89,7 +102,14 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 
 	<-done
 
-	return received{response.StatusCode, response.Header, string(body), readErr}
+	logged := log.String()
+	if strings.Count(logged, "\n") != 1 || strings.Contains(logged, token) ||
+		strings.Contains(logged, errStatusLine.Error()) ||
+		!strings.Contains(logged, "workload_id=workload profile=profile") {
+		t.Fatalf("unexpected request log %q", logged)
+	}
+
+	return received{response.StatusCode, response.Header, string(body), readErr, logged}
 }
 
 func TestForwardAnswers(t *testing.T) {
@@ -103,15 +123,20 @@ func TestForwardAnswers(t *testing.T) {
 		}
 
 		header := http.Header{
-			"Retry-After": {"3"}, "Afakt-Gateway-Error": {"forged"},
+			"Retry-After": {"3"}, "Afakt-Llm-Gateway-Error": {"forged"},
 		}
 
 		return answers(header, strings.NewReader("answer"))(ctx, sent)
 	})
 
 	got := serve(t, upstream, true, harness())
-	if got.err != nil || got.body != "answer" || got.header.Get("Afakt-Gateway-Error") != "" {
+	if got.err != nil || got.body != "answer" || got.header.Get("Afakt-Llm-Gateway-Error") != "" {
 		t.Fatalf("body %q, header %v, error %v", got.body, got.header, got.err)
+	}
+
+	if !strings.Contains(got.log, "outcome=ok") ||
+		!strings.Contains(got.log, "request_bytes=17 response_bytes=6") {
+		t.Errorf("log %q", got.log)
 	}
 
 	if got.header.Get("Retry-After") != "3" {
@@ -144,7 +169,8 @@ func TestForwardRefuses(t *testing.T) {
 	} {
 		got := serve(t, test.upstream, false, test.message)
 		if got.err != nil || got.status != test.status ||
-			got.header.Get("Afakt-Gateway-Error") != test.code ||
+			got.header.Get("Afakt-Llm-Gateway-Error") != test.code ||
+			!strings.Contains(got.log, "reason="+test.code) ||
 			!strings.HasPrefix(got.body, `{"type":"error",`) || strings.Contains(got.body, token) {
 			t.Errorf("%s: status %d, body %q, error %v", name, got.status, got.body, got.err)
 		}
@@ -161,7 +187,8 @@ func TestForwardCuts(t *testing.T) {
 			echoed:         {left: []string{"data: 1", token}, end: io.EOF},
 		} {
 			got := serve(t, answers(http.Header{}, body), http2, harness())
-			if got.err == nil || strings.Contains(got.body, token) {
+			if got.err == nil || strings.Contains(got.body, token) ||
+				!strings.Contains(got.log, "outcome="+name) {
 				t.Errorf("%s, HTTP/2 %v: body %q, error %v", name, http2, got.body, got.err)
 			}
 		}
@@ -275,7 +302,7 @@ func forwardBlocked(t *testing.T, state blocked, cancelAfter time.Duration) (tim
 	func() {
 		defer func() { cut = recover() != nil }()
 
-		forwarder.Forward(ctx, writer, request, token)
+		forwarder.Forward(ctx, writer, request, token, binding())
 	}()
 
 	return time.Since(start), cut

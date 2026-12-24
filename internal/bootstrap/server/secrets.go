@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package server
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
+)
+
+const (
+	defaultDeployment = "default"
+	lockCheckInterval = 15 * time.Second
+)
+
+// memoryLock is the lock of an in-memory SQLite database, which no other process shares.
+type memoryLock struct{}
+
+func (memoryLock) Held(context.Context) error { return nil }
+func (memoryLock) Release() error             { return nil }
+
+// noLock stands for the lock of a server that reaches PostgreSQL only through a
+// pooler. Whatever needs the lock is unavailable.
+type noLock struct{ memoryLock }
+
+func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
+
+//nolint:ireturn // Returns SQLite, PostgreSQL, in-memory, or no lock.
+func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
+	if cfg.PostgresURL != "" {
+		return lockVia(ctx, log, cfg)
+	}
+
+	if cfg.Folders.Store == "" {
+		return memoryLock{}, nil
+	}
+
+	if !filepath.IsAbs(cfg.Folders.Store) {
+		return nil, fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
+	}
+
+	err := config.PrepareDirectory(cfg.Folders.Store)
+	if err != nil {
+		return nil, fmt.Errorf("create workload state: %w", err)
+	}
+
+	//nolint:wrapcheck // Callers wrap with server context.
+	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+}
+
+// lockVia takes the lock over the direct address, or else over the only one.
+//
+//nolint:ireturn // As lockServer.
+func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
+	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
+	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
+
+	if cfg.PostgresDirectURL == "" && errors.Is(err, postgres.ErrPooled) {
+		log.WarnContext(ctx, "secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
+
+		return noLock{memoryLock{}}, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
+	}
+
+	return lock, nil
+}
+
+// startSecrets wires the database records and audit log into the secrets service
+// and runs Recover before the server serves requests. Store failures are warned
+// and do not stop the server; a lost lock or broken audit log is fatal. Without
+// the lock, an orphaned value looks like one that another server is creating,
+// so such a server leaves it.
+func startSecrets(
+	ctx context.Context, log *slog.Logger, sql postgres.Store,
+	lock port.ServerLock, values port.SecretValueStore,
+) (*secrets.Service, error) {
+	service := secrets.New(sql, values, sql, lock, log, defaultDeployment)
+	if _, none := lock.(noLock); none {
+		return service, nil
+	}
+
+	err := service.Recover(ctx)
+	if errors.Is(err, port.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
+		return nil, fmt.Errorf("recover secrets: %w", err)
+	}
+
+	if err != nil {
+		log.WarnContext(ctx, "secret recovery incomplete", "error", err)
+	}
+
+	return service, nil
+}
+
+// watchLock polls lock.Held at interval, also when idle, and cancels the server
+// context as soon as the lock is lost.
+func watchLock(
+	ctx context.Context, cancel context.CancelFunc, lock port.ServerLock,
+	interval time.Duration, log *slog.Logger,
+) (func(), func() error) {
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	var lost atomic.Pointer[error]
+
+	go func() {
+		defer close(done)
+
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-watchCtx.Done():
+				return
+			case <-ticker.C:
+				err := lock.Held(watchCtx)
+				if err != nil {
+					lost.Store(&err)
+					log.ErrorContext(watchCtx, "server lock lost", "error", err)
+					cancel()
+
+					return
+				}
+			}
+		}
+	}()
+
+	return func() { stopWatch(); <-done }, func() error {
+		if ptr := lost.Load(); ptr != nil {
+			return *ptr
+		}
+
+		return nil
+	}
+}

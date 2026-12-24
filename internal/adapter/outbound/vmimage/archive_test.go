@@ -62,7 +62,7 @@ func TestArchive(t *testing.T) {
 
 		dir := t.TempDir()
 
-		digest, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, dir)
+		digest, _, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, dir)
 		if digest != manifest.Digest.String() {
 			t.Fatal(digest, err)
 		}
@@ -129,7 +129,7 @@ func TestRejectedArchives(t *testing.T) {
 
 			registry, fetcher, manifest, layer := publishVM(t, test.files)
 
-			_, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
+			_, _, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
 			if err == nil || !strings.Contains(err.Error(), test.want) ||
 				!strings.Contains(err.Error(), manifest.Digest.String()) {
 				t.Fatalf("accepted: %v", err)
@@ -158,9 +158,61 @@ func TestRejectedArchiveLayers(t *testing.T) {
 	} {
 		registry.Tag(vmRepository, "latest", registry.Manifest(t, config, layers...))
 
-		_, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
+		_, _, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", want, err)
 		}
+	}
+}
+
+// Unpack takes an archive that's already on disk, and verifies it as a fetch does.
+func TestUnpack(t *testing.T) {
+	t.Parallel()
+
+	good := vmimagetest.VMFiles(vmArch)
+	whole := vmimagetest.Tar(t, good)
+	damaged := bytes.Replace(whole, []byte("kernel image"), []byte("kernel imagE"), 1)
+
+	cases := map[string]struct {
+		archive []byte
+		arch    string
+		want    string
+	}{
+		"whole":              {whole, vmArch, ""},
+		"wrong architecture": {whole, "amd64", "the architecture isn't amd64"},
+		"damaged contents":   {damaged, vmArch, "the checksums don't match"},
+		// Past two headers and the first file, so it ends inside the second one.
+		"truncated": {whole[:1540], vmArch, "unexpected EOF"},
+		"not a tar": {bytes.Repeat([]byte("x"), 1024), vmArch, "read the archive"},
+	}
+
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			archive, dir := filepath.Join(t.TempDir(), "vm.tar"), t.TempDir()
+
+			err := os.WriteFile(archive, test.archive, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = vmimage.Unpack(archive, test.arch, dir)
+
+			switch {
+			case test.want == "":
+				data, readErr := os.ReadFile(filepath.Join(dir, "kernel")) //nolint:gosec // Ours.
+				if err != nil || string(data) != "kernel image" {
+					t.Fatalf("kernel: %q, %v, %v", data, err, readErr)
+				}
+			case err == nil || !strings.Contains(err.Error(), test.want):
+				t.Fatalf("Unpack = %v, want %q", err, test.want)
+			}
+		})
+	}
+
+	err := vmimage.Unpack(filepath.Join(t.TempDir(), "absent"), vmArch, t.TempDir())
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an absent archive: %v", err)
 	}
 }
