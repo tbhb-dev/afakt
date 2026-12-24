@@ -277,7 +277,7 @@ Later, the same method works for services such as a package registry. A program 
 To read a request, the proxy has to be the other end of the encrypted session. The guest must trust it for that.
 
 1. The supervisor makes a certificate authority for each boot of a workload. Its key stays in the supervisor's memory, and is gone when the virtual machine stops.
-2. Its certificate goes into the boot files. [Container images](container-images.md) describes how it gets into the containers.
+2. Its certificate goes to the guest in [`container.create`](vm-control-api.md#containers), and not in the boot files. Both ends refuse anything but the one certificate, so the key can't go with it. In the container, it's a file on the scratch disk, which is new for each boot. [Container images](container-images.md#certificates) has the details.
 3. When the proxy needs a certificate for a name, it asks the supervisor, which signs one for this name and a short time. The proxy never gets the authority's key.
 
 - **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. The list can't change until the next boot. [Network policies](network-policies.md) says what happens to a name that comes later.
