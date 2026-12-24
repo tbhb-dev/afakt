@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person prunes VM images
   system: vmimage command
-  shall: remove each unused image, other than the newest
+  shall: remove each unused image, other than the one that this afakt starts by default
 x-afakt-reason: Each release adds an image, and the disk also holds everything else that the computer is for.
 x-afakt-relations:
   derived-from:
@@ -21,7 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: An old image with a workload is still there.
-  keeps-newest:
+  keeps-its-own:
     method: test
     level: part
-    shows: The newest image is still there, without any workload.
+    shows: An older afakt prunes on a computer that also has a newer image. Its own image is still there, and `create --offline` works.

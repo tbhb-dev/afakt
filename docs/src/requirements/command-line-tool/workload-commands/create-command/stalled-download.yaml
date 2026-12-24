@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A download that takes 20 minutes at a steady rate succeeds.
+  somebody-else-in-between:
+    method: test
+    level: part
+    shows: A download stops in the middle, and then a `create` from another image succeeds. The next try of the first `create` continues from the same place.
