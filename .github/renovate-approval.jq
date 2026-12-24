@@ -45,6 +45,15 @@ def img_match: first((capture("^(?<p> *(- )?(?:image: )?[A-Za-z0-9_.-]+(?:/[A-Za
 def dig_match: first(capture("^(?<p> *(?:sha256|integrity) *= \")(?<v>[A-Za-z0-9+/=-]*)(?<s>\".*)$"), capture("^(?<p> *digest *= \")(?<v>sha256:[0-9a-f]{64}|)(?<s>\".*)$"), null);
 def rel_match: first(capture("^(?<p> *(?:urls? = \\[?\")?https://github.com/(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/download/)(?<t>" + version + ")/(?<f>[^ \"']+)(?<s>[\"']?[\\],]? *)$"), null);
 def dugite_norm($t): first(capture("^dugite-native-(?<fv>v[0-9]+(\\.[0-9]+)+)-[0-9a-f]{7,40}(?<e>-[A-Za-z]+-[A-Za-z0-9]+\\.tar\\.gz)$") | select(.fv as $fv | $t == $fv or ($t | startswith($fv + "-"))) | "dugite-native-<pin>\(.e)", .);
+# The versions on a line, without commit hashes and release asset names.
+def versions:
+  uses_match as $a | img_match as $i | rel_match as $u
+  | if dig_match then [] elif $u then [$u.t] elif $a then [$a.v // ($a.r | select(sha | not))]
+    elif $i then [$i.t // empty]
+    else [match(version; "g").string, (capture("^ *runs-on: [a-z]+-(?<n>[0-9]+)$").n)] end;
+def older($o; $n):
+  ($o | versions) as $a | ($n | versions) as $b | def key: [scan("[0-9]+") | tonumber];
+  any(range([$a, $b] | map(length) | min); ($b[.] | key) < ($a[.] | key));
 def normalize($wf):
   if $wf then (uses_match // img_match) as $m
     | if $m then "\($m.p)<pin>" else sub("^(?<p> *runs-on: (ubuntu|macos|windows)-)[0-9]+(\\.[0-9]+)?$"; "\(.p)<pin>") end
@@ -53,7 +62,9 @@ def normalize($wf):
       elif $u then "\($u.p)<pin>/\(if $u.repo == "desktop/dugite-native" then ($u.f | dugite_norm($u.t)) else $u.f end)\($u.s)"
       else sub("^(?<p> *[A-Za-z0-9_.-]+ *= [\"']?)" + version + "(?<s>[\"']?,? *)$"; "\(.p)<pin>\(.s)")
         | sub("^(?<p> *bazel_dep\\(name = \"[A-Za-z0-9_.-]+\", version = \")" + version + "(?<s>\".*)$"; "\(.p)<pin>\(.s)")
-        | sub("^" + version + "$"; "<pin>") end end;
+        | sub("^" + version + "$"; "<pin>")
+        # An indented YAML entry, such as a pnpm override or catalog version.
+        | sub("^(?<p> +(\"[^\"]*\"|'[^']*'|[^ :\"'#]+): +[\"']?[\\^~]?)" + version + "(?<s>[\"']?)$"; "\(.p)<pin>\(.s)") end end;
 def blocks:
   split("\n") | reduce .[] as $l ({d: 0, b: 0, ids: []};
     ($l | gsub("[^()\\[\\]]"; "") | split("") | map(if . == "(" or . == "[" then 1 else -1 end) | add // 0) as $n
@@ -71,13 +82,15 @@ def diff_verdict($wf; $src):
   (split("\n@@ ") | .[1:]) as $hunks | if ($hunks | length) == 0 then "hold"
   elif $wf then [$hunks[] | (split("\n") | .[1:]) as $ls
     | [$ls[] | select(startswith("-")) | .[1:]] as $o | [$ls[] | select(startswith("+")) | .[1:]] as $n
-    | if ($o | length) == 0 or ($o | map(normalize(true))) != ($n | map(normalize(true))) then "hold"
+    | if ($o | length) == 0 or ($o | map(normalize(true))) != ($n | map(normalize(true)))
+        or any(range($o | length); older($o[.]; $n[.])) then "hold"
       else [range($o | length) | pair_verdict($o[.]; $n[.])] | combine end] | combine
   else (if $src == "" then [] else ($src | blocks) end) as $ids
     | [range($hunks | length) as $h | $hunks[$h] | (capture("^-(?<l>[0-9]+)").l | tonumber) as $st | (split("\n") | .[1:]) as $ls
       | [$ls[] | select(startswith("-")) | .[1:]] as $o | [$ls[] | select(startswith("+")) | .[1:]] as $n
       | if ($o | length) == 0 then if ($n | length) > 0 and all($n[]; (dig_match) as $d | $d != null and $d.v != "") then [] else ["hold"] end
-        elif ($o | map(normalize(false))) != ($n | map(normalize(false))) then ["hold"]
+        elif ($o | map(normalize(false))) != ($n | map(normalize(false)))
+          or any(range($o | length); older($o[.]; $n[.])) then ["hold"]
         else [range($o | length) as $i | (if $src == "" then $h else ($ids[$st - 1 + $i] // $h) end) as $b
           | ($o[$i] | dig_match) as $od | ($n[$i] | dig_match) as $nd
           | ($o[$i] | rel_match) as $ou | ($n[$i] | rel_match) as $nu

@@ -21,13 +21,17 @@
     "**/.mise/locks/**",
   ],
   platformCommit: "enabled",
+  // Renovate's App turns on GitHub's automatic merge for the updates below.
+  // Each waits for an approval, which .github/renovate-approval.sh withholds
+  // from anything else, and for CI. Then GitHub adds it to the merge queue.
   automerge: false,
-  platformAutomerge: false,
+  platformAutomerge: true,
   rebaseWhen: "conflicted",
   internalChecksFilter: "strict",
   vulnerabilityAlerts: {
     enabled: true,
     minimumReleaseAge: null,
+    automerge: false,
     rebaseWhen: "conflicted",
     prBodyTemplate: "{{{header}}}{{{table}}}{{{warnings}}}{{{configDescription}}}{{{controls}}}{{{footer}}}",
   },
@@ -122,6 +126,11 @@
       description: "5-day minimum release age",
       matchUpdateTypes: ["major", "minor", "patch", "digest"],
       minimumReleaseAge: "5 days",
+    },
+    {
+      description: "Merge these once approved; a group needs every update listed",
+      matchUpdateTypes: ["major", "minor", "patch", "pin", "pinDigest"],
+      automerge: true,
     },
     {
       description: "GitHub Actions pins, SHA-pinned with a version comment",

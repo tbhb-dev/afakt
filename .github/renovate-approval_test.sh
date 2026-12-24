@@ -35,6 +35,8 @@ git -C "$repo" config user.name Fixture && git -C "$repo" config user.email fixt
 mkdir -p "$repo/.github/workflows" "$repo/docs"
 printf 'go 1.25\n' >"$repo/go.mod" && printf 'example h1:aaa\n' >"$repo/go.sum"
 printf 'lockfileVersion: 9\n' >"$repo/pnpm-lock.yaml" && printf '{"name":"docs"}\n' >"$repo/docs/package.json"
+mkdir "$repo/sub" "$repo/vendor" && printf 'package v\n' >"$repo/vendor/v.go" && printf '9.3.3\n' >"$repo/.bazelversion"
+printf 'overrides:\n  glob@<14.0.2: 15.0.3\nallowBuilds: {}\n' >"$repo/sub/pnpm-workspace.yaml" && printf 'lockfileVersion: 9\n' >"$repo/sub/pnpm-lock.yaml"
 cat >"$repo/.github/workflows/ci.yml" <<EOF
   uses: actions/checkout@$head # v7.0.0
   uses: actions/setup-go@$head # v5.0.0
@@ -44,6 +46,7 @@ cat >"$repo/.github/workflows/ci.yml" <<EOF
   ghcr.io/renovatebot/renovate:45.43.4@$d1
   image: gcr.io/org/bare@$d1
   image: ghcr.io/org/pin:1.0.0
+  runs-on: macos-15
 EOF
 cat >"$repo/MODULE.bazel" <<EOF
 http_archive(name = "a",
@@ -83,12 +86,23 @@ expect_rc() {
 # Allowed: version+digest bumps (incl. across strip_prefix), dugite-native, first pins, and lockfiles with manifests.
 sed -i.bak -e "s|checkout@$head # v7.0.0|checkout@$base # v8.0.0|" -e "s|upload-artifact@v4.0.0|upload-artifact@$base # v4.0.0|" \
   -e "s|app:1.2.3@$d1|app:1.2.4@$d2|" -e "s|pin:1.0.0|pin:1.0.0@$d1|" "$repo/.github/workflows/ci.yml"
-sed -i.bak "s|go 1.25|go 1.26|" "$repo/go.mod" && sed -i.bak "s|h1:aaa|h1:bbb|" "$repo/go.sum"
+sed -i.bak "s|go 1.25|go 1.26|" "$repo/go.mod" && sed -i.bak "s|h1:aaa|h1:bbb|" "$repo/go.sum" && echo "// v2" >>"$repo/vendor/v.go"
 sed -i.bak "s|9|10|" "$repo/pnpm-lock.yaml" && sed -i.bak "s|docs|docs2|" "$repo/docs/package.json"
 sed -i.bak -e "s|sha256 = \"$h1\"|sha256 = \"$h2\"|" -e "s|v1.0.0|v1.1.0|" -e "s|v2.0.0|v2.1.0|" \
   -e "s|v2.56.1/dugite-native-v2.56.1-238326e|v2.56.1-1/dugite-native-v2.56.1-43cd244|" \
   -e "s|sha256 = \"\"|sha256 = \"$h2\"|" -e "/name = \"d\",/a\\    sha256 = \"$h2\"," "$repo/MODULE.bazel"
 expect_rc 0
+sed -i.bak "s|15.0.3|15.0.8|" "$repo/sub/pnpm-workspace.yaml" && sed -i.bak "s|9|10|" "$repo/sub/pnpm-lock.yaml" && expect_rc 0
+sed -i.bak "s|allowBuilds: {}|allowBuilds: {esbuild: true}|" "$repo/sub/pnpm-workspace.yaml" && expect_rc 1
+echo "// v2" >>"$repo/vendor/v.go" && expect_rc 1
+# A version that goes back is held, whatever kind of pin carries it.
+sed -i.bak "s|checkout@$head # v7.0.0|checkout@$base # v6.9.0|" "$repo/.github/workflows/ci.yml" && expect_rc 1
+sed -i.bak "s|app:1.2.3@$d1|app:1.2.2@$d2|" "$repo/.github/workflows/ci.yml" && expect_rc 1
+sed -i.bak "s|macos-15|macos-14|" "$repo/.github/workflows/ci.yml" && expect_rc 1
+sed -i.bak -e "/name = \"a\"/,/)/{s|$h1|$h2|;s|v1.0.0|v0.9.0|;}" "$repo/MODULE.bazel" && expect_rc 1
+sed -i.bak "s|9.3.3|9.3.2|" "$repo/.bazelversion" && expect_rc 1
+sed -i.bak "s|15.0.3|15.0.2|" "$repo/sub/pnpm-workspace.yaml" && expect_rc 1
+check '[["v2.56.1-1", "v2.56.1"], ["1.10.0", "1.9.0"]] | all(older(.[0]; .[1]) and (older(.[1]; .[0]) | not))' <<<null
 # Disallowed (hold = 1): workflow script, symlink, container digest removal, same-tag or mismatched dugite-native, hold over digest.
 echo "  run: script" >>"$repo/.github/workflows/ci.yml" && expect_rc 1
 ln -s /tmp "$repo/go.mod.link" && expect_rc 1
@@ -112,31 +126,70 @@ sed -i.bak "s|go 1.25|go 1.26|" "$repo/go.mod" && sed -i.bak "/name = \"b\"/,/)/
 sed -i.bak -e "/name = \"a\"/,/)/{s|$h1|$h2|;s|v1.0.0|v1.1.0|;}" -e "s|h1:aaa|h1:bbb|" "$repo/MODULE.bazel" "$repo/go.sum" && expect_rc 2
 sed -i.bak -e "/name = \"a\"/,/)/{s|$h1|$h2|;s|v1.0.0|v1.1.0|;}" -e "/name = \"b\"/,/)/s|$h1|$h2|" "$repo/MODULE.bazel" && expect_rc 2
 
-# Stand-ins: PR 1 is security, PR 2 is normal, PR 3 is digest-only.
-# Only PR 2 gets a review and queue entry; any comment write hits *) exit 1.
-fixture_pr=$pr fixture_activity=$activity fixture_head=$head
+# Renovate turns the automatic merge on, so a missing approval is all that holds
+# an update back. Any other write or a GraphQL mutation lands in the log.
+# main() has locals named pr, head and reviews, so the fixtures get other names.
+fixture_pr=$(jq '.title = "fix"' <<<"$pr") fixture_head=$head fixture_reviews='[[]]'
 api() {
   case $1 in
   rules/branches/main) echo "$rules" ;;
-  pulls\?*) jq -n --argjson pr "$fixture_pr" '[[$pr+{number:1,title:"fix [security]"},$pr+{number:2,title:"fix"},$pr+{number:3,title:"chore: bump"}]]' ;;
-  pulls/[123]) jq -n --argjson pr "$fixture_pr" --arg n "${1#pulls/}" '$pr+{number:($n|tonumber)}' ;;
-  activity\?*) jq -n --argjson activity "$fixture_activity" '[$activity]' ;;
+  pulls\?*) jq -n --argjson pr "$fixture_pr" '[[$pr+{number:1}, $pr+{number:2}]]' ;;
+  pulls/[12]) jq --arg n "${1#pulls/}" '.number = ($n | tonumber)' <<<"$fixture_pr" ;;
+  activity\?*) jq -n --argjson activity "$activity" '[$activity]' ;;
   compare/*) echo "$commits" ;;
   actions/workflows/*) echo "$run" ;;
   check-suites/*) echo "$checks" ;;
-  pulls/[123]/reviews\?*) echo '[]' ;;
-  pulls/[123]/reviews) [[ $GH_TOKEN == approver && $* == *"commit_id=$fixture_head"* ]] && echo "$1" >>"$log" || exit 1 ;;
-  *) exit 1 ;;
+  pulls/1/reviews\?*) echo "$fixture_reviews" ;;
+  pulls/2/reviews\?*) echo '[[]]' ;;
+  pulls/[12]/reviews) [[ $GH_TOKEN == approver && $* == *"event=APPROVE -f commit_id=$fixture_head"* ]] && echo "$1" >>"$log" ;;
+  issues/[12]/comments\?*) echo '[[]]' ;;
+  issues/[12]/comments) echo "$1" >>"$held" ;;
+  *) echo "unexpected $*" >>"$log" && return 1 ;;
   esac
 }
 graphql() {
-  if [[ $* == *enqueuePullRequest* ]]; then
-    [[ $GH_TOKEN == job && $* == *"head=$fixture_head"* ]] && echo queue >>"$log" || exit 1
-  else echo '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":3,"nodes":[]}}}}}'; fi
+  [[ $* != *mutation* ]] || { echo "unexpected $*" >>"$log" && return 1; }
+  echo "{\"data\":{\"repository\":{\"mergeQueue\":{\"entries\":{\"totalCount\":$waiting,\"nodes\":[]}}}}}"
 }
 git_run() { :; }
-diff_allowed() { [[ $number == 3 ]] && return 2 || return 0; }
-log=$scratch/actions
+diff_allowed() { return "$diff_rc"; }
+log=$scratch/actions held=$scratch/held diff_rc=0 waiting=3
 export GH_TOKEN=job APP_TOKEN=approver
-(main)
-[[ $(<"$log") == $'pulls/2/reviews\nqueue' ]]
+# expect LOG [STATUS] runs main and compares what it wrote and how it exited.
+expect() {
+  local got=0
+  : >"$log"
+  set +e
+  (set -e && main) >/dev/null 2>&1
+  got=$?
+  set -e
+  [[ $(<"$log") == "$1" && $got == "${2:-0}" ]] || { echo "want '$1', got $got: $(<"$log")" >&2 && exit 1; }
+}
+# blocked NAME FILTER [STATUS]: this one change to a fixture stops every approval.
+blocked() (
+  local value
+  value=$(jq -c "$2" <<<"${!1}")
+  printf -v "$1" %s "$value"
+  expect '' "${3:-0}"
+)
+expect $'pulls/1/reviews\npulls/2/reviews'
+blocked fixture_pr '.title = "fix [security]"'
+blocked fixture_pr '.body = "All locks refreshed"'
+blocked fixture_pr '.body = "This is a special PR that replaces a"'
+blocked fixture_pr '.user.id = 42'
+blocked fixture_pr '.draft = true'
+blocked fixture_pr '.mergeable = false'
+blocked commits '.commits[0].commit.verification.verified = false'
+blocked activity '.[0].actor.id = 42'
+blocked run '.workflow_runs[0].conclusion = "failure"'
+blocked checks '.check_runs[0].conclusion = "failure"'
+blocked rules '.[1].parameters.dismiss_stale_reviews_on_push = false' 1
+(diff_rc=1 && expect '')
+# A digest-only update is left alone, without even a comment.
+: >"$held"
+(diff_rc=2 && expect '')
+[[ ! -s $held ]] || exit 1
+# An approval at this head is not repeated and takes no place in the queue; an older one doesn't count.
+approval() { jq -nc --arg sha "$1" '[[{user:{login:"tbhb-dev-auto-reviews[bot]"},state:"APPROVED",commit_id:$sha}]]'; }
+(fixture_reviews=$(approval "$head") && waiting=4 && expect pulls/2/reviews)
+(fixture_reviews=$(approval "$base") && waiting=4 && expect pulls/1/reviews)

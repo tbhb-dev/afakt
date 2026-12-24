@@ -30,7 +30,7 @@ jobs:
     permissions:
       actions: read
       checks: read
-      contents: write
+      contents: read
       pull-requests: write
     steps:
       - name: Check out main

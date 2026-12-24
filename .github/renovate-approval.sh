@@ -12,7 +12,8 @@ api() { timeout 120 gh api "repos/$repo/$1" "${@:2}"; }
 graphql() { timeout 120 gh api graphql "$@"; }
 git_run() { timeout 120 git "$@"; }
 
-# Only the review request receives the App token.
+# Only the review request receives the App token. This script never merges or
+# queues: Renovate turns on the merge, and the approval is what releases it.
 hold() {
   local body="<!-- renovate-approval --> Automatic Renovate approval held for human review: $2." existing id
   existing=$(api "issues/$1/comments?per_page=100" --paginate --slurp |
@@ -31,7 +32,7 @@ lock_paired() {
   go.sum | */go.sum) has_path "${p%sum}mod" ;;
   mise.lock | */mise.lock) has_path "${p%.lock}.toml" ;;
   MODULE.bazel.lock | */MODULE.bazel.lock) has_path "${p%.lock}" || { [[ $p == MODULE.bazel.lock ]] && has_path rules/pins/extensions.bzl; } ;;
-  pnpm-lock.yaml | */pnpm-lock.yaml) has_path "${p%pnpm-lock.yaml}package.json" || has_path "${p%pnpm-lock.yaml}*/package.json" ;;
+  pnpm-lock.yaml | */pnpm-lock.yaml) has_path "${p%pnpm-lock.yaml}package.json" || has_path "${p%pnpm-lock.yaml}*/package.json" || has_path "${p%pnpm-lock.yaml}pnpm-workspace.yaml" ;;
   uv.lock | */uv.lock) has_path "${p%uv.lock}pyproject.toml" || has_path "${p%uv.lock}*/pyproject.toml" ;;
   esac
 }
@@ -57,7 +58,8 @@ diff_allowed() {
     read -r old new _ _ status <<<"${metas[$i]:1}"
     path=${paths[$i]}
     [[ $old == 000000 || $old == 100644 ]] && [[ $new == 000000 || $new == 100644 ]] || return 1
-    [[ $path == vendor/* ]] && continue
+    # Vendored code comes only with the module bump that generated it.
+    if [[ $path == vendor/* ]]; then has_path go.mod && continue || return 1; fi
     [[ $status == M && $path != .github/workflows/renovate-approval.yml ]] || return 1
     wf=false
     : >"$dir/base"
@@ -66,7 +68,7 @@ diff_allowed() {
     go.sum | */go.sum | mise.lock | */mise.lock | MODULE.bazel.lock | */MODULE.bazel.lock | pnpm-lock.yaml | */pnpm-lock.yaml | uv.lock | */uv.lock) lock_paired "$path" || rc=2 && continue ;;
     .github/workflows/*.yml | .github/workflows/*.yaml) wf=true ;;
     MODULE.bazel | */MODULE.bazel | rules/pins/extensions.bzl) "${git[@]}" show "$base:$path" >"$dir/base" || return 1 ;;
-    .bazelversion | */.bazelversion | .python-version | .vale.ini | mise.toml) ;;
+    .bazelversion | */.bazelversion | .python-version | .vale.ini | mise.toml | pnpm-workspace.yaml | */pnpm-workspace.yaml) ;;
     *) return 1 ;;
     esac
     out=$("${diff[@]}" --unified=0 -- "$path" |
@@ -77,7 +79,7 @@ diff_allowed() {
 }
 
 main() {
-  local app_token=${APP_TOKEN:?} queue remaining queued numbers number pr head base act suite latest reviews node rc
+  local app_token=${APP_TOKEN:?} queue remaining queued numbers number pr head base act suite latest reviews rc
   unset APP_TOKEN
   api rules/branches/main | rule protected -e >/dev/null ||
     (echo 'Main must dismiss stale approvals, require CI and use a merge queue.' >&2 && return 1)
@@ -123,11 +125,8 @@ main() {
     latest=$(api "pulls/$number")
     rule 'current($head) and .base.sha == $base' -e --arg head "$head" --arg base "$base" <<<"$latest" >/dev/null || continue
     reviews=$(api "pulls/$number/reviews?per_page=100" --paginate --slurp)
-    if ! jq -e --arg head "$head" 'flatten | any(.[]; .user.login == "tbhb-dev-auto-reviews[bot]" and .state == "APPROVED" and .commit_id == $head)' <<<"$reviews" >/dev/null; then
-      GH_TOKEN=$app_token api "pulls/$number/reviews" -f event=APPROVE -f "commit_id=$head" >/dev/null
-    fi
-    node=$(jq -er '.node_id' <<<"$latest")
-    graphql -f 'query=mutation($pr:ID!,$head:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$pr,expectedHeadOid:$head}){mergeQueueEntry{id}}}' -f "pr=$node" -f "head=$head" >/dev/null
+    jq -e --arg head "$head" 'flatten | any(.[]; .user.login == "tbhb-dev-auto-reviews[bot]" and .state == "APPROVED" and .commit_id == $head)' <<<"$reviews" >/dev/null && continue
+    GH_TOKEN=$app_token api "pulls/$number/reviews" -f event=APPROVE -f "commit_id=$head" >/dev/null
     remaining=$((remaining - 1))
     ((remaining > 0)) || break
   done <<<"$numbers"
