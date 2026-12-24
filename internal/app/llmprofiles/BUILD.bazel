@@ -12,6 +12,7 @@ go_library(
         "cache.go",
         "resolve.go",
         "service.go",
+        "view.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/llmprofiles",
     visibility = ["//:__subpackages__"],
@@ -29,6 +30,7 @@ go_test(
     srcs = [
         "resolve_test.go",
         "service_test.go",
+        "view_test.go",
     ],
     embed = [":llmprofiles"],
     visibility = ["//:__pkg__"],

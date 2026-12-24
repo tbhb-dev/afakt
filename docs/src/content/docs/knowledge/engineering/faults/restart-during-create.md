@@ -6,7 +6,7 @@ x-afakt-id: 01mafn0a02fd8bzafny9t8k8bw
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T08:56:03Z"
 x-afakt-fault-step: restart
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: not-cleaned-up
@@ -25,8 +25,6 @@ x-afakt-code:
     names: [startTemporal]
   - file: internal/bootstrap/server/store.go
     names: [openStore]
-  - file: internal/bootstrap/server/workload_darwin.go
-    names: [configureWorkloads]
 ---
 
 # The server restarts during a create
@@ -43,7 +41,7 @@ The record says `provisioning` or `terminating` forever. If a virtual machine ha
 
 ## Cause
 
-Any restart, update or [crash](server-crash.md) of the server during a create. A lost connection to PostgreSQL counts too, because [it stops the server](postgresql-down.md). Reproduced with a stand-in guest and the real built-in Temporal. A create has 6 hours at most, and how often a restart hits one is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
+Any restart, update or [crash](server-crash.md) of the server during a create. A lost connection to PostgreSQL counts too, because [it stops the server](postgresql-down.md). Reproduced with a stand-in guest and the real built-in Temporal. A create has 6 hours at most, and how often a restart hits one is a guess. No afakt program picks up such a job yet.
 
 ## Prevention
 
@@ -51,7 +49,7 @@ A separate Temporal service keeps the job. With the built-in one, nothing does.
 
 ## Detection
 
-None. At the next start, the server finds a virtual machine that's still running, but doesn't log it.
+None.
 
 ## Handling
 

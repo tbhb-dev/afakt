@@ -58,7 +58,7 @@ func TestList(t *testing.T) {
 			}
 		}},
 		{"one exited 7", end},
-		{"one lost -", func() {}},
+		{"one lost 7", func() {}},
 	} {
 		found, skipped, err := provider.List()
 
@@ -129,7 +129,7 @@ func checkView(t *testing.T, provider Provider, listed string) {
 	t.Helper()
 
 	view, err := provider.View("one")
-	if err != nil || !strings.HasPrefix(listed, "one "+string(view.State)+" ") {
+	if err != nil || !strings.HasPrefix(listed, summarize([]workload.Local{view.Local})) {
 		t.Fatalf("view: %+v, %v", view, err)
 	}
 }
