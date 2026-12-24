@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"regexp"
 
 	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -29,9 +31,11 @@ const (
 
 var errRelease = errors.New("archive does not fit the release")
 
+var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 // Verify reads archive and checks that it is platform's in release: its size and
 // digest, and signature, which is the content of its .sigstore.json file and has
-// to be the release workflow's on main. It ignores release.Identity. It
+// to be the release workflow's on main, at release.Commit. It ignores release.Identity. It
 // keeps Sigstore's trusted root in trustDir. It reads at most one byte more than
 // the listed size.
 func Verify(
@@ -78,6 +82,10 @@ func (v verifier) verify(
 		trusted = loaded
 	}
 
+	if listed.Size <= 0 || listed.Size == math.MaxInt64 {
+		return errRelease
+	}
+
 	hash := sha256.New()
 
 	size, err := io.Copy(hash, io.LimitReader(archive, listed.Size+1))
@@ -90,13 +98,28 @@ func (v verifier) verify(
 		return fmt.Errorf("%w: another size or digest", errRelease)
 	}
 
+	return v.verifySignature(trusted, release.Commit, sum, signature)
+}
+
+// verifySignature needs only an already checked archive digest.
+func (v verifier) verifySignature(
+	trusted root.TrustedMaterial,
+	commit string,
+	sum, signature []byte,
+) error {
+	if !fullCommit.MatchString(commit) {
+		return fmt.Errorf("%w: expected a full release commit", errRelease)
+	}
+
 	var signed bundle.Bundle
 
 	parseErr := signed.UnmarshalJSON(signature)
 	checker, checkerErr := verify.NewVerifier(trusted, v.checks()...)
 	signer, signerErr := verify.NewShortCertificateIdentity(issuer, "", identity, "")
 
-	err = errors.Join(parseErr, checkerErr, signerErr)
+	signer.SourceRepositoryDigest = commit
+
+	err := errors.Join(parseErr, checkerErr, signerErr)
 	if err == nil {
 		_, err = checker.Verify(&signed, verify.NewPolicy(
 			verify.WithArtifactDigest("sha256", sum), verify.WithCertificateIdentity(signer),

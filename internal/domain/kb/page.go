@@ -16,6 +16,19 @@ type Heading struct {
 	At    Span
 }
 
+// Outline records document-level blocks before and under Markdown headings.
+type Outline struct {
+	Preamble []string
+	Headings []OutlineHeading
+}
+
+// OutlineHeading records a heading and the blocks before the next heading.
+type OutlineHeading struct {
+	Heading
+
+	Blocks []string
+}
+
 // Link records a destination and its location in the document.
 // For reference links, At locates the reference at its use.
 // For an empty inline destination, At is an empty span at the start of the link or image.
@@ -35,6 +48,7 @@ type Page struct {
 	Data       map[string]any
 	Fields     map[string]Span
 	Headings   []Heading
+	Outline    Outline
 	Links      []Link
 	Unreadable string
 }

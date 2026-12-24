@@ -5,11 +5,17 @@ package kbmarkdown_test
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown"
 	"go.tbhb.dev/afakt/internal/domain/kb"
+)
+
+const (
+	listBlock      = "list"
+	paragraphBlock = "paragraph"
 )
 
 func TestParse(t *testing.T) {
@@ -65,6 +71,105 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// The expected outline follows the top-level children of the remark exporter
+// in docs/cue.test.ts for both Markdown and MDX without JSX.
+func TestOutline(t *testing.T) {
+	t.Parallel()
+
+	body := "Navigation.\n\n- [Home](home.md)\n\n## Café *guide* and `code`\n\n" +
+		"| Name |\n| --- |\n| Example |\n\nAfter the table.\n\n" +
+		"> ### Quoted\n\n- Item\n\n  ### Nested\n\n" +
+		"### Empty\n\n# Late\n\n##\n\n~~~md\n# In code\n~~~\n"
+
+	for _, name := range []string{"page.md", "page.mdx"} {
+		for _, ending := range []string{"\n", "\r\n"} {
+			src := strings.ReplaceAll("---\ntitle: é\n---\n\n"+body, "\n", ending)
+			checkOutline(t, kbmarkdown.Parse(name, []byte(src)))
+		}
+	}
+}
+
+func checkOutline(t *testing.T, page *kb.Page) {
+	t.Helper()
+
+	want := []struct {
+		level  int
+		title  string
+		line   string
+		blocks []string
+	}{
+		{2, "Café guide and code", "## Café *guide* and `code`", []string{
+			"table", paragraphBlock, "blockquote", listBlock,
+		}},
+		{3, "Empty", "### Empty", []string{}},
+		{1, "Late", "# Late", []string{}},
+		{2, "", "##", []string{"code"}},
+	}
+
+	outline := page.Outline
+	if page.Unreadable != "" || len(outline.Headings) != len(want) || len(page.Headings) != 6 {
+		t.Fatal(page.Unreadable, outline, page.Headings)
+	}
+
+	if !slices.Equal(outline.Preamble, []string{paragraphBlock, listBlock}) {
+		t.Fatal(outline.Preamble)
+	}
+
+	for i, heading := range outline.Headings {
+		row := want[i]
+		if heading.Level != row.level || heading.Title != row.title || heading.Blocks == nil ||
+			!slices.Equal(heading.Blocks, row.blocks) {
+			t.Errorf("heading %d = %v, want %v", i, heading, row)
+		}
+
+		checkSpan(t, page, heading.At, row.line)
+	}
+}
+
+func TestOutlineBlockKinds(t *testing.T) {
+	t.Parallel()
+
+	src := "---\ntitle: Example\n---\n\n    indented code\n\n<!-- comment -->\n\n***\n\n" +
+		"[ref]: example.md\n\n[^note]: Footnote.\n"
+	page := kbmarkdown.Parse("page.md", []byte(src))
+	want := []string{"code", "html", "thematicBreak", "definition", "footnoteDefinition"}
+
+	if !slices.Equal(page.Outline.Preamble, want) || page.Outline.Headings == nil ||
+		len(page.Outline.Headings) != 0 {
+		t.Fatalf("outline = %v, want preamble %v and empty headings", page.Outline, want)
+	}
+
+	empty := kbmarkdown.Parse("page.md", []byte("---\ntitle: Example\n---\n")).Outline
+	if empty.Preamble == nil || len(empty.Preamble) != 0 || empty.Headings == nil ||
+		len(empty.Headings) != 0 {
+		t.Fatalf("empty outline = %#v", empty)
+	}
+}
+
+func TestOutlineJSX(t *testing.T) {
+	t.Parallel()
+
+	// Remark groups the entire component into one mdxJsxFlowElement.
+	// The attribute-masked Markdown tree also exposes blocks inside JSX.
+	src := "---\ntitle: Example\n---\n\n<Component note={`text\n\n# hidden\n[hidden](bad.md)`}>\n\n" +
+		"## Visible\n\n- [inside](inside.md)\n\n</Component>\n"
+	page := kbmarkdown.Parse("page.mdx", []byte(src))
+
+	if !slices.Equal(page.Outline.Preamble, []string{paragraphBlock}) ||
+		len(page.Outline.Headings) != 1 {
+		t.Fatal(page.Outline)
+	}
+
+	heading := page.Outline.Headings[0]
+	if heading.Title != "Visible" || heading.Level != 2 ||
+		!slices.Equal(heading.Blocks, []string{listBlock, paragraphBlock}) {
+		t.Fatal(heading)
+	}
+
+	assertMarkdown(t, page, "inside.md", "## Visible")
+	checkSpan(t, page, heading.At, "## Visible")
+}
+
 func checkSpan(t *testing.T, page *kb.Page, span kb.Span, want string) {
 	t.Helper()
 
@@ -92,6 +197,8 @@ func checkFuzzPage(t *testing.T, page *kb.Page) {
 		_ = src[h.At.Start:h.At.End]
 	}
 
+	checkFuzzOutline(t, page)
+
 	for _, link := range page.Links {
 		raw := string(src[link.At.Start:link.At.End])
 		suffix := strings.TrimPrefix(string(src[link.At.Start:]), "!")
@@ -100,6 +207,22 @@ func checkFuzzPage(t *testing.T, page *kb.Page) {
 			raw != link.Target && !strings.HasPrefix(strings.TrimPrefix(raw, "!"), "[") {
 			t.Fatalf("%s: link %v in %q", page.Path, link, src)
 		}
+	}
+}
+
+func checkFuzzOutline(t *testing.T, page *kb.Page) {
+	t.Helper()
+
+	remaining := page.Headings
+	for _, heading := range page.Outline.Headings {
+		_ = page.Source[heading.At.Start:heading.At.End]
+
+		index := slices.Index(remaining, heading.Heading)
+		if heading.Blocks == nil || index < 0 {
+			t.Fatalf("invalid outline heading %v in %q", heading, page.Source)
+		}
+
+		remaining = remaining[index+1:]
 	}
 }
 

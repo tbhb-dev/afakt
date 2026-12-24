@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs"
 import { resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
 import { sentence } from "./src/records/sentence.ts"
+import { target } from "./src/records/target.ts"
 
 const examples = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)
@@ -17,3 +18,16 @@ assert.equal(link("../../../requirements/supervisor/own-machine.yaml"), "/knowle
 assert.equal(link("../../../needs/easy-to-run.yaml"), "/knowledge/product/needs/#easy-to-run")
 assert.equal(link("../../../constraints/macos-unix-socket-path.yaml"), "/knowledge/engineering/constraints/#macos-unix-socket-path")
 assert.match(link("../../../systems/afakt.yaml")!, /^https:\/\/github\.com\//)
+
+// Every kind of link that a requirement can come from.
+const file = "src/requirements/supervisor/own-machine.yaml"
+const docs = "../../content/docs/knowledge"
+for (const [from, want] of [
+  ["../../needs/easy-to-run.yaml", { collection: "needs", id: "easy-to-run" }],
+  ["../../constraints/macos-unix-socket-path.yaml", { collection: "constraints", id: "macos-unix-socket-path" }],
+  ["shutdown-writes.yaml", { collection: "requirements", id: "supervisor/shutdown-writes" }],
+  [`${docs}/rfcs/0001-workload-storage/index.md`, { collection: "docs", id: "knowledge/rfcs/0001-workload-storage" }],
+  [`${docs}/threats/example.md`, { collection: "docs", id: "knowledge/threats/example" }],
+  ["https://www.rfc-editor.org/rfc/rfc8446/", { url: "https://www.rfc-editor.org/rfc/rfc8446/", name: "www.rfc-editor.org/rfc/rfc8446" }],
+  ["../../../BUILD.bazel", undefined],
+] as const) assert.deepEqual(target(file, from), want, from)

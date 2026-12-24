@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+    title: GitHub-hosted runners, limitations for arm64 macOS runners
+x-afakt-id: 01majv3faee31rrtntm2qsbcem
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: macOS
+  fact: doesn't provide virtual machines inside a virtual machine that runs macOS
+x-afakt-consequence: afakt can't start workloads there. That includes the macOS computers that GitHub lends out.
+x-afakt-platforms:
+  - macOS
+x-afakt-look-again: A new major version of macOS

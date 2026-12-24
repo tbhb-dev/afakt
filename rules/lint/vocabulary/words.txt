@@ -3,7 +3,16 @@
 
 AMTR
 Bazel
+btrfs
+containerd
 GitHub
+gVisor
+initrd
 pnpm
 Renovate
+runc
+Testcontainers
+virtio
 workerd
+yamux
+Zstandard
