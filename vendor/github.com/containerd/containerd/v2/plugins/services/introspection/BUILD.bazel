@@ -1,0 +1,35 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "introspection",
+    srcs = [
+        "local.go",
+        "pidns_linux.go",
+        "pidns_others.go",
+        "service.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/services/introspection",
+    importpath = "github.com/containerd/containerd/v2/plugins/services/introspection",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/introspection/v1:introspection",
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/containerd/v2/core/introspection",
+        "//vendor/github.com/containerd/containerd/v2/pkg/filters",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services/warning",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/github.com/google/uuid",
+        "//vendor/google.golang.org/genproto/googleapis/rpc/code",
+        "//vendor/google.golang.org/genproto/googleapis/rpc/status",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)

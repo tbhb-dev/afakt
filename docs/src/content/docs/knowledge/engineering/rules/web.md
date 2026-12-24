@@ -6,7 +6,7 @@ title: Web standard
 description: Accessible, fast, and safely served browser apps and static sites.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Web standard
@@ -68,7 +68,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Backend for frontend pattern](web-bff.md)
 - [TypeScript standard](typescript/index.md)
 - [TypeScript layout and build](typescript/layout.md)

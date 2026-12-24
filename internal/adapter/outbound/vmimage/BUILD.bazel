@@ -21,6 +21,7 @@ go_library(
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/registry/remote",
@@ -30,6 +31,7 @@ go_library(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/registry/remote",
@@ -39,6 +41,7 @@ go_library(
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/registry/remote",
@@ -48,6 +51,7 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/registry/remote",

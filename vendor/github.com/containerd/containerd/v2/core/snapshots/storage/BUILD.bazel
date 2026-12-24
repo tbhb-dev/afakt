@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "storage",
+    srcs = [
+        "bolt.go",
+        "metastore.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/snapshots/storage",
+    importpath = "github.com/containerd/containerd/v2/core/snapshots/storage",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/metadata/boltutil",
+        "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+        "//vendor/github.com/containerd/containerd/v2/pkg/filters",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/go.etcd.io/bbolt",
+        "//vendor/go.etcd.io/bbolt/errors",
+    ],
+)

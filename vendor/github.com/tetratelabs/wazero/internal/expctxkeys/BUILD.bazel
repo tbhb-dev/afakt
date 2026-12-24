@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "expctxkeys",
+    srcs = [
+        "checkpoint.go",
+        "close.go",
+        "compilationworkers.go",
+        "expctxkeys.go",
+        "importresolver.go",
+        "listener.go",
+        "memory.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/expctxkeys",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+)

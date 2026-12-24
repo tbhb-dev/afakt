@@ -39,6 +39,7 @@ go_test(
     pure = "on",
     rundir = ".",
     tags = ["no-remote-cache-upload"],
+    deps = ["//internal/support/testkit"],
 )
 
 go_library(

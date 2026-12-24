@@ -6,7 +6,7 @@ x-afakt-id: 01mafncnx8f4bb66cjj4fsg88h
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T05:35:24Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -42,7 +42,7 @@ The command that fills the disk can lose its output and still exit with status 0
 
 The system disk holds 2 GiB, and it fills up from:
 
-- **Files:** anything that a command writes to `/tmp`, or a program that it installs. This happened in a real workload on 2026-12-22, with a build that included `e376d8dd8`. The command lost its output and exited with status 0. The next command reported that the disk was full, and later ones hung.
+- **Files:** anything that a command writes to `/tmp`, or a program that it installs. This happened in a real workload on 2026-12-22, with a build that included `e376d8dd8`. The command lost its output and exited with status 0. The next command reported that the disk was full, and later ones hung. At `579dec05`, a command that filled `/tmp` in a real workload hadn't returned after 25 seconds, and the next three failed at once.
 - **Output:** the guest keeps the output of every command on this disk and never deletes it. A test at `16c05a521` reproduced the failure with the real guest code and a file size limit in place of a full disk. The command exited with status 3, and the reader was still waiting for its exit status 8 seconds later.
 
 Probability is 3 because the disk filled in use. How often it happens is unknown. The main process of `run` writes its output to the same disk, in `/run/job.events`, without a limit. This comes from reading the code.
@@ -53,7 +53,7 @@ None.
 
 ## Detection
 
-Little. A later command may say `no space left on device`. The command that filled the disk can look as if it worked, or never return.
+Little. A later command can fail with `OCI runtime exec failed: runc did not terminate successfully: exit status 255`, which doesn't mention the disk. The command that filled the disk can look as if it worked, or never return.
 
 ## Handling
 

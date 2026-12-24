@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jwe",
+    srcs = ["keywrapper_jwe.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/keywrap/jwe",
+    importpath = "github.com/containers/ocicrypt/keywrap/jwe",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containers/ocicrypt/config",
+        "//vendor/github.com/containers/ocicrypt/keywrap",
+        "//vendor/github.com/containers/ocicrypt/utils",
+        "//vendor/github.com/go-jose/go-jose/v4:go-jose",
+    ],
+)

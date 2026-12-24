@@ -41,6 +41,7 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 	case err != nil:
 		damage(&view, ownerLock, err)
 	case lost:
+		p.viewExit(&view)
 		view.State = workload.LocalLost
 	default:
 		p.viewExit(&view)
@@ -56,8 +57,9 @@ func damage(view *workload.LocalView, record string, reason error) {
 	view.Damaged = append(view.Damaged, workload.Damage{Record: record, Reason: reason.Error()})
 }
 
-// viewExit fills the state of a held workload. Only a main process that ended
-// leaves an exit record, so one that can't be read still means exited.
+// viewExit fills the exit status, and the state of a held workload. Only a main
+// process that ended leaves an exit record, so one that can't be read still
+// means exited.
 func (p Provider) viewExit(view *workload.LocalView) {
 	status, ended, err := p.Exited(view.ID)
 

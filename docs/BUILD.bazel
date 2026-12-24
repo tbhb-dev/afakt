@@ -11,7 +11,7 @@
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
-load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
 repo_files()
@@ -128,6 +128,7 @@ RECORDS = glob(
         "src/constraints/*",
         "src/needs/*",
         "src/requirements/**",
+        "src/rules/**",
         "src/systems/*",
     ],
     allow_empty = True,
@@ -140,10 +141,32 @@ genrule(
     cmd = "cp $< $@",
 )
 
+CONVERT_RULES = [
+    ":node_modules/remark-gfm",
+    ":node_modules/remark-parse",
+    ":node_modules/unified",
+    ":node_modules/yaml",
+]
+
+# Goes away with the last Markdown standard.
+js_binary(
+    name = "convert_rules",
+    data = CONVERT_RULES,
+    entry_point = "convert-rules.mjs",
+)
+
+js_test(
+    name = "convert_rules_test",
+    size = "small",
+    data = CONVERT_RULES + ["convert-rules.mjs"],
+    entry_point = "convert-rules.test.mjs",
+)
+
 js_test(
     name = "cue_test",
     size = "medium",
     data = PAGES + glob(["cue/*.cue"]) + [
+        "src/records/exceptions.ts",
         ":node_modules/mdast-util-to-string",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
@@ -161,6 +184,7 @@ js_test(
     name = "records_test",
     size = "small",
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
+        "src/records/exceptions.ts",
         "src/records/target.ts",
         ":node_modules/yaml",
         "//docs/src/content/docs/knowledge/engineering/architecture:model",
@@ -211,7 +235,10 @@ js_test(
         "src/records/*",
         "src/systems/*",
     ]) + [
+        "src/origin.mjs",
         ":node_modules/@afakt/starlight-links",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
         ":node_modules/yaml",
     ],
     entry_point = "requirements.test.ts",
@@ -236,6 +263,27 @@ js_test(
         "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "requirements-page.test.mjs",
+    env = {
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    },
+    patch_node_fs = False,
+)
+
+js_test(
+    name = "rules_page_test",
+    size = "large",
+    chdir = "docs",
+    data = RECORDS + [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
+    ],
+    entry_point = "rules-page.test.mjs",
     env = {
         "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
         "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
@@ -270,6 +318,7 @@ js_test(
     data = PAGES + SIDEBAR_CONFIGS + [
         "src/design-tabs.ts",
         "src/pages/knowledge/engineering/faults/index.astro",
+        "src/pages/knowledge/engineering/rules/index.astro",
         "src/pages/knowledge/terms/index.astro",
         ":node_modules/@astrojs/starlight",
         ":node_modules/yaml",

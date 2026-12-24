@@ -170,7 +170,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 	for name, use := range map[string]func(Provider, *guest){
 		"reap": func(_ Provider, handle *guest) {
 			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
-			go handle.reap(new(exec.Cmd), handle.dir, lock) // Its supervisor is gone.
+			go handle.reap(new(exec.Cmd), handle.dir, lock, nil) // Its supervisor is gone.
 
 			<-handle.done
 		},

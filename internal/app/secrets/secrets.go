@@ -42,6 +42,14 @@ func Check(
 	})
 }
 
+// Prepare asks the provider for the path of the program for a person's sign-in, for at
+// most 2 minutes. Every error is a *port.SecretError.
+func Prepare(ctx context.Context, preparer port.SecretPreparer, home string) (string, error) {
+	return guarded(ctx, checkLimit, func(ctx context.Context) (string, error) {
+		return preparer.Prepare(ctx, home)
+	})
+}
+
 // guarded drops the text of any error that isn't a *port.SecretError, because it
 // can quote a value or a vendor.
 //
