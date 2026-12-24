@@ -144,7 +144,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 - Requests to the model go to the gateway, which adds the sign-in.
 - The gateway answers requests for a new token itself, with another placeholder.
-- It uses `route-refused` for three kinds of requests: reports about usage, remote configuration, and updates.
+- It refuses three kinds of requests with `route-refused`. These are reports about usage, remote configuration, and updates.
 - For other launches, these names are ordinary sites.
 
 That goes beyond a documented setting, so it's an open question below.

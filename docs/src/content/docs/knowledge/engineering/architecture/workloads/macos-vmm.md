@@ -261,7 +261,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 - the guest's connection through pipes. The tests for the sandbox passed on the socket itself
 - a disk that joins while the supervisor is in its sandbox
 - an address of Internet Protocol version 6 (IPv6) against the [built-in deny list](network-egress.md#built-in-deny-list)
-- a proxy that keeps running after its supervisor stops and ignores its closed pipe
+- a proxy that ignores its closed pipe and keeps running after its supervisor stops
 - a system service as the parent, without any login
 - any version of macOS other than 27.2
 

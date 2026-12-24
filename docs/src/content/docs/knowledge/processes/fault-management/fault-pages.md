@@ -39,7 +39,7 @@ Conditions share a page if a person sees the same thing and does the same thing 
 
 If one condition can set off another, give each a page and link them with `can-cause`.
 
-A step that fails because of such a condition isn't a condition of its own. A status that afakt can't save because the disk is full belongs under Effect or Detection on the page about the full disk.
+A step that fails because of such a condition isn't a condition of its own. One example is a status that afakt can't save because the disk is full. It belongs under Effect or Detection on the page about the full disk.
 
 The filename says what the condition is, such as `mac-disk-full`, and not what afakt gets wrong.
 
@@ -109,7 +109,7 @@ The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-
 | --- | --- | --- |
 | 4 | Catastrophic | Someone loses work, or data gets out |
 | 3 | Critical | A person has to repair something |
-| 2 | Major | Work stops until a person acts or gets much slower, without loss in either case |
+| 2 | Major | Work stops until a person acts, or gets much slower, without loss in either case |
 | 1 | Negligible | A delay, a leftover, or less |
 
 | Probability | Name in the standard | How often it happens in ordinary use |

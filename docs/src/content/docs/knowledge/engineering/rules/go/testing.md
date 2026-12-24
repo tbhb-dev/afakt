@@ -83,7 +83,7 @@ Run generated cases and native fuzz seeds in Bazel tests. Keep reduced failures 
 
 CI runs the affected tests with `--config=cover` and then, where Go changes, `af pr coverage`, which lists each block that no test ran. Run both locally to see the same list.
 
-When the check fails, write a test for the listed blocks. A test binary that runs itself again as a child, and a program that a test starts, don't count yet. A test may run a block that still appears in the list.
+When the check fails, write a test for the listed blocks. A test binary that runs itself again as a child, and a program that a test starts, don't count yet. For that reason, a test may run a block that the list still shows.
 
 For code that only a child process can run, such as the last step before `exec`, put `//coverage:ignore REASON` on the function or the block. Write it in the function's doc comment, at the end of the line that opens the function or block, or on the line above it. A `case` of a `switch` or `select` counts as a block. The lines that open and close a block still count, unless the whole block is on one line. The check fails on a marker without a reason, on a marker that belongs to no function or block, and on a marker under `internal/domain`. It lists each marker that the pull request adds or changes, for the reviewer to judge the reason.
 

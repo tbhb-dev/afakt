@@ -80,7 +80,7 @@ An open transaction as the lock lost, because a long one blocks the database's c
 
 ## After a crash
 
-At its start, the server looks at each item in the store that has no record. The server deletes the item if a `created` audit entry with the item's ID means an interrupted `create`. An item without that entry stays, because an older backup of the database can lack its record.
+At its start, the server looks at each item in the store that has no record. A `created` audit entry with the item's ID means an interrupted `create`. The server then deletes the item. An item without that entry stays, because an older backup of the database can lack its record.
 
 The server also looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. For a refresh or a rotation, it looks for the new value in this order:
 

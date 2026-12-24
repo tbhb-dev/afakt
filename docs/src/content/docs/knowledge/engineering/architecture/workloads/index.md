@@ -55,6 +55,6 @@ Each design page shows its status at the top:
 | [Virtual machines on macOS](macos-vmm.md) | How afakt runs a workload's virtual machine on a Mac with Apple's Virtualization framework, how it confines its own processes, and what the Mac needs. |
 | [Virtual machines on Linux](linux-vmm.md) | How afakt runs a workload's virtual machine on Linux with `cloud-hypervisor` and without root, how it confines the processes, and what the host needs. |
 | [Virtual machines on Windows](windows-vmm.md) | How afakt runs a workload's virtual machine on Windows with the Host Compute Service, which rights that takes now and later, and what the computer needs. |
-| [The path of a command](command-path.md) | How afakt workload exec reaches a process in a local workload, through the control socket, vsock, and containerd, along with its limits and ways it fails. |
+| [The path of a command](command-path.md) | How afakt workload exec reaches a process in a local workload, through the control socket, vsock, and containerd. Also covers its limits and the ways it fails. |
 
 [The path of a command](command-path.md) describes the code on `main` and ends with the differences from the design. When you change that code, update the page in the same pull request.
