@@ -46,16 +46,17 @@ git --git-dir=mirror show-ref --verify refs/heads/capped
 rm scratch
 mkfile -n 2g scratch
 VERIFY_ROOT=1 ./boot
-# The last boot runs the limits test in the guest, beside the guest program. An
-# overlay on the initrd gives the image's own init the test and one step.
+# The last boot runs the limits test in place of the guest program, and needs no
+# worker. An overlay on the initrd gives the image's own init the test and one step.
 rm scratch
 mkfile -n 2g scratch
 mkdir limits
 mv afakt-limits limits/
 gzip -dc initrd | (cd limits && cpio -idm init)
-# The test runs from the new root, which outlasts the initrd, and powers off.
-step="cp /afakt-limits /new/sbin/ && chroot /new /bin/busybox sh -c '{ AFAKT_RUNC=$runc AFAKT_CATATONIT=$catatonit AFAKT_CONTAINERD=$containerd /sbin/afakt-limits -test.v; echo limits exit=\$?; /bin/busybox poweroff -f; } <&2 &' >/dev/console 2>&1"
-STEP=$step awk '/^for dir in proc sys dev;/ { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
+# The step makes the folders and brings up the loopback interface, as the guest
+# program does. It runs once /dev is in the new root, and powers off.
+step="cp /afakt-limits /new/sbin/ && chroot /new /bin/busybox sh -c 'mkdir -p /work/workspace /work/result && ip link set lo up && AFAKT_RUNC=$runc AFAKT_CATATONIT=$catatonit AFAKT_CONTAINERD=$containerd /sbin/afakt-limits -test.v; echo limits exit=\$?; /bin/busybox poweroff -f' >/new/dev/console 2>&1"
+STEP=$step awk '/^exec switch_root / { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
   limits/init >limits/new
 mv limits/new limits/init
 chmod 755 limits/init limits/afakt-limits

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cli",
+    srcs = ["cli.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/cli",
+    importpath = "cuelang.org/go/internal/cli",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/token",
+    ],
+)

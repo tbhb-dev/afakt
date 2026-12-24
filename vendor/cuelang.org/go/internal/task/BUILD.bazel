@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "task",
+    srcs = ["task.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/task",
+    importpath = "cuelang.org/go/internal/task",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal/value",
+        "//vendor/cuelang.org/go/tools/flow",
+    ],
+)
