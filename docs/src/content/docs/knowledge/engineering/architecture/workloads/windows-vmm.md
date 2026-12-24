@@ -172,7 +172,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 | Field | Reason |
 | --- | --- |
-| `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. At first, only the supervisor may hold a handle. Later, only the service may. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
+| `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. At first, only the supervisor may hold a handle, and later only the service. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
 | `StopOnReset` | A reboot in the guest ends the virtual machine |
 | `ComPorts` | The console goes through a named pipe to a file with a size limit. Windows makes the pipe when it creates the virtual machine, with its own access list, and the supervisor connects to it before the start |
 | `HvSocketConfig` | Only this account can listen for the guest. The document allows it, so the usual [entry in the registry](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/user-guide/make-integration-service) isn't necessary |
@@ -272,14 +272,14 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 ## What it doesn't stop
 
 - **A member of the group,** in the first iteration. The access lists for sockets and files don't stop one, because a member can change the machine they belong to.
-- **Reading a few files.** The proxy can read some files of Windows, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
+- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
 
 With the service, the isolation level is `full`, because the system confines each virtual machine by itself and no program of the user controls them.
 
 ### Not tested yet
 
-- the service's refusals on Windows, its tie to a supervisor, and its installation, update, and event log
+- the service on Windows, including what it refuses, its tie to a supervisor, and its installation, update, and event log
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
 - a person who signs in at the desktop, and an administrator's shell that isn't elevated. The tests ran over SSH

@@ -206,6 +206,9 @@ func TestCodedErrors(t *testing.T) {
 	refused := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", errRefused)
 	image := fmt.Errorf("fetch ghcr.io/a@sha256:0123: %w", fmt.Errorf("resolve: %w", refused))
 
+	twice := faults.Wrap(faults.ImageDownloadSlow, "vm", image)
+	outer := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", coded)
+
 	const named = "error: image-registry-unreachable: ghcr.io: connection refused\n"
 
 	const redacted = "error: failure: invalid flag or value\n"
@@ -220,6 +223,9 @@ func TestCodedErrors(t *testing.T) {
 		{coded, line},
 		{wrapped, line},
 		{image, named},
+		{twice, named},
+		{errors.Join(errAt, image, twice), named},
+		{outer, "error: image-registry-unreachable: ghcr.io: " + message + "\n"},
 		{&cmdutil.ModeError{Err: coded, Mode: asJSON}, object},
 		{&cmdutil.ModeError{Err: wrapped, Mode: asJSON}, object},
 		{errAt, redacted},

@@ -222,6 +222,7 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   jwt: {in: github.com/golang-jwt/jwt/v5}
   semver: {in: golang.org/x/mod/semver}
+  failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -340,14 +341,14 @@ deps:
   driver_windows_programs:
     mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
     canUse: [xsys]
-  out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_releaselist: {mayDependOn: [out_releaselist, s_testkit], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
   out_bundlefetch:
     mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
     canUse: [oci_registry]
   out_releasebundle:
-    mayDependOn: [out_releasebundle, out_releaselist]
+    mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
     canUse: [sigstore_go, tuf, grpc]
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
@@ -376,7 +377,7 @@ deps:
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
-  s_faults: {mayDependOn: [s_errs, s_faults]}
+  s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}

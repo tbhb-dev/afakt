@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person gives `--offline`
   system: create command
-  shall: start the workload without a network request
+  shall: start the workload from the images on the computer, without a network request
 x-afakt-reason: Someone who pays for each byte, or who wants to know that nothing changed, can rule out a download.
 x-afakt-relations:
   derived-from:
