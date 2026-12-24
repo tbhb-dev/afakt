@@ -79,33 +79,11 @@ const (
 	EgressPolicy EgressMode = "policy"
 )
 
-// PortSource records how a listener became known.
-type PortSource string
-
-// Sources of port information.
-const (
-	Declared   PortSource = "declared"
-	Discovered PortSource = "discovered"
-)
-
-// ExposedPort records authorization independently of discovery.
+// ExposedPort is a declared port. Declaring one doesn't authorize it.
 type ExposedPort struct {
 	Port       uint16
-	Source     PortSource
 	Authorized bool
 }
-
-type (
-	// PortEvent reports a listener change without granting access.
-	PortEvent interface{ portEvent() }
-	// PortListening reports a new listener.
-	PortListening struct{ Port uint16 }
-	// PortClosed reports a listener disappearing.
-	PortClosed struct{ Port uint16 }
-)
-
-func (PortListening) portEvent() {}
-func (PortClosed) portEvent()    {}
 
 type (
 	// Exit reports a completed command.

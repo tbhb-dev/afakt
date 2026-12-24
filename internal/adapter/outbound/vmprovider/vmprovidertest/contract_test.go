@@ -4,11 +4,9 @@
 package vmprovidertest_test
 
 import (
-	"context"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -40,15 +38,6 @@ func TestVMProviders(t *testing.T) {
 					Dir:  "",
 					Env:  nil,
 					Args: []string{"cat"},
-				},
-				Listen: func(_ context.Context, _ port.Guest, on bool) error {
-					if on {
-						provider.Events <- workload.PortListening{Port: 8080}
-					} else {
-						provider.Events <- workload.PortClosed{Port: 8080}
-					}
-
-					return nil
 				},
 			})
 		})
