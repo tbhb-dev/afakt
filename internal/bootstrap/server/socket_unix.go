@@ -20,18 +20,13 @@ import (
 // Tells the errortype analyzer that syscall.Errno is compared by value.
 var _ error = syscall.Errno(0)
 
-const (
-	socketMode   = 0o600
-	folderMode   = 0o700
-	probeTimeout = time.Second
-)
+const socketMode, folderMode, probeTimeout = 0o600, 0o700, time.Second
 
 var (
 	errSocketInUse = errors.New("server-already-running: a program answers on this socket")
 	errNotSocket   = errors.New("the file isn't a socket, so afakt keeps it")
-	errKeptSocket  = errors.New("nothing answers on this socket, but afakt deletes a leftover " +
-		"only when it's yours and in a folder with mode 0700 that's yours too: " +
-		"check that no server uses it, then delete it")
+	errKeptSocket  = errors.New("nothing answers on this socket, but afakt only deletes your own, " +
+		"in a folder of yours with mode 0700: check that no server uses it, then delete it")
 )
 
 // listenSocket opens a Unix socket for this user alone, in place of one that a
@@ -51,9 +46,7 @@ func listenSocket(ctx context.Context, path string) (net.Listener, error) {
 
 	err = os.Chmod(path, socketMode)
 	if err != nil {
-		_ = listener.Close()
-
-		return nil, fmt.Errorf("secure the socket: %w", err)
+		return nil, fmt.Errorf("secure the socket: %w", errors.Join(err, listener.Close()))
 	}
 
 	return listener, nil

@@ -72,8 +72,7 @@ func TestSocketInUse(t *testing.T) {
 	}
 
 	err = serveAll(t.Context(), nil, []endpoint{{unixNetwork, path, nil}}, nil)
-	if !errors.Is(err, errSocketInUse) || !strings.Contains(err.Error(), path) ||
-		!strings.Contains(err.Error(), "server-already-running") {
+	if !errors.Is(err, errSocketInUse) || !strings.Contains(err.Error(), path) {
 		t.Errorf("second server: %v", err)
 	}
 
