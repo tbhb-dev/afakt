@@ -6,7 +6,7 @@ set -euo pipefail
 # shellcheck source=.github/renovate-approval.sh disable=SC1091
 source .github/renovate-approval.sh
 # shellcheck disable=SC2016
-check() { rule -e 'include "renovate-approval"; '"$1" >/dev/null; }
+check() { rule "$1" -e >/dev/null; }
 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 d1=sha256:1111111111111111111111111111111111111111111111111111111111111111 d2=sha256:2222222222222222222222222222222222222222222222222222222222222222
 h1=1111111111111111111111111111111111111111111111111111111111111111 h2=2222222222222222222222222222222222222222222222222222222222222222
@@ -31,11 +31,10 @@ scratch=$(mktemp -d "${TMPDIR:-/tmp}/renovate-approval-test.XXXXXXXX")
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$scratch"' EXIT
 repo=$scratch/source
 git init --quiet "$repo"
-git -C "$repo" config user.name "Fixture"
-git -C "$repo" config user.email "fixture@example.invalid"
-git -C "$repo" config commit.gpgsign false
-mkdir -p "$repo/.github/workflows"
-printf 'go 1.25\n' >"$repo/go.mod"
+git -C "$repo" config user.name Fixture && git -C "$repo" config user.email fixture@example.invalid && git -C "$repo" config commit.gpgsign false
+mkdir -p "$repo/.github/workflows" "$repo/docs"
+printf 'go 1.25\n' >"$repo/go.mod" && printf 'example h1:aaa\n' >"$repo/go.sum"
+printf 'lockfileVersion: 9\n' >"$repo/pnpm-lock.yaml" && printf '{"name":"docs"}\n' >"$repo/docs/package.json"
 cat >"$repo/.github/workflows/ci.yml" <<EOF
   uses: actions/checkout@$head # v7.0.0
   uses: actions/setup-go@$head # v5.0.0
@@ -58,14 +57,15 @@ http_file(name = "b",
 )
 http_file(name = "c",
     sha256 = "",
-    url = "https://github.com/o/c/releases/download/v3.0.0/c.zip",
-)
+    url = "https://github.com/o/c/releases/download/v3.0.0/c.zip")
 http_file(name = "d",
-    url = "https://github.com/o/d/releases/download/v4.0.0/d.zip",
-)
+    url = "https://github.com/o/d/releases/download/v4.0.0/d.zip")
 oci.pull(name = "distroless",
     digest = "$d1",
-    image = "gcr.io/distroless/static-debian13",
+    image = "gcr.io/distroless/static-debian13")
+http_archive(name = "git",
+    sha256 = "$h1",
+    url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-macOS-arm64.tar.gz",
 )
 EOF
 git -C "$repo" add . && git -C "$repo" commit --quiet -m base
@@ -80,18 +80,23 @@ expect_rc() {
   git -C "$repo" reset --quiet --hard "$before" && git -C "$repo" clean --quiet -fd
   [[ $got -eq $want ]] || (echo "case expected $want, got $got" >&2 && exit 1)
 }
-# Allowed: version+digest bumps (incl. across strip_prefix) and first pins.
+# Allowed: version+digest bumps (incl. across strip_prefix), dugite-native, first pins, and lockfiles with manifests.
 sed -i.bak -e "s|checkout@$head # v7.0.0|checkout@$base # v8.0.0|" -e "s|upload-artifact@v4.0.0|upload-artifact@$base # v4.0.0|" \
   -e "s|app:1.2.3@$d1|app:1.2.4@$d2|" -e "s|pin:1.0.0|pin:1.0.0@$d1|" "$repo/.github/workflows/ci.yml"
-sed -i.bak "s|go 1.25|go 1.26|" "$repo/go.mod"
+sed -i.bak "s|go 1.25|go 1.26|" "$repo/go.mod" && sed -i.bak "s|h1:aaa|h1:bbb|" "$repo/go.sum"
+sed -i.bak "s|9|10|" "$repo/pnpm-lock.yaml" && sed -i.bak "s|docs|docs2|" "$repo/docs/package.json"
 sed -i.bak -e "s|sha256 = \"$h1\"|sha256 = \"$h2\"|" -e "s|v1.0.0|v1.1.0|" -e "s|v2.0.0|v2.1.0|" \
+  -e "s|v2.56.1/dugite-native-v2.56.1-238326e|v2.56.1-1/dugite-native-v2.56.1-43cd244|" \
   -e "s|sha256 = \"\"|sha256 = \"$h2\"|" -e "/name = \"d\",/a\\    sha256 = \"$h2\"," "$repo/MODULE.bazel"
 expect_rc 0
-# Disallowed (hold = 1): workflow script, symlink, and container digest removal.
+# Disallowed (hold = 1): workflow script, symlink, container digest removal, same-tag or mismatched dugite-native, hold over digest.
 echo "  run: script" >>"$repo/.github/workflows/ci.yml" && expect_rc 1
 ln -s /tmp "$repo/go.mod.link" && expect_rc 1
 sed -i.bak "s|app:1.2.3@$d1|app:1.2.3|" "$repo/.github/workflows/ci.yml" && expect_rc 1
-# Digest-only (skip = 2): action SHA, MODULE.bazel sha256, container digests, and groups.
+sed -i.bak -e "/name = \"git\"/,/)/{s|$h1|$h2|;s|238326e|43cd244|;}" "$repo/MODULE.bazel" && expect_rc 1
+sed -i.bak -e "/name = \"git\"/,/)/{s|$h1|$h2|;s|v2.56.1/dugite-native-v2.56.1-238326e|v2.56.1-1/dugite-native-v2.56.0-43cd244|;}" "$repo/MODULE.bazel" && expect_rc 1
+sed -i.bak "s|h1:aaa|h1:bbb|" "$repo/go.sum" && echo "  run: script" >>"$repo/.github/workflows/ci.yml" && expect_rc 1
+# Digest-only (skip = 2): action SHA, MODULE.bazel sha256, container digests, orphan lockfiles, and groups.
 sed -i.bak "s|checkout@$head # v7.0.0|checkout@$base # v7.0.0|" "$repo/.github/workflows/ci.yml" && expect_rc 2
 sed -i.bak "s|cache@$head|cache@$base|" "$repo/.github/workflows/ci.yml" && expect_rc 2
 sed -i.bak -e "s|checkout@$head # v7.0.0|checkout@$base # v8.0.0|" -e "s|setup-go@$head # v5.0.0|setup-go@$base # v5.0.0|" "$repo/.github/workflows/ci.yml" && expect_rc 2
@@ -100,7 +105,11 @@ sed -i.bak "s|renovate:45.43.4@$d1|renovate:45.43.4@$d2|" "$repo/.github/workflo
 sed -i.bak "s|bare@$d1|bare@$d2|" "$repo/.github/workflows/ci.yml" && expect_rc 2
 sed -i.bak "s|digest = \"$d1\"|digest = \"$d2\"|" "$repo/MODULE.bazel" && expect_rc 2
 sed -i.bak "/name = \"b\"/,/)/s|$h1|$h2|" "$repo/MODULE.bazel" && expect_rc 2
+sed -i.bak "/name = \"git\"/,/)/s|$h1|$h2|" "$repo/MODULE.bazel" && expect_rc 2
+sed -i.bak "s|h1:aaa|h1:bbb|" "$repo/go.sum" && expect_rc 2
+sed -i.bak "s|9|10|" "$repo/pnpm-lock.yaml" && expect_rc 2
 sed -i.bak "s|go 1.25|go 1.26|" "$repo/go.mod" && sed -i.bak "/name = \"b\"/,/)/s|$h1|$h2|" "$repo/MODULE.bazel" && expect_rc 2
+sed -i.bak -e "/name = \"a\"/,/)/{s|$h1|$h2|;s|v1.0.0|v1.1.0|;}" -e "s|h1:aaa|h1:bbb|" "$repo/MODULE.bazel" "$repo/go.sum" && expect_rc 2
 sed -i.bak -e "/name = \"a\"/,/)/{s|$h1|$h2|;s|v1.0.0|v1.1.0|;}" -e "/name = \"b\"/,/)/s|$h1|$h2|" "$repo/MODULE.bazel" && expect_rc 2
 
 # Stand-ins: PR 1 is security, PR 2 is normal, PR 3 is digest-only.

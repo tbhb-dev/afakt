@@ -7,7 +7,7 @@ set -euo pipefail
 
 repo=tbhb-dev/afakt
 policy=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-rule() { jq -L "$policy" "$@"; }
+rule() { jq -L "$policy" "${@:2}" "include \"renovate-approval\"; $1"; }
 api() { timeout 120 gh api "repos/$repo/$1" "${@:2}"; }
 graphql() { timeout 120 gh api graphql "$@"; }
 git_run() { timeout 120 git "$@"; }
@@ -25,45 +25,68 @@ hold() {
   fi
 }
 
+lock_paired() {
+  local p=$1
+  case $p in
+  go.sum | */go.sum) has_path "${p%sum}mod" ;;
+  mise.lock | */mise.lock) has_path "${p%.lock}.toml" ;;
+  MODULE.bazel.lock | */MODULE.bazel.lock) has_path "${p%.lock}" || { [[ $p == MODULE.bazel.lock ]] && has_path rules/pins/extensions.bzl; } ;;
+  pnpm-lock.yaml | */pnpm-lock.yaml) has_path "${p%pnpm-lock.yaml}package.json" || has_path "${p%pnpm-lock.yaml}*/package.json" ;;
+  uv.lock | */uv.lock) has_path "${p%uv.lock}pyproject.toml" || has_path "${p%uv.lock}*/pyproject.toml" ;;
+  esac
+}
+
 diff_allowed() {
-  local dir=$1 base=$2 head=$3 meta path old new status wf out rc=0
-  local -a git=(git_run -C "$dir" --literal-pathspecs)
+  local dir=$1 base=$2 head=$3 meta path old new status wf out rc=0 i
+  local -a git=(git_run -C "$dir" --literal-pathspecs) metas=() paths=()
   local -a diff=("${git[@]}" diff --no-renames --no-ext-diff --no-textconv --no-color "$base...$head")
   "${git[@]}" fetch --quiet --no-tags --filter=blob:none origin "$base" "$head" || return 1
   "${diff[@]}" --raw -z -- >"$dir/paths" || return 1
   [[ -s $dir/paths ]] || return 1
   while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
-    read -r old new _ _ status <<<"${meta:1}"
+    metas+=("$meta")
+    paths+=("$path")
+  done <"$dir/paths"
+  has_path() {
+    local p
+    # shellcheck disable=SC2053
+    for p in "${paths[@]}"; do [[ $p == $1 ]] && return 0; done
+    return 1
+  }
+  for i in "${!paths[@]}"; do
+    read -r old new _ _ status <<<"${metas[$i]:1}"
+    path=${paths[$i]}
     [[ $old == 000000 || $old == 100644 ]] && [[ $new == 000000 || $new == 100644 ]] || return 1
     [[ $path == vendor/* ]] && continue
     [[ $status == M && $path != .github/workflows/renovate-approval.yml ]] || return 1
     wf=false
     : >"$dir/base"
     case $path in
-    go.mod | */go.mod | go.sum | */go.sum | package.json | */package.json | pnpm-lock.yaml | */pnpm-lock.yaml | uv.lock | */uv.lock | pyproject.toml | */pyproject.toml | MODULE.bazel.lock | */MODULE.bazel.lock | mise.lock | */mise.lock) continue ;;
+    go.mod | */go.mod | package.json | */package.json | pyproject.toml | */pyproject.toml) continue ;;
+    go.sum | */go.sum | mise.lock | */mise.lock | MODULE.bazel.lock | */MODULE.bazel.lock | pnpm-lock.yaml | */pnpm-lock.yaml | uv.lock | */uv.lock) lock_paired "$path" || rc=2 && continue ;;
     .github/workflows/*.yml | .github/workflows/*.yaml) wf=true ;;
     MODULE.bazel | */MODULE.bazel | rules/pins/extensions.bzl) "${git[@]}" show "$base:$path" >"$dir/base" || return 1 ;;
     .bazelversion | */.bazelversion | .python-version | .vale.ini | mise.toml) ;;
     *) return 1 ;;
     esac
     out=$("${diff[@]}" --unified=0 -- "$path" |
-      rule -Rsr --argjson wf "$wf" --rawfile src "$dir/base" 'include "renovate-approval"; diff_verdict($wf; $src)') || return 1
+      rule 'diff_verdict($wf; $src)' -Rsr --argjson wf "$wf" --rawfile src "$dir/base") || return 1
     case $out in ok) ;; digest) rc=2 ;; *) return 1 ;; esac
-  done <"$dir/paths"
+  done
   return "$rc"
 }
 
 main() {
   local app_token=${APP_TOKEN:?} queue remaining queued numbers number pr head base act suite latest reviews node rc
   unset APP_TOKEN
-  api rules/branches/main | rule -e 'include "renovate-approval"; protected' >/dev/null ||
+  api rules/branches/main | rule protected -e >/dev/null ||
     (echo 'Main must dismiss stale approvals, require CI and use a merge queue.' >&2 && return 1)
   queue=$(graphql -f 'query={repository(owner:"tbhb-dev",name:"afakt"){mergeQueue(branch:"main"){entries(first:5){totalCount nodes{pullRequest{number}}}}}}')
   remaining=$(jq -er '.data.repository.mergeQueue.entries.totalCount | [2, 5 - .] | min' <<<"$queue")
   ((remaining > 0)) || return 0
   queued=$(jq -c '[.data.repository.mergeQueue.entries.nodes[].pullRequest.number]' <<<"$queue")
   numbers=$(api "pulls?state=open&base=main&per_page=100" --paginate --slurp |
-    rule -r --argjson queued "$queued" 'include "renovate-approval"; candidates($queued)')
+    rule 'candidates($queued)' -r --argjson queued "$queued")
   scratch=$(mktemp -d "${TMPDIR:-/tmp}/renovate-approval.XXXXXXXX")
   trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$scratch"' EXIT
   git_run clone --bare --quiet --filter=blob:none --single-branch --branch main --no-tags "https://github.com/$repo.git" "$scratch/repo"
@@ -71,7 +94,7 @@ main() {
     [[ $number =~ ^[1-9][0-9]*$ ]] || continue
     pr=$(api "pulls/$number")
     head=$(jq -er '.head.sha' <<<"$pr")
-    if ! rule -e --arg head "$head" 'include "renovate-approval"; current($head)' <<<"$pr" >/dev/null; then
+    if ! rule 'current($head)' -e --arg head "$head" <<<"$pr" >/dev/null; then
       hold "$number" "PR is not ready, conflict-free, and on main"
       continue
     fi
@@ -79,7 +102,7 @@ main() {
     act=$(jq -r '.head.ref | "refs/heads/" + . | @uri' <<<"$pr")
     api "activity?ref=$act&direction=desc&per_page=100" --paginate --slurp | jq 'flatten' >"$scratch/activity"
     if ! api "compare/$base...$head?per_page=100" |
-      rule -e --arg head "$head" --slurpfile activity "$scratch/activity" 'include "renovate-approval"; authors($head; $activity[0])' >/dev/null; then
+      rule 'authors($head; $activity[0])' -e --arg head "$head" --slurpfile activity "$scratch/activity" >/dev/null; then
       hold "$number" "commit authorship or push provenance is unverified"
       continue
     fi
@@ -91,14 +114,14 @@ main() {
       continue
     fi
     if ! suite=$(api "actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&per_page=1" |
-      rule -er --arg head "$head" 'include "renovate-approval"; ci($head)') ||
+      rule 'ci($head)' -er --arg head "$head") ||
       ! api "check-suites/$suite/check-runs?check_name=conclusion&per_page=100" |
-      rule -e --arg head "$head" --argjson suite "$suite" 'include "renovate-approval"; conclusion($head; $suite)' >/dev/null; then
+      rule 'conclusion($head; $suite)' -e --arg head "$head" --argjson suite "$suite" >/dev/null; then
       hold "$number" "required CI check has not passed at this head"
       continue
     fi
     latest=$(api "pulls/$number")
-    rule -e --arg head "$head" --arg base "$base" 'include "renovate-approval"; current($head) and .base.sha == $base' <<<"$latest" >/dev/null || continue
+    rule 'current($head) and .base.sha == $base' -e --arg head "$head" --arg base "$base" <<<"$latest" >/dev/null || continue
     reviews=$(api "pulls/$number/reviews?per_page=100" --paginate --slurp)
     if ! jq -e --arg head "$head" 'flatten | any(.[]; .user.login == "tbhb-dev-auto-reviews[bot]" and .state == "APPROVED" and .commit_id == $head)' <<<"$reviews" >/dev/null; then
       GH_TOKEN=$app_token api "pulls/$number/reviews" -f event=APPROVE -f "commit_id=$head" >/dev/null

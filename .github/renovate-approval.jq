@@ -43,15 +43,17 @@ def version: "v?[0-9]+(\\.[0-9]+)+([-.][0-9A-Za-z]+)*";
 def uses_match: first(capture("^(?<p> *(- )?uses: [A-Za-z0-9_./-]+@)(?<r>[a-f0-9]{40}|" + version + ")(?: +# +(?<v>" + version + "))? *$"), null);
 def img_match: first((capture("^(?<p> *(- )?(?:image: )?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)(?:(?::(?<t>[A-Za-z0-9_.-]+))?@(?<d>sha256:[0-9a-f]{64})|:(?<v>v?[0-9][A-Za-z0-9_.-]*)) *$") | {p, t: (.t // .v), d}), null);
 def dig_match: first(capture("^(?<p> *(?:sha256|integrity) *= \")(?<v>[A-Za-z0-9+/=-]*)(?<s>\".*)$"), capture("^(?<p> *digest *= \")(?<v>sha256:[0-9a-f]{64}|)(?<s>\".*)$"), null);
+def rel_match: first(capture("^(?<p> *(?:urls? = \\[?\")?https://github.com/(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/download/)(?<t>" + version + ")/(?<f>[^ \"']+)(?<s>[\"']?[\\],]? *)$"), null);
+def dugite_norm($t): first(capture("^dugite-native-(?<fv>v[0-9]+(\\.[0-9]+)+)-[0-9a-f]{7,40}(?<e>-[A-Za-z]+-[A-Za-z0-9]+\\.tar\\.gz)$") | select(.fv as $fv | $t == $fv or ($t | startswith($fv + "-"))) | "dugite-native-<pin>\(.e)", .);
 def normalize($wf):
   if $wf then (uses_match // img_match) as $m
     | if $m then "\($m.p)<pin>" else sub("^(?<p> *runs-on: (ubuntu|macos|windows)-)[0-9]+(\\.[0-9]+)?$"; "\(.p)<pin>") end
-  else (dig_match) as $d
+  else (dig_match) as $d | (rel_match) as $u
     | if $d then "\($d.p)<pin>\($d.s)"
+      elif $u then "\($u.p)<pin>/\(if $u.repo == "desktop/dugite-native" then ($u.f | dugite_norm($u.t)) else $u.f end)\($u.s)"
       else sub("^(?<p> *[A-Za-z0-9_.-]+ *= [\"']?)" + version + "(?<s>[\"']?,? *)$"; "\(.p)<pin>\(.s)")
         | sub("^(?<p> *bazel_dep\\(name = \"[A-Za-z0-9_.-]+\", version = \")" + version + "(?<s>\".*)$"; "\(.p)<pin>\(.s)")
-        | sub("^" + version + "$"; "<pin>")
-        | sub("^(?<p> *(urls? = \\[?\")?https://github.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/)" + version + "(?<s>/[^ \"']+[\"']?[\\],]? *)$"; "\(.p)<pin>\(.s)") end end;
+        | sub("^" + version + "$"; "<pin>") end end;
 def blocks:
   split("\n") | reduce .[] as $l ({d: 0, b: 0, ids: []};
     ($l | gsub("[^()\\[\\]]"; "") | split("") | map(if . == "(" or . == "[" then 1 else -1 end) | add // 0) as $n
@@ -78,8 +80,10 @@ def diff_verdict($wf; $src):
         elif ($o | map(normalize(false))) != ($n | map(normalize(false))) then ["hold"]
         else [range($o | length) as $i | (if $src == "" then $h else ($ids[$st - 1 + $i] // $h) end) as $b
           | ($o[$i] | dig_match) as $od | ($n[$i] | dig_match) as $nd
+          | ($o[$i] | rel_match) as $ou | ($n[$i] | rel_match) as $nu
           | if $od and $nd then if $od.v != "" and $nd.v == "" then "hold"
               elif $od.v != "" and $nd.v != "" and $od.v != $nd.v then {b: $b, k: "d"} else empty end
+            elif $ou and $nu and $ou.t == $nu.t and $o[$i] != $n[$i] then "hold"
             elif $o[$i] != $n[$i] then {b: $b, k: "v"} else empty end] end] | add as $ev
     | if any($ev[]; . == "hold") then "hold"
       elif any($ev[] | select(type == "object" and .k == "d"); .b as $b | any($ev[]; type == "object" and .k == "v" and .b == $b) | not) then "digest"
