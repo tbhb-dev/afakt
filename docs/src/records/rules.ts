@@ -9,6 +9,7 @@ type Area = "engineering" | "design"
 type Rules = CollectionEntry<"rules">
 export const ruleListTitle = "Rules"
 export const ruleListDescription = "Repository rules and how to verify them."
+export const remainingTitle = "Topics with a page of their own"
 export const verificationLabel = { test: "Program", inspection: "Review" } as const
 const catalog = (area: Area) => `/knowledge/${area}/rules/`
 

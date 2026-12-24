@@ -5,9 +5,10 @@ tags:
 x-afakt-id: 01maka347yfswr1d31h5w5q6w3
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person interrupts `run` with `Ctrl+C`
+  where: a person leaves out `-t`
+  when: a person interrupts `run` with `Ctrl+C` or ends it with a `SIGTERM`
   system: run command
-  shall: end the command within 15 seconds
+  shall: pass the signal to the command, and end the command within 15 seconds
 x-afakt-reason: The command is the first process in its container, and Linux lets that process ignore an interrupt.
 x-afakt-relations:
   derived-from:
@@ -18,3 +19,11 @@ x-afakt-verification:
     method: test
     level: whole
     shows: After one `Ctrl+C`, `run` with `sleep 600` ends within 15 seconds, and the `sleep` doesn't run any more.
+  cleans-up:
+    method: test
+    level: whole
+    shows: A command that deletes its lock file on an interrupt has deleted the file.
+  terminate:
+    method: test
+    level: whole
+    shows: A script writes a file when it gets a `SIGTERM`, and goes on. After a `SIGTERM` to `run`, the file is there, and the script ends within 15 seconds.

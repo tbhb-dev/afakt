@@ -27,10 +27,3 @@
 .chip[data-state='Watch'] b {
   background: var(--afakt-color-surface-control);
 }
-.chip[data-state='Alarm'] {
-  color: var(--afakt-color-alarm-high-fg);
-}
-.chip[data-state='Alarm'] b {
-  background: var(--afakt-color-alarm-high-subtle);
-  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-alarm-high-border);
-}

@@ -37,7 +37,7 @@ In human and plain text, `cmdutil.Exit` appends `hint(err)` to the diagnostic on
 
 Keep the `error: <code>:` prefix in every text mode so callers and logs can match the stable code without parsing prose. When [color is available](/knowledge/design/cli/plain-mode/) on `stderr`, style the segments inline without changing the plain text:
 
-- `error:` in error ink (`role.alarm-high.11` / red)
+- `error:` in error ink (`role.alarm-now.11` / red)
 - `<code>` in bold or muted ink
 - the cause in default terminal foreground
 - the recovery command in accent ink (`role.accent.11` / cyan)

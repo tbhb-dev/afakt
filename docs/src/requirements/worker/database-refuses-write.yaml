@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqytnezpsw631vnzb73wc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the database can't save that a new workload is ready
+  system: worker
+  shall: keep the virtual machine and save it again until the time limit of the `create`
+x-afakt-reason: A database that restarts is back after a minute, and a new virtual machine would only cost more time.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  short-outage:
+    method: test
+    level: part
+    shows: The database refuses the write for a minute, and then takes it. The `create` succeeds, and the workload's first virtual machine still runs.

@@ -106,7 +106,7 @@ func TestLaunchGivesReason(t *testing.T) {
 	spec.ImageRef = fixtureImage
 
 	_, err := provider.Launch(t.Context(), spec)
-	if err == nil || err.Error() != reason {
+	if err == nil || !strings.HasPrefix(err.Error(), reason+": its log is ") {
 		t.Fatalf("launch: %v", err)
 	}
 }

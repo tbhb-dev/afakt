@@ -32,7 +32,7 @@ function ReplayRead({
     updated: revision === 7 ? sample.lastGood : sample.snapshot,
   }
   return (
-    <Screen counts={{ 'Active alarms': 0 }} title="Replay evidence">
+    <Screen title="Replay evidence">
       <label>
         Read phase{' '}
         <span className="reticle">

@@ -21,6 +21,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
+  can-cause: [download-held-by-another.md]
 x-afakt-code:
   - file: internal/adapter/outbound/registryhttp/registry.go
     names: [RoundTrip, ErrSilent]
@@ -40,7 +41,7 @@ On a slow connection, `create` and `run` take a long time. It goes on for as lon
 
 ## Effect
 
-The workload starts late. If the download stops, the caller has to start the workload again. Severity is 2.
+The workload starts late. If the download stops, the caller has to start the workload again. Another `create` that needs the same image [waits](download-held-by-another.md). Severity is 2.
 
 ## Cause
 

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,6 +24,54 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+
+// With the variable set, a copy of this test only names its supervisor. It never
+// runs the tests again.
+func TestMain(m *testing.M) {
+	if _, ok := os.LookupEnv(askSupervisor); !ok {
+		os.Exit(m.Run())
+	}
+
+	local, err := provider(context.Background())
+	if err != nil {
+		_, _ = os.Stderr.WriteString(err.Error())
+
+		os.Exit(1)
+	}
+
+	_, _ = os.Stdout.WriteString(local.Binary)
+}
+
+// The command is a link through another one, and no supervisor is beside it.
+func TestSupervisorOfInstalledVersion(t *testing.T) {
+	t.Parallel()
+
+	root, rootErr := filepath.EvalSymlinks(t.TempDir())
+	version, command := filepath.Join(root, "versions", "v1"), filepath.Join(root, "bin", "afakt")
+
+	self, selfErr := os.Executable()
+	program, readErr := os.ReadFile(filepath.Clean(self))
+
+	//nolint:gosec // A program has to be executable.
+	err := errors.Join(rootErr, selfErr, readErr,
+		os.MkdirAll(version, 0o700), os.Mkdir(filepath.Dir(command), 0o700),
+		os.WriteFile(filepath.Join(version, "afakt"), program, 0o700),
+		os.Symlink(version, filepath.Join(root, "current")),
+		os.Symlink(filepath.Join(root, "current", "afakt"), command))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	child := exec.CommandContext(t.Context(), command) //nolint:gosec // The test's own copy.
+	child.Env = []string{askSupervisor + "=1", "HOME=" + root}
+
+	out, err := child.CombinedOutput()
+	if err != nil || string(out) != filepath.Join(version, "afakt-workload") {
+		t.Errorf("the supervisor is %q: %v", out, err)
+	}
+}
 
 func TestFolders(t *testing.T) {
 	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
@@ -118,6 +167,25 @@ func TestUnknownWorkload(t *testing.T) {
 	err := (Workloads{}).Delete(t.Context(), "missing")
 	if err == nil || !strings.Contains(err.Error(), `no such local workload "missing"`) {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// A failed start that left files names the command that deletes them.
+func TestCreateReportsFilesLeft(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
+
+	var workloadID string
+
+	_, err := create(t.Context(), "", nil,
+		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+			workloadID = spec.Labels[workloadLabel]
+
+			return errors.Join(workload.ErrStopped, workload.ErrFilesLeft)
+		})
+	if !errors.Is(err, workload.ErrStopped) ||
+		!strings.Contains(err.Error(), "'afakt workload delete --local "+workloadID+"'") {
+		t.Fatalf("create: %v", err)
 	}
 }
 
@@ -268,9 +336,10 @@ func requireExec(ctx context.Context, t *testing.T, workloadID string) {
 
 	var stdout, stderr bytes.Buffer
 
-	code, err := (Workloads{}).Exec(
-		ctx, workloadID, []string{"echo", "found"}, nil, &stdout, &stderr,
-	)
+	// The workspace belongs to the user that runs commands.
+	command := []string{"sh", "-c", "touch /workspace/mine && echo found"}
+
+	code, err := (Workloads{}).Exec(ctx, workloadID, command, nil, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "found\n" {
 		t.Fatalf("exec: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}

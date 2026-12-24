@@ -17,8 +17,8 @@
 .route-stop[data-state=Current]:not([aria-pressed=true]), .route-stop[data-state=Current]:not([aria-pressed=true]) > span:last-child { color: var(--afakt-color-accent-fg); }
 .route-stop[data-state=Unconfirmed] { border-style: dotted; }
 .route-stop[data-state=Faulted] {
-  background: var(--afakt-color-alarm-high-subtle);
-  border-color: var(--afakt-color-alarm-high-border);
+  background: var(--afakt-color-alarm-now-subtle);
+  border-color: var(--afakt-color-alarm-now-border);
 }
 .route-stop[aria-pressed=true], .route-stop[aria-pressed=true] > span:last-child { color: var(--afakt-color-border-selection-mark); }
 .route-stop[aria-pressed=true], .route-stop:hover { background: var(--afakt-color-surface-selected); }
@@ -62,7 +62,7 @@
 .route-connector[data-state=Traversed] { color: var(--afakt-color-fg-default); }
 .route-connector[data-state=Traversed] polyline { stroke-width: var(--afakt-stroke-urgent-width); }
 .route-connector[data-state=Unconfirmed] polyline { stroke-linecap: round; stroke-dasharray: 0 var(--afakt-space-4); stroke-width: var(--afakt-stroke-selection-width); }
-.route-connector[data-state=Faulted] { color: var(--afakt-color-alarm-high-fg); }
+.route-connector[data-state=Faulted] { color: var(--afakt-color-alarm-now-fg); }
 .route-connector[data-state=Selected] { color: var(--afakt-color-link-default); }
 .route-connector text {
   font: var(--afakt-text-code-small);
@@ -80,7 +80,7 @@
   margin-right: var(--afakt-space-4);
   background: currentColor;
 }
-.route-stop[data-state=Faulted] > strong::before { background: var(--afakt-color-alarm-high-fg); }
+.route-stop[data-state=Faulted] > strong::before { background: var(--afakt-color-alarm-now-fg); }
 .route-connector[data-state=Unconfirmed] polyline {
   stroke-linecap: butt;
   stroke-dasharray: var(--afakt-space-8) var(--afakt-space-4);

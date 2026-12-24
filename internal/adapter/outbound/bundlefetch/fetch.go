@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"oras.land/oras-go/v2/content"
@@ -42,56 +41,80 @@ type Fetcher struct {
 	Transport http.RoundTripper
 }
 
-// Fetch writes afakt-<platform>.tar.gz and its .sigstore.json into dir.
-// The caller creates dir, which must have no files with those names. Both files are checked
-// against their descriptors; the caller still needs to verify the signature.
-func (f Fetcher) Fetch(
-	ctx context.Context,
-	release releaselist.Release,
-	platform, dir string,
+// Signature returns the .sigstore.json file of platform's bundle in release, and
+// downloads nothing of the bundle itself.
+func (f Fetcher) Signature(
+	ctx context.Context, release releaselist.Release, platform string,
+) ([]byte, error) {
+	repo, desc, err := f.find(ctx, release, platform, ".sigstore.json")
+	if err != nil {
+		return nil, err
+	}
+
+	if desc.Digest.String() == release.Platforms[platform].Digest {
+		return nil, fmt.Errorf("%w: the signature has the digest of the archive", errRelease)
+	}
+
+	if desc.Size <= 0 || desc.Size > documentLimit {
+		return nil, errRelease
+	}
+
+	data, err := content.FetchAll(ctx, repo.Blobs(), desc)
+	if err != nil {
+		return nil, errors.Join(registryhttp.Classify(ctx, err))
+	}
+
+	return data, nil
+}
+
+// Archive writes platform's bundle to the new file path, and checks that it has
+// the size and the digest that release lists. To download nothing large in vain,
+// verify the signature of that digest first.
+func (f Fetcher) Archive(
+	ctx context.Context, release releaselist.Release, platform, path string,
 ) error {
+	repo, desc, err := f.find(ctx, release, platform, "")
+	if err != nil {
+		return err
+	}
+
 	listed := release.Platforms[platform]
-	if !validRequest(listed.Size, platform, dir) {
-		return errRelease
+	if desc.Digest.String() != listed.Digest || desc.Size != listed.Size {
+		return mismatch(desc.Size, desc.Digest.String(), listed.Size, listed.Digest)
+	}
+
+	return save(ctx, repo, desc, path)
+}
+
+// find returns the layer of platform's bundle, or of the file with suffix beside it.
+func (f Fetcher) find(
+	ctx context.Context, release releaselist.Release, platform, suffix string,
+) (*remote.Repository, ocispec.Descriptor, error) {
+	var found ocispec.Descriptor
+
+	listed := release.Platforms[platform]
+	if listed.Size <= 0 || listed.Size == math.MaxInt64 {
+		return nil, found, errRelease
 	}
 
 	repo, err := f.repository(listed.Address)
 	if err != nil {
-		return err
+		return nil, found, err
 	}
 
 	manifest, err := documents(ctx, repo)
 	if err != nil {
-		return err
+		return nil, found, err
 	}
 
-	name := "afakt-" + platform + ".tar.gz"
-	sigName := name + ".sigstore.json"
+	name := "afakt-" + platform + ".tar.gz" + suffix
 
-	archive, found := layer(manifest, name)
-	if !found {
-		return fmt.Errorf("%w: missing %s", errRelease, name)
+	found, ok := layer(manifest, name)
+	if !ok {
+		return nil, found, fmt.Errorf("%w: missing %s", errRelease, name)
 	}
 
-	signature, found := layer(manifest, sigName)
-	if !found {
-		return fmt.Errorf("%w: missing %s", errRelease, sigName)
-	}
-
-	if archive.Digest.String() != listed.Digest || archive.Size != listed.Size {
-		return mismatch(archive.Size, archive.Digest.String(), listed.Size, listed.Digest)
-	}
-
-	if signature.Size <= 0 || signature.Size > documentLimit {
-		return errRelease
-	}
-
-	return place(ctx, repo, archive, signature, filepath.Join(dir, name))
-}
-
-func validRequest(size int64, platform, dir string) bool {
-	return size > 0 && size < math.MaxInt64 && platform != "" &&
-		!strings.ContainsAny(platform, "/\\") && dir != ""
+	return repo, found, nil
 }
 
 func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, error) {
@@ -116,25 +139,6 @@ func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, 
 	}
 
 	return manifest, nil
-}
-
-func place(
-	ctx context.Context,
-	repo *remote.Repository,
-	archive, signature ocispec.Descriptor,
-	dest string,
-) error {
-	err := save(ctx, repo, archive, dest)
-	if err != nil {
-		return err
-	}
-
-	err = save(ctx, repo, signature, dest+".sigstore.json")
-	if err != nil {
-		return errors.Join(err, os.Remove(dest))
-	}
-
-	return nil
 }
 
 func (f Fetcher) repository(address string) (*remote.Repository, error) {
@@ -179,7 +183,9 @@ func save(
 	}
 	defer func() { _ = body.Close() }()
 
-	file, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
+	path = filepath.Clean(path)
+
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
 	if err != nil {
 		return errors.Join(err)
 	}

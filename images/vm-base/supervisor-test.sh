@@ -117,7 +117,7 @@ run() {
 }
 
 names=()
-run internal/bootstrap/worker "$dir/worker_test" TestContract TestCrash \
+run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
   TestPinnedImage

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package control serves a workload supervisor's private socket, and refuses a
-// request that doesn't start with the workload's key.
+// Package control has both ends of a workload supervisor's private socket. The
+// supervisor's end refuses a request that doesn't start with the workload's key.
 package control
 
 import (

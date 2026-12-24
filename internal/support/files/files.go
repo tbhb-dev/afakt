@@ -35,6 +35,13 @@ type Lock struct{ file *os.File }
 // [Lock.Unlock] when the lock has to be free on return.
 func (l *Lock) Close() error { return wrap("close the lock", l.file.Close()) }
 
+// Stat describes the locked file, wherever its path leads by now.
+func (l *Lock) Stat() (os.FileInfo, error) {
+	info, err := l.file.Stat()
+
+	return info, wrap("inspect the lock", err)
+}
+
 // Create ensures that a lock file exists at path. It leaves an existing one as is.
 func Create(path string) error {
 	// An exclusive create never opens an existing file, which might be locked.
