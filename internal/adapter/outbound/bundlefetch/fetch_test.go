@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -96,11 +97,10 @@ func run(t *testing.T, mode, want string) {
 		Transport: &registryhttp.Transport{Base: reg.Transport(), Limit: 300 * time.Millisecond},
 	}
 
-	path := filepath.Join(dir, name)
-
-	err := fetcher.Archive(ctx, release, platform, path)
+	// No folder has the name before "..", so only the cleaned path leads to the file.
+	err := fetcher.Archive(ctx, release, platform, dir+"/missing/../"+name)
 	if want == "" {
-		checkFile(t, path, err)
+		checkFile(t, filepath.Join(dir, name), err)
 
 		return
 	}
@@ -250,6 +250,26 @@ func runSignature(t *testing.T, test signatureCase) {
 
 	if err == nil || got != nil || !strings.Contains(err.Error(), test.want) {
 		t.Fatalf("got %d bytes, %v, want %q", len(got), err, test.want)
+	}
+}
+
+func TestSignatureNamesArchive(t *testing.T) {
+	t.Parallel()
+
+	// The same content gives both files the same digest.
+	reg, release, digest := publish(t, archiveBody)
+	refuse(t, reg, digest)
+
+	got, err := bundlefetch.Fetcher{Transport: reg.Transport()}.Signature(
+		t.Context(), release, platform,
+	)
+	if err == nil || got != nil || !strings.Contains(err.Error(), "digest of the archive") {
+		t.Fatalf("got %q, %v", got, err)
+	}
+
+	_, manifest, _ := strings.Cut(release.Platforms[platform].Address, "@")
+	if downloads := reg.Downloads(); !slices.Equal(downloads, []string{manifest}) {
+		t.Fatalf("asked for %v, want only the manifest %s", downloads, manifest)
 	}
 }
 
