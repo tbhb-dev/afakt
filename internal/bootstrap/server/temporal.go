@@ -19,14 +19,19 @@ type temporalService struct {
 	stop               func()
 }
 
-func startTemporal(ctx context.Context, cfg config.Addresses) (temporalService, error) {
+func startTemporal(
+	ctx context.Context, cfg config.Addresses, version string,
+) (temporalService, error) {
 	var srv temporalService
 
 	if cfg.TemporalAddress == "" {
-		embedded := temporalserver.Start()
+		embedded := temporalserver.Start(version)
 		srv.conn = embedded.GetDefaultClient()
 		srv.address, srv.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
-		srv.stop = embedded.Stop
+		// embedded.Stop waits a second or more for open requests, and there's nothing
+		// to save: the store is in memory and ends with the process. Once Temporal
+		// keeps its data on disk, this has to be embedded.Stop.
+		srv.stop = srv.conn.Close
 	} else {
 		var opts client.Options
 

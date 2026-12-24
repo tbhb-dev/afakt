@@ -52,6 +52,7 @@ func TestDiagnostics(t *testing.T) {
 
 	var got config.Config
 
+	deps.Version = "v1.2.3"
 	deps.LookupEnv = func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
 	deps.ServerRun = func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got = cfg
@@ -84,7 +85,8 @@ func checkFlags(t *testing.T, deps factory.Factory, got *config.Config) {
 
 	err := cmd.ExecuteContext(t.Context())
 	if err != nil || got.Port != 42 || got.PostgresURL != "postgres://db" ||
-		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" {
+		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" ||
+		got.Version != deps.Version {
 		t.Fatalf("start: %+v, %v", got, err)
 	}
 }

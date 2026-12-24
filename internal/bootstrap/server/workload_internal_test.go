@@ -116,7 +116,7 @@ func TestWorkloadCreate(t *testing.T) {
 
 	var addresses config.Addresses
 
-	srv, err := startTemporal(ctx, addresses)
+	srv, err := startTemporal(ctx, addresses, "test")
 	requireOK(t, err)
 
 	defer srv.stop()

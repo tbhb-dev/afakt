@@ -111,7 +111,7 @@ func runServer(
 		return err
 	}
 
-	srv, err := startTemporal(ctx, cfg.Addresses)
+	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
 		return err
 	}
