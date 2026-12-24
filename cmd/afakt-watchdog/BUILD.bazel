@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afakt-watchdog",
+    embed = [":afakt-watchdog_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-watchdog",
+    pure = "on",
+    # Lint the program as built, without cgo.
+    tags = ["go-lint"],
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/afakt-watchdog:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_library(
+    name = "afakt-watchdog_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-watchdog",
+    deps = ["//internal/cmd/afakt-watchdog/afakt-watchdog"],
+)

@@ -2,8 +2,8 @@
 // Copyright Tony Burns
 
 // Package files gives local workloads the same file primitives on Linux, macOS and
-// Windows: locks that pass to a child process, private files and folders, capped
-// writers and the search for data in a sparse file.
+// Windows: locks that pass to a child process, private files and folders, files
+// that change as a whole, capped writers and the search for data in a sparse file.
 package files
 
 import (
@@ -70,11 +70,13 @@ func Place(from, to string) error {
 	return wrap("place", err)
 }
 
-// Replace writes data to path for this account alone. A reader sees the old file
-// or the whole new one. The name of the temporary file starts with a dot and has
-// no known ending, so launchd and systemd never load one that a crash left behind.
+// Replace writes data to path. A reader sees the old file or the whole new one. On
+// Linux and macOS, only this account can read it. On Windows, it gets the rights of
+// its folder, which [MakePrivate] can close. The name of the temporary file starts
+// with a dot and has no known ending, so launchd and systemd never load one that a
+// crash left behind.
 func Replace(path string, data []byte) error {
-	// CreateTemp makes a private file.
+	// CreateTemp makes a private file, except on Windows.
 	file, err := os.CreateTemp(filepath.Dir(path), ".new-*")
 	if err != nil {
 		return wrap("replace", err)
