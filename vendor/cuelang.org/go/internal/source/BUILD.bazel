@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "source",
+    srcs = ["source.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/source",
+    importpath = "cuelang.org/go/internal/source",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+)

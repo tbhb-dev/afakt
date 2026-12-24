@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "toposort",
+    srcs = [
+        "graph.go",
+        "scc.go",
+        "vertex.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/core/toposort",
+    importpath = "cuelang.org/go/internal/core/toposort",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/stats",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal/core/adt",
+    ],
+)

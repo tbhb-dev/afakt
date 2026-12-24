@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "textproto",
+    srcs = [
+        "decoder.go",
+        "doc.go",
+        "encoder.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/protobuf/textproto",
+    importpath = "cuelang.org/go/encoding/protobuf/textproto",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/encoding/protobuf/pbinternal",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/value",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/ast",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/parser",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/unquote",
+    ],
+)

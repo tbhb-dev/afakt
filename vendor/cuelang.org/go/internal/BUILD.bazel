@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "attrs.go",
+        "internal.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal",
+    importpath = "cuelang.org/go/internal",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/literal",
+        "//vendor/cuelang.org/go/cue/scanner",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/github.com/cockroachdb/apd/v3:apd",
+    ],
+)
