@@ -451,10 +451,22 @@ js_test(
 )
 
 js_test(
+    name = "props_table_test",
+    size = "small",
+    data = [
+        "src/props-table.mjs",
+        ":node_modules/@afakt/ui",
+        ":node_modules/react-docgen",
+    ],
+    entry_point = "props-table.test.mjs",
+)
+
+js_test(
     name = "markdown_test",
     data = [
         "src/inline-diagrams.mjs",
         "src/markdown-components.mjs",
+        "src/props-table.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/tokens",

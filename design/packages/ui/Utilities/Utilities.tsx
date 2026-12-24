@@ -9,7 +9,12 @@ import {
 import './Utilities.css'
 import '../Controls/Controls.css'
 
-export function AccessibleIcon(props: React.ComponentProps<typeof Icon.Root>) {
+export function AccessibleIcon(props: React.ComponentProps<typeof Icon.Root> & {
+  /** The name a screen reader announces in place of the icon. */
+  label: string
+  /** The icon, as one element. */
+  children?: React.ReactNode
+}) {
   return <Icon.Root {...props} />
 }
 export const DirectionProvider: typeof Direction.Provider = Direction.Provider

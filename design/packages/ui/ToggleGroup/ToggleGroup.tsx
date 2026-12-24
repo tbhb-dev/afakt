@@ -8,8 +8,12 @@ export function ToggleGroup({
   options,
   invalid,
   ...props
-}: (R.ToggleGroupSingleProps | R.ToggleGroupMultipleProps) & {
+}: React.ComponentProps<typeof R.Root> & {
+  /** Whether a reader can turn on one option or several. */
+  type: 'single' | 'multiple'
+  /** The choices, in order, in place of `children`. Each text is both the label and the value. */
   options: string[]
+  /** Marks the group as invalid. */
   invalid?: boolean
 }) {
   return (

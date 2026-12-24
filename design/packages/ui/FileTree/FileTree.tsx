@@ -23,11 +23,17 @@ export type TreeFile = {
 }
 
 export type FileTreeProps = {
+  /** The files, by path. The tree makes the folders from the paths, and `change` adds a status and line counts. */
   files: readonly TreeFile[]
+  /** The tree's name for a screen reader. */
   label?: string
+  /** The path of the selected file, for a caller that keeps the selection. */
   selectedPath?: string
+  /** Runs with a file's path when a reader opens the file. */
   onSelect?: (path: string) => void
+  /** Shows that the files are loading in place of the tree. */
   loading?: boolean
+  /** The message to show in place of the tree. */
   error?: string
 }
 
@@ -71,16 +77,16 @@ function indexFiles(files: readonly TreeFile[]) {
   return { entries, expandedItems }
 }
 
-export function FileTree({ loading, error, ...props }: FileTreeProps) {
+export function FileTree({ loading, error, label = 'Files', ...props }: FileTreeProps) {
   if (error) return <div className="file-tree" role="alert">{error}</div>
   if (loading || !props.files.length) return <div className="file-tree" role="status">
     {loading ? 'Loading files…' : 'No files to show.'}
   </div>
   // Reset the loader and expansion state when the path hierarchy changes.
-  return <Rows key={JSON.stringify(props.files.map(file => file.path))} {...props} />
+  return <Rows key={JSON.stringify(props.files.map(file => file.path))} label={label} {...props} />
 }
 
-function Rows({ files, selectedPath, onSelect, label = 'Files' }: FileTreeProps) {
+function Rows({ files, selectedPath, onSelect, label }: FileTreeProps) {
   const { entries, expandedItems } = useMemo(() => indexFiles(files), [files])
   const [localPath, setLocalPath] = useState<string>()
   const selected = selectedPath === undefined ? localPath : selectedPath
