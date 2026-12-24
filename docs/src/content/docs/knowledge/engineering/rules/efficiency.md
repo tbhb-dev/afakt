@@ -70,5 +70,5 @@ This standard has no exceptions.
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Python standard](python/index.md)
-- [Go performance standard](go/performance.md)
-- [Go standard](go/index.md)
+- [Go performance standard](../../../../../rules/engineering/go/performance.yaml)
+- [Go standard](../../../../../rules/engineering/go.yaml)

@@ -53,6 +53,6 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Go standard](go/index.md)
-- [Go performance standard](go/performance.md)
+- [Go standard](../../../../../rules/engineering/go.yaml)
+- [Go performance standard](../../../../../rules/engineering/go/performance.yaml)
 - [Repository instructions](../../../../../../../AGENTS.md)
