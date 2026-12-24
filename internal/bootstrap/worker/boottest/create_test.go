@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker_test
+package boottest_test
 
 import (
 	"context"

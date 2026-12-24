@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker_test
+// Package boottest_test runs workloads through the use cases and the workflow
+// that the worker will serve, with a fake provider and with real guests.
+package boottest_test
 
 import (
 	"bytes"

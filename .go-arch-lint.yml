@@ -39,6 +39,7 @@ components:
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   cmdutil: {in: internal/cmdutil}
+  service: {in: internal/cmdutil/service}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
   afakt_factory: {in: internal/cmd/afakt/factory}
@@ -60,6 +61,8 @@ components:
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
+  cmd_afakt_server: {in: cmd/afakt-server}
+  afaktserver: {in: internal/cmd/afakt-server/afakt-server}
   cmd_afaktup: {in: cmd/afaktup}
   afaktup: {in: internal/cmd/afaktup/afaktup}
   afaktup_root: {in: internal/cmd/afaktup/root}
@@ -147,13 +150,15 @@ components:
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
-  boot_worker_dial: {in: internal/bootstrap/worker/testdata/dial}
+  boot_worker_boot: {in: internal/bootstrap/worker/boottest}
+  boot_worker_dial: {in: internal/bootstrap/worker/boottest/testdata/dial}
 
 
 vendors:
   cgo: {in: C}
   cobra: {in: github.com/spf13/cobra}
   dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
+  temporal_client: {in: go.temporal.io/sdk/client}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
@@ -248,6 +253,7 @@ deps:
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   systems_test: {mayDependOn: [systems_test]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
+  service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
@@ -348,9 +354,9 @@ deps:
                         s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, config, cmdutil, cmdutiltest, domain]
+                  afakt_root, config, cmdutil, cmdutiltest, service, domain]
     canUse: [cobra]
-  afakt_factory: {mayDependOn: [config, cmdutil, domain], canUse: [cobra, term]}
+  afakt_factory: {mayDependOn: [service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
@@ -371,12 +377,14 @@ deps:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
     canUse: [cobra]
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
-  afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
+  afakt_worker_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
-  afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
-  afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
+  afakt_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
+  afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, service, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
+  cmd_afakt_server: {mayDependOn: [afaktserver]}
+  afaktserver: {mayDependOn: [afaktserver, boot_server, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]
@@ -392,13 +400,14 @@ deps:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
                   out_postgres, out_nats, out_secretstore, out_secretstoretest]
-    canUse: [temporal_sdk]
+    canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
     mayDependOn: [domain, config, out_vmprovider, s_files, boot_localworkload]
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
-  boot_worker:
-    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, out_vmprovider,
-                  out_vmprovidertest, out_sqlite, out_temporalserver, out_postgres, out_nats]
+  boot_worker: {mayDependOn: [config, in_httpapi]}
+  boot_worker_boot:
+    mayDependOn: [domain, app, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
+                  out_temporalserver]
     canUse: [temporal_sdk]

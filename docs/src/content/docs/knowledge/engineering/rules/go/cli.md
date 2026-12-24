@@ -52,6 +52,8 @@ Reviewers check the changed commands and their tests against each rule. The per-
 - `go-cli-007`: Each binary provides a root-level `version` command. Agents and release scripts read build metadata from `af version` and `afakt version`.
 - `go-cli-007`: `release-list publish`, `release-list renew`, `release-root create`, and `release-root renew` name their noun in the program's name.
 - `go-cli-007`: `afakt server` and `afakt worker` with no verb run `server start` and `worker start`. Installed service units and the release images call these forms, so they stay as aliases.
+- `go-cli-007`: `afakt-server` runs without a verb. It's one service, so its root command starts the server. The root also takes `--version`.
+- `go-cli-010`: `afakt-server` has only its entry package in `internal/cmd/afakt-server/afakt-server/`. `internal/cmdutil/service` builds its root command and `afakt server start` with one constructor, so the options and their help stay the same.
 
 ## Related
 
