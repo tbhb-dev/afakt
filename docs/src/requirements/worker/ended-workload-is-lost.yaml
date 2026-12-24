@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01make6jvgf2g94dzvz1h2b5r1
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: the supervisor or the virtual machine of a created workload crashes
+  if: the supervisor or the virtual machine of a workload crashes before the workload has ended
   system: worker
   shall: mark the workload as lost
 x-afakt-reason: A dead workload that looks ready gets new work, and that work fails.
@@ -17,7 +17,7 @@ x-afakt-verification:
   while-running:
     method: test
     level: part
-    shows: Within a minute after a `SIGKILL` to the supervisor of a `created` workload, the server shows it as `lost`.
+    shows: The supervisor of a `created` workload gets a `SIGKILL`, and so do those of an `idle` and a `busy` one. Within a minute, the server shows each of them as `lost`.
   worker-was-away:
     method: test
     level: part

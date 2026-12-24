@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01make6jv2fypszzx6w4mfezen
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a service or a worker inside the server stops
+  if: a service that the server needs stops answering, or the server's own Temporal workers stop
   system: server
   shall: report that the server isn't ready
 x-afakt-reason: A server that says it's ready and can't do its work hides the problem from the people and programs that watch it.
@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: After someone deletes the Temporal namespace, `/readyz` answers 503 and names the workers once they have stopped.
+  separate-service:
+    method: test
+    level: part
+    shows: Within a minute after a separate PostgreSQL, NATS, or Temporal stops answering, `/readyz` answers 503 and names it.
