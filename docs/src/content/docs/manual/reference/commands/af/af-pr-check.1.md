@@ -70,7 +70,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The Bazel tests that depend on the Bazel packages of the changed Go files, without manual tests. It also runs the domain tests that depend on those packages. It leaves out Go files under `vendor/` and `rules/`.
 
 `coverage`
-: The same rule as `af pr coverage`, with the coverage that those tests wrote. It takes the lines of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server` as covered, because CI also tests these packages with Postgres. CI decides their coverage.
+: The same rule as `af pr coverage`, with the coverage that those tests wrote. It takes the lines of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server` as covered, because CI also tests these packages with Postgres. CI decides their coverage. On a Mac, it leaves out files that need cgo, because these tests run without it. A CI job on macOS tests those files.
 
 `Go formatting`
 : The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.

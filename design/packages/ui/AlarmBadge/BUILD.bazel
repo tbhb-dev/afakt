@@ -9,10 +9,11 @@ design_project(
     name = "AlarmBadge",
     srcs = [
         "AlarmBadge.tsx",
-        "AlarmBadgeHandling.example.tsx",
-        "AlarmBadgePriorities.example.tsx",
+        "AlarmLevels.example.tsx",
+        "AlarmStates.example.tsx",
         "index.ts",
     ],
+    assets = ["AlarmBadge.css"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -22,8 +23,6 @@ design_project(
     deps = [
         "//design:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
-        "//design/packages/ui/Designed:styles",
-        "//design/packages/ui/RecordText",
     ],
 )
 
@@ -47,6 +46,5 @@ design_project(
         "//design:node_modules/vitest",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
-        "//design/packages/ui/Time",
     ],
 )
