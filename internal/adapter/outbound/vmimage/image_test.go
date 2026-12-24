@@ -526,6 +526,7 @@ const (
 	silent = "silent"
 	broken = "broken" // The connection breaks before an answer.
 	cut    = "cut"    // It breaks after some bytes.
+	short  = "short"  // It ends after some bytes, without an error.
 	denied = "403"
 	busy   = "503"
 
@@ -556,7 +557,7 @@ func (s scripted) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, req.Context().Err() //nolint:wrapcheck // As a transport does.
 	case broken:
 		return nil, io.ErrUnexpectedEOF
-	case good, cut:
+	case good, cut, short:
 		s.registry.ServeHTTP(out, req)
 	default:
 		status, _ := strconv.Atoi(answer)
@@ -566,9 +567,11 @@ func (s scripted) RoundTrip(req *http.Request) (*http.Response, error) {
 	response := out.Result()
 	response.Request = req
 
-	if answer == cut {
+	if answer == cut || answer == short {
+		end := map[string]error{cut: io.ErrUnexpectedEOF, short: io.EOF}[answer]
 		some := io.LimitReader(response.Body, someBytes)
-		response.Body = io.NopCloser(io.MultiReader(some, iotest.ErrReader(io.ErrUnexpectedEOF)))
+		response.Body = io.NopCloser(io.MultiReader(some, iotest.ErrReader(end)))
+		response.ContentLength = -1 // As for an answer in chunks.
 	}
 
 	return response, nil
@@ -640,16 +643,16 @@ func (l *layerScript) next(req *http.Request) string {
 	l.check(asked)
 
 	switch {
-	case answer == cut && asked == "" && l.came > 0:
+	case (answer == cut || answer == short) && asked == "" && l.came > 0:
 		answer = good // It only shows that there are ranges.
-	case answer == cut:
+	case answer == cut || answer == short:
 		l.came += someBytes
 	case asked != "" && (answer == denied || answer == busy):
 		answer = broken // After a status, the download may start again.
 	}
 
 	l.served = append(l.served, answer)
-	l.failed += map[string]int{silent: 1, broken: 1, cut: 1, busy: 1}[answer]
+	l.failed += map[string]int{silent: 1, broken: 1, cut: 1, short: 1, busy: 1}[answer]
 
 	return answer
 }
@@ -683,6 +686,7 @@ func TestDownloadGoesOn(t *testing.T) {
 
 	for answers, want := range map[string]recorder{
 		"cut,good,good":            {"handling" + slow + " 1", "ended" + slow + " 2"},
+		"short,good,good":          {"handling" + slow + " 1", "ended" + slow + " 2"},
 		"cut,good,silent,good,cut": {"handling" + slow + " 1", "unresolved" + slow + " 3"},
 	} {
 		got := fix.download(t, strings.Split(answers, ","))
@@ -699,7 +703,7 @@ func TestDownloadAnySequence(t *testing.T) {
 	t.Parallel()
 
 	fix := newImageFixture(t)
-	answers := rapid.SampledFrom([]string{good, silent, broken, cut, busy, denied})
+	answers := rapid.SampledFrom([]string{good, silent, broken, cut, short, busy, denied})
 
 	rapid.Check(t, func(run *rapid.T) {
 		got := fix.download(t, rapid.SliceOfN(answers, 0, 8).Draw(run, "answers"))

@@ -195,7 +195,12 @@ func (p *pull) place(
 		limits := p.limits("vmimage.download", downloadLimit, faults.ImageDownloadSlow)
 
 		return errors.Join(faults.Retry(ctx, limits, func(ctx context.Context) error {
-			return cache.Place(ctx, blob, dest, source)
+			err := cache.Place(ctx, blob, dest, source)
+			if errors.Is(err, ErrShort) { // The connection can also end without an error.
+				err = faults.Wrap(faults.ImageDownloadSlow, registry, err)
+			}
+
+			return err
 		}))
 	}
 
