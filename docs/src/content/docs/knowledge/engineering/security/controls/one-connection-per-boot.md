@@ -3,10 +3,10 @@ type: Security Control
 title: "One connection for each boot (C5)"
 sidebar:
   order: 5
-description: "The supervisor closes the guest port after the first connection, or after a minute without one."
+description: "The supervisor closes the guest port after the first connection, or when no guest connects in time."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gskedaas5qdt2dx8yty
 x-afakt-label: C5
 x-afakt-tested: partial

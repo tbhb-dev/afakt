@@ -6,7 +6,7 @@ sidebar:
 description: "Each connection to a supervisor starts with a random key that only the user can read."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gskeztvhh8wrx5689gw
 x-afakt-label: C7
 x-afakt-tested: automated

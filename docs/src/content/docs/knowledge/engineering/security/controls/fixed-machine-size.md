@@ -6,7 +6,7 @@ sidebar:
 description: "The processors, memory and disk space that one workload can use."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsmfhfbvgxd6kf04j53
 x-afakt-label: C11
 x-afakt-tested: partial

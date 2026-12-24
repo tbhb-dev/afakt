@@ -6,7 +6,7 @@ sidebar:
 description: "The size and number of the messages that a guest can send, and the time it has to send them."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gskfkc9tcpqf5ws54ja
 x-afakt-label: C6
 x-afakt-tested: partial

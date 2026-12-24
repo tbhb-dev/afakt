@@ -168,22 +168,23 @@ export function checkControl(path, source, read) {
   return problems
 }
 
-const value = /\b(?:\d[\d,.]* (?:random )?(?:[KMGT]i?B|ms|(?:byte|second|minute|hour|day|processor|request|event|connection)s?)|(?:one|two|three|four|five|six|ten) (?:second|minute|hour|day)s?)\b/gi
+const value = /\b(?:\d[\d,.]*[ -](?:random )?(?:[KMGT]i?B|ms|(?:byte|second|minute|hour|day|processor|request|event|connection)s?)|(?:an?|one|two|three|four|five|six|ten)[ -](?:second|minute|hour|day)s?)\b/gi
 const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")
 // The values of one page: the code sets each of them, and the page shows no other.
 export function checkValues(path, source, read) {
   const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source)
+  const { description = "", "x-afakt-values": listed = [] } = parse(head)
   const problems = []
   const texts = new Set()
-  for (const { text, file, code } of parse(head)["x-afakt-values"] ?? []) {
+  for (const { text, file, code } of listed) {
     const lines = read(file)
     if (lines === undefined) problems.push(`${path}: ${file} doesn't exist, or docs/BUILD.bazel doesn't give it to this test`)
     else if (!new RegExp(`(?<![\\w.])${literal(code)}(?![\\w.]| *[-+*/<])`).test(lines.replace(/\/\/.*$/gm, ""))) problems.push(`${path}: ${file} no longer has "${code}", so check the value "${text}"`)
     if (!body.toLowerCase().includes(text.toLowerCase())) problems.push(`${path}: the page doesn't show the value "${text}"`)
     texts.add(text.toLowerCase())
   }
-  for (const [shown] of body.matchAll(value)) {
-    if (!texts.has(shown.toLowerCase())) problems.push(`${path}: add "${shown}" to x-afakt-values with the code that sets it, or take it off the page`)
+  for (const [shown] of `${description}\n${body}`.matchAll(value)) {
+    if (!texts.has(shown.toLowerCase().replace("-", " "))) problems.push(`${path}: add "${shown}" to x-afakt-values with the code that sets it, or take it off the page`)
   }
   return problems
 }
@@ -264,3 +265,5 @@ assert.match(values(size, "// memory = 6 << 30\n"), /no longer has/)
 assert.match(values(size.replace("a.go", "b.go"), ""), /b\.go doesn't exist/)
 assert.match(values(size.replace("has 6 GiB", "is big"), "const memory = 6 << 30\n"), /doesn't show the value "6 GiB"/)
 assert.match(values(size.replace("6 GiB.\n", "6 GiB, for one hour.\n"), "const memory = 6 << 30\n"), /add "one hour" to x-afakt-values/)
+assert.match(values(size.replace("6 GiB.\n", "6 GiB, for a 5-second boot.\n"), "const memory = 6 << 30\n"), /add "5-second"/)
+assert.match(values(size.replace("---\n", "---\ndescription: It ends after a minute.\n"), "const memory = 6 << 30\n"), /add "a minute"/)
