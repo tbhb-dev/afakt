@@ -176,8 +176,10 @@ func answer(t *testing.T, host rpc.Session) {
 	t.Helper()
 
 	stream, err := host.Accept()
-	if err != nil {
+	if err != nil || stream == nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	_, err = rpc.Read(stream)

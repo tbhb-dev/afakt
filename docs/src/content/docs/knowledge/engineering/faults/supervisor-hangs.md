@@ -58,7 +58,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What afakt does
 
-The guest waits for its supervisor without a limit. If the supervisor was only paused, commands and their output go on afterward. `exec` waits without a limit too. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
+The guest waits for its supervisor without a limit, but a blocked write fails after an hour. After a shorter pause of the supervisor, commands and their output go on afterward. `exec` waits without a limit too. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
 
 ### What to do
 

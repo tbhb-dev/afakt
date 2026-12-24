@@ -60,7 +60,7 @@ func ServeListener(
 ) error {
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)
-	mux.HandleFunc("GET /healthz", checks.Health(ctx))
+	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("GET /readyz", checks.Health(ctx))
 	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
 		Handler:           http.MaxBytesHandler(mux, maxBody),
@@ -102,7 +102,7 @@ func ServeListener(
 // Checks probes only configured external clients.
 type Checks map[string]func(context.Context) bool
 
-// Health keeps liveness independent of readiness.
+// Health reports each check. Only /readyz fails when one does, or when the service stops.
 func (checks Checks) Health(service context.Context) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		states := map[string]bool{}
