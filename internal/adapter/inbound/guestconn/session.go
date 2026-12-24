@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,6 +49,7 @@ type session struct {
 	// once the connection has ended.
 	streams sync.RWMutex
 	settle  func() // frees the slot of an unready connection
+	execs   *execRegistry
 }
 
 // serve authenticates one connection and serves it until it closes.
@@ -62,6 +64,9 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 
 	current := &session{ //nolint:exhaustruct_v5 // the rest starts at zero
 		Guard: NewGuard(secured), server: s, raw: secured.NetConn(), closed: make(chan struct{}),
+		execs: &execRegistry{ //nolint:exhaustruct_v5 // mutex zero
+			tunnels: map[string]*tunnelEntry{},
+		},
 	}
 	deadline := time.AfterFunc(helloTimeout, func() { current.end(ErrNoHello) })
 	current.settle = sync.OnceFunc(func() {
@@ -130,6 +135,9 @@ func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	case request.Method == http.MethodPost && request.URL.Path == "/v1/control" &&
 		s.adopted.Load() && s.commanded.CompareAndSwap(false, true):
 		s.control(writer, request)
+	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, execPrefix) &&
+		s.adopted.Load():
+		s.execStream(writer, request)
 	default:
 		s.end(ErrStream)
 		panic(http.ErrAbortHandler)
