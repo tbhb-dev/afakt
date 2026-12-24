@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26xhfqgs2hrd03g5tstx
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: listen
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: recover
@@ -42,7 +42,7 @@ None if the file is in a private folder, as the default one is. In any other fol
 
 ## Cause
 
-`kill -9`, a [crash](server-crash.md) or a power loss, on a server with a socket. Reproduced with `kill -9`. How often it happens is a guess.
+`kill -9`, a closed terminal, a [crash](server-crash.md), or a power loss, on a server with a socket. Reproduced with `kill -9` and, at `00763aa28`, with the hangup signal of a closed terminal. How often it happens is a guess.
 
 ## Prevention
 
