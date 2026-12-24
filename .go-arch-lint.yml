@@ -128,6 +128,9 @@ components:
   driver_files_host: {in: internal/driver/files/host}
   driver_linux_files: {in: internal/driver/linux/files}
   driver_macos_files: {in: internal/driver/macos/files}
+  driver_terminal_host: {in: internal/driver/terminal/host}
+  driver_linux_terminal: {in: internal/driver/linux/terminal}
+  driver_macos_terminal: {in: internal/driver/macos/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_macos_programs: {in: internal/driver/macos/programs}
   driver_windows_programs: {in: internal/driver/windows/programs}
@@ -219,6 +222,7 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   jwt: {in: github.com/golang-jwt/jwt/v5}
   semver: {in: golang.org/x/mod/semver}
+  failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -329,19 +333,22 @@ deps:
   driver_windows_diskspace: {mayDependOn: [driver_windows_diskspace], canUse: [xsys]}
   driver_macos: {mayDependOn: [driver_macos]}
   driver_files_host: {mayDependOn: [driver_linux_files, driver_macos_files]}
+  driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal]}
+  driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
+  driver_macos_terminal: {canUse: [xsys]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
   driver_windows_programs:
     mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
     canUse: [xsys]
-  out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_releaselist: {mayDependOn: [out_releaselist, s_testkit], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
   out_bundlefetch:
     mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
     canUse: [oci_registry]
   out_releasebundle:
-    mayDependOn: [out_releasebundle, out_releaselist]
+    mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
     canUse: [sigstore_go, tuf, grpc]
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
@@ -368,9 +375,9 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
-  s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
-  s_faults: {mayDependOn: [s_errs, s_faults]}
+  s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhvgead8g84xa1hpa262
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a launch needs something that none of the registered workers has
+  system: server
+  shall: refuse the request with an error that says what's missing
+x-afakt-reason: Such a launch would wait forever.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  no-mac:
+    method: test
+    level: part
+    shows: Without a registered Mac, a request for macOS fails at once, and the error says that no worker has macOS.
+  mac-is-off:
+    method: test
+    level: part
+    shows: The only registered Mac is off. The server accepts the request, and the launch waits.

@@ -116,6 +116,14 @@ genquery(
     visibility = ["//:__pkg__"],
 )
 
+# A genquery's scope is no dependency in the graph that CI selects tests by, so
+# that test also depends on the programs themselves.
+filegroup(
+    name = "programs",
+    srcs = PROGRAMS,
+    visibility = ["//:__pkg__"],
+)
+
 sh_test(
     name = "pins_test",
     srcs = ["pins_test.sh"],
