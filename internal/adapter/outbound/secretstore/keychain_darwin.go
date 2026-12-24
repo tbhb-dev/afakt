@@ -94,31 +94,22 @@ static char *account(CFArrayRef items, CFIndex i) {
 import "C"
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
-	"time"
 	"unsafe"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/driver/secret"
 )
-
-// promptLimit bounds a call that waits for a person to answer a window.
-const promptLimit = 30 * time.Second
 
 type keychainRef = C.SecKeychainRef
 
-// Keychain keeps items in one file-based macOS keychain. The data protection
+// Keychain is the driver of one file-based macOS keychain. The data protection
 // keychain needs a provisioning profile, and nothing here syncs to iCloud.
-type Keychain struct {
-	path  string
-	limit time.Duration
-}
+type Keychain struct{ path string }
 
 // New returns a store in the user's login keychain.
 func New() port.SecretValueStore { //nolint:ireturn // The type differs between systems.
@@ -129,19 +120,15 @@ func New() port.SecretValueStore { //nolint:ireturn // The type differs between 
 }
 
 // NewKeychain returns a store in the keychain file at path.
-func NewKeychain(path string) *Keychain { return &Keychain{path: path, limit: promptLimit} }
+func NewKeychain(path string) port.SecretValueStore { //nolint:ireturn // As New does.
+	return newStore(&Keychain{path: path})
+}
 
 // forbidPrompts keeps the tests from ever opening a window.
 func forbidPrompts() error { return status(int32(C.forbidPrompts())) }
 
-// Put writes a new item. The item repeats its key in front of the value, so
-// that Get notices contents that belong to another key.
-func (k *Keychain) Put(ctx context.Context, key string, value []byte) error {
-	return k.add(ctx, key, slices.Concat([]byte(key), []byte{0}, value))
-}
-
-// add writes data as the whole item.
-func (k *Keychain) add(ctx context.Context, key string, data []byte) error {
+// Put writes data as a new item.
+func (k *Keychain) Put(ctx context.Context, key string, data []byte) error {
 	_, err := call(ctx, k, func(keychain C.SecKeychainRef) (struct{}, error) {
 		name := C.CString(key)
 		defer C.free(unsafe.Pointer(name))
@@ -155,9 +142,9 @@ func (k *Keychain) add(ctx context.Context, key string, data []byte) error {
 	return err
 }
 
-// Get returns the value.
+// Get returns the item.
 func (k *Keychain) Get(ctx context.Context, key string) ([]byte, error) {
-	data, err := call(ctx, k, func(keychain C.SecKeychainRef) ([]byte, error) {
+	return call(ctx, k, func(keychain C.SecKeychainRef) ([]byte, error) {
 		name := C.CString(key)
 		defer C.free(unsafe.Pointer(name))
 
@@ -169,21 +156,13 @@ func (k *Keychain) Get(ctx context.Context, key string) ([]byte, error) {
 		}
 		defer C.CFRelease(C.CFTypeRef(found))
 
-		return C.GoBytes(unsafe.Pointer(C.CFDataGetBytePtr(found)), C.int(C.CFDataGetLength(found))), nil
+		data, size := unsafe.Pointer(C.CFDataGetBytePtr(found)), C.int(C.CFDataGetLength(found))
+
+		return C.GoBytes(data, size), nil
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	value, ok := bytes.CutPrefix(data, append([]byte(key), 0))
-	if !ok {
-		return nil, fmt.Errorf("%w: the item of %s belongs to another key", port.ErrSecretStoreDenied, key)
-	}
-
-	return value, nil
 }
 
-// Delete deletes the item. Deleting a missing item succeeds.
+// Delete deletes the item.
 func (k *Keychain) Delete(ctx context.Context, key string) error {
 	_, err := call(ctx, k, func(keychain C.SecKeychainRef) (struct{}, error) {
 		name := C.CString(key)
@@ -191,15 +170,12 @@ func (k *Keychain) Delete(ctx context.Context, key string) error {
 
 		return struct{}{}, status(int32(C.del(keychain, name)))
 	})
-	if errors.Is(err, port.ErrSecretNotFound) {
-		return nil
-	}
 
 	return err
 }
 
-// List returns the keys that start with prefix, in order.
-func (k *Keychain) List(ctx context.Context, prefix string) ([]string, error) {
+// List returns the keys of the items.
+func (k *Keychain) List(ctx context.Context) ([]string, error) {
 	keys, err := call(ctx, k, func(keychain C.SecKeychainRef) ([]string, error) {
 		var (
 			items C.CFArrayRef
@@ -214,18 +190,14 @@ func (k *Keychain) List(ctx context.Context, prefix string) ([]string, error) {
 
 		for i := range C.CFArrayGetCount(items) {
 			name := C.account(items, i)
-			if key := C.GoString(name); strings.HasPrefix(key, prefix) {
-				keys = append(keys, key)
-			}
-
+			keys = append(keys, C.GoString(name))
 			C.free(unsafe.Pointer(name))
 		}
 
-		slices.Sort(keys)
-
 		return keys, nil
 	})
-	if errors.Is(err, port.ErrSecretNotFound) {
+	// The search for all items finds none in an empty keychain.
+	if errors.Is(err, secret.ErrNotFound) {
 		return nil, nil
 	}
 
@@ -233,56 +205,28 @@ func (k *Keychain) List(ctx context.Context, prefix string) ([]string, error) {
 }
 
 // Status reports the keychain's capabilities and whether it's open.
-func (k *Keychain) Status(ctx context.Context) (port.SecretValueStoreCapabilities, error) {
+func (k *Keychain) Status(ctx context.Context) (secret.Capabilities, error) {
 	_, err := call(ctx, k, func(C.SecKeychainRef) (struct{}, error) { return struct{}{}, nil })
 
-	return port.SecretValueStoreCapabilities{GuardsPrograms: true, MayPrompt: true, MaxBytes: 0}, err
+	return secret.Capabilities{GuardsPrograms: true, MayPrompt: true, MaxBytes: 0}, err
 }
 
-// call runs use on the open keychain. A locked keychain fails here, because
-// macOS would otherwise show a window and wait. Security.framework can't be
-// cancelled, so a call that outlasts its limit finishes on its own, and a late
-// Put still writes its item. A call that nobody answers within the store's limit
-// reports locked, because a person has to act first.
-func call[T any](parent context.Context, k *Keychain, use func(keychainRef) (T, error)) (T, error) {
-	ctx, cancel := context.WithTimeout(parent, k.limit)
-	defer cancel()
+// call runs use on the open keychain, unless ctx has ended. A locked keychain
+// fails here, because macOS would otherwise show a window and wait.
+func call[T any](ctx context.Context, k *Keychain, use func(keychainRef) (T, error)) (T, error) {
+	var none T
 
-	type result struct {
-		value T
-		err   error
+	if ctx.Err() != nil {
+		return none, errors.Join(secret.ErrUnavailable, ctx.Err())
 	}
 
-	done := make(chan result, 1)
-
-	if ctx.Err() == nil {
-		go func() {
-			var r result
-
-			keychain, err := unlocked(k.path)
-			if err == nil {
-				r.value, err = use(keychain)
-
-				C.CFRelease(C.CFTypeRef(keychain))
-			}
-
-			r.err = err
-			done <- r
-		}()
+	keychain, err := unlocked(k.path)
+	if err != nil {
+		return none, err
 	}
+	defer C.CFRelease(C.CFTypeRef(keychain))
 
-	select {
-	case r := <-done:
-		return r.value, r.err
-	case <-ctx.Done():
-		var none T
-
-		if parent.Err() == nil {
-			return none, fmt.Errorf("%w: nobody answered", port.ErrSecretStoreLocked)
-		}
-
-		return none, errors.Join(port.ErrSecretStoreUnavailable, parent.Err())
-	}
+	return use(keychain)
 }
 
 // unlocked opens the keychain at path. The caller releases it.
@@ -303,7 +247,7 @@ func unlocked(path string) (C.SecKeychainRef, error) {
 	// Opening succeeds for a missing file, and this call doesn't.
 	err = status(int32(C.SecKeychainGetStatus(keychain, &state)))
 	if err == nil && state&C.kSecUnlockStateStatus == 0 {
-		err = port.ErrSecretStoreLocked
+		err = secret.ErrLocked
 	}
 
 	if err != nil {
@@ -323,14 +267,17 @@ func status(code int32) error {
 	case C.errSecSuccess:
 		return nil
 	case C.errSecItemNotFound:
-		kind = port.ErrSecretNotFound
+		kind = secret.ErrNotFound
 	case C.errSecDuplicateItem:
-		kind = port.ErrSecretExists
-	case C.errSecAuthFailed, C.errSecUserCanceled, C.errSecInteractionNotAllowed, C.errSecInvalidOwnerEdit:
+		kind = secret.ErrExists
+	case C.errSecAuthFailed,
+		C.errSecUserCanceled,
+		C.errSecInteractionNotAllowed,
+		C.errSecInvalidOwnerEdit:
 		// The keychain is open here, so this is a refusal for one item.
-		kind = port.ErrSecretStoreDenied
+		kind = secret.ErrDenied
 	default:
-		kind = port.ErrSecretStoreUnavailable
+		kind = secret.ErrUnavailable
 	}
 
 	return fmt.Errorf("%w: keychain status %d", kind, code)

@@ -15,18 +15,33 @@ var ErrDenied = errors.New("egress destination denied")
 
 var errNetwork = errors.New("no valid IP network")
 
+// DeniedError is the ErrDenied for an address.
+type DeniedError struct {
+	// Kind says in a fixed text what the address is, such as "private address".
+	Kind string
+
+	err error // Has the address and the rule.
+}
+
+func (e *DeniedError) Error() string { return e.err.Error() }
+
+// Unwrap returns an error that wraps ErrDenied.
+func (e *DeniedError) Unwrap() error { return e.err }
+
 //nolint:gochecknoglobals // netip has no constants
 var (
 	// An address in nat64 stands for the IPv4 address in its last 32 bits (RFC 6052).
 	nat64 = netip.MustParsePrefix("64:ff9b::/96")
 	// IPv6 has public addresses in globalUnicast only.
 	globalUnicast = netip.MustParsePrefix("2000::/3")
+	// Providers with one address for many customers use shared, and so do some VPNs (RFC 6598).
+	shared = netip.MustParsePrefix("100.64.0.0/10")
 	// denied holds multicast, a metadata service, and the ranges of the IANA special-purpose
 	// address registries. Their IPv6 ranges outside globalUnicast need no line here.
 	denied = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"),
 		netip.MustParsePrefix("10.0.0.0/8"),
-		netip.MustParsePrefix("100.64.0.0/10"),
+		shared,
 		netip.MustParsePrefix("127.0.0.0/8"),
 		netip.MustParsePrefix("169.254.0.0/16"),
 		netip.MustParsePrefix("172.16.0.0/12"),
@@ -67,27 +82,55 @@ func NewPolicy(own func() ([]netip.Prefix, error)) *Policy {
 }
 
 // Check returns nil if a workload may connect to addr, and otherwise an error
-// that wraps ErrDenied.
+// that wraps ErrDenied, as a [*DeniedError].
 func (p *Policy) Check(addr netip.Addr) error {
 	if !addr.IsValid() || addr.Zone() != "" {
-		return fmt.Errorf("%w: %s is invalid or has a zone", ErrDenied, addr)
+		return &DeniedError{
+			"invalid address", fmt.Errorf("%w: %s is invalid or has a zone", ErrDenied, addr),
+		}
 	}
 
 	target := normalize(addr)
 	if target.Is6() && !globalUnicast.Contains(target) {
-		return fmt.Errorf("%w: %s is outside %s", ErrDenied, addr, globalUnicast)
+		return &DeniedError{
+			kindOf(target), fmt.Errorf("%w: %s is outside %s", ErrDenied, addr, globalUnicast),
+		}
 	}
 
 	for _, prefix := range denied {
 		if prefix.Contains(target) {
-			return fmt.Errorf("%w: %s is in %s", ErrDenied, addr, prefix)
+			return &DeniedError{
+				kindOf(target), fmt.Errorf("%w: %s is in %s", ErrDenied, addr, prefix),
+			}
 		}
 	}
 
 	return p.checkOwn(addr, target)
 }
 
+// kindOf names what a denied address is for.
+func kindOf(addr netip.Addr) string {
+	switch {
+	case addr.IsUnspecified():
+		return "unspecified address"
+	case addr.IsLoopback():
+		return "loopback address"
+	case addr.IsPrivate():
+		return "private address"
+	case addr.IsLinkLocalUnicast():
+		return "link-local address"
+	case addr.IsMulticast():
+		return "multicast address"
+	case shared.Contains(addr):
+		return "shared address"
+	default:
+		return "special-purpose address"
+	}
+}
+
 func (p *Policy) checkOwn(addr, target netip.Addr) error {
+	const unknown = "address that can't be compared with the host's networks"
+
 	own := p.own
 	if own == nil {
 		own = interfaceNetworks
@@ -95,7 +138,9 @@ func (p *Policy) checkOwn(addr, target netip.Addr) error {
 
 	networks, err := own()
 	if err != nil {
-		return fmt.Errorf("%w: %s: list the host's networks: %w", ErrDenied, addr, err)
+		return &DeniedError{
+			unknown, fmt.Errorf("%w: %s: list the host's networks: %w", ErrDenied, addr, err),
+		}
 	}
 
 	for _, network := range networks {
@@ -108,11 +153,16 @@ func (p *Policy) checkOwn(addr, target netip.Addr) error {
 
 		prefix := netip.PrefixFrom(inner, bits)
 		if !prefix.IsValid() {
-			return fmt.Errorf("%w: %s: %w: %s", ErrDenied, addr, errNetwork, network)
+			return &DeniedError{
+				unknown, fmt.Errorf("%w: %s: %w: %s", ErrDenied, addr, errNetwork, network),
+			}
 		}
 
 		if prefix.Contains(target) {
-			return fmt.Errorf("%w: %s is in the host's or the server's %s", ErrDenied, addr, prefix)
+			return &DeniedError{
+				"address in the host's own network",
+				fmt.Errorf("%w: %s is in the host's or the server's %s", ErrDenied, addr, prefix),
+			}
 		}
 	}
 
