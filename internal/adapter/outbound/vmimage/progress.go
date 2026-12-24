@@ -94,10 +94,10 @@ func (m *meter) move(done int64, arrived bool) {
 // transfer counts the bytes of a response, keeps the client's words out of its
 // errors, and names the fault of a download that stopped.
 type transfer struct {
-	ctx      context.Context //nolint:containedctx // It lives as long as the body.
-	body     io.ReadCloser
-	registry string
-	meter    *meter
+	ctx   context.Context //nolint:containedctx // It lives as long as the body.
+	body  io.ReadCloser
+	host  string
+	meter *meter
 }
 
 func (t *transfer) Read(data []byte) (int, error) {
@@ -113,9 +113,7 @@ func (t *transfer) Read(data []byte) (int, error) {
 		return count, classify(t.ctx, err)
 	}
 
-	return count, errors.Join(
-		faults.Wrap(faults.ImageDownloadSlow, t.registry, classify(t.ctx, err)),
-	)
+	return count, errors.Join(faults.Wrap(faults.ImageDownloadSlow, t.host, classify(t.ctx, err)))
 }
 
 func (t *transfer) Close() error { return errors.Join(t.body.Close()) }

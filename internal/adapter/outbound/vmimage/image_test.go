@@ -195,6 +195,7 @@ func TestImageStoppedRegistry(t *testing.T) {
 	start := time.Now()
 
 	err := fix.image(t.Context(), t)
+
 	slow := "image-download-slow: " + fix.registry.Host() + ": no data arrived"
 	if err == nil || !strings.Contains(err.Error(), slow) ||
 		!strings.Contains(err.Error(), fix.reference) || time.Since(start) > 10*time.Second {
@@ -504,10 +505,11 @@ func TestImageSignatureUnavailable(t *testing.T) {
 			var reports recorder
 
 			fix.fetcher.Reporter = &reports
+
 			err := fix.image(t.Context(), t)
 			if err == nil || !strings.Contains(err.Error(), "the registry answered 500") ||
-				!strings.Contains(err.Error(), "image-registry-unreachable: ") || len(reports) != 2 ||
-				len(*got) != 0 || len(fix.parts(t)) != 0 {
+				!strings.Contains(err.Error(), "image-registry-unreachable: ") ||
+				len(reports) != 2 || len(*got) != 0 || len(fix.parts(t)) != 0 {
 				t.Errorf("%s: %v, checked %q, reports %q", failing, err, *got, reports)
 			}
 		})

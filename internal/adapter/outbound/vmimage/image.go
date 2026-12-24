@@ -132,6 +132,10 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 
 // bundles asks the registry once for the signatures of image.
 func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte, error) {
+	failed := func(what string, err error) error {
+		return p.unanswered(ctx, err, fmt.Errorf("%s: %w", what, classify(ctx, err)))
+	}
+
 	var listed []ocispec.Descriptor
 
 	err := p.repo.Referrers(ctx, image, bundleType, func(page []ocispec.Descriptor) error {
@@ -147,7 +151,7 @@ func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte,
 	}
 
 	if err != nil {
-		return nil, p.unanswered(ctx, err, fmt.Errorf("list the signatures: %w", classify(ctx, err)))
+		return nil, failed("list the signatures", err)
 	}
 
 	var bundles [][]byte
@@ -155,7 +159,7 @@ func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte,
 	for _, desc := range listed {
 		bundle, found, err := p.bundle(ctx, desc, image.Digest)
 		if err != nil {
-			return nil, p.unanswered(ctx, err, fmt.Errorf("read a signature: %w", classify(ctx, err)))
+			return nil, failed("read a signature", err)
 		}
 
 		if found {

@@ -11,12 +11,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // A wrong digest fails the launch before the supervisor, and so any guest,
@@ -114,53 +115,47 @@ func TestLaunchGivesReason(t *testing.T) {
 	}
 }
 
-// launchFailing launches a local workload whose registry fails some requests
-// first. It returns what the supervisor saw in the log, and which logs are left.
-func launchFailing(t *testing.T, failures int) (string, []os.DirEntry, error) {
-	t.Helper()
-
-	reg, dir := newFixtureRegistry(t), t.TempDir()
-	seen := filepath.Join(t.TempDir(), "seen")
-	provider := standInProvider(t, reg, "echo supervisor; cp '"+dir+"'/*.log '"+seen+"'")
-	provider.Logs = dir
-
-	reg.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
-		failures--
-		if failures >= 0 {
-			writer.WriteHeader(http.StatusServiceUnavailable)
-		}
-
-		return failures >= 0
-	}
-
-	var spec workload.WorkloadSpec
-
-	spec.ImageRef = fixtureImage
-
-	_, err := provider.Launch(t.Context(), spec)
-	left, _ := os.ReadDir(dir)
-	data, _ := os.ReadFile(seen) //nolint:gosec // Inside the test directory.
-
-	return string(data), left, err
-}
-
-// The log of a local workload starts with the faults of its launch. A launch that
-// fails leaves no log.
+// The log of a local workload starts with the faults of its launch. If the download
+// fails, no log stays.
 func TestLaunchLog(t *testing.T) {
 	t.Parallel()
 
-	// The stand-in ends at once, but it started, so the fetch worked.
-	log, _, err := launchFailing(t, 1)
-	if strings.Count(log, `"fault":"image-registry-unreachable"`) != 2 ||
-		!strings.Contains(log, `"state":"ended"`) || !strings.HasSuffix(log, "}\nsupervisor\n") {
-		t.Errorf("log %q, %v", log, err)
-	}
+	const fault = `.*"fault":"image-registry-unreachable".*`
 
-	log, left, err := launchFailing(t, 3)
+	for failures, want := range map[int32]string{
+		1: "^" + fault + `"handling".*\n` + fault + `"ended".*\nsupervisor\n$`, 99: "^$",
+	} {
+		var (
+			asked atomic.Int32 // The two images arrive at the same time.
+			spec  workload.WorkloadSpec
+			log   []byte
+		)
 
-	fault, _ := faults.Of(err)
-	if fault != faults.ImageRegistryUnreachable || len(left) != 0 || log != "" {
-		t.Errorf("failed launch: %v, logs %v, %q", err, left, log)
+		reg := newFixtureRegistry(t)
+		reg.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
+			fails := asked.Add(1) <= failures
+			if fails {
+				writer.WriteHeader(http.StatusServiceUnavailable)
+			}
+
+			return fails
+		}
+
+		provider := standInProvider(t, reg, "echo supervisor")
+		provider.Logs, spec.ImageRef = t.TempDir(), fixtureImage
+
+		// The stand-in ends at once, so its log stays as the one of a failed start.
+		_, err := provider.Launch(t.Context(), spec)
+
+		logs, _ := filepath.Glob(filepath.Join(provider.Logs, "*"))
+		for _, path := range logs {
+			log, _ = os.ReadFile(path) //nolint:gosec // Inside the test directory.
+		}
+
+		named := err != nil && strings.Contains(err.Error(), "image-registry-unreachable: ")
+		if !regexp.MustCompile(want).Match(log) || named != (len(logs) == 0) {
+			t.Errorf("%d failures: %v, logs %q, %s", failures, err, logs, log)
+		}
 	}
 }
 

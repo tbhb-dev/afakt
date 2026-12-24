@@ -51,6 +51,10 @@ func send(writer http.ResponseWriter, data string) {
 func TestSilence(t *testing.T) {
 	t.Parallel()
 
+	stay := func(_ http.ResponseWriter, req *http.Request) { <-req.Context().Done() }
+	other := httptest.NewServer(http.HandlerFunc(stay))
+	t.Cleanup(other.Close)
+
 	for name, item := range map[string]struct {
 		limit  time.Duration
 		answer http.HandlerFunc
@@ -64,16 +68,15 @@ func TestSilence(t *testing.T) {
 				send(writer, "x")
 			}
 		}, "xxxxxxxx", nil},
-		"before the answer": {limit, func(_ http.ResponseWriter, req *http.Request) {
-			<-req.Context().Done()
-		}, "", faults.ErrSilent},
+		"before the answer": {limit, stay, "", faults.ErrSilent},
+		"after a redirect": {
+			limit, http.RedirectHandler(other.URL, http.StatusFound).ServeHTTP, "", faults.ErrSilent,
+		},
 		"in the body": {limit, func(writer http.ResponseWriter, req *http.Request) {
 			send(writer, "x")
 			<-req.Context().Done()
 		}, "x", faults.ErrSilent},
-		"at the limit": {silence / 3, func(_ http.ResponseWriter, req *http.Request) {
-			<-req.Context().Done()
-		}, "", context.DeadlineExceeded},
+		"at the limit": {silence / 3, stay, "", context.DeadlineExceeded},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
