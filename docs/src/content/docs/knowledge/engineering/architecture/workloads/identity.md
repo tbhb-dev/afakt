@@ -9,10 +9,12 @@ generated:
   at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
       effort: high
-      at: "2026-12-24T01:10:00Z"
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 4}
 ---
@@ -61,7 +63,7 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 ### Certificate of a supervisor
 
-![The worker writes the control key and the workload configuration for the supervisor. The supervisor sends the guest connection certificate and the token to the proxy, and makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor connection. Separately, the guest agent connects to the proxy and checks the guest connection certificate. Then it sends an HMAC made with the token, which the proxy accepts.](./identity.d2)
+![The worker writes the control key and the workload configuration for the supervisor. For the guest connection, the supervisor sends the proxy the host certificate with its key, and the guest certificate without its key. It also makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor connection. Separately, the guest agent connects to the proxy. In one Transport Layer Security (TLS) handshake, the proxy shows the host certificate and the guest agent shows the guest certificate. Each end accepts only the one that it expects.](./identity.d2)
 
 1. The supervisor makes a key in memory. The key never leaves the process.
 2. It sends a certificate request to the worker over the control socket.
@@ -80,8 +82,8 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Key | Made by | Kept in | Lifetime | Good for |
 | --- | --- | --- | --- | --- |
 | Control key, 32 random bytes | Worker, or `afakt` with `--local` | Workload configuration | The workload | Using the control socket |
-| Guest connection token, 32 random bytes | Supervisor | Proxy and guest | One boot | The guest authenticates to the proxy with a hash-based message authentication code (HMAC) that it makes from this |
-| Guest connection certificate and its key | Supervisor | Proxy. The guest has only the certificate | One boot | Authenticating the proxy to the guest |
+| Host certificate of the guest connection, and its key | Supervisor | Proxy. The guest has only the certificate | One boot | Authenticating the proxy to the guest |
+| Guest certificate of the guest connection, and its key | Supervisor | Guest. The proxy has only the certificate | One boot | Authenticating the guest to the proxy |
 | Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor connection |
 | Launch token | Server | Supervisor's memory, and maybe the proxy's | About 5 minutes | Requests of one launch |
@@ -89,7 +91,8 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Disk key | Server | Server, encrypted. A worker gets it to suspend or resume one time | The workspace | Disks of suspended workspaces. See [VM disks](vm-disks.md) |
 
 - **None of them is in an argument, the environment, or a log.**
-- **The hypervisor process can't read any of them** except the guest connection token, its certificate, and the certificate and key for `dns.afakt.internal`. Those are in the boot files of its own guest.
+- **The hypervisor process can't read any of them** except the two certificates of the guest connection, the key of the guest certificate, and the certificate and key for `dns.afakt.internal`. Those are in the boot files of its own guest.
+- **afakt's certificate authority doesn't sign the certificates of the guest connection.** Each one signs itself. They don't last about an hour like the ones above. They're valid from 1970 to the year 9999, because a guest's clock can be wrong at boot. Each end trusts one exact certificate, and the next boot replaces it.
 - **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
 
 ## From the guest to the host
@@ -98,19 +101,18 @@ Connections always start in the guest, which dials the host. It has no listener 
 
 **The socket identifies the virtual machine.** The hypervisor gives each machine one of its own, and a connection on it can only come from that machine. On macOS that's a socket device, on Linux a Unix socket, and on Windows a Hyper-V socket with the machine's ID.
 
-**An HMAC identifies the guest agent of this boot:**
+**A client certificate identifies the guest agent of this boot:**
 
-1. The supervisor puts the token and the certificate into the files that the guest boots from. Another workload never sees them. They're never on the kernel's command line, which every program in the guest can read.
-2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts this one certificate and no other.
-3. Next, the guest authenticates with an HMAC, `HMAC-SHA256(token, exporter)`. The exporter is a value that both ends derive from this TLS session, with the label `EXPORTER-afakt-guestconn-v1` (proposed). A recorded HMAC is useless in another session.
-4. The proxy compares the HMAC with its own result, in constant time, and answers with one byte. If they differ, it closes the connection.
-5. HTTP/2 starts now. Someone without the token never gets as far as that parser.
+1. The supervisor makes two self-signed certificates, one for each end, and neither is a certificate authority. It puts the host certificate, the guest certificate, and the key of the guest certificate into the files that the guest boots from. Another workload never sees them. They're never on the kernel's command line, which every program in the guest can read.
+2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts this one host certificate and no other, and shows the guest certificate.
+3. The proxy accepts only the guest certificate of this workload. It refuses a guest without a certificate, or with any other one, also one with the same key.
+4. HTTP/2 starts after the handshake. Someone without the guest's key never gets as far as that parser.
 
-The HMAC has to arrive within 4 seconds of the connection, and the first message within 2 seconds after that.
+The handshake has 4 seconds, and the guest's first message, `hello`, has 2 seconds after the proxy has accepted the certificate.
 
-**The HMAC only shows that a program had access to the boot files.** Root in the guest has that too. The check separates the guest agent from ordinary programs in a container, and one workload from the next. It doesn't make the guest trustworthy.
+**The guest certificate only shows that a program has the key from the boot files.** Root in the guest has that too. The check separates the guest agent from ordinary programs in a container, and one workload from the next. It doesn't make the guest trustworthy.
 
-**Each boot gets new material,** also when the same workload starts again. A program can copy the token to the workspace, but it's useless in the next virtual machine that mounts the same files.
+**Each boot gets new material,** also when the same workload starts again. A program can copy the key to the workspace, but it's useless in the next virtual machine that mounts the same files.
 
 ## From the workload to the server
 
@@ -157,13 +159,13 @@ Each span, metric, and log line from the supervisor has the workload's ID as `af
 
 | Failure | Result |
 | --- | --- |
-| The guest's HMAC is wrong or late | The proxy closes the connection. Without a session after 30 seconds, the workload is `lost` |
+| The guest's certificate is missing or wrong, or the handshake takes too long | The proxy closes the connection. Without a session after 30 seconds, the workload is `lost` |
 | The server refuses the certificate request | The workload doesn't start |
 | The supervisor connection breaks | The supervisor connects again. Requests to the server fail until then, and the containers run on |
 | The certificate expires during an outage | The worker vouches again |
 | The supervisor crashes | Its keys disappear with it, and the workload is `lost`. The next workload has new keys |
 | A worker loses a workload to another one | The lease generation goes up. The server and the supervisor refuse the old worker |
-| Somebody steals the guest connection token | It only works from inside the same virtual machine, during the same boot |
+| Somebody steals the key of the guest certificate | It only works from inside the same virtual machine, during the same boot |
 
 ## Tests that have to pass
 
@@ -184,12 +186,12 @@ These run on all three systems before a release that uses certificates:
 
 - **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
-- **The guest doesn't authenticate.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port.
+- **The guest doesn't authenticate.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port. The code that makes and checks the two certificates is on the main branch, but nothing puts them into the boot files yet.
 - **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them. Tokens come last. Until then, the server's records alone identify a launch.
 
 ## Open questions
 
 - **How does the supervisor of a local workload authenticate to the server?** It needs the server for the model requests of an agent, and there's no worker to vouch for it. Recommendation: start with a Unix socket that only the same user can open. The server then treats the supervisor as that user's, and certificates come with the worker.
-- **Where does the guest connection token stay after the boot?** When the guest agent crashes and starts again, it needs the token. If the guest agent deletes the file after the first read, the token is only in its memory, and a crash loses it. The first version works this way, so a crash of the guest agent ends the workload there. Recommendation: in `/run/afakt/guestconn/`, a folder in memory that only root can open. No container gets that folder. A keyring in the kernel wouldn't protect it better, because root can read that too. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't authenticate, so any program in the guest could connect in its place, but nobody can steal the token either.
-- **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. The old token works until the guest connects the next time. In a test, a stream that was open during the change ran to its end. After a quarantine, there's no safe way to deliver one. If an operator lifts the quarantine, the guest keeps the token of its boot. See [Containment](containment.md#lift-a-quarantine).
+- **Where does the guest's key stay after the boot?** When the guest agent crashes and starts again, it needs the key. If the guest agent deletes the file after the first read, the key is only in its memory, and a crash loses it. The first version works this way, so a crash of the guest agent ends the workload there. Recommendation: in `/run/afakt/guestconn/`, a folder in memory that only root can open. No container gets that folder. A keyring in the kernel wouldn't protect it better, because root can read that too. The alternative is a design in which the guest only checks the host certificate and doesn't need a secret. The guest agent then can't authenticate, so any program in the guest could connect in its place, but nobody can steal a key either.
+- **Can a running guest get a new key?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. Nobody has designed the call. After a quarantine, there's no safe way to deliver a key. If an operator lifts the quarantine, the guest keeps the key of its boot. See [Containment](containment.md#lift-a-quarantine).
 - **Which process adds the token of a forge to a Git request?** [Network credentials](network-credentials.md) covers this. Recommendation: the server, so that no process on the host has the token.
