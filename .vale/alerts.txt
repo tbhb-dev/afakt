@@ -45,6 +45,7 @@
 3 docs/src/content/docs/knowledge/engineering/faults/run-client-disconnects.md
 1 docs/src/content/docs/knowledge/engineering/faults/service-down-at-start.md
 1 docs/src/content/docs/knowledge/engineering/faults/socket-left-behind.md
+1 docs/src/content/docs/knowledge/engineering/faults/supervisor-hangs.md
 1 docs/src/content/docs/knowledge/engineering/faults/workload-ends-during-command.md
 1 docs/src/content/docs/knowledge/engineering/faults/workload-older-than-afakt.md
 1 docs/src/content/docs/knowledge/engineering/rules/bazel.md
@@ -54,6 +55,7 @@
 15 docs/src/content/docs/knowledge/engineering/rules/dependencies.md
 2 docs/src/content/docs/knowledge/engineering/rules/frontmatter.md
 1 docs/src/content/docs/knowledge/engineering/rules/go/cli.md
+2 docs/src/content/docs/knowledge/engineering/rules/go/testing.md
 1 docs/src/content/docs/knowledge/engineering/rules/python/security.md
 15 docs/src/content/docs/knowledge/engineering/rules/relations.md
 1 docs/src/content/docs/knowledge/engineering/rules/web.md
