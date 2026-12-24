@@ -222,6 +222,24 @@ func TestExecInterruptedBeforeStart(t *testing.T) {
 	}
 }
 
+// endedContext has ended, but its reader hasn't seen that yet.
+type endedContext struct{ context.Context }
+
+func (endedContext) Done() <-chan struct{} { return nil }
+func (endedContext) Err() error            { return context.Canceled }
+
+// The end of a context can fail a call before await sees it.
+func TestAwaitFailedByContext(t *testing.T) {
+	t.Parallel()
+
+	ctx := endedContext{Context: t.Context()}
+
+	_, err := await(ctx, nil, maybeStarted, func() (port.Process, error) { return nil, ctx.Err() })
+	if err == nil || err.Error() != maybeStarted {
+		t.Fatalf("error %v", err)
+	}
+}
+
 // waitingGuest starts a command only once its context ends.
 type waitingGuest struct {
 	port.Guest

@@ -132,7 +132,10 @@ func await[T any](
 
 	select {
 	case found := <-results:
-		return found.value, found.err
+		// The end of ctx can fail the call before it's seen here.
+		if found.err == nil || ctx.Err() == nil {
+			return found.value, found.err
+		}
 	case <-signals:
 	case <-ctx.Done():
 	}
