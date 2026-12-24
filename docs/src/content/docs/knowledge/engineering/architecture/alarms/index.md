@@ -38,7 +38,7 @@ A level says how soon someone has to act, and not how bad something sounds.
 | **Today** | An agent. The operator hears about it if the agent can't finish in time. | A worker's disk is full, and other workers have room |
 | **Summary** | Nobody has to act, so it isn't an alarm. The operator sees it the next time they look. | An agent fixed something, or an alarm ended by itself |
 
-**These are always "now":**
+**These are always `now`:**
 
 1. A credential may have leaked.
 2. afakt couldn't contain a workload.
@@ -54,7 +54,7 @@ In the last case, a different agent answers, if possible from another provider (
 2. **Protection doesn't wait.** If something is causing damage right now, or it's about security, afakt contains it and raises the alarm at the same moment. An [investigation of the Buncefield fire](https://www.icheme.org/media/10706/buncefield-report.pdf) gives the reason. The gauge got stuck, so the alarms that relied on it never sounded. The separate switch that should have shut the valves didn't work either.
 3. **One cause leads to one alarm.** The fault manager [finds what a group of faults has in common](../fdir/responses.md#finding-a-common-cause). Its alarm lists the others.
 4. **The agent gets the alarm** with its procedure, the reports, and the actions that it may take.
-5. **The operator gets it too** if the level is "now," or if the agent hands over.
+5. **The operator gets it too** if the level is `now`, or if the agent hands over.
 
 ## Handover conditions
 
@@ -90,9 +90,9 @@ The [watchdog](../fdir/watchdog.md) raises an alarm of its own, and starts an ag
 
 ## What's settled
 
-- Agents get an alarm before the operator, except for "now." Then both get it at the same moment.
+- Agents get an alarm before the operator, except for `now`. Then both get it at the same moment.
 - The levels are now, today, and summary.
-- The level is always "now" in the five cases.
+- The level is always `now` in the five cases.
 - Repair comes first, with a time limit. Damage that's happening gets protection and an alarm at once.
 - The operator can shelve an alarm. Quiet hours and an away mode shelve alarms automatically, and never change their level.
 - No alarm wakes the operator at night.
@@ -106,7 +106,7 @@ Everything else on these pages is a proposal.
 | Choice | Recommendation |
 | --- | --- |
 | Which service sends text messages and makes calls | A free plan that does both, if a test shows that it's reliable. Otherwise a paid provider with self-written code. |
-| Which other alarms are "now" | None until one of them turns out to be urgent |
+| Which other alarms are `now` | None until one of them turns out to be urgent |
 
 ## Today
 

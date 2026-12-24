@@ -61,7 +61,7 @@ An excess of alarms is as bad as none, because people stop reading them. The Bri
 - **Each cause gets one alarm,** which also covers what follows from it.
 - **An alarm that comes back within an hour is the same one** (proposed). It opens again, and doesn't start from the beginning.
 - **At most three alarms notify the operator in an hour** (proposed). After that, there's one message with the number of the others. The list keeps them all.
-- **This limit doesn't count the five cases that are always "now."**
+- **This limit doesn't count the five cases that are always `now`.**
 
 ## Trying out a new alarm
 

@@ -29,7 +29,7 @@ An agent gets an alarm inside afakt. The operator may be somewhere else, so thei
 
 **Any answer stops this.** The operator can acknowledge or shelve the alarm, or look at it in the web UI.
 
-This is for the level "now." An alarm of the level "today" sends one text message when the agent hands over, and never calls.
+This is for the level `now`. An alarm of the level `today` sends one text message when the agent hands over, and never calls.
 
 ## Message contents
 
@@ -50,7 +50,7 @@ afakt: a credential may be exposed (A-17). afakt has stopped using it. An agent 
 
 ## Shelving
 
-Shelving means "not now." Other tools call it snoozing. It has a time when it ends, and it holds back only the text messages and calls:
+Shelving puts an alarm aside for a while. Other tools call it snoozing. It has a time when it ends, and it holds back only the text messages and calls:
 
 - The agent goes on, and so does the protection.
 - The alarm keeps its level, and stays in every list, with the time when the shelving ends.
@@ -66,7 +66,7 @@ Both shelve each alarm automatically, whatever its level.
 
 | Setting | When | Example |
 | --- | --- | --- |
-| Quiet hours | They repeat | Every night from 22:00 to 8:00 |
+| Quiet hours | They repeat | Every night, starting at 22:00 and ending at 8:00 |
 | Away | Once, and always with an end | Until Monday at 9:00 |
 
 - **At the end, there's one message** with the alarms that are still open. The most urgent one comes first. Anything solved in the meantime appears only in the summary.
@@ -105,7 +105,7 @@ To get an answer, the program queries the service. The service never calls afakt
 Nobody notices a broken alarm path until it's needed. Earlier detection comes from two checks:
 
 - **Every day,** each program checks its access to the service, without sending a message.
-- **Every month,** a test alarm goes the whole way to the operator's phone, outside of quiet hours. If nobody answers it, that's an alarm of the level "today."
+- **Every month,** a test alarm goes the whole way to the operator's phone, but never in quiet hours. If nobody answers it, that's an alarm of the level `today`.
 
 ## Requirements for the iOS app
 
