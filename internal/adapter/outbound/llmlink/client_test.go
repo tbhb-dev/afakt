@@ -90,7 +90,7 @@ func run(t *testing.T, handler http.HandlerFunc) (*server, *llmlink.Client) {
 
 	t.Cleanup(func() { _ = web.Close() })
 
-	return fake, llmlink.New(fake.dial, "claude-code:one")
+	return fake, llmlink.New(fake.dial, "workload", "claude-code:one")
 }
 
 // fetch sends message and reads the whole answer.
@@ -113,7 +113,8 @@ func echo(pause time.Duration) http.HandlerFunc {
 		message, _ := io.ReadAll(request.Body)
 		outer := strings.Join([]string{
 			request.Method, request.URL.Path, request.Header.Get("Content-Type"),
-			request.Header.Get("Afakt-Profile"), request.Header.Get("X-Forwarded-Host"),
+			request.Header.Get("Afakt-Workload-Id"), request.Header.Get("Afakt-Profile"),
+			request.Header.Get("X-Forwarded-Host"),
 		}, " ")
 
 		for _, piece := range []string{outer, "\n", string(message)} {
@@ -128,7 +129,8 @@ func echo(pause time.Duration) http.HandlerFunc {
 func TestSend(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		const outer = "POST /v1/llm/requests message/http claude-code:one llm.afakt.internal\n"
+		const outer = "POST /v1/llm/requests message/http workload claude-code:one " +
+			"llm.afakt.internal\n"
 
 		_, client := run(t, echo(4*time.Minute))
 		start := time.Now()
