@@ -15,6 +15,7 @@ style: AP
 # such as "Level 1: containers", stay part of the sentence.
 prefix: '^(?:Phase|R|TA) ?\d+(?: to (?:Phase|R|TA) ?\d+)?: '
 exceptions:
+  - af
   - ascm
   - ops
   - API
