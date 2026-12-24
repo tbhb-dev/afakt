@@ -8,7 +8,7 @@ vendored_library(
         "defaults_freebsd.go",
         "defaults_linux.go",
         "defaults_unix.go",
-        "defaults_unix_nolinux.go",
+        "defaults_unix_other.go",
         "defaults_windows.go",
         "doc.go",
     ],

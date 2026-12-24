@@ -8,6 +8,7 @@ vendored_library(
         "idtools_windows.go",
         "lookup_unix.go",
         "user.go",
+        "user_utils.go",
     ],
     importmap = "go.tbhb.dev/afakt/vendor/github.com/moby/sys/user",
     importpath = "github.com/moby/sys/user",
