@@ -3,7 +3,7 @@
 
 // Package limits_test checks the limits of a container's command in a booted
 // guest, with the guest's kernel and programs. boot.sh puts this test binary
-// into the guest, which runs it as root beside the guest program.
+// into the guest, which runs it as root in place of the guest program.
 package limits_test
 
 import (
@@ -28,8 +28,6 @@ const (
 	// probeEnv makes this binary the command that the launcher starts.
 	probeEnv = "AFAKT_PROBE"
 	launcher = "/usr/lib/afakt/container/bin/afakt-launch"
-	// The guest program's own listener.
-	gitSocket = "/run/git.sock"
 	// The first kernel version that limits UDP.
 	udpABI = 10
 	// The exit status of a launcher that failed.
@@ -48,18 +46,7 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
-	// The guest program starts at the same time as this test. A refusal means
-	// nothing unless its listener is there.
-	for range 200 {
-		if dial("unix", gitSocket) == nil {
-			os.Exit(m.Run())
-		}
-
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	fmt.Println("the guest program doesn't listen")
-	os.Exit(1)
+	os.Exit(m.Run())
 }
 
 func dial(network, address string) error {
@@ -304,10 +291,11 @@ func TestLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Sockets that the command didn't make, in a folder that it may write.
-	const theirs, abstract = "/tmp/theirs.sock", "@afakt-theirs"
+	// Sockets that the command didn't make: beside those of the guest's services,
+	// in a folder that it may write, and without a file.
+	const guest, theirs, abstract = "/run/guest.sock", "/tmp/theirs.sock", "@afakt-theirs"
 
-	for _, address := range []string{theirs, abstract} {
+	for _, address := range []string{guest, theirs, abstract} {
 		listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", address)
 		if err != nil {
 			t.Fatal(err)
@@ -342,7 +330,7 @@ func TestLimits(t *testing.T) {
 		"udp-send 1234: refused",
 		"udp-listen 0: allowed",
 		"udp-listen 5353: refused",
-		"unix " + gitSocket + ": refused",
+		"unix " + guest + ": refused",
 		"unix " + theirs + ": refused",
 		"unix " + abstract + ": refused",
 	}
