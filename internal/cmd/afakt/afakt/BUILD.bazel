@@ -8,19 +8,23 @@ repo_files()
 
 go_library(
     name = "afakt",
-    srcs = ["afakt.go"],
+    srcs = [
+        "afakt.go",
+        "launch.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/afakt",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/serverapi",
         "//internal/bootstrap/localworkload",
-        "//internal/bootstrap/server",
         "//internal/bootstrap/worker",
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/root",
         "//internal/cmdutil",
+        "//internal/cmdutil/service",
         "//internal/config",
         "//internal/support/program",
+        "//vendor/github.com/spf13/cobra",
     ],
 )
 
@@ -31,8 +35,6 @@ go_test(
         "server_internal_test.go",
     ],
     embed = [":afakt"],
-    pure = "on",
-    tags = ["no-remote-cache-upload"],
     visibility = ["//:__pkg__"],
     deps = ["//internal/support/testkit"],
 )

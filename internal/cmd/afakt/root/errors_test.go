@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -43,8 +45,8 @@ func report(t *testing.T, args string, err error, stdout io.Writer) (int, string
 	local.err = err
 	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, stdout, &stderr
 	deps.LookupEnv = lookup(map[string]string{noUserConfigEnv: "1"})
-	deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return err }
-	deps.WorkerRun = deps.ServerRun
+	deps.StartServer = func(*cobra.Command, map[string]string) error { return err }
+	deps.WorkerRun = func(context.Context, *slog.Logger, config.Config) error { return err }
 
 	status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
 

@@ -150,7 +150,7 @@ linters:
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
       # Tests can connect as they like, and the guest never reports faults.
-      - path: '(_test\.go$|(^|/)vmimagetest/|(^|/)internal/guest/)'
+      - path: '(_test\.go$|(^|/)(vmimagetest|testkit)/|(^|/)internal/guest/)'
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Exceptions to "crypto building blocks", one entry per package.

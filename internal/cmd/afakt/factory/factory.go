@@ -89,10 +89,11 @@ type Server interface {
 type Factory struct {
 	service.Streams
 
-	Version              string
-	ServerRun, WorkerRun service.Runner
-	LocalWorkloads       LocalWorkloads
-	Server               Server
+	Version        string
+	StartServer    service.Handler
+	WorkerRun      service.Runner
+	LocalWorkloads LocalWorkloads
+	Server         Server
 }
 
 var errLocal = errors.New("--local is required; server workloads are not available yet")
