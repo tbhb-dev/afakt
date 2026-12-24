@@ -6,6 +6,7 @@ package service_test
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,17 +38,10 @@ func agent(t *testing.T, label string) string {
 func TestForeignAgentStays(t *testing.T) {
 	path := agent(t, "dev.afakt.it")
 	driver := service.New()
-	driver.Run = func(context.Context, string, ...string) (string, error) {
-		t.Error("it called launchd")
+	driver.Run = nil // A call of launchctl panics.
 
-		return "", nil
-	}
-
-	err := os.MkdirAll(filepath.Dir(path), 0o700)
-	if err == nil {
-		err = os.WriteFile(path, []byte("theirs"), 0o600)
-	}
-
+	err := errors.Join(
+		os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("theirs"), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,22 +61,16 @@ func TestNoSession(t *testing.T) {
 	noSession := exit(t, 125)
 	driver.Run = func(context.Context, string, ...string) (string, error) { return "", noSession }
 
-	note, err := driver.Enable(
-		t.Context(),
-		seam.Job{Name: "it", Command: []string{"/a&b"}, Every: 1},
-	)
+	job := seam.Job{Name: "it", Command: []string{"/a&b"}, Every: time.Minute}
+
+	note, err := driver.Enable(t.Context(), job)
 	if err != nil || !strings.Contains(note, "sign in") {
 		t.Fatalf("without a session: %q, %v", note, err)
 	}
 
-	out, err := seam.Run(
-		t.Context(),
-		"/usr/bin/plutil",
-		"-extract",
-		"ProgramArguments.0",
-		"raw",
-		path,
-	)
+	extract := []string{"-extract", "ProgramArguments.0", "raw", path}
+
+	out, err := seam.Run(t.Context(), "/usr/bin/plutil", extract...)
 	if err != nil || out != "/a&b" {
 		t.Errorf("the definition: %q, %v", out, err)
 	}
@@ -108,12 +96,11 @@ const limit, poll = 10 * time.Second, 100 * time.Millisecond
 type launchd struct {
 	broken, busy, unknown error // What launchctl fails with.
 
-	path  string        // The only definition that it loads.
-	job   string        // The definition of the job that it has, if any.
-	takes time.Duration // How long that job runs on after a bootout.
-	ends  time.Time     // When it ends, after a bootout.
-	fails bool          // It can't say anything about the job.
-	entry bool          // Someone called "launchctl enable", which nobody can undo.
+	path, job string        // The only definition that it loads, and the one that it has.
+	takes     time.Duration // How long its job runs on after a bootout.
+	ends      time.Time     // When it ends, after a bootout.
+	fails     bool          // It can't say anything about the job.
+	entry     bool          // Someone called "launchctl enable", which nobody can undo.
 }
 
 func (l *launchd) has() bool {
@@ -126,14 +113,11 @@ func (l *launchd) has() bool {
 
 // left returns how long the job still runs if a bootout comes now.
 func (l *launchd) left() time.Duration {
-	switch {
-	case !l.has():
-		return 0
-	case l.ends.IsZero():
+	if l.has() && l.ends.IsZero() {
 		return l.takes
-	default:
-		return time.Until(l.ends)
 	}
+
+	return max(0, time.Until(l.ends))
 }
 
 func (l *launchd) run(ctx context.Context, _ string, args ...string) (string, error) {
@@ -158,24 +142,6 @@ func (l *launchd) run(ctx context.Context, _ string, args ...string) (string, er
 	return "", nil
 }
 
-// call is one use of the driver.
-type call struct {
-	Command string        // What Enable gets. Without it, the call is Disable.
-	Takes   time.Duration // How long the job that's there runs on.
-	Fails   bool          // launchctl can't say anything about the job.
-}
-
-func calls() *rapid.Generator[[]call] {
-	return rapid.SliceOfN(rapid.Custom(func(run *rapid.T) call {
-		return call{
-			Command: rapid.SampledFrom([]string{"", "/one", "/two"}).Draw(run, "command"),
-			// Never a multiple of the time between two questions.
-			Takes: time.Duration(rapid.IntRange(0, 25).Draw(run, "seconds"))*time.Second + poll/2,
-			Fails: rapid.IntRange(0, 4).Draw(run, "fails at 0") == 0,
-		}
-	}), 1, 8)
-}
-
 // However long a job takes to end, and whatever came before: a call that succeeds
 // leaves launchd with the job that it names, or with none. One that fails leaves the
 // definition, so that the next can finish. None waits for more than ten seconds.
@@ -187,54 +153,49 @@ func TestAnyOrder(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		_ = os.Remove(path) // From the case before.
-		history := calls().Draw(run, "calls")
 
 		rapid.SyncTest(run, func(run *rapid.T) {
 			fake, driver := new(launchd), service.New()
 			fake.path, fake.broken, fake.busy, fake.unknown = path, broken, busy, unknown
 			driver.Run = fake.run
 
-			for _, next := range history {
-				fake.expect(run, driver, next)
+			for range rapid.IntRange(1, 8).Draw(run, "calls") {
+				fake.expect(run, driver)
 				fake.expectEnabled(run, driver)
 			}
 		})
 	})
 }
 
-// expect makes the call and looks at what it leaves behind.
-func (l *launchd) expect(run *rapid.T, driver service.Driver, next call) {
-	run.Helper()
-
-	l.takes, l.fails = next.Takes, next.Fails
+// expect enables or disables the job and looks at what that leaves behind.
+func (l *launchd) expect(run *rapid.T, driver service.Driver) {
+	command := rapid.SampledFrom([]string{"", "/one", "/two"}).Draw(run, "command, or disable")
+	l.fails = rapid.IntRange(0, 4).Draw(run, "launchctl fails at 0") == 0
+	// Never a multiple of the time between two questions.
+	l.takes = time.Duration(rapid.IntRange(0, 25).Draw(run, "seconds"))*time.Second + poll/2
 	before, left, start := read(l.path), l.left(), time.Now()
 
 	var err error
-	if next.Command == "" {
+	if command == "" {
 		err = driver.Disable(run.Context(), "it")
 	} else {
-		_, err = driver.Enable(run.Context(),
-			seam.Job{Name: "it", Command: []string{next.Command}, Every: time.Minute})
+		job := seam.Job{Name: "it", Command: []string{command}, Every: time.Minute}
+		_, err = driver.Enable(run.Context(), job)
 	}
 
 	took, file := time.Since(start), read(l.path)
-	if took > min(limit, left+poll) || (err == nil) != (!next.Fails && left < limit) {
+	if took > min(limit, left+poll) || (err == nil) != (!l.fails && left < limit) {
 		run.Fatalf("a job that ends in %s: %v after %s", left, err, took)
 	}
 
-	if err != nil && file != before {
-		run.Fatalf("a failed call left %q instead of %q", file, before)
-	}
-
-	if err == nil && !l.settled(file, next.Command) {
-		run.Fatalf("%q left %q, and launchd has %q", next.Command, file, l.job)
+	if (err != nil && file != before) || (err == nil && !l.settled(file, command)) {
+		run.Fatalf("%q: %v; the file was %q and is %q, and launchd has %q",
+			command, err, before, file, l.job)
 	}
 }
 
 // expectEnabled compares the driver's answer with what launchd has.
 func (l *launchd) expectEnabled(run *rapid.T, driver service.Driver) {
-	run.Helper()
-
 	enabled, err := driver.Enabled(run.Context(), "it")
 	if (err != nil) != l.fails || enabled != (err == nil && l.has()) {
 		run.Fatalf("enabled: %t, %v; launchd has %q", enabled, err, l.job)
@@ -280,7 +241,7 @@ func TestLaunchd(t *testing.T) {
 		}
 	}
 
-	expect(t, driver, name, true)
+	expect(t, driver, name, path, true)
 	expectRuns(t, first, last)
 
 	err = driver.Disable(t.Context(), name)
@@ -288,12 +249,7 @@ func TestLaunchd(t *testing.T) {
 		t.Error(err)
 	}
 
-	_, err = os.Stat(path)
-	if !os.IsNotExist(err) {
-		t.Errorf("the definition stays: %v", err)
-	}
-
-	expect(t, driver, name, false)
+	expect(t, driver, name, path, false)
 }
 
 // expectRuns waits for two runs of the last definition, which take ten seconds. The
@@ -326,11 +282,12 @@ func read(path string) string {
 	return string(content)
 }
 
-func expect(t *testing.T, driver service.Driver, name string, want bool) {
+// expect fails unless launchd knows the job and its definition is there, or neither.
+func expect(t *testing.T, driver service.Driver, name, path string, want bool) {
 	t.Helper()
 
 	enabled, err := driver.Enabled(t.Context(), name)
-	if err != nil || enabled != want {
-		t.Errorf("enabled: %t, %v; want %t", enabled, err, want)
+	if err != nil || enabled != want || (read(path) != "") != want {
+		t.Errorf("enabled: %t, %v; want %t, with the definition %q", enabled, err, want, read(path))
 	}
 }

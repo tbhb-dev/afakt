@@ -194,19 +194,14 @@ func (d Driver) render(job service.Job) string {
 <!-- %s -->
 <plist version="1.0">
 <dict>
-  <key>Label</key>
-  <string>%s</string>
+  <key>Label</key> <string>%s</string>
   <key>ProgramArguments</key>
   <array>%s
   </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>StartInterval</key>
-  <integer>%d</integer>
-  <key>ProcessType</key>
-  <string>Background</string>
-  <key>LimitLoadToSessionType</key>
-  <string>%s</string>
+  <key>RunAtLoad</key> <true/>
+  <key>StartInterval</key> <integer>%d</integer>
+  <key>ProcessType</key> <string>Background</string>
+  <key>LimitLoadToSessionType</key> <string>%s</string>
 </dict>
 </plist>
 `, service.Marker, d.Prefix+job.Name, arguments.String(), int(job.Every.Seconds()), d.Session)
