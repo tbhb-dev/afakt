@@ -22,7 +22,7 @@ A constraint is a fact about something that afakt can't change, such as an opera
 
 ## When to use it
 
-- You ran into a limit of something outside of afakt, and the design has to allow for it.
+- You ran into a limit of something outside afakt, and the design has to allow for it.
 - A new version of that thing changed a limit that has a record.
 
 Use something else in these cases:
@@ -41,10 +41,10 @@ Use something else in these cases:
 
 1. Check the fact on the real thing if you can. Note the version that you tried.
 2. Create `docs/src/constraints/<name>.yaml`, and copy the form of another constraint. [Get an ID](manage-requirements.md#get-an-id) for it.
-3. In `imposed-by`, write who sets the limit, such as `macOS`.
-4. In `fact`, start with `allows`, `requires`, `doesn't provide`, or `forbids`. Then say what.
-5. In `x-afakt-consequence`, say what happens when afakt crosses the limit, and where you tried it.
-6. In `x-afakt-platforms`, list the operating systems that have the limit.
+3. Write who sets the limit in `imposed-by`, such as `macOS`.
+4. Start `fact` with `allows`, `requires`, `doesn't provide`, or `forbids`. Then say what.
+5. Say in `x-afakt-consequence` what happens when afakt crosses the limit, and where you tried it.
+6. List the operating systems that have the limit in `x-afakt-platforms`.
 7. In `x-afakt-look-again`, write which event could make it untrue, such as a new version of macOS.
 8. In `sources`, link the source. A link to a file on GitHub needs the full commit SHA.
 9. Set `x-afakt-constraint-status` to `draft`, run `bazel test //docs:records_test //docs:pinned_links_test`, and open a pull request.
@@ -54,9 +54,9 @@ Use something else in these cases:
 
 1. Do this when the event in `x-afakt-look-again` happens.
 2. Try the limit on the new version.
-3. If it still holds, add the new version to the consequence.
-4. If it changed, edit the fact. Then read each requirement that comes from it again.
-5. If it's gone, set the status to `retired`, and keep the file. Retire each requirement that has no other origin.
+3. Add the new version to the consequence if the limit still holds.
+4. Edit the fact if it changed. Then read each requirement that comes from it again.
+5. Set the status to `retired` if the limit is gone, and keep the file. Retire each requirement that has no other origin.
 
 ## Done when
 

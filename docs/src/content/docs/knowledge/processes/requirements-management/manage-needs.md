@@ -45,7 +45,7 @@ Use something else in these cases:
 3. Create `docs/src/needs/<name>.yaml`, and copy the form of another need. [Get an ID](manage-requirements.md#get-an-id) for it.
 4. In `title`, give it a short name of at most 40 characters. Lists and pages use it as the label.
 5. In `who`, write `operator` or `agent`.
-6. In `needs-to`, write what comes after "needs to" in the sentence. Say what the person or agent does, and not what afakt does.
+6. In `needs-to`, write what comes after `needs to` in the sentence. Say what the person or agent does, and not what afakt does.
 7. Set `x-afakt-need-status` to `draft`.
 8. Run `bazel test //docs:records_test`, and open a pull request.
 9. Ask the maintainer whether the sentence says what they meant. After a yes, set the status to `approved`.

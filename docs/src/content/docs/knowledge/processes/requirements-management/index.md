@@ -31,7 +31,7 @@ Agents build most of afakt, and each requirement tells them what afakt must do, 
 | Event | What to do |
 | --- | --- |
 | Somebody wants afakt to do something new, or a need has changed | [Manage needs](manage-needs.md) |
-| Something outside of afakt sets a limit, or that limit changes | [Manage constraints](manage-constraints.md) |
+| Something outside afakt sets a limit, or that limit changes | [Manage constraints](manage-constraints.md) |
 | A need, a constraint, or a page of the threat model calls for something that afakt must do | [Manage requirements](manage-requirements.md) |
 
 Nobody has written down how to try a finished feature against its need yet.

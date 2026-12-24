@@ -43,11 +43,11 @@ Use something else in these cases:
 
 1. Search the [requirements](/knowledge/engineering/requirements/) for the behavior. Change the one that covers it, if there is one.
 2. Choose the part of afakt that has to do it from `docs/src/systems/`. [Add the part](#add-a-part-of-afakt) if it's missing.
-3. Create `<name>.yaml` in [the folder of that part](#where-the-file-goes), and copy the form of another requirement. [Get an ID](#get-an-id) for it. In `system`, write the title of the part.
+3. Create `<name>.yaml` in [the folder of that part](#folders), and copy the form of another requirement. [Get an ID](#get-an-id) for it. In `system`, write the title of the part.
 4. Write the sentence in [its parts](#the-parts-of-the-sentence). Put only one behavior in it.
-5. In `x-afakt-reason`, say why, so that somebody can make a good choice without reading the need.
-6. In `derived-from`, link the need, constraint, threat, host guarantee, or broader requirement that it comes from.
-7. In `x-afakt-verification`, list [what would show that afakt meets it](#what-shows-that-afakt-meets-it).
+5. Say why in `x-afakt-reason`, so that somebody can make a good choice without reading the need.
+6. Link what it comes from in `derived-from`: a need, constraint, threat, host guarantee, or broader requirement.
+7. List [what would show that afakt meets it](#what-shows-that-afakt-meets-it) in `x-afakt-verification`.
 8. Set `x-afakt-requirement-status` to `draft`. Use `wip` while a question is open.
 9. Run `bazel test //docs:records_test`, and open a pull request.
 
@@ -56,16 +56,16 @@ Use something else in these cases:
 An agent that didn't write the requirement does this. The maintainer can do it too.
 
 1. Read what the requirement comes from, and then the requirement.
-2. Ask whether it follows from its origin. Ask what else the origin calls for that no requirement covers.
-3. Ask whether two people could read the sentence in different ways.
-4. Ask whether something could pass every check in the list and still break the sentence.
-5. If you find no problem, set the status to `approved`. Otherwise, say in the review what's missing.
+2. Check that it follows from its origin. Look for anything else in the origin that no requirement covers.
+3. Try to read the sentence in a second way. Two people have to understand the same thing.
+4. Think of something that passes every check in the list and still breaks the sentence.
+5. Set the status to `approved` if you didn't find a problem. Otherwise, say in the review what's missing.
 
 ### Change a requirement
 
 1. Edit the sentence, and set the status to `draft`. A fix to spelling doesn't need that.
 2. Read its list of checks again. Tests that passed for the old sentence may not show the new one.
-3. If another part has to do it now, move the file to [the folder of that part](#where-the-file-goes), and correct the links to it and in it.
+3. Move the file to [the folder of the right part](#folders) if another part has to do it now. Then correct the links to it and in it.
 4. Search `docs/src/requirements/` for its filename, and read each requirement that comes from it.
 
 ### Retire a requirement
@@ -85,11 +85,11 @@ An agent that didn't write the requirement does this. The maintainer can do it t
 - **It conflicts with another requirement.** Ask in the pull request, and leave both as `draft` until it's settled.
 - **You found what afakt does, and can't tell whether anybody wants it.** Write it as `wip`, and ask the maintainer.
 
-## Where the file goes
+## Folders
 
-The folders in `docs/src/requirements/` follow the parts of afakt. Each part has a folder inside the folder of the part that contains it, with the same name as its file in `docs/src/systems/`. Requirements for afakt as a whole have no folder.
+The folders in `docs/src/requirements/` follow the parts of afakt. Each part has a folder inside the folder of the part that contains it, with the same name as its file in `docs/src/systems/`. Put a requirement for afakt as a whole at the top, outside these folders.
 
-For example, `delete-command.yaml` is part of `workload-commands.yaml`, which is part of `command-line-tool.yaml`. Its requirements are in `command-line-tool/workload-commands/delete-command/`. The checks refuse a file in another folder, and name the right one.
+Take `delete-command.yaml`: it's part of `workload-commands.yaml`, which is part of `command-line-tool.yaml`. So its requirements are in `command-line-tool/workload-commands/delete-command/`. The checks refuse a file in another folder, and print the right one.
 
 The address of a page on the site follows the folders too.
 
@@ -137,5 +137,5 @@ print("".join("0123456789abcdefghjkmnpqrstvwxyz"[n >> i * 5 & 31] for i in range
 ## Add a part of afakt
 
 1. Create `docs/src/systems/<name>.yaml`, and copy the form of another part.
-2. In `title`, write the name that requirements use. Leave out "the" at the start.
+2. In `title`, write the name that requirements use. Leave out `the` at the start.
 3. In `part-of`, link the one part that contains it.
