@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T20:31:13Z"
+  at: "2026-12-24T21:30:00Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code:2.1.330
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-24T20:31:13Z"
+      at: "2026-12-24T21:30:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 ---
