@@ -18,7 +18,7 @@ export function Example({ children, page = 'Issues' }: {
   page?: string
 }) {
   return (
-    <AppShell defaultCurrent={page} showHeading={false}>
+    <AppShell defaultCurrent={page} showHeading={false} counts={{ now: 0, today: 0 }}>
       <div className="designed">{children}</div>
     </AppShell>
   )

@@ -14,7 +14,7 @@ function Queue({ initial = 'Ready' }) {
   const [filter, search] = useState('')
   const unknown = status === 'Unknown'
   return (
-    <Screen title="Incident triage" scope="Active alarms">
+    <Screen title="Incident triage" scope="Alarms">
       <section className="cell">
         <h2>Decision queue</h2>
         <label>

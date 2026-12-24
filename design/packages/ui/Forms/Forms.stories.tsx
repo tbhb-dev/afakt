@@ -35,7 +35,7 @@ function Proposal({
     set('Draft')
   }
   return (
-    <Screen counts={{ 'Active alarms': 0 }} title="Review queue · Wait limit">
+    <Screen title="Review queue · Wait limit">
       <form
         className="cell"
         noValidate

@@ -8,4 +8,4 @@
   white-space: nowrap;
 }
 .route-count[data-active=true] { color: var(--afakt-color-fg-default); font-weight: var(--afakt-font-weight-light); }
-.route-count[data-fault=true] { color: var(--afakt-color-alarm-high-fg); border-color: var(--afakt-color-alarm-high-border); }
+.route-count[data-fault=true] { color: var(--afakt-color-alarm-now-fg); border-color: var(--afakt-color-alarm-now-border); }

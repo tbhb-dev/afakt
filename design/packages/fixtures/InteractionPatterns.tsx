@@ -1,6 +1,6 @@
 import { RecordText } from '@afakt/ui'
 import React, { useRef, useLayoutEffect } from 'react'
-import { AppShell } from '@afakt/ui'
+import { AppShell, type AlarmLevel } from '@afakt/ui'
 import { RecordView, type Evidence } from '@afakt/ui'
 import { Button } from '@afakt/ui'
 import { issue } from './sb-c08-patterns'
@@ -12,18 +12,20 @@ export function Screen({
   title,
   children,
   scope = 'Pull requests',
-  counts,
+  ...shell
 }: {
   title: string
   children: React.ReactNode
   scope?: string
-  counts?: Record<string, number>
+  /** Without this prop, the example has no alarms. Pass `undefined` for an example that can't know. */
+  counts?: Record<AlarmLevel, number>
 }) {
   return (
     <AppShell
+      counts={{ now: 0, today: 0 }}
+      {...shell}
       defaultCollapsed
       defaultCurrent={scope}
-      counts={counts}
       showHeading={false}
     >
       <div className="flow-demo">
