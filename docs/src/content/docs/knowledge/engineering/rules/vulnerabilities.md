@@ -6,7 +6,7 @@ title: Known vulnerabilities standard
 description: Deadlines for fixing known vulnerabilities, and what to do without a fix.
 status: draft
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -86,6 +86,6 @@ This standard has no exceptions.
 ## Related
 
 - [How to report a flaw in afakt](../../../../../../../SECURITY.md)
-- [Dependencies standard](dependencies.md)
+- [Dependencies standard](../../../../../rules/engineering/dependencies.yaml)
 - [Security standard](security.md)
 - [Vulnerability controls of the OpenSSF Baseline](https://baseline.openssf.org/versions/2026-08-28)

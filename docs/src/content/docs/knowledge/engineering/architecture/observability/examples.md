@@ -6,7 +6,7 @@ x-afakt-id: 01majc95ctfx2rf05z85d2wesp
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T21:17:56Z"
+  at: "2026-12-24T17:31:59Z"
 tags: [afakt, observability, architecture]
 sidebar: {label: Examples, order: 2}
 ---
@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 2}
 
 # Good and bad telemetry
 
-These examples go with the [observability standard](../../rules/observability.md) and [How afakt records telemetry](instrumentation.md). `faults.Call` and `faults.Retry` exist, but they don't record anything yet. Nobody has built the other shared wrappers. Once they all work, each pair becomes a test case for its check.
+These examples go with the [observability standard](../../../../../../rules/engineering/observability.yaml) and [How afakt records telemetry](instrumentation.md). `faults.Call` and `faults.Retry` exist, but they don't record anything yet. Nobody has built the other shared wrappers. Once they all work, each pair becomes a test case for its check.
 
 ## An error that goes up
 
