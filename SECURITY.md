@@ -11,4 +11,4 @@ GitHub's form asks for at least one type from the [Common Weakness Enumeration](
 
 Say which version you used, what happened, and what an attacker could do with it. Only the newest version gets fixes.
 
-The [deadlines for fixing vulnerabilities](docs/src/content/docs/knowledge/engineering/rules/vulnerabilities.md) are for the owner's use too, and they aren't a promise to anyone else.
+The [deadlines for fixing vulnerabilities](docs/src/rules/engineering/vulnerabilities.yaml) are for the owner's use too, and they aren't a promise to anyone else.
