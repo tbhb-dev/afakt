@@ -1,0 +1,34 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cgroup2",
+    srcs = [
+        "cpu.go",
+        "devicefilter.go",
+        "ebpf.go",
+        "errors.go",
+        "hugetlb.go",
+        "io.go",
+        "manager.go",
+        "memory.go",
+        "paths.go",
+        "pids.go",
+        "rdma.go",
+        "state.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/cgroups/v3/cgroup2",
+    importpath = "github.com/containerd/cgroups/v3/cgroup2",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cilium/ebpf",
+        "//vendor/github.com/cilium/ebpf/asm",
+        "//vendor/github.com/cilium/ebpf/link",
+        "//vendor/github.com/containerd/cgroups/v3/cgroup2/stats",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/coreos/go-systemd/v22/dbus",
+        "//vendor/github.com/godbus/dbus/v5:dbus",
+        "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        "//vendor/golang.org/x/sys/unix",
+    ],
+)

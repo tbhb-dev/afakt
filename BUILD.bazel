@@ -137,7 +137,6 @@ go_fix_test(
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
         "//vendor/github.com/go-openapi/spec:embed_files",
         "//vendor/github.com/sigstore/sigstore-go/pkg/tuf:embed_files",
-        "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
         "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
@@ -202,6 +201,17 @@ pytest_test(
     ],
     args = ["test_renovate.py"],
     coverage = ["test_renovate"],
+)
+
+sh_test(
+    name = "renovate_approval_test",
+    size = "small",
+    srcs = [".github/renovate-approval_test.sh"],
+    data = [
+        ".github/renovate-approval.jq",
+        ".github/renovate-approval.sh",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # Hosted Linux runners provide Docker. Keep the daemon access local.
@@ -552,10 +562,13 @@ exports_files(
     ],
 )
 
-# For the gobco_test targets.
+# For the gobco_test targets, and the VM image's check of containerd's version.
 exports_files(
     ["go.mod"],
-    visibility = ["//internal/domain:__pkg__"],
+    visibility = [
+        "//images/vm-base:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
 )
 
 test_suite(

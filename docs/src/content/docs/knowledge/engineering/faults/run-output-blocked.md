@@ -18,7 +18,7 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/output.go
     names: [readOutput]
-  - file: internal/adapter/outbound/vmprovider/run_darwin.go
+  - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [wait]

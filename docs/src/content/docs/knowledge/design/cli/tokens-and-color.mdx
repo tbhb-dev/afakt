@@ -1,0 +1,85 @@
+---
+type: Reference
+title: Tokens and color
+sidebar:
+  order: 1
+description: Map afakt color tokens to light and dark terminals across 24-bit, 256-color, 16-color, and plain modes.
+tags: [design-system, command-line, tokens]
+status: draft
+updated: "2026-12-24"
+---
+
+Terminal output draws its palette from the same [design tokens](/knowledge/design/foundations/tokens/) as the web interface. Bazel generates the Go palette from `design/packages/tokens/tokens.json`. Keep hex values and raw escape codes out of commands.
+
+## Which tokens belong in a terminal
+
+A terminal sets its own font, cell size, line height, and background surface, so most web layout tokens in `tokens.json` don't apply here.
+
+- **Use in a terminal.** Apply semantic ink colors, selection fills, alarm hues, and motion timing rules.
+- **Skip in a terminal.** Omit pixel spacing, font sizes, border radii (`corner.4`, `corner.8`), shadows, elevation levels, and `color.surface.canvas` page backgrounds.
+
+Leave body text unstyled. Never paint `color.surface.canvas` behind normal command output, because the person's terminal theme should control base readability while afakt applies explicit color only where hierarchy, state, or selection needs it.
+
+## Light and dark token roles
+
+Web backgrounds vary in tint, so `color.fg.muted` uses `role.gray.12` to keep 4.5:1 contrast everywhere. Terminal text sits directly on the terminal canvas. Step 11 (`role.gray.11`) creates visible separation for headers, labels, hints, and dividers while clearing 4.5:1 contrast on light (`#ffffff`, `#fcfcfd`) and dark (`#000000`, `#111113`, `#1e1e1e`) canvases.
+
+Require contrast of at least 4.5:1 for text and marks in the generated palette. Compare the ratios before rounding. Measure selected text against the selected fill and other text against the terminal canvas. The terminal sets the actual colors for inherited text.
+
+**Warning color.** On light terminals, use `color.alarm.medium.fg` (step 12). Step 11 reaches only 4.497:1 on `#fcfcfd`. Keep step 11 on dark terminals and for red and plum marks in both modes. Put the message beside the mark in the default foreground.
+
+| Terminal role | Source token | Light hex (on `#fcfcfd`) | Dark hex (on `#111113`) | Where it applies |
+| --- | --- | --- | --- | --- |
+| Body and routine | Terminal default (`color.fg.default`) | Inherited (`#1c2024`) | Inherited (`#edeef0`) | Normal output, record values, error bodies, and completed steps |
+| Muted | `color.border.default` (`role.gray.11`) | `#60646c` (5.79:1) | `#b0b4ba` (9.06:1) | Table headers, detail labels, dividers, timestamps, and quiet chrome |
+| Accent | `color.border.focus` (`role.accent.11`) | `#107d98` (4.65:1) | `#4ccce6` (9.96:1) | Active prompt cursor, next-command hints, and decision marks |
+| Selected fill | `color.surface.selected` | `#caf1f6` | `#003848` | Active row highlight in full-screen pickers |
+| Selected text | `color.accent.fg` (`role.accent.12`) | `#0d3c48` (9.92:1) | `#b6ecf7` (9.84:1) | Text drawn on `color.surface.selected` |
+| Done mark | `color.state.ended.fg` | `#1c2024` (15.98:1) | `#edeef0` (16.25:1) | Neutral completion mark (`✓`) |
+| Warning mark | `role.alarm-medium.12` (light), `role.alarm-medium.11` (dark) | `#4f3422` (11.09:1) | `#ffca16` (12.32:1) | Expiry reminders and other cautions |
+| Error mark | `color.alarm.high.border` (`role.alarm-high.11`) | `#ce2c31` (5.08:1) | `#ff9592` (8.95:1) | Failure symbols (`✕`) and the `error:` prefix |
+| Low alarm mark | `color.alarm.low.border` (`role.alarm-low.11`) | `#953ea3` (5.86:1) | `#e796f3` (9.03:1) | P3 Low alarm indicators only |
+
+The neutral check follows [Quiet routine work](/knowledge/design/foundations/principles/#quiet-routine-work). Teal (`role.tip.11`) reaches only 4.45:1 on the light canvas.
+
+## Detecting light or dark backgrounds
+
+Check each stream before choosing colors. A nonempty `NO_COLOR` skips color detection and leaves prompts, symbols and motion under the [usual terminal rules](/knowledge/design/cli/plain-mode/).
+
+**Time limit.** Give an Operating System Command (OSC) 11 background query at most 50 ms. Skip the query over SSH, because the prompt or the shell can read a late reply as typed input. Cache the result for that terminal for the invocation. On timeout or an invalid reply, use the 16-color American National Standards Institute (ANSI) palette.
+
+Query only for interactive output with 256 colors or true color, when the input and output share a terminal. Finish before a prompt starts. Skip the query during package initialization, for fast paths such as `afakt --version` and when another reader owns input.
+
+## Terminals with limited color
+
+Apply the plain output and color restrictions first. The terminal wrapper picks the profile per output stream from terminal detection, `TERM`, `COLORTERM`, `NO_COLOR`, and afakt's output flags.
+
+| Profile | Trigger | How roles render |
+| --- | --- | --- |
+| 24-bit color | `COLORTERM` is `truecolor` or `24bit` on a terminal | Exact light or dark hex values generated from `tokens.json` |
+| 256-color | `TERM` advertises 256 colors on a terminal | Nearest xterm-256 index mapped from the generated hex tokens |
+| 16-color ANSI | Basic color terminal, or unknown light/dark background | Explicit ANSI slots from the next table so the terminal theme controls contrast |
+| No color | Nonempty `NO_COLOR` on an interactive terminal | Omit foreground and background colors. Keep other terminal features. |
+| Plain output | Pipe, plain mode, JSON, CI, agent mode, screen reader, or limited terminal | Omit display escapes. Keep JSON in its own format. |
+
+### 16-color ANSI mapping
+
+On a 16-color terminal, map each semantic role directly to a standard Select Graphic Rendition (SGR) attribute instead of approximating red-green-blue values. Standard ANSI slots inherit the user's terminal palette and remain legible on both light and dark themes.
+
+| Terminal role | 16-color attribute | Plain signal |
+| --- | --- | --- |
+| Body and routine | Default foreground (reset) | Plain text |
+| Muted | Faint (`SGR 2`) | Column or line position |
+| Emphasis | Bold (`SGR 1`) | Label wording |
+| Accent and decision | Cyan (`SGR 36`) | Prompt symbol or label |
+| Selected row | Reverse video (`SGR 7`) | Leading `>` marker |
+| Done mark | Bold default (`SGR 1`) | `✓` or `ok` |
+| Warning mark | Yellow (`SGR 33`) | `!` or `warning:` |
+| Error mark | Red (`SGR 31`) | `✕` or `error:` |
+| Low alarm mark | Magenta (`SGR 35`) | `●` or `[P3]` |
+
+## Related
+
+- [Color](/knowledge/design/foundations/color/)
+- [Tokens](/knowledge/design/foundations/tokens/)
+- [Plain mode and accessibility](/knowledge/design/cli/plain-mode/)

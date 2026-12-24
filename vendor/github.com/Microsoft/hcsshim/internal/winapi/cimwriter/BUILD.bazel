@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cimwriter",
+    srcs = [
+        "cimwriter.go",
+        "syscall.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/winapi/cimwriter",
+    importpath = "github.com/Microsoft/hcsshim/internal/winapi/cimwriter",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi/types",
+            "//vendor/github.com/sirupsen/logrus",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

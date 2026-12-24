@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -144,7 +144,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 - Requests to the model go to the gateway, which adds the sign-in.
 - The gateway answers requests for a new token itself, with another placeholder.
-- It refuses three kinds of requests with `route-refused`: reports about usage, remote configuration, and updates.
+- It refuses three kinds of requests with `route-refused`. These are reports about usage, remote configuration, and updates.
 - For other launches, these names are ordinary sites.
 
 That goes beyond a documented setting, so it's an open question below.
@@ -271,7 +271,7 @@ With an API key, each request costs money. The gateway adds up the cost from the
 
 ## Git
 
-A workload reads its repository from a forge. For a private one, that needs a token. The part of afakt that adds it is the **forge proxy**.
+A workload reads its repository from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it.
 
 **The guest runs plain Git without a token.** For the forge's host, the proxy ends the encrypted session, as for a model. It then sends the request to the server, which adds the token (proposed).
 
@@ -291,7 +291,7 @@ A workload reads its repository from a forge. For a private one, that needs a to
 
 ## Other services
 
-Later, the same method works for services such as a package registry. A program in the guest gets a placeholder in a variable such as `NPM_TOKEN`. When a request goes to the right host, the server replaces it. The same applies to a build in a workload that starts from a private image on `ghcr.io` (proposed).
+Later, the same method works for services such as a package registry. A program in the guest gets a placeholder in a variable such as `NPM_TOKEN`. When a request goes to the right host, the server replaces it. This method also works for a build in a workload that starts from a private image on `ghcr.io` (proposed).
 
 - **A rule with `inject` has to allow it** for this host. See [Network policies](network-policies.md).
 - **The secret comes from the launch's record.** Neither the placeholder nor the name of the program can pick another one.
@@ -341,7 +341,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 **For models:**
 
 - A workload has two launches, with a `start` between them. A late request on the first one's supervisor connection never gets the secret of the second, because the gateway checks the launch on each request.
-- A request with the placeholder of another workload, and one from a launch that has ended. Both fail.
+- A request with the placeholder of another workload fails, and so does one from a launch that has ended.
 - A provider's program sends a request to a logging service. It goes out without the secret.
 - A provider's answer contains the secret, split over two reads at every position. The harness never gets it.
 - A launch ends during an upload, an answer, or a renewal. The request ends within 1 second.
@@ -378,4 +378,4 @@ The first agent in a workload is going to need these parts (planned):
 - **Does an operator's limit for spending follow the calendar month?** Recommendation: yes, in UTC.
 - **How does a launch name its LLM profile?** Recommendation: it uses the LLM profile's name, such as `claude-code:primary`. An agent profile can set a default. The commands for secrets are part of tbhb-dev/afakt#716.
 - **May other people use afakt with a sign-in?** afakt runs for one person at the moment, with that person's own sign-ins. Recommendation: ask each provider before more people use it, or give them API keys.
-- **How does afakt know how much of an account's usage limit is left?** The gateway can read the limit headers in the provider's answers. Recommendation: also read the usage report of each account on a schedule, and skip that while the headers are fresh.
+- **How does afakt know how much of an account's usage limit remains?** The gateway can read the limit headers in the provider's answers. Recommendation: also read the usage report of each account on a schedule, and skip that while the headers are fresh.

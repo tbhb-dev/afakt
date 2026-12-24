@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mak76ya3fb19989g0rve2zyk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a server takes over a session in the middle of a turn
+  system: server
+  shall: mark the turn as interrupted and not run it again
+x-afakt-reason: The agent may have acted before the old server stopped.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  restart:
+    method: test
+    level: whole
+    shows: After a restart during a turn, the transcript marks the turn as interrupted, and the agent doesn't get the message a second time.

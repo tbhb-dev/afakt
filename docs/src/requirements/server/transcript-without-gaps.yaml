@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mak76ya7e64rzdpsr15smekx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a viewer comes back to a session
+  system: server
+  shall: continue the transcript after the last entry that the viewer has
+x-afakt-reason: A laptop that sleeps can miss a decision while the agent goes on.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  comes-back:
+    method: test
+    level: part
+    shows: A viewer leaves after entry 4 and comes back while entry 9 arrives. Entries 5 to 9 arrive once each, in order.

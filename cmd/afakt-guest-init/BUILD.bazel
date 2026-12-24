@@ -41,8 +41,6 @@ go_binary(
 linked_test(
     name = "linked_test",
     allowed_packages = [
-        "github.com/cyphar/filepath-securejoin/internal/consts",
-        "github.com/cyphar/filepath-securejoin/pathrs-lite",
         "go.tbhb.dev/afakt/api/guest/v1",
         "go.tbhb.dev/afakt/internal/support/errs",
         "go.tbhb.dev/afakt/internal/support/guestconn",
@@ -50,12 +48,10 @@ linked_test(
     allowed_prefixes = [
         "github.com/cespare/xxhash/",
         "github.com/containerd/",
-        "github.com/cyphar/filepath-securejoin/pathrs-lite/",
         "github.com/distribution/reference",
         "github.com/felixge/httpsnoop",
         "github.com/go-logr/",
         "github.com/gogo/",
-        "github.com/google/go-cmp/",
         "github.com/hashicorp/yamux",
         "github.com/klauspost/compress",
         "github.com/mdlayher/socket",

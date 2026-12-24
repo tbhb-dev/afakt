@@ -103,6 +103,7 @@ components:
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
@@ -184,7 +185,6 @@ vendors:
   yaml: {in: go.yaml.in/yaml/v3}
   cue: {in: [cuelang.org/go/**]}
   toml: {in: github.com/pelletier/go-toml/v2}
-  jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
@@ -248,7 +248,7 @@ deps:
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
-  apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
+  apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
@@ -275,6 +275,8 @@ deps:
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
+  out_secretprovider_claudecode:
+    mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}
@@ -298,7 +300,7 @@ deps:
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
-                  domain, guest]
+                  domain, guest, s_files, s_process]
     canUse: [oci_registry, winio, vsock, xsys]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   out_vmsandbox: {canUse: [bpf, xsys]}

@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: Renovate approval
+
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] -- runs only main code, never PR code
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
+
+permissions: {}
+
+concurrency: renovate-approval
+
+jobs:
+  approve:
+    if: >-
+      github.repository == 'tbhb-dev/afakt' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.id == 289255489 &&
+      github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: renovate-approval
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Mint the approver token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        with:
+          client-id: ${{ secrets.PIN_APPROVER_CLIENT_ID }}
+          private-key: ${{ secrets.PIN_APPROVER_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-pull-requests: write
+      - name: Evaluate eligible PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash .github/renovate-approval.sh
