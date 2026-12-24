@@ -135,7 +135,7 @@ func responseServer(t *testing.T, response responseCase) (*httptest.Server, chan
 	t.Helper()
 
 	requests := make(chan string, 12)
-	server := httptest.NewTLSServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
+	handler := func(out http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodGet || req.URL.Path != "/app" || req.Host != "api.github.com" {
 			t.Error("unexpected request destination")
 		}
@@ -156,7 +156,8 @@ func responseServer(t *testing.T, response responseCase) (*httptest.Server, chan
 		out.Header().Set("Location", "/redirected")
 		out.WriteHeader(response.status)
 		_, _ = io.WriteString(out, response.body)
-	}))
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(handler))
 	t.Cleanup(server.Close)
 
 	return server, requests
