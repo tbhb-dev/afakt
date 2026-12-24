@@ -25,10 +25,7 @@ go_library(
 
 go_test(
     name = "folders_test",
-    srcs = [
-        "directory_internal_test.go",
-        "socket_internal_test.go",
-    ],
+    srcs = ["directory_internal_test.go"],
     embed = [":folders"],
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
