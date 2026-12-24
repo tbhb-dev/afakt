@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { Screen, Count, Work } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
 import { StateChip } from '../StateChip/StateChip'
-import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
+import { AlarmBadge, type AlarmLevel } from '../AlarmBadge/AlarmBadge'
 import { RangeIndicator } from '../RangeIndicator/RangeIndicator'
 import { SbC10PatternsRecords as records } from '@afakt/fixtures'
 import '../Disabled/Disabled.css'
@@ -13,6 +13,9 @@ export default {
   tags: ['draft'],
   title: 'Patterns/State and priority',
   parameters: { layout: 'fullscreen' },
+}
+function Alarm({ level, cause }: { level: AlarmLevel; cause: string }) {
+  return <div className="row"><AlarmBadge level={level} state="open" /> <RecordText>{cause}</RecordText></div>
 }
 function Receiver({
   initialOk = false,
@@ -27,7 +30,7 @@ function Receiver({
       : 'Receiver timed out after three seconds',
   }
   return (
-    <Screen title="Receiver health" counts={{ 'Active alarms': ok ? 2 : 3 }}>
+    <Screen title="Receiver health" counts={{ now: ok ? 0 : 1, today: 2 }}>
       <div className="pairing">
         <section className="cell">
           <h2>Session · Polar route</h2>
@@ -45,23 +48,9 @@ function Receiver({
         </section>
         <section className="cell">
           <h2>Factory · Exceptions</h2>
-          {!ok && (
-            <AlarmBadge
-              priority={1}
-              count="INC-42"
-              cause="Route updates stopped"
-            />
-          )}
-          <AlarmBadge
-            priority={2}
-            count="INC-39"
-            cause="Standby pool exhausted"
-          />
-          <AlarmBadge
-            priority={3}
-            count="INC-37"
-            cause="Archive disk nearly full"
-          />
+          {!ok && <Alarm level="now" cause="INC-42 · Route updates stopped" />}
+          <Alarm level="today" cause="INC-39 · Standby pool exhausted" />
+          <Alarm level="today" cause="INC-37 · Archive disk nearly full" />
           <div className="cell">
             <h2>Polar route replay</h2>
             <div role="status">
@@ -95,14 +84,14 @@ export const ServiceAndPlan = () => <Receiver />
 export const Recovered = () => <Receiver initialOk />
 
 export const RoutineActivity = () => (
-  <Screen title="Route recording" counts={{ 'Active alarms': 0 }}>
+  <Screen title="Route recording">
     <div className="row"><StateChip state="Routine">Running</StateChip> Capture standby packets</div>
     <div className="row"><StateChip state="Ended">Complete</StateChip> Verify primary trace</div>
   </Screen>
 )
 
 export const NoExceptions = () => (
-  <Screen title="Receiver exceptions" counts={{ 'Active alarms': 0 }}>
+  <Screen title="Receiver exceptions">
     <p>No exceptions across the northern receivers</p>
   </Screen>
 )
@@ -121,16 +110,16 @@ export const SafeWait = () => (
 )
 
 export const LongCause = () => (
-  <Screen title="Northern receiver" counts={{ 'Active alarms': 1 }}>
-    <AlarmBadge priority={1} count="INC-42" cause="Route updates stopped after the standby receiver rejected the last confirmed checkpoint. Switch to the southern receiver now." />
+  <Screen title="Northern receiver" counts={{ now: 1, today: 0 }}>
+    <Alarm level="now" cause="INC-42 · Route updates stopped after the standby receiver rejected the last confirmed checkpoint. Switch to the southern receiver now." />
   </Screen>
 )
 
-export const AlarmPriorities = () => (
-  <Screen title="Active alarms" counts={{ 'Active alarms': 3 }}>
-    <AlarmBadge priority={1} count="INC-42" cause="Route updates stopped" />
-    <AlarmBadge priority={2} count="INC-39" cause="Standby pool exhausted" />
-    <AlarmBadge priority={3} count="INC-37" cause="Archive disk nearly full" />
+export const AlarmLevels = () => (
+  <Screen title="Alarms" counts={{ now: 1, today: 2 }}>
+    <Alarm level="now" cause="INC-42 · Route updates stopped" />
+    <Alarm level="today" cause="INC-39 · Standby pool exhausted" />
+    <Alarm level="today" cause="INC-37 · Archive disk nearly full" />
   </Screen>
 )
 

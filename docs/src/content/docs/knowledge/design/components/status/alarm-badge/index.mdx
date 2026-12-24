@@ -1,44 +1,50 @@
 ---
 type: Component Reference
 title: Alarm badge
-description: Show priority, condition, and handling together.
+description: Show how soon somebody has to act, and the state of the alarm.
 tags: [design-system, components, status]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
-import AlarmBadgePriorities from "@afakt/ui/AlarmBadge/AlarmBadgePriorities.example.tsx"
-import alarmBadgePrioritiesSource from "@afakt/ui/AlarmBadge/AlarmBadgePriorities.example.tsx?raw"
-import AlarmBadgeHandling from "@afakt/ui/AlarmBadge/AlarmBadgeHandling.example.tsx"
-import alarmBadgeHandlingSource from "@afakt/ui/AlarmBadge/AlarmBadgeHandling.example.tsx?raw"
+import AlarmLevels from "@afakt/ui/AlarmBadge/AlarmLevels.example.tsx"
+import alarmLevelsSource from "@afakt/ui/AlarmBadge/AlarmLevels.example.tsx?raw"
+import AlarmStates from "@afakt/ui/AlarmBadge/AlarmStates.example.tsx"
+import alarmStatesSource from "@afakt/ui/AlarmBadge/AlarmStates.example.tsx?raw"
 
-Show priority, condition, and handling together. Follow [Alarms](/knowledge/design/patterns/alarms/) for the rules for each state.
+Show how soon somebody has to act, and the state of the alarm. The architecture defines the [levels](/knowledge/engineering/architecture/alarms/#levels) and the [states](/knowledge/engineering/architecture/alarms/#the-life-of-an-alarm).
 
-<Example source={alarmBadgePrioritiesSource}>
-  <AlarmBadgePriorities client:visible />
+<Example source={alarmLevelsSource}>
+  <AlarmLevels client:visible />
 </Example>
 
 ## When to use
 
-Flag a condition that needs an operator response.
+Use it for an alarm. If nobody has to act, it isn't one, so show it as normal text without a badge.
 
 ## Anatomy
 
-Lead with priority and follow with the cause.
+The level comes first, with its symbol and word, and then the state. Put the title and any count beside the badge. The badge has no buttons.
 
 ## States
 
-Set active and acknowledged independently. Keep the text steady. The exclamation mark blinks only when recognition is pending and the user allows motion. Handling pauses the blinking.
+The level sets the symbol, the first word, and the hue. Fill, outline, and the second word come from the state. Neither changes the other. A shelved alarm keeps its level.
 
-Follow the [common contract](/knowledge/design/components/#common-contract).
+| State | Fill | Outline |
+| --- | --- | --- |
+| Open | Solid | Solid |
+| Acknowledged | Light tint | Solid |
+| Shelved | None | Dashed |
+| Ended | None | Solid |
+| Closed | None, with neutral text | None |
 
-Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number and word in speech and in grayscale. Hide redundant glyphs from speech. Keep counts separate (“P2 Medium · hosts 4”). For suppressed rules replace active color with a muted solid outline. Show Ⅱ Shelved until with time zone or ⊘ Disabled inline, with reason, actor, and restore action in detail.
+The badge never blinks. In gray, both hues look nearly the same. The symbol and the words tell the levels apart.
 
-<Example source={alarmBadgeHandlingSource}>
-  <AlarmBadgeHandling client:visible />
+<Example source={alarmStatesSource}>
+  <AlarmStates client:visible />
 </Example>
 
 ## Phone
 
-Keep priority visible when the cause wraps.
+The badge stays on one line. Let the title wrap.
