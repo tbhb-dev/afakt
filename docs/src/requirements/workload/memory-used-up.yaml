@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maka348tfk19kaawvxcvjq2f
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a command uses up the memory of a workload
+  if: a command from `exec` or `shell` uses up the memory of a workload
   system: workload
   shall: run the next command
 x-afakt-reason: Large builds and tests run out of memory in ordinary use. The person needs a command to see what happened and to save the work.
@@ -16,4 +16,4 @@ x-afakt-verification:
   memory-hog:
     method: test
     level: whole
-    shows: After a command takes memory until the system ends it, the next one reads a file in `/workspace`.
+    shows: After a command from `exec` takes memory until the system ends it, the main command still runs, and the next `exec` reads a file in `/workspace`.

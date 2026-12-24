@@ -21,3 +21,7 @@ x-afakt-verification:
       - Linux
       - Windows
     shows: One minute after the end of an hour of sleep, `date` in the workload and on the computer differ by 2 seconds or less.
+  short-sleep:
+    method: test
+    level: whole
+    shows: After a sleep of 20 seconds, which doesn't break the connection to the guest, the difference is 2 seconds or less too.

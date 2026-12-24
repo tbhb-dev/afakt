@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person gives neither a VM image nor `--offline`, and the command can connect to the image registry
   system: create command
-  shall: start the workload from the newest published VM image that fits this afakt
+  shall: start the workload from the newest published VM image
 x-afakt-reason: Fixes then reach people without a step of their own.
 x-afakt-relations:
   derived-from:
@@ -16,8 +16,8 @@ x-afakt-verification:
   after-a-release:
     method: test
     level: part
-    shows: After the release of a new image, the next `create` uses it.
-  newer-than-this-afakt:
+    shows: After the release of a new image that fits this afakt, the next `create` uses it.
+  needs-a-newer-afakt:
     method: test
     level: part
-    shows: When the newest image needs a newer afakt, `create` uses the newest one that fits.
+    shows: When the newest image needs a newer afakt, `create` fails and says to update afakt.

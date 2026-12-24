@@ -17,4 +17,4 @@ x-afakt-verification:
   full-disk:
     method: test
     level: whole
-    shows: With a full system disk, a waiting `exec` fails within 5 seconds after its command ends, and says that the status is missing.
+    shows: With a full system disk, a waiting `exec` and a waiting `run` each fail within 5 seconds after their command ends, and say that the status is missing.

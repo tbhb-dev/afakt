@@ -22,3 +22,7 @@ x-afakt-verification:
       - Linux
       - Windows
     shows: In a workload created with 2 processors and 3 GiB of memory, `nproc` prints 2, and `/proc/meminfo` has a total between 2.5 and 3 GiB.
+  only-one:
+    method: test
+    level: whole
+    shows: With 3 processors and without an amount of memory, `nproc` prints 3, and the memory has its default size.

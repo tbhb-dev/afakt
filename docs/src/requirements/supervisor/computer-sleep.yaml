@@ -21,4 +21,4 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: After an hour of sleep, a command from before goes on, and a new `exec` succeeds.
+    shows: After an hour of sleep, a command from before goes on with the same process ID, `/proc/sys/kernel/random/boot_id` has the same value, and a new `exec` succeeds.

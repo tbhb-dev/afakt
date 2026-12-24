@@ -16,7 +16,7 @@ x-afakt-verification:
   stream-breaks:
     method: test
     level: part
-    shows: After the output stream breaks once, `run` goes on, and prints every byte once and in order.
+    shows: After the connection breaks once, `run` goes on, and prints every byte of both output streams once and in order.
   gone-in-the-guest:
     method: test
     level: part

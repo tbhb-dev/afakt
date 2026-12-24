@@ -25,4 +25,4 @@ x-afakt-verification:
   silent-guest:
     method: test
     level: whole
-    shows: With a guest that never answers, `stop` succeeds within 15 seconds.
+    shows: With a guest that never answers, `stop` succeeds within 15 seconds, and the virtual machine no longer runs.

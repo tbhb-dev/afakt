@@ -20,4 +20,4 @@ x-afakt-verification:
   one-after-the-other:
     method: test
     level: part
-    shows: After the workload of the first request has ended, a second request gets a running workload.
+    shows: After the workload of the first request has ended and the workspace is `suspended` again, a second request gets a running workload.

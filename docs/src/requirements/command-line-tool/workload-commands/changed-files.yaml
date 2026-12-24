@@ -16,7 +16,7 @@ x-afakt-verification:
   three-kinds:
     method: test
     level: whole
-    shows: A job changes the file `a` and adds `b`. It also deletes `c`. The list has these three files and no others.
+    shows: A job changes the file `a` and adds `b`. It also deletes `c`. The list has these three files with what happened to each, and no others.
   after-the-end:
     method: test
     level: whole

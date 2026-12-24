@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person asks to stop every workload
   system: workload commands
-  shall: end each running workload within 15 seconds
+  shall: end each running workload within 15 seconds, whatever its grace period
 x-afakt-reason: Someone who wants everything to stop has no time to look up each ID.
 x-afakt-relations:
   derived-from:
@@ -16,7 +16,7 @@ x-afakt-verification:
   one-silent:
     method: test
     level: whole
-    shows: Of three running workloads, one never answers. After 15 seconds, all three have ended, and their files are still there.
+    shows: Of three running workloads, one never answers, and one has a grace period of 60 seconds. After 15 seconds, all three have ended, and their files are still there.
   other-computer:
     method: test
     level: whole
