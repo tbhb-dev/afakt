@@ -34,6 +34,7 @@ go_library(
 go_test(
     name = "httpapi_test",
     srcs = [
+        "health_test.go",
         "llmprofiles_test.go",
         "newsecret_test.go",
         "requests_test.go",

@@ -263,7 +263,7 @@ func TestReadiness(t *testing.T) {
 
 		response := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
-		checks.Health(t.Context())(response, request)
+		checks.Health(t.Context(), http.StatusServiceUnavailable)(response, request)
 
 		var states map[string]bool
 
