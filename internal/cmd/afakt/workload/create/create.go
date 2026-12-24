@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 var (
@@ -23,7 +24,9 @@ var (
 )
 
 // Runner creates a workload and writes its ID.
-type Runner func(context.Context, factory.LocalWorkloads, string, []string, io.Writer) error
+type Runner func(
+	context.Context, factory.LocalWorkloads, workload.LocalOptions, []string, io.Writer,
+) error
 
 // NewCmdCreate constructs the create command.
 func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
@@ -42,11 +45,14 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	})
 	factory.RequireLocal(cmd)
 
-	image := cmd.Flags().String("image", "", "Container image reference")
+	var opts workload.LocalOptions
+
+	cmd.Flags().StringVar(&opts.Image, "image", "", "Container image reference")
+
 	requireLocal := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := requireLocal(command, args)
-		if err == nil && command.Flags().Changed("image") && strings.TrimSpace(*image) == "" {
+		if err == nil && command.Flags().Changed("image") && strings.TrimSpace(opts.Image) == "" {
 			return cmdutil.FlagErrorFunc(command, errImage)
 		}
 
@@ -55,7 +61,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 
 	local := deps.LocalWorkloads
 	cmd.RunE = func(command *cobra.Command, args []string) error {
-		return run(command.Context(), local, *image, args, command.OutOrStdout())
+		return run(command.Context(), local, opts, args, command.OutOrStdout())
 	}
 
 	return cmd
@@ -65,11 +71,11 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 func Run(
 	ctx context.Context,
 	local factory.LocalWorkloads,
-	image string,
+	opts workload.LocalOptions,
 	command []string,
 	out io.Writer,
 ) error {
-	id, err := local.Create(ctx, image, command)
+	id, err := local.Create(ctx, opts, command)
 	if err != nil {
 		return errors.Join(err)
 	}

@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
-  can-cause: [mac-disk-full.md]
+  can-cause: [mac-disk-full.md, command-input-cut.md]
 x-afakt-code:
   - file: internal/guest/rpc/session.go
     names: [New, hostLimit]
@@ -57,7 +57,7 @@ A workload's supervisor keeps one connection to its guest. A guest that has hung
 
 ## Effect
 
-Commands that already run wait, and new ones fail after 60 seconds. When a paused guest recovers, it carries on without losing anything. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
+Commands that already run wait, and new ones fail after 60 seconds. When a paused guest recovers, it carries on, and the output of its commands is complete. A pause of more than 5 seconds [can cut the input](command-input-cut.md) of an `exec -i`. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
 
 ## Cause
 
@@ -84,7 +84,7 @@ Tests with the limit, in a VM image built from `c315abe06` with this change:
 | 1,200 with 8 MiB each | While they started, some new commands took 15 to 34 seconds. Later ones took less than 1 second |
 | 750 with 8 MiB each, each started again as soon as it ended | New commands took from 4 seconds to more than a minute, for as long as this went on |
 
-A pause is easier to survive. Without the limit, at both commits, a test froze the process of a real virtual machine for 25 seconds. A command sent in that time waited, then succeeded, and the one that was running went on.
+A pause is easier to survive. Without the limit, at both commits, a test froze the process of a real virtual machine for 25 seconds. A command sent in that time waited, then succeeded, and the one that was running went on. At `00763aa28`, a pause of 12 to 15 seconds lost neither output nor an exit status, but cut the input of `exec -i`.
 
 ## Prevention
 
@@ -96,12 +96,7 @@ The container has a memory limit of 384 MiB less than the guest's total, about 5
 
 A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the workload is running and doesn't answer. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers. None of this names memory as the reason.
 
-**Status 137 is the sign that the kernel ended a program for its memory.** Any other `SIGKILL` has the same status, so first make sure that nobody stopped the program. Where the status shows depends on what the kernel ended:
-
-- **If it's the command,** `exec` and `run` return 137, and print nothing about it.
-- **If the command started the program,** as a build starts a compiler, look for `Killed` or 137 in the output. A shell prints `Killed`. The command can return any status.
-- **If it's the workload's main process,** the workload takes no more commands. `list` and `view` show it as `exited` with exit code 137. Commands that were running return 137, and new ones fail with `its main process has ended with status 137`.
-- **If it's a command that hasn't started yet,** it returns 137 or fails with `possibly OOM-killed`.
+A guest with the limit answers when memory runs out, and a program ends with status 137. [Another page](workload-memory-full.md) says how to recognize that.
 
 ## Handling
 
@@ -115,16 +110,14 @@ No command uses the [new kind of connection](guest-connection-breaks.md) yet. It
 
 ### What to do
 
-Try again later, and press Ctrl-C if you want to leave a command that's still waiting. A guest that doesn't recover needs `delete`, which removes the workload's files, so copy its folder first if you need them. `afakt workload view --local ID` shows the folder.
+Try again later. Ctrl-C ends an `exec` that's still waiting, but an open `shell` passes it on to the workload, so close that terminal window instead.
 
-After a 137, the workload and its files are still there. Run the command again with fewer programs at once, such as with `make -j4`.
+A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path.
 
-If the main process had the 137, `exec` and `shell` can't reach the files anymore. Those in `/workspace` stay in the file `work` in the workload's folder until `delete`. It's a disk with ext4, a file system of Linux. Copy it before you delete the workload.
+If memory was the reason, start fewer programs at once in the next workload, such as with `make -j4`.
 
 ### Not built yet
 
 A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. Nobody has decided what it should do.
 
 The VM image that afakt boots today is from before the limit. The next one has it.
-
-Nobody has decided how afakt should tell a person that memory ran out. The design has the reason `oom_killed` for it, and nothing reports that yet.

@@ -62,7 +62,7 @@ The server's log has `secret recovery incomplete`, with `secret store locked`. O
 
 The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window. If macOS does open a window and nobody answers it within 30 seconds, that counts as locked too.
 
-After such a failure, the LLM gateway refuses requests with that secret for a minute. Then it tries again.
+After such a failure, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal tells the agent's program not to try again, so Claude Code 2.1.330 ended its turn at once. That was at `00763aa28`, with a stand-in for the keychain. The server keeps a secret in memory until it stops, so this affects agents after a restart of the server.
 
 ### What to do
 
