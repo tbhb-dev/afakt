@@ -1,0 +1,8 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "leb128",
+    srcs = ["leb128.go"],
+    importpath = "github.com/tetratelabs/wazero/internal/leb128",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+)

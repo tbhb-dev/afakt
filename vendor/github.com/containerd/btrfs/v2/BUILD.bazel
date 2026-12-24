@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "btrfs",
+    srcs = [
+        "btrfs.c",
+        "btrfs.go",
+        "btrfs.h",
+        "doc.go",
+        "helpers.go",
+        "info.go",
+        "ioctl.go",
+    ],
+    cgo = True,
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/btrfs/v2",
+    importpath = "github.com/containerd/btrfs/v2",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/sys/cpu"],
+)

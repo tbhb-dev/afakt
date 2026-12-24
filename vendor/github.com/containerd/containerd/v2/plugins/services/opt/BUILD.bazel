@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "opt",
+    srcs = [
+        "path_unix.go",
+        "path_windows.go",
+        "service.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/services/opt",
+    importpath = "github.com/containerd/containerd/v2/plugins/services/opt",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/containerd/containerd/v2/defaults",
+        ],
+        "//conditions:default": [],
+    }),
+)

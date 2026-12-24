@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "lcow",
+    srcs = ["lcow.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/diff/lcow",
+    importpath = "github.com/containerd/containerd/v2/plugins/diff/lcow",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/security",
+            "//vendor/github.com/Microsoft/hcsshim/ext4/tar2ext4",
+            "//vendor/github.com/containerd/containerd/v2/core/content",
+            "//vendor/github.com/containerd/containerd/v2/core/diff",
+            "//vendor/github.com/containerd/containerd/v2/core/metadata",
+            "//vendor/github.com/containerd/containerd/v2/core/mount",
+            "//vendor/github.com/containerd/containerd/v2/plugins",
+            "//vendor/github.com/containerd/errdefs",
+            "//vendor/github.com/containerd/log",
+            "//vendor/github.com/containerd/plugin",
+            "//vendor/github.com/containerd/plugin/registry",
+            "//vendor/github.com/opencontainers/go-digest",
+            "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        ],
+        "//conditions:default": [],
+    }),
+)
