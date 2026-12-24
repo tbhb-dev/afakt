@@ -26,8 +26,7 @@ const (
 )
 
 var (
-	errTryStore = errors.New("--try needs a built-in database on disk: " +
-		"set AFAKT_STORAGE_ASSETS to an absolute path, and no PostgreSQL database")
+	errTryStore = errors.New("--try needs a built-in database on disk: set AFAKT_STORAGE_ASSETS")
 	errTryEnded = errors.New("the server stopped before it was ready")
 	errTryLimit = fmt.Errorf("the server wasn't ready within %s", tryLimit)
 )

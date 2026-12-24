@@ -26,7 +26,6 @@ type result struct {
 	status         int
 	stdout, stderr string
 	cfg            config.Config
-	tried          bool
 }
 
 // start runs afakt-server with a service that ends at once with err.
@@ -53,11 +52,8 @@ func start(t *testing.T, env map[string]string, err error, args ...string) resul
 		return err
 	}
 
-	try := func(context.Context, *slog.Logger, config.Config) error {
-		got.tried = true
-
-		return err
-	}
+	// Unlike the other one, it leaves no configuration.
+	try := func(context.Context, *slog.Logger, config.Config) error { return err }
 
 	got.status = service.Main(t.Context(), service.Server, version, args, streams,
 		service.ConfiguredServer(version, streams, run, try))
@@ -89,7 +85,8 @@ func TestOptions(t *testing.T) {
 func TestTry(t *testing.T) {
 	t.Parallel()
 
-	if !start(t, nil, nil, "--try").tried || start(t, nil, nil, "--try=false").tried {
+	if start(t, nil, nil, "--try").cfg.Port != 0 ||
+		start(t, nil, nil, "--try=false").cfg.Port == 0 {
 		t.Error("--try doesn't choose between the two")
 	}
 }

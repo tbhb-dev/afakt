@@ -113,10 +113,9 @@ func openStore(t *testing.T, path string) sqlite.Store {
 func TestCopy(t *testing.T) {
 	t.Parallel()
 
-	folder := filepath.Join(t.TempDir(), "with space, #1 and 100%20")
-	from, target := filepath.Join(folder, "from.db"), filepath.Join(folder, "it's new.db")
+	folder := t.TempDir()
+	from, target := filepath.Join(folder, "with space, #1, 100%20.db"), filepath.Join(folder, "it's new.db")
 
-	made := os.Mkdir(folder, 0o700)
 	err := sqlite.Copy(t.Context(), from, target)
 
 	files, _ := os.ReadDir(folder)
@@ -130,7 +129,7 @@ func TestCopy(t *testing.T) {
 	_, used := storetest.OpenSQL(t, "sqlite", target).
 		ExecContext(t.Context(), "INSERT INTO kept VALUES (1)")
 
-	err = errors.Join(made, created, copied, used)
+	err = errors.Join(created, copied, used)
 	if err != nil {
 		t.Fatal(err)
 	}

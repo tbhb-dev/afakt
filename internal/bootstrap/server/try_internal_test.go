@@ -25,8 +25,6 @@ func TestAwaitReady(t *testing.T) {
 
 	const never = 3600
 
-	unsupported := errors.ErrUnsupported
-
 	for name, test := range map[string]struct {
 		ready, end, cancel int // The second when the server or the caller does it.
 		failure, want      error
@@ -37,7 +35,7 @@ func TestAwaitReady(t *testing.T) {
 		"ended":       {never, 1, never, nil, errTryEnded, 1},
 		"interrupted": {never, never, 1, nil, context.DeadlineExceeded, 1},
 		"slow":        {never, never, never, nil, errTryLimit, 60},
-		"unsupported": {never, never, never, unsupported, unsupported, 0},
+		"unsupported": {never, never, never, errors.ErrUnsupported, errors.ErrUnsupported, 0},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			start := time.Now()

@@ -108,13 +108,15 @@ func Configured(port uint16, version string, streams Streams, run Runner) Handle
 // ConfiguredServer is Configured for the server. With --try, it runs try instead
 // of run.
 func ConfiguredServer(version string, streams Streams, run, try Runner) Handler {
+	handleRun := Configured(ServerPort, version, streams, run)
+	handleTry := Configured(ServerPort, version, streams, try)
+
 	return func(cmd *cobra.Command, options map[string]string) error {
-		chosen := run
 		if options[tryOption] == "true" {
-			chosen = try
+			return handleTry(cmd, options)
 		}
 
-		return Configured(ServerPort, version, streams, chosen)(cmd, options)
+		return handleRun(cmd, options)
 	}
 }
 
