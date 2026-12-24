@@ -105,7 +105,7 @@ internal/bootstrap/localworkload/shell_darwin_test.go: local workloads run on ma
 internal/bootstrap/server/socket_unix.go: opens the server's private socket
 internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
 internal/bootstrap/server/socket_windows.go: opens the server's private socket
-internal/bootstrap/worker/boottest/checkpoint_test.go: locks a workload's owner file as its supervisor does
+internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
 internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/bootstrap/workload/system_linux.go: picks the host's hypervisor
 internal/bootstrap/workload/system_linux_test.go: picks the host's hypervisor

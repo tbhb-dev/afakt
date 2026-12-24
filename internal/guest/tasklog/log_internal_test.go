@@ -122,12 +122,16 @@ func TestAttachedReadersGetEverything(t *testing.T) {
 
 		synctest.Wait() // The writer waits for the slow reader.
 
-		if held := onDisk(t, dir); held > limit {
-			t.Errorf("%d bytes on disk", held)
+		if held := onDisk(t, dir); held > limit || !log.Blocked() {
+			t.Errorf("%d bytes on disk, blocked: %v", held, log.Blocked())
 		}
 
 		if !bytes.Equal(read(t, slow, length), pattern()) || !bytes.Equal(<-got, pattern()) {
 			t.Error("a reader lost output")
+		}
+
+		if log.Blocked() {
+			t.Error("the finished writer still waits")
 		}
 	})
 }

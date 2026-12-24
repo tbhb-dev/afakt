@@ -44,6 +44,8 @@ ci.yml:
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.
   Boot the kernel: Runs bazel test through with-btf-tools.sh, which fetches the BTF tools.
+  Build the amd64 VM image: Runs bazel build through with-btf-tools.sh, which fetches the BTF tools.
+  Build the Arm VM image: Runs bazel build through with-btf-tools.sh, which fetches the BTF tools.
   Cancel the older runs whose group is gone: Frees runners and checks nothing.
 docs-latest.yml:
   Build the docs: Deploying; copies the site out of Bazel.
@@ -79,6 +81,7 @@ previews-deploy.yml:
 prune.yml:
   Delete old development releases: Publishing; prunes what was published.
 release.yml:
+  Record when the run began: Records a time for the last job and checks nothing.
   Choose the release version: Publishing.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Select the CI Xcode toolchain: Prepares the machine.
@@ -89,6 +92,7 @@ release.yml:
   Publish command bundles and server: Publishing.
   Publish and verify the signed platform bundles: Publishing and signing.
   Push the signed tag after all uploads: Publishing.
+  Wait until 20 minutes after the run began: Spaces the releases and checks nothing.
 renovate-approval.yml:
   Evaluate eligible PRs: Reads and writes GitHub with the App's token.
 renovate.yml:

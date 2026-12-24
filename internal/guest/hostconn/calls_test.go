@@ -153,6 +153,7 @@ func TestCalls(t *testing.T) {
 		host.expect(t, 1, `"code":-32005`) // it hung all along
 
 		host.call(10, "exec", command)
+		time.Sleep(24 * time.Hour) // without timeout_ms, it has no limit
 		host.call(11, "shutdown", `{}`)
 		host.call(12, "health", `{}`)
 		host.expect(t, 12, `"reason":"shutting_down"`)
@@ -303,8 +304,10 @@ func TestTooManyCalls(t *testing.T) {
 
 		host.call(10, "exec", command)
 		host.expect(t, 10, `"reason":"duplicate_id"`)
-		host.call(30, "health", `{}`)
+		host.call(30, "signal", `{"signal":"TERM","task_id":"one"}`)
 		host.expect(t, 30, `"reason":"too_many_calls"`)
+		host.call(32, "health", `{}`) // counted on its own
+		host.expect(t, 32, `"result":`)
 		host.call(31, "shutdown", `{}`) // never one too many
 		host.expect(t, 31, `"result":`)
 	})
@@ -345,4 +348,30 @@ func TestFailedShutdown(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Calls of health have a bound of their own, beside the others.
+func TestTooManyHealthCalls(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		//nolint:exhaustruct_v5 // the others are unknown
+		host, _, _ := serveCalls(t, hostconn.Calls{
+			Exec: hang,
+			Health: func(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
+				<-ctx.Done()
+
+				return guestv1.HealthResult{}, ctx.Err() //nolint:exhaustruct_v5 // none
+			},
+		})
+
+		for id := range 16 {
+			host.call(id+10, "health", `{}`)
+		}
+
+		host.call(30, "health", `{}`)
+		host.expect(t, 30, `"reason":"too_many_calls"`)
+		host.call(31, "exec", `{"id":"one","command":{"args":["true"]},"_meta":{"timeout_ms":1}}`)
+		host.expect(t, 31, `"code":-32005`) // admitted
+	})
 }
