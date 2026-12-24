@@ -41,3 +41,34 @@ func (r *Registry) Image(
 
 	return manifest, layer
 }
+
+// Sign adds bundle to the signatures of image, as cosign does. A change edits the
+// signature's manifest first.
+func (r *Registry) Sign(
+	tb testing.TB, image ocispec.Descriptor, bundle []byte, changes ...func(*ocispec.Manifest),
+) ocispec.Descriptor {
+	tb.Helper()
+
+	const bundleType = "application/vnd.dev.sigstore.bundle.v0.3+json"
+
+	var manifest ocispec.Manifest
+
+	manifest.Versioned = specs.Versioned{SchemaVersion: schema}
+	manifest.MediaType, manifest.ArtifactType = ocispec.MediaTypeImageManifest, bundleType
+	manifest.Config, manifest.Subject = ocispec.DescriptorEmptyJSON, &image
+	manifest.Layers = []ocispec.Descriptor{r.Put(bundleType, bundle)}
+
+	for _, change := range changes {
+		change(&manifest)
+	}
+
+	desc := r.Put(ocispec.MediaTypeImageManifest, encode(tb, manifest))
+	desc.ArtifactType = manifest.ArtifactType
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.refer[image.Digest.String()] = append(r.refer[image.Digest.String()], desc)
+
+	return desc
+}
