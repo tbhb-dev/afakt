@@ -169,7 +169,8 @@ func createProfile(t *testing.T, folder string, values port.SecretValueStore) {
 	store, err := openStore(t.Context(), folder)
 	requireOK(t, err)
 
-	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), defaultDeployment)
+	deployment := deploymentOf(t, store)
+	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
 	_, err = llmprofiles.New(store, store, service).Create(t.Context(), defaultProject,
 		"claude-code", "try", createSecrets(t, service, "model")["model"])
 	requireOK(t, errors.Join(err, store.Close()))
@@ -257,7 +258,7 @@ func serveModels(
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, store.Close()) })
 
-	service := secrets.New(store, values, store, &fakeLock{nil}, log, defaultDeployment)
+	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
@@ -443,7 +444,7 @@ func TestFailureDuringSave(t *testing.T) {
 		return
 	}
 
-	service := secrets.New(store, values, store, &fakeLock{nil}, log, defaultDeployment)
+	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	creator := secrets.NewCreator(service, claude, signInHomes(ctx, log, cfg))
