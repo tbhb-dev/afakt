@@ -4,11 +4,14 @@ import { ToggleGroup as R } from 'radix-ui'
 import './ToggleGroup.css'
 import '../Controls/Controls.css'
 
+// Omit from each member of the union, so that `type` still decides the value's type.
+type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
 export function ToggleGroup({
   options,
   invalid,
   ...props
-}: React.ComponentProps<typeof R.Root> & {
+}: OmitEach<React.ComponentProps<typeof R.Root>, 'children'> & {
   /** Whether a reader can turn on one option or several. */
   type: 'single' | 'multiple'
   /** The choices, in order, in place of `children`. Each text is both the label and the value. */

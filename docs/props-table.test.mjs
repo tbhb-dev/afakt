@@ -17,6 +17,8 @@ test("a table that leaves something out stops the build", () => {
   assert.throws(() => table("React.ComponentProps<'a'>", { params: "{ rel = 'next', ...props }" }), /type of Demo.rel is unknown/)
   assert.throws(() => table("{ value: string }"), /Demo.value has no TSDoc description/)
   assert.throws(() => table("{ /** A value. */ value: string } & Other"), /Demo inherits the props of Other/)
+  assert.throws(() => table("{ /** A value. */ value: string } & React.ComponentProps<typeof X.Root>", { head: "import { Box as X } from './box'" }),
+    /Demo inherits the props of React.ComponentProps<typeof X.Root>/)
   assert.throws(() => propsTable("", "Demo"), /./)
 })
 
@@ -39,4 +41,6 @@ test("a note names what the component wraps", () => {
   assert.equal(note("React.ComponentProps<typeof R.Root>"), "Also accepts the props of the Radix `Box` root.")
   assert.equal(note("Omit<React.ComponentProps<'input'>, 'className' | 'type'>"),
     "Also accepts the props of the HTML `input` element, except `className` and `type`, which it sets itself.")
+  assert.equal(note("OmitEach<React.ComponentProps<typeof R.Root>, 'children'>"),
+    "Also accepts the props of the Radix `Box` root, except `children`, which it sets itself.")
 })

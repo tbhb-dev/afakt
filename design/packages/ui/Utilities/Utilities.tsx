@@ -12,8 +12,8 @@ import '../Controls/Controls.css'
 export function AccessibleIcon(props: React.ComponentProps<typeof Icon.Root> & {
   /** The name a screen reader announces in place of the icon. */
   label: string
-  /** The icon, as one element. */
-  children?: React.ReactNode
+  /** The icon, as exactly one element. */
+  children: React.ReactElement
 }) {
   return <Icon.Root {...props} />
 }

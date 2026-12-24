@@ -38,7 +38,7 @@ const inherited = source => (documentation, component) => {
     if (type.isTSTypeLiteral() || type.isTSInterfaceDeclaration() && !type.node.extends?.length) return
     const text = utils.printValue(type)
     if (type.isTSTypeReference() && type.get("typeName").isIdentifier()) {
-      if (text.startsWith("Omit<")) {
+      if (/^Omit(Each)?</.test(text)) {
         const [from, names] = type.get("typeParameters").get("params")
         return visit(from, utils.printValue(names).match(/\w+/g))
       }
@@ -46,8 +46,9 @@ const inherited = source => (documentation, component) => {
       if (local) return visit(local, except)
     }
     const [, element, scope, part] = text.match(/^React\.ComponentProps<(?:'(\w+)'|typeof (\w+)\.(\w+))>$/) ?? []
-    if (!element && !scope) return documentation.set("unnamed", text)
-    const root = source.match(new RegExp(`(\\w+) as ${scope}\\b[^}]*} from 'radix-ui'`))?.[1] ?? scope
+    const radix = scope && source.match(new RegExp(`import {[^}]*?\\b(?:(\\w+) as )?${scope}\\b(?! as)[^}]*} from 'radix-ui'`))
+    if (!element && !radix) return documentation.set("unnamed", text)
+    const root = radix?.[1] ?? scope
     found.add((element ? `the HTML ${code(element)} element`
       : `the Radix ${code(root.replace("unstable_", ""))} ${part.toLowerCase()}`) +
       (except ? `, except ${list.format(except.map(code))}, which it sets itself` : ""))
