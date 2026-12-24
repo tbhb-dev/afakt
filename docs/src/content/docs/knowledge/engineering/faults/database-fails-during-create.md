@@ -6,7 +6,7 @@ x-afakt-id: 01mafn0aefea184sbq9191j179
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: record
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
@@ -39,7 +39,7 @@ The create fails though the workload was ready. Severity is 2, and there's no wo
 
 ## Cause
 
-A database that's down or refuses writes for more than a few seconds, or a connection that breaks during the write. A test with a stand-in guest and database reproduced both. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
+A database that's down or refuses writes for more than a few seconds, or a connection that breaks during the write. A test with a stand-in guest and database reproduced both. How often it happens is a guess. On PostgreSQL, a lost connection also [stops the server](postgresql-down.md) within about 20 seconds. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
 
 ## Prevention
 

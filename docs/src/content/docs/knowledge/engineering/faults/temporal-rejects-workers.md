@@ -1,12 +1,12 @@
 ---
 type: Fault
 title: Temporal turns the server's workers away
-description: A separate Temporal service refuses the workers, they stop, and the server runs on without them.
+description: A separate Temporal service refuses the server's worker, which stops, and the server runs on without it.
 x-afakt-id: 01mafp26thenzt2xkm1ej4h9t8
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
@@ -32,11 +32,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | No |
 
-The server runs two Temporal workers in its own process, which pick up jobs. A separate Temporal service can refuse them, such as when their namespace doesn't exist anymore.
+The server runs one Temporal worker in its own process, which picks up jobs. A separate Temporal service can refuse it, such as when its namespace doesn't exist anymore.
 
 ## Effect
 
-Jobs that need the server wait forever. No afakt command starts such a job yet. Severity is 2 because the workers don't run again until a person restarts the server.
+Jobs that need the server wait forever. No afakt command starts such a job yet. Severity is 2 because the worker doesn't run again until a person restarts the server.
 
 ## Cause
 
@@ -44,7 +44,7 @@ Someone deleted the Temporal namespace, or Temporal no longer accepts this versi
 
 ## Prevention
 
-If Temporal is only down for a while, the library keeps trying and the workers go on. That part comes from reading the code.
+If Temporal is only down for a while, the library keeps trying and the worker goes on. That part comes from reading the code.
 
 ## Detection
 
@@ -62,4 +62,4 @@ Restore the namespace, then restart the server.
 
 ### Not built yet
 
-Nobody has decided whether the server should stop, or start its workers again.
+Nobody has decided whether the server should stop, or start its worker again.
