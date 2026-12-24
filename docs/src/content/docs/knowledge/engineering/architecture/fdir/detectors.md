@@ -6,7 +6,7 @@ x-afakt-id: 01maj9dz5sf2xt1k22emnfcjdn
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T20:23:46Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Detectors, order: 2}
 ---
@@ -97,15 +97,15 @@ Such a number is a [measure](../08-crosscutting-concepts.md#observability). It s
 
 ## When nothing moves
 
-Errors and silence aren't the only ways to fail. Every part can answer, without any error, and still nothing moves, because they're all waiting. A detector for this reports `nothing-starts` (proposed) when it finds three conditions together:
+Errors and silence aren't the only ways to fail. Every part can answer, without any error, and still nothing moves, because they're all waiting. A detector for this looks at each queue by itself, because work can wait in one while others move. It reports `nothing-starts` (proposed) for a queue when it finds three conditions together:
 
-- **Work is waiting.** Without this, a quiet night looks like a fault.
-- **There's room for it,** and no [restriction](responses.md#restrictions) holds it back. Without this, a full computer looks like one.
-- **No work has started for a fixed time,** such as three minutes (proposed).
+- **Work is waiting in this queue.** Without this, a quiet night looks like a fault.
+- **Some of it could start right now.** There's room that fits it, and no [restriction](responses.md#restrictions) holds it back. Room on a Mac doesn't count for work that needs Linux. Without this, a full computer looks like a fault.
+- **The oldest work that could start has waited too long,** such as three minutes (proposed).
 
 **It belongs one level above the queue that it watches,** because a queue that's stuck can't notice that.
 
-**It can't say what the cause is.** Unlike slow launches, though, it's more than a symptom, because people can see that nothing starts at all. The response is an alarm. With it, the fault manager saves what each waiting part is waiting for, and for how long. Each wait has to say that (`fault-handling-024`).
+**It can't say what the cause is.** Unlike slow launches, though, it's more than a symptom, because work that could start doesn't. The response is an alarm. With it, the fault manager saves what each part is waiting for, and since when. That comes from the [lists of open waits](reports.md#the-faults-package), because each wait has to say it (`fault-handling-024`).
 
 ## Faults that nobody notices
 

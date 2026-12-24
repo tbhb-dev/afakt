@@ -6,7 +6,7 @@ x-afakt-id: 01maj5xj13e3ash6er9pprcssr
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T19:26:44Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Reports, order: 1}
 ---
@@ -37,12 +37,14 @@ Subsystems seldom call `Report` themselves. A Go package, `faults` (proposed), d
 | `Wrap` | Adds a fault and its subject to an error |
 | `Call` | Tries something once, with a deadline, a [breaker, and a bulkhead](resilience.md) |
 | `Retry` | Does the same more than once, within the limits of the catalog, and reports each state |
-| `WaitFor` | Waits for something that afakt started, up to a limit. A fault says what it means if the limit passes. |
+| `WaitFor` | Waits for something that afakt started, up to a limit. A fault says what it means if the limit passes, and a short fixed text says what it waits for. |
 | `Activity` | Runs a [Temporal activity](workflows.md) with its limits |
 | `Permit` | The fault manager's permission to start new work. With `--local`, there's always one. |
 | `Runner` | Runs the [detectors](detectors.md) |
 
 The [examples](examples.md) show each of them in use.
+
+**`WaitFor` also keeps a list of the open waits in its process (proposed),** with the text, the subject, and the start of each. The `Reporter` there can read the list, and sends it when the fault manager asks. That happens when [nothing moves](detectors.md#when-nothing-moves).
 
 ## Report fields
 

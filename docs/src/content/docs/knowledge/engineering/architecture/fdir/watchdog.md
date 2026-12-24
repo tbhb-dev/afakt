@@ -6,7 +6,7 @@ x-afakt-id: 01majd78yaezbay4hgw8v2fds3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T21:34:23Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Watchdog, order: 7}
 ---
@@ -59,7 +59,7 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 | Can the server work? | `/readyz`, every 10 seconds | After 5 minutes, it raises an alarm. It doesn't restart anything, and doesn't start an agent. |
 | Is the worker alive? | The worker's own `/healthz` | After a minute, it restarts the worker, and tells the server |
 
-**Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. Later, once a real outage has shown the need, the watchdog could also start an agent at the server's request, such as when the server can't do that itself without the database.
+**Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. Its alarm goes [only to the operator](../alarms/index.md#while-the-server-is-down) for now. Later, once a real outage has shown the need, the watchdog could also start an agent at the server's request, because the server can't do that itself without its database or Temporal.
 
 **`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../rules/go/service.md) says. It also fails if the fault manager itself hangs, because nothing in the process could react then.
 

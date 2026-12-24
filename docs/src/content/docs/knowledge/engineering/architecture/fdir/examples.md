@@ -6,7 +6,7 @@ x-afakt-id: 01maj9n74kf5f9trazmtd03kgv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T20:32:05Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Examples, order: 9}
 ---
@@ -76,6 +76,22 @@ return provider.Launch(ctx, permit, spec)
 ```
 
 **Rule:** 013. The bad one doesn't compile.
+
+## When something waits
+
+**Bad:** it may wait forever, and nobody can see what for.
+
+```go
+<-guest.Ready()
+```
+
+**Good:** `WaitFor` has a limit, the fault if the limit passes, and a fixed text that says what it waits for.
+
+```go
+return faults.WaitFor(ctx, faults.GuestBootFails, subject, limit, "the guest's first answer", guest.Ready())
+```
+
+**Rule:** 024. A lint rule refuses other waits. Only a reviewer sees if the text says enough.
 
 ## In a worker
 
