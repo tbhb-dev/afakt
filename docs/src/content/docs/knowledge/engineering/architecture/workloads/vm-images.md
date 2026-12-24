@@ -248,7 +248,7 @@ The configuration of a manifest tells the host what it needs to know before it b
     "landlock_abi": 10
   },
   "command_line": "console=hvc0 panic=1",
-  "programs": {"containerd": "2.1.5", "runc": "1.6.1", "s6": "2.15.1.1"},
+  "programs": {"containerd": "2.3.9", "runc": "1.6.1", "s6": "2.15.1.1"},
   "addons": ["docker"],
   "files": {
     "kernel": {"digest": "sha256:…", "size": 0},
@@ -555,6 +555,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
 - **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
 - **The `runc` binary comes from its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
+- **afakt builds containerd itself,** both the daemon and the shim, from the Go module that the guest's client uses. One update of `go.mod` changes all three. [Container processes](container-init.md#in-the-first-iteration) has the parts that are left out. In the base, `/usr/share/afakt/containerd.tsv` records each program's version, license, and SHA-256.
 - **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/sbin`, beside `afakt-guest-init`. afakt doesn't start either program yet.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **The build compresses the initrd** because the host doesn't add anything to it yet.
@@ -563,7 +564,6 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **The build fixes the package versions, without fixing their hashes.** The build gets them from Alpine's servers, so it can fail when Alpine removes an old version. The tools of the build, such as `mkfs.erofs`, have no fixed version at all.
 - **Repeated builds of a commit differ,** because the initrd keeps the time of each file and the build doesn't set the ID of the base.
 - **The kernel doesn't have all modules that `dockerd` loaded in the test.** `ip_set`, `xt_set`, `xfrm_algo`, and `xfrm_user` are missing in the configuration and in the pack.
-- **The size limit only applies to arm64.**
 
 ## Open questions
 
