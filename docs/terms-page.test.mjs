@@ -105,7 +105,7 @@ try {
     assert.ok(await page.locator("[name=area]").first().evaluate(node => node === document.activeElement))
   }
   const copy = await (await page.request.get(base + "index.md")).text()
-  assert.match(copy, /\[writer lease\]\(https:\/\/docs.afakt.dev\/knowledge\/terms\/writer-lease\/\)/)
+  assert.match(copy, /\[writer lease\]\(\/knowledge\/terms\/writer-lease\/index\.md\)/)
   assert.deepEqual(errors, [])
   console.log("Phone layout, keyboard, Markdown copy and accessibility checks passed.")
 } finally {

@@ -5,18 +5,27 @@ package runtime //nolint:testpackage // Uses the made-up containerd's types.
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
+)
+
+const (
+	worked      = "<nil>" // what call returns without an error
+	startedOnce = "container_started"
 )
 
 // request is for an exec of a program with an ID.
@@ -204,5 +213,256 @@ func TestStopStarts(t *testing.T) {
 		if remains := left(subject, daemon); late == nil || stopped != nil || remains != want {
 			t.Error(stage, "got", late, stopped, remains)
 		}
+	}
+}
+
+// stopping stops the workload during a start, and returns once that's canceled.
+// The channel gets what Stop returns.
+func stopping(t *testing.T, subject *Workload) <-chan error {
+	t.Helper()
+
+	stopped := make(chan error, 1)
+
+	go func() { stopped <- subject.Stop(t.Context()) }()
+
+	for refusal := ""; !strings.HasPrefix(refusal, "shut"); {
+		_, refusal = call(t, subject.Exec, `{}`)
+	}
+
+	return stopped
+}
+
+// A save must not begin while the process of a canceled start may run. A signal
+// can still end that.
+func TestStopFails(t *testing.T) {
+	t.Parallel()
+
+	for _, broken := range []string{"kill", "wait"} {
+		subject, daemon, _ := started(t, t.TempDir())
+		daemon.fails = map[string]error{broken: syscall.EIO}
+
+		var stopped <-chan error
+
+		daemon.starting = func() error {
+			stopped = stopping(t, subject)
+
+			return nil
+		}
+
+		_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+		canceled, again, remains := <-stopped, subject.Stop(t.Context()), left(subject, daemon)
+
+		delete(daemon.fails, broken)
+
+		_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
+
+		signal, _ := daemon.sent.Load("a")
+		if !errors.Is(canceled, errLingers) || !errors.Is(again, errLingers) ||
+			remains != "2 0 2" || failed != worked || signal != syscall.SIGHUP.String() {
+			t.Error(broken, "got", canceled, again, remains, failed, signal)
+		}
+	}
+}
+
+// What a canceled command left running holds its output open. Stop doesn't wait
+// for that, and StopContainers ends it.
+func TestCanceledChild(t *testing.T) {
+	t.Parallel()
+
+	subject, daemon, _ := started(t, t.TempDir())
+	root, stops, done := t.TempDir(), make(chan (<-chan error), 1), make(chan struct{})
+	group := filepath.Join(root, "default", "job")
+	_ = os.MkdirAll(group, 0o700)
+
+	daemon.starting = func() error {
+		for len(members(root)) == 0 { //nolint:revive // The child lists itself.
+		}
+
+		stops <- stopping(t, subject)
+
+		return nil
+	}
+
+	program := "sleep 60 & echo $! >" + group + "/cgroup.procs; exec sleep 60"
+
+	go func() {
+		defer close(done)
+
+		_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", program))
+	}()
+
+	stopped := <-<-stops
+	held := left(subject, daemon)
+
+	StopContainers(root, 0)
+	<-done // The command's output has ended, and so has the child.
+
+	remains := left(subject, daemon)
+	if stopped != nil || !strings.HasPrefix(held, "2 ") || remains != "1 0 1" {
+		t.Error("got", stopped, "held", held, "left", remains)
+	}
+}
+
+// An ID isn't free while containerd still has it.
+func TestRefusedDelete(t *testing.T) {
+	t.Parallel()
+
+	const start = "start the command: "
+
+	logs := t.TempDir()
+
+	synctest.Test(t, func(t *testing.T) {
+		subject, daemon, served := started(t, logs)
+
+		for name, test := range map[string]struct{ start, answer error }{
+			"<nil> task_exists":            {nil, syscall.EIO},
+			"<nil> <nil>":                  {nil, errGone},
+			start + "EOF task_exists":      {io.EOF, syscall.EIO},
+			start + "EOF " + start + "EOF": {io.EOF, errGone},
+		} {
+			daemon.fails = map[string]error{"delete": test.answer}
+			daemon.starting = func() error { return test.start }
+
+			var got [2]string
+
+			for try := range got {
+				_, got[try] = call(t, subject.Exec, fmt.Sprintf(request, name, "exit 0"))
+
+				synctest.Wait() // Nothing more happens to the command.
+
+				if got[try] == worked {
+					<-served
+				}
+			}
+
+			signal := fmt.Sprintf(`{"task_id":%q,"signal":"INT"}`, name)
+			_, signaled := call(t, subject.Signal, signal)
+			ended := name == "<nil> task_exists" // Its ID is still in use, but it has ended.
+
+			if strings.Join(got[:], " ") != name || (signaled == worked) != ended {
+				t.Error(name, "got", got, signaled)
+			}
+		}
+
+		daemon.exit(0)
+
+		subject, daemon, _ = workload(t)
+		daemon.begin = func() error { return io.EOF }
+		daemon.fails = map[string]error{"delete": syscall.EIO}
+
+		_, _ = call(t, subject.ContainerCreate, held)
+		_, _ = call(t, subject.ContainerStart, `{"name":"main"}`)
+
+		_, other := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
+		if other != startedOnce {
+			t.Error("process 1: got", other)
+		}
+	})
+}
+
+func TestSignal(t *testing.T) {
+	t.Parallel()
+
+	fresh, _, _ := workload(t)
+	subject, daemon, served := started(t, t.TempDir())
+	got := ""
+	ask := func(subject *Workload, target, signal string) {
+		_, answer := call(t, subject.Signal, fmt.Sprintf(`{%s,"signal":%q}`, target, signal))
+		got += answer + ","
+	}
+
+	const container, task = `"container":"main"`, `"task_id":"a"`
+
+	ask(fresh, container, "TERM")
+	_, _ = call(t, fresh.ContainerCreate, held)
+	ask(fresh, container, "TERM")
+	ask(subject, `"container":"other"`, "TERM")
+	ask(subject, task, "TERM")
+	ask(subject, container, "STOP")
+
+	_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+
+	ask(subject, container, "HUP")
+	ask(subject, task, "KILL")
+	<-served
+	ask(subject, `"task_id":"one"`, "WINCH")
+
+	first, _ := daemon.sent.Load("main")
+	command, _ := daemon.sent.Load("a")
+	daemon.fails = map[string]error{"kill": syscall.EIO}
+
+	ask(subject, container, "INT")
+	daemon.exit(0)
+	<-served
+	ask(subject, container, "INT") // It has just ended.
+
+	if got != "no_such_container,container_not_running,no_such_container,no_such_task,bad_signal,"+
+		"<nil>,<nil>,<nil>,signal the process: input/output error,<nil>," ||
+		first != syscall.SIGWINCH.String() || command != syscall.SIGKILL.String() {
+		t.Error("got", got, first, command)
+	}
+}
+
+// Signal and a repeated container.start wait for the start that runs.
+func TestDuringStart(t *testing.T) {
+	t.Parallel()
+
+	const start = `{"name":"main"}`
+
+	for failure, want := range map[error]string{
+		nil: "[false <nil> signal <nil> true <nil>]",
+		io.EOF: "[false start process 1: EOF false start process 1: EOF " +
+			"signal container_not_running]",
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			subject, daemon, _ := workload(t)
+			begun, answers := make(chan error, 1), make(chan string, waits)
+			daemon.begin = func() error { return <-begun }
+			ask := func() {
+				result, failed := call(t, subject.ContainerStart, start)
+				answers <- fmt.Sprint(result.Started, " ", failed)
+			}
+
+			_, _ = call(t, subject.ContainerCreate, held)
+
+			go ask()
+			go ask()
+
+			synctest.Wait()
+
+			go func() {
+				_, failed := call(t, subject.Signal, `{"container":"main","signal":"TERM"}`)
+				answers <- "signal " + failed
+			}()
+
+			_, other := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
+			limited, cancel := context.WithTimeout(t.Context(), time.Minute)
+			_, late := subject.Signal(limited, guestv1.SignalParams{
+				UnderscoreMeta: nil, Container: new("main"), TaskId: nil, Signal: "INT",
+			})
+
+			cancel()
+
+			early := len(answers)
+
+			begun <- failure
+
+			got := []string{<-answers, <-answers, <-answers}
+			slices.Sort(got)
+
+			if fmt.Sprint(got) != want || other != startedOnce || early != 0 ||
+				!errors.Is(late, context.DeadlineExceeded) {
+				t.Error("got", got, other, late, early)
+			}
+
+			begun <- nil // For a start after the failed one.
+
+			_, again := call(t, subject.ContainerStart, start)
+			if again != worked {
+				t.Error("again:", again)
+			}
+
+			daemon.exit(0)
+		})
 	}
 }

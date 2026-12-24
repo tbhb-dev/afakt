@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Guard the comparison base for each CI event and the boot test's signed image."""
+"""Guard the base for each CI event, the scan of new commits, and the signed image."""
 
 import re
 from pathlib import Path
@@ -178,6 +178,21 @@ def test_ci_base(job: str) -> None:
     )
     assert checkout["with"]["fetch-depth"] == 0
     assert not [step for step in steps if "BASE_SHA" in step.get("env", {})]
+
+
+def test_new_commits_are_scanned() -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    steps = [
+        step
+        for step in workflow["jobs"]["files"]["steps"]
+        if "//:gitleaks_history_test" in step.get("run", "")
+    ]
+    assert len(steps) == 1
+    assert "if" not in steps[0]
+    assert "continue-on-error" not in steps[0]
+    options = steps[0]["run"].split()
+    assert '--test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA"' in options
+    assert "--test_output=all" in options
 
 
 def test_affected_targets_base() -> None:
