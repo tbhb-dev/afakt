@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 NOW = datetime(2026, 12, 24, tzinfo=UTC)
 PATH = "/orgs/tbhb-dev/packages/container/afakt-vm-base-arm64/versions"
-BOOT_TEST = "internal/adapter/outbound/cloudhypervisor/boottest"
+OUTBOUND = "internal/adapter/outbound"
 SHALLOW = ("git", "rev-parse", "--is-shallow-repository")
 FETCH = ("git", "fetch", "--quiet", "origin", "main")
 LOG = (
@@ -168,15 +168,18 @@ def test_a_shallow_clone_is_refused(
         pinned()
 
 
-def test_the_boot_test_pins_its_images(
-    main: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("folder", "count"), [("vmimage", 2), ("cloudhypervisor/boottest", 1)]
+)
+def test_each_pin_file_counts(
+    main: Path, monkeypatch: pytest.MonkeyPatch, folder: str, count: int
 ) -> None:
     # Under another name, the file's images would expire.
-    source = Path(prune_bases.__file__).parents[2] / BOOT_TEST
-    shutil.copytree(source, main / BOOT_TEST)
+    source = Path(prune_bases.__file__).parents[2] / OUTBOUND / folder
+    shutil.copytree(source, main / OUTBOUND / folder)
     commit(main)
     checkout(main, monkeypatch)
-    assert len(pinned()) == 2
+    assert len(pinned()) == count
 
 
 def test_main_deletes_only_stale_images(commands: Commands) -> None:

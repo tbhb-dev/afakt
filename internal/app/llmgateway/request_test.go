@@ -33,6 +33,9 @@ func inner(method, target, fields, body string) string {
 	return method + " " + target + " HTTP/1.1\r\n" + host + fields + "\r\n" + body
 }
 
+// unlimited has room for every body.
+func unlimited(int64) error { return nil }
+
 func post(fields, body string) string { return inner(http.MethodPost, messages, fields, body) }
 
 func TestRebuildKeepsTheHarnessLines(t *testing.T) {
@@ -51,7 +54,7 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			"content-LENGTH: 2\r\n"+
 			"anthropic-beta: last\r\n"+
 			"traceparent: 00-1-2-01\r\n", "{}",
-	)), token)
+	)), token, unlimited)
 
 	want := port.ModelRequest{
 		Method: http.MethodPost, Target: messages, Body: []byte("{}"),
@@ -76,7 +79,7 @@ func TestRebuildReadsChunks(t *testing.T) {
 
 	got, err := llmgateway.Rebuild(strings.NewReader(post(
 		credential+beta+"Transfer-Encoding: chunked\r\n", "1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
-	)), token)
+	)), token, unlimited)
 
 	last := port.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
 	if err != nil || string(got.Body) != "{}" || got.Header[len(got.Header)-1] != last {
@@ -88,7 +91,7 @@ func TestRebuildReadsChunks(t *testing.T) {
 func refuse(t *testing.T, source io.Reader) (*llmgateway.RefusalError, *httptest.ResponseRecorder) {
 	t.Helper()
 
-	got, err := llmgateway.Rebuild(source, token)
+	got, err := llmgateway.Rebuild(source, token, unlimited)
 
 	var refused *llmgateway.RefusalError
 	if !errors.As(err, &refused) || refused == nil || !reflect.ValueOf(got).IsZero() {
@@ -225,7 +228,7 @@ func FuzzRebuild(f *testing.F) {
 			t.Skip("the request holds the token itself")
 		}
 
-		got, err := llmgateway.Rebuild(bytes.NewReader(data), token)
+		got, err := llmgateway.Rebuild(bytes.NewReader(data), token, unlimited)
 		if err == nil {
 			tokenOnlyInItsField(t, got)
 
