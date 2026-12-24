@@ -2,7 +2,7 @@
 type: Term
 title: launch binding
 x-afakt-id: 01majw4zxvf2r93jjqek776kjq
-description: The server's association of a new stream with the workload's current launch, or the workload itself when none is active.
+description: The server's association of a new stream from the guest with the workload's current launch, or the workload itself when none is active.
 x-afakt-term-status: approved
 tags: [connections, agents]
 generated:

@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-A holder that lost its authority still presents the old value, and its write fails. Today the server's database refuses a change to a workload's state with an older lease generation. afakt plans owner epochs, writer epochs, disk generations, and [link generations](link-generation.md) as further tokens. See what each one guards under [leases and fencing](../engineering/architecture/08-crosscutting-concepts.md).
+Each new holder gets a higher value. Every write that the token guards includes it. A holder that lost its authority still presents the old value, and its write fails. Today the server's database refuses a change to a workload's state with an older lease generation. afakt plans owner epochs, writer epochs, disk generations, and [link generations](link-generation.md) as further tokens. See what each one guards under [leases and fencing](../engineering/architecture/08-crosscutting-concepts.md).

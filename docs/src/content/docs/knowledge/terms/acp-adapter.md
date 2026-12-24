@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-afakt plans to run it in a workload container as the command of a launch. The [session owner](session-owner.md) speaks the [Agent Client Protocol](agent-client-protocol.md) with it, while the supervisor and the worker only pass the bytes on. afakt can't run a harness that way yet. The [VM control API](../engineering/architecture/workloads/vm-control-api.md) has the rules for the program.
+afakt plans to run it in a workload container as the command of a launch. The [session owner](session-owner.md) speaks the [Agent Client Protocol](agent-client-protocol.md) with it, while the host only passes the bytes on. afakt can't run a harness that way yet. The [VM control API](../engineering/architecture/workloads/vm-control-api.md) has the rules for the program.
