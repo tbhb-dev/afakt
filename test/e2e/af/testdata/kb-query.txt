@@ -45,6 +45,9 @@ stderr '^error: failure: query pages: parse docs/src/records/texts\.json: '
 exec git init -q checkout
 mkdir checkout/docs/src/needs
 cp docs/src/needs/need.yaml checkout/docs/src/needs/need.yaml
+mkdir checkout/docs/cue checkout/rules/docs/schemas
+cp docs/cue/schema.cue checkout/docs/cue
+cp rules/docs/schemas/docs.cue rules/docs/schemas/frontmatter.schema.json checkout/rules/docs/schemas
 ! af kb query --plain
 stderr 'not a git repository'
 env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs
@@ -65,6 +68,18 @@ No file has type:Polcy.
 No file has tag:nothing.
 -- unknown.txt --
 error: usage: unknown filter "typ". Filters: id, tag, type
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {}
+#Record: {}
+generic: {}
+pages: {Index: {}, Standard: {}}
+records: {}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
 -- docs/src/content/docs/deep/policy.md --
 ---
 type: Policy

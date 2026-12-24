@@ -29,6 +29,8 @@ af kb query [--root DIR] [--all]
 
 List the pages and records that match every filter, in any folder. Without a filter, the command lists every page and record. It reads the files on disk and compares their fields, not their text.
 
+The command also reads the schemas of the knowledge base, like [`af kb check`](af-kb-check.1.md), and fails if they're missing or it can't compile them.
+
 With `bazelisk run //cmd/af -- kb query`, the command searches the checkout where you typed it, and a relative `--root` starts at that folder.
 
 A result starts with the title. Below it are the type and permanent ID, the path, and any description. Results are in the order of their paths.

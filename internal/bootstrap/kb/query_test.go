@@ -19,6 +19,7 @@ func TestQuery(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("PATH", t.TempDir()) // Without Git.
 
+	writeSchemas(t, root)
 	write(t, root, source, "---\ntype: Fruit\ntitle: Pear\ntags: [green]\n---\n")
 	write(t, root, record, "type: Fruit\n")
 	write(t, root, bad, "invalid")
@@ -62,6 +63,7 @@ func TestQueryTexts(t *testing.T) {
 	const texts = "docs/src/records/texts.json"
 
 	root := t.TempDir()
+	writeSchemas(t, root)
 	write(t, root, record, "type: Fruit\ntaste: {is: sweet}\n")
 
 	checkTitle := func(want string) {

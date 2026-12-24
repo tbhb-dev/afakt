@@ -54,7 +54,7 @@ A script can act on a wrong answer. `exec` returns 1, and so do ordinary command
 
 ## Cause
 
-A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
+A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest, and at `00763aa28` with real workloads, for `exec` with `delete` and with a killed supervisor. The probability is a guess. The run path comes from reading the code.
 
 ## Prevention
 
@@ -66,7 +66,7 @@ Look at standard error. If the workload ended by itself, `exec` and `run` print 
 
 After a `delete`, there's no reason to show. A killed supervisor can't write one either. Then `exec` prints `the output stream ended early read length: EOF`, and `run` prints `workload stopped`.
 
-No error says whether the command finished.
+No error says whether the command finished. If only the main process ends, the workload stays, and [the status is 137](main-process-ends-first.md).
 
 ## Handling
 
