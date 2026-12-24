@@ -46,7 +46,7 @@ The workload's disks stay on the Mac, with everything that was in them. Someone 
 
 ## Cause
 
-A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced with a real virtual machine by locking its disk file, for `delete` and for `run --rm`.
+A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced at `6e268ab7`, plus the handling below, on a real virtual machine. Its disk file had a lock, for `delete` and for `run --rm`.
 
 ## Prevention
 

@@ -44,7 +44,7 @@ The work isn't on the branch. The only copy is on the workload's disk. Severity 
 
 ## Cause
 
-The Git server is away or refuses the push, or the workload expires or crashes before the push ends. Reproduced with a stand-in guest and a stand-in Git server. Probability is 2, a guess. No afakt command makes a checkpoint yet.
+The Git server is away or refuses the push, or the workload expires or crashes before the push ends. Reproduced at `6e268ab7` with a stand-in guest and a stand-in Git server. Probability is 2, a guess. No afakt command makes a checkpoint yet.
 
 ## Prevention
 
