@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Menu items are actions on one record. An unavailable item stays and says why.
+// Menu items are actions on one record. An unavailable item stays, and text beside the menu says why.
 import { DropdownMenu as R } from 'radix-ui'
 import { DropdownMenu } from './DropdownMenu'
 
