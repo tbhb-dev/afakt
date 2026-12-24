@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T01:58:00Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T06:34:53Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
 ---
@@ -129,7 +129,7 @@ The paths continue `/api/v1/workloads/{id}`:
 
 - **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a launch (`agent_launch_…`), of a debug container (`debug_container_…`), or of a main process (proposed). `view` shows it. A launch only allows readers.
 - **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
-- **Each event of `logs`** has the number of the entry as its ID. Its data has the stream and the output in Base64. A client that comes back continues after the last ID.
+- **Each event of `logs`** has its [position](#position-and-replay) as its ID. Its data has the stream and the output in Base64. A client that comes back continues after the last ID.
 
 The first releases don't have policies for the API. Until then, whoever can use a workload can use every route.
 
@@ -152,7 +152,7 @@ The server writes a record before a command starts. If it can't, the command doe
 | 1 | From the command | Standard output. With a terminal, all output |
 | 2 | From the command | Standard error. Not used with a terminal |
 | 3 | From the command | Status, as JSON: `truncated` or `exit` |
-| 4 | To the command | Size of the terminal, such as `{"Width": 120, "Height": 40}` |
+| 4 | To the command | Size of the terminal, such as `{"width": 120, "height": 40}` |
 | 255 | To the command | `[255, 0]` closes the input |
 
 A message has at most 32 KiB after the channel byte.
@@ -175,9 +175,9 @@ Between the host and the guest, the same messages go over an HTTP/2 stream. Beca
 
 ### Position and replay
 
-Each write of a command to its output becomes one entry in the log, and each entry is one message on the stream. The entries have numbers from 0. A client counts the messages and knows its position, without a number in each message.
+A position counts the bytes of standard output and standard error together, from 0. Messages have no number. Since a client knows how much output it has received so far, it also knows its position without one.
 
-- **After a break,** the client connects again with the next number as `offset`. It gets each entry once.
+- **After a break,** the client connects again with its position as `offset`. It gets each byte once.
 - **`attach` starts at 0.** Someone who comes later sees everything. With `--no-replay`, only new output appears.
 - **The output of a fast command isn't lost.** The log exists before the stream does.
 - **The guest agent looks for new entries** every 10 milliseconds.
@@ -249,14 +249,14 @@ The log of a command is a file on the guest's [system disk](container-filesystem
 
 | Limit | Value | At the limit |
 | --- | --- | --- |
-| Output of one command | 16 MiB | One `truncated` entry. The command goes on, and afakt drops the oldest output |
+| Output of one command | 16 MiB | The command goes on, and the guest agent drops the oldest 8 MiB. A client that asks for dropped output gets the status `truncated`, with the number of bytes that it missed |
 | All logs of a workload | 512 MiB (proposed) | The guest agent deletes the oldest logs of ended commands. It starts with those that the host has read to the end |
 | Time after the end | 10 minutes after the host has read the exit code | The guest agent deletes the log |
 
 - **After that, `logs` answers `410 log-gone`.** The server still has the exit code.
 - **The server doesn't store output** of commands, because it can contain anything. To keep it, send it to a file in `/output`.
 - **The total can't be too small for running commands.** With 16 at a time, they need 256 MiB at most. Main processes come on top, each with up to 16 MiB that wait for the host.
-- **An entry on disk** is a length of four bytes, big-endian, then the channel byte and the contents. On the stream, it becomes one message.
+- **An entry on disk** is the channel byte, a length of three bytes, big-endian, and the contents of one write.
 
 ### Main processes
 
@@ -382,7 +382,7 @@ Only `exec` and `shell` exist, and only for local workloads. [The path of a comm
 - **Logs have no size limit,** and nothing deletes them. [Issue 629](https://github.com/tbhb-dev/afakt/issues/629) tracks this.
 - **The call for a command ends after an hour,** and the process goes on. [Issue 630](https://github.com/tbhb-dev/afakt/issues/630) tracks this.
 - **Ctrl-C without a terminal** sends `INT`, then `KILL` after 3 seconds.
-- **afakt's own failures** have the exit code 1, or 2 after an interrupt.
+- **afakt's own failures** have the exit code 1, or 2 after an interrupt. With [`run`](../../../../manual/reference/commands/afakt/afakt-workload-run.1.md#exit-status), it's 125 instead of 1.
 
 ## Open questions
 

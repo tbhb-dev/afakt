@@ -5,16 +5,14 @@ description: How traffic leaves a workload that has no network card. Covers capt
 x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 ---
@@ -80,7 +78,7 @@ A port on the list isn't a permission to connect. The host still checks each con
 
 ### Number of connections
 
-The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. Each process also has a limit of its own: 1,024 open files, sockets included.
+The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. The code for the capture, which nothing uses yet, takes at most 1,024 connections to all destinations together. More have to wait. Each process also has a limit of its own: 1,024 open files, sockets included.
 
 A wider range would make each start of a task slower. With Linux's usual range of 28,000 ports, a start took about 55 milliseconds longer in a test.
 
@@ -153,7 +151,7 @@ All traffic shares the guest connection, from the guest agent to the proxy. It's
 | A name lookup | `POST /dns-query` |
 | IP packets, later | `POST /.well-known/masque/ip/TARGET/PROTOCOL/` (proposed) |
 
-Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
+Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. The code for this, which nothing uses yet, answers `502` for a refusal too. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
 
 ### UDP streams
 

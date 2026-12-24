@@ -5,16 +5,14 @@ description: The host processes behind a workload. Covers the supervisor and its
 x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 ---
@@ -359,14 +357,13 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them.
-- **A guest that doesn't answer for 5 seconds** loses its connection, and the supervisor then stops the virtual machine (tbhb-dev/afakt#627). The guest can't connect again.
+- **A guest that doesn't answer** keeps running, and commands wait for it. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then.
+- **Two time limits differ.** The guest has 60 seconds to connect after the boot, and 1 second to power off after it has saved its disks.
 - **The host doesn't store logs.** Output stays in the guest.
-- **The virtual machine and its supervisor run on** after the workload's command has ended. A record of the end doesn't exist, and neither does `start`.
+- **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
-- **The drivers aren't all there.** The Mac's code still calls Apple's framework directly, without the interface.
-- **The supervisor downloads images itself,** with a script. That work moves to the worker, or to `afakt` for `--local`.
+- **All three systems have a driver,** but only the Mac's runs workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
 - **The code has older names.** The workload configuration and the boot configuration are one file, `spec`, and the lock file is `owner`.
-- **Windows has no code yet.** At first, afakt is going to need the user's account in the Hyper-V Administrators group. That group [controls Hyper-V](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups), with every virtual machine on the computer. A service with fewer rights for the user replaces this later.
 
 ## Open questions
 

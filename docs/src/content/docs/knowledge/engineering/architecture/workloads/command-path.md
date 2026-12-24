@@ -6,13 +6,13 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:35:53Z"
+      effort: high
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 26}
 ---
@@ -63,7 +63,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 
 After the second check, `Adopt` checks the lock again. It reads the key from `spec` and makes the handle that the rest of the command uses.
 
-`exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` calls `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of a lost one with `DiscardLost`.
+`exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` and `run` call `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of a lost one with `DiscardLost`.
 
 ## Connect to the supervisor
 
@@ -87,7 +87,7 @@ For `R`, the supervisor opens a stream to the guest. Then it copies bytes in bot
 
 Each virtual machine has one vsock connection. At boot, the guest dials the host on port 29173. The supervisor accepts one connection within a minute and then closes the port. A second connection from the guest fails.
 
-`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks the connection. A guest that doesn't answer within 5 seconds loses it, and the supervisor then stops the virtual machine (tbhb-dev/afakt#627).
+`yamux` divides that connection into streams, one for each call. A guest that doesn't answer keeps running, and commands wait for it. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then.
 
 **Frames.** Every message on a stream is a 4-byte length, in big-endian order, and then a protobuf message of at most 65,536 bytes. It has three fields: `kind`, `data`, and `offset`.
 
@@ -124,7 +124,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
-| Accepting a new stream in the guest | 5 seconds, or the supervisor stops the virtual machine | `StreamOpenTimeout` of `yamux`, set by `New` in `rpc` |
+| Opening a stream while 16 others wait for the guest | 10 seconds | `openLimit` in `vmprovider` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
 | One frame | 65,536 bytes | `maxFrame` in `rpc` |
