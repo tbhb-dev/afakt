@@ -16,11 +16,11 @@ sidebar: {label: Examples, order: 8}
 
 # Good and bad fault handling
 
-These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-shared-code), which nobody has built yet. Once it exists, each pair becomes a test case. The check has to refuse the bad one, and accept the good one.
+These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-faults-package), which nobody has built yet. Once it exists, each pair becomes a test case. The check has to refuse the bad one, and accept the good one.
 
 ## In a subsystem of the server
 
-**Bad:** it tries forever, always after the same time, and only the log knows.
+**Bad:** it tries forever, always after the same time. Only the log knows.
 
 ```go
 for connect(ctx) != nil {
@@ -64,7 +64,7 @@ return faults.Call(ctx, faults.ImageRegistryUnreachable, registry, fetch)
 return provider.Launch(ctx, spec)
 ```
 
-**Good:** `Launch` needs a permit, and only the fault manager gives one.
+**Good:** `Launch` needs a permit. Only the fault manager gives one.
 
 ```go
 permit, err := manager.Ask(ctx, faults.CreateWorkload, computer)
@@ -79,7 +79,7 @@ return provider.Launch(ctx, permit, spec)
 
 ## In a worker
 
-**Bad:** the folder may hold someone's work, and the real error is lost.
+**Bad:** the folder may hold someone's work, and the code drops the real error.
 
 ```go
 if err := prepare(ctx, folder); err != nil {
@@ -87,7 +87,7 @@ if err := prepare(ctx, folder); err != nil {
 }
 ```
 
-**Good:** the files stay, and the error names the fault.
+**Good:** the files stay, and the error has the name of the fault.
 
 ```go
 if err := prepare(ctx, folder); err != nil {
@@ -135,11 +135,11 @@ err := faults.Activity{
 }.Run(ctx, "CreateWorkload", spec)
 ```
 
-**Rules:** 003 and 018. A lint rule refuses `workflow.ExecuteActivity` outside the shared code. Temporal's `workflowcheck`, which runs already, finds workflow code that isn't repeatable.
+**Rules:** 003 and 018. A lint rule refuses `workflow.ExecuteActivity` outside the shared code. The `workflowcheck` tool from Temporal, which runs already, finds workflow code that isn't repeatable.
 
 ## In an activity
 
-**Bad:** Temporal tries three times, so this one starts 15 machines.
+**Bad:** with three tries from Temporal, this one starts 15 machines.
 
 ```go
 for range 5 {
@@ -163,7 +163,7 @@ return faults.Wrap(faults.GuestBootFails, subject, err)
 
 ## In a detector
 
-**Bad:** if it can't read the disk, that looks healthy. It also changes something.
+**Bad:** if it can't read the disk, the result is the same as for a good disk. It also changes something.
 
 ```go
 free, err := freeSpace(folder)
@@ -176,7 +176,7 @@ if free < limit {
 }
 ```
 
-**Good:** an error means unknown, and the runner decides what comes next.
+**Good:** an error means unknown, and what comes next is up to the runner.
 
 ```go
 free, err := freeSpace(folder)
@@ -196,13 +196,13 @@ return []faults.Result{{Subject: computer, Status: status}}, nil
 
 ## In the supervisor, from a workload
 
-**Bad:** the workload chooses the fault, and whose it is.
+**Bad:** the workload chooses the fault and its owner.
 
 ```go
 reporter.Report(ctx, message.Report)
 ```
 
-**Good:** the supervisor knows whose connection it is, and accepts only what a workload can know.
+**Good:** the supervisor knows who owns the connection, and accepts only what a workload can know.
 
 ```go
 if message.Kind == guest.DiskFull {
@@ -220,7 +220,7 @@ if message.Kind == guest.DiskFull {
 error: rpc error: code = Unavailable desc = connection refused
 ```
 
-**Good:** it has a code, a sentence, and the name of the fault.
+**Good:** it has a code and a sentence. It also has the name of the fault.
 
 ```text
 error: function-restricted: afakt isn't starting workloads on this Mac, because it may be short of memory. They start again when that's over. Details: mac-memory-short

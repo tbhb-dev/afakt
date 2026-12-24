@@ -18,9 +18,9 @@ sidebar: {label: Watchdog, order: 7}
 
 <!-- cspell:words WATCHDOG SIGQUIT launchd -->
 
-The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer. Nobody has built it yet. Two things are settled: it's a separate program, and it may restart a server that hangs, at most once in an hour. The rest of this page is proposed.
+The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer. Nobody has built it yet. Decisions exist for two points: it's a separate program, and it may restart a server that hangs, at most once in an hour. The rest of this page is a proposal.
 
-## Why a separate program
+## Reasons for a separate program
 
 **The computer's service manager isn't enough.** It starts the server again after a crash. A server that hangs is still running, though:
 
@@ -30,11 +30,11 @@ The [fault manager](index.md) runs inside the server, so it can't notice that th
 | macOS, with launchd | Yes | Its manual has nothing about it |
 | Windows | [Yes](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_failure_actionsw) | Its documentation has nothing about it |
 
-**It shares as little as possible with the server.** It needs no database, no Temporal, and no message bus, and it isn't a command of `afakt`. A bug that stops the server then can't stop the watchdog as well.
+**It shares as little as possible with the server.** It doesn't need a database, Temporal, or a message bus, and it isn't a command of `afakt`. A bug that stops the server then can't stop the watchdog as well.
 
-**It changes rarely,** because it knows nothing about workloads, agents, or faults.
+**It seldom changes,** because workloads, agents, and faults aren't part of it.
 
-**The fault manager stays in the server.** It needs the database, the fault catalog, the connections to the workers, and a way to start agents. In the watchdog, all of that could make the watchdog hang as well. Permits would also have to come from another program, for each piece of new work.
+**The fault manager stays in the server.** It needs the database, the fault catalog, the connections to the workers, and a way to start agents. In the watchdog, all that could make the watchdog hang as well. Permits would also have to come from another program, for each piece of new work.
 
 ## What it checks
 
@@ -45,24 +45,24 @@ The [fault manager](index.md) runs inside the server, so it can't notice that th
 
 **Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it.
 
-**`/healthz` has to mean something.** A server can answer requests while a part inside it is stuck. So each part that the server can't do without, such as the fault manager, gives a regular sign of life. `/healthz` fails if one is missing. NASA's [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/) checks its parts like that, and each has to answer from its own thread.
+**`/healthz` has to mean something.** A server can answer requests while one of its parts hangs. For that reason, each part that the server can't do without, such as the fault manager, gives a regular sign of life. `/healthz` fails if one is missing. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
 
-## What it does
+## Restart steps
 
 1. **It saves the evidence.** On Linux and macOS it sends the signal `SIGQUIT`, and a Go program then [writes what each part is doing, and ends](https://pkg.go.dev/os/signal). Windows needs another way.
-2. **It ends the server by force** if it's still there after 10 seconds.
+2. **After 10 seconds, if the server is still there,** it ends it by force.
 3. **The service manager starts it again.** The watchdog never starts the server itself, so there's only one that does.
-4. **It tells the server why,** once that's ready. The fault then shows in the history, as `server-hangs`.
+4. **Once the server is ready, it hears why** from the watchdog. The fault then shows in the history, as `server-hangs`.
 
 **This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
 
-**It restarts the server at most once in an hour.** After that, it raises an alarm. The count is in a file.
+**The watchdog restarts the server at most once in an hour.** After that, it raises an alarm. The count is in a file.
 
 **It can start in observe mode,** as [each new action](recovery.md#trying-out-a-new-action) does.
 
 ## Its alarm
 
-The server can't pass this alarm on, and it can't start an agent to answer it. So the alarm needs a way that doesn't lead through the server. Who gets it, and how, is a question for alarm management, which has no design yet.
+The server can't pass this alarm on, and it can't start an agent to answer it. For that reason, the alarm needs a way that doesn't lead through the server. Who gets it, and how, is a question for alarm management, which has no design yet.
 
 ## Planned stops
 
@@ -71,15 +71,15 @@ An update or a person may stop the server on purpose. The program that does it t
 ## Who watches the watchdog
 
 - **The service manager** starts it again if it crashes.
-- **The server** notices if it goes silent, and reports `watchdog-silent`. So each of them watches the other.
-- **Something outside the computer** has to notice if both are gone, for example because the computer is off. The watchdog sends it a sign of life every minute, and its silence raises the alarm. This is optional, because it needs a service that somebody else runs.
+- **The server** notices if nothing comes from it anymore, and reports `watchdog-silent`. In this way, each of them watches the other.
+- **Something outside the computer** has to notice if neither of them runs, such as when the computer is off. The watchdog sends it a sign of life every minute, and a missing one raises the alarm. This is optional, because it needs a service that somebody else runs.
 
 ## Where it isn't needed
 
 | Place | What does its job |
 | --- | --- |
 | A server in Kubernetes | [Its own checks](https://kubernetes.io/docs/concepts/workloads/pods/probes/) of `/healthz` and `/readyz` |
-| A worker | The server, which notices [its silence](detectors.md#where-a-detector-runs) |
+| A worker | The server, which notices [its silence](detectors.md#placement-of-detectors) |
 | A workload supervisor | Its worker |
 | `afakt` with `--local` | Nothing. There's no server. |
 
@@ -89,5 +89,5 @@ An update or a person may stop the server on purpose. The program that does it t
 - A part of the server that's stuck makes `/healthz` fail, even if the server still answers.
 - Without a database, the watchdog raises an alarm, and doesn't restart the server.
 - A server that hangs again right after its restart leads to an alarm, and not to a second restart.
-- Running workloads go on during all of this.
+- Running workloads go on during all this.
 - When someone ends the watchdog, it comes back. When it stays away, the server reports it.

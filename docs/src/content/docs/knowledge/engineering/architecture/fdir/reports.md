@@ -16,7 +16,7 @@ sidebar: {label: Reports, order: 1}
 
 # Fault reports
 
-Every subsystem reports its faults through one Go interface. It's the only way to tell the [fault manager](index.md) something.
+Every subsystem reports its faults through one Go interface. To tell the [fault manager](index.md) something, a subsystem has to use it.
 
 ```go
 // Reporter tells the fault manager about a fault.
@@ -27,9 +27,9 @@ type Reporter interface {
 
 `Report` returns no error, because a subsystem couldn't do anything about it. It also never waits for the network or the database, so a report can't slow down the work that it's about.
 
-## The shared code
+## The `faults` package
 
-Subsystems rarely call `Report` themselves. A Go package, `faults` (proposed), does it for them, so that the right way is also the shortest one.
+Subsystems seldom call `Report` themselves. A Go package, `faults` (proposed), does it for them, so that the right way is also the shortest one.
 
 | Name | What it does |
 | --- | --- |
@@ -44,7 +44,7 @@ Subsystems rarely call `Report` themselves. A Go package, `faults` (proposed), d
 
 The [examples](examples.md) show each of them in use.
 
-## What a report contains
+## Report fields
 
 | Field | Meaning | Example |
 | --- | --- | --- |
@@ -62,17 +62,17 @@ The [examples](examples.md) show each of them in use.
 
 - **`handling`:** the subsystem is still trying, within its limits.
 - **`unresolved`:** it has reached a limit, or there's nothing that it could try.
-- **`ended`:** the subsystem has checked that the condition is gone. That it did something about it isn't enough.
+- **`ended`:** the subsystem has checked that the condition is over. That it did something about it isn't enough.
 
-**Two sources can report the same fault** on the same subject. It's one fault, and it ends when a detector says so. Without a detector, it ends when each source has said so. A fault also ends when its subject doesn't exist anymore, such as a workload that afakt cleaned up.
+**The same fault on the same subject can come from two sources.** It's one fault, and it ends when a detector says so. Without a detector, it ends when each source has said so. A fault also ends when its subject doesn't exist anymore, such as a workload that afakt cleaned up.
 
-**A report doesn't ask for a response.** The subsystem doesn't know what else is failing. It does know what it can't do anymore, and others may depend on that. In [_GN&C Fault Protection Fundamentals_](https://d2pn8kiwq2w21t.cloudfront.net/documents/GNC_Fault_Protection_Fundamentals.pdf), Robert Rasmussen gives both reasons: finding a fault is separate from deciding what to do, and the loss of an ability is the one effect that never stays local.
+**A report doesn't ask for a response.** The subsystem doesn't know what else is failing. It does know what it can't do anymore, and others may depend on that. In [_GN&C Fault Protection Fundamentals_](https://d2pn8kiwq2w21t.cloudfront.net/documents/GNC_Fault_Protection_Fundamentals.pdf), Robert Rasmussen gives both reasons: finding a fault is separate from deciding what to do, and the loss of an ability is the one effect that's never only local.
 
-**A fault that isn't in the catalog can't be reported.** The build makes a Go constant for the name of each one that is. For an error that nobody expected, there's `unknown-failure` (proposed), with the subsystem as its subject. [Triage](../../../processes/fault-management/triage-a-failure.md) then finds out whether it needs a fault page, which adds it to the catalog.
+**A fault that isn't in the catalog can't be reported.** The build makes a Go constant for the name of each fault in the catalog. For an error that nobody expected, there's `unknown-failure` (proposed), with the subsystem as its subject. [Triage](../../../processes/fault-management/triage-a-failure.md) then finds out whether it needs a fault page, which adds it to the catalog.
 
 ## When to report
 
-- **When the subsystem first notices the fault,** after its own filter. A single missed check may mean nothing, and only the subsystem knows how many do.
+- **When the subsystem first notices the fault,** after its own filter. One missed check alone may mean nothing. Only the subsystem knows the number that does.
 - **When the state or the unavailable functions change.** Another try isn't a change.
 - **After every new connection to the server,** all faults that haven't ended.
 
@@ -80,33 +80,33 @@ The last point makes a lost report harmless. The fault manager works from what's
 
 ## Who reports
 
-Only afakt's own long-running processes report. Each reports on itself and on what it runs, and nothing else. The server checks that.
+Only afakt's own long-running processes report. Each reports on itself and on what it runs, but not on anything else. The server checks that.
 
 | Source | Path to the fault manager |
 | --- | --- |
 | Subsystems in the server | A function call |
 | Workers | A message on the connection that each has to the server |
 | Workload supervisors | A message on their own connection to the server |
-| [Workflows](workflows.md) and their activities | Two wrappers on the worker, and then the worker's path |
+| [Workflows](workflows.md) and their activities | On the worker, two wrappers, and then the worker's path |
 | [Detectors](detectors.md) | Their runner, and then the path of the process that they run in |
 | `afakt` with `--local`, and its supervisors | None. They write a line to the workload's log |
 
-**The others only show a fault, or get watched:**
+**The rest only show a fault, or have something watching them:**
 
 | Source | What happens instead |
 | --- | --- |
 | `afakt` commands that use the server | They show the person the fault that the server names. If they can't reach the server, they say so. The [watchdog](watchdog.md) raises the alarm. |
 | The web UI | The same. Errors in the browser itself go to the server as logs, and a detector can look for a pattern. |
-| Workloads, and the agents in them | They may be hostile, so the supervisor decides what a message or a silence means. An agent that finds a problem files an issue. |
-| Agents and people who answer an alarm | They confirm or reject the likely cause. They can't report a fault, or end one. |
+| Workloads, and the agents in them | Because they may be hostile, it's up to the supervisor what a message or a silence means. An agent that finds a problem files an issue. |
+| Agents and people who answer an alarm | They confirm or reject the probable cause. They can't report a fault, or end one. |
 
 **Silence is a fault too.** When a worker's or a supervisor's connection ends, the server reports that itself. It doesn't assume that the workload has ended.
 
-## When the fault manager isn't there
+## Without the fault manager
 
 It runs inside the server's process, so it's gone only when the server is.
 
 - **Workers and supervisors go on.** They handle their own faults, and never need the fault manager's permission for work that's running. Each keeps its reports, at most 100 (proposed), and drops ended ones first.
-- **The server starts it first,** before anything that accepts work. Until it's ready, no new work starts.
-- **It doesn't need the database to decide,** because the database may be what's failing. The current faults are in memory, and come back with the reports after a restart. The database has the history, for people and agents. While it's down, the history has a gap, and the server's log has the reports.
+- **The server starts it first,** before anything that accepts work. New work has to wait until it's ready.
+- **It doesn't need the database to decide,** because the database may be what's failing. The current faults are in memory, and come back with the reports after a restart. The database has the history for people and agents. While it's down, the history has a gap, and the server's log has the reports.
 - **If it crashes, the server stops with it,** and the computer's service manager starts the server again. If it hangs, `/healthz` fails, and the [watchdog](watchdog.md) restarts the server.
