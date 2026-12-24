@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+version = 4
+
+# The guest gets its image as a disk and runs it without Kubernetes, so nothing
+# needs to fetch an image. Nor does anything use the Node Resource Interface, the
+# last one, which can start programs from /opt/nri/plugins as root. The daemon's
+# build leaves out the Kubernetes plugins.
+disabled_plugins = [
+  "io.containerd.grpc.v1.transfer",
+  "io.containerd.transfer.v1.local",
+  "io.containerd.nri.v1.nri",
+]

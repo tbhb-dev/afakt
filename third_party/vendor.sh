@@ -33,6 +33,8 @@ for dir in vendor vendor/github.com/envoyproxy/protoc-gen-validate vendor/go.tem
 done
 echo '# gazelle:map_kind go_library vendored_library //:vendor.bzl' >>vendor/BUILD.bazel
 echo 'exports_files(["modules.txt"])' >>vendor/BUILD.bazel
+# The VM image has containerd's license texts beside its programs.
+echo 'exports_files(["LICENSE", "NOTICE"])' >"vendor/$containerd/BUILD.bazel"
 # Every program in this folder goes into the guest.
 echo '# gazelle:map_kind go_binary vendored_binary //:vendor.bzl' >"vendor/$containerd/cmd/BUILD.bazel"
 
