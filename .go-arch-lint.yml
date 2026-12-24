@@ -67,6 +67,7 @@ components:
   afaktup: {in: internal/cmd/afaktup/afaktup}
   afaktup_root: {in: internal/cmd/afaktup/root}
   afaktup_factory: {in: internal/cmd/afaktup/factory}
+  afaktup_check: {in: internal/cmd/afaktup/check}
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
@@ -458,7 +459,8 @@ deps:
   afaktup_root:
     mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
-  afaktup_factory: {mayDependOn: [afaktup_factory]}
+  afaktup_factory: {mayDependOn: [afaktup_factory, app]}
+  afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, app, cmdutil], canUse: [cobra]}
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
 
