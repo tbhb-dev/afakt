@@ -106,14 +106,27 @@ The routes start with `/api/v1` (proposed).
 
 | Request | For |
 | --- | --- |
-| `POST /secret-runs` | `create`, and `rotate` with the secret's ID |
+| `POST /secrets` | `create`, with a value that the person has already |
+| `POST /secret-runs` | `rotate`, with the secret's ID |
 | `GET /secret-runs/{id}/events` | What the [provider](providers.md#the-interface) shows, opens, and asks, and the result without the value, as server-sent events. A client that lost the connection continues from the last event |
 | `POST /secret-runs/{id}/answer`, `POST /secret-runs/{id}/cancel` | One answer, or the end of the run |
 | `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
 | `POST /secrets/{id}/reveal` | `reveal` |
 | `POST /image-tokens` | A private image, by its name |
 
-With `?dry_run=true`, a request only checks the caller, the options, the vendor's tool, and the store.
+With `?dry_run=true` (proposed), a request only checks the caller, the options, the vendor's tool, and the store.
+
+### Creating a secret
+
+**`create` is one request, because the vendor's sign-in runs in the person's terminal.** `afakt server` has the handler, but doesn't register it yet. For now, that handler refuses any query, also `dry_run`.
+
+1. `POST /secrets?dry_run=true` (proposed) has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
+2. The command runs that program. Then the person pastes the value.
+3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check.
+
+A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes.
+
+This works for a [Claude token](providers.md#claude). How `create` signs in to Codex and Antigravity is open.
 
 ## Reveal
 
