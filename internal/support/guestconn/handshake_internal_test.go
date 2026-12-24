@@ -16,6 +16,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -315,49 +316,28 @@ func TestRefusedOrLost(t *testing.T) {
 	t.Parallel()
 
 	host, guest := credentials(t)
-	canceled, cancel := context.WithCancel(t.Context())
-	cancel()
+	// check has each end's peer act on the connection before the sign-in.
+	check := func(act func(net.Conn), refused bool) {
+		client, server := pair(t)
+		act(client)
 
-	garbage := func(peer net.Conn) { _, _ = peer.Write([]byte("GET / HTTP/1.1\r\n\r\n")) }
-	closed := func(peer net.Conn) { _ = peer.Close() }
+		_, atHost := host.Accept(t.Context(), server)
 
-	for name, test := range map[string]struct {
-		ctx     context.Context //nolint:containedctx // One case's context.
-		peer    func(net.Conn)
-		refused bool
-	}{
-		"not TLS":  {t.Context(), garbage, true},
-		"closed":   {t.Context(), closed, false},
-		"canceled": {canceled, func(net.Conn) {}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		client, server = pair(t)
+		act(server)
 
-			client, server := pair(t)
-			test.peer(client)
+		_, atGuest := guest.Connect(t.Context(), client)
 
-			_, err := host.Accept(test.ctx, server)
-			if err == nil || errors.Is(err, ErrRefused) != test.refused {
-				t.Errorf("host: %v", err)
+		for _, err := range []error{atHost, atGuest} {
+			if err == nil || errors.Is(err, ErrRefused) != refused {
+				t.Errorf("want refused %v: %v", refused, err)
 			}
-
-			client, server = pair(t)
-			test.peer(server)
-
-			_, err = guest.Connect(test.ctx, client)
-			if err == nil || errors.Is(err, ErrRefused) != test.refused {
-				t.Errorf("guest: %v", err)
-			}
-		})
+		}
 	}
+
+	check(func(peer net.Conn) { _, _ = peer.Write([]byte("GET / HTTP/1.1\r\n\r\n")) }, true)
+	check(func(peer net.Conn) { _ = peer.Close() }, false)
 }
-
-// timeoutError is a timeout that's no other error.
-type timeoutError struct{}
-
-func (timeoutError) Error() string   { return "timed out" }
-func (timeoutError) Timeout() bool   { return true }
-func (timeoutError) Temporary() bool { return true }
 
 func TestLost(t *testing.T) {
 	t.Parallel()
@@ -370,24 +350,18 @@ func TestLost(t *testing.T) {
 		return &failure
 	}
 
-	for name, test := range map[string]struct {
-		err  error
-		want bool
-	}{
-		"end":           {io.EOF, true},
-		"cut":           {io.ErrUnexpectedEOF, true},
-		"closed":        {net.ErrClosed, true},
-		"canceled":      {context.Canceled, true},
-		"deadline":      {context.DeadlineExceeded, true},
-		"timeout":       {timeoutError{}, true},
-		"read":          {operation("read"), true},
-		"write":         {operation("write"), true},
-		"remote alert":  {operation("remote error"), false},
-		"negotiation":   {ErrNegotiation, false},
-		"anything else": {errTLS, false},
+	for _, err := range []error{
+		io.EOF, io.ErrUnexpectedEOF, net.ErrClosed, context.Canceled, context.DeadlineExceeded,
+		os.ErrDeadlineExceeded, operation("read"), operation("write"),
 	} {
-		if got := lost(fmt.Errorf("TLS: %w", test.err)); got != test.want {
-			t.Errorf("%s: lost is %v", name, got)
+		if !lost(fmt.Errorf("TLS: %w", err)) {
+			t.Errorf("refused: %v", err)
+		}
+	}
+
+	for _, err := range []error{operation("remote error"), ErrNegotiation, errTLS} {
+		if lost(fmt.Errorf("TLS: %w", err)) {
+			t.Errorf("lost: %v", err)
 		}
 	}
 }

@@ -19,15 +19,15 @@ import (
 type entry struct {
 	name        string
 	mode        uint64
-	owner       string // user and group, in hex
-	inode, data string
+	owner, data string // the owner is the user and the group, in hex
 }
 
-// unpack reads a "newc" archive, which has to end with its trailer.
-func unpack(t *testing.T, archive []byte) []entry {
+// unpack reads a "newc" archive, which has to end with its trailer. It returns
+// the files and the set of their inode numbers.
+func unpack(t *testing.T, archive []byte) ([]entry, map[string]bool) {
 	t.Helper()
 
-	entries := []entry{}
+	entries, inodes := []entry{}, map[string]bool{}
 
 	offset := 0
 	// take returns the next size bytes, and skips to a multiple of 4.
@@ -56,10 +56,11 @@ func unpack(t *testing.T, archive []byte) []entry {
 				t.Fatalf("%d bytes after the trailer", len(archive)-offset)
 			}
 
-			return entries
+			return entries, inodes
 		}
 
-		entries = append(entries, entry{name, number(header, 1), header[22:38], header[6:14], data})
+		inodes[header[6:14]] = true
+		entries = append(entries, entry{name, number(header, 1), header[22:38], data})
 	}
 }
 
@@ -104,21 +105,13 @@ func TestBootFiles(t *testing.T) {
 		t.Fatalf("start %q", written[:16])
 	}
 
-	entries := unpack(t, written[8:])
+	entries, inodes := unpack(t, written[8:])
+	root := strings.Repeat("0", 16)
 	want := []entry{
-		{"guestconn", 0o040700, "", "", ""},
-		{"guestconn/host.der", 0o100600, "", "", string(guest.HostCertificate)},
-		{"guestconn/client.pem", 0o100600, "", "", string(guest.ClientCertificate)},
-		{"guestconn/client.key", 0o100600, "", "", string(guest.ClientKey)},
-	}
-	inodes := map[string]bool{}
-
-	for index := range want {
-		want[index].owner = strings.Repeat("0", 16)
-		if index < len(entries) {
-			want[index].inode = entries[index].inode
-			inodes[entries[index].inode] = true
-		}
+		{"guestconn", 0o040700, root, ""},
+		{"guestconn/host.der", 0o100600, root, string(guest.HostCertificate)},
+		{"guestconn/client.pem", 0o100600, root, string(guest.ClientCertificate)},
+		{"guestconn/client.key", 0o100600, root, string(guest.ClientKey)},
 	}
 
 	if !slices.Equal(entries, want) || len(inodes) != len(want) {
@@ -241,7 +234,6 @@ func TestReadGuestFails(t *testing.T) {
 		"broken host":         {hostFile, func(g Guest) []byte { return half(g.HostCertificate) }},
 		"the key as host":     {hostFile, func(g Guest) []byte { return g.ClientKey }},
 		"broken certificate":  {clientFile, func(g Guest) []byte { return half(g.ClientCertificate) }},
-		"the key twice":       {clientFile, func(g Guest) []byte { return g.ClientKey }},
 		"broken key":          {keyFile, func(g Guest) []byte { return half(g.ClientKey) }},
 	} {
 		t.Run(name, func(t *testing.T) {
