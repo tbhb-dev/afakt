@@ -65,6 +65,7 @@ func TestClassify(t *testing.T) {
 		{answer(http.StatusForbidden), "403 Forbidden: only public images work", false},
 		{answer(http.StatusBadGateway), "the registry answered 502 Bad Gateway", true},
 		{answer(http.StatusRequestTimeout), "408 Request Timeout", true},
+		{answer(http.StatusTooManyRequests), "429 Too Many Requests", true},
 		{errdef.ErrNotFound, "not found", false},
 		{content.ErrMismatchedDigest, ErrMismatch.Error(), false},
 		{io.ErrUnexpectedEOF, ErrShort.Error(), false},

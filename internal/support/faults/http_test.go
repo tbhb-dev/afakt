@@ -102,6 +102,25 @@ func TestSilence(t *testing.T) {
 	}
 }
 
+// A caller that cancels gets that, and not a silent connection.
+func TestSilenceCanceled(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	_ = faults.Call(ctx, options(nil, 1, limit), func(ctx context.Context) error {
+		_, err := get(ctx, t, func(_ http.ResponseWriter, req *http.Request) {
+			cancel()
+			<-req.Context().Done()
+		})
+		if !errors.Is(err, context.Canceled) || errors.Is(err, faults.ErrSilent) {
+			t.Errorf("got %v, want only the cancel", err)
+		}
+
+		return err
+	})
+}
+
 // closer notes that somebody closed a request's body.
 type closer struct {
 	io.Reader

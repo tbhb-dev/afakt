@@ -82,7 +82,7 @@ For a missing VM image, the error is `the registry no longer has the VM image th
 
 ### What afakt does
 
-`create` and `run` try up to three times and wait a moment before each new try. If a registry accepts connections but sends no data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image.
+`create` and `run` make at most three tries, with a short wait between them. If a registry accepts connections but sends no data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
