@@ -107,8 +107,8 @@ internal/bootstrap/server/socket_unix_internal_test.go: opens the server's priva
 internal/bootstrap/server/socket_windows.go: opens the server's private socket
 internal/bootstrap/server/store_internal_darwin_test.go: keeps the server's secret on macOS hosts
 internal/bootstrap/server/store_internal_test.go: checks a private folder on Linux hosts
-internal/bootstrap/worker/checkpoint_test.go: locks a workload's owner file as its supervisor does
-internal/bootstrap/worker/vz_darwin_test.go: boots a real guest on macOS hosts
+internal/bootstrap/worker/boottest/checkpoint_test.go: locks a workload's owner file as its supervisor does
+internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/bootstrap/workload/system_linux.go: picks the host's hypervisor
 internal/bootstrap/workload/system_linux_test.go: picks the host's hypervisor
 internal/bootstrap/workload/system_none.go: picks the host's hypervisor

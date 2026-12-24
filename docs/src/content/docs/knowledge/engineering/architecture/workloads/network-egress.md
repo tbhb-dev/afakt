@@ -6,15 +6,13 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:53:00Z"
+  at: "2026-12-24T13:20:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:07381561a393219c
-      at: "2026-12-24T12:53:00Z"
+      at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 ---
@@ -80,7 +78,7 @@ A port on the list isn't a permission to connect. The host still checks each con
 
 ### Number of connections
 
-The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. Each process also has a limit of its own: 1,024 open files, sockets included.
+The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. A workload reaches its [limit of 64 open connections](#limits) long before that. Each process also has a limit of its own: 1,024 open files, sockets included.
 
 A wider range would make each start of a task slower. With Linux's usual range of 28,000 ports, a start took about 55 milliseconds longer in a test.
 
