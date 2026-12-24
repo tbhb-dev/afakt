@@ -17,6 +17,7 @@
 [Ll]ockfiles?
 [Rr]unbooks?
 afakt
+afaktup
 agy
 AIAA
 ascm
@@ -92,4 +93,5 @@ MAESTRO
 microVMs?
 VMMs?
 [Cc]ommitter
-(?i)wip
+wip
+microreboots?

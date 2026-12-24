@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "yamlpc",
+    srcs = ["yaml.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/yamlpc",
+    importpath = "github.com/go-openapi/runtime/yamlpc",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/runtime",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
+)

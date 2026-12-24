@@ -38,19 +38,19 @@ They answer different questions, so they take different ways. None of the four i
 | Audit entry | Who did what, and was it allowed? | The database, together with the change itself | No |
 | Session transcript | What did the agent say and do? | A message stream for each session | No |
 
-The fault manager is the planned part of the server that collects faults, and starts the recovery or an alarm.
+The [fault manager](../fdir/index.md) is the planned part of the server that collects faults, and starts the recovery or an alarm.
 
 ## Where telemetry and fault management meet
 
 - **afakt never sends a fault report as telemetry.** Otherwise, losing the collector would hide every other fault.
-- **A detector looks at the thing itself if it can.** For a full disk, it asks the system, and not yesterday's metrics. It reads telemetry only for what shows up nowhere else, such as a pattern across different computers.
+- **A [detector](../fdir/detectors.md) looks at the thing itself if it can.** For a full disk, it asks the system, and not yesterday's metrics. It reads telemetry only for what shows up nowhere else, such as a pattern across different computers.
 - **Without telemetry, such a detector says that it doesn't know.** It never says that all is well.
 - **A fault report has the trace ID.** From it, an agent that gets an alarm goes to the logs and spans.
 - **A number alone never starts a recovery.** If launches take twice as long, that starts an investigation, because the number doesn't say what's wrong.
 
 | While telemetry is down | |
 | --- | --- |
-| Still works | Fault reports, alarms, recovery, detectors that look by themselves, audit entries, `/readyz`, and the watchdog outside the server |
+| Still works | Fault reports, alarms, recovery, detectors that look by themselves, audit entries, `/readyz`, and the [watchdog](../fdir/watchdog.md) outside the server |
 | Doesn't work | Detectors that read logs or metrics, looking up a trace, and the numbers in the web UI |
 
 ## The path from each source

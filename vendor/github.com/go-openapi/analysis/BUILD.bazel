@@ -1,0 +1,34 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "analysis",
+    srcs = [
+        "analyzer.go",
+        "debug.go",
+        "doc.go",
+        "errors.go",
+        "fixer.go",
+        "flatten.go",
+        "flatten_name.go",
+        "flatten_options.go",
+        "mixin.go",
+        "options.go",
+        "schema.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/analysis",
+    importpath = "github.com/go-openapi/analysis",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/analysis/internal/debug",
+        "//vendor/github.com/go-openapi/analysis/internal/flatten/normalize",
+        "//vendor/github.com/go-openapi/analysis/internal/flatten/operations",
+        "//vendor/github.com/go-openapi/analysis/internal/flatten/replace",
+        "//vendor/github.com/go-openapi/analysis/internal/flatten/schutils",
+        "//vendor/github.com/go-openapi/analysis/internal/flatten/sortref",
+        "//vendor/github.com/go-openapi/jsonpointer",
+        "//vendor/github.com/go-openapi/spec",
+        "//vendor/github.com/go-openapi/strfmt",
+        "//vendor/github.com/go-openapi/swag/loading",
+        "//vendor/github.com/go-openapi/swag/mangling",
+    ],
+)

@@ -8,15 +8,14 @@ sidebar:
 description: Pinned, typed, linted Python packages with mirrored tests and explicit subprocess calls.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-23"
 generated:
   - role: generated
-    harness: codex:0.177.4
+    harness: codex:0.171.0
     model: openai:gpt-6.3-astra
-    effort: low
     surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    session: sha-256-64:2b07a329f38533b4
+    at: "2026-12-23T23:10:49Z"
 ---
 
 # Python standard
@@ -42,7 +41,7 @@ The standards for [layout](layout.md), [testing](testing.md), [boundaries](bound
 | `python-005` | `must` | Don't import from `__future__` to defer annotation evaluation. | Python 3.14 and later defer annotation evaluation. The import adds noise and hides real forward references. | Pull request review |
 | `python-006` | `must` | Keep function cognitive complexity and `mccabe` complexity at 15 or less. | Small, shallow functions are easier to test and review. | Pull request review |
 | `python-007` | `must` | Remove unused code instead of keeping it for a later caller. | Dead code costs review time and hides what callers use. | Pull request review |
-| `python-008` | `must` | Pass `bandit` and `pip-audit`, and give each `nosec` comment the rule IDs it silences. | Security findings in code and dependencies surface before merge. | Pull request review |
+| `python-008` | `must` | Pass `bandit`, give each `nosec` comment the rule IDs it silences, and follow the [Python security standard](security.md) for `pip-audit`. | Security findings in code and dependencies surface before merge. | Pull request review |
 | `python-009` | `must` | Respect the `import-linter` layer and forbidden-import contracts, and fix a refused import by changing the design, not by adding an ignored import. | Layers keep domain code free of process and network modules and keep dependencies pointing one way. | Pull request review |
 | `python-010` | `must` | Give each `__init__.py` a short docstring and nothing else: no imports, re-exports, or code. | Callers import from the module that defines a name. | Pull request review |
 | `python-011` | `must` | Mirror the module path of `src` in `tests/unit` and `tests/integration`, omitting the top-level package folder, and move a module's tests with the module. | A reader finds the tests of a module from its path alone. | Pull request review |

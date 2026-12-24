@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ssh",
+    srcs = [
+        "encode.go",
+        "sign.go",
+        "ssh.go",
+        "verify.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/pki/ssh",
+    importpath = "github.com/sigstore/rekor/pkg/pki/ssh",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/asaskevich/govalidator",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/identity",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/golang.org/x/crypto/ssh",
+    ],
+)

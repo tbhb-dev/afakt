@@ -19,6 +19,7 @@ vendored_library(
         "//vendor/google.golang.org/grpc/internal",
         "//vendor/google.golang.org/grpc/internal/envconfig",
         "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/xds/credentials",
         "//vendor/google.golang.org/grpc/xds/bootstrap",
         "//vendor/google.golang.org/protobuf/proto",
         "//vendor/google.golang.org/protobuf/types/known/structpb",

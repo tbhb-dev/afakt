@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zhf2dt1zgdx4z3nr3y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: afakt loses a part of a command's output
+  system: exec command
+  shall: fail with an error that says which output is missing
+x-afakt-reason: A result that looks complete and isn't is worse than an error, because nobody checks it.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  full-disk:
+    method: test
+    level: whole
+    shows: With a full disk, `exec` fails and says so.
+  cut-connection:
+    method: test
+    level: part
+    shows: With a connection cut in the middle, `exec` fails and says so.

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "data",
+    srcs = [
+        "hex_bytes.go",
+        "types.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/theupdateframework/go-tuf/data",
+    importpath = "github.com/theupdateframework/go-tuf/data",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/secure-systems-lab/go-securesystemslib/cjson"],
+)

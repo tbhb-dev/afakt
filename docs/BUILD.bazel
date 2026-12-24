@@ -252,6 +252,7 @@ js_test(
 CONTROL_CODE = [
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
+    "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
@@ -360,6 +361,7 @@ js_test(
     data = [
         "updated.mjs",
         "updated_check.mjs",
+        "vale_alerts.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",
@@ -374,6 +376,7 @@ js_test(
     name = "updated_check",
     data = [
         "updated.mjs",
+        "vale_alerts.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",

@@ -8,6 +8,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { stale, updated } from "./updated.mjs"
+import { raised } from "./vale_alerts.mjs"
+
+// The Vale baseline only shrinks, and a line follows its file.
+assert.deepEqual(raised("# Note\n3 a.md\n1 b.md\n", "2 a.md\n"), [])
+assert.deepEqual(raised("3 a.md\n", "3 c.md\n", new Map([["a.md", "c.md"]])), [])
+assert.match(raised("3 a.md\n", "4 a.md\n")[0], /a\.md may have 3 alerts, not 4/)
+assert.match(raised("3 a.md\n", "3 a.md\n1 b.md\n")[0], /b\.md may have 0 alerts, not 1/)
 
 const page = (date, body = "Text.") => `---\ntitle: Page\n${date ? `updated: "${date}"\n` : ""}---\n\n${body}\n`
 

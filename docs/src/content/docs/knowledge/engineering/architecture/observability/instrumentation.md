@@ -23,7 +23,7 @@ Most code in afakt never has to think about telemetry. A small set of shared wra
 | Wrapper | Around | Records |
 | --- | --- | --- |
 | HTTP middleware | Each request that a server receives | A span, one log line at the end, and a count and a duration |
-| `faults.Call` and `faults.Retry` (proposed) | Each call that leaves the process | A span for each call, with its tries, and a count and a duration |
+| [`faults.Call` and `faults.Retry`](../fdir/resilience.md) (proposed) | Each call that leaves the process | A span for each call, with its tries, and a count and a duration |
 | Temporal interceptors | Each workflow and activity | A span, a count, and a duration |
 | Command wrapper | Each command of `afakt` and afakt's other programs | A span, with the command's name, its exit code, and the version. It starts the trace that the server goes on with. |
 | A function for a slow step (proposed) | A slow step inside one of those | A span |

@@ -1,23 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Guard the release step that signs and verifies the platform bundles."""
+"""Guard the release steps that publish the programs and their bundles."""
 
 import os
 import subprocess
+import tarfile
 from pathlib import Path
 
+import pytest
 import yaml
 
 PLATFORMS = ("linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64")
+PROGRAMS = ("afakt", "afakt-workload", "afaktup")
+# The folders of programs that prune.py knows a package for.
+PACKAGES = ("afakt", "afakt-guest-init", "afakt-workload")
 IDENTITY = (
     "https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main"
 )
 STEP = "Publish and verify the signed platform bundles"
+PACKAGES_STEP = "Publish command bundles and server"
+FIRST_PUBLISHING_STEP = "Sign worker binaries before publication"
 
 # The registry is a directory, and a signature covers only the bytes signed.
 STUBS = {
     "go": 'echo "$STUB/gopath"',
+    "docker": "cat >/dev/null",
     "cosign": """
 echo "cosign $*" >>"$STUB/calls"
 for file; do :; done
@@ -40,28 +48,42 @@ fi
 }
 
 
-def steps() -> list[dict]:
+def jobs() -> dict:
     workflow = yaml.safe_load(Path(".github/workflows/release.yml").read_text())
-    return workflow["jobs"]["publish"]["steps"]
+    return workflow["jobs"]
 
 
-def publish(tmp_path: Path, **env: str) -> tuple[int, list[str]]:
-    """Run the workflow's own bundle step on stand-in binaries."""
+def steps() -> list[dict]:
+    return jobs()["publish"]["steps"]
+
+
+def publish(tmp_path: Path, step_name: str = STEP, **env: str) -> tuple[int, list[str]]:
+    """Run one of the workflow's own publish steps on stand-in binaries."""
     work, stub = tmp_path / "work", tmp_path / "stub"
     for platform in PLATFORMS:
         suffix = ".exe" if platform.startswith("windows") else ""
-        for name in ("afakt", "afakt-workload"):
-            path = work / "out" / name / f"{name}-{platform}{suffix}"
+        for program in PROGRAMS:
+            path = work / "out" / program / f"{program}-{platform}{suffix}"
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(f"{name} {platform}")
+            path.write_text(f"{program} {platform}")
+    guest = work / "out/afakt-guest-init/afakt-guest-init-linux_amd64"
+    guest.parent.mkdir()
+    guest.write_text("guest")
     (work / "LICENSE").write_text("license")
-    (work / ".github").symlink_to(Path(".github").resolve())
+    if step_name == PACKAGES_STEP:
+        # The server's image has its own test, in test_push_built.py.
+        script = work / ".github/release/push-built.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text("#!/usr/bin/env bash\n")
+        script.chmod(0o755)
+    else:
+        (work / ".github").symlink_to(Path(".github").resolve())
     for name, body in STUBS.items():
         path = stub / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"#!/usr/bin/env bash\nset -e\n{body}\n")
         path.chmod(0o755)
-    [step] = [step for step in steps() if step.get("name") == STEP]
+    [step] = [step for step in steps() if step.get("name") == step_name]
     result = subprocess.run(
         ["bash", "-e", "-c", step["run"]],
         cwd=work,
@@ -76,7 +98,8 @@ def publish(tmp_path: Path, **env: str) -> tuple[int, list[str]]:
             **env,
         },
     )
-    return result.returncode, (stub / "calls").read_text().splitlines()
+    calls = stub / "calls"
+    return result.returncode, calls.read_text().splitlines() if calls.exists() else []
 
 
 def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
@@ -84,8 +107,16 @@ def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
     assert code == 0
     files = sorted(f"afakt-{platform}.tar.gz" for platform in PLATFORMS)
     [push] = [call for call in calls if call.startswith("oras push")]
-    assert "--artifact-type application/vnd.tbhb.afakt.bundle.v1 " in push
-    assert " ghcr.io/tbhb-dev/afakt-bundle:v0.1.0-dev.1_abcdef0 " in push
+    layers = " ".join(
+        f"{file}:application/gzip {file}.sigstore.json:application/json"
+        for file in files
+    )
+    assert push == (
+        "oras push --artifact-type application/vnd.tbhb.afakt.bundle.v1 "
+        "--annotation "
+        "org.opencontainers.image.source=https://github.com/tbhb-dev/afakt "
+        f"ghcr.io/tbhb-dev/afakt-bundle:v0.1.0-dev.1_abcdef0 {layers}"
+    )
     served = sorted(path.name for path in (tmp_path / "stub/registry").iterdir())
     assert served == sorted(files + [f"{file}.sigstore.json" for file in files])
     signed = calls[: calls.index(push)]
@@ -98,6 +129,85 @@ def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
             f"https://token.actions.githubusercontent.com pulled/{file}"
         ) in verified
     assert publish(tmp_path / "bad", TAMPER="afakt-linux_amd64.tar.gz")[0] != 0
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_each_bundle_holds_every_program(tmp_path: Path, platform: str) -> None:
+    assert publish(tmp_path)[0] == 0
+    suffix = ".exe" if platform.startswith("windows") else ""
+    expected = {
+        program + suffix: (0o755, f"{program} {platform}") for program in PROGRAMS
+    }
+    expected["LICENSE"] = (0o644, "license")
+    with tarfile.open(tmp_path / f"stub/registry/afakt-{platform}.tar.gz") as archive:
+        members = {
+            member.name: (member.mode, archive.extractfile(member).read().decode())
+            for member in archive
+        }
+    assert members == expected
+
+
+def test_only_the_packages_that_prune_knows_are_pushed(tmp_path: Path) -> None:
+    code, calls = publish(tmp_path, PACKAGES_STEP, SERVER_IMAGE_DIGEST="unused")
+    assert code == 0
+    pushed = [call.split()[2] for call in calls if call.startswith("oras push")]
+    assert pushed == [
+        f"ghcr.io/tbhb-dev/{name}:v0.1.0-dev.1_abcdef0" for name in PACKAGES
+    ]
+
+
+@pytest.mark.parametrize(
+    ("digest", "layout", "refused"),
+    [
+        ("sha256:" + "0" * 64, True, False),
+        ("", True, True),
+        ("sha256:" + "0" * 64, False, True),
+        ("", False, True),
+    ],
+)
+def test_publish_needs_the_server_image(
+    tmp_path: Path, digest: str, *, layout: bool, refused: bool
+) -> None:
+    if layout:
+        (tmp_path / "runner/server-image/blobs").mkdir(parents=True)
+    code, calls = publish(tmp_path, FIRST_PUBLISHING_STEP, SERVER_IMAGE_DIGEST=digest)
+    assert (code != 0) == refused
+    assert bool(calls) != refused
+
+
+def test_the_server_image_is_required_before_anything_is_published() -> None:
+    names = [step.get("name") or step["uses"].split("@")[0] for step in steps()]
+    assert names[: names.index(FIRST_PUBLISHING_STEP)] == [
+        "actions/checkout",
+        "actions/download-artifact",
+        "actions/download-artifact",
+        "actions/download-artifact",
+        "Sign and verify locally before publishing",
+        "Set up cosign",
+    ]
+
+
+def test_a_rerun_can_use_and_replace_the_build_artifacts() -> None:
+    uploads = {
+        step["with"]["name"]: step["with"]
+        for step in jobs()["build"]["steps"]
+        if "upload-artifact" in step.get("uses", "")
+    }
+    binaries, server = uploads["binaries-${{ runner.os }}"], uploads["server-image"]
+    assert server.get("retention-days") == binaries.get("retention-days")
+    assert binaries["overwrite"]
+    assert server["overwrite"]
+
+
+def test_the_signing_job_hands_on_every_program() -> None:
+    [upload] = [
+        step["with"]
+        for step in jobs()["sign"]["steps"]
+        if "upload-artifact" in step.get("uses", "")
+    ]
+    assert upload["path"].split() == [
+        f"out/{program}/{program}-darwin_arm64" for program in PROGRAMS
+    ]
 
 
 def test_publish_takes_the_macos_programs_only_from_the_signing_job() -> None:
