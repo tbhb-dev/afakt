@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bootstrap",
+    srcs = [
+        "bootstrap.pb.go",
+        "doc.go",
+        "helpers.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/api/runtime/bootstrap/v1",
+    importpath = "github.com/containerd/containerd/api/runtime/bootstrap/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

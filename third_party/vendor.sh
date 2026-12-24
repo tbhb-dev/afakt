@@ -6,6 +6,15 @@ set -euo pipefail
 
 go mod vendor
 
+# containerd's programs report the version that go.mod requires.
+containerd=github.com/containerd/containerd/v2
+version=$(awk -v module="$containerd" '{sub(/^require[ \t]+/, "")} $1 == module && $2 ~ /^v/ && !/\/\/ indirect/ {print $2}' go.mod)
+if [[ ! $version =~ ^v[0-9][0-9A-Za-z.+-]*$ ]]; then
+  echo "go.mod needs exactly one direct requirement of $containerd, not: '$version'" >&2
+  exit 1
+fi
+printf '"""The version of containerd that go.mod requires."""\n\nCONTAINERD_VERSION = "%s"\n' "$version" >vendor/containerd.bzl
+
 # The driver gets x/tools from the rules module, while Go vendors the root pin.
 driver=$(awk '$1 == "golang.org/x/tools" {print $2}' rules/go/go.mod)
 vendored=$(awk '$1 == "#" && $2 == "golang.org/x/tools" {print $3}' vendor/modules.txt)
@@ -24,6 +33,8 @@ for dir in vendor vendor/github.com/envoyproxy/protoc-gen-validate vendor/go.tem
 done
 echo '# gazelle:map_kind go_library vendored_library //:vendor.bzl' >>vendor/BUILD.bazel
 echo 'exports_files(["modules.txt"])' >>vendor/BUILD.bazel
+# Every program in this folder goes into the guest.
+echo '# gazelle:map_kind go_binary vendored_binary //:vendor.bzl' >"vendor/$containerd/cmd/BUILD.bazel"
 
 # The plugins and rules_go's analyzer driver must share Go type identities.
 for dir in vendor/fillmore-labs.com/errortype vendor/go.temporal.io/sdk/contrib/tools/workflowcheck vendor/go.uber.org/nilaway; do

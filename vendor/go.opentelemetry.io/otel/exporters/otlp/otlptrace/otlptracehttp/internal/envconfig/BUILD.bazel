@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "envconfig",
+    srcs = ["envconfig.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/envconfig",
+    importpath = "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/envconfig",
+    visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp:__subpackages__"],
+    deps = ["//vendor/go.opentelemetry.io/otel/internal/global"],
+)
