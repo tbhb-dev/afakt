@@ -15,6 +15,11 @@ const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute 
 }
 const crumbs = Astro.props.inBand && route.breadcrumbs
 const tabs = Astro.props.inBand && route.tabs
+// The search shows the section of each result. A page at the top has none.
+const section = crumbs && crumbs.length > 1 ? {
+  "data-pagefind-meta": "section[data-section]",
+  "data-section": crumbs.slice(0, -1).map(({ label }) => label).join(" › "),
+} : {}
 const { state, updated } = Astro.props.inBand ? attributes(route.entry.data) : {}
 // A page made from data can set `header` in its frontmatter: a short note beside the date and status, and a lead below them.
 const { note, lead }: { note?: string; lead?: string } = (Astro.props.inBand && route.entry.data.header) || {}
@@ -34,7 +39,7 @@ const schema = crumbs && {
 ---
 
 {crumbs && (
-  <nav class="breadcrumbs" aria-label="Breadcrumbs">
+  <nav class="breadcrumbs" aria-label="Breadcrumbs" {...section}>
     <ol>
       {crumbs.map(({ label, href }, index) => (
         <li aria-current={index === crumbs.length - 1 ? "page" : undefined}>
