@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stats",
+    srcs = ["stats.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/cue/stats",
+    importpath = "cuelang.org/go/cue/stats",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/cuelang.org/go/internal"],
+)

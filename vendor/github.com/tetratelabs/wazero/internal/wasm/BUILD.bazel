@@ -3,8 +3,10 @@ load("//:vendor.bzl", "vendored_library")
 vendored_library(
     name = "wasm",
     srcs = [
+        "const_expr.go",
         "counts.go",
         "engine.go",
+        "exception.go",
         "func_validation.go",
         "function_definition.go",
         "global.go",
@@ -26,7 +28,6 @@ vendored_library(
         "//vendor/github.com/tetratelabs/wazero/api",
         "//vendor/github.com/tetratelabs/wazero/experimental",
         "//vendor/github.com/tetratelabs/wazero/internal/expctxkeys",
-        "//vendor/github.com/tetratelabs/wazero/internal/ieee754",
         "//vendor/github.com/tetratelabs/wazero/internal/internalapi",
         "//vendor/github.com/tetratelabs/wazero/internal/leb128",
         "//vendor/github.com/tetratelabs/wazero/internal/sys",

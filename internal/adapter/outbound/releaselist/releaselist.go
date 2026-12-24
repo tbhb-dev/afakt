@@ -60,7 +60,7 @@ var (
 // Platform locates one platform's bundle. Its Address is the registry artifact
 // that holds every bundle and .sigstore.json file, as registry/repository@sha256:…,
 // and its Digest is the bundle's own. So from one fixed reference, a host reads
-// the artifact's manifest, finds the bundle by Digest, and its signature beside it.
+// the artifact's manifest, and finds the bundle and its signature by file name.
 type Platform struct {
 	Address string `json:"address"`
 	Digest  string `json:"digest"`

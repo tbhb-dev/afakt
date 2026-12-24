@@ -141,6 +141,15 @@ genrule(
     cmd = "cp $< $@",
 )
 
+filegroup(
+    name = "cue_schemas",
+    srcs = glob(["cue/*.cue"]) + [
+        ":schema",
+        ":shared_cue_schema",
+    ],
+    visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
+)
+
 CONVERT_RULES = [
     ":node_modules/remark-gfm",
     ":node_modules/remark-parse",
@@ -335,7 +344,7 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
-    "//internal/bootstrap/worker:repo_files",
+    "//internal/bootstrap/worker/boottest:repo_files",
     "//internal/guest/rpc:repo_files",
 ]
 

@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ini",
+    srcs = [
+        "decode.go",
+        "encode.go",
+        "flavors.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/ini",
+    importpath = "cuelang.org/go/encoding/ini",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/token",
+    ],
+)

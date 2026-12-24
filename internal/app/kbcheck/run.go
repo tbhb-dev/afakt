@@ -17,14 +17,7 @@ import (
 
 // Schema evaluates the schema rules for one page.
 type Schema interface {
-	Check(page *kb.Page) []Failure
-}
-
-// Failure associates schema evidence with its declared rule.
-type Failure struct {
-	kblint.Problem
-
-	Rule kblint.Name
+	Check(page *kb.Page) []kblint.Failure
 }
 
 // Input supplies the full repository views and optional report selection.

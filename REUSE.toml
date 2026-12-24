@@ -13,6 +13,7 @@ path = [
   "internal/domain/llmprofile/testdata/fuzz/**",
   "internal/guest/proxy/testdata/fuzz/**",
   "internal/guest/rpc/testdata/fuzz/**",
+  "internal/support/cliprompt/testdata/fuzz/**",
   "internal/support/guestconn/testdata/fuzz/**",
   "internal/guest/rpc/testdata/*.bin",
   "internal/support/httphead/testdata/fuzz/**",

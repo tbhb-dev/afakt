@@ -95,7 +95,7 @@ jobs:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
           outputs=$(bash images/vm-base/built.sh --jobs=2 \
-            //cmd/afakt-workload:signed //internal/bootstrap/worker:worker_test \
+            //cmd/afakt-workload:signed //internal/bootstrap/worker/boottest:boottest_test \
             //internal/bootstrap/localworkload:localworkload_test //cmd/afakt:afakt)
           { read -r supervisor && read -r tests && read -r local_tests && read -r cli; } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
