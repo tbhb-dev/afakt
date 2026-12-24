@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "httpresponse",
+    srcs = ["writer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/cri-streaming/pkg/streaming/internal/httpresponse",
+    importpath = "k8s.io/cri-streaming/pkg/streaming/internal/httpresponse",
+    visibility = ["//vendor/k8s.io/cri-streaming/pkg/streaming:__subpackages__"],
+)

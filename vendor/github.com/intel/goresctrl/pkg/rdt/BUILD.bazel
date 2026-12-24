@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rdt",
+    srcs = [
+        "bitmask.go",
+        "config.go",
+        "ctrlmongroup.go",
+        "info.go",
+        "kubernetes.go",
+        "otel.go",
+        "prometheus.go",
+        "rdt.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/intel/goresctrl/pkg/rdt",
+    importpath = "github.com/intel/goresctrl/pkg/rdt",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/intel/goresctrl/pkg/kubernetes",
+        "//vendor/github.com/intel/goresctrl/pkg/utils",
+        "//vendor/github.com/prometheus/client_golang/prometheus",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/metric",
+        "//vendor/sigs.k8s.io/yaml",
+    ],
+)

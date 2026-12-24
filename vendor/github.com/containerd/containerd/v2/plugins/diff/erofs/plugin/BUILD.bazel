@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugin",
+    srcs = ["plugin.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/diff/erofs/plugin",
+    importpath = "github.com/containerd/containerd/v2/plugins/diff/erofs/plugin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/metadata",
+        "//vendor/github.com/containerd/containerd/v2/internal/dmverity",
+        "//vendor/github.com/containerd/containerd/v2/internal/erofsutils",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/diff/erofs",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+    ],
+)

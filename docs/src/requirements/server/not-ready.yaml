@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01make6jv2fypszzx6w4mfezen
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a service or a worker inside the server stops
+  system: server
+  shall: report that the server isn't ready
+x-afakt-reason: A server that says it's ready and can't do its work hides the problem from the people and programs that watch it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  built-in-service:
+    method: test
+    level: part
+    shows: Within a minute after the built-in Temporal, NATS, or database stops, `/readyz` answers 503 and names it.
+  rejected-workers:
+    method: test
+    level: part
+    shows: After someone deletes the Temporal namespace, `/readyz` answers 503 and names the workers once they have stopped.

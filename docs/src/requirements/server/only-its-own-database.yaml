@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01make6jtvf72tpxq9jkvncxxe
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a database has tables that afakt didn't make
+  system: server
+  shall: refuse to start, without a change to the database
+x-afakt-reason: A typing mistake in an address can lead to another program's database. Adding tables there can keep that program from starting.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-program:
+    method: test
+    level: part
+    shows: With a database that has a `schema_migrations` table of another program, the server ends with an error that says so. A dump of the database is the same as before.
+  same-table-name:
+    method: test
+    level: part
+    shows: The same happens when the other program has a table named `events`, and the error doesn't say to delete the database.
+  unrelated-tables:
+    method: test
+    level: part
+    shows: If the only table is `customers`, the server refuses it too, and doesn't add tables of its own.

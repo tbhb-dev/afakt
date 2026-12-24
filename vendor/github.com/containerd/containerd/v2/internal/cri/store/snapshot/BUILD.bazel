@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "snapshot",
+    srcs = ["snapshot.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cri/store/snapshot",
+    importpath = "github.com/containerd/containerd/v2/internal/cri/store/snapshot",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+        "//vendor/github.com/containerd/errdefs",
+    ],
+)

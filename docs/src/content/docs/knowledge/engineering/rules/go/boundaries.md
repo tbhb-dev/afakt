@@ -6,7 +6,7 @@ title: Go boundaries standard
 description: Layered, acyclic Go modules and packages with no leaked test helpers or transport dependencies.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -50,6 +50,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go standard](index.md)
 - [Repository instructions](../../../../../../../../AGENTS.md)

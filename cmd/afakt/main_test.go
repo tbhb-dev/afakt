@@ -5,7 +5,8 @@ package main_test
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,22 +16,19 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const isWindows = runtime.GOOS == "windows"
 
-type serviceLog struct {
-	Service string `json:"service"`
-	Address string `json:"address"`
-	Source  string `json:"source"`
-}
-
 func TestBinary(t *testing.T) {
-	t.Parallel()
-
 	if isWindows {
 		t.Skip("Windows cannot send SIGTERM")
 	}
+
+	// A socket's path has a limit, and Bazel's own folder is too long for it.
+	t.Setenv("TMPDIR", "/tmp")
 
 	binary := buildBinary(t)
 
@@ -62,7 +60,7 @@ func startService(
 	args = append(args, "--port=0", "--no-user-config")
 	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 -- Test binary.
 
-	cmd.Env = []string{"AFAKT_CONFIG="}
+	cmd.Env = []string{"AFAKT_CONFIG=", "HOME=" + t.TempDir()}
 
 	logs, err := cmd.StderrPipe()
 	if err != nil {
@@ -74,7 +72,7 @@ func startService(
 		t.Fatalf("start: %v", err)
 	}
 
-	checkHealth(ctx, t, args[0], json.NewDecoder(logs))
+	ended := checkHealth(ctx, t, args[0], logs)
 
 	return func() {
 		err := cmd.Process.Signal(syscall.SIGTERM)
@@ -82,7 +80,7 @@ func startService(
 			t.Fatalf("signal: %v", err)
 		}
 
-		err = cmd.Wait()
+		err = errors.Join(<-ended, cmd.Wait())
 		if err != nil {
 			t.Fatalf("exit: %v", err)
 		}
@@ -93,17 +91,13 @@ func checkHealth(
 	ctx context.Context,
 	t *testing.T,
 	service string,
-	logs *json.Decoder,
-) {
+	logs io.Reader,
+) <-chan error {
 	t.Helper()
 
-	var entry serviceLog
-
-	for entry.Address == "" {
-		err := logs.Decode(&entry)
-		if err != nil {
-			t.Fatalf("%s startup: %v", service, err)
-		}
+	entry, ended, err := testkit.AwaitTCP(logs)
+	if err != nil {
+		t.Fatalf("%s startup: %v", service, err)
 	}
 
 	if entry.Service != service || entry.Source != "--port" {
@@ -126,13 +120,15 @@ func checkHealth(
 	if err != nil {
 		t.Fatalf("health: %v", err)
 
-		return
+		return nil
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("%s health: %s", service, resp.Status)
 	}
+
+	return ended
 }
 
 func buildBinary(t *testing.T) string {

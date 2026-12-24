@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "version",
+    srcs = [
+        "doc.go",
+        "fallback.go",
+        "version.go",
+    ],
+    embedsrcs = ["info/none"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/nri/pkg/version",
+    importpath = "github.com/containerd/nri/pkg/version",
+    visibility = ["//visibility:public"],
+)

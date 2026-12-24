@@ -6,7 +6,7 @@ title: Efficiency standard
 description: Five language-neutral rules that stop repeated external calls, sleeps in item loops, and one-use lists in Python and Go.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Efficiency standard
@@ -68,7 +68,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Python standard](python/index.md)
 - [Go performance standard](go/performance.md)
 - [Go standard](go/index.md)

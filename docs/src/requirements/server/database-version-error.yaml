@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01make6jvafjzs10wwj63pkefw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a newer afakt has changed the database in a way that this version can't use
+  system: server
+  shall: refuse to start with an error that says which version the database needs
+x-afakt-reason: Someone who goes back to an older version has to know whether to update afakt or to restore the database.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  both-databases:
+    method: test
+    level: part
+    shows: With a higher version number in an SQLite or a PostgreSQL database, the error says that a newer afakt has changed the database, and has both version numbers.

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugin",
+    srcs = ["annotations.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/nri/pkg/plugin",
+    importpath = "github.com/containerd/nri/pkg/plugin",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/containerd/nri/pkg/api"],
+)
