@@ -34,6 +34,7 @@ const quickLimit = 300 * time.Millisecond
 var (
 	errRaw = errors.New("hunter2") // What the registry or the client said.
 
+	_ error = (*fs.PathError)(nil)
 	_ error = (*url.Error)(nil)
 	_ error = (*errcode.ErrorResponse)(nil)
 	_ error = (*net.DNSError)(nil)

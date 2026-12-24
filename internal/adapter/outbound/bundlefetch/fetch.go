@@ -141,7 +141,6 @@ func (f Fetcher) repository(address string) (*remote.Repository, error) {
 	var client auth.Client
 
 	client.Client, client.Cache = &web, auth.NewCache()
-	client.Header = http.Header{"User-Agent": {"afakt"}}
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
 	return repo, nil
@@ -178,6 +177,7 @@ func save(
 	hash := sha256.New()
 	size, readErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(body, desc.Size+1))
 	actual := fmt.Sprintf("sha256:%x", hash.Sum(nil))
+
 	if readErr != nil {
 		err = registryhttp.Classify(ctx, readErr)
 	}
