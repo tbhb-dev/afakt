@@ -1,40 +1,33 @@
 ---
-type: Standard
-id: markdown-links
-practice: software-development
+type: Guide
 title: Markdown links
-description: How the Markdown link check resolves relative and in-page links, and how exclusions work.
-status: active
-owner: tools
-updated: "2026-12-24"
+description: What the link checks look at, how to link to GitHub, and how exclusions work.
+x-afakt-id: 01mamewh80fverm4st47sdj77z
+x-afakt-guide-status: approved
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T17:18:00Z"
 ---
 
 # Markdown links
 
-## Purpose
+The [rules for Markdown links](../../../../../rules/engineering/markdown-links.yaml) say what a link has to lead to. This page describes the programs that check it.
 
-Readers can follow references.
+## Relative links
 
-## Scope
+`//:rumdl_test` checks the links and headings in every tracked Markdown file. `//docs:links_test` checks each link on the built site.
 
-Relative links in tracked Markdown, and links to GitHub in the docs.
-
-## Rules
-
-| ID | Level | Rule | Reason | `enforced_by` |
-| --- | --- | --- | --- | --- |
-| `markdown-links-001` | `must` | Link to an existing path and heading. | Readers can follow references. | Pull request review |
-| `markdown-links-002` | `must` | Link to a file or folder on GitHub at an exact commit. | A branch or a tag can move, and then the link shows something other than what the writer read. | `//docs:pinned_links_test` |
-
-## How it's checked
-
-`//repo/tests:markdown_links_test` runs in `//:baseline_tests`, which `//:all` includes. It asks Git for the tracked files and reads every tracked `.md` file. A relative link has to point at a tracked file or directory. The check drops a `?query` from the destination before the lookup. It splits the destination at the first `#` and the first `?` before it decodes percent escapes, so `%23` and `%3F` in a name remain part of the name. A `#fragment` on a link to another file fails, so link to the file only. External links pass unchecked: a destination that starts with `scheme://` or `//`, or with `mailto:` or `tel:`. Any other colon belongs to a relative path: the check looks up `C:foo` and `notes:2026.md` as files. The check ignores code spans, fenced code blocks, indented code blocks, and frontmatter. An indented block starts after a blank line outside a list item, and ends at the next line with fewer than four spaces of indent. Network access stays off.
-
-### Links to GitHub
+## Links to GitHub
 
 `//docs:pinned_links_test` reads each page and YAML file under `docs/src`, including the frontmatter. It fails on a link to a file or folder on GitHub without a full commit. A branch and a tag both fail. To get the full link, press `y` on the file's page on GitHub.
 
 For a file in this repository, use a relative link. The site turns it into a link to the file on `main`.
+
+## The checker of the rules module
+
+Repositories that use the rules module get a checker with it, `@afakt_rules//repo/tests:markdown_links_test`. In afakt it reads `rules/` alone, and `--advisory` makes it report without failing.
+
+This checker asks Git for the tracked files and reads every tracked `.md` file. A relative link has to point at a tracked file or directory. Before the lookup, the check drops a `?query` from the destination. It splits the destination at the first `#` and the first `?` before it decodes percent escapes, so `%23` and `%3F` in a name remain part of the name. A `#fragment` on a link to another file fails, so link to the file only. External links pass unchecked: a destination that starts with `scheme://` or `//`, or with `mailto:` or `tel:`. Any other colon belongs to a relative path: the check looks up `C:foo` and `notes:2026.md` as files. Code spans, fenced code blocks, indented code blocks, and frontmatter don't count. An indented block starts after a blank line outside a list item, and ends at the next line with fewer than four spaces of indent. Network access stays off.
 
 ### Anchors
 
@@ -65,14 +58,6 @@ The file `.markdown-links.toml` sits at the repository root and lists exclusions
 - A destination of `/README.md` passes, because the check reads a leading slash as the repository root.
 - Tracked symlinks that point outside the repository, dangling tracked symlinks and deleted non-Markdown targets pass, because the check compares each destination with the names Git lists.
 - The repository's root `rumdl` exclusion silences all Markdown lint under `repo/tests/testdata/markdown_links`.
-- The Windows unit tests don't enforce links in the real repository, because `markdown_links_test` in `repo/tests/BUILD.bazel` (lines 268 to 283) is incompatible with Windows.
+- The Windows unit tests don't enforce links in the real repository, because `markdown_links_test` in `repo/tests/BUILD.bazel` is incompatible with Windows.
 - Exclusion globs have no cap. A broad glob hides every failing link under it. Review each glob when you add it.
 - The code-span suppression is wider than CommonMark. An opening run of two backticks closed by one backtick hides an intervening link, and unmatched backticks across paragraphs hide links.
-
-## Exceptions
-
-No other exceptions apply.
-
-## Related
-
-[Repository standards](../../../../../rules/engineering/standards.yaml)

@@ -1,0 +1,105 @@
+---
+type: Rules
+title: Bazel
+description: Generated build files, separate Go and Python packages, bounded tests, and hard run and CI time limits.
+x-afakt-id: 01mamewh68e94a0km7rbyktagt
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every `BUILD.bazel` and `.bzl` file, test target, CI workflow job, and agent build run in this repository, whatever the language.
+x-afakt-rules:
+  bazel-001:
+    level: must
+    rule: Generate `BUILD.bazel` files with Gazelle, and commit the regenerated output with the source change that needs it.
+    reason: Generated files match their sources, so a stale file never hides a dependency.
+    verification:
+      - method: test
+        program: //:gazelle_go
+        shows: With `-mode=diff`, Gazelle proposes no change to a `BUILD.bazel` file for the Go packages of the root module.
+      - method: test
+        program: //:gazelle.check
+        shows: Gazelle proposes no change for the JavaScript and TypeScript packages either.
+      - method: inspection
+        shows: In `rules/go`, `bazel run //:gazelle -- -mode=diff` proposes no change.
+      - method: inspection
+        shows: Where Gazelle leaves a `BUILD.bazel` file alone, as with `gazelle:ignore` and in the other modules below `rules/`, the targets have the sources and imports of the package.
+  bazel-002:
+    level: must
+    rule: Keep Go and Python targets in separate Bazel packages.
+    reason: A Go-only change then never triggers a Python test, and the reverse.
+    verification:
+      - method: inspection
+        shows: No changed `BUILD.bazel` file declares a Go target beside a Python one.
+  bazel-003:
+    level: must
+    rule: Declare each test target for one package's tests, and don't add a catch-all test target or test suite that gathers unrelated tests.
+    reason: A narrow target keeps affected-test selection precise.
+    verification:
+      - method: inspection
+        shows: The test files of each new test target belong to the package of its `BUILD.bazel` file, and a changed `test_suite` has only tests from there.
+  bazel-004:
+    level: must
+    rule: Don't create a package named `core` or `shell`.
+    reason: These names describe no subject, so unrelated code collects in them.
+    verification:
+      - method: inspection
+        shows: The folder of each new `BUILD.bazel` file has neither of the two names.
+  bazel-005:
+    level: must
+    rule: Let each test finish inside the Bazel timeout class it declares, from short (60 seconds) up to eternal (900 seconds).
+    reason: A hung test fails fast, and each test declares a class that fits its run time.
+    verification:
+      - method: test
+        program: bazel test
+        shows: Bazel stops and fails a test that takes longer than `--test_timeout` in `.bazelrc` allows for its class.
+  bazel-006:
+    level: must
+    rule: Keep the number of test files that depend on each source module at or below the recorded test-reach budget, and lower the budget when a count falls.
+    reason: A module that fewer tests depend on triggers fewer reruns when it changes.
+    verification:
+      - method: inspection
+        shows: For each source module in the change, `bazel query` finds no more dependent test files than the budget on record, and a lower count has replaced the old budget.
+  bazel-007:
+    level: must
+    rule: Keep function complexity at or below 15 in every language, the ceiling that the Go standard and the Python checks set.
+    reason: Shallow functions are quick to test and to review.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`gocognit` and `cyclop`, with limits of 15 or lower, accept every Go function in the root module."
+      - method: test
+        program: //:hooks_test
+        shows: The `C901` check of Ruff, with its limit of 15, accepts every function in the changed Python files, `rules/` included.
+      - method: inspection
+        shows: With a limit of 15, `noExcessiveCognitiveComplexity` of Biome accepts the changed TypeScript and JavaScript, and `gocognit` accepts the changed Go code in `rules/go`.
+      - method: inspection
+        shows: A changed function in shell or Starlark has at most 14 conditions and loops.
+  bazel-008:
+    level: must
+    rule: Don't raise a ceiling or budget in a `BUILD.bazel` file (test-reach, complexity, size) to make a check pass. Cut the dependent tests or the size instead, or record a design reason in the same pull request.
+    reason: A ceiling that moves down alone stops quality from eroding.
+    verification:
+      - method: inspection
+        shows: Each number for test reach, complexity, or size in a changed `BUILD.bazel` file is the old one or lower, or the pull request explains the design behind the higher one.
+  bazel-009:
+    level: must
+    rule: Set a timeout of at most 90 minutes on each CI job.
+    reason: A stuck job releases the runner.
+    verification:
+      - method: inspection
+        shows: In `.github/workflows/`, each job with `steps` has `timeout-minutes` too, with a number up to 90.
+  bazel-010:
+    level: must
+    rule: Run CI checks through `bazel test`, and keep every other `run:` step of a workflow, except one `bazel build` or `bazel fetch` command, on the list in `.github/outside-bazel.yml`.
+    reason: Bazel caches test results, so CI repeats only the checks that a change affects.
+    verification:
+      - method: test
+        program: //:outside_bazel_test
+        shows: Each `run:` step is one Bazel command that tests, builds, or fetches, or the list has it with a reason, and the list has no entry without its step.
+      - method: inspection
+        shows: No `uses:` step of a workflow lints, scans, or tests the code by itself.
+  bazel-011:
+    level: must
+    rule: Run `bazel test` in CI under a hard timeout shorter than the job limit.
+    reason: Bazel reports failures before the job ends.
+    verification:
+      - method: inspection
+        shows: Each workflow step with `bazel test` stops the command by itself, with `timeout`, `hang-watchdog.ps1`, or its own `timeout-minutes`, in less time than the job has.

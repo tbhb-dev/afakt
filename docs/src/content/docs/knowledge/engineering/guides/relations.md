@@ -1,29 +1,19 @@
 ---
-type: Standard
-id: relations
-practice: software-development
+type: Guide
 title: Page and record relations
 description: How to express typed links in document metadata.
-status: active
-owner: tools
-updated: "2026-12-24"
+x-afakt-id: 01mamewh9resjrkzv1snz6r833
+x-afakt-guide-status: approved
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T17:18:00Z"
 ---
 
 # Page and record relations
 
-## Purpose
+The [relations rule](../../../../../rules/engineering/relations.yaml) says to declare each relation once. This page says how to write one, and lists the relations.
 
-Tools can find related documents and check that their links make sense.
-
-## Scope
-
-Markdown pages and YAML records in the knowledge base.
-
-## Rules
-
-| ID | Level | Rule | Reason | `enforced_by` |
-| --- | --- | --- | --- | --- |
-| `relations-001` | `must` | Declare a named relation once, on the document that refers to its target. | Tools can derive the reverse relationship. | `//docs:cue_test` and pull request review |
+## Write a relation
 
 Use `x-afakt-relations` with a list of distinct targets under each relation name.
 
@@ -33,19 +23,25 @@ x-afakt-relations:
   derived-from: [../../rfcs/0001-example/index.md]
 ```
 
-Resolve file targets relative to the referring file. The shorthand `.` selects its directory's `index.md`, `..` selects the parent's, and `../..` selects the grandparent's. Specify the file explicitly for other directories.
+Resolve file targets relative to the referring file. The shorthand `.` selects its directory's `index.md`, `..` selects the parent's, and `../..` selects the grandparent's. Specify the file explicitly for other directories. Use an external HTTPS URL only when the relation permits URL targets. Refer to repository pages by path.
 
-Use an external HTTPS URL only when the relation permits URL targets. Refer to repository pages by path.
+## Choose the direction
 
 Choose the direction from the source type in the table. A procedure refers to its process, and a control refers to the threat it mitigates. Describe details of individual links in the body. A retired document may refer to its replacement. For security pages, the terminal status is `deprecated`.
 
 On a trust boundary, `goes-from` names the side that opens the connection, and `goes-to` names the side that the connection goes to. The data can move in either direction. For example, a command goes from the user's account to the registry, although the images come back.
 
-A requirement with parts is met when all its parts are met. Use `derived-from` to identify why a document exists. Use `sources` for material the author consulted, `x-afakt-code` and `x-afakt-tests` for code and evidence, and ordinary Markdown links for references in prose.
+If a requirement has parts, afakt meets it by meeting every part.
 
-## How it's checked
+Use `derived-from` to identify why a document exists. Use `sources` for material the author consulted, `x-afakt-code` and `x-afakt-tests` for code and evidence, and ordinary Markdown links for references in prose.
 
-CUE validates the names and target formats. The following registry identifies the source and target types of each relation. A relation may limit a source to one target.
+## Registry of relations
+
+CUE validates the names and target formats. The following registry identifies the source and target types of each relation. A relation may limit a source to one target. The table repeats the wording of `docs/cue/relations.cue`, and `//docs:records_test` compares the two.
+
+<!-- vale ai-tells-experimental.PassiveVoice = NO -->
+<!-- vale Google.Will = NO -->
+<!-- vale project.Adverbs = NO -->
 
 | Relation | Meaning | Reverse label | Source | Target | One target |
 | --- | --- | --- | --- | --- | --- |
@@ -85,10 +81,6 @@ CUE validates the names and target formats. The following registry identifies th
 | `goes-from` | goes from | Starts here | Trust Boundary | Trust Zone | Yes |
 | `goes-to` | goes to | Ends here | Trust Boundary | Trust Zone | Yes |
 
-## Exceptions
-
-A type may require a relation or restrict targets further. Controls must name at least one local threat. A former name of a term is a retired term alias, and `alias-of` names the current term.
-
-## Related
-
-- [Frontmatter reference](frontmatter.md)
+<!-- vale ai-tells-experimental.PassiveVoice = YES -->
+<!-- vale Google.Will = YES -->
+<!-- vale project.Adverbs = YES -->
