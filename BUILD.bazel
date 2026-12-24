@@ -269,6 +269,7 @@ pytest_test(
     srcs = [
         ".github/actions/affected-targets/action.yml",
         ".github/release/bundle.py",
+        ".github/release/latest-build.sh",
         ".github/release/prune.py",
         ".github/release/prune_bases.py",
         ".github/release/push-built.sh",
@@ -370,6 +371,7 @@ sh_test(
     srcs = [".github/release/images_test.sh"],
     args = ["$(rootpath //images/vm-base:program_packages)"],
     data = [
+        ".github/release/latest-build.sh",
         ".github/release/module_signatures.py",
         ".github/release/prepare-vm-base.sh",
         ".github/release/push-built.sh",
