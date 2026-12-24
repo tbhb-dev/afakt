@@ -5,8 +5,9 @@ package docs
 
 import "list"
 
-if frontmatter.type == "Index" {
+pages: "Index": {
 	frontmatter: {
+		type: "Index"
 		sidebar!: label!: "Overview"
 		status: "draft" | "stable" | "deprecated"
 	}
