@@ -13,6 +13,7 @@ import (
 	"net"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -288,9 +289,13 @@ func TestExecSlowReader(t *testing.T) {
 		commands = append(commands, running{exec, done})
 	}
 
+	// The guest drops a tunnel that nobody reads for 2 seconds, so none may wait for its turn.
+	var readers sync.WaitGroup
 	for _, command := range commands {
-		checkExec(t, command.exec, command.done, bulk, nil, 0, &code)
+		readers.Go(func() { checkExec(t, command.exec, command.done, bulk, nil, 0, &code) })
 	}
+
+	readers.Wait()
 
 	err := <-stuck
 	if err == nil {
