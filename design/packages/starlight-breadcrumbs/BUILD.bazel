@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 
 # gazelle:ignore
@@ -21,4 +22,11 @@ npm_package(
         "package.json",
     ],
     visibility = ["//visibility:public"],
+)
+
+js_test(
+    name = "breadcrumbs_test",
+    size = "small",
+    data = ["middleware.mjs"],
+    entry_point = "middleware.test.mjs",
 )
