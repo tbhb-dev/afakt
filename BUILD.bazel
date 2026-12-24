@@ -3,7 +3,7 @@
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_files", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
@@ -642,17 +642,26 @@ VALE_PACKAGES = {
     "write-good": "@vale_write_good//file",
 }
 
+VALE_INCLUDE = [
+    "*.md",
+    "*.mdx",
+    "docs/src/constraints/*.yaml",
+    "docs/src/needs/*.yaml",
+    "docs/src/requirements/*.yaml",
+]
+
 vale_test(
     name = "vale_test",
     srcs = [":all_files"],
-    include = [
-        "*.md",
-        "*.mdx",
-        "docs/src/constraints/*.yaml",
-        "docs/src/needs/*.yaml",
-        "docs/src/requirements/*.yaml",
-    ],
+    include = VALE_INCLUDE,
     # Pages with alerts from before the check could fail. The list only shrinks.
+    baseline = ".vale/alerts.txt",
+    packages = VALE_PACKAGES,
+)
+
+vale_files(
+    name = "vale_files",
+    include = VALE_INCLUDE,
     baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
 )
@@ -661,6 +670,14 @@ vale_sync(
     name = "vale_sync",
     config = ".vale.ini",
     packages = VALE_PACKAGES,
+)
+
+alias(
+    name = "prek",
+    actual = select({
+        "@platforms//os:macos": "@prek_mac//:prek",
+        "//conditions:default": "@prek_linux//:prek",
+    }),
 )
 
 sh_test(
@@ -800,6 +817,46 @@ sh_test(
         "manual",
         "no-sandbox",
     ],
+)
+
+config_setting(
+    name = "linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+pytest_test(
+    name = "hooks_refuse_test",
+    srcs = [
+        ".github/test_hooks_refuse.py",
+        ".gitleaks.toml",
+        ".pre-commit-config.yaml",
+        ".vale.ini",
+    ] + glob(
+        [".vale/**"],
+        exclude = [
+            ".vale/Google/**",
+            ".vale/ai-tells/**",
+            ".vale/ai-tells-experimental/**",
+            ".vale/proselint/**",
+            ".vale/write-good/**",
+        ],
+    ),
+    args = [".github/test_hooks_refuse.py"],
+    coverage = None,
+    path_tools = [
+        ":gitleaks_history",
+        ":prek",
+        ":vale_files",
+        "@afakt_rules//lint:gitleaks_text",
+    ],
+    target_compatible_with = select({
+        ":linux_x86_64": [],
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
 )
 
 sh_test(

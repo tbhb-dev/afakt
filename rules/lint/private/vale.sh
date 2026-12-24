@@ -7,7 +7,7 @@
 # archives under $XDG_CACHE_HOME/vale/packages, named so they sort in the
 # order the rule was given them (NNN/<name>.zip).
 #
-# Usage: vale.sh CONFIG [--baseline FILE] [--include PATTERN]...
+# Usage: vale.sh CONFIG [--allow-empty] [--baseline FILE] [--include PATTERN]...
 #
 # Every alert fails, a warning too. FILE lists the files that had alerts when
 # the check started to fail, as "COUNT PATH" lines. Such a file fails when it
@@ -26,10 +26,15 @@ set -euo pipefail
 
 config=$1
 shift
+allow_empty=
 baseline=/dev/null
 includes=()
 while (($#)); do
   case $1 in
+  --allow-empty)
+    allow_empty=1
+    shift
+    ;;
   --baseline)
     baseline=$PWD/$2
     shift 2
@@ -59,6 +64,10 @@ while IFS= read -r -d '' file; do
   done
 done <"$listing"
 if [[ -z ${files[0]+set} ]]; then
+  if [[ -n $allow_empty ]]; then
+    echo "vale: no page to check"
+    exit 0
+  fi
   echo "vale: no files match ${includes[*]-}, so nothing was checked" >&2
   exit 1
 fi

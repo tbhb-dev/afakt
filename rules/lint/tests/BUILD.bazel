@@ -227,6 +227,18 @@ pytest_test(
 )
 
 pytest_test(
+    name = "vale_files_test",
+    srcs = ["//:repo_files"],
+    args = ["lint/tests/unit/private/test_check_vale_files.py"],
+    coverage = ["lint.private.check_vale_files"],
+    path_tools = ["@afakt_rules_git//:git"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+pytest_test(
     name = "worktree_env_hook_test",
     srcs = ["//:repo_files"],
     args = ["lint/tests/test_worktree_env_hook.py"],

@@ -29,7 +29,7 @@ load("//lint/private:required_status_checks.bzl", _required_status_checks_test =
 load("//lint/private:reuse.bzl", _reuse_test = "reuse_test")
 load("//lint/private:shell.bzl", _shellcheck_test = "shellcheck_test", _shfmt_test = "shfmt_test")
 load("//lint/private:tree_check.bzl", _tree_check_test = "tree_check_test")
-load("//lint/private:vale.bzl", _vale_sync = "vale_sync", _vale_test = "vale_test")
+load("//lint/private:vale.bzl", _vale_files = "vale_files", _vale_sync = "vale_sync", _vale_test = "vale_test")
 
 actionlint_test = _actionlint_test
 ast_grep_lint = _ast_grep_lint
@@ -57,6 +57,7 @@ shellcheck_test = _shellcheck_test
 shfmt_test = _shfmt_test
 tombi_test = _tombi_test
 tree_check_test = _tree_check_test
+vale_files = _vale_files
 vale_sync = _vale_sync
 vale_test = _vale_test
 zizmor_test = _zizmor_test

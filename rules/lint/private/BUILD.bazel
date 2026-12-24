@@ -13,6 +13,7 @@ exports_files([
     "check_closing_references.py",
     "check_markdown_wrap.py",
     "check_trailing_newline.py",
+    "check_vale_files.py",
     "git_read.py",
     "gitleaks_guard.py",
     "instruction_budgets.py",
@@ -31,6 +32,7 @@ exports_files([
     "shell_select.sh",
     "tree_check.sh.tpl",
     "vale.sh",
+    "vale_files.sh.tpl",
     "vale_sync.sh.tpl",
 ])
 
@@ -101,6 +103,8 @@ bzl_library(
     visibility = ["//lint:__subpackages__"],
     deps = [
         ":tree_check",
+        "//runtime:defs",
+        "//shell:defs",
         "@bazel_skylib//lib:shell",
     ],
 )
