@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,7 +22,8 @@ import (
 )
 
 // localFolder makes the folder of the workload "one". The returned function
-// drops the owner lock, as a supervisor's end does.
+// drops the owner lock, as a supervisor's end does. Only the test's own goroutine
+// calls it, and the cleanup does so if the test didn't.
 func localFolder(t *testing.T) (Provider, func()) {
 	t.Helper()
 
@@ -46,7 +48,14 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(files.Create(path))
 	lock, err := files.TryLock(path, files.Exclusive)
 	check(err)
-	t.Cleanup(func() { _ = lock.Close() })
+
+	end := sync.OnceFunc(func() {
+		err := lock.Unlock()
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(end)
 
 	var record boot
 
@@ -56,7 +65,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
 
-	return provider, func() { check(lock.Unlock()) }
+	return provider, end
 }
 
 // Only a lost workload is discarded, and asking about one removes nothing.
@@ -170,7 +179,9 @@ func TestDiscardYoungFolder(t *testing.T) {
 }
 
 // acceptStop answers one request as a supervisor does, then ends.
-func acceptStop(listener net.Listener, end func()) {
+func acceptStop(listener *net.UnixListener, end func()) {
+	_ = listener.SetDeadline(time.Now().Add(stopLimit))
+
 	conn, err := listener.Accept()
 	if err != nil {
 		return
@@ -201,14 +212,7 @@ func TestAdopt(t *testing.T) {
 			t.Parallel()
 
 			provider, handle, end := adoptedGuest(t)
-
-			var err error
-
-			if test.stop == nil {
-				end()
-			} else {
-				err = test.stop(handle, t.Context())
-			}
+			err := end(test.stop)
 
 			if !errors.Is(err, test.want) || !handle.exited(stopLimit) {
 				t.Fatalf("the guest didn't end: %v", err)
@@ -224,8 +228,11 @@ func TestAdopt(t *testing.T) {
 	}
 }
 
-// adoptedGuest adopts the workload "one", whose supervisor ends after one stop.
-func adoptedGuest(t *testing.T) (Provider, *guest, func()) {
+// adoptedGuest adopts the workload "one". The returned function ends its
+// supervisor: after one call to stop, or as a crash does if stop is nil.
+func adoptedGuest(t *testing.T) (
+	Provider, *guest, func(stop func(*guest, context.Context) error) error,
+) {
 	t.Helper()
 
 	provider, end := localFolder(t)
@@ -234,7 +241,7 @@ func adoptedGuest(t *testing.T) (Provider, *guest, func()) {
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
-		return provider, new(guest), end
+		return provider, new(guest), nil
 	}
 
 	t.Cleanup(func() { _ = listener.Close() })
@@ -245,22 +252,33 @@ func adoptedGuest(t *testing.T) (Provider, *guest, func()) {
 	if err != nil || !ok {
 		t.Fatal(err)
 
-		return provider, new(guest), end
+		return provider, new(guest), nil
 	}
 
-	go acceptStop(listener, end)
+	return provider, handle, func(stop func(*guest, context.Context) error) error {
+		if stop == nil {
+			end()
 
-	return provider, handle, end
+			return nil
+		}
+
+		stopped := make(chan error, 1)
+		go func() { stopped <- stop(handle, t.Context()) }()
+
+		acceptStop(listener, end)
+
+		return <-stopped
+	}
 }
 
 // A deletion that fails says so, and the next one removes the rest.
 func TestDeleteReportsFilesLeft(t *testing.T) {
 	t.Parallel()
 
-	provider, handle, _ := adoptedGuest(t)
+	provider, handle, end := adoptedGuest(t)
 	unlock := undeletable(t, handle.dir)
 
-	checkFilesLeft(t, handle.Kill(t.Context()), handle.dir)
+	checkFilesLeft(t, end((*guest).Kill), handle.dir)
 	checkFilesLeft(t, handle.Kill(t.Context()), handle.dir)
 	unlock()
 

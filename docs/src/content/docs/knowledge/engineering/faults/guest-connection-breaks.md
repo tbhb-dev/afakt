@@ -61,7 +61,7 @@ A call that was waiting returns `no answer from the guest: guest session ended`.
 
 ### What afakt does
 
-It closes every tunnel. The reader of a command still gets the output that had arrived, and the exit status if that came in time. The supervisor's code would accept a new connection from the same guest, but the guest doesn't make one yet.
+It closes every tunnel. The reader of a command still gets the output that had arrived, and the exit status if that came in time. Nothing replaces the session: a guest has no code for that yet, and once a session has opened its control stream, the supervisor refuses every other one for that workload.
 
 ### What to do
 

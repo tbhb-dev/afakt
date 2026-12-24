@@ -51,7 +51,7 @@ None.
 
 ## Detection
 
-The error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`. The second one also appears for a program with a wrong signature, or one that other users can change. The version may be right in that case, and the error doesn't say so.
+The error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`. The second one also appears for a program with a wrong signature, or one that other users can change. The version may be right in that case, and the error doesn't say so. On Windows, this error always comes, because afakt can't end the tool together with its child processes there.
 
 ## Handling
 

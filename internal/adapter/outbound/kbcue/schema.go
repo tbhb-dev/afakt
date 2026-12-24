@@ -17,7 +17,6 @@ import (
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/parser"
 
-	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
@@ -27,6 +26,7 @@ const typesFile = "docs/frontmatter.schema.json"
 var ErrSchema = errors.New("invalid schema")
 
 // Schema holds a compiled knowledge base schema package and its dispatch tables.
+// It is not safe for concurrent use, so each worker compiles its own.
 type Schema struct {
 	ctx            *cue.Context
 	generic        cue.Value
@@ -180,7 +180,3 @@ func extractMap(root cue.Value, field string) (map[string]cue.Value, error) {
 
 // RecordFolders returns the sorted record folder names declared by the schema.
 func (s *Schema) RecordFolders() []string { return slices.Clone(s.recordFolders) }
-
-// Check evaluates one page against its selected schema.
-// Page/record evaluation and diagnostic translation are added separately.
-func (*Schema) Check(*kb.Page) []kblint.Failure { return nil }

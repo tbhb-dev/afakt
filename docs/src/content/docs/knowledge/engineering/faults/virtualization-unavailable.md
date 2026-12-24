@@ -53,10 +53,12 @@ The start fails. The error says what's missing and what to do about it:
 
 | System | Error |
 | --- | --- |
-| Linux | `cloud-hypervisor is unavailable: no access to /dev/kvm: add your user to the kvm group, then log in again` |
-| Linux | `cloud-hypervisor is unavailable: can't open /dev/kvm: turn on virtualization in the firmware` |
+| Linux | `cloud-hypervisor is unavailable: no access to /dev/kvm: add your user to the kvm group, then log in again (a user service also needs the user manager restarted)` |
+| Linux | `cloud-hypervisor is unavailable: can't open /dev/kvm: turn on virtualization in the firmware, or nested virtualization for a VM, and load the kvm module` |
 | Windows | `hcs is unavailable: add this account to Hyper-V Administrators` |
 | Windows | `hcs is unavailable: turn Hyper-V on, in Windows Pro or Enterprise` |
+
+On Linux, the same error also comes when a program is missing (`install afakt-workload`) or `the sandbox can't run`. Virtualization isn't the problem then.
 
 On a Mac, afakt has no such check. There, it would look like [a workload that fails to start](guest-boot-fails.md).
 
