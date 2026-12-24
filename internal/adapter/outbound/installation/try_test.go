@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package installation_test
+
+import (
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/driver/programs/host"
+)
+
+// A script stands for a program, so that no test starts a copy of itself.
+type script struct {
+	body string
+	mode os.FileMode
+}
+
+func (s script) write(t *testing.T, path string) {
+	t.Helper()
+	write(t, path, "#!/bin/sh\n"+s.body+"\n")
+	check(t, os.Chmod(path, s.mode))
+}
+
+// try makes a version from scripts, and returns the error of its trial.
+func try(t *testing.T, scripts map[string]script) string {
+	t.Helper()
+
+	inst := install(t)
+	folder := inst.Folder("v1")
+	check(t, os.MkdirAll(filepath.Join(folder, "a folder"), folderMode))
+
+	for name, script := range scripts {
+		if script.mode != 0 {
+			script.write(t, filepath.Join(folder, name))
+		}
+	}
+
+	err := inst.TryPrograms(t.Context(), "v1")
+	if err != nil {
+		return strings.ReplaceAll(err.Error(), folder, "FOLDER")
+	}
+
+	return ""
+}
+
+func TestTryPrograms(t *testing.T) {
+	t.Parallel()
+
+	const afakt, workload, more = "afakt", "afakt-workload", "afakt-more"
+
+	if (host.Driver{}).Executable(afakt) != afakt {
+		t.Skip("a shell script is no program here")
+	}
+
+	works, missing := script{"echo v1", programMode}, script{"", 0}
+
+	for name, test := range map[string]struct {
+		change map[string]script
+		want   string
+	}{
+		"complete": {nil, ""},
+		"one more": {map[string]script{more: {`[ "$*" = --version ] && echo v1`, programMode}}, ""},
+		"one more with a wrong answer": {
+			map[string]script{more: {"echo v2", programMode}},
+			`afakt-more of v1: it gives another version: "v2\n"`,
+		},
+		"one more with a line after its version": {
+			map[string]script{more: {"echo v1; echo more", programMode}},
+			`afakt-more of v1: it gives another version: "v1\nmore\n"`,
+		},
+		"broken afakt": {
+			map[string]script{afakt: {"echo v1; echo no memory >&2; exit 3", programMode}},
+			"afakt of v1: try FOLDER/afakt: exit status 3: no memory",
+		},
+		"no afakt": {
+			map[string]script{afakt: missing}, "afakt of v1: it's missing or can't run",
+		},
+		"no afakt-workload": {
+			map[string]script{workload: missing}, "afakt-workload of v1: it's missing or can't run",
+		},
+		"afakt-workload without its execute bit": {
+			map[string]script{workload: {works.body, fileMode}},
+			"afakt-workload of v1: it's missing or can't run",
+		},
+	} {
+		// Starting afaktup or the README, or the folder beside them, fails each case.
+		scripts := map[string]script{
+			afakt: works, workload: works,
+			"afaktup": {"exit 1", programMode}, "README": {"exit 1", fileMode},
+		}
+		maps.Copy(scripts, test.change)
+
+		if got := try(t, scripts); got != test.want {
+			t.Errorf("%s: %q, want %q", name, got, test.want)
+		}
+	}
+}
+
+func TestTryProgramsWithoutVersion(t *testing.T) {
+	t.Parallel()
+
+	err := install(t).TryPrograms(t.Context(), "v1")
+	if err == nil || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "of v1") {
+		t.Errorf("a version that isn't installed: %v", err)
+	}
+}

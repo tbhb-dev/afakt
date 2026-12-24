@@ -6,6 +6,7 @@
   },
   "dependencies": {
     "@afakt/starlight-links": "workspace:*",
+    "@afakt/starlight-theme": "workspace:*",
     "yaml": "2.9.1"
   }
 }

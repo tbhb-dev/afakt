@@ -9,7 +9,9 @@ repo_files()
 go_library(
     name = "kbcue",
     srcs = [
+        "cause.go",
         "check.go",
+        "rule.go",
         "schema.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
@@ -23,6 +25,7 @@ go_library(
         "//vendor/cuelang.org/go/cue/cuecontext",
         "//vendor/cuelang.org/go/cue/errors",
         "//vendor/cuelang.org/go/cue/parser",
+        "//vendor/cuelang.org/go/cue/token",
     ],
 )
 
