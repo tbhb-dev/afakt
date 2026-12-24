@@ -30,7 +30,7 @@ It isn't a container image. A [container image](container-images.md) has the too
 
 - **It decides what the guest can do.** Networking, [Landlock](container-hardening.md), and [process identity](process-identity.md) all need features that a ready-made kernel often doesn't have.
 - **It has to be the right one.** Somebody who can change the kernel or the base controls all containers of each workload that boots from it. To prevent that, afakt signs the images and the host checks them.
-- **It changes on its own schedule.** An installed afakt keeps the image that it was tested with, whatever comes out later. A fix in the kernel gets to a person's machine with an update of afakt.
+- **It changes on its own schedule.** An installed afakt keeps the image that its tests used, whatever comes out later. A fix in the kernel gets to a person's machine with an update of afakt.
 
 [Workload model](model.md) defines the other terms on this page.
 
@@ -138,7 +138,7 @@ Most kernel features are part of the kernel binary. What only some workloads use
 - **The kernel or the pack has to have everything that `dockerd` loads.** In a test on another kernel, version 29.10 loaded these modules at its start: `bridge`, `llc`, `stp`, `nf_conntrack`, `nf_defrag_ipv4`, `nf_defrag_ipv6`, `nf_nat`, `nf_tables`, `nfnetlink`, `nft_chain_nat`, `nft_compat`, `x_tables`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_set`, `ip_set`, `xfrm_algo`, `xfrm_user`, and two for CRC32C checksums.
 - **The KVM modules load only if the virtual CPU offers the feature.** [VM hardening](vm-hardening.md) says why the host shouldn't offer it.
 - **Each boot loads the packs that the host names, and then sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that at each boot: it tries to load a module again, and continues only if the kernel refuses.
-- **The guest always needs `fuse`.** Only a workload with Docker gets `docker`. If the host names no packs, all of them load.
+- **The guest always needs `fuse`.** Only a workload with Docker gets `docker`, and the guest loads every pack if the host doesn't specify any.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has one certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
 
 ## Base
@@ -180,8 +180,8 @@ The command line gives `/init` the following information in advance:
 | `console=NAME` | The console of the target |
 | `panic=1` | Restart one second after a kernel panic. The hypervisor turns a restart into an end |
 | `afakt.ID=BYTES` | The size of the disk with this ID |
-| `afakt.scratch.blank=1` | The host found no data on the scratch disk. Without this, the guest reads the whole disk before it formats it |
-| `afakt.packs=NAME,NAME` | The packs of kernel modules to load. Without this, all of them load |
+| `afakt.scratch.blank=1` | The host didn't find data on the scratch disk. Without this, the guest reads the whole disk before it formats it |
+| `afakt.packs=NAME,NAME` | The packs of kernel modules to load. Without this, the guest loads every pack |
 | `afakt.luns=ID,ID` | Hyper-V only: the IDs in the order of their positions |
 | `afakt.ID.template=UUID` | The disk is a fresh copy of this template (proposed) |
 | `afakt.ID.verity=HASH,SALT,BLOCKS` | How to check this disk while it runs (proposed). See [Integrity while it runs](#integrity-while-it-runs) |
@@ -376,7 +376,7 @@ A program that runs during a build can request every token that its job may have
 - **The set comes with a signed list of software** and a signed statement of the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
 - **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host can get them without an account.
-- **Each set stays in the registry for 30 days, and one that a version of afakt boots always stays.** Publishing the same set again restarts the 30 days. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
+- **Each set stays in the registry for 30 days, and one that a version of afakt boots always stays.** Publishing the same set again restarts the 30 days. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches. An hourly job lists old images together with their signatures, and deletes them only once the operator has agreed to that list.
 
 ## Tests
 
@@ -433,7 +433,7 @@ The signature must come from this identity alone. afakt has both values built in
 | Issuer | `https://token.actions.githubusercontent.com` |
 
 - **The signature covers the index, and the digests cover the rest.** Everything in the set is then as good as signed.
-- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could move `latest` to an older one, with its bugs. That affects no workload, because the server and the installed afakt both specify a digest.
+- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could move `latest` to an older one, with its bugs. That doesn't affect workloads, because the server and the installed afakt both specify a digest.
 
 | Limit | Value |
 | --- | --- |
@@ -470,7 +470,7 @@ The signature must come from this identity alone. afakt has both values built in
 
 ### With a server
 
-**The server decides, and names a digest for each target.** Workers and users don't choose. A new set goes through these steps (proposed):
+**The server decides this for workers and users.** It specifies a digest for each target. A new set goes through these steps (proposed):
 
 | Step | What happens | It goes on when |
 | --- | --- | --- |
@@ -485,7 +485,7 @@ The signature must come from this identity alone. afakt has both values built in
 
 ### On a person's machine
 
-`create` and `run` take the set that the installed afakt was tested with. Its digest is part of the program, from `internal/adapter/outbound/vmimage/images.txt`. A newer set changes nothing until somebody updates afakt.
+`create` and `run` take the set that the tests of the installed afakt used. Its digest is part of the program, from `internal/adapter/outbound/vmimage/images.txt`. A newer set changes nothing until somebody updates afakt.
 
 | Situation | Result |
 | --- | --- |
@@ -555,13 +555,13 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 
 - **Each target is one archive,** `ARCH.tar`, with the kernel, initrd, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
-- **CI builds the images for arm64 and amd64 before a merge** when a change reaches what they contain. It only boots the amd64 kernel there. The image for Hyper-V is first built on `main`.
+- **CI builds the images for arm64 and amd64 before a merge** when a change affects what they contain. It only boots the amd64 kernel there. It builds the image for Hyper-V only after the merge, on `main`.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
-- **`create` usually fails without a connection,** even if the VM image is in the cache, because it asks the registry which container image a tag names. It only works with a cached image that `--image` names by digest. tbhb-dev/afakt#645 changes that and adds `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, only the [cleanup](container-images.md#cache) removes images, once the cache is over its limit. Each has about 89 MB.
+- **Without a connection, `create` only works with a cached image that `--image` names by digest.** With a tag, it fails even if the VM image is in the cache, because it asks the registry which container image the tag names. tbhb-dev/afakt#645 changes that and adds `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, only the [cleanup](container-images.md#cache) removes images, once the cache is over its limit. Each has about 89 MB.
 - **To boot an image of your own on a Mac,** set `AFAKT_STORAGE_ASSETS` to a folder with the unpacked archive, `scratch`, `workspace.ext4`, `oci/`, and `digest`. The file `digest` contains the digest of the container image in `oci/`. `images/vm-base/supervisor-test.sh` fills such a folder. On Linux, `images/vm-base/test-amd64.sh` builds an image from the checkout and boots it.
 - **The `runc` binary comes from its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
-- **afakt builds containerd itself,** both the daemon and the shim, from the Go module that the guest's client uses. One update of `go.mod` changes all three. [Container processes](container-init.md#in-the-first-iteration) has the parts that are left out. In the base, `/usr/share/afakt/containerd.tsv` records each program's version, license, and SHA-256.
-- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. Nothing starts `catatonit` yet.
+- **afakt builds containerd itself,** both the daemon and the shim, from the Go module that the guest's client uses. One update of `go.mod` changes all three. [Container processes](container-init.md#in-the-first-iteration) has the parts that afakt leaves out. In the base, `/usr/share/afakt/containerd.tsv` records each program's version, license, and SHA-256.
+- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. afakt doesn't start `catatonit` yet.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **The build compresses the initrd** because the host doesn't add anything to it yet.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.
