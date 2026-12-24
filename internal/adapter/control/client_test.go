@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -26,10 +25,7 @@ import (
 const (
 	health   = "health"
 	okAnswer = `{"jsonrpc":"2.0","id":"c_00000000000000000000000000",`
-	exit7    = `{"type":"exit","code":7}`
 )
-
-var errFull = errors.New("disk is full")
 
 // connect returns a client's connection to a real router in front of backend.
 func connect(t *testing.T, backend *fakeBackend) net.Conn {
@@ -79,120 +75,6 @@ func TestCallResults(t *testing.T) {
 		attached.NextOffset != 4 {
 		t.Fatal(healthy, attached, err)
 	}
-}
-
-// echo sends the input back as output, and each terminal size as error output.
-// It exits with 7 at the end of the input.
-func echo(tunnel *fakeTunnel) {
-	for frame := range tunnel.in {
-		switch frame.Channel { //nolint:exhaustive // the others are output
-		case shared.Input:
-			tunnel.out <- shared.Frame{Channel: shared.Output, Payload: frame.Payload}
-		case shared.WindowSize:
-			tunnel.out <- shared.Frame{Channel: shared.ErrorOutput, Payload: frame.Payload}
-		case shared.EndOfInput:
-			tunnel.out <- shared.Frame{Channel: shared.Status, Payload: []byte(exit7)}
-
-			return
-		}
-	}
-}
-
-// slowly is a reader that takes an hour for each frame.
-type slowly struct{ bytes.Buffer }
-
-func (s *slowly) Write(data []byte) (int, error) {
-	time.Sleep(time.Hour)
-
-	return s.Buffer.Write(data) //nolint:wrapcheck // never fails
-}
-
-func TestStreamSlowReader(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		tunnel := newTun()
-		conn := connect(t, &fakeBackend{tunnel: tunnel}) //nolint:exhaustruct_v5 // fixture
-		ctx, cancel := context.WithCancel(t.Context())
-
-		var started guestv1.ExecResult
-
-		err := control.Call(ctx, conn, "exec", execParams(), &started)
-		if err != nil || !started.Started {
-			t.Fatal(started, err)
-		}
-
-		cancel() // It has no effect on the stream.
-		synctest.Wait()
-
-		stream := control.NewStream(conn)
-		input := bytes.Repeat([]byte("0123456789"), 40*shared.MaxPayload/10)
-
-		go echo(tunnel)
-
-		go func() {
-			count, err := stream.Write(input)
-			if count != len(input) || errors.Join(err, stream.CloseWrite()) != nil {
-				t.Error(count, err)
-			}
-		}()
-
-		go func() {
-			err := stream.Resize(guestv1.TtySize{Width: 80, Height: 24})
-			if err != nil {
-				t.Error(err)
-			}
-		}()
-
-		var out, stderr slowly
-
-		code, err := stream.Copy(&out, &stderr)
-		if err != nil || code != 7 || !bytes.Equal(out.Bytes(), input) ||
-			stderr.String() != `{"height":24,"width":80}` {
-			t.Fatal(code, out.Len(), stderr.String(), err)
-		}
-	})
-}
-
-// A new size waits for one frame of a long Write at most.
-func TestStreamResizeDuringWrite(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		client, server := net.Pipe()
-		stream := control.NewStream(client)
-
-		go func() { _, _ = stream.Write(make([]byte, 5*shared.MaxPayload)) }()
-
-		synctest.Wait()
-
-		go func() { _ = stream.Resize(guestv1.TtySize{Width: 80, Height: 24}) }()
-
-		synctest.Wait()
-
-		channels := make([]shared.Channel, 0, 3)
-
-		for range cap(channels) {
-			frame, err := shared.ReadInput(server)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			channels = append(channels, frame.Channel)
-		}
-
-		if !slices.Contains(channels, shared.WindowSize) {
-			t.Error("the size waits for the whole input", channels)
-		}
-
-		_ = stream.Close() // The rest of the Write fails.
-
-		synctest.Wait()
-
-		if stream.CloseWrite() == nil {
-			t.Error("sent on a closed stream")
-		}
-	})
 }
 
 func TestCallGuestError(t *testing.T) {
@@ -326,6 +208,36 @@ func TestCallNoReply(t *testing.T) {
 	}
 }
 
+// The end of ctx does nothing to the streams of a command that has started.
+func TestCallContextAfterwards(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		tunnel := newTun()
+		conn := connect(t, &fakeBackend{tunnel: tunnel}) //nolint:exhaustruct_v5 // fixture
+		ctx, cancel := context.WithCancel(t.Context())
+
+		var started guestv1.ExecResult
+
+		err := control.Call(ctx, conn, "exec", execParams(), &started)
+		if err != nil || !started.Started {
+			t.Fatal(started, err)
+		}
+
+		cancel()
+		synctest.Wait()
+
+		err = shared.WriteFrame(conn, shared.Frame{Channel: shared.Input, Payload: []byte("hi")})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if frame := <-tunnel.in; string(frame.Payload) != "hi" {
+			t.Error(frame)
+		}
+	})
+}
+
 func TestCallContext(t *testing.T) {
 	t.Parallel()
 
@@ -353,40 +265,6 @@ func TestCallContext(t *testing.T) {
 	})
 }
 
-// full is a disk without space.
-type full struct{}
-
-func (full) Write([]byte) (int, error) { return 0, errFull }
-
-func TestStreamEnds(t *testing.T) {
-	t.Parallel()
-
-	for _, row := range []struct {
-		channel shared.Channel
-		payload string
-		want    string
-	}{
-		{shared.Output, "out", control.ErrLost.Error()},
-		{shared.Status, `{"type":"exit","lost":true}`, control.ErrLost.Error()},
-		{shared.Status, `{"type":"truncated","missed_bytes":1}`, "a status other than exit"},
-		{shared.Status, `{"type":"exit"}`, "code is absent"},
-		{shared.Status, `{"type":"\u001b[2J"}`, "ExecStatus: invalid message"},
-		{shared.Input, "in", "malformed frame"},
-		{shared.ErrorOutput, "err", errFull.Error()},
-	} {
-		var data bytes.Buffer
-
-		frame := shared.Frame{Channel: row.channel, Payload: []byte(row.payload)}
-		_ = shared.WriteFrame(&data, frame)
-		conn := &replay{Conn: nil, from: bytes.NewReader(data.Bytes()), sent: 0}
-
-		_, err := control.NewStream(conn).Copy(io.Discard, full{})
-		if err == nil || !strings.Contains(err.Error(), row.want) || !printable(err) {
-			t.Errorf("%d %s: %v, want %s", row.channel, row.payload, err, row.want)
-		}
-	}
-}
-
 // printable reports whether the text of err is safe for a terminal.
 func printable(err error) bool {
 	hidden := func(char rune) bool { return !strconv.IsGraphic(char) }
@@ -395,38 +273,20 @@ func printable(err error) bool {
 }
 
 // Whatever a workload sends, no error has a control character, and no success
-// comes without a result or an exit status.
-func FuzzClient(f *testing.F) {
+// comes without a result.
+func FuzzCall(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		conn := &replay{Conn: nil, from: bytes.NewReader(data), sent: 0}
 		result := guestv1.HealthResult{UptimeMs: -1} //nolint:exhaustruct_v5 // optional field
 
 		//nolint:exhaustruct_v5 // optional field
 		err := control.Call(t.Context(), conn, health, guestv1.HealthParams{}, &result)
-		if err == nil && result.UptimeMs < 0 {
-			t.Fatal("neither a result nor an error")
-		}
-
-		if err == nil {
-			err = copyStatus(t, conn, data)
-		}
-
 		if err != nil && !printable(err) {
 			t.Fatalf("%q", err)
 		}
+
+		if err == nil && result.UptimeMs < 0 {
+			t.Fatal("neither a result nor an error")
+		}
 	})
-}
-
-func copyStatus(t *testing.T, conn net.Conn, data []byte) error {
-	t.Helper()
-
-	code, err := control.NewStream(conn).Copy(io.Discard, io.Discard)
-	// An escape can hide the word.
-	exits := bytes.Contains(data, []byte(`"exit"`)) || bytes.Contains(data, []byte(`\u`))
-
-	if code < 0 || code > 255 || err == nil && !exits {
-		t.Fatalf("exit code %d without an exit status", code)
-	}
-
-	return err //nolint:wrapcheck // The caller checks its text.
 }

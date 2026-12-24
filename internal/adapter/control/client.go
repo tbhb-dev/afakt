@@ -10,14 +10,11 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"slices"
 	"sync"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
-	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -28,15 +25,10 @@ var (
 	// ErrNoReply is a supervisor that closed the connection without an answer.
 	ErrNoReply = errors.New("the workload closed the connection without an answer: " +
 		"it may be from another version of afakt")
-	// ErrLost is a stream that ended without an exit status.
-	ErrLost = errors.New("the connection to the guest was lost, " +
-		"and the command may still be running")
 
 	errTooLarge = errors.New("the command is too large")
 	errMethod   = errors.New("unknown method")
 	errAnswer   = errors.New("the workload's answer is invalid")
-	errOutput   = errors.New("the command's output is invalid")
-	errStatus   = errors.New("a status other than exit")
 	errID       = errors.New("another request's id")
 )
 
@@ -88,103 +80,6 @@ func Call(ctx context.Context, conn net.Conn, method string, params, result any)
 	}
 
 	return decodeAnswer(answer, results[method], result)
-}
-
-// Stream has a command's input and output, after the answer to exec or attach.
-// Write and CloseWrite have one caller at a time. Copy, Resize and Close can run
-// beside them.
-type Stream struct {
-	conn net.Conn
-	// writing is held for one frame. As a channel, it lets waiters in by turns, so
-	// that a Resize doesn't wait for the rest of a long Write.
-	writing chan struct{}
-}
-
-// NewStream returns the stream of the command that Call started or attached to
-// on conn. Close closes conn.
-func NewStream(conn net.Conn) *Stream {
-	return &Stream{conn: conn, writing: make(chan struct{}, 1)}
-}
-
-// Write sends data as the command's input. It waits for a command that reads
-// slowly, until Close.
-func (s *Stream) Write(data []byte) (int, error) {
-	written := 0
-
-	for chunk := range slices.Chunk(data, shared.MaxPayload) {
-		err := s.send(shared.Input, chunk)
-		if err != nil {
-			return written, err
-		}
-
-		written += len(chunk)
-	}
-
-	return written, nil
-}
-
-// CloseWrite ends the command's input. The output goes on.
-func (s *Stream) CloseWrite() error {
-	return s.send(shared.EndOfInput, []byte{byte(shared.Input)})
-}
-
-// Resize sends the new size of the command's terminal. It can go between the
-// frames of a Write, but waits for a command that reads slowly, as that one does.
-func (s *Stream) Resize(size guestv1.TtySize) error {
-	body, err := json.Marshal(size)
-	if err != nil {
-		return fmt.Errorf("window size: %w", err)
-	}
-
-	return s.send(shared.WindowSize, body)
-}
-
-// Close closes the connection, which ends each call that waits. The command goes
-// on.
-func (s *Stream) Close() error {
-	return s.conn.Close() //nolint:wrapcheck // The connection's own error says enough.
-}
-
-// Copy writes the output to out and stderr until the exit status, and returns
-// that. Nobody else may read from s.
-func (s *Stream) Copy(out, stderr io.Writer) (int, error) {
-	for {
-		frame, err := shared.ReadOutput(s.conn)
-		if errors.Is(err, shared.ErrMalformed) {
-			return 0, fmt.Errorf("%w: %w", errOutput, err)
-		}
-
-		if err != nil {
-			return 0, ErrLost
-		}
-
-		dest := out
-
-		switch frame.Channel { //nolint:exhaustive // ReadOutput refuses the others.
-		case shared.Status:
-			return exitCode(frame.Payload)
-		case shared.ErrorOutput:
-			dest = stderr
-		}
-
-		_, err = dest.Write(frame.Payload)
-		if err != nil {
-			return 0, fmt.Errorf("write the command's output: %w", err)
-		}
-	}
-}
-
-func (s *Stream) send(channel shared.Channel, payload []byte) error {
-	s.writing <- struct{}{}
-
-	defer func() { <-s.writing }()
-
-	err := shared.WriteFrame(s.conn, shared.Frame{Channel: channel, Payload: payload})
-	if err != nil {
-		return fmt.Errorf("send to the command: %w", err)
-	}
-
-	return nil
 }
 
 func encodeRequest(method string, params any) ([]byte, error) {
@@ -288,31 +183,4 @@ func checkResult(
 	}
 
 	return wirecheck.Decode[jsontext.Value](checker, definition, response.Result)
-}
-
-func exitCode(payload []byte) (int, error) {
-	checker, err := schemas()
-	if err != nil {
-		return 0, fmt.Errorf("control schemas: %w", err)
-	}
-
-	status, err := wirecheck.Decode[guestv1.ExecStatus](checker, "ExecStatus", payload)
-	if err == nil {
-		err = guestrules.ExecStatus(status)
-	}
-
-	// The output starts at its beginning, so none of it can be missing.
-	if err == nil && status.Type != guestv1.ExecStatusTypeExit {
-		err = errStatus
-	}
-
-	if err != nil {
-		return 0, fmt.Errorf("%w: %w", errOutput, err)
-	}
-
-	if status.Code == nil {
-		return 0, ErrLost
-	}
-
-	return *status.Code, nil
 }
