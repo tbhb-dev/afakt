@@ -38,6 +38,10 @@ afakt server start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on port 8080 of `127.0.0.1`, unless you choose another port or [address](afakt.toml.5.md#the-server-table).
 
+The command starts the program `afakt-server`, which has to be in the same folder as `afakt`. Every release has both. If the program isn't there, the command exits with status 1 and `afakt-server is missing from FOLDER: install the release again`. Services and containers start `afakt-server` directly, with the same options and without `server start`.
+
+On Linux and macOS, `afakt-server` takes the place of `afakt` and keeps its process ID. On Windows, `afakt` waits for the server and exits with its status. There, the server keeps running after you end `afakt` in Task Manager.
+
 The server can also listen on a Unix socket, which only your user can open. On a Mac, it does so by default, at the path under [Files](#files). On Linux and Windows, it needs the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table).
 
 The routes for secrets answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
