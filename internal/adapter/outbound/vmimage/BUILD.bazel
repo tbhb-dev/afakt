@@ -105,6 +105,7 @@ go_test(
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/registryhttp",
@@ -113,6 +114,7 @@ go_test(
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/registryhttp",
@@ -121,6 +123,7 @@ go_test(
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/registryhttp",
@@ -129,6 +132,7 @@ go_test(
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
+            "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],
     }),

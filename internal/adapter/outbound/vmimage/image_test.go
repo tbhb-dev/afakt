@@ -448,14 +448,14 @@ func TestImageSignatureLimit(t *testing.T) {
 			kind := rapid.SampledFrom([]string{"signed", "malformed", "other"}).Draw(draw, "kind")
 			bundle := strconv.Itoa(counted)
 
-			fix.registry.Sign(t, index, []byte(bundle), func(m *ocispec.Manifest) {
+			fix.registry.Sign(t, index, []byte(bundle), func(manifest *ocispec.Manifest) {
 				switch kind {
 				case "signed":
 					want = append(want, bundle)
 				case "malformed":
-					m.Subject = nil
+					manifest.Subject = nil
 				case "other":
-					m.ArtifactType = "application/spdx+json"
+					manifest.ArtifactType = "application/spdx+json"
 					counted--
 				}
 			})
