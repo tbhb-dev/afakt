@@ -332,14 +332,21 @@ func TestReplace(t *testing.T) {
 		}
 	}
 
-	// A file can't take the place of the folder, and there's no such folder as "no".
-	for _, path := range []string{folder, filepath.Join(folder, "no", "file")} {
+	taken := filepath.Join(folder, "taken")
+
+	err := os.Mkdir(taken, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A file can't take the place of a folder, and there's no such folder as "no".
+	for _, path := range []string{taken, filepath.Join(folder, "no", "file")} {
 		if files.Replace(path, nil) == nil {
 			t.Errorf("Replace wrote %s", path)
 		}
 	}
 
-	left, err := filepath.Glob(filepath.Join(filepath.Dir(folder), ".new-*"))
+	left, err := filepath.Glob(filepath.Join(folder, ".new-*"))
 	if err != nil || len(left) > 0 {
 		t.Errorf("Replace left %v: %v", left, err)
 	}
