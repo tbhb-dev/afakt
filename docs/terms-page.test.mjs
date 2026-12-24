@@ -111,6 +111,11 @@ try {
     const fields = (await first.locator(".pagefind-ui__result-tag:visible").allTextContents()).map(field => field.trim())
     assert.equal(fields.length, 1, `${text}: ${fields}`)
     assert.ok(fields[0].startsWith(`Section: ${section}`), `${text}: ${fields}`)
+    if (text === "park") {
+      const [title, excerpt] = await first.evaluate(node => [".pagefind-ui__result-title", ".pagefind-ui__result-inner > .pagefind-ui__result-excerpt"]
+        .map(part => getComputedStyle(node.querySelector(part))).map(style => [style.backgroundColor, style.paddingInlineStart]))
+      assert.deepEqual(excerpt, title, "An excerpt below the title is part of the card")
+    }
     console.log(`Site search ${text}: ${href}, ${fields[0]}`)
   }
   await page.goto(base)

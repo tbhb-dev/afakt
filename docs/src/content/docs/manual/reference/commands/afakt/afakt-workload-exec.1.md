@@ -68,9 +68,9 @@ If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the worklo
 
 ## Exit status
 
-`exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
+`exec` returns the exit status, or exit code, of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or its main process has ended. If the workload ends by itself, the status is also 1, and the error has the reason. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
+`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or its main process has ended. That's also the status if the workload ends by itself, and the error then has the reason. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
 
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 
