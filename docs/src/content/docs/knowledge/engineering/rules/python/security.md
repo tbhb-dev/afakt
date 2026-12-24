@@ -6,7 +6,14 @@ title: Python security standard
 description: Start child processes from argument lists, parse untrusted input safely, and keep secrets and file modes tight.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
+generated:
+  - role: generated
+    harness: codex:0.171.0
+    model: openai:gpt-6.3-astra
+    surface: exec
+    session: sha-256-64:2b07a329f38533b4
+    at: "2026-12-23T23:07:57Z"
 ---
 
 # Python security standard
@@ -32,11 +39,11 @@ This standard covers child processes, untrusted input, secrets, files, and outbo
 | `python-security-007` | `must` | Join a path from untrusted input to a base directory, and refuse a result outside the base. | A crafted name can't leave the directory. | Pull request review |
 | `python-security-008` | `must` | Verify the certificate on each outbound call, and never pass `verify=False`. | An unverified connection accepts any peer. | Pull request review |
 | `python-security-009` | `must` | Give each outbound call a timeout. | A hung peer can't hang the tool. | Pull request review |
-| `python-security-010` | `must` | Pass `pip-audit` with fresh advisories in CI, and fix or record each finding. | A known-vulnerable dependency shows up before merge. | Pull request review |
+| `python-security-010` | `must` | Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../vulnerabilities.md). | A lock file can get a finding without a code change. | Pull request review |
 
 ## How it's checked
 
-Reviewers compare the changed code and its Bazel tests with each applicable rule.
+Reviewers compare the changed code and its Bazel tests with each applicable rule. The `pip_audit_test` rule requires an explicit run where a project declares it.
 
 ## Exceptions
 
