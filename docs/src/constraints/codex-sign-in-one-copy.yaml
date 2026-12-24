@@ -1,0 +1,18 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/openai/codex/blob/61e5349ac9cecf55bab7fae21fa0c5b69b72871d/codex-rs/login/src/auth/manager.rs
+    title: 'Codex, manager.rs: refresh_token_reused'
+  - resource: https://learn.chatgpt.com/docs/auth/ci-cd-auth
+    title: Maintain Codex account auth in CI/CD
+x-afakt-id: 01majv3fb3eg0a54q06em8etyp
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Codex
+  fact: requires a new sign-in after somebody uses an old refresh token again
+x-afakt-consequence: When two programs renew the same sign-in, it can stop working in both. Only one of them can have the task of renewing it.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to how Codex signs in
