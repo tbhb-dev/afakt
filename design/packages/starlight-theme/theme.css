@@ -378,6 +378,47 @@ starlight-theme-select select {
   color: var(--afakt-docs-nav-item-current-fg);
 }
 
+/* The ring of an unfinished architecture page sits on the line of its group,
+   where it takes no room from the label. */
+.sidebar-content a:has(> .page-mark) {
+  position: relative;
+}
+
+/* Starlight adds space between a label and its badge, which would wrap more labels. */
+.sidebar-content a:has(> .page-mark) > span:first-child {
+  margin-inline-end: 0;
+}
+
+/* The words of the status stay in the page, cut off beside the ring, because
+   screen readers read them as a part of the link. */
+.sidebar-content a > .page-mark {
+  --ring: var(--afakt-space-8);
+  position: absolute;
+  inset-block-start: var(--afakt-docs-sidebar-item-pad-y);
+  inset-inline-start: calc(-1 * var(--afakt-docs-sidebar-item-pad-x) - (var(--ring) + var(--afakt-docs-stroke-rule)) / 2);
+  display: flex;
+  align-items: center;
+  inline-size: var(--ring);
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--afakt-docs-hairline);
+  font: var(--afakt-docs-text-body-small);
+  white-space: nowrap;
+}
+
+.page-mark::before {
+  content: "";
+  box-sizing: border-box;
+  flex: none;
+  inline-size: var(--ring);
+  block-size: var(--ring);
+  border: var(--afakt-docs-stroke-rule) solid;
+  border-radius: var(--afakt-docs-shape-pill);
+  background: var(--afakt-docs-sidebar-bg);
+}
+
 /* The header search box from Starlight's 50rem breakpoint up, sized like a
    standard input. The shortcut chip stretches to the block padding, so it sits
    the same distance from the top, bottom, and end of the border. */

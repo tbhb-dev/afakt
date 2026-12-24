@@ -383,11 +383,21 @@ func TestFileLayers(t *testing.T) {
 func TestServerSocket(t *testing.T) {
 	t.Parallel()
 
+	const name = "/server.sock"
+
 	var folders config.Folders
 
-	path, err := folders.ServerSocket()
-	if path != "" || !errors.Is(err, os.ErrInvalid) {
-		t.Errorf("no folder: %q, %v", path, err)
+	// The longest path has 103 bytes on a Mac, and 107 on Linux and Windows.
+	fits := "/" + strings.Repeat("r", 102-len(name))
+	for runtime, want := range map[string]string{
+		"": "", "/home/run": "/home/run" + name, fits: fits + name, fits + "12345": "",
+	} {
+		folders.Runtime = runtime
+
+		path, err := folders.ServerSocket()
+		if path != filepath.FromSlash(want) || errors.Is(err, os.ErrInvalid) != (want == "") {
+			t.Errorf("%q: got %q, %v, want %q", runtime, path, err, want)
+		}
 	}
 }
 
@@ -395,7 +405,8 @@ func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "config.toml")
-	socket := filepath.Join(root, "api.sock")
+	// Nothing opens the socket. A path in root could be too long for one.
+	socket := filepath.VolumeName(root) + string(filepath.Separator) + "api.sock"
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
 			return path, true

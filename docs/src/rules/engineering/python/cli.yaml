@@ -64,7 +64,7 @@ x-afakt-rules:
         shows: A test parses the arguments of each command without doing its work, and another one starts the built program and compares standard output, standard error, and the exit code.
   python-cli-009:
     level: must
-    rule: Follow the [human](../../../content/docs/knowledge/design/rules/ux-cli-human.md) and [agent](../../../content/docs/knowledge/design/rules/ux-cli-agent.md) command-line experience standards for output and input.
+    rule: Follow the [human](../../design/ux-cli-human.yaml) and [agent](../../design/ux-cli-agent.yaml) command-line experience standards for output and input.
     reason: Both kinds of caller read the same output.
     verification:
       - method: inspection
