@@ -12,6 +12,7 @@ go_library(
         "calls.go",
         "doc.go",
         "session.go",
+        "tunnel.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/hostconn",
     visibility = ["//:__subpackages__"],

@@ -7,18 +7,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/files"
 )
 
+const maxSymlinkHops = 16
+
 // LockServer takes the lock that keeps a second server off the database file at
 // path. It's the system's lock on a file beside the database.
 func LockServer(path string) (*ServerLock, error) {
-	beside := path + ".lock"
+	beside, err := lockPath(path)
+	if err != nil {
+		return nil, fmt.Errorf("lock server: %w", err)
+	}
 
-	err := files.Create(beside)
+	err = files.Create(beside)
 	if err != nil {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
@@ -62,4 +69,37 @@ func (l *ServerLock) Release() error {
 	}
 
 	return nil
+}
+
+// lockPath resolves symbolic links in path so two names for the same SQLite
+// file share one lock file.
+func lockPath(path string) (string, error) {
+	for range maxSymlinkHops {
+		realPath, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			return realPath + ".lock", nil
+		}
+
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("resolve database path: %w", err)
+		}
+
+		target, readErr := os.Readlink(path)
+		if readErr != nil {
+			dir, dirErr := filepath.EvalSymlinks(filepath.Dir(path))
+			if dirErr != nil {
+				return "", fmt.Errorf("resolve database directory: %w", dirErr)
+			}
+
+			return filepath.Join(dir, filepath.Base(path)) + ".lock", nil
+		}
+
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+
+		path = target
+	}
+
+	return "", fmt.Errorf("resolve database path: %w", os.ErrInvalid)
 }
