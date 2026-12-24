@@ -6,7 +6,7 @@ sidebar:
 description: Find mistakes in knowledge base pages.
 tags: [af, cli, docs]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.1
@@ -32,6 +32,7 @@ af-kb-check - find mistakes in knowledge base pages
 af kb check [--base COMMIT] [--staged] [--all]
             [--root DIR]
             [--json | --plain | --format FORMAT] [PAGE...]
+af kb check --format hook <INPUT
 ```
 
 ## Description
@@ -67,6 +68,9 @@ The report goes to standard output, with the number of errors, advice, and check
 `--format FORMAT`
 : Write `human`, `plain`, or `json`. Without one of these options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, and `plain` otherwise, even in a terminal.
 
+`--format hook`
+: Answer the post-edit hook of Claude Code. See [Hook answers](#hook-answers). Don't combine it with another option or a `PAGE`, or set it in `AFAKT_OUTPUT`.
+
 ## Rules
 
 `id.duplicate`
@@ -85,6 +89,24 @@ The report goes to standard output, with the number of errors, advice, and check
 
 One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `findings_shown`, `findings_total`, `skipped_scopes`, and `findings`. When the output is cut short, the object also contains a `hint`. The error and advice counts include findings omitted by the output limit. Each finding has a `page`, a `rule`, a `level` (`error` or `advice`), a `key` for a frontmatter field if applicable, a `message`, a `fix`, a `value`, `allowed_values`, and `related` locations. When available, `line`, `column`, and `end` locate the problem, counting from 1. The end position is exclusive. Unreadable pages without a source position have line 1 and column 1, with no end position.
 
+## Hook answers
+
+`--format hook` is for a `PostToolUse` hook that runs after Claude Code's `Edit` or `Write` tool. Standard input has the hook's JSON object. The command reads `hook_event_name` and `tool_input.file_path` from it, and ignores the other fields. A relative `file_path` starts at the current folder.
+
+It checks every page on disk in the Git checkout that contains the file, without base checks. That can be another worktree than the current one. One JSON object goes to standard output, with the text for the agent in `additionalContext`:
+
+- The first line has the number of errors on all pages.
+- Findings that concern the edited page follow in full, errors before advice.
+- After them come the number of errors on other pages, up to 10 of those pages, and the command that shows them. The answer leaves out advice on other pages.
+- `no mistakes` means that no page has an error, and that the edited page has no advice.
+- If the check fails, the text says so and gives the reason.
+
+The answer is `{}` if there's no `file_path`, or if the file isn't under `docs/src` in a Git checkout.
+
+The text stops at 4,000 bytes, after a whole finding, and counts the findings that it leaves out. Those counts include older mistakes, because the command doesn't know which edit caused a finding.
+
+An answer covers only the rules on this page. For example, `bazel test //docs:cue_test` checks the names and values of frontmatter fields.
+
 ## Exit status
 
 `0`
@@ -95,6 +117,8 @@ One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `f
 
 `2`
 : Something interrupted the check, such as Ctrl+C.
+
+With `--format hook`, the status is `0` after every valid call, also when there are errors or the check fails, because Claude Code gives status `2` a meaning of its own. Input that isn't the JSON of a `PostToolUse` hook, another option, or a `PAGE` gives `1`.
 
 ## Examples
 
@@ -124,6 +148,14 @@ Check what's staged for the next commit.
 
 ```sh
 af kb check --staged
+```
+
+Answer the hook of an edit that broke a link.
+
+```console
+$ echo '{"hook_event_name":"PostToolUse","tool_input":{"file_path":"docs/src/content/docs/a.md"}}' |
+    af kb check --format hook
+{"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\n","hookEventName":"PostToolUse"}}
 ```
 
 The same broken-link finding in the `findings` array of a JSON report looks like this.

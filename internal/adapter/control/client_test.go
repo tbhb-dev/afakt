@@ -6,13 +6,17 @@ package control_test
 import (
 	"bytes"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -23,8 +27,18 @@ import (
 )
 
 const (
-	health   = "health"
-	okAnswer = `{"jsonrpc":"2.0","id":"c_00000000000000000000000000",`
+	health     = "health"
+	execMethod = "exec"
+	okAnswer   = `{"jsonrpc":"2.0","id":"c_00000000000000000000000000",`
+	exit7      = `{"type":"exit","code":7}`
+	lost       = `{"type":"exit","lost":true}`
+)
+
+var (
+	errFull   = errors.New("disk is full")
+	errReset  = errors.New("reset by peer")
+	errBroken = errors.New("broken pipe")
+	errPicky  = errors.New(strings.Repeat("\x1b[2J", 1000))
 )
 
 // connect returns a client's connection to a real router in front of backend.
@@ -85,7 +99,7 @@ func TestCallGuestError(t *testing.T) {
 		Code: guestv1.ErrorCodeNotFound, Message: "no \x1b[2Jmain",
 		Data: guestv1.ErrorData{Reason: "no_such_container"},
 	}})
-	err := control.Call(t.Context(), conn, "exec", execParams(), nil)
+	err := control.Call(t.Context(), conn, execMethod, execParams(), nil)
 
 	got, ok := errors.AsType[*control.Error](err)
 	if !ok || got.Code != guestv1.ErrorCodeNotFound || got.Data.Reason != "no_such_container" ||
@@ -98,7 +112,7 @@ func TestCallGuestError(t *testing.T) {
 type replay struct {
 	net.Conn
 
-	from *bytes.Reader
+	from io.Reader
 	sent int
 }
 
@@ -146,13 +160,13 @@ func TestCallRefusals(t *testing.T) {
 	large.Command.Args = []string{strings.Repeat("x", shared.MaxMessage)}
 
 	for method, params := range map[string]any{
-		"exec": large, "shutdown": nil, health: "\xff",
+		execMethod: large, "shutdown": nil, health: "\xff",
 	} {
 		conn := answered(okAnswer + `"result":{}}`)
 
 		err := control.Call(t.Context(), conn, method, params, nil)
 		if err == nil || conn.sent != 0 ||
-			method == "exec" && !strings.HasPrefix(err.Error(), "the command is too large") {
+			method == execMethod && !strings.HasPrefix(err.Error(), "the command is too large") {
 			t.Errorf("%s: %v after %d bytes", method, err, conn.sent)
 		}
 	}
@@ -208,34 +222,314 @@ func TestCallNoReply(t *testing.T) {
 	}
 }
 
-// The end of ctx does nothing to the streams of a command that has started.
-func TestCallContextAfterwards(t *testing.T) {
+// broken is a connection that its peer closed before the request.
+type broken struct{ *replay }
+
+func (broken) Write([]byte) (int, error) { return 0, errBroken }
+
+func TestCallConnectionFails(t *testing.T) {
+	t.Parallel()
+
+	const (
+		cut    = "the workload closed the connection in the middle of its answer"
+		failed = "the connection to the workload failed: read message length: i/o timeout"
+	)
+
+	noReply := control.ErrNoReply.Error()
+
+	for _, row := range []struct {
+		sent string // by the workload, before err
+		err  error
+		want string
+	}{
+		{"", errReset, noReply},
+		{"", errBroken, noReply},
+		{"\x00\x00", io.EOF, cut},
+		{"\x00\x00\x00\x4f", io.EOF, cut},
+		{"\x00\x00\x00\x4f{", errReset, cut},
+		{"", os.ErrDeadlineExceeded, failed},
+		{"\x00\x00", os.ErrDeadlineExceeded, failed},
+	} {
+		from := io.MultiReader(strings.NewReader(row.sent), iotest.ErrReader(row.err))
+
+		var conn net.Conn = &replay{Conn: nil, from: from, sent: 0}
+		if errors.Is(row.err, errBroken) {
+			conn = broken{&replay{Conn: nil, from: from, sent: 0}}
+		}
+
+		//nolint:exhaustruct_v5 // optional field
+		err := control.Call(t.Context(), conn, health, guestv1.HealthParams{}, nil)
+		if err == nil || err.Error() != row.want ||
+			errors.Is(err, control.ErrNoReply) != (row.want == noReply) {
+			t.Errorf("%q, then %v: %v, want %s", row.sent, row.err, err, row.want)
+		}
+	}
+}
+
+func TestCallEndedContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	conn := answered(okAnswer + `"result":{"exec_id":"t1","started":true}}`)
+
+	err := control.Call(ctx, conn, execMethod, execParams(), nil)
+	if !errors.Is(err, context.Canceled) || conn.sent != 0 {
+		t.Errorf("%v after %d bytes", err, conn.sent)
+	}
+}
+
+// The largest request arrives whole, and one more byte is refused.
+func TestCallLargest(t *testing.T) {
+	t.Parallel()
+
+	const header = 4 // before each message
+
+	small := answered(okAnswer + `"result":{"exec_id":"t1","started":true}}`)
+
+	err := control.Call(t.Context(), small, execMethod, execParams(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	params := execParams()
+	params.Command.Args[0] += strings.Repeat("x", shared.MaxMessage+header-small.sent)
+
+	var started guestv1.ExecResult
+
+	conn := connect(t, &fakeBackend{tunnel: newTun()}) //nolint:exhaustruct_v5 // fixture
+
+	err = control.Call(t.Context(), conn, execMethod, params, &started)
+	if err != nil || !started.Started {
+		t.Error(started, err)
+	}
+
+	params.Command.Args[0] += "x"
+
+	err = control.Call(t.Context(), small, execMethod, params, nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "the command is too large") {
+		t.Error(err)
+	}
+}
+
+// picky is a result that no answer fits. Its error is long and has escapes.
+type picky struct{}
+
+func (*picky) UnmarshalJSON([]byte) error { return errPicky }
+
+func TestCallResultError(t *testing.T) {
+	t.Parallel()
+
+	conn := answered(okAnswer + `"result":{"uptime_ms":42}}`)
+
+	//nolint:exhaustruct_v5 // optional field
+	err := control.Call(t.Context(), conn, health, guestv1.HealthParams{}, new(picky))
+	if err == nil || !printable(err) || len(err.Error()) > 300 {
+		t.Errorf("%q", err)
+	}
+}
+
+// open starts a command, or attaches to one, on a real router. The context of
+// that call has ended when open returns, which has no effect on the stream.
+func open(t *testing.T, method string, params any, tunnel *fakeTunnel) *control.Stream {
+	t.Helper()
+
+	conn := connect(t, &fakeBackend{tunnel: tunnel}) //nolint:exhaustruct_v5 // fixture
+	ctx, cancel := context.WithCancel(t.Context())
+
+	err := control.Call(ctx, conn, method, params, nil)
+
+	cancel()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return control.NewStream(conn)
+}
+
+// echo sends the input back as output, and each terminal size as error output.
+// It exits with 7 at the end of the input.
+func echo(tunnel *fakeTunnel) {
+	for frame := range tunnel.in {
+		switch frame.Channel { //nolint:exhaustive // the others are output
+		case shared.Input:
+			tunnel.out <- shared.Frame{Channel: shared.Output, Payload: frame.Payload}
+		case shared.WindowSize:
+			tunnel.out <- shared.Frame{Channel: shared.ErrorOutput, Payload: frame.Payload}
+		case shared.EndOfInput:
+			tunnel.out <- shared.Frame{Channel: shared.Status, Payload: []byte(exit7)}
+
+			return
+		}
+	}
+}
+
+// slowly is a reader that takes an hour for each frame.
+type slowly struct{ bytes.Buffer }
+
+func (s *slowly) Write(data []byte) (int, error) {
+	time.Sleep(time.Hour)
+
+	return s.Buffer.Write(data) //nolint:wrapcheck // never fails
+}
+
+func TestStreamSlowReader(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		tunnel := newTun()
-		conn := connect(t, &fakeBackend{tunnel: tunnel}) //nolint:exhaustruct_v5 // fixture
-		ctx, cancel := context.WithCancel(t.Context())
+		stream := open(t, execMethod, execParams(), tunnel)
+		input := bytes.Repeat([]byte("0123456789"), 40*shared.MaxPayload/10)
 
-		var started guestv1.ExecResult
+		synctest.Wait() // The end of the call's context has had its chance.
 
-		err := control.Call(ctx, conn, "exec", execParams(), &started)
-		if err != nil || !started.Started {
-			t.Fatal(started, err)
-		}
+		go echo(tunnel)
 
-		cancel()
-		synctest.Wait()
+		go func() {
+			err := stream.Resize(guestv1.TtySize{Width: 80, Height: 24})
+			count, writeErr := stream.Write(input)
 
-		err = shared.WriteFrame(conn, shared.Frame{Channel: shared.Input, Payload: []byte("hi")})
-		if err != nil {
-			t.Fatal(err)
-		}
+			err = errors.Join(err, writeErr, stream.CloseWrite())
+			if count != len(input) || err != nil {
+				t.Error(count, err)
+			}
+		}()
 
-		if frame := <-tunnel.in; string(frame.Payload) != "hi" {
-			t.Error(frame)
+		var out, stderr slowly
+
+		code, err := stream.Copy(&out, &stderr)
+		if err != nil || code != 7 || !bytes.Equal(out.Bytes(), input) ||
+			stderr.String() != `{"height":24,"width":80}` {
+			t.Fatal(code, out.Len(), stderr.String(), err)
 		}
 	})
+}
+
+// A command that takes no input still has output, and an exit code or none.
+func TestStreamRefusedInput(t *testing.T) {
+	t.Parallel()
+
+	attach := guestv1.AttachParams{ //nolint:exhaustruct_v5 // optional field
+		TaskId: "t1", Tunnel: *control.TunnelIDs(),
+	}
+
+	for _, row := range []struct {
+		method string
+		params any
+		status string
+		code   int
+		err    error
+	}{
+		{execMethod, execParams(), exit7, 7, nil},
+		{"attach", attach, exit7, 7, nil},
+		{execMethod, execParams(), lost, 0, control.ErrLost},
+		{execMethod, execParams(), "", 0, control.ErrLost}, // The stream ends early.
+	} {
+		tunnel := newTun()
+		tunnel.refused = io.ErrClosedPipe
+		stream := open(t, row.method, row.params, tunnel)
+
+		_, err := stream.Write(make([]byte, 3*shared.MaxPayload))
+		if err != nil {
+			t.Error(err)
+		}
+
+		tunnel.out <- shared.Frame{Channel: shared.Output, Payload: []byte("out")}
+
+		if row.status != "" {
+			tunnel.out <- shared.Frame{Channel: shared.Status, Payload: []byte(row.status)}
+		}
+
+		close(tunnel.out)
+
+		var out bytes.Buffer
+
+		code, err := stream.Copy(&out, io.Discard)
+		if code != row.code || !errors.Is(err, row.err) || out.String() != "out" {
+			t.Errorf("%s %s: %d %q %v", row.method, row.status, code, out.String(), err)
+		}
+	}
+}
+
+// A new size waits for one frame of a long Write at most, and Close ends both.
+func TestStreamResizeDuringWrite(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
+		stream := control.NewStream(client)
+		written := make(chan error, 1)
+
+		go func() {
+			_, err := stream.Write(make([]byte, 5*shared.MaxPayload))
+			written <- err
+		}()
+
+		synctest.Wait()
+
+		go func() { _ = stream.Resize(guestv1.TtySize{Width: 80, Height: 24}) }()
+
+		synctest.Wait()
+
+		channels := make([]shared.Channel, 0, 3)
+
+		for range cap(channels) {
+			frame, err := shared.ReadInput(server)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			channels = append(channels, frame.Channel)
+		}
+
+		if !slices.Contains(channels, shared.WindowSize) {
+			t.Error("the size waits for the whole input", channels)
+		}
+
+		_ = stream.Close()
+
+		_, err := stream.Copy(io.Discard, io.Discard)
+		if <-written == nil || stream.CloseWrite() == nil || !errors.Is(err, control.ErrLost) ||
+			!errors.Is(err, io.ErrClosedPipe) {
+			t.Error("a closed stream still works:", err)
+		}
+	})
+}
+
+// full is a disk without space.
+type full struct{}
+
+func (full) Write([]byte) (int, error) { return 0, errFull }
+
+func TestStreamRefusals(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		channel shared.Channel
+		payload string
+		want    string
+	}{
+		{shared.Status, `{"type":"truncated","missed_bytes":1}`, "a status other than exit"},
+		{shared.Status, `{"type":"exit"}`, "code is absent"},
+		{shared.Status, `{"type":"exit","code":256}`, "ExecStatus: invalid message"},
+		{shared.Status, `{"type":"\u001b[2J"}`, "ExecStatus: invalid message"},
+		{shared.Input, "in", "malformed frame"},
+		{shared.ErrorOutput, "err", errFull.Error()},
+	} {
+		var data bytes.Buffer
+
+		frame := shared.Frame{Channel: row.channel, Payload: []byte(row.payload)}
+		_ = shared.WriteFrame(&data, frame)
+		conn := &replay{Conn: nil, from: &data, sent: 0}
+
+		_, err := control.NewStream(conn).Copy(io.Discard, full{})
+		if err == nil || !strings.Contains(err.Error(), row.want) || !printable(err) ||
+			errors.Is(err, control.ErrLost) {
+			t.Errorf("%d %s: %v, want %s", row.channel, row.payload, err, row.want)
+		}
+	}
 }
 
 func TestCallContext(t *testing.T) {
@@ -287,6 +581,37 @@ func FuzzCall(f *testing.F) {
 
 		if err == nil && result.UptimeMs < 0 {
 			t.Fatal("neither a result nor an error")
+		}
+	})
+}
+
+// Whatever a workload sends as output, no error has a control character, and an
+// exit code comes only from a status.
+func FuzzStream(f *testing.F) {
+	f.Fuzz(func(t *testing.T, data []byte) {
+		conn := &replay{Conn: nil, from: bytes.NewReader(data), sent: 0}
+
+		code, err := control.NewStream(conn).Copy(io.Discard, io.Discard)
+		if err != nil {
+			if code != 0 || !printable(err) {
+				t.Fatalf("%d %q", code, err)
+			}
+
+			return
+		}
+
+		var (
+			frame  shared.Frame
+			status guestv1.ExecStatus
+		)
+
+		for rest := bytes.NewReader(data); err == nil && frame.Channel != shared.Status; {
+			frame, err = shared.ReadOutput(rest)
+		}
+
+		err = errors.Join(err, json.Unmarshal(frame.Payload, &status))
+		if err != nil || status.Code == nil || *status.Code != code {
+			t.Fatalf("exit code %d from %q: %v", code, frame.Payload, err)
 		}
 	})
 }
