@@ -483,6 +483,9 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 		err = p.spawn(ctx, handle, lock, plan)
 		if err != nil {
+			// A concurrent fork can retain the file after Close. Unlock before a retry can adopt it.
+			_ = unix.Flock(int(lock.Fd()), unix.LOCK_UN)
+
 			return err
 		}
 		// The waiter shares the inherited lock until it removes boot assets.

@@ -31,6 +31,10 @@ func tunnel() (*Tunnel, *Tunnel) {
 //nolint:wrapcheck // A connection passes its errors through.
 func (t *Tunnel) Write(data []byte) (int, error) { return t.send.Write(data) }
 
+// WriteTimeout is how long one write of the guest connection's tunnel may take.
+// It's as long as the proxy waits for an agent to read.
+func (*Tunnel) WriteTimeout() time.Duration { return stallTimeout }
+
 // CloseWrite ends what the other end receives.
 func (t *Tunnel) CloseWrite() error { return t.send.Close() } //nolint:wrapcheck // as above
 
