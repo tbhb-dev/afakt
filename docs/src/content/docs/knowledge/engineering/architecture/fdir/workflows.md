@@ -6,7 +6,7 @@ x-afakt-id: 01maj9dz5xeh6ryvnzazm063f1
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:53:37Z"
+  at: "2026-12-24T16:52:21Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Workflows, order: 3}
 ---
@@ -16,7 +16,7 @@ sidebar: {label: Workflows, order: 3}
 
 # Faults in workflows
 
-Most of afakt's work runs in Temporal workflows. The [fault handling standard](../../rules/fault-handling.md) applies there too, but Temporal already does a part of it: it tries again, and remembers where the work was. This page says which part is whose.
+Most of afakt's work runs in Temporal workflows. The [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml) applies there too, but Temporal already does a part of it: it tries again, and remembers where the work was. This page says which part is whose.
 
 ## The rules in a workflow
 

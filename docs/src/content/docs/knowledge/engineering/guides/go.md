@@ -6,7 +6,7 @@ x-afakt-id: 01makvv54ge0gbajmwvga5cvjz
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T15:00:00Z"
+  at: "2026-12-24T16:52:21Z"
   x-afakt-contributors:
     - role: generated
       harness: codex:0.171.0
@@ -67,4 +67,4 @@ bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGE
 
 ## Findings in a dependency
 
-The [known vulnerabilities standard](../rules/vulnerabilities.md) says how fast to fix what a vulnerability scan finds.
+The [known vulnerabilities standard](../../../../../rules/engineering/vulnerabilities.yaml) says how fast to fix what a vulnerability scan finds.
