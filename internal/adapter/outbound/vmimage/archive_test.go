@@ -92,6 +92,45 @@ func TestArchive(t *testing.T) {
 	}
 }
 
+// An old afakt boots its cached image after the registry has lost it.
+func TestArchiveFromCache(t *testing.T) {
+	t.Parallel()
+
+	registry, fetcher, manifest, _ := publishVM(t, vmimagetest.VMFiles(vmArch))
+	digest := manifest.Digest.String()
+	pinned := registry.Host() + "/" + vmRepository + "@" + digest
+	entry := filepath.Join(fetcher.Cache, "blobs", manifest.Digest.Encoded())
+
+	fetch := func() error {
+		got, _, err := fetcher.Archive(t.Context(), pinned, vmArch, t.TempDir())
+		if err == nil && got != digest {
+			t.Fatalf("fetched %s, not %s", got, digest)
+		}
+
+		return errors.Join(err)
+	}
+
+	err := errors.Join(fetch(), os.Chmod(entry, 0o600), os.WriteFile(entry, []byte("{}"), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The registry replaces a damaged manifest, and isn't needed for a good one.
+	err = fetch()
+
+	registry.Close()
+
+	err = errors.Join(err, fetch())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.Remove(entry)
+	if err != nil || fetch() == nil {
+		t.Fatalf("an image came from nowhere: %v", err)
+	}
+}
+
 func replaced(files []vmimagetest.File, name, data string) []vmimagetest.File {
 	out := slices.Clone(files)
 	for i := range out {
