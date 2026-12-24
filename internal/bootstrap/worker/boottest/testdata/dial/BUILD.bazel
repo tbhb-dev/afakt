@@ -9,7 +9,7 @@ repo_files()
 go_library(
     name = "dial_lib",
     srcs = ["main.go"],
-    importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker/testdata/dial",
+    importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker/boottest/testdata/dial",
     visibility = ["//:__subpackages__"],
     deps = ["//vendor/github.com/mdlayher/vsock"],
 )

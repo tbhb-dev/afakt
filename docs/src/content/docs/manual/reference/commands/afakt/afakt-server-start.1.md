@@ -36,7 +36,7 @@ afakt server start [--port PORT] [--temporal-address ADDRESS]
 
 ## Description
 
-Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on `127.0.0.1`, port 8080 unless you choose another.
+Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on port 8080 of `127.0.0.1`, unless you choose another port or [address](afakt.toml.5.md#the-server-table).
 
 The server can also listen on a Unix socket, which only your user can open. On a Mac, it does so by default, at the path under [Files](#files). On Linux and Windows, it needs the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table).
 
@@ -48,9 +48,9 @@ A server that's killed leaves its socket file behind. On Linux and macOS, the ne
 
 You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
 
-The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual.
+The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
 
-With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It waits up to one minute for the database, or for another server that's updating it. When that minute is over, it exits. It also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
+With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start at the same time, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
@@ -149,12 +149,6 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `STATE_DIRECTORY`
 : On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_STORAGE_ASSETS` or `storage.assets`.
 
-`LOGS_DIRECTORY`
-: On Linux, afakt uses the first log directory that systemd supplies. Logs default to the state directory.
-
-`RUNTIME_DIRECTORY`, `XDG_RUNTIME_DIR`
-: On Linux, afakt uses the first runtime directory that systemd supplies for sockets. Otherwise it uses `$XDG_RUNTIME_DIR/afakt/`. If neither variable supplies an absolute path, afakt uses a private `run/` folder under the state directory.
-
 ## Files
 
 `~/Library/Application Support/dev.afakt/run/server.db`
@@ -166,6 +160,8 @@ An option takes precedence over its variable, and a variable takes precedence ov
 Only `AFAKT_STORAGE_ASSETS` moves the database on a Mac, to `run/server.db` in the folder that it names. A `storage.assets` in a configuration file doesn't. Each folder has its own database, so after you change the variable, the server doesn't show the records that it kept in the previous folder. The variable doesn't move the socket. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
 
 On Linux and macOS, the server refuses a database folder that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them.
+
+On a Mac, the server leaves old workload folders and disks in place when it starts, and doesn't report them.
 
 To erase the database, stop the server and delete `server.db`. Don't treat it like a leftover socket file, because afakt has no copy of its records.
 
