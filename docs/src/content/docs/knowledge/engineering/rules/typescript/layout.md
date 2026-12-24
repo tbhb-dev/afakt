@@ -59,4 +59,4 @@ This standard has no exceptions.
 - [Bazel standard](../bazel.md)
 - [Dependencies standard](../dependencies.md)
 - [Security standard](../security.md)
-- [Naming standard](../naming.md)
+- [Naming standard](../../../../../../rules/engineering/naming.yaml)

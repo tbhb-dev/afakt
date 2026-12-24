@@ -28,7 +28,7 @@ Use this standard to keep Python packages on one language version, under one set
 
 ## Scope
 
-The standards for [layout](layout.md), [testing](testing.md), [boundaries](boundaries.md), [command-line tools](cli.md), [observability](observability.md), [security](security.md), and [performance](performance.md) build on it. The [language choice standard](../language-choice.md) decides when to use Python at all.
+The standards for [layout](layout.md), [testing](testing.md), [boundaries](boundaries.md), [command-line tools](cli.md), [observability](observability.md), [security](security.md), and [performance](performance.md) build on it. The [language choice standard](../../../../../../rules/engineering/language-choice.yaml) decides when to use Python at all.
 
 ## Rules
 
@@ -63,7 +63,7 @@ This standard has no exceptions.
 
 - [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go standard](../../../../../../rules/engineering/go.yaml)
-- [Language choice standard](../language-choice.md)
+- [Language choice standard](../../../../../../rules/engineering/language-choice.yaml)
 - [Python layout standard](layout.md)
 - [Python testing standard](testing.md)
 - [Python boundaries standard](boundaries.md)

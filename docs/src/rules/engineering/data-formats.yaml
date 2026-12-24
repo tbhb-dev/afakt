@@ -1,0 +1,81 @@
+---
+type: Rules
+title: Data formats
+description: Language-neutral rules for atomic state writes, append-only JSON Lines ledgers, locking, and schema versions.
+x-afakt-id: 01mamhr4zfed5arhm3ctd0zbec
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every file that the repository's tools write and read again, in any language. It doesn't cover files that a person edits by hand, such as configuration.
+x-afakt-rules:
+  data-formats-001:
+    level: must
+    rule: Replace a state file in two steps. Write and flush a temporary file in the same directory, then rename it over the target.
+    reason: A reader sees the old file or the new file and never a partial one.
+    verification:
+      - method: inspection
+        shows: The pull request says which code writes the file, and there a temporary file beside the target has all its content and a sync before the rename.
+  data-formats-002:
+    level: must
+    rule: Flush the parent directory after a rename that a later step relies on.
+    reason: A crash right after the rename leaves the new file in place.
+    verification:
+      - method: inspection
+        shows: After a rename, the code syncs the folder of the file before anything that counts on the new content, such as an answer to the caller or a later write.
+  data-formats-003:
+    level: must
+    rule: Create a state file or ledger with mode `0600` unless a documented reader needs a wider mode.
+    reason: Other accounts can't read run state by default.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: Apart from lines whose `nolint` comment gives the reason, `gosec` doesn't find a mode above `0600` in a call of `os.WriteFile`, `os.OpenFile`, or `os.Chmod` in the root module.
+      - method: inspection
+        shows: A state file or ledger that the code creates in another way, such as with `os.Create`, through an `os.Root`, in `rules/go`, or in another language, has the mode `0600`, and a comment beside each wider mode says which reader needs it.
+  data-formats-004:
+    level: must
+    rule: "Write a ledger as UTF-8 JSON Lines: one JSON object per line, each ended by a newline. A line breaks only at its end."
+    reason: A reader can parse each line alone.
+    verification:
+      - method: inspection
+        shows: The encoder turns an entry into one JSON object in UTF-8 without indentation, and the only newline comes after it.
+  data-formats-005:
+    level: must
+    rule: Append to a ledger and never rewrite or truncate it in place.
+    reason: An earlier entry keeps its content.
+    verification:
+      - method: inspection
+        shows: Code writes to the ledger only at its end, and a correction is a new entry instead of a truncated or replaced file.
+  data-formats-006:
+    level: must
+    rule: Write each ledger entry with one append call on a file opened for append. Flush it to disk before reporting success.
+    reason: A crash or a second writer leaves each entry whole.
+    verification:
+      - method: inspection
+        shows: One write call to a file opened with `O_APPEND` has the whole entry and its newline, and the function syncs the file before it returns without an error.
+  data-formats-007:
+    level: must
+    rule: Take an exclusive advisory lock on a stable sibling lock file before each append or read-modify-write cycle. Never lock a file that a writer replaces.
+    reason: Writers take turns, and a rename leaves the lock in place for each waiter.
+    verification:
+      - method: inspection
+        shows: The pull request says which file is the lock, and the code locks it before the first read or the append and never renames, replaces, or deletes it.
+  data-formats-008:
+    level: must
+    rule: Give each file layout an integer version. Increase it when a field changes name or meaning or leaves the layout, and reuse no number.
+    reason: A reader outside the repository can tell which layout a row follows.
+    verification:
+      - method: inspection
+        shows: The pull request says which field has the version, and a change that renames, removes, or redefines another field raises it to a number that no commit has used for this layout.
+  data-formats-009:
+    level: must
+    rule: Make a reader ignore unknown fields and reject a version newer than it supports with an error that states both versions.
+    reason: An older reader doesn't misread a newer layout or drop its data.
+    verification:
+      - method: inspection
+        shows: The reader's code accepts an extra field, and a version above the highest that it knows ends in an error with both numbers.
+  data-formats-010:
+    level: should
+    rule: Skip a malformed or truncated final ledger line when reading, and report it instead of failing the whole read.
+    reason: One interrupted write doesn't hide the entries before it.
+    verification:
+      - method: inspection
+        shows: If the ledger ends in half a line or in text that isn't JSON, the reader's code returns the earlier entries and says which line it left out.
