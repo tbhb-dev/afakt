@@ -25,7 +25,7 @@ const socketMode, folderMode, probeTimeout = 0o600, 0o700, time.Second
 var (
 	errSocketInUse = errors.New("server-already-running: a program answers on this socket")
 	errNotSocket   = errors.New("the file isn't a socket, so afakt keeps it")
-	errKeptSocket  = errors.New("nothing answers on this socket, but afakt only deletes your own, " +
+	errKeptSocket  = errors.New("nothing answers on this socket, but afakt deletes only yours, " +
 		"in a folder of yours with mode 0700: check that no server uses it, then delete it")
 )
 
