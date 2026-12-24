@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package server
+
+import (
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/config"
+)
+
+func TestMacSecretSurvivesRestart(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+
+	home, moved := filepath.Join(root, "home"), filepath.Join(root, "moved")
+	settings := filepath.Join(root, "config.toml")
+	load := func(override string) config.Config {
+		t.Helper()
+
+		env := map[string]string{
+			"HOME": home, "AFAKT_CONFIG": settings, "AFAKT_STORAGE_ASSETS": override,
+		}
+		cfg, err := config.LoadFlags(nil, func(name string) (string, bool) {
+			value, ok := env[name]
+
+			return value, ok
+		}, 0, io.Discard)
+		requireOK(t, err)
+
+		return cfg
+	}
+
+	for name, test := range map[string]struct{ file, override string }{
+		"default":            {"", ""},
+		"override":           {"", moved + "/a"},
+		"absolute file":      {"[storage]\nassets='/nonexistent'", ""},
+		"relative file":      {"[storage]\nassets='nonexistent'", ""},
+		"file and override":  {"[storage]\nassets='/nonexistent'", moved + "/b"},
+		"relative, override": {"[storage]\nassets='nonexistent'", moved + "/c"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireOK(t, os.RemoveAll(home))
+			requireOK(t, os.WriteFile(settings, []byte(test.file), 0o600))
+			restart(t, load(test.override).Folders.Store)
+		})
+	}
+
+	_, err := lockServer(t.Context(), slog.New(slog.DiscardHandler), load("relative"))
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("relative override: %v", err)
+	}
+}

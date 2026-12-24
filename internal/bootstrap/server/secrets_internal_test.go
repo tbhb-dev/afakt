@@ -163,6 +163,69 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 	}
 }
 
+// restart creates a secret in a server's database in state, closes everything,
+// and looks for the record in the database that the next start opens.
+func restart(t *testing.T, state string) {
+	t.Helper()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = state
+	log, values := slog.New(slog.DiscardHandler), secretstoretest.NewFake(0)
+	// serve runs use against what one start of the server has, then stops it.
+	serve := func(use func(sqlite.Store, *secrets.Service)) {
+		t.Helper()
+
+		lock, err := lockServer(t.Context(), log, cfg)
+		requireOK(t, err)
+
+		defer func() { requireOK(t, lock.Release()) }()
+
+		store, err := openStore(t.Context(), state)
+		requireOK(t, err)
+
+		defer func() { requireOK(t, store.Close()) }()
+
+		service, err := startSecrets(t.Context(), log, store, lock, values)
+		if service == nil {
+			t.Fatal(err)
+		}
+
+		use(store, service)
+	}
+
+	var record secret.Secret
+
+	record.ProjectID, record.Name = "project_01kc000000e008000000000001", "made-up"
+	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
+
+	serve(func(_ sqlite.Store, service *secrets.Service) {
+		var err error
+
+		record, err = service.Create(t.Context(), "uid:1000", record, []byte("made-up-value-41d2"))
+		requireOK(t, err)
+	})
+	serve(func(store sqlite.Store, _ *secrets.Service) {
+		kept, err := store.ReadSecret(t.Context(), record.ID)
+		if err != nil || kept.Name != "made-up" {
+			t.Errorf("after a restart: %+v, %v", kept, err)
+		}
+	})
+
+	keys, err := values.List(t.Context(), "")
+	if err != nil || len(keys) != 1 {
+		t.Errorf("values after a restart: %v, %v", keys, err)
+	}
+
+	_, err = os.Stat(filepath.Join(state, "server.db"))
+	requireOK(t, err)
+}
+
+func TestSecretSurvivesRestart(t *testing.T) {
+	t.Parallel()
+
+	restart(t, t.TempDir())
+}
+
 func TestWatchLockStopsIdleServer(t *testing.T) {
 	t.Parallel()
 
