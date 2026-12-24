@@ -1,0 +1,75 @@
+---
+type: Reference
+title: Tables
+sidebar:
+  order: 5
+description: Lay out scannable terminal tables and key-value detail views that fit narrow terminals and preserve full records in pipes.
+tags: [design-system, command-line]
+status: draft
+updated: "2026-12-24"
+---
+
+import DoDont from "../../../../../components/DoDont.astro"
+
+Use tables to compare records across the same fields (`afakt workload list`, `afakt secret list`) and key-value lists to inspect one record in detail (`afakt workload view`).
+
+## Column table layout
+
+Keep terminal tables quiet and without borders by default. Heavy grids of box-drawing lines consume columns on narrow screens and add visual noise without aiding scans.
+
+- **Headers.** Uppercase column names appear in muted ink (`role.gray.11` in 24-bit color, faint `SGR 2` in 16-color `ANSI`), without an underline or horizontal rule unless a dense view needs one.
+- **Column order.** Put the stable identifier and current state first, matching [Data table](/knowledge/design/components/records/data-table/).
+- **Spacing.** Separate columns by two spaces.
+- **Alignment.** Left-align identifiers, states, and text. Right-align counts, exit codes, sizes, and durations.
+- **State cells.** Keep routine states (`running`, `exited`) in default foreground. Highlight abnormal states (`lost`, `expired`, `failed`) with both a symbol or clear label and the matching warning or error ink.
+
+```text
+ID        STATE    EXIT  IMAGE                       AGE
+wl-01j9a  running  -     ghcr.io/tbhb-dev/dev:v1     12m
+wl-01j98  exited   0     ghcr.io/tbhb-dev/dev:v1     2h
+wl-01j94  ! lost   -     ghcr.io/tbhb-dev/base:...   3d
+```
+
+## Key-value detail views
+
+For single-record commands (`view`, `show`), align `Label:` in muted ink beside the value in default foreground, with one space after the widest label. Quote command arguments so whitespace boundaries remain visible, and hide sensitive fields by default with an inline hint that states the flag to reveal them.
+
+```text
+ID:       wl-01j9a
+State:    running
+Why:      its supervisor is there, and no exit of its main process is recorded
+Created:  2026-12-24T00:15:00Z (12m ago)
+Command:  hidden: add --show-command to show it
+```
+
+## Width fitting and piped output
+
+Terminal width handling follows `ux-cli-human-020` and `ux-cli-human-021`:
+
+- **Interactive terminal `stdout`.** Measure the terminal width once. Keep identifiers, states, exit codes, and ages intact. Truncate only secondary flexible columns (such as long image names or paths) with `...` when a row exceeds the terminal width, with a floor of 8 characters per flexible column.
+- **Piped or `--plain` `stdout`.** Skip width truncation and color. Emit every record in full on one line so downstream tools (`awk`, `cut`, `grep`) never receive clipped values.
+- **Untrusted cell escaping.** Escape control, delete, and unprintable format characters in every external string (`cmdutil.Escape`) before writing to the terminal so record data can't inject escape sequences.
+
+## Empty results and row limits
+
+Follow `ux-cli-agent-010` and [Voice and tone](/knowledge/design/content/voice-and-tone/):
+
+- **Empty list.** Succeed with exit status `0`. Write one plain sentence on `stderr` explaining the empty result (`No local workloads.`) and leave `stdout` empty, or emit an empty array on `stdout` under `--json`.
+- **Bounded output.** Cap large listings by default (such as 30 rows) and write the exact expansion flag on `stderr` when rows remain (`Showing 30 of 48 workloads. Use --limit 48 to show all.`).
+
+{/* vale Google.Ellipses = NO */}
+{/* vale proselint.Ellipsis = NO */}
+{/* vale write-good.So = NO */}
+<DoDont rule="Never truncate identifiers to make room for secondary columns">
+  <Fragment slot="do">Keep `wl-01j9a` intact and shorten the image column to `ghcr.io/tbhb-dev/base:...`.</Fragment>
+  <Fragment slot="dont">Shorten the ID column to `wl-01...` to fit the image tag.</Fragment>
+</DoDont>
+{/* vale write-good.So = YES */}
+{/* vale proselint.Ellipsis = YES */}
+{/* vale Google.Ellipses = YES */}
+
+## Related
+
+- [Data table](/knowledge/design/components/records/data-table/)
+- [Human command-line experience](/knowledge/design/rules/ux-cli-human/)
+- [Plain mode and accessibility](/knowledge/design/cli/plain-mode/)

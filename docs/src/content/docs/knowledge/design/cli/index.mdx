@@ -1,0 +1,36 @@
+---
+type: Index
+title: Command line
+sidebar:
+  label: Overview
+description: How afakt commands look, sound, and behave in a terminal and in plain text.
+tags: [design-system, command-line]
+status: draft
+updated: "2026-12-24"
+---
+
+The command line shares the design language of the web and native apps. Normal output uses neutral ink. Failures, warnings, and decisions stand out through both symbols and color, while every screen remains readable when color, animation, and cursor control turn off.
+
+Commands import afakt's own terminal support packages instead of calling a third-party terminal library directly. One visual layer keeps colors, symbols, prompts, waits, tables, and errors consistent across `afakt`, `af`, and `afaktup`.
+
+## Topics
+
+| Topic | What it settles |
+| --- | --- |
+| [Tokens and color](/knowledge/design/cli/tokens-and-color/) | Terminal color roles for light and dark backgrounds, plus 256-color and 16-color degradation. |
+| [Symbols](/knowledge/design/cli/symbols/) | Status marks for done, failed, warning, and process states, with plain-text fallbacks. |
+| [Prompts](/knowledge/design/cli/prompts/) | Confirmation, hidden secret entry, pause steps, and non-interactive flag parity. |
+| [Waiting and progress](/knowledge/design/cli/waiting-and-progress/) | Spinners, progress bars, timing thresholds, and static progress lines on standard error. |
+| [Tables](/knowledge/design/cli/tables/) | Column layout, detail lists, terminal-width fitting, and full records in pipes. |
+| [Errors and tone](/knowledge/design/cli/errors-and-tone/) | Calm phrasing, one-line failure diagnostics, and next-command hints. |
+| [Plain mode and accessibility](/knowledge/design/cli/plain-mode/) | When styling, animation, and prompts stay off, including screen readers and pipes. |
+| [Support packages and build plan](/knowledge/design/cli/plan/) | Go support packages, library choices, import boundaries, cost numbers, and stacked pull requests. |
+
+## Standards and related guides
+
+This section defines the visual and interactive design behind afakt's command-line standards:
+
+- [Human command-line experience](/knowledge/design/rules/ux-cli-human/) sets rules for help, flags, errors, prompts, progress, and terminal styling.
+- [Command-line UX for agents](/knowledge/design/rules/ux-cli-agent/) sets output mode precedence, JSON schemas, exit classes, and unattended runs.
+- [Command-line messages](/knowledge/design/content/command-line/) sets wording for help, confirmations, and error lines.
+- [Errors and exit codes standard](/knowledge/engineering/rules/errors-and-exit-codes/) sets exit status classes and the `error: <code>: <message>` contract.

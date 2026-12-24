@@ -1,0 +1,81 @@
+---
+type: Reference
+title: Symbols
+sidebar:
+  order: 2
+description: Status and process marks for terminal output, paired with plain-text fallbacks.
+tags: [design-system, command-line]
+status: draft
+updated: "2026-12-24"
+---
+
+import DoDont from "../../../../../components/DoDont.astro"
+
+Pair every status symbol with clear words so readers understand the outcome without color or glyphs. Never rely on a mark alone to tell success from failure.
+
+## Outcome marks
+
+Interactive steps and check summaries use three monochrome, single-column Unicode glyphs paired with plain American Standard Code for Information Interchange (ASCII) fallbacks.
+
+| Meaning | Unicode glyph | Code point | Plain-text fallback | Color role | Example |
+| --- | --- | --- | --- | --- | --- |
+| Done | `✓` | `U+2713` | `[ok]` (or `ok` for plain apply) | Done mark (neutral) | `✓ Token works.` |
+| Failed | `✕` | `U+2715` | `error:` (or `[fail]` in checklists) | Error mark (red) | `✕ Token check failed.` |
+| Warning | `!` | `U+0021` | `!` (or `warning:`) | Warning mark (amber) | `! Token expires in 14 days.` |
+
+`✓` and `✕` share the same visual weight and occupy one monospace cell across macOS, Linux, and Windows terminals. `!` stays identical in Unicode and plain text.
+
+## Process and alarm marks
+
+Tables, status summaries, and live views inherit their process and priority symbols directly from [Iconography](/knowledge/design/foundations/iconography/) and [State and priority](/knowledge/design/patterns/state-and-priority/).
+
+| Meaning | Unicode glyph | Plain-text fallback | Color role |
+| --- | --- | --- | --- |
+| Routine | `→` | `->` | Body and routine |
+| Watch | `!` | `!` | Emphasis (bold neutral) |
+| Decision | `⇄` | `<->` | Accent (cyan) |
+| Unknown | `?` | `?` | Emphasis (bold neutral) |
+| P1 High alarm | `▲` | `[P1]` | Error mark (red) |
+| P2 Medium alarm | `◆` | `[P2]` | Warning mark (amber) |
+| P3 Low alarm | `●` | `[P3]` | Low alarm mark (plum) |
+
+## Plain-text fallbacks
+
+Switch automatically from Unicode symbols to plain-text fallbacks when any of these conditions hold:
+
+- The command runs in `--plain` mode or `AFAKT_OUTPUT=plain`.
+- The output stream isn't a terminal (redirected to a file or pipe).
+- `TERM` is `dumb` or empty.
+- The locale (`LC_ALL`, `LC_CTYPE`, or `LANG`) doesn't advertise UTF-8.
+- Screen-reader mode (`ACCESSIBLE`) is active.
+
+In checklist output, plain-text lines keep the same order and wording:
+
+```text
+[ok] Token works.
+[ok] Saved in your keychain as "primary". Expires Dec 23, 2027.
+[ok] Profile claude-code:primary is ready.
+```
+
+## Avoid emoji
+
+Skip emoji such as check boxes, red crosses, warning triangles, or rockets. Emoji vary in cell width between terminals, break column alignment in tables, ignore monochrome contrast rules, and clash with afakt's calm operational tone.
+
+{/* vale Google.Quotes = NO */}
+{/* vale proselint.CurlyQuotes = NO */}
+{/* vale Google.Exclamation = NO */}
+{/* vale proselint.Exclamation = NO */}
+<DoDont rule="Use monochrome single-width marks paired with words">
+  <Fragment slot="do">`✓ Saved in your keychain as "primary".`</Fragment>
+  <Fragment slot="dont">`✅ Awesome! Saved in your keychain! 🎉`</Fragment>
+</DoDont>
+{/* vale proselint.Exclamation = YES */}
+{/* vale Google.Exclamation = YES */}
+{/* vale proselint.CurlyQuotes = YES */}
+{/* vale Google.Quotes = YES */}
+
+## Related
+
+- [Iconography](/knowledge/design/foundations/iconography/)
+- [State and priority](/knowledge/design/patterns/state-and-priority/)
+- [Plain mode and accessibility](/knowledge/design/cli/plain-mode/)

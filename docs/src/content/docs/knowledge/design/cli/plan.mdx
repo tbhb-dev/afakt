@@ -1,0 +1,321 @@
+---
+type: Plan
+title: Support packages and build plan
+sidebar:
+  order: 8
+description: Plan the Go terminal support packages, Charm wrappers, architecture rules, token generation, cost numbers, and stacked pull requests.
+tags: [design-system, command-line, go, architecture]
+status: draft
+updated: "2026-12-24"
+---
+
+This plan settles the Go support packages behind [Command line](/knowledge/design/cli/), tracking `tbhb-dev/afakt#977` and `tbhb-dev/afakt#978`. Go code waits until the operator reviews these draft design pages and this plan.
+
+The first consumer is the interactive provider sign-in flow (`afakt llm profile create` and `afakt secret create`). Build only what the sign-in and existing `afakt` tables need first, behind stable interfaces that can grow as later commands arrive.
+
+## Package architecture
+
+Packages under `internal/support/` separate generated token data, pure output rendering, and interactive terminal controls. Commands import only afakt's support packages (directly or through `internal/cmdutil` and `internal/cmd/<binary>/factory`). Exported Go signatures exclude Charm types.
+
+```d2 Command packages depend on afakt support packages, which alone wrap Charm modules
+direction: down
+cmd: "Commands\ninternal/cmd/afakt/*\ninternal/cmdutil"
+tokens_json: "tokens.json\ndesign/packages/tokens"
+cliprompt: "internal/support/cliprompt\nPrompts & spinners"
+cliout: "internal/support/cliout\nProfiles, styles, tables, errors"
+clitokens: "internal/support/clitokens\nGenerated colors & symbols\n(stdlib only)"
+charm_tui: "bubbletea/v2\nbubbles/v2/spinner\nx/term"
+charm_style: "lipgloss/v2\ncolorprofile"
+
+cmd -> cliprompt: "prompt & wait"
+cmd -> cliout: "render"
+cliprompt -> cliout: "theme & marks"
+tokens_json -> clitokens: "generate"
+cliout -> clitokens: "palette & marks"
+cliprompt -> charm_tui: "wraps"
+cliout -> charm_style: "wraps"
+```
+
+Splitting `cliout` from `cliprompt` keeps read-only commands and other binaries (`af`, `afaktup`, `afakt workload list`) free of Bubble Tea when they render tables or styled error lines.
+
+## Go interfaces and Charm module mapping
+
+All three packages inject streams and environment lookups explicitly so nothing reads `os.Stdin`, `os.Stdout`, `os.Stderr`, or `os.Getenv` in library code (`go-003`), and nothing performs terminal I/O during package `init()`.
+
+### `internal/support/clitokens`
+
+- **Wraps.** Nothing (Go standard library only, generated from `design/packages/tokens/tokens.json`).
+- **Exports.** Light and dark hex constants, 16-color `ANSI` attribute constants, and Unicode and plain-text symbol pairs.
+
+```go
+package clitokens
+
+// ModeColor holds resolved hex values and an ANSI-16 fallback for one role.
+type ModeColor struct {
+	Light  string // "#rrggbb"
+	Dark   string // "#rrggbb"
+	ANSI16 int    // SGR foreground/attribute code (0 means terminal default)
+}
+
+// Mark pairs a single-column Unicode glyph with its plain-text fallback.
+type Mark struct {
+	Unicode string
+	Plain   string
+}
+
+var (
+	Muted    ModeColor // role.gray.11
+	Accent   ModeColor // role.accent.11
+	Selected ModeColor // color.surface.selected
+	SelectFG ModeColor // color.accent.fg
+	Warning  ModeColor // role.alarm-medium.11
+	Error    ModeColor // role.alarm-high.11
+	AlarmLow ModeColor // role.alarm-low.11
+
+	MarkDone     = Mark{Unicode: "✓", Plain: "[ok]"}
+	MarkFailed   = Mark{Unicode: "✕", Plain: "[fail]"}
+	MarkWarning  = Mark{Unicode: "!", Plain: "!"}
+	MarkRoutine  = Mark{Unicode: "→", Plain: "->"}
+	MarkDecision = Mark{Unicode: "⇄", Plain: "<->"}
+	MarkUnknown  = Mark{Unicode: "?", Plain: "?"}
+)
+```
+
+### `internal/support/cliout`
+
+- **Wraps.** `charm.land/lipgloss/v2` (`v2.1.1`, including `charm.land/lipgloss/v2/table`) and `github.com/charmbracelet/colorprofile` (`v0.4.3`), plus `golang.org/x/term` (`v0.48.0`, already in `go.mod`) for terminal and width queries.
+- **Never imports.** `charm.land/lipgloss/v2/compat`, whose `init()` calls `lipgloss.HasDarkBackground(os.Stdin, os.Stdout)` and would add startup latency and ambient I/O to every command.
+
+```go
+package cliout
+
+import "io"
+
+// Profile describes how much color a stream supports.
+type Profile uint8
+
+const (
+	ProfileNone Profile = iota
+	ProfileANSI16
+	ProfileANSI256
+	ProfileTrueColor
+)
+
+// Caps describes the resolved terminal capabilities for one output stream.
+type Caps struct {
+	TTY        bool
+	Profile    Profile
+	Dark       bool
+	DarkKnown  bool
+	Unicode    bool
+	Accessible bool
+	Animate    bool
+	Width      int // Columns on a TTY, or 0 when piped.
+}
+
+// Detect resolves stream capabilities without touching process globals.
+// It skips OSC 11 background probing unless the stream is an interactive
+// 256-color or truecolor TTY and stdin is also a TTY.
+func Detect(
+	out io.Writer,
+	stdin io.Reader,
+	lookupEnv func(string) (string, bool),
+	plain, jsonMode, agent bool,
+) Caps
+
+// Printer renders styled or plain lines, tables, details, and diagnostics.
+type Printer struct { /* unexported lipgloss styles and Caps */ }
+
+func New(out io.Writer, caps Caps) *Printer
+
+func (p *Printer) Done(text string) error
+func (p *Printer) Warn(text string) error
+func (p *Printer) Fail(text string) error
+func (p *Printer) Hint(label, command string) error
+func (p *Printer) ErrorLine(code, message, nextCommand string) error
+
+// Column describes one column in a borderless terminal table.
+type Column struct {
+	Header string
+	Right  bool // Right-align numbers, counts, sizes, and ages.
+	Flex   bool // Truncate with "..." only on TTYs when width is tight.
+}
+
+func (p *Printer) Table(columns []Column, rows [][]string) error
+
+// Field is one label-value pair in a detail view.
+type Field struct {
+	Label string
+	Value string
+}
+
+func (p *Printer) Detail(fields []Field) error
+```
+
+### `internal/support/cliprompt`
+
+- **Wraps.** `charm.land/bubbletea/v2` (`v2.4.1`), `charm.land/bubbles/v2/spinner` (`v2.2.2`), and `golang.org/x/term` (`v0.48.0`, already in `go.mod`).
+- **Proposed choice on `charm.land/huh/v2` (`v2.0.3`).** Defer `huh/v2` until a command needs multi-field forms or filterable selection lists. The sign-in flow needs only `[Y/n]` confirmation, a press-Enter pause, hidden token paste, and a spinner. Building `Confirm` and `WaitEnter` with `cliout` and `bufio.Reader`, and `Secret` with `golang.org/x/term.ReadPassword`, avoids 6 extra modules (including archived `github.com/mitchellh/hashstructure/v2`, unused `github.com/catppuccin/go`, and `github.com/atotto/clipboard`). That choice trims ~10,300 lines of third-party code and saves ~1.3 ms at startup while keeping secrets out of third-party terminal interface state. If a later command needs rich forms or filterable pickers, `huh/v2` drops in behind the same `Session` methods without changing callers.
+
+```go
+package cliprompt
+
+import (
+	"context"
+	"errors"
+	"io"
+
+	"go.tbhb.dev/afakt/internal/support/cliout"
+)
+
+// ErrInteractiveRequired reports a prompt attempted without an interactive TTY.
+var ErrInteractiveRequired = errors.New("interactive terminal required")
+
+// ErrCanceled reports user cancellation (Ctrl+C, EOF, or declined confirm).
+var ErrCanceled = errors.New("canceled")
+
+// Session owns interactive prompts and waits on one command's streams.
+type Session struct { /* unexported stdin, stderr, caps, printer */ }
+
+func New(in io.Reader, stderr io.Writer, caps cliout.Caps, interactive bool) *Session
+
+// Confirm asks a yes/no question. When defaultYes is false (destructive),
+// bare Enter declines and returns (false, nil) or ErrCanceled per caller policy.
+func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool) (bool, error)
+
+// WaitEnter prints prompt on stderr and waits for one Enter press on stdin.
+func (s *Session) WaitEnter(ctx context.Context, prompt string) error
+
+// Secret reads hidden input using golang.org/x/term.ReadPassword so secret
+// bytes never echo or pass through third-party TUI message queues.
+func (s *Session) Secret(ctx context.Context, prompt string) ([]byte, error)
+
+// Spin runs fn while showing a quiet spinner on animated TTY stderr, or a
+// single static line when animation is off. It clears the spinner before returning.
+func (s *Session) Spin(ctx context.Context, title string, fn func(context.Context) error) error
+```
+
+Inspecting `charm.land/huh/v2@v2.0.3/spinner/spinner.go` showed that even its `runAccessible` path writes `ansi.HideCursor` and `ansi.ShowCursor` and probes `lipgloss.HasDarkBackground`. `cliprompt.Session.Spin` checks `caps.Animate` first and, when animation is off, writes one plain line (`<title>...\n`) and calls `fn(ctx)` directly without invoking Bubble Tea.
+
+## Architecture lint rule (`.go-arch-lint.yml` and `.golangci.yml`)
+
+Because `.go-arch-lint.yml` sets `allow.depOnAnyVendor: false`, declaring Charm modules as named vendors and granting `canUse` only to `s_cliout` and `s_cliprompt` refuses Charm imports everywhere else in the repository (`tbhb-dev/afakt#977` V1).
+
+```yaml
+components:
+  s_clitokens: {in: internal/support/clitokens}
+  s_cliout: {in: internal/support/cliout}
+  s_cliprompt: {in: internal/support/cliprompt}
+
+vendors:
+  charm_style:
+    in:
+      - charm.land/lipgloss/v2
+      - charm.land/lipgloss/v2/table
+      - github.com/charmbracelet/colorprofile
+  charm_tui:
+    in:
+      - charm.land/bubbletea/v2
+      - charm.land/bubbles/v2/spinner
+
+deps:
+  s_clitokens: {mayDependOn: [s_clitokens]}
+  s_cliout: {mayDependOn: [s_clitokens, s_cliout], canUse: [charm_style, term]}
+  s_cliprompt: {mayDependOn: [s_clitokens, s_cliout, s_cliprompt], canUse: [charm_tui, term]}
+```
+
+Add two guards alongside `.go-arch-lint.yml`:
+
+1. **`.golangci.yml` `depguard` (`all files`).** Deny `charm.land/lipgloss/v2/compat` everywhere with a message explaining its `init()` side effects.
+2. **`arch_violation_test.sh`.** Add negative fixtures confirming that importing `charm.land/lipgloss/v2` from `internal/cmd/afakt/workload/list` or `charm.land/bubbletea/v2` from `internal/support/cliout` fails `go_arch_lint_test`.
+
+## Token generation from `tokens.json`
+
+**Proposed decision.** Generate `internal/support/clitokens/tokens_gen.go` from `design/packages/tokens/tokens.json` in Bazel.
+
+`design/packages/tokens/BUILD.bazel` already runs `generate.mjs` (verifying the SHA-256 digests of the light and dark Radix palettes) to produce `values.json`, and then runs `editor.mjs` against `values.json` to emit the editor themes. Adding `design/packages/tokens/terminal.mjs` follows the same pipeline:
+
+- Reads Bazel's `values.json` and emits `internal/support/clitokens/tokens_gen.go` with the Apache-2.0 header, `// Code generated ... DO NOT EDIT.`, and resolved light and dark hex constants for each terminal role.
+- Marks `internal/support/clitokens/tokens_gen.go` as `linguist-generated` in `.gitattributes`.
+- Adds a Bazel diff test (`clitokens_sync_test`) so any change to `tokens.json` that affects terminal roles fails CI until `tokens_gen.go` regenerates.
+- Extends `//design/packages/tokens:contrast` to verify every terminal foreground token meets 4.5:1 against both light (`#ffffff`, `#fcfcfd`) and dark (`#000000`, `#111113`, `#1e1e1e`) terminal canvases.
+- Costs zero nanoseconds and zero allocations at runtime, unlike embedding and parsing `tokens.json` at startup.
+
+## Dependency audit and runtime cost
+
+The checks below ran on `2026-12-24` against [Dependencies standard](/knowledge/engineering/rules/dependencies/) (`tbhb-dev/afakt#941`), OSV (`api.osv.dev`), GitHub metadata, and local builds with the repository's Go 1.27.5 toolchain and `scc`.
+
+### Dependency criteria (`tbhb-dev/afakt#941`)
+
+All five modules are non-fork repositories maintained by Charm (a company), use tagged releases with GitHub Actions CI (`build.yml`, `lint.yml`), have zero open OSV advisories, publish an organization security policy (`vt100@charm.sh`), and appear in GitHub's official `cli/cli` `go.mod`.
+
+| Module | Version (released) | Active 12m contributors | Other well-known user (`012`) | License closure (`013`) | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `charm.land/lipgloss/v2` | `v2.1.1` (2026-11-15) | 2+ humans with 5+ commits | `goreleaser/goreleaser` | `MIT`, `BSD-3-Clause` | Pure styling and `table` |
+| `github.com/charmbracelet/colorprofile` | `v0.4.3` (2026-03-09) | Maintained by Charm | `goreleaser/goreleaser` | `MIT` | Color profile detection |
+| `charm.land/bubbletea/v2` | `v2.4.1` (2026-12-16) | 2+ humans with 5+ commits | `cli/cli` | `MIT`, `BSD-3-Clause` | Lazy loading omits test-only `cvt` |
+| `charm.land/bubbles/v2` | `v2.2.2` (2026-11-20) | 4 humans with 5+ commits | `cli/cli` | `MIT`, `BSD-3-Clause` | Only `spinner` imported first |
+| `charm.land/huh/v2` (deferred) | `v2.0.3` (2026-03-10) | Maintained by Charm | `cli/cli` | `MIT`, `BSD-3-Clause` | Pulls archived `mitchellh/hashstructure/v2` |
+
+### Modules, lines, binary size, and start time (`tbhb-dev/afakt#969`)
+
+Built on Linux amd64 with Go 1.27.5 (`-ldflags="-s -w"` for stripped binary size, `scc` on imported non-test `.go` files excluding modules already present in `afakt/go.mod`, and 30 interleaved `--version` runs):
+
+| Stack | New modules vs `go.mod` | New Go packages | New Go code lines (`scc`) | Stripped size (delta) | `--version` median of 30 runs (delta) |
+| --- | --- | --- | --- | --- | --- |
+| Baseline (Cobra `v1.10.2` only) | 0 | 0 | 0 | 2.45 MiB | 4.13 ms |
+| + `lipgloss/v2` + `colorprofile` (`cliout`) | 12 | 15 | 41,712 | 3.89 MiB (+1.44 MiB) | 4.67 ms (+0.54 ms) |
+| + `bubbletea/v2` + `bubbles/v2/spinner` (`cliprompt`, proposed) | 15 | 20 | 61,733 | 4.05 MiB (+1.60 MiB) | 4.39 ms (+0.26 ms) |
+| + `bubbles/v2/textinput` (not proposed) | 16 | 25 | 63,060 | 4.10 MiB (+1.65 MiB) | 5.72 ms (+1.59 ms) |
+| + `huh/v2` (deferred) | 21 | 38 | 72,076 | 4.11 MiB (+1.66 MiB) | 5.68 ms (+1.55 ms) |
+
+Against `tbhb-dev/afakt#969` (whose standalone trial without embedded Temporal and NATS was ~8 MB and ~8 ms, with a 10 ms start-time aim and a 15 ms verification cap):
+
+- The proposed stack (`cliout` + `cliprompt` without `huh/v2`) adds **15 new modules**, **20 packages**, **61,733 Go code lines** (of which 18,469 lines are Unicode tables in `rivo/uniseg`, 10,057 are `bits-and-blooms/bitset`, 9,465 are `charmbracelet/ultraviolet`, and 7,373 are `charmbracelet/x/ansi`), **+1.60 MiB** stripped binary size, and **under 1 ms** of startup latency. That keeps the post-`tbhb-dev/afakt#969` binary near 8.5 to 9 ms and under 10 MiB.
+- Adding `huh/v2` later adds **+6 modules** (including archived `mitchellh/hashstructure/v2`, `catppuccin/go`, and `atotto/clipboard`), **+18 packages**, **+10,343 code lines**, **+0.06 MiB**, and **~+1.3 ms** (total ~+1.55 ms), still under the 15 ms verification cap but closer to the 10 ms aim.
+
+## Testing strategy
+
+Test both styled and plain output deterministically without relying on the host terminal:
+
+1. **Injected capability unit tests (`cliout`, `cliprompt`).** Supply `bytes.Buffer` streams, fake `LookupEnv`, and explicit `Caps` structs for `ProfileNone`, `ProfileANSI16`, `ProfileANSI256`, and `ProfileTrueColor` in light and dark modes, at widths 60, 80, and 0 (piped).
+2. **Golden styled fixtures (`testdata/`).** Assert exact `SGR` sequences for generated light and dark hex tokens and 16-color slots, and strip all escape sequences (with a small regular expression in tests) to verify that every styled output keeps the same meaning in plain text (`ux-cli-human-019`).
+3. **Plain and escape-free invariants.** Assert zero `\x1b` bytes and zero `\r` bytes across `NO_COLOR=1`, `TERM=dumb`, `--plain`, `--json`, `CI=true`, `AI_AGENT=1`, `ACCESSIBLE=1`, and piped streams (`ux-cli-human-015` through `ux-cli-human-018`, `ux-cli-human-026`, `ux-cli-human-027`, and `ux-cli-agent-003`).
+4. **Idle-pipe non-blocking tests (`ux-cli-human-022`, `ux-cli-agent-004`).** Pass an open `io.Pipe()` reader that never sends data and assert every prompt returns `ErrInteractiveRequired` within 50 ms.
+5. **Pseudo-terminal interactive tests.** Use `github.com/creack/pty` (already in `go.mod`) to exercise real `Confirm` (`[Y/n]` and destructive `[y/N]`), `WaitEnter`, `Ctrl+C` cancellation (exit status `2`), `Secret` (verifying secret bytes don't appear in pseudo-terminal output), and `Spin` (verifying animation clears on exit).
+6. **End-to-end binary scripts (`test/e2e/afakt`).** Use `testscript` to verify `stdout` and `stderr` separation, JSON error schema, `--plain`, `NO_COLOR`, and exit statuses across real invocations.
+
+## Relation to existing `internal/cmd` helpers and command-line rules
+
+Replace ad-hoc printing cleanly rather than maintaining two rendering paths side by side.
+
+| Existing code or standard | Plan | Why |
+| --- | --- | --- |
+| `internal/cmdutil/output.go` (`OutputFlags`, `OutputMode`) | **Build on it** | Mode resolution already enforces `ux-cli-agent-001` precedence. Keep flag registration and mode resolution in `cmdutil`, and feed `OutputMode` into `cliout.Detect`. |
+| `internal/cmdutil/exit.go` (`Exit`, `FlagError`, `CancelError`, `ModeError`) | **Build on it** | `Exit` already enforces exit classes (`errors-and-exit-codes-001` through `008`) and JSON error output (`ux-cli-agent-009`). Extend `Exit` to accept a `*cliout.Printer` (or `cliout.Caps`) so text-mode failures style `error:` and append `hint(err)` on the same line (`ux-cli-human-011`, missing today in text mode). |
+| `internal/cmdutil/read.go` (`Escape`, `WriteJSON`, `Age`) | **Keep as-is** | `Escape` remains the terminal-safety sanitizer called by `cliout.Table` and `cliout.Detail`. `WriteJSON` and `Age` stay independent of styling. |
+| `internal/cmd/afakt/factory/output.go` (`ReadOutput`) | **Replace on purpose** | `ReadOutput` inspects only `stdout` terminal status and width. Replace it with `factory.Terminal` (resolving `stdin`, `stdout`, and `stderr` `cliout.Caps`, `*cliout.Printer`, and `*cliprompt.Session`) across `afakt` commands in one change, with no compatibility wrapper. |
+| `internal/cmd/afakt/workload/list/list.go` and `view/view.go` (`text/tabwriter`) | **Replace on purpose** | Both leaves hand-roll `tabwriter` and width math. Replacing them with `cliout.Printer.Table` and `cliout.Printer.Detail` removes duplicated layout logic and proves `cliout` on real commands. |
+| [Human command-line experience](/knowledge/design/rules/ux-cli-human/) and [Command-line UX for agents](/knowledge/design/rules/ux-cli-agent/) | **Keep as normative standards and cross-link** | Both standards remain authoritative and now link to this section (`tbhb-dev/afakt#978` V2). Follow-up amendment (proposed): add `CI` and `ACCESSIBLE` rows to `ux-cli-human` when PR 2 merges so the rules match [Plain mode and accessibility](/knowledge/design/cli/plain-mode/). |
+
+## Stacked build pull requests
+
+Every build pull request stays under the repository size limit of **400 added code lines** and **1,500 added raw lines** (`go-008`, `af pr size`).
+
+| PR | Scope | Estimated added code lines | Verification |
+| --- | --- | --- | --- |
+| **PR 1 (generated terminal tokens)** | `design/packages/tokens/terminal.mjs`, `BUILD.bazel`, `contrast.mjs` terminal check, `internal/support/clitokens/tokens_gen.go` (`linguist-generated`), `.go-arch-lint.yml` (`s_clitokens`) | ~120 code lines | `//design/packages/tokens:contrast`, `clitokens_sync_test`, `go_arch_lint_test` |
+| **PR 2 (`internal/support/cliout`)** | `lipgloss/v2` + `colorprofile` in `go.mod`, `cliout` (`Detect`, `Printer`, `Table`, `Detail`), `.go-arch-lint.yml` (`charm_style` only in `s_cliout`), `depguard` banning `lipgloss/v2/compat`, negative test in `arch_violation_test.sh`, unit + golden fixtures | ~310 code lines (non-fixture) | `//internal/support/cliout:all`, `//:go_arch_lint_test`, `//:arch_violation_test`, `//:golangci_lint_test` |
+| **PR 3 (`internal/support/cliprompt`)** | `bubbletea/v2` + `bubbles/v2` in `go.mod`, `cliprompt` (`Confirm`, `WaitEnter`, `Secret`, `Spin`), `.go-arch-lint.yml` (`charm_tui` only in `s_cliprompt`), idle-pipe and pseudo-terminal tests | ~270 code lines | `//internal/support/cliprompt:all`, `//:go_arch_lint_test`, `//:golangci_lint_test` |
+| **PR 4 (wire `cmdutil` and `afakt`)** | Extend `cmdutil.Exit` with styled error lines and text hints, replace `factory.ReadOutput` with `factory.Terminal`, migrate `afakt workload list` and `view` to `cliout`, update `test/e2e/afakt` | ~220 code lines | `//internal/cmdutil:all`, `//internal/cmd/afakt/...`, `//test/e2e/afakt:all`, startup benchmark check (`tbhb-dev/afakt#969`) |
+| **PR 5 (sign-in track)** | First interactive consumer (`afakt llm profile create` / `afakt secret create`) using `cliout` and `cliprompt` | Owned by sign-in plan | Sign-in interactive, `--secret`, `--plain`, `--json`, and non-terminal tests |
+
+## Open questions for review
+
+| # | Question | Recommendation | What changes if answered differently |
+| --- | --- | --- | --- |
+| 1 | Should `✓` done marks stay neutral (`color.state.ended.fg`) to match [Quiet routine work](/knowledge/design/foundations/principles/#quiet-routine-work), or use a teal accent (`role.tip.11`)? | Keep `✓` neutral (`color.state.ended.fg`). | One token line in `terminal.mjs` and `tokens-and-color.mdx`. |
+| 2 | Defer `charm.land/huh/v2` (`v2.0.3`) until a command needs multi-field forms or filterable `Select`, using `cliout` and `x/term.ReadPassword` for the sign-in's confirm, pause, and hidden paste? | Defer `huh/v2` for now (saves 6 modules including archived `mitchellh/hashstructure/v2`, ~10.3k code lines, and ~1.3 ms startup, and keeps secrets out of terminal interface state). | Add `charm.land/huh/v2` to `charm_tui` in PR 3 and back `Confirm` with `huh.NewConfirm()`, keeping `Secret` on `x/term.ReadPassword`. |
+| 3 | Generate `internal/support/clitokens/tokens_gen.go` from `tokens.json` via `design/packages/tokens/terminal.mjs` with a Bazel sync test? | Yes, matching `editor.mjs`. | Hand-maintain ~15 hex constants in `internal/support/clitokens` with a test checking `tokens.json`. |
+| 4 | Amend `ux-cli-human` to add explicit rules for `CI` and `ACCESSIBLE` (screen-reader mode) alongside `NO_COLOR` and `TERM=dumb`? | Yes, in a small companion change when PR 2 merges. | Keep `CI` and `ACCESSIBLE` documented only in [Plain mode and accessibility](/knowledge/design/cli/plain-mode/). |
+| 5 | Confirm `cmdutil.Exit` appends `hint(err)` on the same line in human and plain text mode so every hinted error ends with the next command (`ux-cli-human-011`)? | Yes, in PR 4. | Commands continue formatting recovery hints manually inside error messages. |
