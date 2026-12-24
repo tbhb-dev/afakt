@@ -158,18 +158,34 @@ func TestHaltReportsTheSync(t *testing.T) {
 
 		go stopping.request(false, local)
 
+		var reply [2]byte
+
+		_, err := io.ReadFull(remote, reply[:1])
 		<-stopping.stopped.Done()
 
-		go stopping.settle(saved)
+		settled := make(chan struct{})
+		go func() { stopping.settle(saved); close(settled) }()
 
-		var reply [1]byte
+		if err == nil {
+			_, err = io.ReadFull(remote, reply[1:])
+		}
 
-		_, err := remote.Read(reply[:])
-		if err != nil || reply[0] != want || stopping.forced.Err() != nil {
+		if err != nil || reply != [2]byte{'S', want} || stopping.forced.Err() != nil {
 			t.Fatalf("saved %v: %q, %v", saved, reply, err)
 		}
 
-		_ = local.Close()
+		<-settled
+
+		_ = remote.SetReadDeadline(time.Now().Add(stopLimit))
+
+		// Nothing waits for a reply now, so a shutdown isn't accepted.
+		go func() { stopping.request(false, local); _ = local.Close() }()
+
+		count, err := remote.Read(reply[:])
+		if count != 0 || !errors.Is(err, io.EOF) {
+			t.Fatalf("after the end: %q, %v", reply[:count], err)
+		}
+
 		_ = remote.Close()
 	}
 }
