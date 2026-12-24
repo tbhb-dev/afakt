@@ -179,8 +179,19 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 		return false
 	}
 
+	violation := func(err error) bool {
+		s.end(fmt.Errorf("%w: %w", ErrViolation, cut{err}))
+		exec.stop(ErrViolation)
+
+		return false
+	}
+
 	for {
 		raw, err := shared.ReadOutput(body)
+		if errors.Is(err, shared.ErrMalformed) {
+			return violation(err)
+		}
+
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				err = fmt.Errorf("%w: missing exit status", ErrLost)
@@ -193,10 +204,7 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 
 		frame, exited, err := decodeExec(s.server.checker, raw)
 		if err != nil {
-			s.end(fmt.Errorf("%w: %w", ErrViolation, cut{err}))
-			exec.stop(ErrViolation)
-
-			return false
+			return violation(err)
 		}
 
 		if !send(frame) {

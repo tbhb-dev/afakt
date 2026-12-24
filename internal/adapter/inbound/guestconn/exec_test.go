@@ -241,10 +241,13 @@ func TestExecErrors(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"bad status":      stFrame(`{"type":"truncated","missed_bytes":1,"code":0}`),
 		"data after exit": append(stFrame(`{"type":"exit","code":0}`), 'x'),
+		"host's channel":  {byte(shared.Input), 0, 1, 'x'},
+		"no payload":      {byte(shared.Output), 0, 0},
+		"long payload":    {byte(shared.Output), 0xff, 0xff},
 	} {
 		vCtrl, vClient, vEnded := tcpExec(t)
 		exec := vCtrl.OpenExec("v")
-		_ = postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body)).Body.Close()
+		resp := postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body))
 
 		if name == "data after exit" {
 			_, _ = exec.ReadFrame()
@@ -253,5 +256,8 @@ func TestExecErrors(t *testing.T) {
 		if !errors.Is(<-vEnded, guestconn.ErrViolation) {
 			t.Fatalf("%s: want ErrViolation", name)
 		}
+
+		// Closing it earlier can reset the stream before the host has read it.
+		_ = resp.Body.Close()
 	}
 }
