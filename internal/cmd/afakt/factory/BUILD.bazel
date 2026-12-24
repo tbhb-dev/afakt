@@ -16,7 +16,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/cmdutil",
-        "//internal/config",
+        "//internal/cmdutil/service",
         "//internal/domain/workload",
         "//vendor/github.com/spf13/cobra",
         "//vendor/golang.org/x/term",
