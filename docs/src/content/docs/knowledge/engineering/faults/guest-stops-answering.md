@@ -71,7 +71,7 @@ The supervisor turns the virtual machine off only when someone asks, when the vi
 
 ### What to do
 
-Try again later. Press Ctrl-C to leave a command that waits. If the guest doesn't recover, run `delete`. It removes the workload's files, so copy its folder first if you need them.
+Try again later, and press Ctrl-C if you want to leave a command that's still waiting. A guest that doesn't recover needs `delete`, which removes the workload's files, so copy its folder first if you need them.
 
 ### Not built yet
 
