@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: load-secret
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
@@ -44,9 +43,10 @@ Agents don't get the secrets that are missing on either side. Severity is 3, bec
 ## Cause
 
 - **The database is new or older:** someone restored a backup, or moved [a damaged database](database-file-damaged.md) away.
+- **A second server uses the same keychain:** someone started one with a folder of its own, such as for a test. Its database lacks the first server's secrets, but it looks for them under the same names.
 - **The values are missing:** someone deleted them from the keychain, or moved the database to another Mac.
 
-Reproduced at `8b067635d` with a real SQLite database and a stand-in for the keychain, in both directions. Probability is 2, a guess. No afakt command creates a secret yet. It needs a server that takes new secrets.
+Reproduced at `8b067635d` with a real SQLite database and a stand-in for the keychain, in both directions. At `00763aa28`, a second `afakt server start` on Linux warned about each value of the first one, with a stand-in for the keychain. Probability is 2, a guess.
 
 ## Prevention
 
@@ -67,8 +67,10 @@ The server starts and keeps unknown values, because they may belong to a newer c
 
 ### What to do
 
-If you have the database that fits the keychain, stop the server and put it back. Otherwise create the secrets and the LLM profiles again. To delete the old values, search for `afakt` in the Keychain Access app. Their names start with `afakt/default/`.
+If you have the database that fits the keychain, stop the server and put it back. Otherwise create the secrets and the LLM profiles again.
+
+**Don't delete a value only because the log names it.** It can belong to another server of yours that still uses it, and nothing brings it back. The names of all values start with `afakt/default/`, whichever server wrote them. Before you delete one in the Keychain Access app, ask each of your servers for its list with `GET /api/v1/secrets`. Delete only a value whose ID is in none of them. The ID starts with `secret_`, and it's part of the value's name.
 
 ### Not built yet
 
-The plan is that the server compares both at each start, and gives a secret without a value the state `missing`. `afakt secret rotate` then repairs it.
+The plan is that the server compares both at each start, and gives a secret without a value the state `missing`. `afakt secret rotate` then repairs it. The design also gives each database its own name in the keychain.

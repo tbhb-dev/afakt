@@ -57,7 +57,7 @@ The server exits with the error, and leaves the file alone.
 
 ### What to do
 
-Move the file away and start the server, which makes an empty one. Once afakt keeps secrets, the empty one [doesn't know them](secrets-database-mismatch.md).
+Move the file away and start the server. It makes an empty one, which [doesn't know your secrets](secrets-database-mismatch.md).
 
 ### Not built yet
 

@@ -42,11 +42,11 @@ On a Mac, the server keeps the values of secrets in the login keychain of its us
 
 ## Effect
 
-Today, there's only a warning when the server starts, because no afakt command creates a secret yet. Once agents run, those whose secret isn't in the server's memory can't send model requests. Severity is 2 for that reason.
+Nobody can create a secret, and the server can't load one that isn't in its memory. Once agents run, those that need such a secret can't send model requests. Severity is 2 for that reason.
 
 ## Cause
 
-Someone locked the keychain, or set it to lock after a time or when [the Mac sleeps](mac-sleeps.md). A server that someone starts over SSH, before anyone has logged in at the Mac, may find it locked too. Nobody has tried that. Reproduced at `8b067635d` with a stand-in for the keychain. A test in the repository locks a real one. Probability is 2, a guess.
+Someone locked the keychain, or set it to lock after a time or when [the Mac sleeps](mac-sleeps.md). A server that someone starts over SSH, before anyone has logged in at the Mac, may find it locked too. Nobody has tried that. Reproduced at `8b067635d` with a stand-in for the keychain. At `00763aa28`, a request for a new secret failed the same way, with a stand-in too. A test in the repository locks a real one. Probability is 2, a guess.
 
 ## Prevention
 
@@ -54,13 +54,13 @@ None.
 
 ## Detection
 
-The server's log has `secret recovery incomplete`, with `secret store locked`. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
+A request that creates a secret gets `secret-store-locked`. After an update of afakt, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
 
 ## Handling
 
 ### What afakt does
 
-The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window. If macOS does open a window and nobody answers it within 30 seconds, that counts as locked too.
+The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window. If macOS does open a window and nobody answers it within 30 seconds, that counts as locked too. Requests for other secrets wait until then.
 
 After such a failure, the LLM gateway refuses requests with that secret for a minute. Then it tries again.
 
