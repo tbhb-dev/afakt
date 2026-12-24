@@ -26,6 +26,7 @@ import (
 //
 //	bazelisk test //internal/bootstrap/worker/boottest:boottest_test --test_arg=-rapid.seed=SEED
 
+// The errortype analyzer needs this to know how the type is used.
 var _ error = (*temporal.ApplicationError)(nil)
 
 var (
