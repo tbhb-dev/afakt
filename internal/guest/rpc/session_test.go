@@ -54,31 +54,37 @@ func TestLateAcknowledgmentKeepsSession(t *testing.T) {
 	defer cancel()
 
 	expired, err := guest.CallContext(ctx, "Fetch", rpc.Request{})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || expired == nil {
+		t.Fatalf("open first guest stream: %v", err)
+
+		return
 	}
+
+	defer func() { _ = expired.Close() }()
 
 	var timeout net.Error
 	if _, err = rpc.Read(expired); !errors.As(err, &timeout) || !timeout.Timeout() {
 		t.Fatalf("read from unacknowledged stream = %v, want timeout", err)
 	}
 
-	defer func() { _ = expired.Close() }()
-
 	// Time out the old session-wide timer, then send the late ACK.
 	<-time.After(800 * time.Millisecond)
 
-	peer, err := host.Accept()
-	if err != nil {
-		t.Fatal(err)
+	firstPeer, err := host.Accept()
+	if err != nil || firstPeer == nil {
+		t.Fatalf("accept first guest stream: %v", err)
+
+		return
 	}
 
 	_ = expired.Close()
-	_ = peer.Close()
+	_ = firstPeer.Close()
 
 	stream, err := guest.CallContext(t.Context(), "Fetch", rpc.Request{})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || stream == nil {
+		t.Fatalf("open second guest stream: %v", err)
+
+		return
 	}
 
 	defer func() { _ = stream.Close() }()
@@ -86,9 +92,11 @@ func TestLateAcknowledgmentKeepsSession(t *testing.T) {
 	// Git can wait for the host past the old one-second limit.
 	<-time.After(1300 * time.Millisecond)
 
-	peer, err = host.Accept()
-	if err != nil {
-		t.Fatal(err)
+	peer, err := host.Accept()
+	if err != nil || peer == nil {
+		t.Fatalf("accept second guest stream: %v", err)
+
+		return
 	}
 
 	defer func() { _ = peer.Close() }()
@@ -138,8 +146,10 @@ func TestCallContextCancelsBlockedOpen(t *testing.T) {
 	defer func() { _ = host.Close() }()
 
 	peer, err := host.Accept()
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || peer == nil {
+		t.Fatalf("accept expired guest stream: %v", err)
+
+		return
 	}
 
 	defer func() { _ = peer.Close() }()
