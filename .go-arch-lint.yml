@@ -102,6 +102,7 @@ components:
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_vendortool: {in: internal/adapter/outbound/vendortool}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -264,6 +265,7 @@ deps:
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
+  out_vendortool: {mayDependOn: [out_vendortool, s_process]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist]
