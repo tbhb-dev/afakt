@@ -6,7 +6,7 @@ title: Command-line UX for agents
 description: Specify agent output, exit status, result schemas, and write behavior.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-24"
 ---
 
 # Command-line UX for agents
@@ -61,4 +61,5 @@ Reviewers use these cases to check the changed command against the rules.
 
 ## Related
 
+- [Command line](../cli/index.mdx)
 - [Standard for writing standards](../../engineering/rules/standards.md)

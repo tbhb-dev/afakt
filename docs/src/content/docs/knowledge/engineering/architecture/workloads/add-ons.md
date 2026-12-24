@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azs5eqs8qjmr431dcc4t
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -98,9 +98,9 @@ The list of modules is shorter here than in the real file, and the destinations 
 | `requires`, `conflicts` | Names of other add-ons |
 | `kernel` | Modules and settings that it needs |
 | `services` | Programs that s6 runs. For each, its type, what it comes after, and a check with a time limit that tells when it's ready. A `oneshot` runs once and ends, and a `longrun` keeps running |
-| `state` | Folders that the services write to, with their owner and mode. `scratch` is the only `backing` at first |
+| `state` | Folders the services write to. Each has an owner and mode. `scratch` is the only `backing` at first |
 | `grants` | What containers get. See [Grants](#grants) |
-| `egress` | Destinations that it needs, at its start and in use. This is information for people and policy. `view` shows it |
+| `egress` | Destinations that it needs at its start and during use. This is information for people and policy. `view` shows it |
 
 - **Unknown fields and grant types are errors.** That goes for the build and for the guest.
 - **An add-on takes no arguments.** One that needs a variant gets a second name, or a field in the spec with a design of its own. What people run is then always what the tests ran.
@@ -159,14 +159,14 @@ Here, only `packager` can use Docker. For `main` to use it too, `main` has to li
 
 Grants from two add-ons add up. If both want the same path, that's a conflict.
 
-**The guest agent applies the grants.** In [`container.create`](vm-control-api.md#containers), the host sends the names of the add-ons for this container, and nothing about their grants. For each name, the guest agent reads the manifest from its own VM image. It sets the group and the mode of a socket, adds the mounts and devices, and gives [the launcher](container-init.md#the-launcher) the Landlock rules. The host has read the same manifest from the signed set, so both know the same grants.
+**The guest agent applies the grants.** In [`container.create`](vm-control-api.md#containers), the host sends the names of the add-ons for this container, and nothing about their grants. For each name, the guest agent reads the manifest from its own VM image. It sets the group and the mode of a socket and adds the mounts and devices. It gives [the launcher](container-init.md#the-launcher) the Landlock rules. The host has read the same manifest from the signed set, so both know the same grants.
 
 ## Trust
 
 - **An add-on's services run as root in the virtual machine.** Publishing one takes as much trust as publishing the VM image. For that reason, only afakt publishes add-ons (proposed). They're part of the same signed set, and the host checks the signature before it attaches a disk. A project puts its own needs into an image, a sidecar, or a template.
-- **Each worker reports which add-ons it has,** for its architecture and hypervisor. The server only places a workload where every one of them exists, and otherwise refuses it before anything boots.
+- **Each worker reports which add-ons it has for its architecture and hypervisor.** The server only places a workload where every one of them exists, and otherwise refuses it before anything boots.
 - **The set has one version.** The disk, the services, and the kernel belong together, and the tests boot them together. An add-on has no version of its own, and a spec can't ask for one. The workload records what it got in `resolved_addons`, with the digest of the disk and the version of the software in it, such as `docker 29.10.2`. `view` shows that.
-- **A resumed workspace can get a newer add-on,** because its new workload boots from the current VM images (proposed). That's safe: the add-on's own data is on scratch, and a suspend never saves it.
+- **A resumed workspace can get a newer add-on,** because its new workload boots from the current VM images (proposed). That's safe because a suspend never saves the add-on's own data, which is on scratch.
 - **Policy decides who may use one.** A grant raises the security level of its container. The check for `workloads.create` sees that level and also the names. A policy can allow `privileged` and still refuse `docker`. For an agent, the `max` in its profile has to cover the add-on.
 - **The host is no less safe with an add-on.** Root in the guest was always possible, and the virtual machine is still the boundary. Inside, there's a difference: a container with Docker's socket controls the whole guest, and with it all other containers of that workload.
 - **Network access doesn't change.** `egress` in a manifest opens nothing. The images that Docker pulls go through the same checks as other traffic. If policy blocks a destination from `at_start`, `create` prints a warning, because the add-on can't become ready.
@@ -184,7 +184,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 | Level | `privileged`, because the socket gives root in the virtual machine |
 
 - **Containers that Docker starts aren't containers of the workload.** `view` doesn't list them, restart policies and security presets don't apply to them, and they end with the virtual machine.
-- **Their traffic counts like any other of the workload.** While a launch runs, it's the launch's, because the host can't tell the programs in a guest apart. The process information that the guest reports shows Docker's program, and not the launch.
+- **Their traffic counts like any other of the workload.** While a launch runs, it's the launch's, because the host can't distinguish the programs in a guest. The process information that the guest reports shows Docker's program, and not the launch.
 - **It fits development containers that expect Docker in Docker.** They find the socket at the usual place, and don't need to start a daemon of their own. afakt doesn't run the start script of the [Docker-in-Docker Feature](https://github.com/devcontainers/features/tree/0eba3ba986dfe43c13cf9adb780f8c9d74055bae/src/docker-in-docker), which would try that.
 - **Its images fill the scratch disk.** A full disk makes a pull fail. It doesn't stop the guest, whose own files are on another disk.
 - **Docker or Podman without root isn't an alternative.** Neither works in a launch, so the add-on only has the daemon that runs as root.
@@ -206,7 +206,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 - A check that runs out of time fails the workload with `addon-not-ready` and the right name.
 - After a `stop` and a `start`, Docker still has its images and its stopped containers.
 - On a kernel with Landlock version 9 or later, a launch reaches the socket only with the grant.
-- The build fails for an unknown field, an unknown type of grant, a missing name in `requires`, a circle, and a missing kernel module.
+- The build fails for an unknown field, an unknown grant type, a missing name in `requires`, a circle, and a missing kernel module.
 
 ## In the first iteration
 

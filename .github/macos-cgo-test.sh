@@ -13,7 +13,7 @@ names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestKeychain TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestKeychainUnanswered
   TestMainProcess
   TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
-  TestSignalRetriesUnregisteredProcess TestStartRefusesSize
+  TestStartRefusesSize
   TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)
 status=0
 

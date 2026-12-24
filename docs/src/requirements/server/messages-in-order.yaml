@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mak76y9se4zsq3b9b4esj9ka
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator sends messages to a running session
+  system: server
+  shall: give them to the agent in the order in which they arrived
+x-afakt-reason: A correction only makes sense after the instruction that it changes.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  during-a-turn:
+    method: test
+    level: whole
+    shows: An agent that's busy with a turn gets the next two messages afterwards. They're unchanged, and in order.

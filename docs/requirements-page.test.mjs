@@ -90,7 +90,9 @@ try {
   await accessible()
   assert.match(await band.locator(".page-attributes").textContent(), /\d+ needs/)
   const needs = page.locator(".needs section")
-  assert.ok(await needs.filter({ hasText: "No requirements come from this yet." }).count())
+  const origins = globSync("src/requirements/**/*.yaml").map(file => readFileSync(file, "utf8")).join("\n")
+  const unused = globSync("src/needs/*.yaml").filter(file => !origins.includes(`/needs/${basename(file)}"`))
+  assert.equal(await needs.filter({ hasText: "No requirements come from this yet." }).count(), unused.length)
   await needs.filter({ has: page.locator("#desktop-and-commodity-compute") }).getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(/\/delete-removes-files\/$/)
 

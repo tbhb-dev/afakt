@@ -3,6 +3,7 @@ load("//:vendor.bzl", "vendored_library")
 vendored_library(
     name = "winapi",
     srcs = [
+        "amdsnp.go",
         "bindflt.go",
         "cimfs.go",
         "console.go",
@@ -32,6 +33,10 @@ vendored_library(
     deps = select({
         "@rules_go//go/platform:windows": [
             "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi/cimfs",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi/cimwriter",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi/types",
+            "//vendor/github.com/sirupsen/logrus",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],

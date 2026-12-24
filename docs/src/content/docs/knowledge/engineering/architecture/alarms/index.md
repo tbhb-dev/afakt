@@ -86,7 +86,7 @@ The server decides from facts when an agent hands over, and how sure the agent f
 
 The [watchdog](../fdir/watchdog.md) raises an alarm of its own, and starts an agent. If the whole computer is down, the [observer](../fdir/observer.md) raises the alarm from another one. Both send it to the operator [without the server](delivery.md#who-sends).
 
-**In [safe mode](../fdir/responses.md#safe-mode), or without its database or Temporal, the server can't start an agent.** It asks the watchdog to start one (proposed). It can still send to the operator, because it also has the open alarms in memory and doesn't use Temporal for them.
+**In [safe mode](../fdir/responses.md#safe-mode), or without its database or Temporal, the server can't start an agent.** The alarm then goes only to the operator (proposed). The server can still send it, because it also has the open alarms in memory and doesn't use Temporal for them. Later, the watchdog could also start an agent at the server's request.
 
 **Every alarm that was open before remains open.** Once the server is back, it reads them from the database and checks each condition again.
 

@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "callscreen",
+    srcs = [
+        "class.go",
+        "dial.go",
+        "doc.go",
+        "error.go",
+        "install.go",
+        "option.go",
+        "policy.go",
+        "proxy.go",
+        "report.go",
+        "roundtrip.go",
+        "target.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/callscreen",
+    importpath = "github.com/containerd/callscreen",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/net/idna"],
+)

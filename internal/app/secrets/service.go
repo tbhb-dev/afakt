@@ -156,48 +156,13 @@ func (g Grant) Value() []byte { return g.value() }
 func (s *Service) GrantModelRequests(
 	ctx context.Context, secretID, launchID string,
 ) (Grant, error) {
-	done, err := s.wait(ctx)
-	if err != nil {
-		return Grant{}, err
-	}
-	defer done()
+	return s.grantGateway(ctx, secretID, secret.ModelRequests, launchID)
+}
 
-	record, err := s.readHeld(ctx, secretID)
-
-	switch {
-	case err != nil:
-		return Grant{}, fmt.Errorf("grant: %w", err)
-	case record.State == secret.Deleted:
-		return Grant{}, secret.ErrNotFound
-	case !record.Type.ForGateway():
-		return Grant{}, ErrNotAllowed
-	case record.State != secret.Ready && record.State != secret.Unchecked:
-		return Grant{}, fmt.Errorf("%w: %s", ErrUnusable, record.State)
-	}
-
-	var entry secret.AuditEntry
-
-	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
-	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
-	entry.Part, entry.Purpose = secret.LLMGateway, secret.ModelRequests
-
-	err = s.record(ctx, entry)
-	if err != nil {
-		return Grant{}, err
-	}
-
-	value, err := s.values.Get(ctx, port.SecretKey(s.deployment, record.ID, record.Version))
-	if err != nil {
-		return Grant{}, fmt.Errorf("grant: %w", err)
-	}
-
-	// The last thing before the value leaves, because a prompt can take long.
-	err = s.lock.Held(ctx)
-	if err != nil {
-		return Grant{}, fmt.Errorf("grant: %w", err)
-	}
-
-	return Grant{entry.GrantID, record.ID, record.Version, func() []byte { return value }}, nil
+// GrantForProfile lets the LLM gateway load the secret of an LLM profile, before
+// any launch uses it.
+func (s *Service) GrantForProfile(ctx context.Context, secretID string) (Grant, error) {
+	return s.grantGateway(ctx, secretID, secret.ProfileLoad, "")
 }
 
 // Recover deletes the values that an interrupted Create left without a record.
@@ -232,6 +197,53 @@ func (s *Service) Recover(ctx context.Context) error {
 	}
 
 	return errors.Join(failures...)
+}
+
+func (s *Service) grantGateway(
+	ctx context.Context, secretID, purpose, launchID string,
+) (Grant, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return Grant{}, err
+	}
+	defer done()
+
+	record, err := s.readHeld(ctx, secretID)
+
+	switch {
+	case err != nil:
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	case record.State == secret.Deleted:
+		return Grant{}, secret.ErrNotFound
+	case !record.Type.ForGateway():
+		return Grant{}, ErrNotAllowed
+	case record.State != secret.Ready && record.State != secret.Unchecked:
+		return Grant{}, fmt.Errorf("%w: %s", ErrUnusable, record.State)
+	}
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
+	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
+	entry.Part, entry.Purpose = secret.LLMGateway, purpose
+
+	err = s.record(ctx, entry)
+	if err != nil {
+		return Grant{}, err
+	}
+
+	value, err := s.values.Get(ctx, port.SecretKey(s.deployment, record.ID, record.Version))
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	// The last thing before the value leaves, because a prompt can take long.
+	err = s.lock.Held(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	return Grant{entry.GrantID, record.ID, record.Version, func() []byte { return value }}, nil
 }
 
 func (s *Service) insertHeld(

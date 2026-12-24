@@ -43,7 +43,7 @@ try {
   assert.deepEqual(architectureItems, [[
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
-    "Quality requirements", "Risks and technical debt", "Glossary", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
+    "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
   ]])
   const rulesGroups = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()

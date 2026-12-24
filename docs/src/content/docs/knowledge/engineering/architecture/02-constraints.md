@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Constraints
 type: Architecture Overview
@@ -45,4 +45,4 @@ sidebar: {order: 2}
 
 ## Conventions
 
-The pages follow the [repository standards](../rules/standards.md). Diagrams come from [workspace.dsl](workspace.dsl) and from D2. The terms are the ones in [section 12](12-glossary.md).
+The pages follow the [repository standards](../rules/standards.md). Diagrams come from [workspace.dsl](workspace.dsl) and from D2. The [Terms index](/knowledge/terms/) defines the words these pages use.
