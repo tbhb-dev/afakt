@@ -36,7 +36,7 @@ afakt secret delete NAME [--force] [--yes] [--dry-run] [--json]
 
 Deletes every version of the value from the store and removes the secret from the list, after you confirm. You can't undo this. Entries in the audit log remain, and the name is free for a new secret.
 
-While a gateway profile or a setting still uses the secret, `delete` refuses, unless you add `--force`. afakt can't revoke the value at the service. The command prints where you can do that.
+While an LLM profile or a setting still uses the secret, `delete` refuses, unless you add `--force`. afakt can't revoke the value at the service. The command prints where you can do that.
 
 ## Options
 

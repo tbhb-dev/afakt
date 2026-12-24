@@ -14,6 +14,11 @@ manifest=@@MANIFEST@@
 proxy_rel=@@PROXY@@
 patterns=(@@PATTERNS@@)
 
+if ((${#patterns[@]} == 0)); then
+  echo "go_fix_test: ok: no selected package holds Go code"
+  exit 0
+fi
+
 work="$TEST_TMPDIR/work"
 mod="$work/mod"
 mkdir -p "$mod" "$work/home" "$work/tmp"
@@ -59,11 +64,9 @@ if [[ ${patterns[*]-} != ./... ]]; then
   # `go fix` fails on a directory with no Go file that it builds, which
   # `./...` skips. A file that doesn't parse stays, for go fix to report.
   packages=()
-  if ((${#patterns[@]} > 0)); then
-    listed=$("$go" list -e -f '{{if or .GoFiles .TestGoFiles .XTestGoFiles .InvalidGoFiles}}{{.ImportPath}}{{end}}' \
-      "${patterns[@]}")
-    for package in $listed; do packages+=("$package"); done
-  fi
+  listed=$("$go" list -e -f '{{if or .GoFiles .TestGoFiles .XTestGoFiles .InvalidGoFiles}}{{.ImportPath}}{{end}}' \
+    "${patterns[@]}")
+  for package in $listed; do packages+=("$package"); done
   if ((${#packages[@]} == 0)); then
     echo "go_fix_test: ok: no selected package holds Go code"
     exit 0

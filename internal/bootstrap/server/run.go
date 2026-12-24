@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -60,15 +61,14 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	defer func() { _ = store.Close() }()
 
-	// Without the lock, an orphaned value looks like one that another server is
-	// creating, so this server leaves secrets alone.
-	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret)
-	}
-
-	err = startSecrets(ctx, log, store, lock, secretstore.New())
+	service, err := startSecrets(ctx, log, store, lock, secretstore.New())
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
+	}
+
+	// Without the lock there's no loss of it to watch.
+	if _, none := lock.(noLock); none {
+		return runServer(ctx, log, cfg, store, secret, service)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -77,7 +77,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
 	defer stopWatch()
 
-	return errors.Join(runServer(serveCtx, log, cfg, store, secret), lockErr())
+	return errors.Join(runServer(serveCtx, log, cfg, store, secret, service), lockErr())
 }
 
 func readWebhookSecret(path string) ([]byte, error) {
@@ -104,6 +104,7 @@ func runServer(
 	cfg config.Config,
 	sql postgres.Store,
 	secret []byte,
+	service *secrets.Service,
 ) error {
 	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
 	if err != nil {
@@ -134,7 +135,7 @@ func runServer(
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
-	err = serve(ctx, log, cfg, checks, secret)
+	err = serve(ctx, log, cfg, checks, secret, service)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -148,6 +149,7 @@ func serve(
 	cfg config.Config,
 	checks httpapi.Checks,
 	secret []byte,
+	service *secrets.Service,
 ) error {
 	mux := http.NewServeMux()
 
@@ -156,6 +158,7 @@ func serve(
 	}))
 
 	httpapi.RegisterAPI(ctx, mux, checks)
+	httpapi.RegisterSecrets(mux, log, service, os.Geteuid())
 
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 

@@ -100,9 +100,9 @@ func Signal(req rpc.Request) error {
 	return nil
 }
 
-// jobSpec describes the main container, whose process 1 is the request's command.
-// The request's environment and folder are the image's.
-func jobSpec(req rpc.Request) []oci.SpecOpts {
+// containerSpec is what every main container has: the image's files at root, the
+// workload's folders, and the guest's network. docker adds its socket.
+func containerSpec(root string, docker bool) []oci.SpecOpts {
 	bind := func(source, dest string) specs.Mount {
 		return specs.Mount{
 			Source: source, Destination: dest, Type: "bind", Options: []string{"rbind", "rw"},
@@ -118,10 +118,21 @@ func jobSpec(req rpc.Request) []oci.SpecOpts {
 			Options: []string{"rbind", "ro", "nosuid", "nodev"}, UIDMappings: nil, GIDMappings: nil,
 		},
 	}
-	if req.Docker {
+	if docker {
 		mounts = append(mounts, bind("/run/docker.sock", "/var/run/docker.sock"))
 	}
 
+	return []oci.SpecOpts{
+		oci.WithDefaultSpec(), oci.WithDefaultUnixDevices, oci.WithRootFSPath(root),
+		oci.WithDefaultPathEnv, // For an image that sets no PATH.
+		oci.WithHostNamespace(specs.NetworkNamespace),
+		oci.WithHostHostsFile, oci.WithHostResolvconf, oci.WithMounts(mounts),
+	}
+}
+
+// jobSpec describes the main container, whose process 1 is the request's command.
+// The request's environment and folder are the image's.
+func jobSpec(req rpc.Request) []oci.SpecOpts {
 	account := uint32(user)
 	if req.Root {
 		account = rootID
@@ -129,17 +140,40 @@ func jobSpec(req rpc.Request) []oci.SpecOpts {
 
 	host, _ := os.Hostname()
 
-	return []oci.SpecOpts{
-		oci.WithDefaultSpec(), oci.WithDefaultUnixDevices, oci.WithRootFSPath(Root),
-		oci.WithDefaultPathEnv, // For an image that sets no PATH.
+	return append(
+		containerSpec(Root, req.Docker),
 		oci.WithEnv(append([]string{"HOSTNAME=" + host}, req.Command.Env...)),
 		oci.WithProcessArgs(req.Command.Args...),
 		oci.WithProcessCwd(cmp.Or(req.Command.Dir, "/")),
 		oci.WithUIDGID(account, account),
 		oci.WithAdditionalGIDs(fmt.Sprintf("%d:%d", account, account)),
-		oci.WithHostNamespace(specs.NetworkNamespace),
-		oci.WithHostHostsFile, oci.WithHostResolvconf, oci.WithMounts(mounts),
+	)
+}
+
+// startTask creates process 1 of a container and starts it. The channel gets its
+// exit status, also after ctx has ended.
+//
+//nolint:ireturn,wrapcheck // The client's interface. The callers say what failed.
+func startTask(
+	ctx context.Context, container client.Container, creator cio.Creator,
+) (client.Task, <-chan client.ExitStatus, error) {
+	task, err := container.NewTask(ctx, creator)
+	if err != nil {
+		return nil, nil, err
 	}
+
+	exited, err := task.Wait(context.WithoutCancel(ctx))
+	if err == nil {
+		err = task.Start(ctx)
+	}
+
+	if err != nil {
+		_, _ = task.Delete(context.WithoutCancel(ctx), client.WithProcessKill)
+
+		return nil, nil, err
+	}
+
+	return task, exited, nil
 }
 
 // endInput tells containerd that the input has ended, because its shim holds the
@@ -188,19 +222,9 @@ func runJob(
 	reader, writer := io.Pipe()
 	input := endInput{reader, func() { _ = task.CloseIO(ctx, client.WithStdinCloser) }}
 
-	task, err = container.NewTask(ctx, cio.NewCreator(
+	task, exited, err := startTask(ctx, container, cio.NewCreator(
 		cio.WithStreams(input, output{logbook, "stdout"}, output{logbook, "stderr"}),
 	))
-	if err != nil {
-		return nil, err
-	}
-
-	exited, err := task.Wait(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	err = task.Start(ctx)
 	if err != nil {
 		return nil, err
 	}

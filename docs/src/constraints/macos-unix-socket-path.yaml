@@ -8,7 +8,7 @@ x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: macOS
   fact: allows 103 bytes for the path of a Unix socket
-x-afakt-consequence: A longer path fails with "invalid argument", and the socket isn't created. Tried with 103, 104 and 105 bytes on macOS 27.2.
+x-afakt-consequence: A longer path fails as an invalid argument, and macOS doesn't create the socket. Tried with 103, 104, and 105 bytes on macOS 27.2.
 x-afakt-platforms:
   - macOS
 x-afakt-look-again: A new major version of macOS

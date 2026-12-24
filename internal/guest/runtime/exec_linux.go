@@ -198,18 +198,7 @@ func commandProcess(ctx context.Context, spec *oci.Spec, req rpc.Request) (*spec
 		process.ConsoleSize = &specs.Box{Height: uint(size.Rows), Width: uint(size.Columns)}
 	}
 
-	// HOME is always set, because runc reads the image's passwd file without
-	// it, however big that is.
-	home := "/"
-
-	own := func(entry passwd.User) bool { return entry.Uid == int(account) }
-
-	entry, err := oci.UserFromPath(spec.Root.Path, own)
-	if err == nil {
-		home = entry.Home
-	}
-
-	env := slices.Concat([]string{"HOME=" + cmp.Or(home, "/")}, req.Command.Env)
+	env := slices.Concat([]string{"HOME=" + homeFolder(spec.Root.Path, account)}, req.Command.Env)
 
 	process.Env = slices.Clone(process.Env)
 	replace := oci.WithEnv(env)
@@ -220,4 +209,15 @@ func commandProcess(ctx context.Context, spec *oci.Spec, req rpc.Request) (*spec
 	}
 
 	return &process, nil
+}
+
+// homeFolder is the home of a user in the image at root, or "/". HOME is always
+// set, because runc reads the image's passwd file without it, however big that
+// is.
+func homeFolder(root string, account uint32) string {
+	own := func(entry passwd.User) bool { return entry.Uid == int(account) }
+
+	entry, _ := oci.UserFromPath(root, own) // empty without one
+
+	return cmp.Or(entry.Home, "/")
 }

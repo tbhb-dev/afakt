@@ -51,6 +51,7 @@ var (
 )
 
 var (
+	commitForm = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	digestForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	// A registry host and a repository, without a tag, digest or scheme.
 	repositoryForm = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
@@ -88,8 +89,9 @@ func (r Release) check() error {
 	names := []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"}
 
 	for field, missing := range map[string]bool{
-		"version": r.Version == "", "commit": r.Commit == "", "sequence": r.Sequence <= 0,
-		"identity": r.Identity == "", "platforms": len(r.Platforms) != len(names),
+		"version": r.Version == "", "commit": !commitForm.MatchString(r.Commit),
+		"sequence": r.Sequence <= 0, "identity": r.Identity == "",
+		"platforms": len(r.Platforms) != len(names),
 	} {
 		if missing {
 			return wrong(field)

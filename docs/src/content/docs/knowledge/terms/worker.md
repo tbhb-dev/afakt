@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. afakt plans for each worker to enroll with a [server](afakt-server.md), also on the server's own machine, but nothing registers one today. Some [workload pages](../engineering/architecture/workloads/model.md) use the word for the process that manages the workloads on a host.
+The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. afakt plans for each worker to enroll with a [server](afakt-server.md), also on the server's own machine, but nothing registers one today.

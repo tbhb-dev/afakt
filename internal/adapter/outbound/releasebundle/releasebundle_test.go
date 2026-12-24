@@ -34,9 +34,15 @@ const (
 	archive  = "the archive"
 	// The error for bytes that the list does not name.
 	otherBytes = "another size or digest"
-	// The error for a good signature of someone else.
-	otherSigner = "no matching CertificateIdentity"
 )
+
+func wantMismatch(field, expected, actual string) string {
+	return "expected " + field + ` value "` + expected + `", got "` + actual + `"`
+}
+
+func wantCommit(expected, actual string) string {
+	return `expected SourceRepositoryDigest to be "` + expected + `", got "` + actual + `"`
+}
 
 func check(t *testing.T, err error) {
 	t.Helper()
@@ -153,11 +159,15 @@ func TestVerify(t *testing.T) {
 	t.Parallel()
 
 	sigstore := must(ca.NewVirtualSigstore())
+	otherWorkflow := strings.Replace(workflow, "release.yml", "ci.yml", 1)
+	otherBranch := strings.Replace(workflow, "main", "topic", 1)
+	otherIssuer := "https://issuer.example"
 	other := strings.Replace(workflow, "tbhb-dev", "someone", 1)
+	commit := strings.Repeat("a", 40)
 
 	//nolint:exhaustruct_v5 // A case names only what it changes.
 	for title, test := range map[string]verifyCase{
-		"no source commit": {want: otherSigner},
+		"no source commit": {want: wantCommit(commit, "")},
 		"wrong digest":     {archive: "the ARCHIVE", want: otherBytes},
 		"other listed size": {want: otherBytes, release: func(r *releaselist.Release) {
 			platform := r.Platforms["linux_amd64"]
@@ -173,17 +183,20 @@ func TestVerify(t *testing.T) {
 		"not logged":        {signing: signing{unlogged: true}, want: "log entries"},
 		"no SCT":            {strict: true, want: "certificate timestamp"},
 		"other workflow": {
-			signing: signing{identity: strings.Replace(workflow, "release.yml", "ci.yml", 1)},
-			want:    otherSigner,
+			signing: signing{identity: otherWorkflow},
+			want:    wantMismatch("SAN", workflow, otherWorkflow),
 		},
 		"other branch": {
-			signing: signing{identity: strings.Replace(workflow, "main", "topic", 1)},
-			want:    otherSigner,
+			signing: signing{identity: otherBranch},
+			want:    wantMismatch("SAN", workflow, otherBranch),
 		},
-		"other issuer": {signing: signing{issuer: "https://issuer.example"}, want: otherSigner},
+		"other issuer": {
+			signing: signing{issuer: otherIssuer},
+			want:    wantMismatch("issuer", actions, otherIssuer),
+		},
 		"signer that the list names": {
 			signing: signing{identity: other},
-			want:    otherSigner,
+			want:    wantMismatch("SAN", workflow, other),
 			release: func(r *releaselist.Release) { r.Identity = other },
 		},
 	} {
@@ -247,7 +260,7 @@ func TestReleasedSignature(t *testing.T) {
 
 	for revision, want := range map[string]string{
 		commit:                  "",
-		strings.Repeat("a", 40): "no matching CertificateIdentity",
+		strings.Repeat("a", 40): wantCommit(strings.Repeat("a", 40), commit),
 		"":                      "expected a full release commit",
 		commit[:7]:              "expected a full release commit",
 	} {

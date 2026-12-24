@@ -197,8 +197,8 @@ func TestVersions(t *testing.T) {
 	}
 
 	for program, want := range map[string]string{
-		"/usr/bin/runc":   "runc version " + os.Getenv("AFAKT_RUNC") + "\n",
-		"/sbin/catatonit": "version " + os.Getenv("AFAKT_CATATONIT") + "_catatonit\n",
+		"/usr/bin/runc":                          "runc version " + os.Getenv("AFAKT_RUNC") + "\n",
+		"/usr/lib/afakt/container/bin/catatonit": "version " + os.Getenv("AFAKT_CATATONIT") + "_catatonit\n",
 	} {
 		//nolint:gosec // The image's programs.
 		output, err := exec.CommandContext(t.Context(), program, "--version").CombinedOutput()
@@ -251,7 +251,7 @@ func TestCatatonit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	pause := exec.CommandContext(ctx, "/sbin/catatonit", "-P")
+	pause := exec.CommandContext(ctx, "/usr/lib/afakt/container/bin/catatonit", "-P")
 	pause.SysProcAttr = new(syscall.SysProcAttr)
 	pause.SysProcAttr.Cloneflags = syscall.CLONE_NEWPID
 

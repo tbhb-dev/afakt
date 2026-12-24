@@ -44,7 +44,7 @@ A guest that controls the proxy or the hypervisor process must not be able to do
 | 2 | Reach another workload: its processes, sockets, disks, or virtual machine | Sandbox | Sandbox. Linux depends on the sandbox alone, see [Isolation levels](#isolation-levels) |
 | 3 | Reach the worker's credentials, the keychain, or another service of the host | Sandbox | Sandbox |
 | 4 | Connect to an address that the network rules deny | The supervisor makes every connection | Has no network |
-| 5 | Copy a key that's useful elsewhere or later, or use the supervisor connection from another host | Has only keys for this boot, and no certificate | Has none. Its guest has the key for the guest connection |
+| 5 | Copy a key that's useful elsewhere or later, or use the supervisor connection from another host | Has only keys for this boot, and not the certificate of the supervisor | Has none. Its guest has the key for the guest connection |
 | 6 | Start a program, or live longer than its workload | Sandbox, and the supervisor ends it. One gap on macOS | The same, without the gap |
 | 7 | Stop, delay, or undo a destroy or a quarantine | The supervisor doesn't ask it | The same |
 | 8 | Use more memory or processes than its limit | Limits of the system. Threads have none on macOS and Windows | Limits on Linux. Elsewhere, the size of the machine |
