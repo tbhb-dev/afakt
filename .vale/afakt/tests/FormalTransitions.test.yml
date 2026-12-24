@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+- name: allows for example
+  rule: ../FormalTransitions.yml
+  input: GPL programs, for example Git.
+  want: ''
+
+- name: flags moreover
+  rule: ../FormalTransitions.yml
+  input: Moreover, the files use the same license.
+  contains: afakt.FormalTransitions
+
+- name: flags for instance
+  rule: ../FormalTransitions.yml
+  input: Consider GPL programs, for instance Git.
+  contains: afakt.FormalTransitions
+
+- name: flags an anchored transition
+  rule: ../FormalTransitions.yml
+  input: Specifically, the test runs twice.
+  contains: afakt.FormalTransitions

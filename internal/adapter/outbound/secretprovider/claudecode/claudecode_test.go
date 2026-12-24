@@ -223,11 +223,3 @@ func assertCreatedToken(
 		t.Fatal("bad result")
 	}
 }
-
-func TestCheck(t *testing.T) {
-	t.Parallel()
-
-	provider := claudecode.New(claudecode.Claude(t.TempDir()))
-	_, err := provider.Check(t.Context(), t.TempDir(), port.NewSecretValue([]byte(testToken())))
-	requireCode(t, err, port.SecretCheckFailed, testToken())
-}

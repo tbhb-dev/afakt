@@ -6,7 +6,7 @@ x-afakt-id: 01maggj3nbftcb76hxhahay4a4
 x-afakt-process-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:54:14Z"
+  at: "2026-12-24T05:54:25Z"
 sidebar:
   label: Overview
   order: 0
@@ -64,7 +64,7 @@ Each record is a YAML file of its own. The site makes its pages from them.
 | A goal that a person or an agent has | A need |
 | Something that afakt can't change, such as a limit of an operating system | A constraint |
 | Something that a user of afakt would notice if it broke | A requirement |
-| A rule for the code, such as the size of an interface | A rule on a [standards page](../../engineering/rules/index.md) |
+| A rule for the code, such as the size of an interface | A rule on a [standards page](/knowledge/engineering/rules/) |
 | A design choice | None of these. Write the choice where its design is. |
 
 ## How to tell that it works

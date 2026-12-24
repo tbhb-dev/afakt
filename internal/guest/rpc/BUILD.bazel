@@ -19,6 +19,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/workload",
+        "//internal/support/wire",
         "//vendor/github.com/hashicorp/yamux",
         "//vendor/google.golang.org/protobuf/encoding/protowire",
     ],

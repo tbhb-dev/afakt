@@ -18,7 +18,7 @@ func TestUnsupported(t *testing.T) {
 
 	var local localworkload.Workloads
 
-	_, createErr := local.Create(t.Context(), nil)
+	_, createErr := local.Create(t.Context(), "", nil)
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
 	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")

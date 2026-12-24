@@ -6,7 +6,7 @@ x-afakt-id: 01majc95ctfb08y24ar1qdxdjj
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T21:17:56Z"
+  at: "2026-12-24T07:53:37Z"
 tags: [afakt, observability, architecture]
 sidebar: {label: In code, order: 1}
 ---
@@ -24,11 +24,13 @@ Most code in afakt never has to think about telemetry. A small set of shared wra
 | --- | --- | --- |
 | HTTP middleware | Each request that a server receives | A span, one log line at the end, and a count and a duration |
 | [`faults.Call` and `faults.Retry`](../fdir/resilience.md) (proposed) | Each call that leaves the process | A span for each call, with its tries, and a count and a duration |
-| Temporal interceptors | Each workflow and activity | A span, a count, and a duration |
+| [Temporal interceptors](../fdir/workflows.md#who-reports) | Each workflow and activity | A span, a count, and a duration |
 | Command wrapper | Each command of `afakt` and afakt's other programs | A span, with the command's name, its exit code, and the version. It starts the trace that the server goes on with. |
 | A function for a slow step (proposed) | A slow step inside one of those | A span |
 
 One wrapper per boundary is enough. The same one also has the deadline, the tries, and the fault, so nobody can add one and forget the other.
+
+**The wrappers come first (proposed).** Generated lists of attributes, own linters for errors, and the order in which the collector drops records come after them.
 
 ## Spans
 
@@ -83,7 +85,11 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 | A supervisor | The guest | A field in each call |
 | The LLM gateway | A model vendor | Not at all. The gateway leaves a trace ID that the harness itself sends unchanged, because it isn't afakt's. |
 
-**Workflow code runs again after a restart,** and must not record everything twice. While the code runs again, the Temporal [tracing interceptor](https://pkg.go.dev/go.temporal.io/sdk/contrib/opentelemetry) doesn't start spans for activities, and its metrics handler doesn't count anything. It does start the workflow's own span again each time (version 1.44.0), so afakt's wrapper exports that span only once, when the workflow ends and this isn't a rerun. A test checks that. Workflow code uses only the logger that Temporal gives it, and never a tracer or a meter of its own.
+**Workflow code runs again after a restart,** and must not record everything twice. While the code runs again, the Temporal [tracing interceptor](https://pkg.go.dev/go.temporal.io/sdk/contrib/opentelemetry) doesn't start spans for activities, and its metrics handler doesn't count anything. Workflow code uses only the logger that Temporal gives it, and never a tracer or a meter of its own.
+
+**The workflow's own span needs a fixed ID.** The interceptor starts that span again each time (version 1.44.0), and activities from before a restart would lose their parent. For this, it gives the tracer an `IdempotencyKey`, which is the same after a restart. afakt's wrapper makes the span's ID from it. For that, the wrapper has to use the interceptor's `Tracer` interface directly, because the OpenTelemetry package from Temporal (version 0.9.0) doesn't hand the key on.
+
+**Even with the key, a restart can send the span once more.** Because of that, the wrapper exports it only when the workflow ends and this isn't a rerun. A test checks both.
 
 **Work that starts later gets a trace of its own,** such as a schedule or a recovery. It has a link to the trace that caused it. Otherwise a trace would never end.
 
@@ -126,4 +132,4 @@ These types also replace checks that each command does by itself today. `--port`
 
 - **Sending happens in the background,** and has a limit on memory. When that's full, it drops the newest data, as OpenTelemetry's own queue in Go does.
 - **Only the end of a process waits for it.** A server waits for at most two seconds (proposed), and a command for half a second.
-- **afakt counts what it drops as a metric,** and a detector also reads that count directly. It reports `telemetry-lost` (proposed).
+- **afakt counts what it drops as a metric,** and a [detector](../fdir/detectors.md) also reads that count directly. It reports `telemetry-lost` (proposed).

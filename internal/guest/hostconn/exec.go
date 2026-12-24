@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -19,35 +20,75 @@ import (
 
 const execTimeout = 2 * time.Second
 
-// Process gives the recorded exit code of a command, even after it exits.
-// A code is 0 to 255. A nil code means its exit code is lost. The wait respects ctx.
+// Process is a started command, or the main process of a container.
 type Process interface {
+	// ExitCode gives the recorded exit code, even after the exit. A code is 0 to
+	// 255. A nil code means that it's lost. The wait respects ctx.
 	ExitCode(ctx context.Context) (*int, error)
+	// Write passes on input, and waits for a process that reads slowly. It fails
+	// once the process has ended, also while it waits.
+	Write(input []byte) (int, error)
+	// CloseWrite ends the input. It has no effect on a terminal, or if the input
+	// has ended already.
+	CloseWrite() error
+	// Resize sets the size of the terminal. It has no effect without one.
+	Resize(ctx context.Context, width, height uint32) error
 }
 
-// ServeExec opens the output stream at the requested position and follows
-// the log until it closes. The producer closes the log after its last write.
+// Task is a process with its log. All its tunnels share one Task, also those of
+// a later session.
+type Task struct {
+	Process Process
+	Log     *tasklog.Log
+
+	mu      sync.Mutex // guards the fields of the newest input stream
+	replace func()
+	written <-chan struct{} // closes after its last write to the process
+}
+
+// ServeExec opens a tunnel's two streams, and returns once both have ended.
+//
+// It sends the output from the requested position and follows the log until it
+// closes. The producer closes the log after its last write. Input goes to the
+// process until the host ends the stream, a newer tunnel of the task opens its
+// own, or the process ends.
+//
 // The caller starts this after answering the call, with a tunnel-lifetime
-// context. Neither detaching nor canceling acts on the process itself.
+// context. Neither detaching nor canceling acts on the process itself, whose
+// input stays open. After either, this still waits for a write to the process.
 func (s *Session) ServeExec(
-	ctx context.Context,
-	taskID string,
-	tunnel guestv1.ExecTunnel,
-	log *tasklog.Log,
-	process Process,
+	ctx context.Context, taskID string, tunnel guestv1.ExecTunnel, task *Task,
 ) error {
 	var offset uint64
 	if tunnel.Offset != nil {
 		offset = uint64(*tunnel.Offset) //nolint:gosec // The call decoder validates the offset.
 	}
 
-	reader, err := log.Attach(offset)
+	reader, err := task.Log.Attach(offset)
 	if err != nil {
 		return fmt.Errorf("attach output: %w", err)
 	}
 
-	defer reader.Close()
+	sent, input := make(chan struct{}), make(chan error, 1)
 
+	go func() { input <- s.serveInput(ctx, taskID, tunnel.InputId, task, sent) }()
+
+	err = s.serveOutput(ctx, taskID, tunnel.Id, reader, task.Process)
+
+	reader.Close() // The log waits for a reader, and the input can go on for long.
+	close(sent)
+
+	inputErr := <-input
+	if err == nil && !errors.Is(inputErr, shared.ErrMalformed) {
+		return nil // The host has the exit status, which also ends the input.
+	}
+
+	return errors.Join(err, inputErr)
+}
+
+func (s *Session) serveOutput(
+	ctx context.Context, taskID, tunnelID string, reader *tasklog.Reader, process Process,
+) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -55,7 +96,7 @@ func (s *Session) ServeExec(
 	defer func() { _, _ = send.Close(), body.Close() }()
 
 	timer := time.AfterFunc(execTimeout, cancel)
-	response, err := s.post(ctx, "/v1/execs/"+taskID, tunnel.Id, body)
+	response, err := s.post(ctx, "/v1/execs/"+taskID, tunnelID, body)
 
 	timer.Stop()
 
