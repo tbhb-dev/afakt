@@ -31,10 +31,17 @@ var version = "dev"
 //go:embed testdata/*.txt
 var scripts embed.FS
 
+// serverProgram is a program of its own, which takes the options of "afakt server start".
+const serverProgram = "afakt-server"
+
 func TestScripts(t *testing.T) {
 	t.Parallel()
 
 	params, binary := testkit.CommandScripts(t, "afakt", os.Getenv("AFAKT_TEST_BINARY"), scripts)
+
+	path := os.Getenv("AFAKT_SERVER_TEST_BINARY")
+	server, serverBinary := testkit.CommandScripts(t, serverProgram, path, scripts)
+	params.Cmds[serverProgram] = server.Cmds[serverProgram]
 
 	if runtime.GOOS != "windows" {
 		// A socket's path has a limit, and Bazel's own folder is too long for it.
@@ -62,11 +69,16 @@ func TestScripts(t *testing.T) {
 
 	params.Cmds["healthy"] = func(script *testscript.TestScript, neg bool, args []string) {
 		if neg || len(args) == 0 {
-			script.Fatalf("usage: healthy service [start] [flags]")
+			script.Fatalf("usage: healthy service [start] [flags], or healthy afakt-server [flags]")
+		}
+
+		program, name := binary, args[0]
+		if name == serverProgram {
+			program, name, args = serverBinary, "server", args[1:]
 		}
 
 		service := scriptService(script)
-		service.start(t.Context(), script, binary, args)
+		service.start(t.Context(), script, program, name, args)
 	}
 	params.Cmds["stopservice"] = func(script *testscript.TestScript, neg bool, args []string) {
 		if neg || len(args) != 0 {
@@ -150,7 +162,7 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 func (s *serviceProcess) start(
 	ctx context.Context,
 	script *testscript.TestScript,
-	binary string,
+	binary, name string,
 	args []string,
 ) {
 	if s.cancel != nil {
@@ -184,12 +196,12 @@ func (s *serviceProcess) start(
 
 	entry, ended, err := testkit.AwaitTCP(io.TeeReader(logs, s.stderr))
 	if err != nil {
-		script.Fatalf("%s startup: %v", args[0], err)
+		script.Fatalf("%s startup: %v", name, err)
 	}
 
 	s.ended = ended
 
-	checkHealth(ctx, script, args[0], entry)
+	checkHealth(ctx, script, name, entry)
 }
 
 func checkHealth(
