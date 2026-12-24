@@ -2,13 +2,16 @@
 // Copyright Tony Burns
 
 import { getCollection, getEntry, type CollectionEntry } from "astro:content"
+import { listNote } from "./count"
 import { inline, proseLink } from "./inline"
 import { target } from "./target"
 
-type Area = "engineering" | "design"
+export type Area = "engineering" | "design"
 type Rules = CollectionEntry<"rules">
-export const ruleListTitle = "Rules"
-export const ruleListDescription = "Repository rules and how to verify them."
+export const ruleList = {
+  engineering: { title: "Rules", description: "Repository rules and how to verify them." },
+  design: { title: "Design rules", description: "Rules for the design of afakt and how to verify them." },
+}
 export const remainingTitle = "Topics with a page of their own"
 export const verificationLabel = { test: "Program", inspection: "Review" } as const
 const catalog = (area: Area) => `/knowledge/${area}/rules/`
@@ -17,6 +20,27 @@ export async function topics(area: Area) {
   const entries = await getCollection("rules", ({ id }) => id.startsWith(`${area}/`))
   return entries.sort((a, b) => a.data.title.localeCompare(b.data.title) || a.id.localeCompare(b.id))
 }
+
+/** The topics of an area with the part of the address that each page adds to the list's. */
+export async function topicPaths(area: Area) {
+  return (await topics(area)).map(entry => ({ path: entry.id.slice(area.length + 1), entry }))
+}
+
+/** What the list of an area shows. */
+export async function list(area: Area) {
+  const sections = await Promise.all((await topics(area)).map(topic))
+  const remaining = await unconverted(area)
+  const note = listNote(sections.flatMap(({ rules }) => rules).length, sections.length, remaining.length)
+  return { ...ruleList[area], sections, remaining, note }
+}
+
+/** The table of contents of a topic's page. */
+export const topicHeadings = ({ rules, exceptions, related }: Awaited<ReturnType<typeof topic>>) => [
+  { depth: 2, slug: "scope", text: "Scope" },
+  ...rules.map(({ id }) => ({ depth: 2, slug: id, text: id })),
+  ...(exceptions.length ? [{ depth: 2, slug: "exceptions", text: "Exceptions" }] : []),
+  ...(related.length ? [{ depth: 2, slug: "related", text: "Related" }] : []),
+]
 
 export async function topic({ id, data }: Rules) {
   const [area, ...parts] = id.split("/")

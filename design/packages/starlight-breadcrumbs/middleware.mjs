@@ -23,6 +23,7 @@ function trail(entries, found) {
 }
 
 // A page that isn't in the sidebar goes below the nearest page above it that is, such as a record below its list.
+// That includes a page that hides itself with `sidebar.hidden`.
 // That link becomes the current one, so that the sidebar stays open there.
 // The page has its title as the label, unless that's a long sentence, such as a requirement's.
 function below(entries, path, title) {
