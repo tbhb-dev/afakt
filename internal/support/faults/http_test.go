@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package faults_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/support/faults"
+)
+
+const silence = 300 * time.Millisecond
+
+// get reads the whole answer of a server.
+func get(ctx context.Context, t *testing.T, handler http.HandlerFunc) (string, error) {
+	t.Helper()
+
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := faults.NewHTTPClient(nil, silence).Do(req)
+	if err != nil {
+		return "", errors.Join(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	data, err := io.ReadAll(resp.Body)
+
+	return string(data), errors.Join(err)
+}
+
+// send writes data at once.
+func send(writer http.ResponseWriter, data string) {
+	_, _ = io.WriteString(writer, data)
+	_ = http.NewResponseController(writer).Flush()
+}
+
+func TestSilence(t *testing.T) {
+	t.Parallel()
+
+	for name, item := range map[string]struct {
+		limit  time.Duration
+		answer http.HandlerFunc
+		got    string
+		want   error
+	}{
+		// The whole takes several times the silence, and each pause is well under it.
+		"slow": {limit, func(writer http.ResponseWriter, _ *http.Request) {
+			for range 8 {
+				time.Sleep(silence / 3)
+				send(writer, "x")
+			}
+		}, "xxxxxxxx", nil},
+		"before the answer": {limit, func(_ http.ResponseWriter, req *http.Request) {
+			<-req.Context().Done()
+		}, "", faults.ErrSilent},
+		"in the body": {limit, func(writer http.ResponseWriter, req *http.Request) {
+			send(writer, "x")
+			<-req.Context().Done()
+		}, "x", faults.ErrSilent},
+		"at the limit": {silence / 3, func(_ http.ResponseWriter, req *http.Request) {
+			<-req.Context().Done()
+		}, "", context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var got string
+
+			opts := options(nil, 1, item.limit)
+			err := faults.Call(t.Context(), opts, func(ctx context.Context) error {
+				var err error
+
+				got, err = get(ctx, t, item.answer)
+
+				return err
+			})
+
+			// Only the limit has the caller's fault.
+			_, named := faults.Of(err)
+			if got != item.got || !errors.Is(err, item.want) || named != (item.limit < silence) ||
+				errors.Is(err, faults.ErrSilent) != errors.Is(item.want, faults.ErrSilent) {
+				t.Errorf("got %q and %v, want %q and %v", got, err, item.got, item.want)
+			}
+		})
+	}
+}
+
+// closer notes that somebody closed a request's body.
+type closer struct {
+	io.Reader
+
+	closed atomic.Bool
+}
+
+func (c *closer) Close() error {
+	c.closed.Store(true)
+
+	return nil
+}
+
+func TestOutside(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("the request reached the server")
+	}))
+	t.Cleanup(server.Close)
+
+	body := new(closer)
+	body.Reader = strings.NewReader("x")
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := faults.NewHTTPClient(server.Client().Transport, silence).Do(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+
+	if !errors.Is(err, faults.ErrOutside) || !body.closed.Load() {
+		t.Errorf("got %v, and the body is closed: %t", err, body.closed.Load())
+	}
+}

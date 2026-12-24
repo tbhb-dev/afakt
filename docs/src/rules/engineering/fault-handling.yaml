@@ -137,8 +137,11 @@ x-afakt-rules:
     rule: Give every call that leaves the process a deadline, and pass the caller's deadline on.
     reason: A call without an answer doesn't hold up the caller forever.
     verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`forbidigo` refuses Go code that makes its own HTTP client or dialer in place of `faults.NewHTTPClient` inside `faults.Call` or `faults.Retry`, except in tests, in the guest, and beside a comment with the reason."
       - method: inspection
-        shows: Each request, query, and started program gets a context whose time limit a reader can find in the code, and that context comes from the caller where there is one.
+        shows: Each request, query, and started program, also through a library with a client of its own, gets a context whose time limit a reader can find in the code, and that context comes from the caller where there is one.
   fault-handling-020:
     level: must
     rule: For a download or a stream, limit the silence, and make the deadline a wide upper limit.

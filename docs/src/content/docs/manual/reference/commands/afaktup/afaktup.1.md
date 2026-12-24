@@ -3,11 +3,11 @@ type: CLI Reference
 title: afaktup(1)
 sidebar:
   label: afaktup
-  order: 1
+  order: 9
 description: Install and update afakt for the current user.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

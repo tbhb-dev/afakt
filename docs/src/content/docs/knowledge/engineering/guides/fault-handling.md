@@ -6,7 +6,7 @@ x-afakt-id: 01mamffk7wewjrdsqz2hhng9vd
 x-afakt-guide-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T16:52:21Z"
+  at: "2026-12-24T21:32:35Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -43,7 +43,7 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | 016 | A status that nobody set is unknown. The shared test takes the data away and expects unknown. | |
 | 017 | A test fails if a kind of process has no fault with `level-above`. | |
 | 018 | Only the shared code may run an activity, and it needs all three. | If the numbers fit |
-| 019 | A lint rule refuses calls without a context, and clients outside the shared code. | If the number fits |
+| 019 | A lint rule refuses calls without a context (proposed). `golangci_lint_test` refuses code outside the shared code that makes an HTTP client or opens a connection, and the shared HTTP client refuses a request without a deadline. | If the number fits, and calls through a library with a client of its own |
 | 020 | The shared code for transfers has the limit, and a lint rule refuses reading a body without it. | |
 | 021 | A call to a dependency without a limit in the shared code doesn't compile. | If the number fits |
 | 022 | | The whole rule. Code can't show that a second way is a fallback. |
@@ -59,7 +59,8 @@ The checks also have to find code that should use the shared code and doesn't. C
 | Refused | Use instead | Found by |
 | --- | --- | --- |
 | A loop that sleeps, or waits for a timer | `Retry`, `WaitFor`, or a detector | `ast-grep` |
-| A network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
+| An HTTP client or a dialer | `NewHTTPClient`, inside `Call` or `Retry` | `golangci_lint_test` (`forbidigo`), today |
+| Another network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
 | `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
 | `os.RemoveAll` | The code that deletes workloads | `ast-grep` |
 | An error that's only logged, or dropped | `Wrap`, and return it | `ast-grep` |

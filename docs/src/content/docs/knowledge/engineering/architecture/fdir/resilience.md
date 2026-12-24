@@ -6,7 +6,7 @@ x-afakt-id: 01maja49axf5psa6nhyp26fm2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T16:52:21Z"
+  at: "2026-12-24T18:53:16Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Resilience patterns, order: 4}
 ---
@@ -32,7 +32,7 @@ These patterns keep a fault in one place from spreading to others. This page say
 
 **There's a deadline on every call.** It comes from the caller and shrinks on the way down, so nobody works on an answer that no one waits for anymore. In Go, that's the deadline of the `context`.
 
-**A call that may take long also gets a limit on silence.** A download or a model's answer can take an hour and still be fine. If nothing arrives for 30 seconds (proposed), the call ends. The deadline for the whole call is wide, such as six hours.
+**A call that may take long also gets a limit on silence.** A download or a model's answer can take an hour and still be fine. If nothing arrives for 30 seconds, the call ends. The [shared HTTP client](reports.md#the-faults-package) does that today for bundle downloads. The deadline for the whole call is wide, such as six hours.
 
 **To choose a number,** [take the slowest normal answer](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter), such as the slowest of a thousand, and add some room. Until there's data, it's a guess, and the code says so.
 

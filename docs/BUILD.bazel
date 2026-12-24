@@ -6,6 +6,7 @@
 # gazelle:exclude src/design-tabs.ts
 # gazelle:exclude src/pages
 # gazelle:exclude src/records
+# gazelle:exclude src/start.ts
 # gazelle:exclude src/terms
 
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
@@ -56,6 +57,7 @@ SITE = glob(
 ) + SIDEBAR_CONFIGS + [
     "astro.config.mjs",
     "package.json",
+    "public/_headers",
     "public/favicon.svg",
     "tsconfig.json",
     ":schema",

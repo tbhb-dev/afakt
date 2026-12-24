@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Ask each agent for its version as the run user, and check that the image names
-# no source repository: version_test.sh JQ IMAGE ARCH.
+# Ask each agent for its version as the run user. Check the home folder and the
+# settings for Claude Code's first start, and that the image names no source
+# repository: version_test.sh JQ IMAGE ARCH.
 set -euo pipefail
 jq=$1 image=$2 arch=${3%_v8}
 
@@ -20,8 +21,18 @@ tar -chf "$TEST_TMPDIR/image.tar" -C "$image" blobs -C "$TEST_TMPDIR" manifest.j
 docker load -i "$TEST_TMPDIR/image.tar"
 trap 'docker image rm "$tag" >/dev/null' EXIT
 
-docker run --rm --network none --user 1000:1000 --platform "linux/$arch" "$tag" \
-  bash -c 'set -e; id -un; claude --version; codex --version' >"$TEST_TMPDIR/versions"
+run() { docker run --rm --network none --user 1000:1000 --platform "linux/$arch" "$tag" "$@"; }
+
+run cat /home/agent/.claude.json >"$TEST_TMPDIR/claude.json"
+"$jq" -e '.hasCompletedOnboarding and .projects["/workspace"].hasTrustDialogAccepted' "$TEST_TMPDIR/claude.json"
+run bash -c 'set -e; pwd; cd; stat -c "%n %u:%g %a" "$PWD" .claude.json; touch new' >"$TEST_TMPDIR/home"
+diff - "$TEST_TMPDIR/home" <<'EOF'
+/workspace
+/home/agent 1000:1000 755
+.claude.json 1000:1000 600
+EOF
+
+run bash -c 'set -e; id -un; claude --version; codex --version' >"$TEST_TMPDIR/versions"
 cat "$TEST_TMPDIR/versions"
 grep -qx agent "$TEST_TMPDIR/versions"
 grep -qxE '[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)' "$TEST_TMPDIR/versions"

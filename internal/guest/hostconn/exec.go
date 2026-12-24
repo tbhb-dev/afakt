@@ -144,7 +144,7 @@ func sendOutput(ctx context.Context, reader *tasklog.Reader, send net.Conn, proc
 	data := make([]byte, shared.MaxPayload)
 	for {
 		stream, count, err := reader.Read(ctx, data)
-		if errors.Is(err, io.EOF) {
+		if err == io.EOF { //nolint:errorlint // A wrapped one isn't the end of the log.
 			break
 		}
 
