@@ -275,7 +275,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 | TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
 | Data in flight for each stream | 64 KiB |
-| Connections to the LLM gateway | 16 of the 64 streams |
+| Connections to the LLM gateway | 16 of the 64 streams. The host also allows at most 64 new ones in any second. Refused connections to other names count toward neither |
 | Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
 | Looking up a name and connecting to it | 10 seconds for both together. With more than one address, each attempt gets a share of the time that's left |
 | A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
@@ -362,6 +362,8 @@ Still planned for the first step:
 - **The host sends the names, and connects the tunnels that it allows.** IP streams and UDP come later.
 - **The built-in deny list is the only rule at first.** With `--local`, that stays so, because there's no server that sends others.
 - **`llm.afakt.internal` is going to be the only internal name on the host that works,** and the only connection that needs a server.
+- **The host has its side already, though no supervisor calls it yet.** `modelDialer` in `internal/bootstrap/workload` accepts only `llm.afakt.internal` on port 443, in this one spelling. It refuses everything else without a lookup, and the guest gets the same refusal each time. The reason is only in the log on the host.
+- **Its log has a line for each connection and each refusal,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
 
 ## Open questions
 

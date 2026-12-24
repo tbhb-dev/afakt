@@ -28,6 +28,7 @@ go_library(
         "migrations/0011_create_llm_profiles.up.sql",
         "migrations/0012_allow_profile_load_audit.up.sql",
         "migrations/0013_validate_profile_load_audit.up.sql",
+        "migrations/0014_create_deployments.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],

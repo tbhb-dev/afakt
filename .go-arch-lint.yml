@@ -506,7 +506,9 @@ deps:
                   out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload:
-    mayDependOn: [in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_process]
+    mayDependOn: [api, in_guestconn, in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_guestconn,
+                  s_process]
+    canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, s_files, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, out_vmprovider, s_faults, s_files, s_program, boot_localworkload]
