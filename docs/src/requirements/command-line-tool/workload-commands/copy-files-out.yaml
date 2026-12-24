@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka346zfb7tgrtq94gmttf4
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks for a file or folder of a workload that runs or has ended
+  system: workload commands
+  shall: copy it to the computer unchanged
+x-afakt-reason: After a crash or a restart, the work is on a Linux disk that macOS and Windows can't open by themselves.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  running:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A folder with 1,000 files in nested folders arrives with the same names and contents, and programs in it can still run.
+  after-a-crash:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: After the supervisor gets the signal `SIGKILL`, a file that was already on the disk arrives with the same bytes. The workload is still `lost`, because the copy doesn't start it.
