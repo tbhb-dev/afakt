@@ -163,7 +163,7 @@ func writeOne(row *sql.Row, none error) error {
 	case errors.Is(err, sql.ErrNoRows):
 		return none
 	case err != nil:
-		return fmt.Errorf("write secret: %w", err)
+		return fmt.Errorf("write record: %w", err)
 	default:
 		return nil
 	}
