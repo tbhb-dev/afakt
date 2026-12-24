@@ -8,8 +8,10 @@ export function RadioGroup({
   options,
   invalid,
   ...props
-}: React.ComponentProps<typeof R.Root> & {
+}: Omit<React.ComponentProps<typeof R.Root>, 'children'> & {
+  /** The choices, in order. Each text is both the label and the value. */
   options: string[]
+  /** Marks the group as invalid. */
   invalid?: boolean
 }) {
   return (

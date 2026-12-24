@@ -10,9 +10,13 @@ export function AlertDialog({
   disabled,
   defaultOpen,
 }: {
+  /** The run to cancel. The button and the title show it. */
   label: string
+  /** What canceling does, for the dialog's description. */
   children: React.ReactNode
+  /** Turns off the button that opens the dialog. */
   disabled?: boolean
+  /** Starts with the dialog open. */
   defaultOpen?: boolean
 }) {
   return (

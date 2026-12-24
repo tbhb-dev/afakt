@@ -24,10 +24,13 @@ var errFake = errors.New("fake failure")
 // The names of the fake parts, and the Go files that most cases change.
 const sizePart, coveragePart = "size-part", "coverage-part"
 
+const hookFlag = "--hook"
+
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
 type scenario struct {
-	diff, fail, format  string   // What Git names, what fails, and the output mode.
+	diff, fail, format  string   // The changed Go files, what fails, and the output mode.
+	pages               string   // The changed docs pages.
 	args, want, without []string // The arguments, and what the log does and doesn't hold.
 	log                 *bytes.Buffer
 }
@@ -47,8 +50,9 @@ func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args
 	line := name + " " + strings.Join(args, " ")
 
 	for prefix, answer := range map[string]string{
-		"git merge-base": "base\n", "git diff": s.diff, "bash ": "only:p\n",
-		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "logs\n",
+		"git merge-base": "base\n", "git diff -z": s.diff, "bash ": "only:p\n",
+		"git diff --name-only": s.pages,
+		"bazelisk query":       "//p:p_test\n//q:q_test\n", "bazelisk info": "logs\n",
 	} {
 		if strings.HasPrefix(line, prefix) {
 			_, _ = io.WriteString(stdout, answer)
@@ -104,14 +108,17 @@ func TestCheck(t *testing.T) {
 	}
 
 	for name, test := range map[string]scenario{
-		"docs only": {
-			args: []string{"--hook"}, format: cmdutil.ModeJSON,
+		"no Go files": {
+			args: []string{hookFlag}, format: cmdutil.ModeJSON,
 			want: []string{
-				"git merge-base origin/main HEAD", "size-part base HEAD",
-				"bazelisk test --keep_going //:go_arch_lint_test //:format_test\n",
-				"bazelisk run //:gazelle.check", `"base":"base","passed":true`,
+				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
+				"bazelisk test --keep_going //:go_arch_lint_test //:format_test\n", `"base":"base","passed":true`,
 			},
-			without: []string{"query", "--config=cover", coveragePart, "golangci"},
+			without: []string{"query", "--config=cover", coveragePart, "golangci", "cue_test"},
+		},
+		"wrong front matter": {
+			pages: "docs/src/content/docs/a.md\n", fail: "cue_test", args: []string{hookFlag},
+			want: []string{"bazelisk test //docs:cue_test\n", "FAIL front matter\n", "PASS JS"},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},
@@ -123,13 +130,13 @@ func TestCheck(t *testing.T) {
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
 			},
-			without: []string{"deleted.go", "testdata"},
+			without: []string{"deleted.go", "testdata", "front matter"},
 		},
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
 		"unformatted Go": {
-			diff: goFile, args: []string{"--hook"}, fail: "golangci_fmt_tool",
-			want: []string{"FAIL Go formatting\n"},
+			diff: goFile, args: []string{hookFlag},
+			fail: "golangci_fmt_tool", want: []string{"FAIL Go formatting\n"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

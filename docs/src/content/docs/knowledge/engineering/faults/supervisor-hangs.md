@@ -6,7 +6,7 @@ x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T04:03:00Z"
+  at: "2026-12-24T08:56:03Z"
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -17,6 +17,8 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback"
     shows: stand-in
+  - test: "internal/guest/rpc/session_test.go#TestPausedSupervisor"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -24,6 +26,8 @@ x-afakt-code:
     names: [stop, connect]
   - file: internal/adapter/outbound/vmprovider/stop.go
     names: [end, Discard]
+  - file: internal/guest/rpc/session.go
+    names: [New]
 ---
 
 # A workload's supervisor stops answering
@@ -54,7 +58,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What afakt does
 
-`exec` waits without a limit. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
+The guest waits for its supervisor without a limit, but a blocked write fails after an hour. After a shorter pause of the supervisor, commands and their output go on afterward. `exec` waits without a limit too. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
 
 ### What to do
 

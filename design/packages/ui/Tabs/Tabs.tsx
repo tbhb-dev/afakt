@@ -10,10 +10,15 @@ export function Tabs({
   defaultValue = '',
   manual = false,
 }: {
+  /** The content of each tab, by the tab's name. */
   items: Record<string, React.ReactNode>
+  /** The name of the tab list for a screen reader. */
   label: string
+  /** The name of the tab to turn off. */
   disabled?: string
+  /** The name of the tab to start on. Without it, the first one is open. */
   defaultValue?: string
+  /** Waits for Enter or Space before it opens the tab that has focus. */
   manual?: boolean
 }) {
   const keys = Object.keys(items)

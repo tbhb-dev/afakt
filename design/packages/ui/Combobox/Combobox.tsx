@@ -1,7 +1,9 @@
 import React from 'react'
 
-export function Combobox({ label, options, ...props }: React.ComponentProps<'input'> & {
+export function Combobox({ label, options, ...props }: Omit<React.ComponentProps<'input'>, 'className' | 'type' | 'list'> & {
+  /** The visible label above the field. */
   label: string
+  /** The suggestions, in order. A reader can also type another value. */
   options: string[]
 }) {
   const id = React.useId()

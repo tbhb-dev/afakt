@@ -6,8 +6,11 @@ export function Disclosure({
   summary,
   children,
 }: {
+  /** The text that always shows, above the summary. */
   reason: string
+  /** The text that opens and closes the content. */
   summary: React.ReactNode
+  /** The content that opens and closes. */
   children: React.ReactNode
 }) {
   return (

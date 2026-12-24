@@ -12,7 +12,9 @@ export function StateChip({
   state,
   children,
 }: {
+  /** The state, which sets the mark and the color. */
   state: keyof typeof marks
+  /** The text to show in place of the state's name. */
   children?: React.ReactNode
 }) {
   return (
