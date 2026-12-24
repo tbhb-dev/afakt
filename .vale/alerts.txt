@@ -68,7 +68,7 @@
 2 docs/src/content/docs/manual/reference/commands/afakt/afakt-launch.8.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-secret-reveal.1.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-secret.1.md
-3 docs/src/content/docs/manual/reference/commands/afakt/afakt-server-start.1.md
+1 docs/src/content/docs/manual/reference/commands/afakt/afakt-server-start.1.md
 2 docs/src/content/docs/manual/reference/commands/afakt/afakt-worker-start.1.md
 6 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-create.1.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-delete.1.md
