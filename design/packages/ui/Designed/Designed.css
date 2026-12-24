@@ -117,15 +117,3 @@
     opacity: var(--afakt-motion-alarm-blink-dim-opacity);
   }
 }
-.alarm-table {
-  overflow-x: auto;
-}
-.alarm-table :is(th, td) {
-  padding: var(--afakt-space-8);
-  text-align: start;
-  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-fg-muted);
-}
-.alarm-table .alarm {
-  display: inline-block;
-  padding: var(--afakt-space-4);
-}

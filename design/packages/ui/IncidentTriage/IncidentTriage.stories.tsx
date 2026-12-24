@@ -1,9 +1,8 @@
 import React from 'react'
 import { useState } from 'react'
-import { Stamp, Work } from '@afakt/fixtures'
+import { Screen, Stamp, Work } from '@afakt/fixtures'
 import { SbC08PatternsIssue as issue } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
-import { Incidents } from '@afakt/fixtures'
 export default {
   tags: ['draft'],
   title: 'Patterns/Inbox and triage',
@@ -15,7 +14,7 @@ function Queue({ initial = 'Ready' }) {
   const [filter, search] = useState('')
   const unknown = status === 'Unknown'
   return (
-    <Incidents>
+    <Screen title="Incident triage" scope="Active alarms">
       <section className="cell">
         <h2>Decision queue</h2>
         <label>
@@ -109,7 +108,7 @@ function Queue({ initial = 'Ready' }) {
       <p>
         Record · Trace export received <Stamp date />
       </p>
-    </Incidents>
+    </Screen>
   )
 }
 export const RankedScope = () => <Queue />
