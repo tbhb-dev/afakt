@@ -27,6 +27,7 @@ Bazel
 bazel_env
 bazelisk
 buildifier
+Buncefield
 ccstatusline
 commit's
 complexipy
