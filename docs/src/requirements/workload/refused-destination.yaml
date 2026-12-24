@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka348reysakcjebm7f3eqs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: afakt refuses a connection of a program in a workload
+  system: workload
+  shall: let programs inside read which destination afakt refused
+x-afakt-reason: A refusal that looks like a broken site makes an agent try again and again. With the reason, it can take another way or ask for access.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  refused-site:
+    method: test
+    level: whole
+    shows: After a program connects to a site that isn't allowed, a command in the workload prints the name of the site and that afakt refused it.

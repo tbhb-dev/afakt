@@ -43,6 +43,7 @@ jobs:
       pull-requests: read
     outputs:
       targets: ${{ steps.find.outputs.targets }}
+      prs: ${{ steps.find.outputs.prs }}
     steps:
       - name: List the pull requests and sites to clean
         id: find
@@ -77,12 +78,12 @@ jobs:
               for s in storybook docs; do
                 # Newest deployment per pull request; previews-deploy.yml writes "pr-N preview of SITE".
                 gh api "repos/$GITHUB_REPOSITORY/deployments?environment=preview-$s&per_page=100" \
-                  --jq "[.[] | select(.description | test(\"^pr-[1-9][0-9]* preview of $s\$\"))]
-                    | unique_by(.description) | .[]
+                  --jq "[.[] | select(.description | test(\"^pr-[1-9][0-9]* preview of $s( failed)?\$\"))]
+                    | unique_by(.description | rtrimstr(\" failed\")) | .[]
                     | \"\\(.id) \\(.description | ltrimstr(\"pr-\") | split(\" \")[0])\"" |
                 while read -r id pr; do
                   state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
-                  [[ $state == success ]] || continue
+                  [[ $state == success || $state == failure ]] || continue
                   c=$(closed "$pr")
                   if [[ $c == "$pr" ]]; then echo "$pr $s" >>"$RUNNER_TEMP/targets"; fi
                 done
@@ -90,6 +91,8 @@ jobs:
           esac
           targets=$(jq -Rnc '[inputs | split(" ") | {pr: .[0], site: .[1]}]' <"$RUNNER_TEMP/targets")
           echo "targets=$targets" | tee -a "$GITHUB_OUTPUT"
+          prs=$(jq -c 'map(.pr | tonumber) | unique' <<< "$targets")
+          echo "prs=$prs" >>"$GITHUB_OUTPUT"
 
   cleanup:
     name: Delete pr-${{ matrix.pr }} ${{ matrix.site }}
@@ -149,7 +152,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Every push made a deployment; previews-deploy.yml names its pull request in the description.
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=preview-$SITE&per_page=100" \
-            --jq ".[] | select(.description == \"pr-$PR preview of $SITE\") | .id"); do
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=preview-$SITE&per_page=100" --paginate \
+            --jq ".[] | select(.description == \"pr-$PR preview of $SITE\"
+              or .description == \"pr-$PR preview of $SITE failed\") | .id"); do
             gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -X POST -f state=inactive >/dev/null
           done
+
+  comment:
+    name: Update preview comment for pr-${{ matrix.number }}
+    needs: [resolve, cleanup]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.resolve.outputs.prs != '[]' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+      pull-requests: write
+    # Both workflows read the deployment records under the same per-PR lock.
+    concurrency:
+      group: previews-comment-${{ matrix.number }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJSON(needs.resolve.outputs.prs) }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Refresh the preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.number }}
+        run: python3 -I .github/previews/comment.py "$PR_NUMBER"
