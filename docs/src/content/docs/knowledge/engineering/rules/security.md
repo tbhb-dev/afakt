@@ -6,15 +6,14 @@ title: Security standard
 description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, and security debt.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-23"
 generated:
   - role: generated
-    harness: codex:0.177.4
+    harness: codex:0.171.0
     model: openai:gpt-6.3-astra
-    effort: low
     surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    session: sha-256-64:2b07a329f38533b4
+    at: "2026-12-23T23:07:57Z"
 ---
 
 # Security standard
@@ -41,14 +40,14 @@ This standard applies to all source, configuration, build, test, and documentati
 | `security-008` | `must` | Give every outbound network call an explicit timeout or deadline. | A stalled peer can't hold a process or a worker forever. | Pull request review |
 | `security-009` | `should` | Bound each retry loop by a count or a deadline, and back off between attempts. | An unbounded retry turns a brief outage into a long one. | Pull request review |
 | `security-010` | `must` | Create a file that stores a credential, a key, or private state with a mode that denies group and other access (`0600`, or `0700` for a directory). | Other users on the host can't read the file. | Pull request review |
-| `security-011` | `must` | Scan dependencies and workflows for known vulnerabilities with the repository's scan targets, and fix or record each finding before merge. | A known flaw can't enter a release unnoticed. | `govulncheck_test`, `go_mod_scan_test`, and `//:zizmor_test` |
+| `security-011` | `must` | Scan dependencies and workflows for known vulnerabilities under the [known vulnerabilities standard](vulnerabilities.md). | A known flaw can't enter a release unnoticed. | `//:zizmor_test` for workflow mistakes and pull request review of scan coverage |
 | `security-012` | `must` | Record each known breach of this standard under Exceptions with its rule ID, scope, and reason, or in a follow-up issue that the Exceptions entry names. | Each recorded breach has an owner and a way to track it. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
 ## How it's checked
 
-`//:gitleaks_test` scans the commits of a pull request with `.gitleaks.toml`. The language scan targets run in CI on each pull request. Reviewers check each rule whose `enforced_by` cites pull request review against the changed files. When a reviewer finds a breach, the change needs a fix or an Exceptions entry.
+`//:gitleaks_test` scans the commits of a pull request with `.gitleaks.toml`. The workflow check looks for unsafe patterns. It doesn't match action versions to advisories. Reviewers check each rule whose `enforced_by` cites pull request review against the changed files. When a reviewer finds a breach, the change needs a fix or an Exceptions entry.
 
 ## Exceptions
 

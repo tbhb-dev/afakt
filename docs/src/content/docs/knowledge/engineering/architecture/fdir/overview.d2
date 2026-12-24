@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+supervisor: "Workload supervisors\nand workers"
+
+server: afakt server {
+  label.near: top-left
+  style.font-size: 16
+  subsystems: "Subsystems, such as secrets,\nworkloads, and the LLM gateway"
+  manager: Fault manager {
+    style.bold: true
+  }
+
+  subsystems -> manager: "reports"
+  subsystems <-> manager: "may I start this?"
+  manager -> subsystems: "recover"
+}
+
+catalog: "Fault catalog\n(built into the server)" {
+  shape: page
+}
+file: "Safe mode file" {
+  shape: page
+}
+database: "Database\n(history)" {
+  shape: cylinder
+}
+agent: Agent
+person: Person {
+  shape: person
+}
+
+supervisor -> server.manager: reports
+server.manager -> supervisor: recover
+catalog -> server.manager: "causes and\nrecovery actions"
+server.manager -> database: records
+server.manager <-> file
+server.manager -> agent: alarm
+agent -> person: "when it can't\nor may not"
