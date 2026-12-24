@@ -211,6 +211,58 @@ func TestLocalControlKey(t *testing.T) {
 	t.Log("created", workloadID, "found it twice with its", len(key), "byte key, deleted it")
 }
 
+// TestPinnedImage boots the VM image that this build is pinned to, from an empty
+// home folder like that of a new user.
+func TestPinnedImage(t *testing.T) {
+	assets := os.Getenv("AFAKT_VZ_TEST")
+	if assets == "" {
+		t.Skip("requires a signed supervisor and the network")
+	}
+
+	installSupervisor(t, assets)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", "")
+
+	file := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("AFAKT_CONFIG", file)
+
+	err := os.WriteFile(file, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+
+	var (
+		workloads      Workloads
+		stdout, stderr bytes.Buffer
+	)
+
+	defer func() {
+		// Run names the workload first, also when it fails later.
+		workloadID, _, _ := strings.Cut(stderr.String(), "\n")
+
+		err := workloads.Delete(context.Background(), workloadID)
+		if err != nil {
+			t.Errorf("delete %q: %v", workloadID, err)
+		}
+	}()
+
+	code, err := workloads.Run(ctx, "", strings.Fields("echo booted"), false, &stdout, &stderr)
+	if err != nil || code != 0 || stdout.String() != "booted\n" {
+		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
+	}
+
+	view, err := workloads.View(ctx, strings.TrimSpace(stderr.String()))
+	if err != nil ||
+		!strings.HasPrefix(view.VMImage, "ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:") {
+		t.Fatalf("view: %+v, %v", view, err)
+	}
+
+	t.Log("booted", view.VMImage)
+}
+
 func requireExec(ctx context.Context, t *testing.T, workloadID string) {
 	t.Helper()
 
