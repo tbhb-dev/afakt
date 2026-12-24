@@ -5,7 +5,6 @@ package afakt_test
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/afakt"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 func TestVersion(t *testing.T) {
@@ -32,13 +32,7 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-type serviceLog struct {
-	Service string `json:"service"`
-	Source  string `json:"source"`
-	Address string `json:"address"`
-}
-
-func startService(ctx context.Context, t *testing.T, service string) serviceLog {
+func startService(ctx context.Context, t *testing.T, service string) testkit.ServiceLog {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -62,15 +56,9 @@ func startService(ctx context.Context, t *testing.T, service string) serviceLog 
 		}
 	})
 
-	logs := json.NewDecoder(reader)
-
-	var entry serviceLog
-
-	for entry.Address == "" {
-		err := logs.Decode(&entry)
-		if err != nil {
-			t.Fatal(err)
-		}
+	entry, _, err := testkit.AwaitTCP(reader)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	if entry.Service != service || entry.Source != "--port" {
@@ -91,7 +79,9 @@ func TestServices(t *testing.T) {
 	}
 
 	t.Setenv("AFAKT_NO_USER_CONFIG", "true")
-	// On a Mac, the server keeps its database under HOME.
+	// On a Mac, the server keeps its database and socket under HOME. A socket's
+	// path has a limit, and Bazel's own folder is too long for it.
+	t.Setenv("TMPDIR", "/tmp")
 	t.Setenv("HOME", t.TempDir())
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)

@@ -6,7 +6,7 @@ title: Go layout standard
 description: Module and package layout of every Go program, including the thin command entry point.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -53,7 +53,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go boundaries standard](boundaries.md)
 - [Go standard](index.md)
 - [Repository instructions](../../../../../../../../AGENTS.md)

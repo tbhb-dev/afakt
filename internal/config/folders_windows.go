@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"syscall"
 
@@ -12,6 +13,12 @@ import (
 )
 
 const allowRelativeAssets = true
+
+// Linux and Windows have no secret store yet, so they have no default socket.
+const (
+	defaultSocket = false
+	socketLimit   = math.MaxInt
+)
 
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)

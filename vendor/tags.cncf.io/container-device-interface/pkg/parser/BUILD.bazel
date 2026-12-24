@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "parser",
+    srcs = ["parser.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/tags.cncf.io/container-device-interface/pkg/parser",
+    importpath = "tags.cncf.io/container-device-interface/pkg/parser",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "verity",
+    srcs = [
+        "merkle.go",
+        "params.go",
+        "superblock.go",
+        "verity.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/go-dmverity/pkg/verity",
+    importpath = "github.com/containerd/go-dmverity/pkg/verity",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/go-dmverity/pkg/dm",
+        "//vendor/github.com/containerd/go-dmverity/pkg/keyring",
+        "//vendor/github.com/containerd/go-dmverity/pkg/utils",
+        "//vendor/github.com/google/uuid",
+        "//vendor/golang.org/x/sys/unix",
+    ],
+)

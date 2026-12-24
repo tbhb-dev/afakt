@@ -53,7 +53,7 @@ Other standards own what this page leaves out. Logs, metrics, and traces belong 
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
 - [Configuration standard](../configuration.md)

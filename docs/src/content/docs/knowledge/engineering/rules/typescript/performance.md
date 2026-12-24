@@ -6,7 +6,7 @@ title: TypeScript performance standard
 description: Byte budgets for TypeScript bundles, measured on production builds and changed only with evidence.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # TypeScript performance standard
@@ -56,7 +56,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [Web standard](../web.md)
 - [TypeScript service standard](service.md)

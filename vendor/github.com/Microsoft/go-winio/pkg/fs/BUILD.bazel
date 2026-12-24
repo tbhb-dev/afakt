@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "fs",
+    srcs = [
+        "doc.go",
+        "fs_windows.go",
+        "resolve.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/go-winio/pkg/fs",
+    importpath = "github.com/Microsoft/go-winio/pkg/fs",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/internal/fs",
+            "//vendor/github.com/Microsoft/go-winio/internal/stringbuffer",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

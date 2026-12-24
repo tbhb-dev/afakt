@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "utils",
+    srcs = [
+        "criu.go",
+        "criu_linux.go",
+        "criu_unsupported.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/checkpoint-restore/go-criu/v7/utils",
+    importpath = "github.com/checkpoint-restore/go-criu/v7/utils",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/checkpoint-restore/go-criu/v7:go-criu",
+            "//vendor/github.com/checkpoint-restore/go-criu/v7/rpc",
+            "//vendor/google.golang.org/protobuf/proto",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/checkpoint-restore/go-criu/v7:go-criu",
+            "//vendor/github.com/checkpoint-restore/go-criu/v7/rpc",
+            "//vendor/google.golang.org/protobuf/proto",
+        ],
+        "//conditions:default": [],
+    }),
+)

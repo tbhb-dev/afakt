@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "lib",
+    srcs = [
+        "annotations.go",
+        "metadata.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/checkpoint-restore/checkpointctl/lib",
+    importpath = "github.com/checkpoint-restore/checkpointctl/lib",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/opencontainers/runtime-spec/specs-go"],
+)

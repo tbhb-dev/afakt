@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // Folders separates workload data from history, logs and disposable files.
@@ -42,6 +43,25 @@ func resolveFolders(
 	err := folders.platform(lookup, includeLocal)
 
 	return folders, err
+}
+
+// setSocket names the server's socket where the system has a default one. The
+// name stays empty when its path would be too long.
+func (c *Config) setSocket() {
+	socket := filepath.Join(c.Folders.Runtime, "server.sock")
+
+	if defaultSocket && c.Server.Socket == "" && c.Folders.Runtime != "" &&
+		slices.Contains(c.Server.UnauthenticatedBinds, "unix") && checkSocket(socket) == nil {
+		c.Server.Socket = socket
+	}
+}
+
+func checkSocket(path string) error {
+	if len(path) > socketLimit {
+		return fmt.Errorf("socket %q exceeds %d bytes: %w", path, socketLimit, os.ErrInvalid)
+	}
+
+	return nil
 }
 
 const privateMode = 0o700
