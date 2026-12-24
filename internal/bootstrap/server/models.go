@@ -8,8 +8,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,12 +63,30 @@ func newGateway(
 	return llmgateway.NewGateway(llmprofiles.New(sql, sql, service), forwarder, defaultProject)
 }
 
+// countedGateway counts each model request in requests until its answer ends, and
+// refuses it as [httpapi.Requests.Count] does.
+type countedGateway struct {
+	supervisorlink.Gateway
+
+	requests *httpapi.Requests
+}
+
+func (g countedGateway) Serve(
+	ctx context.Context, writer http.ResponseWriter, message io.Reader, workloadID, profile string,
+) {
+	g.requests.Count(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		g.Gateway.Serve(ctx, writer, message, workloadID, profile)
+	})).ServeHTTP(writer, new(http.Request)) // Count only passes the request on.
+}
+
 // startModels answers the model requests of this user's supervisors on
-// cfg.Folders.Link until ctx ends. The function that it returns ends that too, and
-// waits for the open requests. Without a gateway, a path, or leave to use Unix
-// sockets, it does nothing. If the socket doesn't open, it only logs a warning.
+// cfg.Folders.Link until ctx ends, and counts them in requests. The function that
+// it returns ends that too, and waits for the open requests. Without a gateway, a
+// path, or leave to use Unix sockets, it does nothing. If the socket doesn't open,
+// it only logs a warning.
 func startModels(
 	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
+	requests *httpapi.Requests,
 ) func() {
 	if gateway == nil || cfg.Folders.Link == "" ||
 		!slices.Contains(cfg.Server.UnauthenticatedBinds, unixNetwork) {
@@ -86,7 +106,8 @@ func startModels(
 	go func() {
 		defer close(done)
 
-		err := supervisorlink.Serve(ctx, log, listener, sameUser, gateway)
+		err := supervisorlink.Serve(ctx, log, listener, sameUser,
+			countedGateway{gateway, requests})
 		if err != nil {
 			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)
 		}

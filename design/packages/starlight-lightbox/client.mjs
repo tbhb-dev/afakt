@@ -29,11 +29,21 @@ function setup() {
   const pointers = new Map()
   let trigger, index, scale, x, y
 
+  // The width that shows the whole image, and the width at scale 1. The second is at least the
+  // image's width on the page, so enlarging a tall image never makes it smaller.
+  function widths() {
+    const fit = Math.min(stage.clientWidth, stage.clientHeight * preview.naturalWidth / preview.naturalHeight)
+    return { fit, full: Math.max(fit, images[index].getBoundingClientRect().width) }
+  }
+
   function draw() {
     const { clientWidth: w, clientHeight: h } = stage
     const ratio = preview.naturalWidth / preview.naturalHeight
-    if (!ratio) return
-    const width = Math.min(w, h * ratio) * scale
+    // Until a new image has loaded, the ratio is still that of the one before it.
+    if (!preview.complete || !ratio) return
+    const { fit, full } = widths()
+    scale = Math.max(fit / full, scale)
+    const width = full * scale
     const height = width / ratio
     const limitX = Math.max(0, (width - w) / 2)
     const limitY = Math.max(0, (height - h) / 2)
@@ -44,7 +54,9 @@ function setup() {
   }
 
   function zoom(factor, cx = 0, cy = 0) {
-    const value = Math.max(1, Math.min(32, scale * factor))
+    if (!preview.complete || !preview.naturalWidth) return
+    const { fit, full } = widths()
+    const value = Math.max(fit / full, Math.min(32, scale * factor))
     x = cx + (x - cx) * value / scale
     y = cy + (y - cy) * value / scale
     scale = value
@@ -73,7 +85,8 @@ function setup() {
   }
   reset.onclick = () => {
     scale = 1
-    x = y = 0
+    x = 0
+    y = Infinity // The top of a tall image, once draw() limits it.
     draw()
   }
   plus.onclick = () => zoom(1.5)
