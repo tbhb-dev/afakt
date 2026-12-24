@@ -118,10 +118,16 @@ func sandboxed() (int, error) {
 			return 0, fmt.Errorf("the temporary folder %s is inside the home folder %s", root, home)
 		}
 
-		profile += fmt.Sprintf("(deny file* (subpath (param \"KEYCHAINS%[1]d\")) (literal (param \"SETTINGS%[1]d\")))\n", i)
+		keychains, settings := fmt.Sprintf("KEYCHAINS%d", i), fmt.Sprintf("SETTINGS%d", i)
+		profile += fmt.Sprintf(
+			"(deny file* (subpath (param %q)) (literal (param %q)))\n",
+			keychains,
+			settings,
+		)
+		library := filepath.Join(home, "Library")
 		args = append(args,
-			"-D", fmt.Sprintf("KEYCHAINS%d=%s/Library/Keychains", i, home),
-			"-D", fmt.Sprintf("SETTINGS%d=%s/Library/Preferences/com.apple.security.plist", i, home))
+			"-D", keychains+"="+filepath.Join(library, "Keychains"),
+			"-D", settings+"="+filepath.Join(library, "Preferences", "com.apple.security.plist"))
 	}
 
 	self, err := os.Executable()
@@ -291,7 +297,8 @@ func TestKeychainUnanswered(t *testing.T) { //nolint:paralleltest // The tests s
 
 func TestKeychainForeignItem(t *testing.T) { //nolint:paralleltest // The tests share one keychain.
 	store := NewKeychain(testKeychain)
-	key, other := port.SecretKey("deployment", "secret", 1), port.SecretKey("deployment", "secret", 2)
+	key := port.SecretKey("deployment", "secret", 1)
+	other := port.SecretKey("deployment", "secret", 2)
 
 	t.Cleanup(func() {
 		err := store.Delete(context.WithoutCancel(t.Context()), key)
