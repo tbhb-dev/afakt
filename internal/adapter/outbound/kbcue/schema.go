@@ -30,6 +30,7 @@ var ErrSchema = errors.New("invalid schema")
 type Schema struct {
 	ctx            *cue.Context
 	generic        cue.Value
+	common, record cue.Value // What each page and each record has.
 	pages, records map[string]cue.Value
 	recordFolders  []string
 	declared       map[string]bool
@@ -139,8 +140,15 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 		return nil, err
 	}
 
+	common := root.LookupPath(cue.ParsePath("#Common"))
+	record := root.LookupPath(cue.ParsePath("#Record"))
+
+	if !common.Exists() || !record.Exists() {
+		return nil, fmt.Errorf("%w: #Common or #Record is missing", ErrSchema)
+	}
+
 	return &Schema{
-		ctx: ctx, generic: generic, pages: pages, records: records,
+		ctx: ctx, generic: generic, common: common, record: record, pages: pages, records: records,
 		recordFolders: slices.Sorted(maps.Keys(records)), declared: declared,
 	}, nil
 }

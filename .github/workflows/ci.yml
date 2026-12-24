@@ -368,7 +368,9 @@ jobs:
         os: >-
           ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
           needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    # macos-latest has no Xcode 27. The job keeps that name, which merge-queue.sh
+    # and the artifacts use.
+    runs-on: ${{ matrix.os == 'macos-latest' && 'xcode-27' || matrix.os }}
     # Choosing can take 15 minutes. Leave five minutes for the conclusion
     # before the merge queue's 60-minute check timeout.
     timeout-minutes: 30
@@ -380,30 +382,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Select the pinned Xcode before Bazel starts
-        if: runner.os == 'macOS'
-        run: |
-          set -eu
-          source=/Applications/Xcode_26.6.app
-          if [[ ! -x "$source/Contents/Developer/usr/bin/xcodebuild" ]]; then
-            echo "::error::Xcode 26.6 is required at $source. Check the macos-latest image inventory."
-            exit 1
-          fi
-          dest=/Applications/Xcode.app
-          if [[ ! "$source" -ef "$dest" ]]; then
-            sudo ln -sfn "$source" "$dest"
-          fi
-          export DEVELOPER_DIR="$dest/Contents/Developer"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          xcodebuild -version | grep -Fx 'Xcode 26.6'
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
         with:
-          # Override the developer pin only for the hosted macOS toolchain.
           # Gazelle uses Go for downloads. The pipe retries any proxy error.
           # Keep the trailing slash so Go does not reuse a cached metadata error.
           bazelrc: |
-            build:macos --xcode_version=26.6
             # Set this as a regular build option after the workspace rc.
             # Automatic platform configs expand before its build options.
             ${{ runner.os == 'Windows' && 'build --workspace_status_command=' || '' }}
@@ -427,7 +411,8 @@ jobs:
           bazel aquery --config=ci --output=text \
             'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
           grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
-          grep -F 'DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer' "$RUNNER_TEMP/actions"
+          pin=$(sed -n 's/^build:macos --action_env=//p' .bazelrc)
+          grep -F "${pin:?}" "$RUNNER_TEMP/actions"
           bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache= \
             --remote_upload_local_results=false //cmd/afakt-workload:signed
       - name: Build the pure Go supervisor

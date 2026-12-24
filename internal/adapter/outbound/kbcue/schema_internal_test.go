@@ -190,7 +190,7 @@ func TestCompileReportsFirstInvalidSource(t *testing.T) {
 
 func FuzzCompile(f *testing.F) {
 	f.Add(
-		[]byte("package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}\nrecords: {}"),
+		mustRead(f, "testdata/minimal.cue"),
 		[]byte(`{"properties":{"type":{"enum":["Guide"]}}}`),
 	)
 	f.Add([]byte("package docs\nbad {"), []byte("{"))

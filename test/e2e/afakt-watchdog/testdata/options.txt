@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afakt-watchdog --version
+cmp stdout label
+! stderr .
+
+! afakt-watchdog --version extra
+! stdout .
+stderr '^error: read the options: .+$'
+
+! afakt-watchdog --service=afakt --address=$ADDRESS
+! stdout .
+stderr '^error: it needs --service, --address and --folder, and nothing else$'

@@ -70,7 +70,7 @@ A workload that's busy with 16 commands refuses these signals. The supervisor se
 
 ## Exit status
 
-`run` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
+`run` returns the exit status, or exit code, of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
 `2`
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
