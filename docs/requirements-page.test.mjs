@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict"
 import { globSync, readFileSync } from "node:fs"
-import { basename, join, normalize } from "node:path"
+import { basename, dirname, join, normalize } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
 import { preview } from "vite"
@@ -157,6 +157,81 @@ try {
     const copied = sections.find(text => text.toLowerCase().startsWith(`${title.toLowerCase()}\n`))
     assert.deepEqual([...copied.matchAll(/\]\(https:\/\/docs\.afakt\.dev([^)]+)\)$/gm)].map(([, path]) => path).sort(), want, id)
   }
+
+  // What each system should show, from the fault files and the systems themselves.
+  const origin = "https://docs.afakt.dev"
+  const capital = text => text === "afakt" ? text : text[0].toUpperCase() + text.slice(1)
+  const systems = new Map(globSync("src/systems/*.yaml").map(file => [file, record(file)]))
+  const lineage = file => {
+    const [up] = systems.get(file)["x-afakt-relations"]?.["part-of"] ?? []
+    return up ? [...lineage(join(dirname(file), up)), file] : [file]
+  }
+  const address = file => `/knowledge/engineering/systems/${lineage(file).slice(1).map(part => `${basename(part, ".yaml")}/`).join("")}`
+  const byTitle = (a, b) => systems.get(a).title.localeCompare(systems.get(b).title)
+  // A system comes right before its own parts.
+  const order = up => [...systems.keys()].filter(file => lineage(file).at(-2) === up).sort(byTitle).flatMap(file => [file, ...order(file)])
+  const all = globSync("src/content/docs/knowledge/engineering/faults/*.md").map(file => {
+    const data = parse(readFileSync(file, "utf8").split(/^---$/m)[1])
+    const path = `/knowledge/engineering/faults/${basename(file, ".md")}/`
+    return { path, title: data.title, score: data["x-afakt-fault-criticality"], dormant: data["x-afakt-fault-dormant"] === true,
+      retired: data["x-afakt-fault-status"] === "retired", system: normalize(join(dirname(file), data["x-afakt-relations"]["handled-by"][0])) }
+  }).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
+  const active = all.filter(fault => !fault.retired)
+  const inside = file => active.filter(fault => lineage(fault.system).includes(file))
+  // A dormant fault says so after its link.
+  const listed = faults => faults.map(({ path, dormant }) => `${path}${dormant ? " (not in use yet)" : ""}`)
+  const groups = order(undefined).filter(file => inside(file).length).map(file => ({
+    level: Math.max(2, lineage(file).length), title: capital(systems.get(file).title), system: address(file),
+    faults: listed(active.filter(fault => fault.system === file)),
+  }))
+  groups.push({ level: 2, title: "Retired", system: null, faults: listed(all.filter(fault => fault.retired)) })
+  const copied = path => readFileSync(`dist${path}index.md`, "utf8")
+  const rowsOf = text => [...text.matchAll(/^\| \[[^\]]*\]\(https:\/\/docs\.afakt\.dev([^)]+)\)( \(not in use yet\))? \|/gm)].map(([, path, note = ""]) => path + note)
+
+  const faultsCopy = copied("/knowledge/engineering/faults/")
+  assert.deepEqual(faultsCopy.split(/^(?=##+ )/m).slice(1).map(text => {
+    const [, level, title, url] = /^(#+) (?:\[([^\]]+)\]\(([^)]+)\)|Retired)/.exec(text)
+    return { level: level.length, title: title ?? "Retired", system: url ? url.replace(origin, "") : null, faults: rowsOf(text) }
+  }), groups)
+  const faultsPage = new URL("/knowledge/engineering/faults/", list).href
+  await page.goto(faultsPage)
+  // Each heading has the rows of the table that follows it, if there's one before the next heading.
+  const shown = () => page.locator(".sl-markdown-content").evaluate(content => {
+    const found = []
+    for (const node of content.querySelectorAll("h2, h3, h4, h5, h6, table")) {
+      if (node.tagName !== "TABLE") {
+        const link = node.querySelector("a:not([href^='#'])")
+        found.push({ level: Number(node.tagName[1]), title: node.textContent.trim(), system: link?.getAttribute("href") ?? null, faults: [] })
+      } else {
+        found.at(-1).faults = [...node.querySelectorAll("tbody td:first-child")]
+          .map(cell => cell.querySelector("a").getAttribute("href") + cell.textContent.slice(cell.querySelector("a").textContent.length))
+      }
+    }
+    return found
+  })
+  assert.deepEqual(await shown(), groups)
+  assert.ok(await band.getByText(`${active.length} faults`, { exact: true }).isVisible())
+  assert.equal(await page.getByRole("heading", { level: 3, name: "Workload commands", exact: true }).count(), 1)
+  await accessible()
+
+  // A fault leads to the page of its system, which lists it.
+  const crash = page.locator("main").getByRole("link", { name: "The server process crashes", exact: true })
+  await crash.click()
+  await page.waitForURL(/\/faults\/server-crash\/$/)
+  await page.locator("main table").getByRole("link", { name: "Server", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/server\/$/)
+  assert.equal(await crash.count(), 1)
+  await accessible()
+
+  for (const file of systems.keys()) assert.deepEqual(rowsOf(copied(address(file))), listed(inside(file)), file)
+  for (const name of ["afakt", "supervisor"]) {
+    const file = `src/systems/${name}.yaml`
+    await page.goto(new URL(address(file), list).href)
+    assert.deepEqual((await shown()).find(({ title }) => title === "Faults").faults, listed(inside(file)), name)
+  }
+  const idle = [...systems.keys()].find(file => !inside(file).length)
+  await page.goto(new URL(address(idle), list).href)
+  assert.ok(await page.getByText("This system has no known faults yet.", { exact: true }).isVisible(), idle)
 
   // Without scripts the whole list shows, and the filter doesn't.
   const plain = await browser.newPage({ javaScriptEnabled: false })
