@@ -46,8 +46,8 @@ function omits(key, prop) {
 }
 
 const DARK = "@media (prefers-color-scheme: dark)";
-const GRAY1_LIGHT = "oklch(99.09% 0 0)";
-const GRAY1_DARK = "oklch(17.8% 0 0)";
+const GRAY1_LIGHT = "rgb(98.824% 98.824% 98.824%)";
+const GRAY1_DARK = "rgb(6.6667% 6.6667% 6.6667%)";
 
 // The default contexts (ocean, light) at :root: every kept token.
 declares(":root", "--color-surface", "var(--role-neutral-1)");
