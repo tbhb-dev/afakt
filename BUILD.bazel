@@ -663,6 +663,8 @@ vale_test(
         "docs/src/needs/*.yaml",
         "docs/src/requirements/*.yaml",
     ],
+    # Pages with alerts from before the check could fail. The list only shrinks.
+    baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
 )
 
