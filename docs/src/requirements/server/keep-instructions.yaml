@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: When the server fails to store the last file, the caller gets the error, without a launch in the queue.
+  prompt-fails:
+    method: test
+    level: part
+    shows: When the server fails to store the prompt, the caller gets the error, without a launch in the queue.

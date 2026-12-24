@@ -41,6 +41,7 @@ jobs:
       pull-requests: read
     outputs:
       targets: ${{ steps.find.outputs.targets }}
+      prs: ${{ steps.prs.outputs.prs }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -55,6 +56,13 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: python3 -I .github/previews/resolve.py targets
+      - name: List pull requests to comment on
+        id: prs
+        env:
+          TARGETS: ${{ steps.find.outputs.targets }}
+        run: |
+          prs=$(jq -c 'map(.pr) | unique' <<< "$TARGETS")
+          echo "prs=$prs" >>"$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy pr-${{ matrix.pr }} ${{ matrix.site }}
@@ -167,4 +175,35 @@ jobs:
               required_contexts: [], transient_environment: true}' |
             gh api "repos/$GITHUB_REPOSITORY/deployments" -X POST --input - --jq .id)
           gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -X POST \
-            -f state=failure -F auto_inactive=false >/dev/null
+            -f state=failure -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -F auto_inactive=false >/dev/null
+
+  comment:
+    name: Update preview comment for pr-${{ matrix.number }}
+    needs: [resolve, deploy]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.resolve.outputs.prs != '[]' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+      pull-requests: write
+    # Both workflows read the deployment records under the same per-PR lock.
+    concurrency:
+      group: previews-comment-${{ matrix.number }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        number: ${{ fromJSON(needs.resolve.outputs.prs) }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Refresh the preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.number }}
+        run: python3 -I .github/previews/comment.py "$PR_NUMBER"
