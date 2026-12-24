@@ -588,7 +588,7 @@ func TestExitBeforeDone(t *testing.T) {
 		for _, callID := range ids {
 			select {
 			case <-machine.control.Done():
-				t.Fatal("Done closed before Exited")
+				t.Error("Done closed before Exited")
 			default:
 			}
 
