@@ -381,13 +381,13 @@ try {
   }
   const startPage = await get("/")
   const linked = {
-    "/": await page.locator(".sl-markdown-content dt a").evaluateAll(links => links.map(link => link.pathname)),
+    "/": await page.locator(".sl-markdown-content dt a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
   }
   for (const copy of ["/index.md", "/llms.txt"]) {
-    linked[copy] = [...(await get(copy)).matchAll(/^- \[[^\]]+\]\(([^)]+)\): \S/gm)].map(([, url]) => new URL(url, base).pathname)
+    linked[copy] = [...(await get(copy)).matchAll(/^- \[[^\]]+\]\(([^)]+)\): \S/gm)].map(([, url]) => url)
   }
   for (const [from, paths] of Object.entries(linked)) {
-    assert.deepEqual(paths.map(path => path.replace(/index\.md$/, "")), destinations, from)
+    assert.deepEqual(paths, destinations.map(path => from === "/" ? path : `${path}index.md`), from)
     // The preview server answers with the start page when a page doesn't exist.
     for (const path of paths) assert.notEqual(await get(path), startPage, `${from} links to ${path}`)
   }
