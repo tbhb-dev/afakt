@@ -41,6 +41,8 @@ internal/adapter/outbound/vmimage/fetch.go: locks and opens files with Unix call
 internal/adapter/outbound/vmimage/fetch_test.go: locks and opens files with Unix calls
 internal/adapter/outbound/vmimage/image.go: locks and opens files with Unix calls
 internal/adapter/outbound/vmimage/image_test.go: locks and opens files with Unix calls
+internal/adapter/outbound/vmimage/pinned.go: part of vmimage, which builds for Unix hosts alone
+internal/adapter/outbound/vmimage/pinned_test.go: part of vmimage, which builds for Unix hosts alone
 internal/adapter/outbound/vmimage/progress.go: locks and opens files with Unix calls
 internal/adapter/outbound/vmprovider/adopt_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/discover.go: needs vmimage, or the hypervisor for macOS
