@@ -16,6 +16,8 @@ x-afakt-rules:
         shows: "`cmdutil.Exit` turns each class of error into the number that this list has for it, and writes nothing to `stderr` for an update."
       - method: inspection
         shows: Each failure in a changed command returns the error whose class says what happened, and a program that doesn't end through `cmdutil.Exit` exits with the number that this list has for the case.
+      - method: inspection
+        shows: For each failure that a changed command documents, the process exits with the status in the fixture for that failure.
   errors-and-exit-codes-002:
     level: must
     rule: Give each exit code one meaning across all commands and languages.
@@ -54,6 +56,8 @@ x-afakt-rules:
         shows: For each kind of error, `cmdutil.Exit` writes one line with `error:`, a lowercase code with hyphens, and the message without its line breaks.
       - method: inspection
         shows: A program that doesn't end through `cmdutil.Exit` prints its failures in the same form, and a new code describes the problem in words that fit even if the message changes.
+      - method: inspection
+        shows: For each failure that a changed command documents, the error line on `stderr` is the one in the fixture for that failure.
   errors-and-exit-codes-007:
     level: must
     rule: Let only `main` exit.
@@ -74,6 +78,8 @@ x-afakt-rules:
         shows: The JSON error from `cmdutil.Exit` has the status that the process gets and the code that the error line has.
       - method: inspection
         shows: Where a program builds a JSON error without `cmdutil.Exit`, the object gets the same two variables that the program exits with and prints.
+      - method: inspection
+        shows: For each failure that a changed command documents, the JSON error has the `exit_code` in the fixture for that failure.
   errors-and-exit-codes-009:
     level: must
     rule: Write the error line once, at the process boundary.
@@ -81,5 +87,12 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A function that returns an error prints nothing about it, and the code that ends the program writes the line.
+  errors-and-exit-codes-010:
+    level: must
+    rule: Cite in the pull request the fixture for each failure that a changed command documents.
+    reason: A reviewer can compare the command with the expected result without a search for it.
+    verification:
+      - method: inspection
+        shows: For each documented failure of a changed command, the pull request has the path of the file with the expected result, such as `test/e2e/afakt/testdata/errors.txt`.
 x-afakt-exceptions:
   - "`errors-and-exit-codes-005`: OpenTelemetry records keep the standard attribute name `process.exit.code`, and a systemd property keeps `EXIT_CODE`. Their names belong to an external specification."

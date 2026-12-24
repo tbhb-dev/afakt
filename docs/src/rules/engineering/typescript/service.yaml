@@ -83,3 +83,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The project's `e2e` folder has a `check_test` where Node serves the handler's imported sources with an in-memory store.
+  typescript-service-012:
+    level: must
+    rule: Keep secret names, not values, in `wrangler.jsonc` comments and the README.
+    reason: A reader learns which secrets the Worker needs, and no value enters the repository.
+    verification:
+      - method: inspection
+        shows: Both the comments in `wrangler.jsonc` and the project's `README.md` name every secret binding of the Worker, and neither has the value of one.

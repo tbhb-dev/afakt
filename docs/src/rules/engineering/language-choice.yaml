@@ -11,9 +11,8 @@ x-afakt-rules:
     rule: Write Bazel rules, macros, and repository rules in `.bzl` files.
     reason: Bazel loads build logic only from its own configuration language. See the [Bazel standard](bazel.yaml).
     verification:
-      - method: test
-        program: bazel build
-        shows: The build loads functions only from files that end in `.bzl` or `.scl`, a smaller version of the same language, and a `BUILD.bazel` file that defines a function fails.
+      - method: inspection
+        shows: Each new file that defines a rule, macro, or repository rule for Bazel ends in `.bzl`, and not in another ending such as `.scl` or `.star`.
   language-choice-003:
     level: must
     rule: Write code that runs in a browser or a Cloudflare Worker in TypeScript, along with the Node build tooling of a web project.
