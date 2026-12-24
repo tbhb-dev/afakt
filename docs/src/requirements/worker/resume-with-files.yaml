@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mak76yb8f93999zht6mqbq22
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a suspended workspace resumes on a computer with the same kind of processor
+  system: worker
+  shall: give the agent the files from the last confirmed save
+x-afakt-reason: People can move work to a free computer without collecting the files by hand.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  other-computer:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: The files in the workspace, `/output` and the home folder are the same, byte for byte, as in the last confirmed save. The new computer isn't the old one.

@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mak76ya9e6haxfawawefqzcg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: two requests want to resume the same workspace
+  system: server
+  shall: refuse the second one with an error that says that the workspace is in use
+x-afakt-reason: Copies of the same files would drift apart before anyone notices.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  same-moment:
+    method: test
+    level: whole
+    shows: Of two requests at the same moment, one gets a running workload, and the other gets the error.
