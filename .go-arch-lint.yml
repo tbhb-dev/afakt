@@ -324,7 +324,7 @@ deps:
     canUse: [sqlite, migrate]
   out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx, migrate]}
   out_records: {mayDependOn: [domain], canUse: [migrate]}
-  out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
+  out_storetest: {mayDependOn: [s_errs, domain, s_testkit], canUse: [rapid]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
   out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
@@ -364,10 +364,10 @@ deps:
     mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
     canUse: [xsys]
   out_releaselist: {mayDependOn: [out_releaselist, s_testkit], canUse: [tuf]}
-  out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
+  out_registryhttp: {mayDependOn: [out_registryhttp, s_faults], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
   out_bundlefetch:
-    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
+    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest, s_faults]
     canUse: [oci_registry]
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
@@ -380,7 +380,7 @@ deps:
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
   out_llmlink: {mayDependOn: [out_llmlink, domain]}
   out_vmimagetest: {canUse: [oci_registry]}
-  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow, out_registryhttp], canUse: [oci_registry]}
+  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow, out_registryhttp], canUse: [oci_registry, rapid]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,

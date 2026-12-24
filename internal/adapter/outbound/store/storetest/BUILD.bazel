@@ -8,12 +8,14 @@ repo_files()
 
 go_library(
     name = "storetest",
+    testonly = True,
     srcs = [
         "deployment.go",
         "doc.go",
         "llmprofiles.go",
         "migrations.go",
         "outbox.go",
+        "properties.go",
         "secretaudit.go",
         "secrets.go",
         "serverlock.go",
@@ -27,5 +29,6 @@ go_library(
         "//internal/domain/secret",
         "//internal/domain/typeid",
         "//internal/domain/workload",
+        "//vendor/pgregory.net/rapid",
     ],
 )

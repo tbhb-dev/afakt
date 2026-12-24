@@ -67,21 +67,6 @@ func open(ctx context.Context, path string) error {
 	return errors.Join(store.Close())
 }
 
-func TestStore(t *testing.T) {
-	t.Parallel()
-
-	path := emptySchema(t)
-	store := openStore(t, path)
-	database := storetest.OpenSQL(t, "pgx", path)
-
-	storetest.Workloads(t, store, store, database, true)
-	storetest.Outbox(t, store, store, database, true)
-	storetest.SecretAudit(t, store, database)
-	storetest.Secrets(t, store, store, database)
-	storetest.LLMProfiles(t, store, store)
-	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)
-}
-
 func openStore(t *testing.T, path string) postgres.Store {
 	t.Helper()
 
@@ -98,6 +83,29 @@ func openStore(t *testing.T, path string) postgres.Store {
 	})
 
 	return store
+}
+
+func TestStore(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	store := openStore(t, path)
+	database := storetest.OpenSQL(t, "pgx", path)
+
+	storetest.Workloads(t, store, store, database, true)
+	storetest.Outbox(t, store, store, database, true)
+	storetest.SecretAudit(t, store, database)
+	storetest.Secrets(t, store, store, database)
+	storetest.LLMProfiles(t, store, store)
+	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)
+}
+
+func TestProperties(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t) + " synchronous_commit=off"
+	database := storetest.OpenSQL(t, "pgx", path)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database, true)
 }
 
 func TestMigrations(t *testing.T) {

@@ -23,6 +23,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
+  - file: internal/adapter/inbound/guestconn/serve.go
+    names: [adopt, choose]
   - file: internal/adapter/inbound/guestconn/session.go
     names: [serve, end, reason]
   - file: internal/adapter/inbound/guestconn/call.go

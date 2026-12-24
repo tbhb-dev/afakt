@@ -26,6 +26,7 @@ const (
 
 // Provider implements creation and verification of a GitHub App key.
 type Provider struct {
+	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 	client http.Client
 	now    func() time.Time
 }
@@ -34,6 +35,8 @@ var _ port.SecretProvider = (*Provider)(nil)
 
 // New prepares a provider. A nil client uses the bounded GitHub transport.
 // A supplied client may inject a transport for tests.
+//
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func New(client *http.Client, now func() time.Time) *Provider {
 	bounded := *cmp.Or(client, new(http.Client))
 

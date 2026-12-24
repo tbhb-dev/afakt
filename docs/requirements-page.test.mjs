@@ -72,7 +72,7 @@ try {
   await accessible()
   // The index of a system has the requirements of the systems below it too, under smaller headings.
   const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumbs" })
-  await breadcrumbs.getByRole("link", { name: "command-line-tool" }).click()
+  await breadcrumbs.getByRole("link", { name: "Command line tool", exact: true }).click()
   await page.waitForURL(`${list}command-line-tool/`)
   assert.equal(await page.locator("h1").textContent(), "Requirements for the command-line tool")
   assert.equal(await page.locator(".catalog").getByRole("heading", { level: 2, name: "Workload commands" }).count(), 1)

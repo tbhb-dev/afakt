@@ -47,6 +47,11 @@ go_test(
         "await_test.go",
         "store_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=40",
+        "-rapid.nofailfile",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":postgres",

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@rules_go//go:def.bzl", "go_library")
+load("//:lint.bzl", "golangci_lint_test")
+
+repo_files()
+
+# The check of the whole repository leaves it out, because it has to fail.
+go_library(
+    name = "around",
+    srcs = ["around.go"],
+    importpath = "go.tbhb.dev/afakt/internal/support/faults/testdata/around",
+    tags = ["no-go-lint"],
+    visibility = ["//internal/support/faults:__subpackages__"],
+)
+
+golangci_lint_test(
+    name = "lint",
+    srcs = [":around"],
+    tags = ["manual"],
+)
+
+[
+    expect_failure_test(
+        name = name + "_is_refused",
+        pattern = pattern,
+        test = ":lint",
+    )
+    for name, pattern in {
+        "dialer": r"around\.go:15:.*net\.Dialer.*forbidigo",
+        "http_client": r"around\.go:14:.*http\.Client.*forbidigo",
+        "tls_dialer": r"around\.go:16:.*tls\.Dialer.*forbidigo",
+    }.items()
+]

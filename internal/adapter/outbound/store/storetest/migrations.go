@@ -50,10 +50,10 @@ func Migrations(t *testing.T, empty EmptyDatabase) {
 	})
 }
 
-func execute(t *testing.T, database *sql.DB, statement string) {
+func execute(t *testing.T, database *sql.DB, statement string, values ...any) {
 	t.Helper()
 
-	_, err := database.ExecContext(t.Context(), statement)
+	_, err := database.ExecContext(t.Context(), statement, values...)
 	must(t, err)
 }
 
