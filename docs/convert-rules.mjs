@@ -293,6 +293,21 @@ const AUTHORIZED = [
   ["typescript-testing-012", "check", "check_test", "", "no project here has one in an e2e folder"],
   ["typescript-testing-014", "check", "schema_diff_test", "", "it doesn't exist here, and the inspection asks for such a test"],
   ["typescript-testing-015", "added", "", "Exclude only test files and test helper modules from the measured set of the coverage.", "split from typescript-testing-007"],
+  ["ux-cli-agent-001", "rule", "Resolve output mode once in descending priority from explicit flags (`--json`, `--format`, or `--plain`), nonempty `AFAKT_OUTPUT`, recognized agent markers, and terminal detection.", "Resolve output mode in descending priority from explicit flags (`--json`, `--format`, or `--plain`), nonempty `AFAKT_OUTPUT`, recognized agent markers, and terminal detection.", "split into ux-cli-agent-014"],
+  ["ux-cli-agent-009", "rule", "In JSON mode, report errors on `stderr` with a stable `code`, a `message`, a `hint` with the fix command, and an exit class.", "In JSON mode, report errors on `stderr` with a stable `code`, a `message`, a `hint`, and an exit class.", "split into ux-cli-agent-015"],
+  ["ux-cli-agent-009", "reason", "Callers can handle a failure by code and show a next step.", "Callers can handle a failure by code.", "split into ux-cli-agent-015"],
+  ["ux-cli-agent-014", "added", "", "Resolve output mode once for each invocation.", "split from ux-cli-agent-001"],
+  ["ux-cli-agent-015", "added", "", "In JSON mode, put the command that fixes an error in its `hint`.", "split from ux-cli-agent-009"],
+  ["ux-cli-human-004", "check", "the exit status in the error fixtures", "", "the fixtures don't exist, and the inspection asks for each status"],
+  ["ux-cli-human-006", "check", "descriptions", "", "the fixture doesn't exist, and the inspection compares the help texts"],
+  ["ux-cli-human-007", "rule", "Suggest the intended command when an unknown name has a likely correction.", "Suggest the intended command when an unknown name has a probable correction.", "Vale refuses \"likely\""],
+  ["ux-cli-human-024", "check", "cancellation fixtures", "", "the fixtures don't exist, and the inspection covers a yes and a no"],
+  ["ux-cli-human-025", "check", "piped output", "", "the fixture doesn't exist, and the inspection asks for the terminal check"],
+  ["ux-cli-human-028", "added", "", "Pass each distinct value as its own argument, such as `afakt llm profile create claude-code primary`, and don't join two values into one argument. A joined value is fine in a flag for one existing item, such as `--llm claude-code:primary`, or where a convention exists already, such as for an image reference.", "the operator's decision of 2026-12-23"],
+  ["ux-cli-human-029", "added", "", "Call the LLM gateway `llm` in every command name, flag, help string, and user-facing message, and never call it `gateway` alone.", "the operator's decision of 2026-12-23"],
+  ["web-bff-001", "check", "schema_diff_test", "", "it doesn't exist here, and the inspection asks for such a test"],
+  ["web-bff-005", "reason", "Cookie authentication needs a separate request-origin defense. [Web security guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Request_Forgery_Prevention_Cheat_Sheet.html)", "Cookie authentication needs a separate request-origin defense. [Web security guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)", "the old address of the page is wrong"],
+  ["web-bff-010", "check", "vitest_test", "", "no client is here yet, and the inspection asks for its tests"],
 ]
 
 const { dirname, join, relative } = posix
