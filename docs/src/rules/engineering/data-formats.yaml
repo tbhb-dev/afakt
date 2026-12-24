@@ -4,7 +4,7 @@ title: Data formats
 description: Language-neutral rules for atomic state writes, append-only JSON Lines ledgers, locking, and schema versions.
 x-afakt-id: 01mamhr4zfed5arhm3ctd0zbec
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every file that the repository's tools write and read again, in any language. It doesn't cover files that a person edits by hand, such as configuration.
+x-afakt-scope: This standard applies to every file that the repository's tools write and read again, in any language. It doesn't cover files that a person edits by hand, such as configuration. The [repository instructions](../../../../AGENTS.md#changes) say what happens to old files when a layout changes.
 x-afakt-rules:
   data-formats-001:
     level: must

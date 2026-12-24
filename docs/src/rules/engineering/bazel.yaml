@@ -4,7 +4,7 @@ title: Bazel
 description: Generated build files, separate Go and Python packages, bounded tests, and hard run and CI time limits.
 x-afakt-id: 01mamewh68e94a0km7rbyktagt
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every `BUILD.bazel` and `.bzl` file, test target, CI workflow job, and agent build run in this repository, whatever the language.
+x-afakt-scope: This standard applies to every `BUILD.bazel` and `.bzl` file, test target, CI workflow job, and agent build run in this repository, whatever the language. The [repository instructions](../../../../AGENTS.md#commands) list the usual commands.
 x-afakt-rules:
   bazel-001:
     level: must
