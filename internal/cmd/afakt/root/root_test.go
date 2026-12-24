@@ -5,6 +5,8 @@ package root_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
+	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -170,6 +173,59 @@ func checkErrors(check func(string, string, string), marker, value string) {
 		check(start+"postgres-url="+value+" --postgres-url=", "", postgresHint)
 		check(start+"postgres-url=postgres://db?%70assword="+marker, "", postgresHint)
 		check(start+"nats-url=nats://"+marker+"@bus --nats-url=", "", "AFAKT_NATS_CREDENTIALS_FILE")
+	}
+}
+
+var (
+	errAt       = errors.New("postgres://u:" + uncodedMarker + "@db")
+	errQuestion = errors.New("what?")
+	errNumber   = errors.New("item #1")
+)
+
+const uncodedMarker = "made-up-value"
+
+func TestCodedErrors(t *testing.T) {
+	t.Parallel()
+
+	const message = "Ask @someone? See #1."
+
+	coded := cmdutil.NewCodeError("server-unreachable", message)
+	wrapped := fmt.Errorf("%w: %w", errAt, coded)
+	asJSON := cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}
+
+	const line = "error: server-unreachable: " + message + "\n"
+
+	const object = `{"code":"server-unreachable","exit_code":1,"hint":"","message":"` + message +
+		`","schema_version":"v1"}` + "\n"
+
+	const redacted = "error: failure: invalid flag or value\n"
+
+	for _, item := range []struct {
+		err  error
+		want string
+	}{
+		{coded, line},
+		{wrapped, line},
+		{&cmdutil.ModeError{Err: coded, Mode: asJSON}, object},
+		{&cmdutil.ModeError{Err: wrapped, Mode: asJSON}, object},
+		{errAt, redacted},
+		{errQuestion, redacted},
+		{errNumber, redacted},
+	} {
+		var stderr strings.Builder
+
+		var deps factory.Factory
+
+		deps.Stdout, deps.Stderr = &stderr, &stderr
+		deps.LookupEnv = lookup(map[string]string{noUserConfigEnv: "1"})
+		deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return item.err }
+
+		status := root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server})
+		got := stderr.String()
+
+		if status != 1 || got != item.want || strings.Contains(got, uncodedMarker) {
+			t.Errorf("Execute with %q returned %d, %q, want %q", item.err, status, got, item.want)
+		}
 	}
 }
 
