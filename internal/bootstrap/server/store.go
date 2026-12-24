@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -13,6 +14,26 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/config"
 )
+
+// prepareFolder makes one of the server's folders private, and warns when that
+// changed its permissions. The warning names the folder by its use, because
+// logs don't contain paths.
+func prepareFolder(ctx context.Context, log *slog.Logger, use, path string) error {
+	before, _ := os.Lstat(path)
+
+	err := config.PrepareDirectory(path)
+	if err != nil {
+		return err //nolint:wrapcheck // Has the path.
+	}
+
+	after, _ := os.Lstat(path)
+	if before != nil && after != nil && before.Mode() != after.Mode() {
+		log.WarnContext(ctx, "changed a folder's permissions", "folder", use,
+			"before", before.Mode().String(), "after", after.Mode().String())
+	}
+
+	return nil
+}
 
 // connectStore opens the database in PostgreSQL, or else the server's own.
 func connectStore(ctx context.Context, cfg config.Config) (postgres.Store, error) {
