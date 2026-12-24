@@ -16,6 +16,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/guest/v1",
+        "//internal/adapter/inbound/guestconn",
         "//internal/support/guestconn",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
@@ -32,6 +33,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
+        "//internal/adapter/inbound/guestconn",
         "//internal/support/guestconn",
     ],
 )

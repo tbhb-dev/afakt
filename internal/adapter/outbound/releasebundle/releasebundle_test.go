@@ -9,11 +9,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"io"
 	"os"
 	"strings"
 	"testing"
-	"testing/iotest"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
@@ -32,14 +30,18 @@ const (
 	workflow = "https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main"
 	actions  = "https://token.actions.githubusercontent.com"
 	archive  = "the archive"
-	// The error for bytes that the list does not name.
-	otherBytes = "another size or digest"
 )
 
+// wantMismatch is sigstore-go's text for a certificate with another signer. Its
+// order of checks decides that the SAN and issuer come before the commit, which
+// the certificates of the virtual Sigstore don't have.
 func wantMismatch(field, expected, actual string) string {
 	return "expected " + field + ` value "` + expected + `", got "` + actual + `"`
 }
 
+// wantCommit is sigstore-go's text for a certificate with another commit, or with
+// none, as in every certificate of the virtual Sigstore. That check is its last,
+// so a test signature that gets there has passed all the others.
 func wantCommit(expected, actual string) string {
 	return `expected SourceRepositoryDigest to be "` + expected + `", got "` + actual + `"`
 }
@@ -125,13 +127,13 @@ func sign(t *testing.T, sigstore *ca.VirtualSigstore, how signing) []byte {
 	}))
 }
 
-// verifyCase is what one archive and signature differ in from good ones.
+// verifyCase is what one release and signature differ in from good ones.
 type verifyCase struct {
-	archive, want string
-	strict        bool
-	signing       signing
-	signature     []byte
-	release       func(*releaselist.Release)
+	want      string
+	strict    bool
+	signing   signing
+	signature []byte
+	release   func(*releaselist.Release)
 }
 
 func run(t *testing.T, sigstore *ca.VirtualSigstore, test verifyCase) {
@@ -147,8 +149,7 @@ func run(t *testing.T, sigstore *ca.VirtualSigstore, test verifyCase) {
 		test.release(&release)
 	}
 
-	err := releasebundle.VerifyWith(sigstore, test.strict, release,
-		strings.NewReader(cmp.Or(test.archive, archive)), signature)
+	err := releasebundle.VerifyWith(sigstore, test.strict, release, signature)
 	if (err == nil) != (test.want == "") ||
 		(err != nil && !strings.Contains(err.Error(), test.want)) {
 		t.Fatalf("got %v, want %q", err, test.want)
@@ -168,14 +169,16 @@ func TestVerify(t *testing.T) {
 	//nolint:exhaustruct_v5 // A case names only what it changes.
 	for title, test := range map[string]verifyCase{
 		"no source commit": {want: wantCommit(commit, "")},
-		"wrong digest":     {archive: "the ARCHIVE", want: otherBytes},
-		"other listed size": {want: otherBytes, release: func(r *releaselist.Release) {
-			platform := r.Platforms["linux_amd64"]
-			platform.Size++
-			r.Platforms["linux_amd64"] = platform
-		}},
 		"no platform": {want: "no linux_amd64", release: func(r *releaselist.Release) {
 			delete(r.Platforms, "linux_amd64")
+		}},
+		"empty digest": {want: "no SHA-256 digest", release: func(r *releaselist.Release) {
+			r.Platforms["linux_amd64"] = releaselist.Platform{Address: "", Digest: "", Size: 1}
+		}},
+		"digest without sha256:": {want: "no SHA-256 digest", release: func(r *releaselist.Release) {
+			platform := r.Platforms["linux_amd64"]
+			platform.Digest = strings.TrimPrefix(platform.Digest, "sha256:")
+			r.Platforms["linux_amd64"] = platform
 		}},
 		"no signature":      {signature: []byte{}, want: "verify signature"},
 		"altered signature": {signing: signing{altered: true}, want: "failed to verify"},
@@ -207,18 +210,6 @@ func TestVerify(t *testing.T) {
 	}
 }
 
-// An archive that never ends must not fill the disk or hang the program.
-func TestVerifyReadsNoFurtherThanOneByteTooMany(t *testing.T) {
-	t.Parallel()
-
-	source := io.MultiReader(strings.NewReader(archive+"!"), iotest.ErrReader(io.ErrNoProgress))
-
-	err := releasebundle.VerifyWith(must(ca.NewVirtualSigstore()), false, listed(), source, nil)
-	if err == nil || !strings.Contains(err.Error(), otherBytes) {
-		t.Fatalf("got %v, want %q", err, otherBytes)
-	}
-}
-
 // The canceled context keeps it off the network.
 func TestVerifyWithoutTrustedRoot(t *testing.T) {
 	t.Parallel()
@@ -226,9 +217,7 @@ func TestVerifyWithoutTrustedRoot(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	source := strings.NewReader(archive)
-
-	err := releasebundle.Verify(ctx, listed(), "linux_amd64", source, nil, t.TempDir())
+	err := releasebundle.Verify(ctx, listed(), "linux_amd64", nil, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "get Sigstore's trusted root") {
 		t.Fatalf("got %v, want no trusted root", err)
 	}

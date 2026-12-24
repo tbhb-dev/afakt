@@ -37,7 +37,7 @@ x-afakt-requirements:
   - id: works-after-repeated-dials
     text: The supervisor keeps working when a guest tries to connect again.
     evidence:
-      - test: internal/bootstrap/worker/vz_darwin_test.go#TestRepeatedDial
+      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestRepeatedDial
         shows: real-guest
 ---
 
@@ -66,4 +66,4 @@ The guest connects to the supervisor once for each boot. The supervisor closes t
 
 ## Source files
 
-`acceptGuest` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestAcceptGuest` and `TestAcceptGuestTimeout` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin_test.go) check it with a stand-in for the guest. With a real guest, `TestRepeatedDial` in [`vz_darwin_test.go`](../../../../../../../../internal/bootstrap/worker/vz_darwin_test.go) shows that the supervisor keeps working when a guest tries to connect again. It doesn't check for a closed port.
+`acceptGuest` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestAcceptGuest` and `TestAcceptGuestTimeout` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin_test.go) check it with a stand-in for the guest. With a real guest, `TestRepeatedDial` in [`vz_darwin_test.go`](../../../../../../../../internal/bootstrap/worker/boottest/vz_darwin_test.go) shows that the supervisor keeps working when a guest tries to connect again. It doesn't check for a closed port.
