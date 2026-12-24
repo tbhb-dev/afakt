@@ -47,7 +47,7 @@ The command doesn't receive your environment variables. It reads an empty input 
 
 An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the command hasn't ended after 3 seconds, `exec` kills it. A second signal kills it at once.
 
-If the signal arrives while `exec` is still starting the command, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload received the command.
+If the signal arrives while `exec` is still sending its request to the workload, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload received the command.
 
 ## Arguments
 

@@ -37,7 +37,7 @@ Opens a login shell in the workload's container and connects it to your terminal
 
 `shell` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
-A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` then waits until it answers, and the workload keeps running. While `shell` is still starting the shell, Ctrl-C ends the wait with `stopped waiting: the command may have run in the workload`. After that, Ctrl-C goes to the shell, so close the terminal to stop waiting.
+A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` then waits until it answers, and the workload keeps running. Ctrl-C goes to the shell, so it doesn't end the wait. Close the terminal to stop waiting.
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 
@@ -55,7 +55,7 @@ The shell keeps the size that your terminal had when it opened, so resizing the 
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal. After an interrupt or `SIGTERM` that ends the wait for the shell, it returns 2.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal. If an interrupt or `SIGTERM` arrives while `shell` is still sending its request to the workload, it returns 2.
 
 ## Examples
 
