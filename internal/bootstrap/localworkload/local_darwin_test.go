@@ -509,18 +509,23 @@ func TestWait(t *testing.T) {
 	}
 }
 
-// heldSocket is heldFolder with the control socket of a supervisor.
-func heldSocket(t *testing.T) (string, net.Listener, func()) {
+// shortFolder is for a socket: t.TempDir is too long for its address under Bazel.
+func shortFolder(t *testing.T) string {
 	t.Helper()
 
-	// t.TempDir is too long for a socket address under Bazel.
 	assets, err := os.MkdirTemp("/tmp", "held") //nolint:usetesting // See above.
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() { _ = os.RemoveAll(assets) })
-	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+	return assets
+}
+
+// heldSocket is heldFolder with the control socket of a supervisor.
+func heldSocket(t *testing.T) (string, net.Listener, func()) {
+	t.Helper()
 
 	dir, end := heldFolder(t, unix.LOCK_EX)
 
@@ -528,7 +533,7 @@ func heldSocket(t *testing.T) (string, net.Listener, func()) {
 
 	listener, err := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
 	if err != nil {
-		t.Fatal(err)
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	t.Cleanup(func() { _ = listener.Close() })
@@ -541,11 +546,12 @@ func heldSocket(t *testing.T) (string, net.Listener, func()) {
 func ignore(t *testing.T, listener net.Listener, asked chan<- byte, end func()) {
 	t.Helper()
 
-	for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
+	for conn, err := listener.Accept(); err == nil && conn != nil; conn, err = listener.Accept() {
 		t.Cleanup(func() { _ = conn.Close() })
 
 		request := make([]byte, 33) // The key and the operation.
 		_, _ = io.ReadFull(conn, request)
+
 		asked <- request[32]
 
 		if request[32] == 'K' {
@@ -559,13 +565,15 @@ func ignore(t *testing.T, listener net.Listener, asked chan<- byte, end func()) 
 // exec and shell give up on a workload that takes their question and doesn't
 // answer. They leave it running, and a delete still ends it.
 func TestSilentWorkload(t *testing.T) {
+	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
+
 	_, listener, end := heldSocket(t)
 	asked := make(chan byte, 8)
 
 	go ignore(t, listener, asked, end)
 
 	silent := Workloads{answerWait: 100 * time.Millisecond}
-	args := []string{"true"}
+	args := []string{"ls"}
 
 	_, execErr := silent.Exec(t.Context(), "held", args, nil, io.Discard, io.Discard)
 	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
@@ -590,20 +598,19 @@ func TestSilentWorkload(t *testing.T) {
 	}
 
 	found, err := silent.List(t.Context())
+
+	err = errors.Join(err, silent.Delete(t.Context(), "held"))
 	if err != nil || string(operations) != "RRR" || len(found) != 1 ||
 		found[0].State != workload.LocalRunning {
 		t.Fatalf("operations %q left %+v: %v", operations, found, err)
-	}
-
-	err = silent.Delete(t.Context(), "held")
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
 // A locked disk fails the deletion of a running workload. The error names the
 // command that deletes the rest, and that command then works.
 func TestDeleteLockedDisk(t *testing.T) {
+	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
+
 	dir, listener, end := heldSocket(t)
 	disk := filepath.Join(dir, "work")
 

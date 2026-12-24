@@ -285,11 +285,12 @@ func checkCommand(command []string) error {
 	return nil
 }
 
-// enter finds a live workload whose main process hasn't ended.
+// enter finds a live workload whose main process hasn't ended. It gives a silent
+// one until limit to answer, or until answerWait without a limit.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func (w Workloads) enter(ctx context.Context, workloadID string) (port.Guest, error) {
-	guest, err := live(ctx, workloadID, cmp.Or(w.answerWait, answerWait))
+func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
+	guest, err := live(ctx, workloadID, cmp.Or(limit, answerWait))
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +432,9 @@ func (w Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return w.enter(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) {
+		return enter(ctx, workloadID, w.answerWait)
+	}
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }

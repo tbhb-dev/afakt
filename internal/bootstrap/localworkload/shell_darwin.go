@@ -22,7 +22,7 @@ func (w Workloads) Shell(ctx context.Context, id, terminalType string,
 ) (int, error) {
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
 	guest, err := await(ctx, nil, notStarted, func() (port.Guest, error) {
-		return w.enter(ctx, id)
+		return enter(ctx, id, w.answerWait)
 	})
 	if err != nil {
 		return 0, err

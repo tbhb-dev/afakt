@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestSupervisePausedGuest"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/await_test.go#TestAwait"
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestAwait"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
     shows: stand-in

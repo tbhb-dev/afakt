@@ -24,7 +24,7 @@ import (
 
 var (
 	errWorkspaceOwner = errors.New("workspace owner was not set")
-	errSilent         = errors.New("it's running and doesn't answer, " +
+	errUnanswered     = errors.New("it's running and doesn't answer, " +
 		"so no command was started: try again later")
 )
 
@@ -167,7 +167,7 @@ func (g *guest) answers(
 		case g.exited(askAgain):
 			return workload.ErrStopped
 		case wait.Err() != nil:
-			return errors.Join(cmp.Or(ctx.Err(), errSilent))
+			return errors.Join(cmp.Or(ctx.Err(), errUnanswered))
 		case refused:
 			return nil
 		}
