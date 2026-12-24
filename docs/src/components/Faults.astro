@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { Fault } from "../records/faults"
+import { capital } from "../records/model"
+
+interface Props { rows: Fault[]; showSystem?: boolean }
+const { rows, showSystem = false } = Astro.props
+---
+<table>
+  <thead>
+    <tr><th>Fault</th>{showSystem && <th>System</th>}<th>Leads to</th><th>Response</th><th>Criticality</th><th>Tested</th></tr>
+  </thead>
+  <tbody>
+    {rows.map(({ title, href, dormant, system, leadsTo, response, criticality, tested }) => (
+      <tr>
+        <td><a href={href}>{title}</a>{dormant && " (not in use yet)"}</td>
+        {showSystem && <td><a href={system.page}>{capital(system.title)}</a></td>}
+        <td>{leadsTo}</td>
+        <td>{response}</td>
+        <td>{criticality}</td>
+        <td>{tested}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>

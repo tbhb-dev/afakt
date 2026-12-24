@@ -17,9 +17,11 @@ import (
 )
 
 const (
-	// maxUnready is the most connections without an accepted hello. More wait
-	// in the listener.
+	// maxUnready is the most connections without an accepted hello, and
+	// maxAdmitted the most that Serve admits within a second. It closes any
+	// more at once.
 	maxUnready  = 4
+	maxAdmitted = 10
 	acceptDelay = 100 * time.Millisecond
 )
 
@@ -49,7 +51,9 @@ type Config struct {
 	// each container.start, and before the Ended of its session. The guest isn't
 	// read until it returns, so it mustn't block or wait for a call.
 	Exited func(guestv1.ContainerExitedParams)
-	// Ended is told why each accepted connection ended. Calls can overlap.
+	// Ended is told why each accepted connection ended. A connection that was
+	// closed because of the limits on new connections and on those without a
+	// hello gets no call. Calls can overlap.
 	Ended func(reason error)
 }
 
@@ -62,6 +66,8 @@ type server struct {
 	checker *wirecheck.Checker
 	// A send takes a slot, and a receive frees it.
 	unready chan struct{}
+	// When the last connections were admitted. Only Serve's loop uses it.
+	admitted []time.Time
 
 	mu      sync.Mutex
 	current *session
@@ -97,27 +103,49 @@ func Serve(ctx context.Context, listener net.Listener, host *shared.Host, config
 		connections.Wait()
 	}()
 
+	// Nothing here may wait for a connection to end: the listener on macOS
+	// keeps each one that isn't accepted yet, without a limit.
 	for {
-		select {
-		case srv.unready <- struct{}{}:
-		case <-ctx.Done():
-			return nil
-		}
-
 		conn, err := listener.Accept()
-		if errors.Is(err, net.ErrClosed) || (err != nil && ctx.Err() != nil) {
+
+		// A listener can still have connections ready after ctx ended.
+		switch {
+		case ctx.Err() != nil:
+			if err == nil {
+				_ = conn.Close()
+			}
+
 			return nil
-		}
-
-		if err != nil {
-			<-srv.unready
-
+		case errors.Is(err, net.ErrClosed):
+			return nil
+		case err != nil:
 			time.Sleep(acceptDelay)
-
-			continue
+		case srv.admit(time.Now()):
+			connections.Go(func() { srv.serve(ctx, conn) })
+		default:
+			_ = conn.Close()
 		}
+	}
+}
 
-		connections.Go(func() { srv.serve(ctx, conn) })
+// admit takes an unready slot for a new connection, unless one of the limits is
+// reached. Only admitted connections count.
+func (s *server) admit(now time.Time) bool {
+	for len(s.admitted) > 0 && now.Sub(s.admitted[0]) >= time.Second {
+		s.admitted = s.admitted[1:]
+	}
+
+	if len(s.admitted) >= maxAdmitted {
+		return false
+	}
+
+	select {
+	case s.unready <- struct{}{}:
+		s.admitted = append(s.admitted, now)
+
+		return true
+	default:
+		return false
 	}
 }
 

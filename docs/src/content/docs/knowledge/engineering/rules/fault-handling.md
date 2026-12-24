@@ -6,7 +6,7 @@ title: Fault handling standard
 description: How a subsystem of afakt handles a fault inside itself, when it gives up, and what it reports.
 status: draft
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code
@@ -22,7 +22,7 @@ Use this standard to make every subsystem handle its own faults in the same way.
 
 ## Scope
 
-Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. `afakt` with `--local` has to follow it too. A [fault](../faults/index.md) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed.
+Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. `afakt` with `--local` has to follow it too. A [fault](/knowledge/engineering/faults/) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed.
 
 ## Rules
 

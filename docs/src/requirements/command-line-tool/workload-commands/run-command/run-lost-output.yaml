@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka3480fkbrh71kbqe5hmav
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: afakt loses a part of the command's output
+  system: run command
+  shall: fail with an error that says which output is missing
+x-afakt-reason: A result that looks complete and isn't is worse than an error, because nobody checks it.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  stream-breaks:
+    method: test
+    level: part
+    shows: After the connection breaks once, `run` goes on, and prints every byte of both output streams once and in order.
+  gone-in-the-guest:
+    method: test
+    level: part
+    shows: When the guest has thrown away output that `run` hadn't read yet, `run` fails and says so.

@@ -3,7 +3,7 @@ type: Index
 title: Fault detection, isolation, and recovery
 description: How afakt notices failures while it runs, finds what they have in common, and responds. For people and agents who build it.
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, faults, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -15,11 +15,11 @@ sidebar: {label: Overview, order: 0}
 
 <!-- cspell:words AUTOSAR FDIR -->
 
-These pages describe how afakt handles [faults](../../faults/index.md) while it runs. Each part of afakt deals with its own, and reports them to a **fault manager** in the server. Decisions on everything that affects more than one part belong to the fault manager. Nobody has built it yet. [Today](#today) says what exists.
+These pages describe how afakt handles [faults](/knowledge/engineering/faults/) while it runs. Each part of afakt deals with its own, and reports them to a **fault manager** in the server. Decisions on everything that affects more than one part belong to the fault manager. Nobody has built it yet. [Today](#today) says what exists.
 
 ## The whole in five minutes
 
-![Inside afakt server, the secrets service, the workloads service, and the LLM gateway run and send reports to the fault manager. Workload supervisors on other computers send theirs over their connection to the server. Before new work, each part of the server has to find out from the fault manager whether it may start. The fault manager tells the parts of the server, and the supervisors and workers, to recover. It reads the fault catalog and writes a history to the database. Safe mode stays in a file that it keeps. It also raises alarms. They go to an agent first, and then to a person.](./overview.d2)
+![Inside afakt server, the secrets service, the workloads service, and the LLM gateway run and send reports to the fault manager. Workload supervisors on other computers send theirs over their connection to the server. Before new work, each part of the server has to find out from the fault manager whether it may start. The fault manager tells the parts of the server, and the supervisors and workers, to recover. It reads the fault catalog and writes a history to the database. Safe mode stays in a file that it keeps. It also raises alarms. They go to an agent, and to a person if the agent can't finish. If they're urgent, both get them at once.](./overview.d2)
 
 - **A subsystem handles its own faults first,** within a fixed number of tries and a time limit. The [fault handling standard](../../rules/fault-handling.md) has the rules.
 - **It [reports](reports.md) each one,** even if it fixed it. A report says what's wrong and what the subsystem can't do now. It doesn't say what others should do.
@@ -32,7 +32,7 @@ These pages describe how afakt handles [faults](../../faults/index.md) while it 
 - **[Safe mode](responses.md#safe-mode) stops all new work.** afakt can start it by itself, but only a person can end it.
 - **The [watchdog](watchdog.md) watches the server itself.** It's a separate program, `afakt-watchdog`, that notices when the server hangs.
 - **The [observer](observer.md) watches the server's computer** from another one. It's a program too, `afakt-observer`.
-- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent first, and then to a person. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to alarm management, which has no design yet.
+- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent, and to a person if the agent can't finish. In [five urgent cases](../alarms/index.md#levels), both get it at once. An alarm from the observer goes only to a person, because an agent can do little for a computer that's off. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to [alarm management](../alarms/index.md).
 
 ## An example
 
@@ -67,7 +67,7 @@ Decisions exist only for these points. Everything else on these pages is a propo
 - The server has a subsystem that collects fault reports, and decides on responses that affect more than one subsystem.
 - The other subsystems must all use one standard interface to it.
 - A standard says how a subsystem handles faults inside itself.
-- Alarms go to an agent first, and then to a person.
+- Alarms go to an agent, and to a person if the agent can't finish. In five urgent cases, both get them at once.
 - afakt tries to fix a fault by itself first, when that's possible.
 - There's a safe mode. Only a person can end it.
 - New work needs a permit from the fault manager, and code that forgets to ask doesn't compile.
@@ -87,7 +87,7 @@ Workloads with `--local` have no fault manager. The subsystem's own handling is 
 - **FDIR** is the usual short form in space engineering of Fault Detection, Isolation, and Recovery (FDIR). The “R” is recovery here, as in the European standard. The draft [Fault Management Handbook](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf) from NASA has “response.”
 - **Isolation** means finding where the cause is, as in the NASA handbook. In the European standard, it means keeping a failure from spreading. These pages call that containment.
 - **Fault manager (proposed)** is the part of the server. [Fault management](../../../processes/fault-management/index.md) is what people and agents do. They analyze changes and write the fault pages. They also look into failures.
-- **The fault catalog (proposed)** is the set of all known faults, as data in the server. The build makes it from the [fault pages](../../faults/index.md), which people and agents write and read. In space engineering, there isn't one agreed name for it. The European standard mentions “FDIR tables,” and calls the analysis behind them a Failure Modes, Effects, and Criticality Analysis (FMECA).
+- **The fault catalog (proposed)** is the set of all known faults, as data in the server. The build makes it from the [fault pages](/knowledge/engineering/faults/), which people and agents write and read. In space engineering, there isn't one agreed name for it. The European standard mentions “FDIR tables,” and calls the analysis behind them a Failure Modes, Effects, and Criticality Analysis (FMECA).
 - **System health management** is the wider discipline. It also covers design that prevents failures, forecasts, and learning from failures.
 - **Function (proposed)** is something that a subsystem does for others. AUTOSAR, the standard for software in cars, uses the word in the same way.
 - **Restriction (proposed)** means that a function doesn't start new work. AUTOSAR says “inhibition.” Kubernetes says “cordon,” but only for a whole machine.

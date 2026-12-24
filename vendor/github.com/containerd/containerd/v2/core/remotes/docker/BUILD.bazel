@@ -11,6 +11,7 @@ vendored_library(
         "handler.go",
         "httpreadseeker.go",
         "pusher.go",
+        "referrers.go",
         "registry.go",
         "resolver.go",
         "resolver_unix.go",
@@ -22,12 +23,14 @@ vendored_library(
     importpath = "github.com/containerd/containerd/v2/core/remotes/docker",
     visibility = ["//visibility:public"],
     deps = [
+        "//vendor/github.com/containerd/callscreen",
         "//vendor/github.com/containerd/containerd/v2/core/content",
         "//vendor/github.com/containerd/containerd/v2/core/images",
         "//vendor/github.com/containerd/containerd/v2/core/remotes",
         "//vendor/github.com/containerd/containerd/v2/core/remotes/docker/auth",
         "//vendor/github.com/containerd/containerd/v2/core/remotes/errors",
         "//vendor/github.com/containerd/containerd/v2/core/transfer",
+        "//vendor/github.com/containerd/containerd/v2/internal/netpolicy",
         "//vendor/github.com/containerd/containerd/v2/pkg/labels",
         "//vendor/github.com/containerd/containerd/v2/pkg/reference",
         "//vendor/github.com/containerd/containerd/v2/pkg/tracing",
@@ -38,6 +41,7 @@ vendored_library(
         "//vendor/github.com/moby/locker",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/golang.org/x/sync/errgroup",
         "//vendor/golang.org/x/sync/semaphore",
     ] + select({
         "@rules_go//go/platform:windows": [

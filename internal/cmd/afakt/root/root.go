@@ -71,7 +71,7 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	err := cmd.ExecuteContext(ctx)
 	if flag, ok := errors.AsType[*cmdutil.FlagError](err); ok {
 		flag.Err = config.SafeFlagError(flag.Err)
-	} else if err != nil {
+	} else if _, coded := cmdutil.ErrorCode(err); err != nil && !coded {
 		err = config.SafeFlagError(err)
 	}
 

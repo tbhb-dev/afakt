@@ -59,7 +59,7 @@ All workload pages use these words in this sense.
 
 | Term | Meaning |
 | --- | --- |
-| **Worker** | A registered resource through which a server runs workloads on one host. Where a page says that the worker does something, its program does it: [`afakt worker`](../../../terms/afakt-worker.md), or the one inside `afakt server` |
+| **Worker** | A registered resource through which a server runs workloads on one host. Where a page says that the worker does something, its program does it: [`afakt worker`](../../../terms/afakt-worker.md) |
 | **Workload supervisor**, or supervisor | `afakt-workload`, the host process that runs one virtual machine and has its keys |
 | **Workload proxy**, or proxy | `afakt-workload-proxy`, the supervisor's child without rights. It reads everything that the guest sends |
 | **Reconcile loop** | The part of the proxy that compares the spec with the containers and has the guest agent change what differs. It decides about the start order, restarts, probes, and completion |

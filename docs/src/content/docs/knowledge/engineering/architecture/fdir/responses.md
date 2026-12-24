@@ -6,7 +6,7 @@ x-afakt-id: 01maj5xj14f3cvvmg67s13221f
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:23:52Z"
+  at: "2026-12-24T04:00:04Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Responses, order: 6}
 ---
@@ -97,7 +97,7 @@ Safe mode is one switch for the whole server. It's for a fault that makes afakt 
 
 ## The fault catalog
 
-The fault catalog lists every known fault, with its scores, the faults that it can cause, and the settings for the fault manager. The build makes it from the [fault pages](../../faults/index.md), one for each fault, and puts it into the server. The code has no list of its own. Each fault page gets these new fields (proposed):
+The fault catalog lists every known fault, with its scores, the faults that it can cause, and the settings for the fault manager. The build makes it from the [fault pages](/knowledge/engineering/faults/), one for each fault, and puts it into the server. The code has no list of its own. Each fault page gets these new fields (proposed):
 
 | Field | Meaning | Default |
 | --- | --- | --- |

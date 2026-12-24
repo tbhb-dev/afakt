@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka347efg0vrbjbtrshq9e5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives the name of a workload
+  system: workload commands
+  shall: accept the name in place of the ID
+x-afakt-reason: When two workloads come from the same image, only the age tells them apart in the list, so it's easy to delete the wrong one.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/easy-to-run.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  by-name:
+    method: test
+    level: part
+    shows: After `create` with a name, `list` shows the name, and `exec`, `view`, and `delete` work with it.

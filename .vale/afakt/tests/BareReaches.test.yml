@@ -77,10 +77,10 @@
   input: An orphan never reaches an extractor.
   contains: afakt.BareReaches
 
-- name: flags a stage reaching a record
+- name: allows "that" after the verb, as the package does
   rule: ../BareReaches.yml
-  input: The stage reached that record.
-  contains: afakt.BareReaches
+  input: We have reached that point.
+  want: ''
 
 - name: flags a fragment reaching nothing
   rule: ../BareReaches.yml

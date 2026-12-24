@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafxg3zhedsbyezsv3qxdeq9
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: "`exec` ends before the command without an interrupt"
+  if: "`exec` ends before the command without an interrupt or a `SIGTERM`"
   system: supervisor
   shall: keep the command running
 x-afakt-reason: "`exec` starts work in a place that stays, so a closed terminal shouldn't cost hours of work."
@@ -21,7 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: The command goes on after `afakt` gets the signal `SIGKILL`.
-  terminate-signal:
+  hangup:
     method: test
     level: whole
-    shows: The command goes on after `afakt` gets the signal `SIGTERM`.
+    shows: After a `SIGHUP` to `afakt`, the workload still runs the command.

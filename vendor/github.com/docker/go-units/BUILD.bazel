@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-units",
+    srcs = [
+        "duration.go",
+        "size.go",
+        "ulimit.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/docker/go-units",
+    importpath = "github.com/docker/go-units",
+    visibility = ["//visibility:public"],
+)

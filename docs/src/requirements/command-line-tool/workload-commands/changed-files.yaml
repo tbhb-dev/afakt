@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka347be2xsqmry97ay9qq7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks what changed in a workspace
+  system: workload commands
+  shall: list each file that somebody added, changed, or deleted there
+x-afakt-reason: People check finished work by what changed, and an agent's own summary can leave something out.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  three-kinds:
+    method: test
+    level: whole
+    shows: A job changes the file `a` and adds `b`. It also deletes `c`. The list has these three files with what happened to each, and no others.
+  after-the-end:
+    method: test
+    level: whole
+    shows: After the workload ends, the list is the same.

@@ -6,7 +6,7 @@ x-afakt-id: 01mafp2750edhvab9xs3zqt4a5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T03:58:53Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -30,11 +30,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 1 | 2 | Reproduced | No |
 
-With `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
+On a Mac, and on any system with `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
 
 ## Effect
 
-The server doesn't start. No afakt command stores anything in this database yet, so the damage doesn't lose any work. Severity is 2.
+The server doesn't start. None of the commands in afakt store anything in this database yet, so the damage doesn't lose any work. Severity is 2.
 
 ## Cause
 

@@ -7,6 +7,7 @@
 (?i)fix
 (?i)perf
 (?i)refactor
+(?i)requirement
 (?i)revert
 (?i)style
 (?i)test
@@ -26,6 +27,7 @@ Bazel
 bazel_env
 bazelisk
 buildifier
+Buncefield
 ccstatusline
 commit's
 complexipy

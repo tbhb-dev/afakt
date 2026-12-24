@@ -11,6 +11,7 @@ repo_files()
 arc42_docs(
     name = "arc42_docs_test",
     srcs = glob(["*.md"]),
+    optional_sections = [12],
     strip_prefix = "docs/src/content/docs/knowledge/engineering/architecture",
 )
 

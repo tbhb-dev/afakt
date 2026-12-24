@@ -16,7 +16,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [machine, defaultMemory]
-  - file: internal/adapter/outbound/vmprovider/disks_darwin.go
+  - file: internal/adapter/outbound/vmprovider/disks.go
     names: [diskSize]
 x-afakt-values:
   - text: 4 processors
@@ -26,7 +26,7 @@ x-afakt-values:
     file: internal/adapter/outbound/vmprovider/vz_darwin.go
     code: "defaultMemory = 6 << 30"
   - text: 2 GiB
-    file: internal/adapter/outbound/vmprovider/disks_darwin.go
+    file: internal/adapter/outbound/vmprovider/disks.go
     code: "diskSize = 2 << 30"
 x-afakt-requirements:
   - id: processors-and-memory
@@ -35,7 +35,7 @@ x-afakt-requirements:
   - id: disk-size
     text: Each disk that a guest can write has 2 GiB.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/disks_darwin_test.go#TestPrepareDisksTogether
+      - test: internal/adapter/outbound/vmprovider/disks_test.go#TestPrepareDisksTogether
         shows: stand-in
 ---
 
@@ -62,4 +62,4 @@ The guest can write to its scratch disk and its workspace disk.
 
 ## Source files
 
-`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). `TestPrepareDisksTogether` in [`disks_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin_test.go) checks the size of the two empty disks that afakt prepares once. No test checks the copies that each workload gets.
+`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks.go). `TestPrepareDisksTogether` in [`disks_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_test.go) checks the size of the two empty disks that afakt prepares once. No test checks the copies that each workload gets.
