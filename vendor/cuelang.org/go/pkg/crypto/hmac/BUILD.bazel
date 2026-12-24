@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hmac",
+    srcs = [
+        "hmac.go",
+        "pkg.go",
+    ],
+    embedsrcs = ["pkg.cue"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/pkg/crypto/hmac",
+    importpath = "cuelang.org/go/pkg/crypto/hmac",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/pkg",
+    ],
+)

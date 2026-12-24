@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "walk",
+    srcs = ["walk.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/core/walk",
+    importpath = "cuelang.org/go/internal/core/walk",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = ["//vendor/cuelang.org/go/internal/core/adt"],
+)

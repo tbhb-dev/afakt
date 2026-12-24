@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sort",
+    srcs = ["sort.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/protocolbuffers/txtpbfmt/sort",
+    importpath = "github.com/protocolbuffers/txtpbfmt/sort",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/protocolbuffers/txtpbfmt/ast",
+        "//vendor/github.com/protocolbuffers/txtpbfmt/config",
+    ],
+)
