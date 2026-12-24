@@ -6,8 +6,11 @@ package control_test
 import (
 	"bytes"
 	"context"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -20,6 +23,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -77,6 +81,7 @@ type fakeBackend struct {
 	signals atomic.Int32
 	tunnel  *fakeTunnel
 	execErr error
+	logs    bytes.Buffer // read it once the reply is here
 }
 
 //nolint:ireturn // implements control.Backend
@@ -114,7 +119,7 @@ func (b *fakeBackend) Health(
 func serve(
 	ctx context.Context, backend *fakeBackend, body string,
 ) (net.Conn, string, chan struct{}) {
-	router, err := control.NewRouter(backend)
+	router, err := control.NewRouter(backend, slog.New(slog.NewTextHandler(&backend.logs, nil)))
 	if err != nil || router == nil {
 		panic(err)
 	}
@@ -179,6 +184,51 @@ func TestRouterAuthAndCalls(t *testing.T) {
 
 		if !strings.Contains(reply, row.want) {
 			t.Fatalf("%s(%v): %s want %s", row.body, row.err, reply, row.want)
+		}
+	}
+}
+
+func TestRouterErrors(t *testing.T) {
+	t.Parallel()
+
+	failed := func(code guestv1.ErrorCode, reason, message string) error {
+		return fmt.Errorf("exec: %w", &guestconn.GuestError{
+			Code: code, Message: message, Data: guestv1.ErrorData{Reason: reason},
+		})
+	}
+	lost := `control error -32006 unavailable: "guest connection lost"`
+
+	for _, row := range []struct {
+		err       error
+		want, log string // log is empty for an error that isn't internal
+	}{
+		{
+			failed(guestv1.ErrorCodeNotFound, "no_such_container", "no \x1b[2Jmain"),
+			`control error -32001 no_such_container: "no \x1b[2Jmain"`, "",
+		},
+		{
+			failed(guestv1.ErrorCodeInternal, "disk_full", "no space left"),
+			`control error -32603 disk_full: "no space left"`, "no space left",
+		},
+		{fmt.Errorf("%w: %w", guestconn.ErrNoAnswer, guestconn.ErrSessionEnded), lost, ""},
+		{errors.Join(context.Canceled, guestconn.ErrLost), lost, ""},
+		{io.ErrUnexpectedEOF, `control error -32603 internal: "internal error"`, "unexpected EOF"},
+	} {
+		backend := fakeBackend{execErr: row.err} //nolint:exhaustruct_v5 // fixture
+		conn, reply, _ := serve(t.Context(), &backend, execReq+`}}`)
+		_ = conn.Close()
+
+		var got guestv1.ErrorResponse
+
+		err := json.Unmarshal([]byte(reply), &got)
+		if text := (*control.Error)(&got.Error).Error(); err != nil || text != row.want {
+			t.Errorf("got %s, want %s: %v", text, row.want, err)
+		}
+
+		logged := backend.logs.String()
+		if (logged != "") != (row.log != "") || !strings.Contains(logged, row.log) ||
+			row.log != "" && !strings.Contains(logged, "method=exec") {
+			t.Errorf("%v: log %q, want %q", row.err, logged, row.log)
 		}
 	}
 }
@@ -417,7 +467,8 @@ func killClient(t *testing.T, refused error) {
 	tun, done := newTun(), make(chan struct{})
 	tun.refused = refused
 
-	router, err := control.NewRouter(&fakeBackend{tunnel: tun}) //nolint:exhaustruct_v5 // fixture
+	//nolint:exhaustruct_v5 // fixture
+	router, err := control.NewRouter(&fakeBackend{tunnel: tun}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
