@@ -16,12 +16,16 @@ go_library(
 go_test(
     name = "guesttest_test",
     srcs = [
+        "attach_test.go",
         "commands_test.go",
         "guest_test.go",
         "save_test.go",
     ],
-    # A failure then prints its seed, and no file that ends with the sandbox.
-    args = ["-rapid.nofailfile"],
+    # Each check signs a guest in, and fills all places.
+    args = [
+        "-rapid.checks=25",
+        "-rapid.nofailfile",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
