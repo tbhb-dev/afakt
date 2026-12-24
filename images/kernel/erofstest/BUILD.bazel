@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# The test binary is also the first process of the VM, which has no libraries, so
+# it must be static. TestKernelMounts says how to boot it.
+go_test(
+    name = "erofstest_test",
+    srcs = ["boot_linux_test.go"],
+    pure = "on",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/imagedisk/imagedisktest",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/adapter/outbound/imagedisk/imagedisktest",
+        ],
+        "//conditions:default": [],
+    }),
+)

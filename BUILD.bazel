@@ -55,7 +55,7 @@ repo_files(
         "vendor",
         "vendor/**",
     ],
-    # go-arch-lint has no component for the guest driver under images, so only
+    # go-arch-lint has no components for the Go code under images, so only
     # golangci_lint_test names it.
     go_exclude_subpackages = ["images/**"],
 )
@@ -106,7 +106,10 @@ filegroup(
 filegroup(
     name = "linux_only_image_go_srcs",
     testonly = True,
-    srcs = ["//images/vm-base:go_targets"],
+    srcs = [
+        "//images/kernel/erofstest:go_targets",
+        "//images/vm-base:go_targets",
+    ],
     output_group = "linux_only",
 )
 
@@ -714,6 +717,7 @@ golangci_lint_test(
     name = "golangci_lint_test",
     srcs = [
         ":go_targets",
+        "//images/kernel/erofstest:go_targets",
         "//images/vm-base:go_targets",
     ],
     expect_linted = [":repo_files"],

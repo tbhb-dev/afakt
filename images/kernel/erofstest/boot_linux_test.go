@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package imagedisk_test
+// Package erofstest_test boots our kernel, which mounts a disk that imagedisk wrote.
+package erofstest_test
 
 import (
 	"bytes"
@@ -17,6 +18,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
 )
 
 //nolint:gochecknoglobals // A test flag.
@@ -85,11 +88,10 @@ func initramfs(program []byte) []byte {
 	return out.Bytes()
 }
 
-// TestKernelMounts needs /dev/kvm, and cloud-hypervisor and mkfs.erofs 1.7 or later on PATH. The
-// setting makes the binary static, because the VM has no libraries:
+// TestKernelMounts needs /dev/kvm, and cloud-hypervisor and mkfs.erofs 1.7 or later on PATH:
 //
 //	bazelisk build //images/kernel:virtio-amd64
-//	bazelisk run --@rules_go//go/config:pure //internal/adapter/outbound/imagedisk:imagedisk_test -- \
+//	bazelisk run --test_env=PATH //images/kernel/erofstest:erofstest_test -- \
 //	  -test.run=KernelMounts -test.v -guest-kernel="$PWD/bazel-bin/images/kernel/virtio-amd64/kernel"
 //
 //nolint:paralleltest // It is the only test that boots.
@@ -98,14 +100,14 @@ func TestKernelMounts(t *testing.T) {
 		t.Skip("no -guest-kernel")
 	}
 
-	layers, merged := fixture()
-	disk, dir := write(t, layers...), t.TempDir()
+	layers, merged := imagedisktest.Fixture()
+	disk, dir := imagedisktest.Write(t, layers...), t.TempDir()
 	reference, console := filepath.Join(dir, "reference.erofs"), filepath.Join(dir, "console")
 
 	program, err := os.ReadFile("/proc/self/exe")
 
 	err = errors.Join(err, os.WriteFile(filepath.Join(dir, "initrd"), initramfs(program), 0o600),
-		os.WriteFile(filepath.Join(dir, "flat.tar"), pack(t, merged), 0o600))
+		os.WriteFile(filepath.Join(dir, "flat.tar"), imagedisktest.Pack(t, merged), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}

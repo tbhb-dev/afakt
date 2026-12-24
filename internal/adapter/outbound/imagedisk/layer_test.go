@@ -19,15 +19,18 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
 )
 
 const gzipped, zstded = "gzip", "zstd"
 
 // blob packs a layer as kind says, and returns its file, its descriptor and its diff ID.
-func blob(t *testing.T, kind string, entries []entry) (string, ocispec.Descriptor, string) {
+func blob(
+	t *testing.T, kind string, entries []imagedisktest.Entry,
+) (string, ocispec.Descriptor, string) {
 	t.Helper()
 
-	plain := pack(t, entries)
+	plain := imagedisktest.Pack(t, entries)
 
 	var (
 		packed bytes.Buffer
@@ -85,8 +88,8 @@ func disk(t *testing.T, layers ...imagedisk.Layer) ([]byte, error) {
 func TestBlobReadsEachCompression(t *testing.T) {
 	t.Parallel()
 
-	layers, merged := fixture()
-	want, err := os.ReadFile(write(t, merged))
+	layers, merged := imagedisktest.Fixture()
+	want, err := os.ReadFile(imagedisktest.Write(t, merged))
 
 	for _, kind := range []string{"", gzipped, zstded} {
 		opened := make([]imagedisk.Layer, 0, len(layers))
@@ -119,7 +122,8 @@ func TestBlobRefusesALyingLayer(t *testing.T) {
 		"an unknown type":       func(desc *claim, _ *string) { desc.MediaType = "layer.tar+xz" },
 	} {
 		for _, kind := range []string{"", gzipped, zstded} {
-			path, desc, diffID := blob(t, kind, []entry{file("name", "data")})
+			entries := []imagedisktest.Entry{imagedisktest.File("name", "data")}
+			path, desc, diffID := blob(t, kind, entries)
 			lie(&desc, &diffID)
 
 			_, err := disk(t, imagedisk.Blob(t.Context(), path, desc, diffID))
