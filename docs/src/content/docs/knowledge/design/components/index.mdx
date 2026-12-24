@@ -15,13 +15,13 @@ Choose a component by the task and apply its interaction rules at every width.
 
 Apply the common contract to every row. Meet Web Content Accessibility Guidelines (WCAG) 2.2 AA in both light and dark modes. Require 4.5∶1 for ordinary text, 3∶1 for large text and symbols, boundaries, and focus. Pair color with words and a symbol. Use the [type scale](/knowledge/design/foundations/typography/) for copy and labels. Aim for 44px actions, keep small help targets at least 24 × 24 CSS pixels. Allow zoom, text spacing, and wrapping.
 
-Tab in reading order. Use links for navigation, native buttons for actions (Enter or Space), visible focus, and unique accessible names. Announce each result once in a polite live region. Reserve assertive updates for new P1 High alarms that qualify for [interruption](/knowledge/design/patterns/alarms/). Never announce a ticking clock.
+Tab in reading order. Use links for navigation, native buttons for actions (Enter or Space), visible focus, and unique accessible names. Announce each result once in a polite live region. Reserve assertive updates for a new [alarm](/knowledge/design/patterns/alarms/) of the level `now`. Never announce a ticking clock.
 
 Keep counts in separate framed cells with tabular mono figures. Mute labels and zero counts. Nonzero counts use the default text color and a light weight. The [Record view](/knowledge/design/components/records/record-view/) uses `semibold` instead. The [Alarm counts](/knowledge/design/components/status/alarm-counts/), which the [App shell](/knowledge/design/components/navigation-and-shell/app-shell/) also shows, are exempt. They're bold inline figures without frames, and a level with no alarms doesn't appear. See [Time](/knowledge/design/components/time-and-workflows/time/) for timestamps.
 
 ## Shared components
 
-Bind each instance to the same record and type across overview, preview, and detail. Derive labels, units, priority marks and missing states once in the shared component. The service supplies limits, permissions, and escalation state. Views choose density and fields without reclassifying records.
+Bind each instance to the same record and type across overview, preview, and detail. Derive labels, units, level marks and missing states once in the shared component. The service supplies limits, permissions, and escalation state. Views choose density and fields without reclassifying records.
 
 See [component uses by layer](/knowledge/design/foundations/layout/#spend-extra-width-by-task).
 

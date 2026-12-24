@@ -18,6 +18,7 @@ go_library(
         "//internal/domain/kb",
         "//internal/domain/kblint",
         "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
         "//vendor/cuelang.org/go/cue/build",
         "//vendor/cuelang.org/go/cue/cuecontext",
         "//vendor/cuelang.org/go/cue/errors",
@@ -36,5 +37,8 @@ go_test(
     deps = [
         "//internal/domain/kb",
         "//internal/domain/kblint",
+        "//internal/domain/kblint/rules",
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/cuecontext",
     ],
 )

@@ -58,7 +58,7 @@ None.
 
 ## Detection
 
-Each new command fails with an error from the guest, and `exec` and `shell` exit with status 1. A command that was already running gets status 255, without an error. The health check still passes, because it doesn't ask containerd. If containerd hangs, new commands wait without a message, and nothing in the guest limits that. This comes from reading the code.
+Each new command fails with an error from the guest, and `exec` and `shell` exit with status 1. A command that was already running gets status 255, without an error. The health check still passes, because it doesn't ask containerd. If containerd hangs, new commands wait without a message. The 60 seconds that `exec` gives a [silent guest](guest-stops-answering.md) don't help, because the guest itself still answers. This comes from reading the code.
 
 With the new connection, the supervisor's reason is `the guest lost track of the workload's main process`.
 
