@@ -71,7 +71,7 @@ func (f *Folders) SocketPath(name string) (string, error) {
 
 	path := filepath.Join(f.Runtime, name)
 
-	err := checkSocket(path)
+	err := CheckSocket(path)
 	if err != nil {
 		return "", err
 	}

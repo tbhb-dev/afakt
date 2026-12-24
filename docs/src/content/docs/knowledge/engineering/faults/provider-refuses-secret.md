@@ -1,0 +1,66 @@
+---
+type: Fault
+title: The model provider refuses a secret
+description: An agent's model requests fail, because the provider no longer accepts the secret of the LLM profile.
+x-afakt-id: 01mam1k3yzf5z9ykvv422wbv18
+x-afakt-fault-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T12:50:00Z"
+x-afakt-fault-step: request
+x-afakt-fault-dormant: true
+x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 3
+x-afakt-fault-criticality: 9
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
+x-afakt-code:
+  - file: internal/app/llmgateway/stream.go
+    names: [forward, record]
+  - file: internal/app/llmgateway/claudecode.go
+    names: [finalRefusal]
+---
+
+# The model provider refuses a secret
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
+
+A secret can expire, or somebody can revoke it at the provider. Each model request then gets status 401 from the provider.
+
+## Effect
+
+The agent can't go on, and neither can any other agent whose LLM profile uses the same secret. Severity is 3, because a person has to sign in to the provider again and replace the secret.
+
+## Cause
+
+A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `8b067635d` with a stand-in for the provider. No afakt command starts the LLM gateway yet. It needs a server that answers model requests.
+
+## Prevention
+
+None. afakt estimates when a token expires, but doesn't warn anyone.
+
+## Detection
+
+The agent's program shows `secret-refused: the model provider refused the secret of LLM profile claude-code:primary`, with the name of its own profile. In the server's log, the line `model request` has the status 401 and the reason `secret-refused`.
+
+## Handling
+
+### What afakt does
+
+The LLM gateway replaces the provider's 401 with a 403, which tells the agent's program not to try again. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
+
+### What to do
+
+Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one.
+
+### Not built yet
+
+The plan is that the server checks the secret after such an answer. If the provider refuses it again, the secret gets the state `needs-rotation`, and an alarm tells a person. `afakt secret rotate` then replaces the value.

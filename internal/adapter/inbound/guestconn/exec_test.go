@@ -86,10 +86,15 @@ func runExec(
 
 	<-done
 
+	// Without an exit status, the end of the stream is an error after all output.
+	end := io.EOF
+	if !exit {
+		end = guestconn.ErrLost
+	}
+
 	want := sha256.Sum256(data)
-	if (!exit && errors.Is(rerr, io.EOF)) ||
-		(exit && (!errors.Is(rerr, io.EOF) || !bytes.Equal(got, want[:]) ||
-			(len(prefix) > 0 && meta != "truncatedeexit"))) {
+	if !errors.Is(rerr, end) || !exit && errors.Is(rerr, io.EOF) || !bytes.Equal(got, want[:]) ||
+		(len(prefix) > 0 && meta != "truncatedeexit") {
 		t.Errorf("%s: err=%v meta=%q", task, rerr, meta)
 	}
 }
@@ -359,6 +364,36 @@ func checkNotOpened(t *testing.T, output, input, early bool) {
 	err = <-read
 	if errors.Is(err, guestconn.ErrNotOpened) == output || machine.reason() != nil {
 		t.Error("output:", err)
+	}
+}
+
+// A stream that comes at its limit is too late, although its timer hasn't fired.
+func TestExecLateTimer(t *testing.T) {
+	t.Parallel()
+
+	for want, early := range map[int]time.Duration{
+		http.StatusOK: time.Nanosecond, http.StatusNotFound: 0,
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			machine := commanded(t)
+			exec := machine.partly(t, false, false, false)
+			machine.control.DelayLimits(time.Hour)
+			time.Sleep(time.Minute - early)
+
+			for _, id := range []string{exec.Tunnel.InputId, exec.Tunnel.Id} {
+				stream := postExec(t, machine.client, "/v1/execs/a", id, http.NoBody)
+				_ = stream.Body.Close()
+
+				if stream.StatusCode != want {
+					t.Errorf("%v before the limit: %d, want %d", early, stream.StatusCode, want)
+				}
+			}
+
+			_, err := exec.ReadFrame() // the late timer still ends the wait
+			if errors.Is(err, guestconn.ErrNotOpened) != (want == http.StatusNotFound) {
+				t.Error("output:", err)
+			}
+		})
 	}
 }
 

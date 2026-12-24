@@ -6,7 +6,7 @@ title: Python observability standard
 description: Trace each Python command with allowlisted attributes and a bounded export that never changes the result.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Python observability standard
@@ -46,4 +46,4 @@ This standard has no exceptions.
 
 - [Python standard](index.md)
 - [Observability standard](../observability.md)
-- [Go observability standard](../go/observability.md)
+- [Go observability standard](../../../../../../rules/engineering/go/observability.yaml)

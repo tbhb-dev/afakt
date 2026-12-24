@@ -213,13 +213,15 @@ func (r *report) file(name string, exempt bool, only, ran lineSet) error {
 
 	// A file with no profile is one that no test links, or that isn't built here.
 	if ran == nil {
-		built, err := build.Default.MatchFile(path.Dir(name), path.Base(name))
+		target := testBuild()
+
+		built, err := target.MatchFile(path.Dir(name), path.Base(name))
 		if err != nil {
 			return fmt.Errorf("match %s: %w", name, err)
 		}
 
 		if !built {
-			r.skip(name, "not built on "+build.Default.GOOS+"/"+build.Default.GOARCH)
+			r.skip(name, "not built for tests on "+target.GOOS+"/"+target.GOARCH)
 
 			return nil
 		}
@@ -231,6 +233,15 @@ func (r *report) file(name string, exempt bool, only, ran lineSet) error {
 	r.count(name, code, only, ran)
 
 	return nil
+}
+
+// testBuild is the build that Bazel's tests use here.
+func testBuild() build.Context {
+	target := build.Default
+	// .bazelrc turns cgo off for tests on macOS.
+	target.CgoEnabled = target.CgoEnabled && target.GOOS != "darwin"
+
+	return target
 }
 
 // statementLines marks every statement's lines as not run.

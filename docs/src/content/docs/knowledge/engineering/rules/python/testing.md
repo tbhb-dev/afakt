@@ -6,7 +6,7 @@ title: Python testing standard
 description: Test Python with pytest functions, typed fakes, an injected clock, and real boundaries where the boundary is the risk.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # Python testing standard
@@ -48,4 +48,4 @@ This standard has no exceptions.
 
 - [Python standard](index.md)
 - [Python boundaries standard](boundaries.md)
-- [Go testing standard](../go/testing.md)
+- [Go testing standard](../../../../../../rules/engineering/go/testing.yaml)

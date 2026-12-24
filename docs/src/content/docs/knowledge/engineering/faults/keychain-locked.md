@@ -1,0 +1,71 @@
+---
+type: Fault
+title: The Mac locks its keychain
+description: The server can't read or keep secrets until someone opens the keychain on the Mac.
+x-afakt-id: 01mam1k3znf8hsqckt6g7n8p0e
+x-afakt-fault-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T12:50:00Z"
+x-afakt-fault-step: load-secret
+x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/adapter/outbound/secretstore/keychain_darwin_test.go#TestKeychain"
+    shows: real-service
+  - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
+x-afakt-code:
+  - file: internal/adapter/outbound/secretstore/keychain_darwin.go
+    names: [unlocked, call, promptLimit]
+  - file: internal/bootstrap/server/secrets.go
+    names: [startSecrets]
+  - file: internal/app/llmprofiles/cache.go
+    names: [failurePause]
+---
+
+# The Mac locks its keychain
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
+
+On a Mac, the server keeps the values of secrets in the login keychain of its user. macOS opens that when the person logs in, and can lock it again while the server runs.
+
+## Effect
+
+Today, there's only a warning when the server starts, because no afakt command creates a secret yet. Once agents run, those whose secret isn't in the server's memory can't send model requests. Severity is 2 for that reason.
+
+## Cause
+
+Someone locked the keychain, or set it to lock after a time or when [the Mac sleeps](mac-sleeps.md). A server that someone starts over SSH, before anyone has logged in at the Mac, may find it locked too. Nobody has tried that. Reproduced at `8b067635d` with a stand-in for the keychain. A test in the repository locks a real one. Probability is 2, a guess.
+
+## Prevention
+
+None.
+
+## Detection
+
+The server's log has `secret recovery incomplete`, with `secret store locked`. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
+
+## Handling
+
+### What afakt does
+
+The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window. If macOS does open a window and nobody answers it within 30 seconds, that counts as locked too.
+
+After such a failure, the LLM gateway refuses requests with that secret for a minute. Then it tries again.
+
+### What to do
+
+Log in at the Mac, or run `security unlock-keychain` as the server's user. You don't have to restart the server afterward.
+
+### Not built yet
+
+The plan is that `/readyz` reports a store that failed. If an agent is running, afakt pauses its work and tells the person.

@@ -52,4 +52,4 @@ Otherwise this standard has no exceptions.
 - [TypeScript layout and build standard](layout.md)
 - [Web standard](../web.md)
 - [Security standard](../security.md)
-- [Go security standard](../go/security.md)
+- [Go security standard](../../../../../../rules/engineering/go/security.yaml)

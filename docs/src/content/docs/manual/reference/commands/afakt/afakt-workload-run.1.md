@@ -32,11 +32,11 @@ afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
 
 ## Description
 
-Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, with standard output and standard error separate. If `run` can't reach the workload's supervisor for a moment, it tries again every second, and then prints the rest.
+Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, and keeps standard output apart from standard error. If `run` can't reach the workload's supervisor for a moment, it tries again every second, and then prints the rest.
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
-With `--rm`, `run` deletes the workload after the command ends, however it ended.
+With `--rm`, `run` deletes the workload once the command has ended, no matter why.
 
 The command reads an empty input, and it has no terminal. `run` has no `-i` or `-t` yet.
 
@@ -48,7 +48,9 @@ The command is the first process in its container, so it ignores a signal that i
 
 A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the virtual machine boots stops `run`, which then deletes the workload, with or without `--rm`. A `run` under `nohup` ignores `SIGHUP`.
 
-If `run` is gone before the command ends, the supervisor stops the command. That happens when you close the terminal, when `afakt` is killed, or when the connection to it drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
+If `run` ends before the command does, for example because you closed the terminal, the supervisor stops the command. It does the same when the connection to `run` drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
+
+A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 40 seconds after `run` went away, the supervisor asks the workload once more to save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then: every command in it ends, writes that hadn't reached its disks are gone, and nobody knows the exit status. Its other files stay until you delete it.
 
 ## Arguments
 
@@ -74,7 +76,7 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them. It's the status too when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `run` hasn't downloaded anything or printed an ID. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
 
 `126`
 : The command exists but can't run.
@@ -87,7 +89,7 @@ A command can itself exit with 125, 126, or 127, and `run` passes that status on
 ## Known limits
 
 - The guest keeps everything that the command prints on its [system disk](../../../explanation/workloads/storage.md#disks). When that disk is full, `run` hangs until a second `Ctrl+C`. afakt has no limit for this output, and no command to read it later.
-- If you kill `afakt` with `kill -9` while the images download, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/` or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
+- After a `kill -9` of `afakt` during the download of the images, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/` or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
 
 ## Examples
 

@@ -33,7 +33,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
+A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md).
 
 ## Effect
 
@@ -57,7 +57,7 @@ A command doesn't end, and doesn't print anything. `list` still shows the worklo
 
 ### What afakt does
 
-Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, or when the guest closes its connection. When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
+Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when the guest closes its connection, or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
 
 ### What to do
 

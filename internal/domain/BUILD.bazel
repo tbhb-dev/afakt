@@ -13,6 +13,7 @@ LOGIC_PACKAGES = [
     "kb",
     "kblint",
     "kblint/rules",
+    "kbquery",
     "llmprofile",
     "port",
     "secret",

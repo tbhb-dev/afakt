@@ -155,6 +155,8 @@ func buildBinary(t *testing.T) string {
 			binary,
 			".",
 		) // #nosec G204 -- Output goes to the test directory.
+		// With cgo, a Mac's server would open the person's keychain.
+		build.Env = append(os.Environ(), "CGO_ENABLED=0")
 
 		output, err := build.CombinedOutput()
 		if err != nil {

@@ -6,16 +6,17 @@ exec git init -q
 # A clean page, named relative to the working folder.
 stdin first.json
 af kb check --format hook
-stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes on any of 2 pages.\\n","hookEventName":"PostToolUse"}}$'
+stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes on any of 5 pages.\\n","hookEventName":"PostToolUse"}}$'
 ! stderr .
 
 # A broken link in it.
 cp broken.txt docs/src/content/docs/first.md
 stdin first.json
 af kb check --format hook
-stdout 'af kb check: 1 error and 0 advice on 1 page\. Checked 2 pages\.\\ndocs/src/content/docs/first.md\\n  4:10 error link.broken: '
+stdout 'af kb check: 1 error and 0 advice on 1 page\. Checked 5 pages\.\\ndocs/src/content/docs/first.md\\n  4:10 error link.broken: '
 ! stdout 'Not shown here'
 ! stderr .
+cp stdout answer.json
 
 # An edit of the other page still counts that error.
 stdin second.json
@@ -31,10 +32,77 @@ stdout 'Not shown here: 1 finding on docs/src/content/docs/first.md\.'
 stdout '^docs/src/content/docs/first.md$'
 stdout '4:10 error link.broken: '
 
+# The variables of bazelisk run don't change the answer.
+mkdir elsewhere
+env BUILD_WORKSPACE_DIRECTORY=$WORK/elsewhere
+env BUILD_WORKING_DIRECTORY=$WORK/elsewhere
+stdin first.json
+af kb check --format hook
+cmp stdout answer.json
+! stderr .
+
 # A file outside the knowledge base.
 stdin outside.json
 af kb check --format hook
 stdout '^{}$'
+! stderr .
+
+# A shell command that wrote one page still counts the error in an old one.
+# The long duration_ms in the input keeps a slow machine from missing changes.
+age docs
+cp clean.txt docs/src/content/docs/second.md
+stdin shell.json
+af kb check --format hook
+stdout 'af kb check: 1 error and 0 advice on 1 page\.'
+stdout 'Not shown here: 1 finding on docs/src/content/docs/first.md\.'
+! stdout 'no mistakes'
+! stderr .
+
+# Nothing written since gives no answer, even with that broken page.
+age docs
+stdin shell.json
+af kb check --format hook
+stdout '^{}$'
+! stderr .
+
+# A removed page of the site breaks a link in an old page.
+cp faults.txt docs/src/content/docs/first.md
+age docs
+rm docs/src/pages/faults/index.astro
+stdin shell.json
+af kb check --format hook
+stdout 'af kb check: 1 error and 0 advice on 1 page\.'
+stdout 'Not shown here: 1 finding on docs/src/content/docs/first.md\.'
+! stdout 'no mistakes'
+! stderr .
+
+# A moved page breaks its own relative link.
+cp clean.txt docs/src/content/docs/first.md
+mkdir docs/src/content/docs/new/intro
+age docs
+mv docs/src/content/docs/old/guide.md docs/src/content/docs/new/intro/guide.md
+stdin shell.json
+af kb check --format hook
+stdout 'af kb check: 1 error and 0 advice on 1 page\.'
+stdout 'Not shown here: 1 finding on docs/src/content/docs/new/intro/guide.md\.'
+! stdout 'no mistakes'
+! stderr .
+
+# A removed page: the answer shows the link to it, and counts an older mistake.
+cp links.txt docs/src/content/docs/first.md
+age docs
+rm docs/src/content/docs/second.md
+stdin shell.json
+af kb check --format hook
+stdout 'af kb check: 2 errors and 0 advice on 2 pages\.'
+stdout '\\ndocs/src/content/docs/first.md\\n  4:10 error link.broken: Missing document docs/src/content/docs/second.md\.'
+stdout 'Not shown here: 1 finding on docs/src/content/docs/new/intro/guide.md\.'
+! stderr .
+
+# Antigravity's answer keeps the output of the tool in front.
+stdin antigravity.json
+af kb check --format hook
+stdout '^{"overwriteResult":"removed\\n\\naf kb check: 2 errors .*link.broken: .*"}$'
 ! stderr .
 
 # Only the option selects this format.
@@ -53,6 +121,35 @@ title: First
 ---
 title: Second
 ---
+-- docs/src/content/docs/old/guide.md --
+---
+title: Guide
+---
+[target](../refs/target.md)
+-- docs/src/content/docs/refs/target.md --
+---
+title: Target
+---
+-- docs/src/content/docs/new/refs/other.md --
+---
+title: Other
+---
+-- docs/src/pages/faults/index.astro --
+<p>Faults</p>
+-- clean.txt --
+---
+title: Clean
+---
+-- faults.txt --
+---
+title: First
+---
+[faults](/faults/)
+-- links.txt --
+---
+title: First
+---
+[second](second.md)
 -- broken.txt --
 ---
 title: First
@@ -64,3 +161,7 @@ title: First
 {"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/second.md"}}
 -- outside.json --
 {"hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"first.json"}}
+-- shell.json --
+{"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":"docs","duration_ms":600000,"tool_input":{"command":"true"}}
+-- antigravity.json --
+{"hookEventName":"PostToolUse","cwd":".","duration_ms":600000,"toolCall":{"name":"run_command","args":{"CommandLine":"rm second.md"}},"result":"removed","error":""}

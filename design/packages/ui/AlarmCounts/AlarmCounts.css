@@ -1,0 +1,15 @@
+.alarm-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--afakt-space-4) var(--afakt-space-16);
+}
+.alarm-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--afakt-space-4);
+}
+.alarm-counts > span > b {
+  color: var(--afakt-color-fg-default);
+  font-family: var(--afakt-font-family-mono);
+  font-variant-numeric: tabular-nums;
+}

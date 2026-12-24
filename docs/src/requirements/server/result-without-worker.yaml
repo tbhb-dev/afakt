@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhx9frj98jahr245dra3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a launch ends
+  system: server
+  shall: keep its result, changes, and transcript where people can read them without the worker
+x-afakt-reason: The computer that did the work may be off by the time somebody reads the result.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  worker-is-off:
+    method: test
+    level: whole
+    shows: A launch ends, and then its worker turns off. A client still reads the result, the changes, and the transcript.
