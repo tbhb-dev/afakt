@@ -91,7 +91,8 @@ func TestCheck(t *testing.T) {
 	setHome(t, home)
 	run(t, site, 1, "could not download the release list", "check")
 
-	first := site.Publish(t, nil, false).Version
+	files := map[string]string{"afakt": "a program", "LICENSE": "a text"}
+	first := site.Publish(t, files, false).Version
 	run(t, site, 100, "afakt    not installed\nafaktup  not installed\nnewest   "+first+"\n",
 		"check", "--plain")
 
