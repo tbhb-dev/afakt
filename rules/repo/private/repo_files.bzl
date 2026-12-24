@@ -26,11 +26,12 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
     lists each go_test, each go_library that no listed rule embeds, and each
     go_binary that has its own sources or the tag `go-lint`, which lints it
     under its own `goos` or `pure`. A rule restricted to
-    `@platforms//os:linux` or `@platforms//os:windows` is a dependency on that
-    system only, and the output group `linux_only` or `windows_only` holds the
-    sources of such rules on every platform. A rule tagged `no-go-lint` stays
-    out, whatever its restriction, and its sources are in the output group
-    `unlinted`. No other restriction is supported.
+    `@platforms//os:linux`, `@platforms//os:macos` or `@platforms//os:windows`
+    is a dependency on that system only, and the output group `linux_only`,
+    `macos_only` or `windows_only` holds the sources of such rules on every
+    platform. A rule tagged `no-go-lint` stays out, whatever its restriction,
+    and its sources are in the output group `unlinted`. No other restriction is
+    supported.
 
     Directories that hold no source (VCS metadata, virtualenvs, caches) are
     best kept out of every package with `ignore_directories` in REPO.bazel;

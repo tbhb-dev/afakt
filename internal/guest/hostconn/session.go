@@ -25,9 +25,6 @@ import (
 
 const (
 	retryDelay = 100 * time.Millisecond
-	// writeTimeout is how long a message may wait for a host to read.
-	writeTimeout = 10 * time.Second
-	pingInterval = 5 * time.Second
 	// What the host can send ahead on one stream, and on all 144 together.
 	streamWindow     = 64 << 10
 	connectionWindow = 144 * streamWindow
@@ -81,14 +78,10 @@ func (s *Session) Receive() ([]byte, error) {
 }
 
 // Send sends one message on the control stream. It's safe for concurrent use.
-// A host that doesn't read it in time loses the session.
+// It waits for a host that doesn't read, for as long as the session lasts.
 func (s *Session) Send(message []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	// A host can answer pings and still not read, which blocks the write.
-	deadline := time.AfterFunc(writeTimeout, s.end)
-	defer deadline.Stop()
 
 	return shared.WriteMessage(s.sender, message) //nolint:wrapcheck // it says what failed
 }
@@ -131,8 +124,9 @@ func attempt(ctx context.Context, config Config) (*Session, error) {
 		HTTP2: &http.HTTP2Config{ //nolint:exhaustruct_v5 // the rest are Go's defaults
 			MaxReceiveBufferPerStream:     streamWindow,
 			MaxReceiveBufferPerConnection: connectionWindow,
-			SendPingTimeout:               pingInterval,
-			PingTimeout:                   pingInterval,
+			// Silence doesn't end a session: the host is on the same computer,
+			// which can be busy or asleep, and a lost session is lost work.
+			SendPingTimeout: 0,
 		},
 	}
 

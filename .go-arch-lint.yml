@@ -83,6 +83,7 @@ components:
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
+  in_supervisorlink: {in: internal/adapter/inbound/supervisorlink/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
@@ -245,7 +246,7 @@ deps:
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  systems_test: {mayDependOn: [systems_test]}
+  systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
@@ -258,12 +259,15 @@ deps:
   control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
+  in_supervisorlink: {mayDependOn: [in_supervisorlink]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}
-  out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
+  out_imagedisk:
+    mayDependOn: [out_imagedisk, api, s_files, s_guestrules, s_wirecheck]
+    canUse: [erofs, compress, oci_registry]
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files]
     canUse: [sqlite, migrate]

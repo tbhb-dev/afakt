@@ -3,8 +3,8 @@
 
 //go:build linux
 
-// Package boottest_test boots a guest with a real Cloud Hypervisor: the published
-// one, or the one in the amd64 VM archive that AFAKT_VM_BASE names.
+// Package boottest_test boots a guest with a real Cloud Hypervisor: the one that
+// afakt pins, or the one in the amd64 VM archive that AFAKT_VM_BASE names.
 package boottest_test
 
 import (
@@ -24,6 +24,7 @@ import (
 
 	"golang.org/x/sys/unix"
 	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/registry/remote"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
@@ -45,6 +46,10 @@ const (
 	// vmBase, when set, is the absolute path of the VM archive to boot.
 	vmBase = "AFAKT_VM_BASE"
 
+	// The files that pin the images.
+	vmPins    = "internal/adapter/outbound/vmimage/images.txt"
+	alpinePin = "internal/adapter/outbound/cloudhypervisor/boottest/images.txt"
+
 	// The settings of the process that the last case kills.
 	starterDir    = "AFAKT_TEST_STARTER"
 	starterImages = "AFAKT_TEST_IMAGES"
@@ -57,16 +62,12 @@ var _ error = unix.Errno(0)
 var pinned embed.FS
 
 // guestImages is a folder with the kernel, initrd and base of the VM, and the
-// layout of the workload's image.
+// workload's image as a disk.
 type guestImages struct {
 	dir, image string
-	// disk is the image as a disk, for the guest of a supplied archive. The
-	// published guest pulls the image instead.
 	//exhaustruct:optional
 	disk imagedisk.Image
 }
-
-func (images guestImages) layout() string { return filepath.Join(images.dir, "oci") }
 
 // input reads a setting that names a path. A missing one fails the test.
 func input(t *testing.T, name string) string {
@@ -85,8 +86,8 @@ func input(t *testing.T, name string) string {
 	return path
 }
 
-// fetch gets the pinned images from their registry. A supplied VM archive takes
-// the place of the pinned one, which it then never fetches.
+// fetch gets the images from their registry. A supplied VM archive takes the
+// place of the pinned one, which it then never fetches.
 func fetch(t *testing.T) guestImages {
 	t.Helper()
 
@@ -95,19 +96,16 @@ func fetch(t *testing.T) guestImages {
 		t.Fatal(err)
 	}
 
-	refs := make([]string, 0, 2)
+	var alpine string
 
 	for line := range strings.Lines(string(list)) {
 		if !strings.HasPrefix(line, "#") {
-			refs = append(refs, strings.TrimSpace(line))
+			alpine = strings.TrimSpace(line)
 		}
 	}
 
-	if len(refs) != 2 {
-		t.Fatalf("images.txt names %d images, not 2", len(refs))
-	}
-
 	got := guestImages{dir: testDir(t), image: ""}
+	layout := filepath.Join(got.dir, "oci")
 
 	var fetcher vmimage.Fetcher
 
@@ -116,43 +114,41 @@ func fetch(t *testing.T) guestImages {
 	ctx, cancel := context.WithTimeout(t.Context(), fetchLimit)
 	defer cancel()
 
-	supplied := guestFiles(ctx, t, fetcher, refs[0], got.dir)
+	guestFiles(ctx, t, fetcher, got.dir)
 
-	digest, err := fetcher.Image(ctx, refs[1], "amd64", got.layout())
+	digest, err := fetcher.Image(ctx, alpine, "amd64", layout)
 	if err != nil {
-		fetchFailed(t, refs[1], err)
+		fetchFailed(t, alpine, alpinePin, err)
 	}
 
 	got.image = "alpine@" + digest
 
-	if supplied {
-		cache, err := imagedisk.Open(filepath.Join(got.dir, "images"))
-		if err == nil {
-			got.disk, err = cache.Image(ctx, got.layout(), "amd64", "")
-		}
+	cache, err := imagedisk.Open(filepath.Join(got.dir, "images"))
+	if err == nil {
+		got.disk, err = cache.Image(ctx, layout, "amd64", "")
+	}
 
-		if err != nil {
-			t.Fatal(err)
-		}
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	return got
 }
 
 // guestFiles puts the VM's kernel, initrd and base into dir: those of the
-// supplied archive, or of the pinned one. It reports whether one was supplied.
-func guestFiles(
-	ctx context.Context, t *testing.T, fetcher vmimage.Fetcher, pin, dir string,
-) bool {
+// supplied archive, or of the pinned one.
+func guestFiles(ctx context.Context, t *testing.T, fetcher vmimage.Fetcher, dir string) {
 	t.Helper()
 
 	archive, supplied := os.LookupEnv(vmBase)
 
 	switch {
 	case !supplied:
+		pin := vmPin(t, "amd64")
+
 		_, _, err := fetcher.Archive(ctx, pin, "amd64", dir)
 		if err != nil {
-			fetchFailed(t, pin, err)
+			fetchFailed(t, pin, vmPins, err)
 		}
 	case !filepath.IsAbs(archive):
 		t.Fatalf("%s isn't an absolute path: %q", vmBase, archive)
@@ -164,22 +160,52 @@ func guestFiles(
 			t.Fatalf("%s: %v", vmBase, err)
 		}
 	}
+}
 
-	return supplied
+func vmPin(t *testing.T, arch string) string {
+	t.Helper()
+
+	pin, err := vmimage.Pinned(arch)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return pin
 }
 
 // fetchFailed ends the test. For a pin that the registry no longer has, it says
-// how to pin a newer image.
-func fetchFailed(t *testing.T, reference string, err error) {
+// which file needs a newer one.
+func fetchFailed(t *testing.T, reference, file string, err error) {
 	t.Helper()
 
 	if !errors.Is(err, errdef.ErrNotFound) {
 		t.Fatal(err)
 	}
 
-	t.Fatalf("the registry no longer has the pinned image %s: %v\n"+
-		"Pin another one in internal/adapter/outbound/cloudhypervisor/boottest/images.txt, "+
-		"which says which guests this test can boot.", reference, err)
+	t.Fatalf("the registry no longer has the pinned image %s: %v\nPin a newer one in %s.",
+		reference, err, file)
+}
+
+// TestArm64Pin asks the registry for the VM image that a Mac boots. Nothing else
+// in a pull request notices that it's gone.
+func TestArm64Pin(t *testing.T) {
+	t.Parallel()
+
+	pin := vmPin(t, "arm64")
+
+	repo, err := remote.NewRepository(pin)
+	if err != nil || repo == nil {
+		// A panic, because nilaway doesn't know that t.Fatal ends the test.
+		panic(fmt.Sprint("the pin: ", err))
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), fetchLimit)
+	defer cancel()
+
+	_, err = repo.Resolve(ctx, repo.Reference.Reference)
+	if err != nil {
+		fetchFailed(t, pin, vmPins, err)
+	}
 }
 
 func sparse(t *testing.T, path string, size int64) {

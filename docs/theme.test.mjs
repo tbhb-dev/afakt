@@ -290,6 +290,9 @@ try {
   // The page opens with a heading. The top entry is current above it, and again after scrolling back.
   const entry = name => page.locator('.right-sidebar-panel a[aria-current="true"]', { hasText: new RegExp("^\\s*" + name) })
   await entry("Overview").waitFor()
+  // Starlight drops its heading observers on a resize and rebuilds them 200 ms later, in an idle callback.
+  await page.evaluate(() => setTimeout(() => requestIdleCallback(() => { window.headingsWatched = true }), 200))
+  await page.waitForFunction(() => window.headingsWatched)
   await page.evaluate(() => document.getElementById("requirements-overview").scrollIntoView())
   await entry("Requirements overview").waitFor()
   await page.evaluate(() => window.scrollTo(0, 0))
