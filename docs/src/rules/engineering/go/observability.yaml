@@ -4,7 +4,7 @@ title: Go observability
 description: Rules for logs, traces, and metrics in Go services and commands, including the export of logs.
 x-afakt-id: 01makvv55ffdv8h1a513s5c6mg
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to Go services and command-line tools in this repository that emit logs, traces, or metrics. Field names, cardinality limits, and destinations belong to the language-neutral observability standard. This file doesn't repeat them.
+x-afakt-scope: This standard applies to Go services and command-line tools in this repository that emit logs, traces, or metrics. Field names, cardinality limits, and destinations belong to the language-neutral [observability standard](../observability.yaml). This file doesn't repeat them.
 x-afakt-rules:
   go-observability-001:
     level: must
