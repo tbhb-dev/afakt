@@ -59,6 +59,8 @@ The server logs `server lock lost`. It ends with status 1 and `server-lock-lost:
 
 The server ends, and something has to start it again. Its lock on the database lasts as long as one connection. The server checks that connection every 15 seconds, and a check takes 5 seconds at most. If the connection is gone, the server stops on purpose, because another server could have the lock by now. Docker starts it again. On a Mac, nothing does.
 
+Until the server ends, a model request gets status 503 with `database-unavailable` and `Retry-After: 5`, and the agent's program tries again. A test with a locked SQLite database showed that. For PostgreSQL, it comes from reading the code. Once the server has ended, the agent gets [another error](server-away-during-request.md).
+
 There's one exception. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. It then keeps running and connects again. A stand-in showed that at `202186ead`.
 
 ### What to do
