@@ -1,3 +1,5 @@
 .rx-dropdown-menu {
   min-width: var(--afakt-layout-width-label);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
 }

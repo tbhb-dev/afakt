@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "SiblingTabs",
     srcs = [
+        "HostTabs.example.tsx",
         "SiblingTabs.tsx",
         "index.ts",
     ],

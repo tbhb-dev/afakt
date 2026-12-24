@@ -104,9 +104,24 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 		handle.socket = p.controlSocket(dir)
 	}
 
-	go handle.watch(dir)
+	// The open file outlasts a supervisor that deletes its own log. Without a log,
+	// nobody learns why the workload ended.
+	log, _ := os.Open(handle.logPath)
+	go handle.watch(dir, log)
 
 	return handle, nil
+}
+
+// EndReason says why a lost workload ended, or nil if its log doesn't.
+func (p Provider) EndReason(workloadID string) error {
+	log, err := os.Open(p.supervisorLog(p.Folder(workloadID)))
+	if err != nil {
+		return nil // A log that nobody can read has no reason.
+	}
+
+	defer func() { _ = log.Close() }()
+
+	return endReason(log)
 }
 
 // Booting reports whether a workload that [Provider.Adopt] returned has yet to
@@ -126,8 +141,12 @@ func (p Provider) Booting(workloadID string) bool {
 
 // watch waits for the supervisor to drop its lock. Only a kill that this handle
 // asked for removes the folder: otherwise, its disks may be the only copy.
-func (handle *guest) watch(dir string) {
+func (handle *guest) watch(dir string, log *os.File) {
 	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
+
+	handle.failure = endReason(log)
+	_ = log.Close()
+
 	if err == nil {
 		handle.removeFiles(dir)
 

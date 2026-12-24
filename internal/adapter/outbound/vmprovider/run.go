@@ -75,7 +75,7 @@ func (a *Attached) Follow(ctx context.Context, out, stderr io.Writer) {
 					return
 				}
 			} else if a.g.exited(0) || ctx.Err() != nil {
-				a.err = errors.Join(err)
+				a.err = a.g.explain(ctx, err)
 
 				return
 			}
