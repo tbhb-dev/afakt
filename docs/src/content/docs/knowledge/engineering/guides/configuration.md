@@ -54,7 +54,7 @@ In `configuration-003`, `configuration-004`, `configuration-038`, and `configura
 
 ## Environment names
 
-The first column lists the names that afakt reads on `main`. `None` means it doesn't read that name today. All other columns describe the registry. A new name replaces the old one without an alias.
+The first column lists the names that afakt reads on `main`. `None` means it doesn't read that name today. All other columns describe the registry. A new name replaces the old one [without an alias](../../../../../../../AGENTS.md#changes).
 
 In a key binding, uppercase the key, replace each dot with `_`, and add the prefix `AFAKT_`. Append `_FILE` for a secret file.
 

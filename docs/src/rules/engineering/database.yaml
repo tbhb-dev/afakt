@@ -89,7 +89,7 @@ x-afakt-rules:
     reason: Postgres 19 generates version 7 natively. Version 7 values sort by creation time, so new rows go to the end of the key's index. A version 7 `id` shows its creation time to a client. A predictable `id` helps an attacker guess or forge a bearer credential. Associated data for sealed data and certificate subjects need only a unique `id`, which version 7 provides. [UUID functions](https://www.postgresql.org/docs/19/functions-uuid.html)
     verification:
       - method: inspection
-        shows: Each `id` is a `uuid` with `DEFAULT uuidv7()`, the Go code takes new IDs from `typeid.New`, and wherever `gen_random_uuid()` appears, the design of that table calls the `id` the subject of a bearer token.
+        shows: Each `id` is a `uuid` that has `DEFAULT uuidv7()` or gets its value from `typeid.New` in the Go code, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token, and for the fixed `smallint` in the one row of `schema_info`.
   database-013:
     level: must
     rule: Store each instant as `timestamptz`, without a precision modifier, and never as `timestamp`, `date`, or text.
@@ -408,7 +408,7 @@ x-afakt-rules:
     reason: A reader can tell which unit, currency, and scale a column uses. Seconds don't look like milliseconds, bits don't look like bytes, and a ratio doesn't look like a percentage.
     verification:
       - method: inspection
-        shows: Each numeric column for a duration, a size, a rate, money, or a fraction ends in a suffix from the second column of the [unit suffixes](../../content/docs/knowledge/engineering/guides/database.md#unit-suffixes) table, and no column ends in one from the third.
+        shows: Unless the rest of its name already makes the unit clear, each numeric column for a duration, a size, a rate, money, a count, or a fraction ends in a suffix from the second column of the [unit suffixes](../../content/docs/knowledge/engineering/guides/database.md#unit-suffixes) table, and no column ends in one from the third.
   database-058:
     level: must
     rule: Store a duration as `bigint`, never `interval`.

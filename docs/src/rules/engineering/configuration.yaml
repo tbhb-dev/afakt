@@ -4,7 +4,7 @@ title: Configuration
 description: Configuration layers, their permissions, and how the tool reports where a setting came from.
 x-afakt-id: 01mamhckajeeabf60hm9tzb6dk
 x-afakt-rules-status: approved
-x-afakt-scope: This standard covers macOS, Linux, and Windows. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values. Rule IDs use the prefix `configuration`.
+x-afakt-scope: This standard covers macOS, Linux, and Windows. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values. `configuration-026` and `configuration-027` apply to the command line and the services. A variable of the repository's own tooling, such as `AFAKT_AGENT_RUN` for the checks before a push, isn't in their scope. Rule IDs use the prefix `configuration`.
 x-afakt-rules:
   configuration-001:
     level: must
@@ -120,14 +120,14 @@ x-afakt-rules:
         shows: With `AFAKT_CONFIG` set, the loader doesn't open the repository files either, and an empty value has no effect.
   configuration-014:
     level: must
-    rule: When `--no-user-config` or `AFAKT_NO_USER_CONFIG` is true, skip only the system and user files (layers 2 and 3) for clients, servers, and workers.
+    rule: When `--no-user-config` or `AFAKT_NO_USER_CONFIG` is true, skip only the system and user files (layers 2 and 3) for clients, servers, and workers. A changed flag takes precedence over the variable.
     reason: Agent and CI runs get an isolated host configuration.
     verification:
       - method: test
         program: //internal/config:config_test
-        shows: With the flag or the variable, the user file has no effect, while the loader still reads the repository files and the one from `AFAKT_CONFIG`.
+        shows: With the flag or the variable, the user file has no effect, while the loader still reads the repository files and the one from `AFAKT_CONFIG`, and with `--no-user-config=false`, the user file counts even if the variable is true.
       - method: inspection
-        shows: With the flag or the variable, the loader doesn't open the system file either.
+        shows: Whenever the loader skips the user file, it doesn't open the system file either.
   configuration-015:
     level: must
     rule: Reject in layer 4 any secret and any reference to one, including a credential path or nested entry, before merging.
@@ -217,14 +217,14 @@ x-afakt-rules:
     reason: A reader can trace each name to the code responsible for it.
     verification:
       - method: inspection
-        shows: A file that the build embeds lists each variable that the code reads or sets for a run once, with its kind and the part of afakt that owns it.
+        shows: A file that the build embeds lists each variable that the command line or a service reads or sets for a run once, with its kind and the part of afakt that owns it.
   configuration-027:
     level: must
     rule: Route every environment read through the configuration loader.
     reason: A direct read can bypass validation and precedence.
     verification:
       - method: inspection
-        shows: Outside tests, no code but the loader reads a variable, whether with `os.Getenv`, `os.LookupEnv`, `os.Environ`, or a function such as `os.UserHomeDir`, and a program's entry point only hands the lookup to the loader.
+        shows: Outside tests, no code of the command line or a service but the loader reads a variable, whether with `os.Getenv`, `os.LookupEnv`, `os.Environ`, or a function such as `os.UserHomeDir`, and a program's entry point only hands the lookup to the loader.
   configuration-028:
     level: must
     rule: Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. Linux servers often lack a system keychain, so they can specify a secret file by path.
@@ -252,7 +252,7 @@ x-afakt-rules:
     reason: Starting a service in a checkout must never let that checkout control the service.
     verification:
       - method: inspection
-        shows: If the server or the worker starts inside a checkout, the loader doesn't open its `.afakt/config.toml` or the configuration files in its Git directories.
+        shows: For the server and the worker, the code applies the system file, the user file, the variable, and the changed flag in this order, each over the one before it and all over the defaults, and if one of the two starts inside a checkout, the loader doesn't open its `.afakt/config.toml` or the configuration files in its Git directories.
   configuration-032:
     level: must
     rule: On Linux, follow the [Linux directories](../../content/docs/knowledge/engineering/guides/configuration.md#linux-directories) table.
@@ -295,7 +295,7 @@ x-afakt-rules:
         shows: If the process has no permission to read the file, the loader returns an error, and doesn't go on as if there were no file.
   configuration-036:
     level: must
-    rule: Let a changed `--no-user-config` flag take precedence over `AFAKT_NO_USER_CONFIG`.
+    rule: If `--no-user-config` and `AFAKT_NO_USER_CONFIG` disagree, follow `configuration-014`.
     reason: A person can decide for one command, whatever the environment says.
     verification:
       - method: test
@@ -303,7 +303,7 @@ x-afakt-rules:
         shows: Where the flag and the variable disagree, the user file has an effect only if the flag is false.
   configuration-037:
     level: must
-    rule: On macOS, default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Without `server.socket`, put the server's socket in `run/server.sock` in the default folder, which neither setting moves. Put the socket for supervisors, `link.sock`, beside the database, so that it moves with it. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*`. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit.
+    rule: On macOS, default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Without `server.socket`, put the server's socket in `run/server.sock` in the default folder, which neither setting moves. Put the socket for supervisors, `link.sock`, beside the database, so that it moves with it. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*`.
     reason: A person finds data, logs, and the cache where other macOS programs put theirs.
     verification:
       - method: test
@@ -311,9 +311,9 @@ x-afakt-rules:
         shows: State, the server's database, and its two sockets are in the folders from the rule, and only `AFAKT_STORAGE_ASSETS` moves the database and `link.sock`.
       - method: test
         program: //internal/bootstrap/localworkload:localworkload_test
-        shows: A local workload has its data, state, logs, and cache in these folders whatever `XDG_STATE_HOME` says, and its sockets stay in one place whatever `TMPDIR` says.
+        shows: A local workload has its data, state, logs, and cache in these folders whatever `XDG_STATE_HOME` says.
       - method: inspection
-        shows: The database file in `run` is `server.db`, and the control socket of a local workload is `afakt/ID/control` in the folder that macOS gives the user for temporary files.
+        shows: The database file in `run` is `server.db`.
   configuration-038:
     level: must
     rule: On Windows, save contexts beside the user file. Use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections.
@@ -331,6 +331,16 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The code that runs as a Windows service writes its state and its logs to the two folders that the loader builds from `FOLDERID_ProgramData`.
+  configuration-040:
+    level: must
+    rule: On macOS, use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit.
+    reason: A workload can't start if the path of its socket is longer than macOS allows.
+    verification:
+      - method: test
+        program: //internal/bootstrap/localworkload:localworkload_test
+        shows: The path of the control socket fits the limit, and the sockets stay in one place whatever `TMPDIR` says.
+      - method: inspection
+        shows: The control socket of a local workload is `afakt/ID/control` in the folder that macOS gives the user for temporary files.
 x-afakt-exceptions:
   - Help and version skip configuration file discovery.
 x-afakt-relations:
