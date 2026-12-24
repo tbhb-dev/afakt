@@ -16,4 +16,4 @@ x-afakt-verification:
   output-and-status:
     method: test
     level: whole
-    shows: "`run` with a command that prints `hi` and exits 7 prints `hi` and exits 7, and the list has one more workload."
+    shows: "`run` with a command that prints `hi` and exits 7 prints `hi` and exits 7, and `view --show-command` shows that command for the new workload in the list."

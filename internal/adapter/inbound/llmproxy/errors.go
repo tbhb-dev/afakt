@@ -51,9 +51,9 @@ func (c *connection) refuse(method string, status int, code, message string) {
 
 	// Every message is a constant, and Go's quoting of those is valid JSON.
 	body := `{"type":"error","error":{"type":` + strconv.Quote(kind) + `,"message":` +
-		strconv.Quote("afakt gateway: "+code+": "+message) + "}}\n"
+		strconv.Quote("afakt LLM gateway: "+code+": "+message) + "}}\n"
 
-	_, _ = fmt.Fprintf(c.out, "HTTP/1.1 %d %s\r\nAfakt-Gateway-Error: %s\r\n"+
+	_, _ = fmt.Fprintf(c.out, "HTTP/1.1 %d %s\r\nAfakt-Llm-Gateway-Error: %s\r\n"+
 		"Content-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n",
 		status, http.StatusText(status), code, len(body))
 
