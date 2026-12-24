@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -34,8 +35,8 @@ func (i Installation) Add(version string, archive io.Reader) error {
 	fresh := filepath.Join(i.Root, staging, "unpacked")
 
 	// The bundle may be in the same staging folder, so the rest of it stays.
-	err := errors.Join(files.MakePrivate(filepath.Join(i.Root, versions)),
-		files.MakePrivate(filepath.Dir(fresh)), os.RemoveAll(fresh))
+	err := errors.Join(host.New().MakePrivate(filepath.Join(i.Root, versions)),
+		host.New().MakePrivate(filepath.Dir(fresh)), os.RemoveAll(fresh))
 	if err == nil {
 		// If this fails, the next call tries again and reports it.
 		defer func() { _ = os.RemoveAll(fresh) }()

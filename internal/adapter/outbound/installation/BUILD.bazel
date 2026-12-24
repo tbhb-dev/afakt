@@ -17,6 +17,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/installation",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/driver/files/host",
         "//internal/driver/programs",
         "//internal/support/files",
         "//internal/support/program",

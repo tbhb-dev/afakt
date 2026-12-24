@@ -21,6 +21,7 @@ go_library(
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/vmprovider",
+        "//internal/driver/files/host",
         "//internal/support/files",
         "//internal/support/process",
     ] + select({
