@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "continuity",
+    srcs = [
+        "context.go",
+        "digests.go",
+        "groups_unix.go",
+        "hardlinks.go",
+        "hardlinks_unix.go",
+        "hardlinks_windows.go",
+        "ioutils.go",
+        "manifest.go",
+        "resource.go",
+        "resource_unix.go",
+        "resource_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/continuity",
+    importpath = "github.com/containerd/continuity",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/continuity/devices",
+        "//vendor/github.com/containerd/continuity/driver",
+        "//vendor/github.com/containerd/continuity/pathdriver",
+        "//vendor/github.com/containerd/continuity/proto",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/google.golang.org/protobuf/encoding/prototext",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

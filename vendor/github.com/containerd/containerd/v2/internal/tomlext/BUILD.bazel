@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tomlext",
+    srcs = ["toml_v2_util.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/tomlext",
+    importpath = "github.com/containerd/containerd/v2/internal/tomlext",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+)

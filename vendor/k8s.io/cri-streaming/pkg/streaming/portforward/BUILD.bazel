@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "portforward",
+    srcs = [
+        "constants.go",
+        "httpstream.go",
+        "portforward.go",
+        "websocket.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/cri-streaming/pkg/streaming/portforward",
+    importpath = "k8s.io/cri-streaming/pkg/streaming/portforward",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/cri-streaming/pkg/streaming/internal/httpresponse",
+        "//vendor/k8s.io/klog/v2:klog",
+        "//vendor/k8s.io/streaming/pkg/httpstream",
+        "//vendor/k8s.io/streaming/pkg/httpstream/spdy",
+        "//vendor/k8s.io/streaming/pkg/httpstream/wsstream",
+        "//vendor/k8s.io/streaming/pkg/runtime",
+    ],
+)

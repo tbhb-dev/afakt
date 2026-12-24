@@ -34,8 +34,9 @@ def vendored_binary(name, embed, **_generated):
             gc_linkopts = ["-s", "-w"],
             goarch = arch,
             goos = "linux",
-            # containerd's own tags for a static build. Its shim speaks ttrpc only.
-            gotags = ["netgo", "no_cri", "osusergo", "static_build"] + shim_tags,
+            # containerd's own tags for a static build, without the plugins that
+            # third_party/vendor.sh excludes. Its shim speaks ttrpc only.
+            gotags = ["netgo", "no_cri", "no_devmapper", "no_zfs", "osusergo", "static_build"] + shim_tags,
             pure = "on",
             tags = ["manual"],
             visibility = ["//images/vm-base:__pkg__"],

@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "erofsutils",
+    srcs = ["mount.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/erofsutils",
+    importpath = "github.com/containerd/containerd/v2/internal/erofsutils",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/mount",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+    ],
+)

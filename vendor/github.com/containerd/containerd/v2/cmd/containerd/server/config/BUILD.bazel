@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "config",
+    srcs = ["config.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/cmd/containerd/server/config",
+    importpath = "github.com/containerd/containerd/v2/cmd/containerd/server/config",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/dario.cat/mergo",
+        "//vendor/github.com/containerd/containerd/v2/version",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/pelletier/go-toml/v2:go-toml",
+    ],
+)

@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stats",
+    srcs = [
+        "doc.go",
+        "stats.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/cmd/containerd-shim-runhcs-v1/stats",
+    importpath = "github.com/Microsoft/hcsshim/cmd/containerd-shim-runhcs-v1/stats",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/cgroups/v3/cgroup1/stats",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

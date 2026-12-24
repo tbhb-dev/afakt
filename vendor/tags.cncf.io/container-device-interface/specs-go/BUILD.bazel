@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "specs-go",
+    srcs = [
+        "config.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/tags.cncf.io/container-device-interface/specs-go",
+    importpath = "tags.cncf.io/container-device-interface/specs-go",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/mod/semver"],
+)
