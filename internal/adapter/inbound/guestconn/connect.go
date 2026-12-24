@@ -19,10 +19,14 @@ import (
 const (
 	// maxTunnels is the most CONNECT streams of one workload.
 	maxTunnels = 64
-	// tunnelWriteTimeout is how long one write of a tunnel may take, to the
-	// guest or to the other side.
-	tunnelWriteTimeout = 2 * time.Second
-	maxNameBytes       = 253
+	// refuseWriteTimeout is how long the answer to a refused CONNECT may take.
+	refuseWriteTimeout = 2 * time.Second
+	// defaultWriteTimeout is how long one write of a tunnel may take, to the
+	// guest or to the other side, unless the other side is a WriteTimeout.
+	defaultWriteTimeout = 2 * time.Minute
+	// maxWriteTimeout is the longest limit that the other side can ask for.
+	maxWriteTimeout = 5 * time.Minute
+	maxNameBytes    = 253
 )
 
 var hostName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -31,6 +35,22 @@ var hostName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 type Conn interface {
 	net.Conn
 	CloseWrite() error
+}
+
+// WriteTimeout is a Conn that sets how long one write of its tunnel may take,
+// in both directions. Zero or less means 2 minutes, and more than 5 minutes
+// means 5.
+type WriteTimeout interface {
+	WriteTimeout() time.Duration
+}
+
+// writeLimit is the limit of one write of a tunnel to upstream.
+func writeLimit(upstream Conn) time.Duration {
+	if own, ok := upstream.(WriteTimeout); ok && own.WriteTimeout() > 0 {
+		return min(own.WriteTimeout(), maxWriteTimeout)
+	}
+
+	return defaultWriteTimeout
 }
 
 // Dial connects a tunnel to the name and port that the guest asked for. The
@@ -83,7 +103,7 @@ func (s *session) connect(writer http.ResponseWriter, request *http.Request) {
 
 // refuse answers a stream with a status alone.
 func refuse(writer http.ResponseWriter, status int) {
-	deadline(writer, time.Now().Add(tunnelWriteTimeout))
+	deadline(writer, time.Now().Add(refuseWriteTimeout))
 	writer.WriteHeader(status)
 }
 
@@ -97,32 +117,51 @@ func deadline(writer http.ResponseWriter, at time.Time) {
 // net/http can't end a response and go on reading the request. A failure on
 // either side resets the stream.
 func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
-	defer func() { _ = upstream.Close() }()
+	var closing sync.Once
+
+	closeUpstream := func(abort bool) {
+		closing.Do(func() {
+			if tcp, ok := upstream.(*net.TCPConn); abort && ok {
+				_ = tcp.SetLinger(0)
+			}
+
+			_ = upstream.Close()
+		})
+	}
 
 	// The context ends with the stream and with the session.
-	stop := context.AfterFunc(request.Context(), func() { _ = upstream.Close() })
+	stop := context.AfterFunc(request.Context(), func() { closeUpstream(true) })
 	defer stop()
 
-	var broken atomic.Bool
+	limit := writeLimit(upstream)
+
+	var broken, uploaded atomic.Bool
 
 	var uploading sync.WaitGroup
 
 	uploading.Go(func() {
-		_, err := io.CopyBuffer(timed{upstream}, plain{request.Body}, make([]byte, maxFrameBytes))
-		if err != nil {
+		buffer := make([]byte, maxFrameBytes)
+
+		_, err := io.CopyBuffer(timed{upstream, limit}, plain{request.Body}, buffer)
+		if err != nil || request.Context().Err() != nil {
 			broken.Store(true) // before Close, which ends the download
 
-			_ = upstream.Close()
+			closeUpstream(true)
 
 			return
 		}
 
-		// If this fails, the other side is gone, and the download ends.
-		_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
-		_ = upstream.CloseWrite()
+		// All request bytes reached the destination connection.
+		uploaded.Store(true)
+
+		err = upstream.CloseWrite()
+		if err != nil {
+			broken.Store(true)
+			closeUpstream(true)
+		}
 	})
 
-	out := stream{writer}
+	out := stream{writer, limit}
 
 	_, err := out.Write(nil) // the status, so the guest knows that the tunnel is open
 	if err == nil {
@@ -132,7 +171,8 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 	failed := err != nil || broken.Load()
 
 	// Both unblock the upload.
-	_ = upstream.Close()
+	closeUpstream(failed || !uploaded.Load())
+
 	_ = request.Body.Close()
 
 	uploading.Wait()
@@ -142,26 +182,35 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 	}
 
 	// The end of the stream is a write too.
-	deadline(writer, time.Now().Add(tunnelWriteTimeout))
+	deadline(writer, time.Now().Add(limit))
 }
 
 // plain hides what would let io.CopyBuffer pass by its buffer.
 type plain struct{ io.Reader }
 
 // timed puts a deadline on each write to the other side.
-type timed struct{ Conn }
+type timed struct {
+	Conn
+
+	limit time.Duration
+}
 
 func (t timed) Write(data []byte) (int, error) {
-	_ = t.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
+	_ = t.SetWriteDeadline(time.Now().Add(t.limit))
+	defer func() { _ = t.SetWriteDeadline(time.Time{}) }()
 
 	return t.Conn.Write(data) //nolint:wrapcheck // a Conn passes timeouts through unchanged
 }
 
 // stream sends each write to the guest at once, within a deadline.
-type stream struct{ http.ResponseWriter }
+type stream struct {
+	http.ResponseWriter
+
+	limit time.Duration
+}
 
 func (s stream) Write(data []byte) (int, error) {
-	deadline(s.ResponseWriter, time.Now().Add(tunnelWriteTimeout))
+	deadline(s.ResponseWriter, time.Now().Add(s.limit))
 	// A deadline that stays would reset an idle stream.
 	defer deadline(s.ResponseWriter, time.Time{})
 

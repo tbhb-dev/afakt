@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3yzfjfs2x5htdyzba8e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives neither a VM image nor `--offline`, and the command can connect to the image registry
+  system: create command
+  shall: start the workload from the newest published VM image
+x-afakt-reason: Fixes then reach people without a step of their own.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  after-a-release:
+    method: test
+    level: part
+    shows: After the release of a new image, the next `create` uses it.

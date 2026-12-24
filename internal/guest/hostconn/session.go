@@ -136,11 +136,9 @@ func attempt(ctx context.Context, config Config) (*Session, error) {
 		},
 	}
 
-	client, err := transport.NewClientConn(ctx, "http", "host:80")
+	client, err := startHTTP2(ctx, transport, secured.NetConn())
 	if err != nil {
-		_ = secured.NetConn().Close()
-
-		return nil, fmt.Errorf("start HTTP/2: %w", err)
+		return nil, err
 	}
 
 	//nolint:exhaustruct_v5 // no stream yet
@@ -154,6 +152,30 @@ func attempt(ctx context.Context, config Config) (*Session, error) {
 	}
 
 	return session, nil
+}
+
+// startHTTP2 starts HTTP/2 on the connection that transport dials, over raw.
+func startHTTP2(
+	ctx context.Context, transport *http.Transport, raw net.Conn,
+) (*http.ClientConn, error) {
+	// A host that refuses this guest may be sending its alert while HTTP/2 sends
+	// its first bytes, and then neither end reads. Closing the connection at the
+	// end of ctx breaks that. A session outlasts ctx, so this stops once HTTP/2
+	// has started.
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+
+	client, err := transport.NewClientConn(ctx, "http", "host:80")
+	if !stop() {
+		err = errors.Join(context.Cause(ctx), err)
+	}
+
+	if err != nil {
+		_ = raw.Close()
+
+		return nil, fmt.Errorf("start HTTP/2: %w", err)
+	}
+
+	return client, nil
 }
 
 // open says hello and then opens the control stream.
@@ -170,7 +192,7 @@ func (s *Session) open(ctx context.Context, seq int) (failure error) {
 		return fmt.Errorf("hello: %w", err)
 	}
 
-	answer, err := s.post(ctx, "/v1/hello", bytes.NewReader(body))
+	answer, err := s.post(ctx, "/v1/hello", "", bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("hello: %w", err)
 	}
@@ -189,7 +211,7 @@ func (s *Session) open(ctx context.Context, seq int) (failure error) {
 	reader, writer := io.Pipe()
 
 	// The stream lasts as long as the session, and not only as long as ctx.
-	s.control, err = s.post(context.WithoutCancel(ctx), "/v1/control", reader)
+	s.control, err = s.post(context.WithoutCancel(ctx), "/v1/control", "", reader)
 	if err != nil {
 		return fmt.Errorf("control stream: %w", err)
 	}
@@ -200,10 +222,18 @@ func (s *Session) open(ctx context.Context, seq int) (failure error) {
 }
 
 // post returns the body of a 200 response.
-func (s *Session) post(ctx context.Context, path string, body io.Reader) (io.ReadCloser, error) {
+func (s *Session) post(
+	ctx context.Context,
+	path, tunnelID string,
+	body io.Reader,
+) (io.ReadCloser, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://host"+path, body)
 	if err != nil {
 		return nil, fmt.Errorf("request: %w", err)
+	}
+
+	if tunnelID != "" {
+		request.Header.Set("Afakt-Tunnel", tunnelID)
 	}
 
 	response, err := s.client.RoundTrip(request)

@@ -23,8 +23,20 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
+// Parser reuses Goldmark parsers across sequential Parse calls.
+// It is not safe for concurrent use.
+type Parser struct {
+	md  parser.Parser
+	mdx parser.Parser
+}
+
+// NewParser returns a reusable Markdown and MDX parser.
+func NewParser() *Parser {
+	return new(Parser)
+}
+
 // Parse reads a page and records byte positions relative to src.
-func Parse(name string, src []byte) *kb.Page {
+func (p *Parser) Parse(name string, src []byte) *kb.Page {
 	page := new(kb.Page)
 	page.Path, page.Source = name, src
 
@@ -48,7 +60,7 @@ func Parse(name string, src []byte) *kb.Page {
 	for line := range bytes.Lines(rest) {
 		if string(bytes.TrimRight(line, "\r\n")) == "---" {
 			if frontmatter(page, src[start:end], start) {
-				markdown(page, end+len(line))
+				p.markdown(page, end+len(line))
 			}
 
 			return page
@@ -60,6 +72,11 @@ func Parse(name string, src []byte) *kb.Page {
 	page.Unreadable = "Frontmatter has no closing delimiter."
 
 	return page
+}
+
+// Parse reads a page and records byte positions relative to src.
+func Parse(name string, src []byte) *kb.Page {
+	return NewParser().Parse(name, src)
 }
 
 func frontmatter(page *kb.Page, src []byte, offset int) bool {
@@ -97,20 +114,38 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 	return true
 }
 
-func markdown(page *kb.Page, offset int) {
+//nolint:ireturn // Goldmark exposes its parser as an interface.
+func (p *Parser) markdownParser(mdx bool) parser.Parser {
+	if mdx {
+		if p.mdx == nil {
+			extra := mdxOptions()
+			options := make([]parser.Option, 1, 1+len(extra))
+			options[0] = parser.WithExtensions(
+				extension.NewGFMParser(),
+				extension.NewFootnoteParser(),
+			)
+			p.mdx = parser.New(append(options, extra...)...)
+		}
+
+		return p.mdx
+	}
+
+	if p.md == nil {
+		p.md = parser.New(
+			parser.WithExtensions(extension.NewGFMParser(), extension.NewFootnoteParser()),
+		)
+	}
+
+	return p.md
+}
+
+func (p *Parser) markdown(page *kb.Page, offset int) {
 	body := page.Source[offset:]
-	options := []parser.Option{
-		parser.WithExtensions(extension.NewGFMParser(), extension.NewFootnoteParser()),
-	}
-
-	if path.Ext(page.Path) == ".mdx" {
-		options = append(options, mdxOptions()...)
-	}
-
-	markdownParser := parser.New(options...)
+	mdx := path.Ext(page.Path) == ".mdx"
+	markdownParser := p.markdownParser(mdx)
 	root := markdownParser.Parse(body)
 
-	if path.Ext(page.Path) == ".mdx" {
+	if mdx {
 		masked := maskAttributes(body, root)
 		if masked != nil {
 			body = masked
@@ -118,28 +153,64 @@ func markdown(page *kb.Page, offset int) {
 		}
 	}
 
-	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	collectElements(page, root, body, offset)
+}
+
+func collectElements(page *kb.Page, root ast.Node, body []byte, offset int) {
+	page.Outline = kb.Outline{Preamble: []string{}, Headings: []kb.OutlineHeading{}}
+	blocks := &page.Outline.Preamble
+
+	_ = ast.Walk(root, func(element ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 
-		switch node := n.(type) {
+		switch node := element.(type) {
 		case *ast.Heading:
-			page.Headings = append(page.Headings, kb.Heading{
+			heading := kb.Heading{
 				Level: node.Level,
 				Title: strings.TrimSpace(title(node, body)),
 				At:    headingSpan(node, page.Source[offset:], offset),
-			})
+			}
+			page.Headings = append(page.Headings, heading)
+
+			if element.Parent() == root {
+				page.Outline.Headings = append(page.Outline.Headings, kb.OutlineHeading{
+					Heading: heading,
+					Blocks:  []string{},
+				})
+				blocks = &page.Outline.Headings[len(page.Outline.Headings)-1].Blocks
+			}
 		case *ast.Link:
 			addLink(page, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.Image:
 			addLink(page, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.AutoLink:
 			addLink(page, node.Label, nil, offset, node.Pos())
+		default:
+			if element.Parent() == root {
+				*blocks = append(*blocks, blockName(element))
+			}
 		}
 
 		return ast.WalkContinue, nil
 	})
+}
+
+// blockName uses the block vocabulary of the documentation schema exporter.
+func blockName(node ast.Node) string {
+	switch node.(type) {
+	case *ast.CodeBlock:
+		return "code"
+	case *ast.HTMLBlock:
+		return "html"
+	case *ast.LinkReferenceDefinition:
+		return "definition"
+	default:
+		name := node.Kind().String()
+
+		return strings.ToLower(name[:1]) + name[1:]
+	}
 }
 
 // mdxOptions retains CommonMark's inline and paragraph parsers, omitting

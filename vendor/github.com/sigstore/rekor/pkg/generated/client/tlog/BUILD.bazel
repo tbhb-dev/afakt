@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tlog",
+    srcs = [
+        "get_log_info_parameters.go",
+        "get_log_info_responses.go",
+        "get_log_proof_parameters.go",
+        "get_log_proof_responses.go",
+        "tlog_client.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/generated/client/tlog",
+    importpath = "github.com/sigstore/rekor/pkg/generated/client/tlog",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/errors",
+        "//vendor/github.com/go-openapi/runtime",
+        "//vendor/github.com/go-openapi/runtime/client",
+        "//vendor/github.com/go-openapi/strfmt",
+        "//vendor/github.com/go-openapi/swag/conv",
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+    ],
+)

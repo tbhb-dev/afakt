@@ -36,32 +36,20 @@ func (e ended) Run(context.Context, string, []string, bool, io.Writer, io.Writer
 	return e.code, e.err
 }
 
-type flagCase struct {
-	args       []string
-	image      string   //exhaustruct:optional
-	command    []string //exhaustruct:optional // What reaches the runner.
-	remove     bool     //exhaustruct:optional
-	code       int      //exhaustruct:optional
-	diagnostic string   //exhaustruct:optional
-}
-
 func TestFlags(t *testing.T) {
 	t.Parallel()
 
 	const usage = "error: usage: give a command, and put -- before it\n"
 
-	for _, test := range []flagCase{
+	for _, test := range []struct {
+		args       []string
+		command    []string //exhaustruct:optional // What reaches the runner.
+		remove     bool     //exhaustruct:optional
+		code       int      //exhaustruct:optional
+		diagnostic string   //exhaustruct:optional
+	}{
 		{args: []string{local, "--", pwd}, command: []string{pwd}},
 		{args: []string{local, remove, "--", pwd}, command: []string{pwd}, remove: true},
-		{
-			args:    []string{local, "--image", "debian:stable", "--", "apt", "--version"},
-			image:   "debian:stable",
-			command: []string{"apt", "--version"},
-		},
-		{
-			args: []string{local, "--image", "", "--", pwd}, code: 125,
-			diagnostic: "error: usage: --image needs a value\n",
-		},
 		{
 			args:    []string{local, "--", "ls", remove, "--", "-a"},
 			command: []string{"ls", remove, "--", "-a"},
@@ -82,41 +70,67 @@ func TestFlags(t *testing.T) {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			t.Parallel()
 
-			test.check(t)
+			var (
+				command []string
+				removed bool
+				errs    strings.Builder
+				deps    factory.Factory
+				mode    cmdutil.OutputMode
+			)
+
+			cmd := run.NewCmdRun(deps, func(
+				_ context.Context, _ factory.LocalWorkloads,
+				_ string, args []string, rm bool, _, _ io.Writer,
+			) error {
+				command, removed = args, rm
+
+				return nil
+			})
+			cmd.SilenceErrors, cmd.SilenceUsage = true, true
+			cmd.SetArgs(test.args)
+
+			code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
+			if code != test.code || errs.String() != test.diagnostic {
+				t.Fatalf("status %d, stderr %q", code, errs.String())
+			}
+
+			if !slices.Equal(command, test.command) || removed != test.remove {
+				t.Fatalf("command %q, remove %t", command, removed)
+			}
 		})
 	}
 }
 
-func (test flagCase) check(t *testing.T) {
-	t.Helper()
+func TestImageFlag(t *testing.T) {
+	t.Parallel()
 
 	var (
-		image   string
-		command []string
-		removed bool
-		errs    strings.Builder
-		deps    factory.Factory
-		mode    cmdutil.OutputMode
+		got  string
+		errs strings.Builder
+		deps factory.Factory
+		mode cmdutil.OutputMode
 	)
 
 	cmd := run.NewCmdRun(deps, func(
-		_ context.Context, _ factory.LocalWorkloads,
-		img string, args []string, rm bool, _, _ io.Writer,
+		_ context.Context, _ factory.LocalWorkloads, img string, _ []string, _ bool, _, _ io.Writer,
 	) error {
-		image, command, removed = img, args, rm
+		got = img
 
 		return nil
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetArgs(test.args)
+	cmd.SetArgs([]string{local, "--image", "debian:stable", "--", "apt", "--version"})
 
 	code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
-	if code != test.code || errs.String() != test.diagnostic {
-		t.Fatalf("status %d, stderr %q", code, errs.String())
+	if code != 0 || got != "debian:stable" {
+		t.Fatalf("status %d, image %q, stderr %q", code, got, errs.String())
 	}
 
-	if image != test.image || !slices.Equal(command, test.command) || removed != test.remove {
-		t.Fatalf("image %q, command %q, remove %t", image, command, removed)
+	cmd.SetArgs([]string{local, "--image", "", "--", pwd})
+
+	code = cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
+	if code != 125 || errs.String() != "error: usage: --image needs a value\n" {
+		t.Fatalf("status %d, stderr %q", code, errs.String())
 	}
 }
 

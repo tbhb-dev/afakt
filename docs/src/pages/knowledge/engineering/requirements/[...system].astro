@@ -14,35 +14,115 @@ export async function getStaticPaths() {
 
 const { system } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
 const sections = await index(system)
-const count = sections.reduce((sum, { rows }) => sum + rows.length, 0)
+const all = sections.flatMap(({ rows }) => rows)
+const count = all.length
+const kinds = (row: (typeof all)[number]) => [...new Set(row.origins.map(({ kind }) => kind))]
+const options = (values: string[]) => [...Map.groupBy(values, value => value)].map(([value, same]) => ({ value, label: value, count: same.length })).sort((a, b) => a.label.localeCompare(b.label))
+const groups = [
+  { name: "from", label: "Comes from", options: options(all.flatMap(kinds)) },
+  { name: "status", label: "Status", options: options(all.map(({ state }) => state)).map(option => ({ ...option, label: all.find(({ state }) => state === option.value)!.badge.label })) },
+]
 const lead = plain(system.description)
 const note = count === 1 ? "1 requirement" : `${count || "No"} requirements`
 const title = `Requirements for ${withArticle(system.title)}`
 ---
 <StarlightPage frontmatter={{ type: "Requirement List", title, description: lead, header: { note, lead }, tableOfContents: false }}>
+  <p><a href={system.page}>About {withArticle(system.title)}</a></p>
   <div class="catalog not-content" data-pagefind-ignore>
-    {sections.map(({ level, title, href, rows }) => {
-      const Heading = `h${Math.min(level, 6)}` as "h2"
-      return (
-        <section>
-          {level > 1 && <Heading><a {href}>{capital(title)}</a></Heading>}
-          {rows.length > 0 && <ul>
-            {rows.map(row => (
-              <li>
-                <a href={row.href}><Prose text={row.sentence} /></a>
-                <p class="muted">
-                  {row.origins.map(({ kind, label }) => <span>{kind}: {label}</span>)}
-                  <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>
-                </p>
-              </li>
-            ))}
-          </ul>}
-        </section>
-      )
-    })}
+    {count > 1 && (
+      <search hidden>
+        <label class="text">Search requirements <input type="search" name="q" autocomplete="off" /></label>
+        {groups.map(({ name, label, options }) => (
+          <fieldset>
+            <legend>{label}</legend>
+            {options.map(({ value, label, count }) => <label><input type="checkbox" {name} {value} /> {label} <span>{count}</span></label>)}
+          </fieldset>
+        ))}
+        <button type="button">Clear filters</button>
+      </search>
+    )}
+    <div>
+      <p role="status"></p>
+      {sections.map(({ level, title, href, path, rows }) => {
+        const Heading = `h${Math.min(level, 6)}` as "h2"
+        return (
+          <section data-path={path}>
+            {level > 1 && <Heading><a {href}>{capital(title)}</a></Heading>}
+            {rows.length > 0 && <ul>
+              {rows.map(row => (
+                <li data-path={path} data-from={JSON.stringify(kinds(row))} data-status={row.state}>
+                  <a href={row.href}><Prose text={row.sentence} /></a>
+                  <p class="muted">
+                    {row.origins.map(({ kind, label }) => <span>{kind}: {label}</span>)}
+                    <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>}
+          </section>
+        )
+      })}
+    </div>
   </div>
 </StarlightPage>
+<script>
+  import { matches, read, write, type Filter } from "../../../../records/filter"
+
+  // An index with only one requirement has no filter.
+  const controls = document.querySelector<HTMLElement>(".catalog search")
+  if (controls) {
+    const text = controls.querySelector<HTMLInputElement>("[name=q]")!
+    const boxes = [...controls.querySelectorAll<HTMLInputElement>("[type=checkbox]")]
+    const clear = controls.querySelector("button")!
+    const result = document.querySelector<HTMLElement>(".catalog [role=status]")!
+    const rows = [...document.querySelectorAll<HTMLElement>(".catalog li")].map(element => {
+      const { path, from, status } = element.dataset as Record<string, string>
+      return { element, path: path!, text: element.textContent!, from: JSON.parse(from!) as string[], status: status! }
+    })
+    const chosen = (name: string) => boxes.filter(box => box.name === name && box.checked).map(box => box.value)
+
+    const apply = () => {
+      const filter: Filter = { q: text.value, from: chosen("from"), status: chosen("status") }
+      const shown = rows.filter(row => matches(row, filter))
+      for (const row of rows) row.element.hidden = !shown.includes(row)
+      // A system keeps its heading as long as one below it has a match.
+      for (const section of document.querySelectorAll<HTMLElement>(".catalog section")) section.hidden = !shown.some(({ path }) => path.startsWith(section.dataset.path!))
+      const query = write(filter)
+      clear.hidden = !query
+      result.textContent = !query ? "" : shown.length ? `${shown.length} of ${rows.length} requirements` : "No requirements match"
+      history.replaceState(null, "", location.pathname + query + location.hash)
+    }
+
+    const start = read(location.search)
+    text.value = start.q
+    for (const box of boxes) box.checked = start[box.name as "from" | "status"].includes(box.value)
+    // Wait for a pause in typing, so that a screen reader announces a search once.
+    let timer: number | undefined
+    text.addEventListener("input", () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(apply, 150)
+    })
+    for (const box of boxes) box.addEventListener("change", apply)
+    clear.addEventListener("click", () => {
+      text.value = ""
+      for (const box of boxes) box.checked = false
+      apply()
+      text.focus()
+    })
+    controls.hidden = false
+    apply()
+  }
+</script>
 <style>
+  .catalog { display: grid; gap: var(--afakt-docs-content-gap-y); }
+  @media (min-width: 72rem) { .catalog:has(search) { grid-template-columns: 1fr 3fr; } }
+  [hidden] { display: none; }
+  search label { display: flex; gap: var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-body-small); }
+  search label span { margin-inline-start: auto; }
+  search .text { flex-direction: column; }
+  search [type="search"] { inline-size: 100%; padding: var(--afakt-docs-nav-control-pad-y) var(--afakt-docs-nav-control-pad-y); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body); }
+  fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
+  legend { padding: 0; font: var(--afakt-docs-text-h5); }
   li a { color: var(--afakt-docs-text-accent); }
   li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-title-gap); }
   h2 { font: var(--afakt-docs-text-h2); }
@@ -53,5 +133,5 @@ const title = `Requirements for ${withArticle(system.title)}`
   section { margin-block-start: var(--afakt-docs-content-gap-y); }
   ul { margin: 0; padding: 0; list-style: none; }
   li { padding-block: var(--afakt-docs-content-title-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
-  .muted { color: var(--afakt-docs-text-muted); font: var(--afakt-docs-text-body-small); }
+  .muted, [role="status"], search span { color: var(--afakt-docs-text-muted); font: var(--afakt-docs-text-body-small); }
 </style>

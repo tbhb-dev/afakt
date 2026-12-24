@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "query",
+    srcs = [
+        "shape_deserializer.go",
+        "shape_serializer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/transport/http/protocol/internal/query",
+    importpath = "github.com/aws/smithy-go/transport/http/protocol/internal/query",
+    visibility = ["//vendor/github.com/aws/smithy-go/transport/http/protocol:__subpackages__"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go",
+        "//vendor/github.com/aws/smithy-go/document",
+        "//vendor/github.com/aws/smithy-go/internal/serde",
+        "//vendor/github.com/aws/smithy-go/time",
+        "//vendor/github.com/aws/smithy-go/traits",
+    ],
+)

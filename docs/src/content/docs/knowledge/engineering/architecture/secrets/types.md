@@ -50,7 +50,7 @@ A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a lett
 | --- | --- |
 | Command line | The name or the ID |
 | Configuration | `secret:images-app`, as [the configuration standard](../../rules/configuration.md) defines it |
-| API, database, grants, and gateway profiles | The ID |
+| API, database, grants, and LLM profiles | The ID |
 
 A reference never says which store holds the value or which version it wants, so it stays the same after a rotation or in a new store.
 

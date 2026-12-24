@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -27,6 +28,7 @@ func TestStore(t *testing.T) {
 	storetest.Outbox(t, store, openStore(t, path), database, false)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
+	storetest.LLMProfiles(t, store, openStore(t, path))
 }
 
 //nolint:ireturn // The contract takes the port.
@@ -44,6 +46,49 @@ func TestServerLock(t *testing.T) {
 	t.Parallel()
 
 	storetest.ServerLock(t, lockServer, filepath.Join(t.TempDir(), "store.db"))
+}
+
+func TestServerLockSymlink(t *testing.T) {
+	t.Parallel()
+
+	realDir := filepath.Join(t.TempDir(), "real")
+	dirLink := filepath.Join(t.TempDir(), "dir-link")
+	fileLink := filepath.Join(t.TempDir(), "file-link.db")
+	dbPath := filepath.Join(realDir, "store.db")
+
+	for _, err := range []error{
+		os.Mkdir(realDir, 0o700),
+		os.Symlink(realDir, dirLink),
+		os.Symlink(dbPath, fileLink),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first, err := sqlite.LockServer(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = first.Release() })
+
+	for _, alias := range []string{fileLink, filepath.Join(dirLink, "store.db")} {
+		_, err = sqlite.LockServer(alias)
+		if !errors.Is(err, port.ErrServerRunning) {
+			t.Errorf("LockServer(%s) = %v, want ErrServerRunning", alias, err)
+		}
+	}
+
+	err = os.WriteFile(dbPath, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = sqlite.LockServer(fileLink)
+	if !errors.Is(err, port.ErrServerRunning) {
+		t.Errorf("LockServer(existing symlink) = %v, want ErrServerRunning", err)
+	}
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {

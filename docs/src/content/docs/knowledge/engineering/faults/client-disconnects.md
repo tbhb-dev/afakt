@@ -6,8 +6,7 @@ x-afakt-id: 01mafncqg5ffavp5d88ppb62v8
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:23Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: cannot-stop
 x-afakt-fault-response: none
@@ -17,6 +16,7 @@ x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [system-disk-full.md]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
@@ -24,14 +24,16 @@ x-afakt-code:
   - file: internal/bootstrap/localworkload/exec.go
     names: [interrupt]
   - file: internal/guest/runtime/container_linux.go
-    names: [Execute, Signal]
+    names: [Run, Signal]
+  - file: internal/guest/runtime/exec_linux.go
+    names: [Exec]
 ---
 
 # A running command loses its connection
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 2 | 4 | 8, critical | Reproduced | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 4 | 8, critical | Reproduced | No |
 
 A terminal closes, or something kills `afakt`, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
 

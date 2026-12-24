@@ -2,14 +2,14 @@
 description: The containers of afakt, the components of the server, worker, supervisor, proxy, and guest, and the package layers that build them.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-23T06:34:53Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:a0ecb0699f263ff2
+    at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -26,10 +26,10 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 
 | Container | Responsibility |
 | --- | --- |
-| Command-line tool | The `afakt` client commands. They call the API over the local socket or through the ingress gateway. As a direction, `afakt workload` commands also take `--local`, which runs a workload on this machine without the server, a worker, or Temporal. |
+| Command-line tool | `afakt`, the command that people use. Its client commands call the API over the local socket or through the ingress gateway. `afakt server start` and `afakt worker start` start the programs `afakt-server` and `afakt-worker` from the same folder. As a direction, `afakt workload` commands also take `--local`, which runs a workload on this machine without the server, a worker, or Temporal. |
 | Web UI | The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
-| Server | `afakt server`, the control plane. It serves the API and the web UI and ends the worker and supervisor links. It manages sessions and runs the LLM and Model Context Protocol (MCP) gateways. It admits every operation with Cedar. It runs a worker in process unless started with `--no-worker`. |
-| Worker | `afakt worker`, on each machine that runs workloads. The server's in-process worker enrolls the same way as a remote one. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
+| Server | `afakt-server`, the control plane. It serves the API and the web UI and ends the worker and supervisor links. It manages sessions and runs the LLM and Model Context Protocol (MCP) gateways. It admits every operation with Cedar. It never starts a worker. |
+| Worker | `afakt-worker`, on each machine that runs workloads. On the server's own machine, it's the same program and joins in the same way. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
 | Workload supervisor | `afakt-workload`, one process per workload, separate from the worker so it keeps running through worker restarts. It manages the VM and every path in and out of it. Its confined child, `afakt-workload-proxy`, reads what the guest sends. |
 | Workload guest | The workload's Linux microVM. One or more containers run in it, and it's untrusted. |
 | Inference server | Direction, with its design open: a component that runs models on GPU compute. Only the server calls it, over gRPC, behind the server's model APIs. |
@@ -39,6 +39,18 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 | Secret store | Secret values behind the secret store port, in the OS keychain first. The database stores their metadata, never the values. |
 
 Each kind of state has one source of truth. Fenced and queryable state goes in the database, timers and turn order in Temporal, and transcripts, events, the link registry, and content in JetStream. Secret values go in the secret store. Repository files keep alarm and fault definitions.
+
+### Names of long-running programs
+
+Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. The split into these programs is still a plan. Today, `afakt` contains the server and the worker. In these names, `NAME` is `server` or `worker`:
+
+| What | Name |
+| --- | --- |
+| Program, its folder in `cmd/`, systemd unit, and Windows service | `afakt-NAME` |
+| launchd label | `dev.afakt.NAME` |
+| Identifier in the macOS code signature | `dev.tbhb.afakt-NAME` |
+| Log field `service` | `NAME` |
+| OpenTelemetry `service.name`, once it exists | `afakt-NAME` |
 
 ## Server components (level 2)
 
@@ -108,7 +120,7 @@ The diagram still shows `afakt-container-init`, which the design no longer has. 
 | Workflows | `internal/workflow`, `internal/workflow/activities` | The Temporal workflows and activities. Activities are the one part that calls the app layer. |
 | Inbound adapters | `internal/adapter/inbound/*` | The HTTP API, link ends, hop, and webhook receiver. |
 | Outbound adapters | `internal/adapter/outbound/*` | Stores, Temporal, NATS, the secret store, identity, Cedar, egress, the VM providers, git, the forge, and the native harness tools. |
-| Composition roots | `internal/cmd/<binary>/factory`, `internal/bootstrap/{server,worker,workload}` | Wire the command-line tool and each process. `cmd/afakt` and `cmd/afakt-workload` call them. |
+| Composition roots | `internal/cmd/<binary>/factory`, `internal/bootstrap/{server,worker,workload}` | Wire the command-line tool and each process. `cmd/afakt`, `cmd/afakt-server`, `cmd/afakt-worker`, and `cmd/afakt-workload` call them. |
 | Guest | `internal/guest/*` | The guest agent and container init, linked with a small allowed set. |
 
 CI enforces the dependency direction with `go-arch-lint` and `depguard`. Every adapter of a port must pass the same contract suite.

@@ -5,15 +5,20 @@ package guestconn_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
@@ -49,6 +54,9 @@ func newMemory() *memory {
 	return &memory{conns: make(chan net.Conn), closed: make(chan struct{})}
 }
 
+// errortype has to know how the type is used.
+var _ error = (*tls.CertificateVerificationError)(nil)
+
 // workload runs Serve and dials it as the guest does.
 type workload struct {
 	listener *memory
@@ -63,13 +71,19 @@ type workload struct {
 func start(t *testing.T) *workload {
 	t.Helper()
 
+	return startOn(t, newMemory())
+}
+
+func startOn(t *testing.T, listener *memory) *workload {
+	t.Helper()
+
 	host, guest, err := shared.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	machine := &workload{ //nolint:exhaustruct_v5 // stop needs Serve to run
-		listener: newMemory(), guest: guest,
+		listener: listener, guest: guest,
 		upstream: make(chan *upstream, 1024), ended: make(chan error, 1024),
 		control: make(chan *guestconn.Control, 1),
 		exited:  make(chan guestv1.ContainerExitedParams, 8),
@@ -282,16 +296,354 @@ func TestSilentGuests(t *testing.T) {
 			t.Errorf("silent connection after %v: %v", time.Since(began), err)
 		}
 
+		synctest.Wait() // until the host has freed the silent connection's slot
+
 		// Only four connections without a hello are open at once.
-		for range 4 {
+		for range 3 {
 			_ = machine.dial()
 		}
 
+		fourth := machine.connect(t)
 		began = time.Now()
-		_ = machine.session(t, "1")
 
-		if time.Since(began) != 4*time.Second {
-			t.Errorf("the fifth connection waited %v", time.Since(began))
+		_, err = machine.dial().Read(make([]byte, 1))
+		if !errors.Is(err, io.EOF) || time.Since(began) != 0 {
+			t.Errorf("fifth connection after %v: %v", time.Since(began), err)
+		}
+
+		hello(t, fourth, `{"session_seq":1}`)
+
+		_ = machine.session(t, "2")
+	})
+}
+
+// offer dials count connections, apart from each other, and adds to admitted
+// when Serve admitted each one that it did. An admitted connection that the
+// guest closes ends at once, so no more than one waits for its hello.
+func (w *workload) offer(
+	t *testing.T, admitted []time.Time, count int, apart time.Duration,
+) []time.Time {
+	t.Helper()
+
+	for range count {
+		_ = w.dial().Close()
+
+		synctest.Wait()
+
+		select {
+		case reason := <-w.ended:
+			if !errors.Is(reason, io.EOF) {
+				t.Error(reason)
+			}
+
+			admitted = append(admitted, time.Now())
+		default:
+		}
+
+		time.Sleep(apart)
+	}
+
+	return admitted
+}
+
+func TestAdmissionRate(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := start(t)
+
+		admitted := machine.offer(t, nil, 30, 70*time.Millisecond)
+		spread := len(admitted)
+
+		time.Sleep(5 * time.Second)
+
+		admitted = machine.offer(t, admitted, 30, 0)
+		idle := len(admitted)
+
+		time.Sleep(time.Second - time.Nanosecond)
+
+		admitted = machine.offer(t, admitted, 1, time.Nanosecond)
+		early := len(admitted)
+		admitted = machine.offer(t, admitted, 30, 0)
+
+		got := [...]int{spread, idle, early, len(admitted)}
+		if got != [...]int{20, 30, 30, 40} {
+			t.Fatalf("admitted in all, after each step: %v", got)
+		}
+
+		for i, at := range admitted[10:] {
+			if at.Sub(admitted[i]) < time.Second {
+				t.Errorf("eleven within %v", at.Sub(admitted[i]))
+			}
 		}
 	})
+}
+
+// The listener on macOS holds every connection that nobody accepted yet.
+func TestFullListener(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const ready = 200
+
+		listener := newMemory()
+		listener.conns = make(chan net.Conn, ready)
+		guests := make([]net.Conn, ready)
+
+		for i := range guests {
+			guest, host := net.Pipe()
+			guests[i] = guest
+
+			listener.conns <- host
+		}
+
+		began := time.Now()
+		machine := startOn(t, listener)
+
+		synctest.Wait()
+
+		closed := 0
+
+		for _, guest := range guests {
+			// A read that's due already tells a closed pipe from an open one.
+			_ = guest.SetReadDeadline(time.Now())
+
+			_, err := guest.Read(make([]byte, 1))
+			if errors.Is(err, io.EOF) {
+				closed++
+			}
+		}
+
+		if closed != ready-4 || time.Since(began) != 0 {
+			t.Errorf("closed %d after %v", closed, time.Since(began))
+		}
+
+		time.Sleep(time.Minute)
+
+		if len(machine.ended) != 4 {
+			t.Errorf("ended %d times", len(machine.ended))
+		}
+	})
+}
+
+// failing is a listener whose first Accept fails.
+type failing struct {
+	*memory
+
+	failed bool
+}
+
+func (f *failing) Accept() (net.Conn, error) {
+	if !f.failed {
+		f.failed = true
+
+		return nil, errors.New("too many open files") //nolint:err113 // any error
+	}
+
+	return f.memory.Accept()
+}
+
+func TestFailedAccept(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		host, _, err := shared.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		listener := &failing{memory: newMemory()} //nolint:exhaustruct_v5 // not failed yet
+		served := make(chan error)
+		config := guestconn.Config{Ended: func(error) {}} //nolint:exhaustruct_v5 // no session
+
+		go func() { served <- guestconn.Serve(ctx, listener, host, config) }()
+
+		began := time.Now()
+		guest, conn := net.Pipe()
+
+		listener.conns <- conn
+
+		if time.Since(began) != 100*time.Millisecond {
+			t.Errorf("accepted again after %v", time.Since(began))
+		}
+
+		_ = guest.Close()
+
+		cancel()
+
+		err = <-served
+		if err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// flood is a listener that always has another connection ready.
+type flood struct {
+	deaf     bool // it goes on after Close, as a full queue does
+	accepted atomic.Int64
+	closed   atomic.Bool
+}
+
+func (f *flood) Accept() (net.Conn, error) {
+	if f.closed.Load() && !f.deaf {
+		return nil, net.ErrClosed
+	}
+
+	guest, host := net.Pipe()
+	_ = guest.Close()
+
+	f.accepted.Add(1)
+
+	return host, nil
+}
+
+func (f *flood) Close() error {
+	f.closed.Store(true)
+
+	return nil
+}
+
+func (*flood) Addr() net.Addr { return &net.UnixAddr{Name: "flood", Net: "unix"} }
+
+func TestEndDuringAFlood(t *testing.T) {
+	t.Parallel()
+
+	for name, deaf := range map[string]bool{"context": true, "listener": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			host, _, err := shared.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			listener := &flood{deaf: deaf} //nolint:exhaustruct_v5 // the rest starts at zero
+			served := make(chan error)
+			config := guestconn.Config{Ended: func(error) {}} //nolint:exhaustruct_v5 // no session
+
+			go func() { served <- guestconn.Serve(ctx, listener, host, config) }()
+
+			for listener.accepted.Load() < 1000 {
+				runtime.Gosched()
+			}
+
+			if deaf {
+				cancel()
+			} else {
+				_ = listener.Close()
+			}
+
+			err = <-served
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// Go's error quotes the protocol names that a client offers.
+func TestLongHandshakeError(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := start(t)
+		name := strings.Repeat("é", 127)
+
+		var config tls.Config
+
+		config.MinVersion, config.ServerName = tls.VersionTLS13, "host"
+		config.NextProtos = slices.Repeat([]string{name}, 20)
+
+		client := tls.Client(machine.dial(), &config)
+
+		err := client.HandshakeContext(t.Context())
+		if err == nil {
+			t.Fatal("the host took unknown protocols")
+		}
+
+		reason := <-machine.ended
+
+		under := errors.Unwrap(reason)
+		if under == nil || len(under.Error()) <= 4096 || !strings.Contains(under.Error(), name) {
+			t.Fatalf("underneath: %v", under)
+		}
+
+		text := reason.Error()
+		if len(text) > 203 || !strings.HasSuffix(text, "...") || !utf8.ValidString(text) {
+			t.Errorf("%d bytes: %q", len(text), text)
+		}
+	})
+}
+
+// overTCP gives Serve the host's end of a TCP connection, once Serve accepts,
+// and returns the guest's end.
+func (w *workload) overTCP(t *testing.T) net.Conn {
+	t.Helper()
+
+	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if listenErr != nil {
+		panic(listenErr) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	guest, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err != nil {
+		panic(err)
+	}
+
+	host, err := listener.Accept()
+	if err != nil {
+		panic(err)
+	}
+
+	w.listener.conns <- host
+
+	return guest
+}
+
+// The refused guest's handshake succeeds on its own end, so it sends HTTP/2 at
+// once. On a pipe, that write and the host's alert would block each other until
+// the handshake's time limit.
+func TestRefusedGuest(t *testing.T) {
+	t.Parallel()
+
+	machine := start(t)
+
+	_, other, err := shared.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The right host, and another workload's certificate.
+	stranger := machine.guest
+	stranger.ClientCertificate, stranger.ClientKey = other.ClientCertificate, other.ClientKey
+
+	secured, err := stranger.Connect(t.Context(), machine.overTCP(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The preface of HTTP/2 and empty settings. The host may have closed already.
+	_, _ = io.WriteString(secured, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"+
+		"\x00\x00\x00\x04\x00\x00\x00\x00\x00")
+
+	reason := <-machine.ended
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](reason); !ok {
+		t.Fatalf("ended: %v", reason)
+	}
+
+	if len(machine.control) != 0 {
+		t.Fatal("ready for a refused guest")
+	}
+
+	machine.command(t) // the right guest
+	<-machine.control
 }

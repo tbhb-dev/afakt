@@ -6,8 +6,7 @@ x-afakt-id: 01mahxmpxbfrhvmbef3av5z7cg
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:02:06Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: retry
@@ -16,12 +15,14 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/run_darwin_test.go#TestReplayOffset"
+  - test: "internal/adapter/outbound/vmprovider/run_test.go#TestReplayOffset"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestFollow"
     shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/run_darwin.go
+  - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
   - file: internal/adapter/outbound/vmprovider/main_darwin.go
     names: [follow, awaitExit]
@@ -31,9 +32,9 @@ x-afakt-code:
 
 # A main process's output stream ends early
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Retry | 1 | 2 | 2 | Reproduced | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Retry | 1 | 2 | 2 | Reproduced | Stand in |
 
 A stream of main process output can close while the workload still runs.
 

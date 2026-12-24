@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rfc6962",
+    srcs = ["rfc6962.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/transparency-dev/merkle/rfc6962",
+    importpath = "github.com/transparency-dev/merkle/rfc6962",
+    visibility = ["//visibility:public"],
+)

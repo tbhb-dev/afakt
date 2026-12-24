@@ -6,7 +6,7 @@ sidebar:
 description: "The host can stop a virtual machine without help from its guest."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsmfdstqq2bfpkm0q2w
 x-afakt-label: C9
 x-afakt-tested: partial
@@ -20,22 +20,26 @@ x-afakt-code:
     names: [supervise]
   - file: internal/adapter/outbound/vz/driver.go
     names: [stop]
-  - file: internal/adapter/outbound/vmprovider/stop_darwin.go
+  - file: internal/adapter/outbound/vmprovider/stop.go
     names: [end, signal]
+x-afakt-values:
+  - text: one second
+    file: internal/adapter/outbound/vmprovider/stop.go
+    code: "answerLimit = time.Second"
 x-afakt-requirements:
   - id: ends-silent-supervisor
     text: The command ends a supervisor that doesn't answer a stop.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopFallback
+      - test: internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback
         shows: stand-in
-      - test: internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopRunsToItsEnd
+      - test: internal/adapter/outbound/vmprovider/stop_test.go#TestStopRunsToItsEnd
         shows: stand-in
-      - test: internal/adapter/outbound/vmprovider/refusal_darwin_test.go#TestStopSignalsNotListening
+      - test: internal/adapter/outbound/vmprovider/refusal_test.go#TestStopSignalsNotListening
         shows: stand-in
   - id: right-process
     text: The command doesn't signal a later process that has the same process ID.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopFallback
+      - test: internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback
         shows: stand-in
   - id: delete-stops
     text: Deleting a running workload stops it.
@@ -55,7 +59,7 @@ x-afakt-requirements:
 
 ## How it works
 
-The supervisor stops the virtual machine itself when the user runs `delete`, and doesn't ask the guest to shut down. After a second without an answer from the supervisor, `afakt` ends it. The virtual machine then ends too.
+The supervisor stops the virtual machine itself when the user runs `delete`, and doesn't ask the guest to shut down. After one second without an answer from the supervisor, `afakt` ends it. The virtual machine then ends too.
 
 Before `afakt` ends a supervisor, it compares the process ID and start time with its record. It doesn't signal a later process that has the same ID.
 
@@ -74,4 +78,4 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 
 ## Source files
 
-`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go), and `end` and `signal` in [`stop_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_darwin.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_darwin_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_darwin_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.
+`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.

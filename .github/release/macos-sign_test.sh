@@ -8,7 +8,9 @@ set -euo pipefail
 
 script=.github/release/macos-sign.sh
 entitlements=images/vm-base/vz.plist
-programs=(afakt afakt-workload)
+programs=(afakt afakt-workload afaktup)
+# The programs that start virtual machines.
+machines='afakt afakt-workload'
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 # A home of its own, so that the search list of whoever runs this isn't touched.
@@ -20,7 +22,7 @@ fail() {
   exit 1
 }
 
-# fresh: the two programs as a build leaves them.
+# fresh: the programs as a build leaves them.
 fresh() {
   local name
   for name in "${programs[@]}"; do
@@ -30,17 +32,21 @@ fresh() {
   done
 }
 
-# adhoc PREFIX [OPTION...]: sign both ad hoc with identifiers under PREFIX.
+# adhoc PREFIX ENTITLED PLIST [OPTION...]: sign each program ad hoc with an
+# identifier under PREFIX. Those named in ENTITLED get the entitlements of PLIST.
 adhoc() {
-  local name prefix=$1
-  shift
+  local name prefix=$1 entitled=$2 plist=$3 entitle
+  shift 3
   fresh
   for name in "${programs[@]}"; do
-    codesign --force --sign - --identifier "$prefix.$name" "$@" "$dir/$name/$name-darwin_arm64"
+    entitle=()
+    if [[ " $entitled " == *" $name "* ]]; then entitle=(--entitlements "$plist"); fi
+    codesign --force --sign - --identifier "$prefix.$name" "$@" ${entitle[@]+"${entitle[@]}"} \
+      "$dir/$name/$name-darwin_arm64"
   done
 }
 
-# selfmade TEAM: sign both through the script, with a new certificate of TEAM.
+# selfmade TEAM: sign all through the script, with a new certificate of TEAM.
 selfmade() {
   fresh
   # The system's openssl writes a .p12 that security can read.
@@ -52,7 +58,8 @@ selfmade() {
   APPLE_CERTIFICATE=$p12 APPLE_CERTIFICATE_PASSWORD=test bash "$script" sign "$dir"
 }
 
-# refused REASON...: the checks refuse both programs for these reasons only.
+# refused REASON...: the checks refuse the programs for these reasons only. A
+# REASON of the form "NAME: REASON" is for that program alone.
 refused() {
   local out name reason got expected=''
   if out=$(bash "$script" check "$dir" 2>&1); then
@@ -60,8 +67,11 @@ refused() {
   fi
   for name in "${programs[@]}"; do
     for reason; do
-      expected+="$name: $reason"$'\n'
+      if [[ $reason != *': '* ]]; then expected+="$name: $reason"$'\n'; fi
     done
+  done
+  for reason; do
+    if [[ $reason == *': '* ]]; then expected+="$reason"$'\n'; fi
   done
   expected=$(printf %s "$expected" | sort)
   got=$(sed -n 's/^::error:://p' <<<"$out" | sort)
@@ -79,21 +89,25 @@ for secret in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_NOTARY_KEY APPL
 done
 
 unsigned=('Developer ID certificate' notarization)
-adhoc dev.tbhb --options runtime --entitlements "$entitlements"
+lacking=('afakt: virtualization entitlement' 'afakt-workload: virtualization entitlement')
+unwanted='afaktup: unwanted virtualization entitlement'
+adhoc dev.tbhb "$machines" "$entitlements" --options runtime
 refused "${unsigned[@]}" team
-adhoc dev.other --options runtime --entitlements "$entitlements"
+adhoc dev.other "$machines" "$entitlements" --options runtime
 refused "${unsigned[@]}" team identifier
-adhoc dev.tbhb --entitlements "$entitlements"
+adhoc dev.tbhb "$machines" "$entitlements"
 refused "${unsigned[@]}" team 'hardened runtime'
-adhoc dev.tbhb --options runtime
-refused "${unsigned[@]}" team 'virtualization entitlement'
+adhoc dev.tbhb '' "$entitlements" --options runtime
+refused "${unsigned[@]}" team "${lacking[@]}"
+adhoc dev.tbhb "${programs[*]}" "$entitlements" --options runtime
+refused "${unsigned[@]}" team "$unwanted"
 cat >"$dir/string-entitlement.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>com.apple.security.virtualization</key><string>true</string></dict></plist>
 PLIST
-adhoc dev.tbhb --options runtime --entitlements "$dir/string-entitlement.plist"
-refused "${unsigned[@]}" team 'virtualization entitlement'
+adhoc dev.tbhb "${programs[*]}" "$dir/string-entitlement.plist" --options runtime
+refused "${unsigned[@]}" team "${lacking[@]}" "$unwanted"
 
 security create-keychain -p kept "$dir/kept.keychain-db"
 security list-keychains -d user -s "$dir/kept.keychain-db"

@@ -9,7 +9,6 @@ import (
 	"compress/gzip"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,19 +56,17 @@ func response(status int, header http.Header, body io.Reader) *http.Response {
 type answer struct {
 	*httptest.ResponseRecorder
 
-	log bytes.Buffer
 	cut bool
 }
 
 // relay runs the check and records what the harness would get. It also searches
-// everything that left the check for the token.
+// the answer for the token.
 func relay(t *testing.T, status int, header http.Header, body io.Reader) *answer {
 	t.Helper()
 
-	//nolint:exhaustruct_v5 // The log starts empty, and nothing is cut yet.
+	//nolint:exhaustruct_v5 // Nothing is cut yet.
 	got := &answer{ResponseRecorder: httptest.NewRecorder()}
-	log := slog.New(slog.NewTextHandler(&got.log, nil))
-	check := llmgateway.NewEchoCheck(log, token, encodedToken)
+	check := llmgateway.NewEchoCheck(token, encodedToken)
 
 	func() {
 		defer func() {
@@ -83,7 +80,7 @@ func relay(t *testing.T, status int, header http.Header, body io.Reader) *answer
 		}()
 
 		//nolint:bodyclose // NopCloser.
-		check.Relay(t.Context(), got, response(status, header, body))
+		check.Relay(got, response(status, header, body))
 	}()
 
 	var headers bytes.Buffer
@@ -94,7 +91,7 @@ func relay(t *testing.T, status int, header http.Header, body io.Reader) *answer
 	}
 
 	for _, secret := range []string{token, encodedToken} {
-		for _, output := range []string{headers.String(), got.Body.String(), got.log.String()} {
+		for _, output := range []string{headers.String(), got.Body.String()} {
 			if strings.Contains(output, secret) {
 				t.Fatalf("the token left the check: %q", output)
 			}
@@ -132,10 +129,9 @@ func TestRelayCutsTokenSplitAtEveryOffset(t *testing.T) {
 				})
 
 				// The first read is dropped too if it holds the whole token.
-				if !got.cut || got.Body.Len() > 0 && got.Body.String() != "before " ||
-					!strings.Contains(got.log.String(), "reason=credential-echo") {
-					t.Fatalf("status %d, offset %d: body %q, log %q",
-						status, offset, got.Body, got.log.String())
+				if !got.cut || got.Body.Len() > 0 && got.Body.String() != "before " {
+					t.Fatalf("status %d, offset %d: body %q",
+						status, offset, got.Body)
 				}
 			}
 		}
@@ -148,7 +144,8 @@ func TestRelayRefusesTokenInHeader(t *testing.T) {
 	got := relay(t, http.StatusOK,
 		http.Header{"X-Echo": {"clean", "Bearer " + token}}, strings.NewReader("body"))
 
-	if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Gateway-Error") != echoed {
+	if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Llm-Gateway-Error") != echoed ||
+		got.Header().Get("X-Should-Retry") != "false" {
 		t.Fatalf("status %d, body %q", got.Code, got.Body)
 	}
 }
@@ -200,7 +197,8 @@ func TestRelayChecksGzip(t *testing.T) {
 		body := compress(t, strings.Repeat(".", 32<<10-offset)+token)
 		got = relay(t, http.StatusUnauthorized, header, strings.NewReader(body))
 
-		if got.Code != http.StatusBadGateway || got.Header().Get("Afakt-Gateway-Error") != echoed {
+		if got.Code != http.StatusBadGateway ||
+			got.Header().Get("Afakt-Llm-Gateway-Error") != echoed {
 			t.Fatalf("offset %d: status %d, body %q", offset, got.Code, got.Body)
 		}
 	}
@@ -239,10 +237,10 @@ func TestRelayDoesNotDelayStream(t *testing.T) {
 	t.Parallel()
 
 	upstream, provider := io.Pipe()
-	check := llmgateway.NewEchoCheck(slog.New(slog.DiscardHandler), token)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	check := llmgateway.NewEchoCheck(token)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		//nolint:bodyclose // A pipe.
-		check.Relay(r.Context(), w,
+		check.Relay(w,
 			response(http.StatusOK, http.Header{"Content-Type": {eventStream}}, upstream))
 	}))
 	t.Cleanup(server.Close)

@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "x509tools",
+    srcs = [
+        "certpool.go",
+        "digests.go",
+        "ecdsa_curves.go",
+        "keylogfile.go",
+        "names.go",
+        "pkix.go",
+        "printcert.go",
+        "rsapss.go",
+        "util.go",
+        "x509cmd.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sassoftware/relic/v8/lib/x509tools",
+    importpath = "github.com/sassoftware/relic/v8/lib/x509tools",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/golang.org/x/term",
+    ],
+)

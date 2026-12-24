@@ -13,9 +13,12 @@ go_library(
         "connect.go",
         "control.go",
         "doc.go",
+        "exec.go",
         "guard.go",
+        "input.go",
         "serve.go",
         "session.go",
+        "violation.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/guestconn",
     visibility = ["//:__subpackages__"],
@@ -23,6 +26,7 @@ go_library(
         "//api/guest/v1",
         "//internal/domain/typeid",
         "//internal/support/guestconn",
+        "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
     ],
 )
@@ -32,13 +36,17 @@ go_test(
     srcs = [
         "connect_test.go",
         "control_test.go",
+        "exec_test.go",
         "guard_test.go",
+        "input_test.go",
         "serve_test.go",
+        "violation_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":guestconn",
         "//api/guest/v1",
+        "//internal/domain/workload",
         "//internal/support/guestconn",
     ],
 )

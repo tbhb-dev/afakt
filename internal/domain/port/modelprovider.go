@@ -25,6 +25,12 @@ type ModelRequest struct {
 	Body   []byte
 }
 
+// ModelScope identifies the only requests that may share an upstream connection.
+type ModelScope struct {
+	WorkloadID, SecretID string
+	SecretVersion        uint64
+}
+
 // ModelResponse is the provider's answer. Body returns [io.EOF] only when the
 // provider ended the answer, and the caller closes it. When the request's
 // context ends, the connection closes, which fails a blocked read of Body.
@@ -38,5 +44,5 @@ type ModelResponse struct {
 type ModelProvider interface {
 	// Send returns the head of the provider's answer. It never sends a request
 	// twice. The text of an error can quote the provider's bytes.
-	Send(ctx context.Context, request ModelRequest) (ModelResponse, error)
+	Send(ctx context.Context, scope ModelScope, request ModelRequest) (ModelResponse, error)
 }

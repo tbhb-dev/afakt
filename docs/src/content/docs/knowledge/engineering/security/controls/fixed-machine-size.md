@@ -6,7 +6,7 @@ sidebar:
 description: "The processors, memory and disk space that one workload can use."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsmfhfbvgxd6kf04j53
 x-afakt-label: C11
 x-afakt-tested: partial
@@ -16,8 +16,18 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [machine, defaultMemory]
-  - file: internal/adapter/outbound/vmprovider/disks_darwin.go
+  - file: internal/adapter/outbound/vmprovider/disks.go
     names: [diskSize]
+x-afakt-values:
+  - text: 4 processors
+    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    code: "resources.VCPUs = 4"
+  - text: 6 GiB
+    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    code: "defaultMemory = 6 << 30"
+  - text: 2 GiB
+    file: internal/adapter/outbound/vmprovider/disks.go
+    code: "diskSize = 2 << 30"
 x-afakt-requirements:
   - id: processors-and-memory
     text: Each virtual machine gets 4 processors and 6 GiB of memory.
@@ -25,7 +35,7 @@ x-afakt-requirements:
   - id: disk-size
     text: Each disk that a guest can write has 2 GiB.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/disks_darwin_test.go#TestPrepareDisksTogether
+      - test: internal/adapter/outbound/vmprovider/disks_test.go#TestPrepareDisksTogether
         shows: stand-in
 ---
 
@@ -37,12 +47,7 @@ x-afakt-requirements:
 
 ## How it works
 
-| Resource | Size |
-| --- | --- |
-| Processors | 4 |
-| Memory | 6 GiB |
-| Scratch disk | 2 GiB |
-| Workspace disk | 2 GiB |
+The guest can write to its scratch disk and its workspace disk.
 
 ## Requirements
 
@@ -57,4 +62,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). `TestPrepareDisksTogether` in [`disks_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin_test.go) checks the size of the two empty disks that afakt prepares once. No test checks the copies that each workload gets.
+`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks.go). `TestPrepareDisksTogether` in [`disks_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_test.go) checks the size of the two empty disks that afakt prepares once. No test checks the copies that each workload gets.

@@ -7,7 +7,7 @@ sidebar:
 description: Show one workload on this Mac in detail.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code

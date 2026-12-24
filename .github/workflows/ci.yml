@@ -104,7 +104,7 @@ jobs:
         run: |
           target=//internal/adapter/outbound/store/postgres:postgres_test
           if [[ $GITHUB_EVENT_NAME != push ]] && git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
-            "internal/domain/port/*store.go" .github/workflows/ci.yml .github/actions &&
+            "internal/domain/port/*store.go" internal/bootstrap/server .github/workflows/ci.yml .github/actions &&
             ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then
             exit 0
           fi
@@ -129,6 +129,8 @@ jobs:
           # The image creates the extension in its default database, which hides
           # what a database without it does.
           docker exec "$db" createdb -h 127.0.0.1 -U postgres --template=template0 afakt_test
+          # A server takes the whole database it's given, so its tests have their own.
+          docker exec "$db" createdb -h 127.0.0.1 -U postgres --template=template0 afakt_server_test
 
           pooler=$(mktemp -d)
           echo '"postgres" ""' >"$pooler/users"
@@ -142,8 +144,11 @@ jobs:
 
           export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=afakt_test sslmode=disable"
           export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=6543 sslmode=disable"
+          export AFAKT_TEST_SERVER_POSTGRES="${AFAKT_TEST_POSTGRES/afakt_test/afakt_server_test}"
           bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
-            --test_env=AFAKT_TEST_PGBOUNCER --nocache_test_results --test_arg=-test.v --test_output=all "$target"
+            --test_env=AFAKT_TEST_PGBOUNCER --test_env=AFAKT_TEST_SERVER_POSTGRES --nocache_test_results \
+            --test_arg=-test.v --test_output=all "$target" \
+            //internal/bootstrap/server:server_test
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
@@ -441,6 +446,7 @@ jobs:
           //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
       - name: Set up cosign
@@ -526,7 +532,7 @@ jobs:
   # Tests the image with the coding agents. Their licenses don't let us publish
   # their programs, so they must not leave the runner: no artifact, no remote or
   # GitHub cache, no push, and no secret. test_workflow_bases.py holds this job
-  # to that.
+  # to that. The arm64 runner also tests the arm64 workload bases.
   agent-image:
     name: Test the agents' image (${{ matrix.runner }})
     needs: choose
@@ -557,10 +563,14 @@ jobs:
       - name: Test the image
         env:
           TEST: ${{ matrix.test }}
-        run: bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
+          --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
+          ${{ matrix.runner == 'ubuntu-26.04-arm' && '//images/base-alpine:af_arm64_v8_test
+          //images/base-alpine:user_arm64_v8_test //images/base-ubuntu:af_arm64_v8_test' || '' }} "$TEST"
 
   # GitHub deletes a group's branch when it drops the group, but the group's runs
-  # go on and hold runners, in this workflow and in vz.yml. A merged group's
+  # go on and hold runners. A merged group's
   # branch goes too, and its commit is in main: its runs stay. Nothing needs this
   # job, so nothing waits for it, and it can't fail the merge.
   cancel-dropped:

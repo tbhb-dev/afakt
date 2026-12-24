@@ -79,7 +79,13 @@ func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Comman
 
 	changed := make(map[string]string)
 
-	for _, name := range []string{"temporal-address", "temporal-namespace", "postgres-url", "nats-url"} {
+	names := []string{"temporal-address", "temporal-namespace", "postgres-url", "nats-url"}
+	// Only the server takes a lock on the database.
+	if service == "server" {
+		names = append(names, "postgres-direct-url")
+	}
+
+	for _, name := range names {
 		env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 		usage := "--" + name + " (" + env + ")"
 

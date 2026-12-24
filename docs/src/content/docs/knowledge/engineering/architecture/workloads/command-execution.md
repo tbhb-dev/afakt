@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  at: "2026-12-24T01:58:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -85,7 +85,7 @@ Options of `attach` and `logs`:
 | `diff` | The workspace | The root filesystem of that container |
 
 - **Names** are those of the spec, and `editor` and `debug-ID` for afakt's own containers.
-- **Most of these commands need a workload that runs.** After its end, only `logs` of a main process and `diff` without `-c` work, from what the host stored. The others fail with `workload-exited`. [Container processes](container-init.md#what-an-ended-workload-offers) has the whole list.
+- **Most of these commands need a workload that runs.** After its end, only `logs` of a main process and `diff` without `-c` work, from what the host stored. The others fail with `workload-exited`. [Container processes](container-init.md#operations-on-an-ended-workload) has the whole list.
 - **A plain init container that has ended** still has logs. The other commands refuse it.
 - **`-c` and `--exec` don't go together,** because a command already belongs to a container.
 
@@ -286,7 +286,7 @@ afakt workload fs read W /etc/os-release -c db
 - **It runs as the run user.** Changing a file that belongs to root takes `debug`.
 - **It also works with a stopped container,** as long as the virtual machine runs. In an ended workload, it needs a `start`.
 
-[VM control API](vm-control-api.md#files-and-git) has the calls and their limits. There's no verb yet that watches a folder.
+[VM control API](vm-control-api.md#files-and-repository-operations) has the calls and their limits. There's no verb yet that watches a folder.
 
 ## Changes
 
@@ -329,11 +329,11 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Detach from a command](#detach-from-a-command) says |
 | **The server restarts** | The same |
 | **The worker restarts** | Nothing. The supervisor has its own connection to the server |
-| **The guest agent crashes** | In the first version, the workload is `lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#when-the-guest-agent-crashes) |
+| **The guest agent crashes** | In the first version, the workload is `lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#guest-agent-crashes) |
 | **The connection to the guest breaks** | The client waits. After 30 seconds, the workload is `lost`, and `exec` exits with 125 |
 | **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137 |
 | **containerd has no record of the command** | The guest agent adds an `exit` with `lost`, and `exec` exits with 125 |
-| **The command doesn't read its input** | After 2 seconds, the host closes that stream and opens a new one. Input that it had already sent can be missing, and `afakt` prints a warning (proposed) |
+| **The command doesn't read its input** | The input waits, for as long as the connection to the guest lasts. Other commands and calls go on (proposed) |
 | **One client can't keep up with the output** | The server disconnects this client, and the others go on. It can connect again with its position (proposed) |
 
 Errors of a start:
@@ -377,7 +377,7 @@ The verbs come from Docker, and `-c` comes from `kubectl`. These commands do som
 
 Only `exec` and `shell` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
 
-- **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. A command starts through `ctr tasks exec`, as user 1000.
+- **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
 - **`attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and its output stays in the guest.
 - **Logs have no size limit,** and nothing deletes them. [Issue 629](https://github.com/tbhb-dev/afakt/issues/629) tracks this.
 - **The call for a command ends after an hour,** and the process goes on. [Issue 630](https://github.com/tbhb-dev/afakt/issues/630) tracks this.

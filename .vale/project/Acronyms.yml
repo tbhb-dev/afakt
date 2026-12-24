@@ -106,3 +106,28 @@ exceptions:
   - JVM
   - DSL
   - MIT
+  - HMAC
+  - PID
+  - ABI
+  - UDP
+  - BPF
+  - EROFS
+  - ULID
+  - OCI
+  - SCSI
+  - KVM
+  - CVE
+  - XFS
+  - UTC
+  - PCI
+  - NUL
+  - ACPI
+  - AES
+  - APFS
+  - ECDSA
+  - GNU
+  - GPL
+  - LLVM
+  - NAT
+  - NTFS
+  - ESM

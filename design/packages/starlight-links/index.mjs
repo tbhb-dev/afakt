@@ -10,18 +10,28 @@ export function generateId({ entry, data }) {
   return data.slug ?? entry.replace(/\.mdx?$/, "").replace(/(^|\/)index$/, "")
 }
 
+// The page of a system is below that of the system it's part of. The page of the whole is the index.
+function systemPath(file, parse) {
+  const [up] = parse(readFileSync(file, "utf8"))["x-afakt-relations"]?.["part-of"] ?? []
+  return up ? path.posix.join(systemPath(path.resolve(path.dirname(file), up), parse), path.basename(file, ".yaml")) : ""
+}
+
 export function resolveLink(value, fileURL, root, base, parse) {
   if (/^(?:[a-z]+:|\/|#)/i.test(value)) return
   const url = new URL(value, fileURL)
   const file = fileURLToPath(url)
   const entry = path.relative(root, file)
   let href
-  // These records are YAML files outside the docs folder. A requirement has a page, and a need has an anchor on the list.
-  const [, record, name] = /^\.\.\/\.\.\/(requirements|needs)\/(.+)\.yaml$/.exec(entry) ?? []
+  // These records are YAML files outside the docs folder. A requirement and a system have a page. A need and a constraint each have an anchor on a list.
+  const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
   if (record === "requirements") {
     href = path.posix.join(base, "knowledge/engineering/requirements", name, "/")
+  } else if (record === "systems") {
+    href = path.posix.join(base, "knowledge/engineering/systems", systemPath(file, parse), "/")
   } else if (record === "needs") {
     href = path.posix.join(base, "knowledge/product/needs", "/") + "#" + name
+  } else if (record === "constraints") {
+    href = path.posix.join(base, "knowledge/engineering/constraints", "/") + "#" + name
   } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {
     href = "https://github.com/tbhb-dev/afakt/blob/main/" +
       path.relative(path.resolve(".."), file)

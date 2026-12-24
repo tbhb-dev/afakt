@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "grpcservice",
+    srcs = ["grpcservice.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/grpcservice",
+    importpath = "google.golang.org/grpc/internal/xds/grpcservice",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/config/core/v3:core",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/internal/metadata",
+        "//vendor/google.golang.org/grpc/internal/xds/bootstrap",
+        "//vendor/google.golang.org/grpc/internal/xds/credentials",
+        "//vendor/google.golang.org/grpc/metadata",
+        "//vendor/google.golang.org/grpc/resolver",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

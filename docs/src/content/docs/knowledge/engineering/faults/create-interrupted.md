@@ -6,8 +6,7 @@ x-afakt-id: 01maff46vce7dbebck1enc7bkt
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:23Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
@@ -16,18 +15,20 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [spawn, liveSupervisor]
-  - file: internal/adapter/outbound/vmprovider/discover_darwin.go
+  - file: internal/adapter/outbound/vmprovider/discover.go
     names: [inspect]
 ---
 
 # Something ends a create partway
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 1 | 2 | 2 | Read in code | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 2 | 2 | Read in code | No |
 
 Ctrl-C cleans up after itself. A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
 

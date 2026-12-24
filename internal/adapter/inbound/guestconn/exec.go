@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package guestconn
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
+)
+
+const execPrefix, tunnelHeader, exitGrace = "/v1/execs/", "Afakt-Tunnel", time.Second
+
+// ErrExecClosed is returned by Exec.ReadFrame after Close.
+var (
+	ErrExecClosed = errors.New("command tunnel closed")
+	errAfterExit  = errors.New("data after exit status")
+)
+
+type tunnelEntry struct {
+	path          string
+	open, expired bool
+	input         bool // the stream of the command's input
+	exec          *Exec
+}
+
+type execRegistry struct {
+	mu      sync.Mutex
+	tunnels map[string]*tunnelEntry
+}
+
+func (r *execRegistry) claim(id, path string) (*tunnelEntry, int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	entry, ok := r.tunnels[id]
+	switch {
+	case !ok:
+		return nil, 0
+	case entry.path != path:
+		return nil, http.StatusBadRequest
+	case entry.open:
+		return nil, http.StatusConflict
+	case entry.expired:
+		return nil, http.StatusNotFound
+	}
+
+	entry.open = true
+
+	return entry, http.StatusOK
+}
+
+// ExecFrame is one frame from a command's output stream.
+type ExecFrame struct {
+	Channel shared.Channel
+	Data    []byte
+	Status  guestv1.ExecStatus
+	err     error
+}
+
+// Exec holds the host's end of one command's two streams: ReadFrame reads its
+// output, and Write, CloseWrite and Resize go to its input. Both directions can
+// be used at the same time.
+type Exec struct {
+	Tunnel  guestv1.ExecTunnel
+	execs   *execRegistry
+	session <-chan struct{}
+	frames  chan ExecFrame
+	stopped chan struct{}
+	stopDo  sync.Once
+	stopErr atomic.Pointer[error]
+
+	input       chan inputFrame // to the input stream
+	inputDone   chan struct{}
+	inputEnd    sync.Once
+	inputWhy    error      // set before inputDone closes
+	writing     sync.Mutex // keeps the end of input behind the input
+	inputClosed bool       // guarded by writing
+}
+
+// OpenExec reserves the tunnel IDs for the streams of taskID's output and input.
+func (c *Control) OpenExec(taskID string) *Exec {
+	tunnel := guestv1.ExecTunnel{Id: newID("t"), InputId: newID("t"), Offset: nil}
+	exec := &Exec{ //nolint:exhaustruct_v5 // locks and atomic start at zero
+		Tunnel: tunnel, execs: c.execs, session: c.done,
+		frames: make(chan ExecFrame), stopped: make(chan struct{}),
+		input: make(chan inputFrame), inputDone: make(chan struct{}),
+	}
+	path := execPrefix + taskID
+
+	c.execs.mu.Lock()
+	//nolint:exhaustruct_v5 // starts waiting
+	c.execs.tunnels[tunnel.Id] = &tunnelEntry{path: path, exec: exec}
+	//nolint:exhaustruct_v5 // starts waiting
+	c.execs.tunnels[tunnel.InputId] = &tunnelEntry{path: path, exec: exec, input: true}
+	c.execs.mu.Unlock()
+
+	return exec
+}
+
+// ReadFrame returns the next output frame, or io.EOF only after exit and EOF.
+func (e *Exec) ReadFrame() (ExecFrame, error) {
+	select {
+	case frame, ok := <-e.frames:
+		if !ok {
+			return ExecFrame{}, io.EOF
+		}
+
+		return frame, frame.err
+	case <-e.stopped:
+		return ExecFrame{}, *e.stopErr.Load()
+	case <-e.session:
+		return ExecFrame{}, ErrSessionEnded
+	}
+}
+
+// Close detaches both streams and expires their IDs if not yet opened. The
+// command goes on, and its input stays open.
+func (e *Exec) Close() error {
+	e.stop(ErrExecClosed)
+
+	return nil
+}
+
+func (e *Exec) stop(err error) {
+	e.stopDo.Do(func() {
+		e.stopErr.Store(&err)
+		close(e.stopped)
+		e.endInput(err)
+		e.execs.mu.Lock()
+		for _, id := range []string{e.Tunnel.Id, e.Tunnel.InputId} {
+			if entry, ok := e.execs.tunnels[id]; ok && !entry.open {
+				entry.expired = true
+			}
+		}
+		e.execs.mu.Unlock()
+	})
+}
+
+func (s *session) execStream(writer http.ResponseWriter, request *http.Request) {
+	entry, status := s.execs.claim(request.Header.Get(tunnelHeader), request.URL.Path)
+
+	if status == 0 {
+		s.end(ErrStream)
+		panic(http.ErrAbortHandler)
+	}
+
+	if status != http.StatusOK || entry == nil {
+		refuse(writer, status)
+
+		return
+	}
+
+	if entry.input {
+		inputStream(writer, request, entry.exec)
+
+		return
+	}
+
+	writer.WriteHeader(http.StatusOK)
+
+	if http.NewResponseController(writer).Flush() != nil {
+		return
+	}
+
+	exec, end := entry.exec, make(chan struct{})
+	defer close(end)
+
+	go func() {
+		select {
+		case <-exec.stopped:
+			_ = request.Body.Close()
+		case <-end:
+		}
+	}()
+
+	if !s.readExec(request.Body, exec) {
+		exec.stop(ErrLost)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
+	send := func(frame ExecFrame) bool {
+		select {
+		case exec.frames <- frame:
+			return true
+		case <-exec.stopped:
+		case <-s.closed:
+		}
+
+		return false
+	}
+
+	for {
+		frame, exited, err := s.nextExec(body)
+		if errors.Is(err, ErrViolation) {
+			exec.stop(ErrViolation) // first, so that a waiting reader gets this reason
+			s.end(err)
+
+			return false
+		}
+
+		if err != nil {
+			send(ExecFrame{err: err}) //nolint:exhaustruct_v5 // error only
+
+			return false
+		}
+
+		exec.endInputAtExit(exited) // before ReadFrame returns the status
+
+		if !send(frame) {
+			return false
+		}
+
+		if exited {
+			return s.waitExitEOF(body, exec)
+		}
+	}
+}
+
+// nextExec reads one frame. An error that wraps ErrViolation says that the guest
+// broke the protocol. Any other one can happen to an honest guest.
+func (s *session) nextExec(body io.Reader) (ExecFrame, bool, error) {
+	var (
+		frame  ExecFrame
+		exited bool
+	)
+
+	raw, err := shared.ReadOutput(body)
+	broken := errors.Is(err, shared.ErrMalformed)
+
+	if err == nil {
+		frame, exited, err = decodeExec(s.server.checker, raw)
+		broken = err != nil
+	}
+
+	switch {
+	case broken:
+		err = fmt.Errorf("%w: %w", ErrViolation, cut{err})
+	case errors.Is(err, io.EOF):
+		err = fmt.Errorf("%w: missing exit status", ErrLost)
+	}
+
+	return frame, exited, err
+}
+
+func (s *session) waitExitEOF(body io.ReadCloser, exec *Exec) bool {
+	timer := time.AfterFunc(exitGrace, func() { _ = body.Close() })
+	defer timer.Stop()
+
+	var one [1]byte
+
+	n, err := io.ReadAtLeast(body, one[:], 1)
+	if n > 0 {
+		exec.stop(ErrViolation)
+		s.end(fmt.Errorf("%w: %w", ErrViolation, errAfterExit))
+
+		return false
+	}
+
+	if !errors.Is(err, io.EOF) {
+		return false
+	}
+
+	close(exec.frames)
+
+	return true
+}
+
+func decodeExec(checker *wirecheck.Checker, raw shared.Frame) (ExecFrame, bool, error) {
+	if raw.Channel != shared.Status {
+		//nolint:exhaustruct_v5 // data only
+		return ExecFrame{Channel: raw.Channel, Data: raw.Payload}, false, nil
+	}
+
+	status, err := wirecheck.Decode[guestv1.ExecStatus](checker, "ExecStatus", raw.Payload)
+	if err == nil {
+		err = guestrules.ExecStatus(status)
+	}
+
+	if err != nil {
+		return ExecFrame{}, false, err //nolint:wrapcheck // caller adds context
+	}
+
+	return ExecFrame{Channel: raw.Channel, Status: status}, //nolint:exhaustruct_v5 // status only
+		status.Type == guestv1.ExecStatusTypeExit, nil
+}

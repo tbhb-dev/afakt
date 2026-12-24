@@ -64,7 +64,14 @@ func runGit(t *testing.T, dir string, args ...string) string {
 func write(t *testing.T, root, name, content string) {
 	t.Helper()
 
-	err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600)
+	file := filepath.Join(root, name)
+
+	err := os.MkdirAll(filepath.Dir(file), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(file, []byte(content), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +81,14 @@ func write(t *testing.T, root, name, content string) {
 func TestSources(t *testing.T) {
 	root := repository(t)
 
-	const ignoreFile = ".gitignore"
+	const (
+		ignoreFile = ".gitignore"
+		goneFile   = "gone"
+	)
 
 	name := "résumé space\nfile.go"
 	write(t, root, name, "package p; func Old() {}")
-	write(t, root, "gone", "gone")
+	write(t, root, goneFile, goneFile)
 	write(t, root, ignoreFile, "ignored\n")
 	runGit(t, root, "add", ".")
 	runGit(t, root, "commit", "-qm", "base")
@@ -90,7 +100,7 @@ func TestSources(t *testing.T) {
 	write(t, root, "untracked", "untracked")
 	write(t, root, "ignored", "ignored")
 
-	err := os.Remove(filepath.Join(root, "gone"))
+	err := os.Remove(filepath.Join(root, goneFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,11 +129,90 @@ func TestSources(t *testing.T) {
 	}
 
 	checkView(t, disk, []string{ignoreFile, name, "untracked"}, name, "Disk", "untracked")
-	checkView(t, index, []string{ignoreFile, "gone", name}, name, "Staged", "gone")
-	checkView(t, commit, []string{ignoreFile, "gone", name}, name, "Old", "gone")
+	checkView(t, index, []string{ignoreFile, goneFile, name}, name, "Staged", goneFile)
+	checkView(t, commit, []string{ignoreFile, goneFile, name}, name, "Old", goneFile)
+	checkSnapshotEdges(t, disk, commit, goneFile)
 
 	for _, declaration := range []string{"Method", "C", "A", "B"} {
 		checkDeclares(t, index, name, declaration, true)
+	}
+}
+
+func checkSnapshotEdges(t *testing.T, disk, commit *Snapshot, goneFile string) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	has, err := disk.Has(ctx, goneFile)
+	if err != nil || has {
+		t.Fatalf("deleted tracked file has = %v, %v; want false", has, err)
+	}
+
+	_, err = disk.ReadAll(ctx, []string{goneFile})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("deleted tracked file read = %v; want ErrNotExist", err)
+	}
+
+	got, err := commit.ReadAll(ctx, nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("empty ReadAll = %v, %v", got, err)
+	}
+
+	for _, entry := range []string{"no-tab", "100644 blob\tfile", "120000 blob abc\tlink"} {
+		if _, _, ok := parseObjectEntry(entry, kindCommit); ok {
+			t.Fatalf("accepted invalid object entry %q", entry)
+		}
+	}
+}
+
+const (
+	ignoredFile = "ignored"
+	nestedFile  = "nested/page"
+)
+
+func TestOpenDir(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	root := t.TempDir()
+
+	for _, name := range []string{".git/config", "nested/.git/config", nestedFile, ignoredFile, "gitfile/.git"} {
+		write(t, root, name, "contents")
+	}
+
+	write(t, root, ".gitignore", ignoredFile+"\n")
+
+	if runtime.GOOS != "windows" {
+		err := os.Symlink("nested", filepath.Join(root, "alias"))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	snapshot, err := OpenDir(t.Context(), root)
+	if err != nil || snapshot == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	checkList(t, snapshot, "", []string{".gitignore", ignoredFile, nestedFile})
+
+	data, err := snapshot.ReadAll(t.Context(), []string{nestedFile})
+	if err != nil || string(data[nestedFile]) != "contents" {
+		t.Fatalf("read: %q, %v", data, err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = OpenDir(ctx, root)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled walk: %v", err)
+	}
+
+	_, err = OpenDir(t.Context(), filepath.Join(root, "absent"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing root: %v", err)
 	}
 }
 
@@ -221,4 +310,60 @@ func FuzzDecodeBatch(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		_, _ = decodeBatch(t.Context(), []string{"file"}, data)
 	})
+}
+
+//nolint:paralleltest // The fixture isolates Git configuration through the environment.
+func TestConcurrentHasAndStages(t *testing.T) {
+	root := repository(t)
+
+	const goneFile = "gone"
+
+	write(t, root, "present", "ok")
+	write(t, root, goneFile, goneFile)
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-qm", "base")
+
+	err := os.Remove(filepath.Join(root, goneFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkIndexStages(t, root)
+
+	disk, err := OpenWorktree(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	results := make(chan bool, 8)
+
+	for range 8 {
+		go func() {
+			has, _ := disk.Has(t.Context(), "present")
+			gone, _ := disk.Has(t.Context(), goneFile)
+
+			results <- has && !gone
+		}()
+	}
+
+	for range 8 {
+		if !<-results {
+			t.Fatal("concurrent Has returned unexpected result")
+		}
+	}
+}
+
+func checkIndexStages(t *testing.T, root string) {
+	t.Helper()
+
+	oid := runGit(t, root, "rev-parse", "HEAD:present")
+
+	if _, _, ok := parseObjectEntry("100644 "+oid+" 1\tconflict", kindIndex); ok {
+		t.Fatal("accepted non-zero index stage")
+	}
+
+	name, gotOID, ok := parseObjectEntry("100644 "+oid+" 0\tpresent", kindIndex)
+	if !ok || name != "present" || gotOID != oid {
+		t.Fatalf("parseObjectEntry = %q, %q, %v", name, gotOID, ok)
+	}
 }

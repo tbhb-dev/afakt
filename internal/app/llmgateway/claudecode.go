@@ -110,12 +110,17 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 
 	writer.Header().Set("Content-Type", "application/json")
 	writer.Header().Set(gatewayError, r.Code)
+
+	if r.Code == credentialEcho {
+		writer.Header().Set("X-Should-Retry", "false")
+	}
+
 	writer.WriteHeader(r.Status)
 
 	// A failed write means the harness is gone, and nobody is left to tell.
 	err := json.NewEncoder(writer).Encode(errorBody{
 		Type:  "error",
-		Error: errorDetail{Type: kind, Message: "afakt gateway: " + r.Error()},
+		Error: errorDetail{Type: kind, Message: "afakt LLM gateway: " + r.Error()},
 	})
 	if err != nil {
 		return

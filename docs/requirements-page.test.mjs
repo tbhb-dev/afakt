@@ -2,11 +2,12 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { globSync, readFileSync } from "node:fs"
+import { basename, dirname, join, normalize } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
 import { preview } from "vite"
+import { parse } from "yaml"
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
 const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
@@ -20,6 +21,8 @@ try {
   page.on("pageerror", error => errors.push(error.message))
   const list = new URL("knowledge/engineering/requirements/", server.resolvedUrls.local[0]).href
   const rows = page.locator(".catalog li:visible")
+  const result = page.locator(".catalog [role=status]")
+  const search = page.getByRole("searchbox", { name: "Search requirements" })
   const accessible = async () => {
     await page.evaluate(axe.source)
     const { violations } = await page.evaluate(() => axe.run())
@@ -36,6 +39,26 @@ try {
   assert.ok(await band.getByText(`${total} requirements`, { exact: true }).isVisible())
   assert.match(await band.locator(".page-lead").textContent(), /^A software factory\. /)
   await accessible()
+
+  // Text and an origin narrow the list, and the address keeps both. A system keeps its heading while one below it has a match.
+  await search.fill("delete remove")
+  await page.waitForURL(/\?q=delete\+remove$/)
+  const found = await rows.count()
+  assert.ok(found > 0 && found < total)
+  assert.equal(await result.textContent(), `${found} of ${total} requirements`)
+  assert.deepEqual(await page.locator(".catalog :is(h2, h3, h4):visible").allTextContents(), ["Command-line tool", "Workload commands", "Delete command"])
+  await page.getByRole("checkbox", { name: /^Constraint/ }).check()
+  assert.equal(await result.textContent(), "No requirements match")
+  assert.equal(await page.locator(".catalog h2:visible").count(), 0)
+  await page.getByRole("button", { name: "Clear filters" }).click()
+  assert.equal(await rows.count(), total)
+  assert.equal(page.url(), list)
+  assert.ok(await search.evaluate(node => node === document.activeElement), "Clearing puts focus back in the field")
+
+  // An address with a filter applies it.
+  await page.goto(`${list}?from=Need`)
+  assert.ok(await page.getByRole("checkbox", { name: /^Need/ }).isChecked())
+  assert.ok(await rows.count() < total)
 
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
@@ -71,15 +94,150 @@ try {
   await needs.filter({ has: page.locator("#desktop-and-commodity-compute") }).getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(/\/delete-removes-files\/$/)
 
+  // A constraint works the same way.
+  await page.goto(`${list}supervisor/control-socket-path/`)
+  await page.getByRole("link", { name: /^macOS allows 103 bytes/ }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/constraints\/#macos-unix-socket-path$/)
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Constraints"])
+  await accessible()
+  const limits = await page.locator(".constraints section").count()
+  assert.ok(await band.getByText(`${limits} constraint${limits === 1 ? "" : "s"}`, { exact: true }).isVisible())
+  const limit = page.locator(".constraints section").filter({ has: page.locator("#macos-unix-socket-path") })
+  assert.ok(await limit.getByRole("link", { name: /^XNU, / }).isVisible())
+  await limit.locator("ul").getByRole("link").first().click()
+  await page.waitForURL(/\/control-socket-path\/$/)
+
+  // A requirement leads to the page of its system, which has the systems around it and a link to its requirements.
+  await page.goto(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
+  await page.locator("main dd").getByRole("link", { name: "command-line tool", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/command-line-tool\/$/)
+  assert.equal(await page.locator("h1").textContent(), "Command-line tool")
+  assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Systems"])
+  assert.equal(await page.locator("main li li").getByRole("link", { name: "Delete command", exact: true }).count(), 1)
+  await accessible()
+  await page.locator("main").getByRole("link", { name: "afakt", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/$/)
+  assert.equal(await page.locator("main li li li").getByRole("link", { name: "Delete command", exact: true }).count(), 1)
+  await accessible()
+  await page.locator("main").getByRole("link", { name: `${total} requirements`, exact: true }).click()
+  await page.waitForURL(list)
+  await page.getByRole("link", { name: "About afakt", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/$/)
+
   // The Markdown copies have the same rows and the same parts of a page.
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
-  assert.match(copy("command-line-tool/"), /^## Workload commands\n\n### Delete command\n\n- \[/m)
+  assert.match(copy("command-line-tool/"), /^## Workload commands\n\n[\s\S]*^### Delete command\n\n- \[/m)
   assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/\)/)
   assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
+  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## macOS allows 103 bytes for the path of a Unix socket\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
+  assert.match(readFileSync("dist/knowledge/engineering/systems/index.md", "utf8"), /\n- \[Command-line tool\]\(\S+\): [\s\S]+\n  - \[Workload commands\]\(\S+\): [\s\S]+\n    - \[Delete command\]\(/)
   assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 
+  // Every need has its status and exactly the requirements that come from it, on the page and in the copy.
+  const record = file => parse(readFileSync(file, "utf8"))
+  const from = globSync("src/requirements/**/*.yaml").map(file => ({
+    path: `/knowledge/engineering/${file.replace(/^src\//, "").replace(/\.yaml$/, "")}/`,
+    origins: record(file)["x-afakt-relations"]["derived-from"].filter(link => link.endsWith(".yaml")).map(link => normalize(join(file, "..", link))),
+  }))
+  const sections = readFileSync("dist/knowledge/product/needs/index.md", "utf8").split(/^## /m).slice(1)
+  const files = globSync("src/needs/*.yaml")
+  assert.equal(sections.length, files.length)
+  await page.goto(new URL("/knowledge/product/needs/", list).href)
+  for (const file of files) {
+    const id = basename(file, ".yaml")
+    const { title, "x-afakt-need-status": status } = record(file)
+    const want = from.filter(({ origins }) => origins.includes(file)).map(({ path }) => path).sort()
+    const section = page.locator(".needs section").filter({ has: page.locator(`#${id}`) })
+    const paths = await section.locator("li a").evaluateAll(links => links.map(link => link.pathname))
+    assert.deepEqual(paths.sort(), want, id)
+    assert.equal((await section.locator(".page-status-badge").textContent()).toLowerCase(), status, id)
+    const copied = sections.find(text => text.toLowerCase().startsWith(`${title.toLowerCase()}\n`))
+    assert.deepEqual([...copied.matchAll(/\]\(https:\/\/docs\.afakt\.dev([^)]+)\)$/gm)].map(([, path]) => path).sort(), want, id)
+  }
+
+  // What each system should show, from the fault files and the systems themselves.
+  const origin = "https://docs.afakt.dev"
+  const capital = text => text === "afakt" ? text : text[0].toUpperCase() + text.slice(1)
+  const systems = new Map(globSync("src/systems/*.yaml").map(file => [file, record(file)]))
+  const lineage = file => {
+    const [up] = systems.get(file)["x-afakt-relations"]?.["part-of"] ?? []
+    return up ? [...lineage(join(dirname(file), up)), file] : [file]
+  }
+  const address = file => `/knowledge/engineering/systems/${lineage(file).slice(1).map(part => `${basename(part, ".yaml")}/`).join("")}`
+  const byTitle = (a, b) => systems.get(a).title.localeCompare(systems.get(b).title)
+  // A system comes right before its own parts.
+  const order = up => [...systems.keys()].filter(file => lineage(file).at(-2) === up).sort(byTitle).flatMap(file => [file, ...order(file)])
+  const all = globSync("src/content/docs/knowledge/engineering/faults/*.md").map(file => {
+    const data = parse(readFileSync(file, "utf8").split(/^---$/m)[1])
+    const path = `/knowledge/engineering/faults/${basename(file, ".md")}/`
+    return { path, title: data.title, score: data["x-afakt-fault-criticality"], dormant: data["x-afakt-fault-dormant"] === true,
+      retired: data["x-afakt-fault-status"] === "retired", system: normalize(join(dirname(file), data["x-afakt-relations"]["handled-by"][0])) }
+  }).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
+  const active = all.filter(fault => !fault.retired)
+  const inside = file => active.filter(fault => lineage(fault.system).includes(file))
+  // A dormant fault says so after its link.
+  const listed = faults => faults.map(({ path, dormant }) => `${path}${dormant ? " (not in use yet)" : ""}`)
+  const groups = order(undefined).filter(file => inside(file).length).map(file => ({
+    level: Math.max(2, lineage(file).length), title: capital(systems.get(file).title), system: address(file),
+    faults: listed(active.filter(fault => fault.system === file)),
+  }))
+  groups.push({ level: 2, title: "Retired", system: null, faults: listed(all.filter(fault => fault.retired)) })
+  const copied = path => readFileSync(`dist${path}index.md`, "utf8")
+  const rowsOf = text => [...text.matchAll(/^\| \[[^\]]*\]\(https:\/\/docs\.afakt\.dev([^)]+)\)( \(not in use yet\))? \|/gm)].map(([, path, note = ""]) => path + note)
+
+  const faultsCopy = copied("/knowledge/engineering/faults/")
+  assert.deepEqual(faultsCopy.split(/^(?=##+ )/m).slice(1).map(text => {
+    const [, level, title, url] = /^(#+) (?:\[([^\]]+)\]\(([^)]+)\)|Retired)/.exec(text)
+    return { level: level.length, title: title ?? "Retired", system: url ? url.replace(origin, "") : null, faults: rowsOf(text) }
+  }), groups)
+  const faultsPage = new URL("/knowledge/engineering/faults/", list).href
+  await page.goto(faultsPage)
+  // Each heading has the rows of the table that follows it, if there's one before the next heading.
+  const shown = () => page.locator(".sl-markdown-content").evaluate(content => {
+    const found = []
+    for (const node of content.querySelectorAll("h2, h3, h4, h5, h6, table")) {
+      if (node.tagName !== "TABLE") {
+        const link = node.querySelector("a:not([href^='#'])")
+        found.push({ level: Number(node.tagName[1]), title: node.textContent.trim(), system: link?.getAttribute("href") ?? null, faults: [] })
+      } else {
+        found.at(-1).faults = [...node.querySelectorAll("tbody td:first-child")]
+          .map(cell => cell.querySelector("a").getAttribute("href") + cell.textContent.slice(cell.querySelector("a").textContent.length))
+      }
+    }
+    return found
+  })
+  assert.deepEqual(await shown(), groups)
+  assert.ok(await band.getByText(`${active.length} faults`, { exact: true }).isVisible())
+  assert.equal(await page.getByRole("heading", { level: 3, name: "Workload commands", exact: true }).count(), 1)
+  await accessible()
+
+  // A fault leads to the page of its system, which lists it.
+  const crash = page.locator("main").getByRole("link", { name: "The server process crashes", exact: true })
+  await crash.click()
+  await page.waitForURL(/\/faults\/server-crash\/$/)
+  await page.locator("main table").getByRole("link", { name: "Server", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/server\/$/)
+  assert.equal(await crash.count(), 1)
+  await accessible()
+
+  for (const file of systems.keys()) assert.deepEqual(rowsOf(copied(address(file))), listed(inside(file)), file)
+  for (const name of ["afakt", "supervisor"]) {
+    const file = `src/systems/${name}.yaml`
+    await page.goto(new URL(address(file), list).href)
+    assert.deepEqual((await shown()).find(({ title }) => title === "Faults").faults, listed(inside(file)), name)
+  }
+  const idle = [...systems.keys()].find(file => !inside(file).length)
+  await page.goto(new URL(address(idle), list).href)
+  assert.ok(await page.getByText("This system has no known faults yet.", { exact: true }).isVisible(), idle)
+
+  // Without scripts the whole list shows, and the filter doesn't.
+  const plain = await browser.newPage({ javaScriptEnabled: false })
+  await plain.goto(list)
+  assert.equal(await plain.locator(".catalog li:visible").count(), total)
+  assert.equal(await plain.locator(".catalog search:visible").count(), 0)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

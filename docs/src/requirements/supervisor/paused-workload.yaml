@@ -8,7 +8,7 @@ x-afakt-ears:
   if: a workload stops answering for 30 seconds or less
   system: supervisor
   shall: keep the workload running
-x-afakt-reason: A busy or waking computer can pause a virtual machine for a few seconds, and that shouldn't cost the running work.
+x-afakt-reason: A busy or waking computer can pause a virtual machine for some seconds, and that shouldn't cost the running work. After 30 seconds without a connection, a workload shuts itself down.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"

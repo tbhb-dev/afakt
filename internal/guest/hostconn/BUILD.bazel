@@ -11,12 +11,15 @@ go_library(
     srcs = [
         "calls.go",
         "doc.go",
+        "exec.go",
         "session.go",
+        "tunnel.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/hostconn",
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/guest/v1",
+        "//internal/guest/tasklog",
         "//internal/support/guestconn",
         "//internal/support/wire",
         "//internal/support/wire/guestrules",

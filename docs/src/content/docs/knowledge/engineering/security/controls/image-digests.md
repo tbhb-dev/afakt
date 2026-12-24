@@ -6,7 +6,7 @@ sidebar:
 description: "afakt checks each image against a digest before every boot."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsmepnb18m6ytn926ab
 x-afakt-label: C10
 x-afakt-tested: partial
@@ -17,7 +17,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
     names: [Place, give, verify]
   - file: internal/adapter/outbound/vmimage/archive.go
-    names: [unpack]
+    names: [Unpack]
 x-afakt-requirements:
   - id: cached-copy
     text: The command replaces a cached part that doesn't match its digest with a new download.
@@ -27,7 +27,7 @@ x-afakt-requirements:
   - id: archive
     text: A downloaded VM archive that doesn't match its digest stops the launch.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/images_darwin_test.go#TestWrongDigestStopsLaunch
+      - test: internal/adapter/outbound/vmprovider/stage_test.go#TestWrongDigestStopsLaunch
         shows: stand-in
   - id: manifest
     text: A VM manifest that doesn't match its digest stops the launch.
@@ -70,4 +70,4 @@ It checks each cached part again on every use, and fetches a damaged one again. 
 
 ## Source files
 
-[`cache.go`](../../../../../../../../internal/adapter/outbound/vmimage/cache.go) and [`archive.go`](../../../../../../../../internal/adapter/outbound/vmimage/archive.go). `TestDamaged` in [`cache_test.go`](../../../../../../../../internal/adapter/outbound/vmimage/cache_test.go), `TestImageWrongDigest` in [`image_test.go`](../../../../../../../../internal/adapter/outbound/vmimage/image_test.go) and `TestWrongDigestStopsLaunch` in [`images_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/images_darwin_test.go) check them.
+[`cache.go`](../../../../../../../../internal/adapter/outbound/vmimage/cache.go) and [`archive.go`](../../../../../../../../internal/adapter/outbound/vmimage/archive.go). `TestDamaged` in [`cache_test.go`](../../../../../../../../internal/adapter/outbound/vmimage/cache_test.go), `TestImageWrongDigest` in [`image_test.go`](../../../../../../../../internal/adapter/outbound/vmimage/image_test.go) and `TestWrongDigestStopsLaunch` in [`stage_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stage_test.go) check them.

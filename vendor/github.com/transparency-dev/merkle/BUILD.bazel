@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "merkle",
+    srcs = ["hasher.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/transparency-dev/merkle",
+    importpath = "github.com/transparency-dev/merkle",
+    visibility = ["//visibility:public"],
+)

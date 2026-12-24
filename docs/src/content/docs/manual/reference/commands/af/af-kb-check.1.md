@@ -30,16 +30,19 @@ af-kb-check - find mistakes in knowledge base pages
 
 ```text
 af kb check [--base COMMIT] [--staged] [--all]
+            [--root DIR]
             [--json | --plain | --format FORMAT] [PAGE...]
 ```
 
 ## Description
 
-Checks the repository's knowledge base pages and reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk.
+Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appear in the test log.
 
-Each `PAGE` is an absolute path or a path relative to the current folder. The command still checks every page, then reports only findings on or related to the named pages. A path that doesn't name a page in the current or base view is an error. With no paths, it reports findings on every page.
+Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk.
 
-The report on standard output counts errors, advice, and pages checked. Text output groups findings by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
+Each `PAGE` is an absolute path or a path relative to the current folder. The command still checks every page, then reports only the findings that concern those pages. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
+
+The report goes to standard output, with the number of errors, advice, and checked pages. In text, the findings are in groups by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
 
 ## Options
 
@@ -48,6 +51,9 @@ The report on standard output counts errors, advice, and pages checked. Text out
 
 `--staged`
 : Check the files staged for the next commit instead of the files on disk.
+
+`--root DIR`
+: Check an unpacked source tree without Git or base checks. This mode also reads files that Git ignores. In a Git checkout, omit this option. Don't combine it with `--base` or `--staged`.
 
 `--all`
 : Show every finding, without the output limit.
@@ -64,20 +70,20 @@ The report on standard output counts errors, advice, and pages checked. Text out
 ## Rules
 
 `id.duplicate`
-: More than one page declares the same permanent ID (`x-afakt-id`). The finding names the other page. Assign a distinct ID to the newer page.
+: More than one page declares the same permanent ID (`x-afakt-id`). The finding shows the path of the other page. Assign a distinct ID to the newer page.
 
 `link.broken`
-: A link points to a missing page. Point it to an existing page. The rule checks local page links and site routes without a file extension. It ignores headings after `#`, links to other sites, and links to files that aren't pages.
+: A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites and to files that aren't pages.
 
 `relation.broken`
 : A relation in `x-afakt-relations` references a missing document. Update the relation to point to an existing document.
 
 `page.unreadable`
-: The page can't be read, has no frontmatter or invalid frontmatter, or is over 1 MiB. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
+: `af` can't read the page, or the page has no frontmatter or invalid frontmatter, or the file is empty or exceeds 1 MiB. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
 
 ## JSON output
 
-One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `findings_shown`, `findings_total`, `skipped_scopes`, and `findings`. When the output is cut short, the object also contains a `hint`. The error and advice counts include findings omitted by the output limit. Each finding has a `page`, a `rule`, a `level` (`error` or `advice`), a `key` for a frontmatter field if applicable, a `message`, a `fix`, a `value`, `allowed_values`, and `related` locations. When available, `line`, `column`, and `end` locate the problem, counting from 1. The end position is exclusive.
+One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `findings_shown`, `findings_total`, `skipped_scopes`, and `findings`. When the output is cut short, the object also contains a `hint`. The error and advice counts include findings omitted by the output limit. Each finding has a `page`, a `rule`, a `level` (`error` or `advice`), a `key` for a frontmatter field if applicable, a `message`, a `fix`, a `value`, `allowed_values`, and `related` locations. When available, `line`, `column`, and `end` locate the problem, counting from 1. The end position is exclusive. Unreadable pages without a source position have line 1 and column 1, with no end position.
 
 ## Exit status
 
@@ -88,11 +94,17 @@ One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `f
 : The report contains errors, or the check failed. Read the findings or the diagnostic to see what to fix.
 
 `2`
-: The check was interrupted.
+: Something interrupted the check, such as Ctrl+C.
 
 ## Examples
 
-Check every page before a commit.
+Check the knowledge base before a commit.
+
+```sh
+bazel test //docs:kb_check_test
+```
+
+Run the checker directly for a report.
 
 ```console
 $ af kb check --plain
@@ -102,7 +114,7 @@ docs/src/content/docs/manual/explanation/workloads/index.md
 error: findings: the check found errors
 ```
 
-Check findings that touch one page.
+Show the findings that concern one page.
 
 ```sh
 af kb check docs/src/content/docs/manual/explanation/workloads/index.md

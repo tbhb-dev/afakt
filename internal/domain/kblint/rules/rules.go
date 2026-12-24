@@ -109,7 +109,7 @@ func checkLinks(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 		}
 
 		target := path.Join(path.Dir(page.Path), file)
-		if strings.HasPrefix(target, docsRoot) && pageExtension(target) &&
+		if (strings.HasPrefix(target, docsRoot) && pageExtension(target) || kb.IsRecord(target)) &&
 			corpus.At(target) == nil {
 			emit(missing(target, link.Target, "", link.At))
 		}
@@ -173,6 +173,10 @@ func astroMatches(entry, route string) bool {
 		return strings.Trim(strings.TrimSuffix("/"+stem, "/index"), "/") == route
 	case strings.Contains(path.Base(stem), "["):
 		dir := path.Dir(stem)
+		// A rest parameter such as [...id] also matches the folder itself.
+		if strings.HasPrefix(path.Base(stem), "[...") && route == strings.TrimPrefix(dir, ".") {
+			return true
+		}
 
 		return route != "" && (dir == "." || strings.HasPrefix(route, dir+"/"))
 	default:

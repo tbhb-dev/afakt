@@ -224,6 +224,14 @@ func TestWorkloadEnd(t *testing.T) {
 	})
 }
 
+func TestTunnelWriteTimeout(t *testing.T) {
+	t.Parallel()
+
+	if got := new(llmproxy.Tunnel).WriteTimeout(); got != 5*time.Minute {
+		t.Error(got)
+	}
+}
+
 func TestConnectRefusals(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkcs7",
+    srcs = ["pkcs7.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/pki/pkcs7",
+    importpath = "github.com/sigstore/rekor/pkg/pki/pkcs7",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sassoftware/relic/v8/lib/pkcs7",
+        "//vendor/github.com/sigstore/rekor/pkg/pki/identity",
+        "//vendor/github.com/sigstore/sigstore/pkg/cryptoutils",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+    ],
+)

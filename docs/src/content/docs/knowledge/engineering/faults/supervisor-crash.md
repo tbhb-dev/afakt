@@ -6,8 +6,7 @@ x-afakt-id: 01maff46v6f0pv5as0hqastga2
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
@@ -19,19 +18,20 @@ x-afakt-tests:
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
     shows: stand-in
 x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [Serve, supervise]
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Lost, DiscardLost]
 ---
 
 # A workload's supervisor crashes
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 4 | 2 | 8, critical | Assumed | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 2 | 8, critical | Assumed | Stand in |
 
 Each workload has one supervisor process, which runs its virtual machine. If the supervisor crashes or something kills it, the virtual machine ends at once.
 

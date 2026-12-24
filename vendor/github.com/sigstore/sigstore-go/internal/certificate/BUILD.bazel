@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "certificate",
+    srcs = ["certificate.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/internal/certificate",
+    importpath = "github.com/sigstore/sigstore-go/internal/certificate",
+    visibility = ["//vendor/github.com/sigstore/sigstore-go:__subpackages__"],
+)

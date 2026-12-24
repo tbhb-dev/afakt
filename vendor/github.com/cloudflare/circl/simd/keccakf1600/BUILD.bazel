@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "keccakf1600",
+    srcs = [
+        "f1600x.go",
+        "f1600x2_arm64.go",
+        "f1600x2_arm64.s",
+        "f1600x4_amd64.go",
+        "f1600x4_amd64.s",
+        "f1600x4stubs_amd64.go",
+        "fallback.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/simd/keccakf1600",
+    importpath = "github.com/cloudflare/circl/simd/keccakf1600",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cloudflare/circl/internal/sha3",
+        "//vendor/golang.org/x/sys/cpu",
+    ],
+)
