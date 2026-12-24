@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -30,11 +31,13 @@ type database struct {
 	records           map[string]secret.Secret
 	entries           []secret.AuditEntry
 	insertErr, logErr error
+	readErr, listErr  error
 	writes            bool // The insert happens even though it fails.
 }
 
 func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
 	if d.insertErr == nil || d.writes {
+		record.CreatedAt = time.Unix(1, 0).UTC()
 		d.records[record.ID] = record
 	}
 
@@ -42,12 +45,28 @@ func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
 }
 
 func (d *database) ReadSecret(_ context.Context, id string) (secret.Secret, error) {
+	if d.readErr != nil {
+		return secret.Secret{}, d.readErr
+	}
+
 	record, found := d.records[id]
 	if !found {
 		return record, secret.ErrNotFound
 	}
 
 	return record, nil
+}
+
+func (d *database) ListSecrets(context.Context) ([]secret.Secret, error) {
+	var records []secret.Secret
+
+	for _, record := range d.records {
+		if record.State != secret.Deleted {
+			records = append(records, record)
+		}
+	}
+
+	return records, d.listErr
 }
 
 func (d *database) AppendSecretAudit(_ context.Context, entry secret.AuditEntry) error {
@@ -129,6 +148,117 @@ func (fix fixture) check(t *testing.T, items int, outputs ...any) {
 
 	if strings.Contains(all, madeUpValue) {
 		t.Errorf("output holds the value: %s", all)
+	}
+}
+
+func TestCheckNew(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		label             string
+		name, project     string
+		kind              secret.Type
+		state             secret.State
+		lock, store, list error
+		want              error
+	}{
+		{label: "taken", name: "claude", project: "p1", want: secret.ErrNameTaken},
+		{label: "different name", name: "other", project: "p1"},
+		{label: "different project", name: "claude", project: "p2"},
+		{label: "freed by deletion", name: "claude", project: "p1", state: secret.Deleted},
+		{label: "unknown type", kind: "password", want: secrets.ErrUnknownType},
+		{label: "invalid name", name: madeUpValue + "?", want: secret.ErrInvalidName},
+		{label: "lost lock", name: "claude", lock: port.ErrServerLockLost, want: port.ErrServerLockLost},
+		{label: "locked store", name: "claude", store: port.ErrSecretStoreLocked, want: port.ErrSecretStoreLocked},
+		{label: "list failure", name: "claude", list: errDown, want: errDown},
+	} {
+		fix := newFixture()
+		fix.lock.err, fix.database.listErr = test.lock, test.list
+		fix.values.Fail(test.store)
+
+		existing := secret.Secret{ID: "old", Name: "claude", ProjectID: "p1", Type: secret.GitHubAppKey}
+		existing.State = test.state
+		fix.database.records[existing.ID] = existing
+
+		kind := test.kind
+		if kind == "" {
+			kind = secret.ClaudeCodeOAuthToken
+		}
+
+		err := fix.service.CheckNew(t.Context(), secret.Secret{Name: test.name, ProjectID: test.project, Type: kind})
+		if !errors.Is(err, test.want) {
+			t.Errorf("%s: CheckNew() = %v, want %v", test.label, err, test.want)
+		}
+
+		if len(fix.database.entries) != 0 || len(fix.database.records) != 1 || fix.database.records[existing.ID] != existing {
+			t.Errorf("%s: CheckNew changed the database", test.label)
+		}
+
+		fix.values.Fail(nil)
+		fix.check(t, 0, err)
+	}
+}
+
+func ExampleService_CheckNew() {
+	ctx := context.Background()
+	fix := newFixture()
+	record := secret.Secret{ProjectID: "p1", Type: secret.ClaudeCodeOAuthToken, Name: "primary"}
+	record.State = secret.Ready
+
+	fmt.Println("Name check:", fix.service.CheckNew(ctx, record))
+
+	stored, err := fix.service.Create(ctx, "user", record, []byte(madeUpValue))
+	if err != nil {
+		fmt.Println(err)
+
+		return
+	}
+
+	fmt.Printf("Saved: %s (%s), timestamp present: %t\n", stored.Name, stored.State, !stored.CreatedAt.IsZero())
+	fmt.Println("Repeat name check:", fix.service.CheckNew(ctx, record))
+
+	// Output:
+	// Name check: <nil>
+	// Saved: primary (ready), timestamp present: true
+	// Repeat name check: secret name already exists in the project
+}
+
+func TestCreateReturnsStoredRecord(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		input, want secret.State
+		readErr     error
+	}{
+		{secret.Ready, secret.Ready, nil},
+		{"", secret.Unchecked, nil},
+		{secret.Missing, secret.Unchecked, nil},
+		{secret.Ready, secret.Ready, errDown},
+	} {
+		fix := newFixture()
+		fix.database.readErr = test.readErr
+		record := secret.Secret{Name: "claude", Type: secret.ClaudeCodeOAuthToken, Value: secret.Value{State: test.input}}
+		before := time.Now()
+
+		got, err := fix.service.Create(t.Context(), "user", record, []byte(madeUpValue))
+		if err != nil || got.State != test.want || got.CreatedAt.IsZero() {
+			t.Fatalf("Create(%q) = %+v, %v", test.input, got, err)
+		}
+
+		if test.readErr != nil && (got.CreatedAt.Before(before) || got.CreatedAt.After(time.Now())) {
+			t.Errorf("fallback CreatedAt = %v, want current time", got.CreatedAt)
+		}
+
+		stored := fix.database.records[got.ID]
+		if test.readErr != nil {
+			stored.CreatedAt = got.CreatedAt
+		}
+
+		if got != stored {
+			t.Errorf("Create(%q) = %+v, want %+v", test.input, got, stored)
+		}
+
+		fix.check(t, 1, got, err)
 	}
 }
 
