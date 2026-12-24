@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/containerd/containerd/v2/pkg/oci"
@@ -50,6 +51,27 @@ func TestCertificateFile(t *testing.T) {
 		err = writeCertificate(folder, nil)
 		if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
 			t.Error("without a certificate:", left, err)
+		}
+	}
+}
+
+// A certificate that's only there in part doesn't stay. The files behind the
+// links refuse the write, and the change of the mode, also for root.
+func TestCertificateCutOff(t *testing.T) {
+	t.Parallel()
+
+	for target, want := range map[string]error{
+		"/dev/full": syscall.ENOSPC, "/proc/self/comm": syscall.EPERM,
+	} {
+		parent := filepath.Join(t.TempDir(), "ca")
+		name := filepath.Join(parent, "afakt.pem")
+		err := errors.Join(os.Mkdir(parent, 0o700), os.Symlink(target, name))
+
+		failed := fillCertificate(parent, name, "a")
+		_, gone := os.Lstat(parent)
+
+		if err != nil || !errors.Is(failed, want) || !errors.Is(gone, os.ErrNotExist) {
+			t.Error(target, err, failed, gone)
 		}
 	}
 }
