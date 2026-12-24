@@ -241,7 +241,7 @@ Each worker has a cache in a folder. It isn't a registry. Only the worker writes
 
 To add a credential to a request, the host [ends the encryption itself](network-credentials.md). Programs in the container then see a certificate from the workload's own certificate authority. Without that authority in the program's trust list, connections fail.
 
-**Each boot of a workload creates a fresh authority.** The supervisor generates it and keeps the key in memory only. [Workload identity](identity.md) describes it. Boot files deliver the public certificate to the guest. Images never embed it, because each boot uses a different authority.
+**Each boot of a workload creates a fresh authority.** The supervisor generates it and keeps the key in memory only. [Workload identity](identity.md) describes it. The host sends the public certificate in [`container.create`](vm-control-api.md#containers), and not in the boot files. Images never embed it, because each boot uses a different authority.
 
 Different programs check different certificate paths. Before a container starts, the guest agent prepares each location:
 
@@ -253,7 +253,7 @@ Different programs check different certificate paths. Before a container starts,
 | `~/.pki/nssdb` | Creates the database without a password, and adds the certificate with the trust `C,,`. That has to happen before a browser starts, or the browser prompts for a password | Chromium, which ignores the list of the system |
 | A copy of Java's `cacerts` | Adds the certificate, if the image has Java. `JAVA_TOOL_OPTIONS` points to the copy, with `-Djavax.net.ssl.trustStore` | Java. Nobody has tested it in a guest yet |
 
-These files are in memory, in the guest's `/run/afakt/ca`, so the image itself doesn't change. Chromium's database is the exception. It's in the home folder, which stays after a `stop` and a [suspend](lifecycle.md), while the next boot has another authority. For that reason, the guest agent replaces the certificate there at each start (proposed). If an image has no list, it gets a new file at the usual path.
+Before it creates the container, the guest writes `/.afakt/ca/afakt.pem` to the scratch disk, which is new for each boot. The container has that folder read-only. As the other files are in memory, in the guest's `/run/afakt/ca`, the image itself doesn't change. Chromium's database is the exception. It's in the home folder, which stays after a `stop` and a [suspend](lifecycle.md), while the next boot has another authority. For that reason, the guest agent replaces the certificate there at each start (proposed). If an image has no list, it gets a new file at the usual path.
 
 The guest agent sets these variables for each task:
 
@@ -300,7 +300,7 @@ The guest agent sets these variables for each task:
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |
 | Layers, toolchain snapshots | None |
-| Certificates | Only the ones of the image. The host doesn't end encryption yet |
+| Certificates | Only the ones of the image. The guest can write `/.afakt/ca/afakt.pem`, but the host doesn't send a certificate or end encryption yet |
 
 [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the path of the image today.
 
