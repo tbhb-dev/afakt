@@ -1,0 +1,18 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { InferGetStaticPropsType } from "astro"
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import RuleTopic from "../../../../components/RuleTopic.astro"
+import { topic, topicHeadings, topicPaths } from "../../../../records/rules"
+
+export async function getStaticPaths() {
+  return (await topicPaths("design")).map(({ path, entry }) => ({ params: { topic: path }, props: { entry } }))
+}
+const { entry } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
+const section = await topic(entry)
+---
+<StarlightPage frontmatter={{ type: "Rules", title: section.title, description: section.description, "x-afakt-rules-status": section.state }} headings={topicHeadings(section)}>
+  <RuleTopic topic={section} />
+</StarlightPage>

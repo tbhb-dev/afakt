@@ -20,5 +20,13 @@
   {"name": "missing #Common", "want": "#Common or #Record", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}\nrecords: {}\n#Record: {}"}},
   {"name": "missing #Record", "want": "#Common or #Record", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}\nrecords: {}\n#Common: {}"}},
   {"name": "missing generic", "want": "generic", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\npages: {Index: {}, Standard: {}}\nrecords: {}"}},
-  {"name": "incomplete page entry", "want": "pages.Bad", "set": {"docs/cue/b.cue": "package docs\npages: Bad: nope"}}
+  {"name": "incomplete page entry", "want": "pages.Bad", "set": {"docs/cue/b.cue": "package docs\npages: Bad: nope"}},
+  {"name": "unknown rule", "want": "docs/cue/b.cue:2:17: @rule(\"fault.wrong\") names no schema rule", "set": {"docs/cue/b.cue": "package docs\n#Record: {a?: 1 @rule(\"fault.wrong\")}"}},
+  {"name": "rule of another check", "want": "@rule(\"link.broken\") names no schema rule", "set": {"docs/cue/b.cue": "package docs\n#Common: {a?: 1 @rule(\"link.broken\")}"}},
+  {"name": "two rules", "want": "names no schema rule", "set": {"docs/cue/b.cue": "package docs\n#Common: {a?: 1 @rule(\"page.bad-value\",\"threat.wrong-risk\")}"}},
+  {"name": "rule at a nested key", "want": "b.cue:2:", "set": {"docs/cue/b.cue": "package docs\n#Common: {a?: {b?: 1 @rule(\"page.bad-value\")}}"}},
+  {"name": "rule at a mapping", "want": "top-level key", "set": {"docs/cue/b.cue": "package docs\n#Common: {a?: {@rule(\"page.bad-value\")}}"}},
+  {"name": "rule in the outline", "want": "top-level key", "set": {"docs/cue/b.cue": "package docs\npages: Fault: outline: preamble: [] @rule(\"page.bad-value\")"}},
+  {"name": "rule behind a condition", "want": "top-level key", "set": {"docs/cue/b.cue": "package docs\npages: Fault: {frontmatter: _, if frontmatter.title != _|_ {frontmatter: title: _ @rule(\"page.bad-value\")}}"}},
+  {"name": "second rule at a key", "want": "the only one", "set": {"docs/cue/b.cue": "package docs\n#Validated: {\"x-afakt-validation\"?: _ @rule(\"page.bad-value\")}"}}
 ]

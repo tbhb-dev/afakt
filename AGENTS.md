@@ -59,6 +59,7 @@ Keep credentials and private infrastructure details out of this public repositor
 - Build with `bazel build //...` and test with `bazel test //...`.
 - Check the knowledge base with `bazel test //docs:kb_check_test`.
 - After a change under `docs/src`, Claude Code and Antigravity show an answer that starts with `af kb check`. It covers only what that command checks. If there's no answer, or it says that the check failed, nothing has checked the change yet. Run `bazel test //docs:kb_check_test`. A slow command, a missing program, or an untrusted hook can cause that.
+- Find pages and records by type, tag, or ID with `bazelisk run //cmd/af -- kb query type:Policy`.
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
 - Check a branch before pushing with `bazelisk run //cmd/af -- pr check`. The `pre-push` hook runs it without the two slow Go linters.
@@ -69,7 +70,7 @@ afakt has no backwards compatibility code. A change replaces the old way everywh
 
 ## Standards
 
-Repository rules live in `docs/src/rules/`, one YAML file per topic. Run `grep -r '^description:' docs/src/rules` to find topics. Topics still in Markdown live under [Engineering Rules](docs/src/content/docs/knowledge/engineering/rules/) and [Design Rules](docs/src/content/docs/knowledge/design/rules/). Follow the [Go layout standard](docs/src/rules/engineering/go/layout.yaml) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
+Repository rules live in `docs/src/rules/`, one YAML file per topic. Run `grep -r '^description:' docs/src/rules` to find topics. Follow the [Go layout standard](docs/src/rules/engineering/go/layout.yaml) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
 
 ## Commits and pull requests
 
