@@ -7,8 +7,8 @@ x-afakt-id: 01majwd6bpfk7txcd2p4b2qxbe
 x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: Linux
-  fact: allows the first process of a PID namespace to ignore each signal that it has no handler for
+  fact: allows the first process of a PID namespace to ignore each signal that it has no handler for, except `KILL` and `STOP` from outside
 x-afakt-consequence: A container's main program without a handler for `TERM` ignores a request to stop. Only `KILL` from outside ends it, and then every process in the container ends.
 x-afakt-platforms:
   - Linux
-x-afakt-look-again: A new version of `runc` or `containerd`
+x-afakt-look-again: A change to PID namespaces in Linux

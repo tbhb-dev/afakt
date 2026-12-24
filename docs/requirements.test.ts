@@ -3,6 +3,8 @@
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 import { resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
 import { matches, read, write } from "./src/records/filter.ts"
@@ -31,12 +33,16 @@ const filter = { q: "a b", from: ["Need", "Threat"], status: ["draft"] }
 assert.deepEqual(read(write(filter)), filter)
 assert.equal(write({ ...all, q: "  " }), "")
 
-const link = (url: string) => resolveLink(url, new URL("file:///repo/docs/src/content/docs/a/b.md"), "/repo/docs/src/content/docs", "/", parse)
+// The real docs folder, because the address of a system's page comes from its file.
+const content = resolve("docs/src/content/docs")
+const link = (url: string) => resolveLink(url, pathToFileURL(`${content}/a/b.md`), content, "/", parse)
 assert.equal(link("../../../requirements/own-machine.yaml"), "/knowledge/engineering/requirements/own-machine/")
 assert.equal(link("../../../requirements/supervisor/own-machine.yaml"), "/knowledge/engineering/requirements/supervisor/own-machine/")
 assert.equal(link("../../../needs/easy-to-run.yaml"), "/knowledge/product/needs/#easy-to-run")
 assert.equal(link("../../../constraints/macos-unix-socket-path.yaml"), "/knowledge/engineering/constraints/#macos-unix-socket-path")
-assert.match(link("../../../systems/afakt.yaml")!, /^https:\/\/github\.com\//)
+assert.equal(link("../../../systems/afakt.yaml"), "/knowledge/engineering/systems/")
+assert.equal(link("../../../systems/run-command.yaml"), "/knowledge/engineering/systems/command-line-tool/workload-commands/run-command/")
+assert.match(link("../../../records/sentences.yaml")!, /^https:\/\/github\.com\//)
 
 // Every kind of link that a requirement can come from.
 const file = "src/requirements/supervisor/own-machine.yaml"

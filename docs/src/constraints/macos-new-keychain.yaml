@@ -7,7 +7,7 @@ x-afakt-id: 01majwd6cdexzvn2neqprvp38g
 x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: macOS
-  fact: requires an app bundle with a provisioning profile to use the data protection keychain
+  fact: requires a provisioning profile in an app-like bundle to use the data protection keychain
 x-afakt-consequence: A command-line program without a bundle can only use the older file-based keychain.
 x-afakt-platforms:
   - macOS
