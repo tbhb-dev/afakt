@@ -57,7 +57,7 @@ func (s *store) Put(ctx context.Context, key string, value []byte) error {
 		if err == nil {
 			err = s.driver.Put(ctx, key, item)
 			if ctx.Err() != nil {
-				s.log.WarnContext(ctx, "secret write ended after its call", "key", key, "error", err)
+				s.log.WarnContext(ctx, "secret write ended late", "key", key, "error", err)
 			}
 		}
 
