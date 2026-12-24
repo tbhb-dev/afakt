@@ -7,7 +7,7 @@ sidebar:
 description: Create, use, list, view, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code

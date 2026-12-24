@@ -7,7 +7,7 @@ sidebar:
   order: 0
 tags: [faults]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 # Faults
