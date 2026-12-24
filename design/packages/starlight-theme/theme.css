@@ -72,6 +72,7 @@
 
   --sl-content-width: var(--afakt-docs-content-width);
   --sl-content-pad-x: var(--afakt-docs-content-pad-x);
+  --page-pad-y: var(--afakt-docs-content-pad-y);
   --sl-content-gap-y: var(--afakt-docs-content-gap-y);
   --sl-content-margin-inline: 0;
   --sl-nav-height: var(--afakt-docs-nav-height);
@@ -242,7 +243,6 @@ main > .content-panel:has(> .sl-container:empty) + .content-panel {
     /* token-check: allow The viewport height below the navigation bar, as in Starlight. */
     max-height: calc(100vh - var(--sl-nav-height));
     overflow-y: auto;
-    scrollbar-width: none;
   }
 
   .right-sidebar-panel {
@@ -295,7 +295,7 @@ main > .content-panel:has(> .sl-container:empty) + .content-panel {
 }
 
 .content-panel {
-  padding: var(--afakt-docs-content-pad-y) var(--afakt-docs-content-pad-x);
+  padding: var(--page-pad-y) var(--sl-content-pad-x);
 }
 
 /* Trim the title's line box to cap height and baseline, so the padding shows
@@ -399,6 +399,17 @@ starlight-theme-select select {
 
 /* token-check: allow Matches Starlight's 50rem breakpoint for showing the search label. */
 @media (width < 50rem) {
+  :root {
+    --page-pad-y: var(--afakt-space-24);
+    --sl-content-pad-x: var(--afakt-space-16);
+  }
+
+  /* The button gets a row of its own, because a narrow block has no room beside the code. */
+  .expressive-code .copy {
+    position: static;
+    justify-content: end;
+  }
+
   .search-sr-only {
     position: absolute;
     overflow: hidden;
@@ -520,6 +531,16 @@ starlight-tabs .tab > [role="tab"] {
 /* Running text keeps to the prose measure; tables, code and figures use the full content width. */
 .sl-markdown-content > :is(p, ul, ol, dl, blockquote, h2, h3, h4, h5, h6, .sl-heading-wrapper, .starlight-aside, details) {
   max-width: var(--afakt-docs-content-prose);
+}
+
+/* A diagram on its own line isn't running text, so it fills the content width. */
+.sl-markdown-content > p:has(> :is(a[data-lightbox], .diagram):only-child) {
+  max-width: none;
+}
+
+.sl-markdown-content > p > a[data-lightbox]:only-child img {
+  width: 100%;
+  height: auto;
 }
 
 /* Starlight's padding centers the icon only in a button of its own size.
