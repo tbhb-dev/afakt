@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b31qfb099t14mr1mbnj0
 x-afakt-process-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:09:23Z"
+  at: "2026-12-24T04:00:04Z"
 sidebar:
   label: Overview
   order: 0
@@ -43,7 +43,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 
 ## What comes out
 
-- [Fault pages](../../engineering/faults/index.md), one for each failure condition.
+- [Fault pages](/knowledge/engineering/faults/), one for each failure condition.
 - Issues for defects, and for handling that someone should build.
 - Tests that cause a fault and check what happens.
 
