@@ -6,7 +6,7 @@ title: TypeScript service standard
 description: Request-serving TypeScript runs as Cloudflare Workers with typed bindings and a checked deploy path.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # TypeScript service standard
@@ -49,7 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [TypeScript security standard](security.md)
 - [TypeScript observability standard](observability.md)
