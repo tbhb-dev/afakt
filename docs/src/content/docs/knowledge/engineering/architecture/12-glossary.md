@@ -1,5 +1,5 @@
 ---
-description: The terms the architecture pages use, what each one means and what it's not.
+description: Definitions of architecture terms that still need their own pages.
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -18,7 +18,7 @@ sidebar: {order: 12}
 
 # 12. Glossary
 
-These are the terms the architecture pages use. Where two terms are easy to confuse, the entry says what the term isn't.
+See [Terms](/knowledge/terms/) for entries that have their own pages. The remaining entries are below.
 
 ## Processes and binaries
 
@@ -62,13 +62,10 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | work key | The caller's name for a piece of work. A project allows one live launch per work key, and the dispatcher refuses a second as `twin`. |
 | agent launcher | The workflow that prepares the workspace, then provisions the workload and runs the harness. Afterward it collects the result and cleans up. |
 | agent session | The agent's conversation, made up of its state, the harness's session ID, and its transcript. A session can continue after its launch ends. A launch can run more than one session, one at a time. |
-| ACP | The Agent Client Protocol, which drives an agent harness. afakt is the one ACP client of each session. People and other clients attach through afakt. |
 | ACP adapter | The harness's own ACP agent, running in a workload container. |
 | session owner | The one `afakt server` that holds a session's ACP client. It appends the transcript and fences writer actions. |
 | attach | Connecting a client to an agent session over one WebSocket, which replays the transcript from a cursor and then follows it live. |
 | attach envelope | One transcript event, `{seq, session, epoch, kind, payload}`. `seq` is the attach cursor. |
-| writer lease | The right, over one attach connection, to prompt, cancel and answer permission requests in a session. Not the owner lease. |
-| owner lease | A server's time-limited claim on a session, which lets another server take over when it lapses. Not the writer lease. |
 
 ## Workloads, workspaces, and images
 
@@ -86,8 +83,6 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | park | Saving a workspace's writable disks, encrypted, and ending its workload. |
 | park delay | How long a workspace's workload has had no running launch before afakt parks it: 5 minutes by default (proposed). |
 | resume | Attaching a parked workspace to a new workload. |
-| guest image | The image a workload guest boots from: kernel, init, and root disk. afakt builds and signs it. Not a workload image. |
-| workload image | The container image a workload container runs. Not a guest image. |
 
 ## Links, identity, and traffic
 
@@ -95,13 +90,11 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | --- | --- |
 | hop | A workload guest's one authenticated connection to its workload supervisor, which ends in `afakt-workload-proxy`: TLS 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
 | supervisor link | The mutually authenticated HTTP/2 connection from a workload supervisor to the server. Control, tunnels, and gateway requests run over it. |
-| link generation | A counter in the link registry that each link's hello raises. The server holding the older count closes its copy (proposed). |
 | worker link | The mutually authenticated gRPC connection from a worker to the server. Enrollment, the version handshake, and certificate renewal run over it. |
 | control stream | The full-duplex `POST /v1/control` stream on the hop or the supervisor link. It uses JSON-RPC 2.0. |
 | tunnel | A separate HTTP/2 POST stream for one exec, port connection, ACP relay or transfer, opened by the dialing peer on request. |
 | task log | The event file in the guest for one task. Writers append to it and never rewrite it, and a tunnel replays from it after a drop. |
 | launch binding | How the server attributes a stream to the running agent launch, from its own records, when the stream opens. |
-| SPIFFE Verifiable Identity Document (SVID) | A document that afakt issues as an X.509 SVID certificate from its own certificate authority to servers, workers, and workload supervisors. |
 | trust domain | The SPIFFE namespace of one afakt deployment. It's set once and never renamed. |
 | trace ID | The W3C trace ID that joins a request's records, spans, logs, and errors. Responses return it in `Afakt-Trace-Id`. |
 | fencing token | A number that rises whenever an authority changes hands. Every write includes it. A stale holder's writes fail. Owner epochs, writer epochs, and generations are fencing tokens. |

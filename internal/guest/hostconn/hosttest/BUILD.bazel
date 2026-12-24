@@ -15,7 +15,10 @@ go_library(
 
 go_test(
     name = "hosttest_test",
-    srcs = ["host_test.go"],
+    srcs = [
+        "host_test.go",
+        "tunnel_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
