@@ -73,7 +73,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The same rule as `af pr coverage`, with the coverage that those tests wrote. It takes the lines of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server` as covered, because CI also tests these packages with Postgres. CI decides their coverage.
 
 `Go formatting`
-: The formatters that `.golangci.yml` turns on, for the changed Go files.
+: The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.
 
 `linters and formatting`
 : `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.

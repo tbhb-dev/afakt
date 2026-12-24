@@ -162,7 +162,7 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 // path of each file that still exists.
 func (c *checker) packages(ctx context.Context, base string) ([]string, error) {
 	out, err := c.read(ctx, "git", "diff", "-z", "--name-only", "--no-renames", base, "--",
-		"*.go", ":(exclude)vendor/", ":(exclude)rules/", ":(exclude,glob)**/testdata/**")
+		"*.go", ":(exclude)vendor/", ":(exclude)rules/")
 
 	var found []string
 
