@@ -68,7 +68,7 @@ These come on top of the fields that each page in the knowledge base has. The sc
 A fault belongs to the system whose code gives the [response](#responses), or would have to if the response is `none`. If more than one does, choose the lowest system that contains them all.
 
 - **Inside afakt:** when a [supervisor crashes](../../engineering/faults/supervisor-crash.md), `exec`, `shell`, and `delete` have to deal with it. The fault belongs to the workload commands, and not to the supervisor.
-- **Outside afakt:** when [the Mac's disk fills up](../../engineering/faults/mac-disk-full.md), `create` could refuse to start, and a running supervisor could warn. Only afakt as a whole contains both.
+- **Outside afakt:** when [the Mac's disk fills up](../../engineering/faults/mac-disk-full.md), `create` refuses to start, and a running supervisor could warn. Only afakt as a whole contains both.
 
 Leave out a system that only passes on an error. Leave out code that nothing starts yet too, unless the fault is dormant.
 

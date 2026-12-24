@@ -46,8 +46,9 @@ type Task struct {
 // ended.
 //
 // It sends the output until its log ends, and then the exit code. If the log
-// failed, there's no exit code, so that the host knows that output is lost. The
-// position in the tunnel has no effect. Input goes to the process until the
+// failed, the host still gets what was left in it, and then the end of the stream
+// without an exit code, so that it knows that output is lost. The position in the
+// tunnel has no effect. Input goes to the process until the
 // host ends the stream or the process ends.
 //
 // The caller starts this after answering the call, with a tunnel-lifetime
@@ -107,20 +108,24 @@ func (s *Session) serveOutput(
 		cancel()
 	}()
 
-	err = sendOutput(ctx, reader, send, process)
-	if err != nil {
-		return err
-	}
+	failure := sendOutput(ctx, reader, send, process)
 
-	// Deliver EOF after the status and wait for the host to finish the stream.
+	reader.Close() // The log waits for a reader, and the host can take long.
+
+	// net/http can still have output to send. So deliver EOF after it, also after a
+	// failure, and wait for the host to finish the stream. The end of ctx ends that.
 	_ = send.Close()
 
 	err = <-ended
-	if err != nil {
-		return fmt.Errorf("finish exec tunnel: %w", err)
-	}
 
-	return nil
+	switch {
+	case failure != nil:
+		return failure
+	case err != nil:
+		return fmt.Errorf("finish exec tunnel: %w", err)
+	default:
+		return nil
+	}
 }
 
 func sendOutput(ctx context.Context, reader *tasklog.Reader, send net.Conn, process Process) error {

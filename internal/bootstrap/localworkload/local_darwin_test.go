@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,6 +24,54 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+
+// With the variable set, a copy of this test only names its supervisor. It never
+// runs the tests again.
+func TestMain(m *testing.M) {
+	if _, ok := os.LookupEnv(askSupervisor); !ok {
+		os.Exit(m.Run())
+	}
+
+	local, err := provider(context.Background())
+	if err != nil {
+		_, _ = os.Stderr.WriteString(err.Error())
+
+		os.Exit(1)
+	}
+
+	_, _ = os.Stdout.WriteString(local.Binary)
+}
+
+// The command is a link through another one, and no supervisor is beside it.
+func TestSupervisorOfInstalledVersion(t *testing.T) {
+	t.Parallel()
+
+	root, rootErr := filepath.EvalSymlinks(t.TempDir())
+	version, command := filepath.Join(root, "versions", "v1"), filepath.Join(root, "bin", "afakt")
+
+	self, selfErr := os.Executable()
+	program, readErr := os.ReadFile(filepath.Clean(self))
+
+	//nolint:gosec // A program has to be executable.
+	err := errors.Join(rootErr, selfErr, readErr,
+		os.MkdirAll(version, 0o700), os.Mkdir(filepath.Dir(command), 0o700),
+		os.WriteFile(filepath.Join(version, "afakt"), program, 0o700),
+		os.Symlink(version, filepath.Join(root, "current")),
+		os.Symlink(filepath.Join(root, "current", "afakt"), command))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	child := exec.CommandContext(t.Context(), command) //nolint:gosec // The test's own copy.
+	child.Env = []string{askSupervisor + "=1", "HOME=" + root}
+
+	out, err := child.CombinedOutput()
+	if err != nil || string(out) != filepath.Join(version, "afakt-workload") {
+		t.Errorf("the supervisor is %q: %v", out, err)
+	}
+}
 
 func TestFolders(t *testing.T) {
 	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
@@ -123,12 +172,17 @@ func TestUnknownWorkload(t *testing.T) {
 
 // A failed start that left files names the command that deletes them.
 func TestCreateReportsFilesLeft(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
+	t.Parallel()
 
-	var workloadID string
+	var (
+		local      vmprovider.Provider
+		workloadID string
+	)
 
-	_, err := create(t.Context(), "", nil,
+	local.Assets = t.TempDir()
+
+	// create would first ask for the free space of this Mac.
+	_, err := start(local, "", nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -172,7 +226,7 @@ func TestCreateRefusesOption(t *testing.T) {
 func TestCreateRefusesBadImage(t *testing.T) {
 	t.Parallel()
 
-	_, err := (Workloads{}).Create(t.Context(), "user:hunter2@example.invalid/repo:tag", nil)
+	_, err := resolveImage("user:hunter2@example.invalid/repo:tag", t.TempDir())
 	if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), "hunter2") {
 		t.Fatalf("unexpected error: %v", err)
 	}

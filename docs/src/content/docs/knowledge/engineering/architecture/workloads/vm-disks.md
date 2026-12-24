@@ -335,13 +335,12 @@ A local workload has four disks: base, scratch, work, and the image. [Storage in
 
 ## Open questions
 
-The first five come from the proposal for [workload storage](../../../rfcs/0001-workload-storage/index.md), which also explains the alternatives. This page assumes a yes answer to each.
+The first four come from the proposal for [workload storage](../../../rfcs/0001-workload-storage/index.md), which also explains the alternatives. This page assumes a yes answer to each.
 
 - **Does the guest get a system disk of its own?** Recommendation: yes. It's the only option that covers each way in which a container can fill a disk. A disk for `/tmp` alone doesn't, and the guest's own files in memory would use up the memory of the workload.
 - **Do all sizes go into `resources.disks`, with `--disk NAME=SIZE`?** Recommendation: yes.
 - **Do sizes round up to powers of two?** Recommendation: yes. Otherwise, each odd size needs a template of its own.
 - **Are 32, 16, and 16 GiB good defaults for workspace, home, and scratch?** Recommendation: yes, until there are measurements. The number that counts is the largest home folder of a real project, doubled.
-- **Does `create` refuse below 10 GiB of free space on the host?** Recommendation: yes. The number is a guess too.
 - **Does the encrypted form of a chunk stay the same when its content does?** Recommendation: yes, as described. With random nonces, nobody could see which parts changed, but afakt would send the whole disk each time.
 - **Does a worker refuse to start with unencrypted swap?** Recommendation: yes, with a setting to accept it. A warning would come too late, because the key could already be on the disk.
 - **Do warm machines get their scratch disk at boot?** containerd and the services of add-ons start then, and need their folders on it. Recommendation: yes, in the default size, as described. The other way is to start them late, after the disk has arrived. A machine from the pool would then be less ready, and the guest agent would have to hold back services.

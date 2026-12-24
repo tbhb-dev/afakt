@@ -30,7 +30,7 @@ export default {
 export const Expanded = { args: { defaultCollapsed: false } }
 export const Collapsed = { args: { defaultCollapsed: true } }
 export const WithAlarms = () => (
-  <AppShell counts={{ 'Active alarms': 3, Shelved: 1, 'Suppressed by design': 0, 'Out of service': 2, Disabled: 0 }}>
+  <AppShell counts={{ now: 1, today: 2 }}>
     <p className="muted">No issues assigned to you.</p>
   </AppShell>
 )

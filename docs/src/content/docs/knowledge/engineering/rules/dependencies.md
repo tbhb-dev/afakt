@@ -25,7 +25,7 @@ Use this standard to choose a third-party dependency, and to make sure that each
 
 ## Scope
 
-This standard applies to every package manager, toolchain pin, GitHub Actions reference, and container image in this repository. Language standards add rules for their own ecosystem, such as the [Go standard](go/index.md) for `go.mod` and `go.sum`.
+This standard applies to every package manager, toolchain pin, GitHub Actions reference, and container image in this repository. Language standards add rules for their own ecosystem, such as the [Go standard](../../../../../rules/engineering/go.yaml) for `go.mod` and `go.sum`.
 
 The rules for choosing have two levels of strictness:
 
@@ -102,7 +102,7 @@ These dependencies miss a rule, and stay for the reason given.
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Known vulnerabilities standard](vulnerabilities.md)
 - [Security standard](security.md)
-- [Go standard](go/index.md)
-- [Go boundaries standard](go/boundaries.md)
-- [Go security standard](go/security.md)
+- [Go standard](../../../../../rules/engineering/go.yaml)
+- [Go boundaries standard](../../../../../rules/engineering/go/boundaries.yaml)
+- [Go security standard](../../../../../rules/engineering/go/security.yaml)
 - [Repository instructions](../../../../../../../AGENTS.md)

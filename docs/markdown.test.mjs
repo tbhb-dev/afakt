@@ -90,7 +90,9 @@ Keep this.
 
 <TermHelp term="Run" definition="One attempt" />
 
-<AlarmBadge priority={1} count="1 alarm" cause="Full" />
+<AlarmBadge level="now" state="open" /> Disk full
+
+<AlarmBadge level="today" state="shelved" /> Key expires
 
 <IconButtonName label="Retry" />
 
@@ -117,7 +119,7 @@ for (const expected of [
   "> **Start here**", "> Read this.", "> Warning", "> Keep this.", "**First**", "1. Install", "2. Run",
   "**Guide**", "Read on.", "[Next](https://example.org/docs/next) — Learn more",
   "**Choose**", "**Do**", "**Save**", "**Don’t**", "guided={false}", "Run — One attempt",
-  "P1 · 1 alarm · Full", "Retry", "[Home](https://example.org/home)", "![Photo](https://example.org/assets/photo.png)",
+  "Now · Open Disk full", "Today · Shelved Key expires", "Retry", "[Home](https://example.org/home)", "![Photo](https://example.org/assets/photo.png)",
   "```d2\na -> b", "```d2\nc -> d", "function ButtonPrimary", "`primary`", "`space.",
 ]) assert.ok(result.includes(expected), expected + "\n" + result.slice(0, 900))
 assert.doesNotMatch(result, /\?raw|<Example|<Aside|<Card/)

@@ -63,8 +63,12 @@ func TestMacStore(t *testing.T) {
 		for override, want := range map[string]string{
 			"": support + "/run", moved: moved + "/run", "relative": "relative/run",
 		} {
+			// Only an absolute folder gets the socket for supervisors.
+			link := map[bool]string{true: want + "/link.sock"}[filepath.IsAbs(want)]
+
 			got, err := load(file, override)
-			if err != nil || got.Store != want || got.Runtime != support+"/run" {
+			if err != nil || got.Store != want || got.Link != link ||
+				got.Runtime != support+"/run" {
 				t.Errorf("file %q, override %q: %+v, %v", file, override, got, err)
 			}
 		}
@@ -86,7 +90,8 @@ func TestMacLocalFolders(t *testing.T) {
 	support := filepath.Join(home, macUserDir)
 
 	got, err := config.LocalFolders(t.Context(), lookup)
-	if err != nil || got.State != support+"/state" || got.Runtime == support+"/run" {
+	if err != nil || got.State != support+"/state" || got.Runtime == support+"/run" ||
+		got.Link != support+"/run/link.sock" {
 		t.Errorf("local workloads: %+v, %v", got, err)
 	}
 }
@@ -103,12 +108,12 @@ func TestMacNoHome(t *testing.T) {
 	}
 
 	got, err := config.ResolveFolders(lookup, "")
-	if err != nil || got.Store != "" || got.Runtime != "" {
+	if err != nil || got.Store+got.Runtime+got.Link != "" {
 		t.Errorf("no home: %+v, %v", got, err)
 	}
 
 	got, err = config.ResolveFolders(lookup, "/from-file")
-	if err != nil || got.Store != "" {
+	if err != nil || got.Store+got.Link != "" {
 		t.Errorf("no home, assets from a file: %+v, %v", got, err)
 	}
 
