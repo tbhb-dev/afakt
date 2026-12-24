@@ -62,13 +62,13 @@ This standard covers macOS, Linux, and Windows. The configuration loader alone r
 | `configuration-029` | `must` | Allow a raw secret in the environment only when the registry marks the name as raw and records why. The first exception is `AFAKT_TOKEN` for CI jobs that can't share a file. | Child processes can inherit credentials from the environment. | Pull request review and golden file `environment` |
 | `configuration-030` | `must` | Reject credentials in URL settings in every layer before merging. | A URL can expose credentials wherever the tool displays the setting. | Pull request review and golden file `rejection` |
 
-For rules `configuration-003` and `configuration-004`, Windows paths denote known folders. Call `SHGetKnownFolderPath` with `FOLDERID_ProgramData`, `FOLDERID_RoamingAppData`, and `FOLDERID_LocalAppData` respectively. Ignore the corresponding environment variables and all `XDG_*` variables. A roaming profile can point to a network share. Keep the defaults for disks under local application data. Explicit paths in `AFAKT_CONFIG` and `storage.assets` take precedence.
+For rules `configuration-003` and `configuration-004`, Windows paths denote known folders. Call `SHGetKnownFolderPath` with `FOLDERID_ProgramData`, `FOLDERID_RoamingAppData`, and `FOLDERID_LocalAppData` respectively. Ignore the corresponding environment variables and all `XDG_*` variables. A roaming profile can point to a network share. Keep the defaults for disks under `FOLDERID_LocalAppData`. Explicit paths in `AFAKT_CONFIG` and `storage.assets` take precedence.
 
 **Retired IDs (never reused):** none.
 
 ### Linux directories
 
-Ignore relative XDG paths. Create missing directories with mode `0700`. An explicit `storage.assets` selects the workload directory. Rule `configuration-013` still applies.
+Ignore a relative path in an `XDG_*` variable. Create missing directories with mode `0700`. An explicit `storage.assets` selects the workload directory. Rule `configuration-013` still applies.
 
 | Contents | Directory | Default |
 | --- | --- | --- |
@@ -82,23 +82,23 @@ For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY
 
 ## How it's checked
 
-The registry, its lint test, and the new golden files don't exist yet. Work on tbhb-dev/afakt#569 will add them.
+The registry, its lint test, and the new golden files don't exist yet, and come with the work on tbhb-dev/afakt#569.
 
 Each golden file runs in a hermetic home with its own environment and scratch worktrees. It gives every layer a distinct value for one repository-safe key, then saves the value, the layer, and the normalized source. Removing the higher layer of an adjacent pair must bring back the lower layer's origin.
 
 Run the precedence cases for each process. Put conflicting values in layers 4 to 6 and verify that only the client sees them.
 
-The registry lint test must reject environment reads outside the loader, reads of names missing from the registry, and unregistered `AFAKT_*` literals in Go source outside tests. Check each registry entry against the table for a unique name, kind, and owner.
+The registry lint test must reject environment reads outside the loader and reads of names missing from the registry, as well as unregistered `AFAKT_*` literals in Go source outside tests. Check each registry entry against the table for a unique name, kind, and owner.
 
 Test raw secrets in configuration files and in the environment, including the `AFAKT_TOKEN` exception. Check that credentials in a URL fail even when a later layer replaces it.
 
 ### Environment names
 
-The first column lists the names that afakt reads on `main`. A dash means it doesn't read that name today. The remaining columns describe the registry. A new name replaces the old one without an alias.
+The first column lists the names that afakt reads on `main`. `None` means it doesn't read that name today. The remaining columns describe the registry. A new name replaces the old one without an alias.
 
-For a key binding, uppercase the key, replace dots with underscores, and add the prefix `AFAKT_`. Append `_FILE` for a secret file.
+For a key binding, uppercase the key, replace each dot with `_`, and add the prefix `AFAKT_`. Append `_FILE` for a secret file.
 
-A key binding supplies a setting. A loader control guides file or path selection. A command override applies to a command without a file key. A run environment entry passes from afakt to a workload or build and never supplies process configuration.
+A key binding supplies a setting, a loader control guides the selection of a file or path, and a command override applies to a command without a file key. An entry of the kind run environment passes from afakt to a workload or build and never supplies process configuration.
 
 A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. The GitHub webhook accepts a path to a file or a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. The host selects the adapter. The first adapter uses the operating system's keychain.
 
@@ -106,17 +106,17 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 
 | Name on `main` | Target name | Kind | Owner | Key or use | Raw secret and reason |
 | --- | --- | --- | --- | --- | --- |
-| – | `AFAKT_ACCESSIBLE` | Key binding | Client | `accessible` | No |
-| – | `AFAKT_BROWSER` | Key binding | Client | `browser` | No |
-| – | `AFAKT_CONTEXT` | Key binding | Client | `context` | No |
-| – | `AFAKT_DEBUG` | Key binding | Client | `debug` | No |
+| None | `AFAKT_ACCESSIBLE` | Key binding | Client | `accessible` | No |
+| None | `AFAKT_BROWSER` | Key binding | Client | `browser` | No |
+| None | `AFAKT_CONTEXT` | Key binding | Client | `context` | No |
+| None | `AFAKT_DEBUG` | Key binding | Client | `debug` | No |
 | `AFAKT_OUTPUT` | `AFAKT_OUTPUT` | Key binding | Client | `output` | No |
-| – | `AFAKT_PAGER` | Key binding | Client | `pager` | No |
-| – | `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` | No |
-| – | `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` | No |
+| None | `AFAKT_PAGER` | Key binding | Client | `pager` | No |
+| None | `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` | No |
+| None | `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` | No |
 | `AFAKT_SERVER_PORT` | `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` | No |
-| – | `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` | No |
-| – | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` | No |
+| None | `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` | No |
+| None | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` | No |
 | `AFAKT_TEMPORAL_ADDRESS` | `AFAKT_TEMPORAL_ADDRESS` | Key binding | Server and worker | `temporal.address` | No |
 | `AFAKT_TEMPORAL_NAMESPACE` | `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` | No |
 | `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` | No |
@@ -139,15 +139,15 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `RUNTIME_DIRECTORY` | `RUNTIME_DIRECTORY` | Loader control | Loader | Service runtime directory | No |
 | `XDG_STATE_HOME` | `XDG_STATE_HOME` | Loader control | Loader | Local state directory | No |
 | `TMPDIR` | `TMPDIR` | Loader control | Loader | Temporary directory for the virtual machine | No |
-| – | `AFAKT_SERVER` | Command override | Client | Target server URL | No |
-| – | `AFAKT_TOKEN` | Command override | Client | Authentication token | Yes, CI callers may lack a shared file system |
-| – | `AFAKT_ALLOW_ELEVATED` | Command override | Client | Permission to run with elevated privileges | No |
+| None | `AFAKT_SERVER` | Command override | Client | Target server URL | No |
+| None | `AFAKT_TOKEN` | Command override | Client | Authentication token | Yes, CI callers may lack a shared file system |
+| None | `AFAKT_ALLOW_ELEVATED` | Command override | Client | Permission to run with elevated privileges | No |
 | `AI_AGENT` | `AI_AGENT` | Command override | `af` client | Agent output mode | No |
 | `CLAUDECODE` | `CLAUDECODE` | Command override | `af` client | Agent output mode | No |
 | `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
-| – | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
-| – | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
+| None | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
+| None | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
 
 ## Exceptions
 

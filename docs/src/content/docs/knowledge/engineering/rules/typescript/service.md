@@ -6,7 +6,7 @@ title: TypeScript service standard
 description: Request-serving TypeScript runs as Cloudflare Workers with typed bindings and a checked deploy path.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # TypeScript service standard
@@ -19,7 +19,7 @@ Use this standard to make each TypeScript program that answers requests start, r
 
 ## Scope
 
-Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.md). This page has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app has no server code of its own. The [web standard](../web.md) covers how a server sends its assets.
+Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.md). This page has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app doesn't have server code of its own. The [web standard](../web.md) covers how a server sends its assets.
 
 ## Rules
 
