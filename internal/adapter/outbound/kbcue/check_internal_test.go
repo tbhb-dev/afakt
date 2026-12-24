@@ -228,6 +228,7 @@ func FuzzCheck(f *testing.F) {
 		f.Add(row.Page.Path, data, "list")
 	}
 
+	f.Add("docs/src/needs/a.yaml", []byte("null"), "")
 	f.Add(pagePath, []byte(`{"type": ["Index"], "title": {"\u0000": null}}`), "\xff")
 	f.Fuzz(func(t *testing.T, name string, data []byte, block string) {
 		page := pageOf(name, "")

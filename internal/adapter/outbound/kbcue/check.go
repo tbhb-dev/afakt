@@ -134,7 +134,8 @@ func (s *Schema) input(page *kb.Page) cue.Value { return s.encode(contents(page)
 
 // contents returns what the schemas describe: a whole record, or the metadata and outline of a page.
 func contents(page *kb.Page) any {
-	var data any = page.Data
+	// Collect also makes a mapping when there's no data. explain can't write into a nil one.
+	var data any = maps.Collect(maps.All(page.Data))
 
 	if !isRecord(page) {
 		headings := make([]any, 0, len(page.Outline.Headings))
@@ -144,7 +145,7 @@ func contents(page *kb.Page) any {
 			})
 		}
 
-		data = map[string]any{"frontmatter": page.Data, "outline": map[string]any{
+		data = map[string]any{"frontmatter": data, "outline": map[string]any{
 			"preamble": list(page.Outline.Preamble), "headings": headings,
 		}}
 	}
@@ -191,8 +192,7 @@ func (d *diagnosis) unknownType() {
 
 	var types []string
 	if !isRecord(d.page) {
-		types = slices.AppendSeq(types, maps.Keys(d.schema.pages))
-		types = slices.AppendSeq(types, maps.Keys(d.schema.declared))
+		types = slices.AppendSeq(slices.Collect(maps.Keys(d.schema.pages)), maps.Keys(d.schema.declared))
 		slices.Sort(types)
 	}
 
@@ -357,8 +357,7 @@ func with(data any, path []cue.Selector, value any) any {
 
 // missing explains a key that the data lacks. Those of the outline are parts that the schema calculates.
 func (d *diagnosis) missing(item target, want cue.Value) {
-	part, outline := strings.CutPrefix(item.key, "outline.")
-	if outline {
+	if part, outline := strings.CutPrefix(item.key, "outline."); outline {
 		if level := map[string]string{"sections": "##", "handling": "###"}[part]; level != "" {
 			d.sections(part, level)
 		} else {
