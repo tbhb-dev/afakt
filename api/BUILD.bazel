@@ -5,7 +5,10 @@ load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 
 # Every folder of schemas with Go types.
-_FOLDERS = ["guest/v1"]
+_FOLDERS = [
+    "core/v1",
+    "guest/v1",
+]
 
 repo_files()
 

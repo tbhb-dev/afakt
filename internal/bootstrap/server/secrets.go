@@ -83,23 +83,28 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 
 // startSecrets wires the database records and audit log into the secrets service
 // and runs Recover before the server serves requests. Store failures are warned
-// and do not stop the server; a lost lock or broken audit log is fatal.
+// and do not stop the server; a lost lock or broken audit log is fatal. Without
+// the lock, an orphaned value looks like one that another server is creating,
+// so such a server leaves it.
 func startSecrets(
 	ctx context.Context, log *slog.Logger, sql postgres.Store,
 	lock port.ServerLock, values port.SecretValueStore,
-) error {
+) (*secrets.Service, error) {
 	service := secrets.New(sql, values, sql, lock, log, defaultDeployment)
+	if _, none := lock.(noLock); none {
+		return service, nil
+	}
 
 	err := service.Recover(ctx)
 	if errors.Is(err, port.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
-		return fmt.Errorf("recover secrets: %w", err)
+		return nil, fmt.Errorf("recover secrets: %w", err)
 	}
 
 	if err != nil {
 		log.WarnContext(ctx, "secret recovery incomplete", "error", err)
 	}
 
-	return nil
+	return service, nil
 }
 
 // watchLock polls lock.Held at interval, also when idle, and cancels the server

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# gazelle:ignore
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+load("//api:defs.bzl", "api_types")
+
+# The generate target writes these here, and git ignores them.
+repo_files(exclude = [
+    "gen/**",
+    "types.gen.go",
+])
+
+api_types()
+
+go_library(
+    name = "v1",
+    srcs = [
+        "doc.go",
+        "types.gen.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/api/core/v1",
+    visibility = ["//:__subpackages__"],
+)

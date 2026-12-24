@@ -36,7 +36,7 @@ func requireOK(t *testing.T, err error) {
 	}
 }
 
-func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
+func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	if record.Message == "listening" {
 		record.Attrs(func(attr slog.Attr) bool {
 			if attr.Key == "address" {
@@ -47,7 +47,7 @@ func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
 		})
 	}
 
-	return nil
+	return l.Handler.Handle(ctx, record)
 }
 
 func listenerConfig(host, socket string) config.Config {
@@ -114,7 +114,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, log, cfg, nil, nil) }()
+	go func() { done <- serve(ctx, log, cfg, nil, nil, nil) }()
 
 	defer func() {
 		cancel()
