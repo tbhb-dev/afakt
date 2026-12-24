@@ -39,9 +39,8 @@ func TestScripts(t *testing.T) {
 
 	params, binary := testkit.CommandScripts(t, "afakt", os.Getenv("AFAKT_TEST_BINARY"), scripts)
 
-	path := os.Getenv("AFAKT_SERVER_TEST_BINARY")
-	server, serverBinary := testkit.CommandScripts(t, serverProgram, path, scripts)
-	params.Cmds[serverProgram] = server.Cmds[serverProgram]
+	serverBinary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
+	params.Cmds[serverProgram] = testkit.Command(serverProgram, serverBinary)
 
 	if runtime.GOOS != "windows" {
 		// A socket's path has a limit, and Bazel's own folder is too long for it.

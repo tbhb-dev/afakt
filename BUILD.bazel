@@ -331,11 +331,14 @@ pytest_test(
 pytest_test(
     name = "release_bundle_test",
     srcs = [
+        ".github/release/build.sh",
         ".github/release/bundle.py",
+        ".github/release/macos-sign.sh",
         ".github/workflows/prune.yml",
         ".github/workflows/release.yml",
         "LICENSE",
         "test_release_bundles.py",
+        "//cmd/afakt-workload:sign.sh",
     ],
     args = ["test_release_bundles.py"],
     coverage = ["test_release_bundles"],
