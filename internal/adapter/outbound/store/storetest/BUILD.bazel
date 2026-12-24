@@ -10,6 +10,7 @@ go_library(
     name = "storetest",
     srcs = [
         "doc.go",
+        "llmprofiles.go",
         "migrations.go",
         "outbox.go",
         "secretaudit.go",
@@ -20,6 +21,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/domain/typeid",
