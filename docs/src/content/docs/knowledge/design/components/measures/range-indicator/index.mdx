@@ -4,7 +4,7 @@ title: Range indicator
 description: Place a value against its target or limits.
 tags: [design-system, components, measures]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -30,6 +30,8 @@ Pair the reading and unit with the reference.
 ## States
 
 Identify missing limits explicitly.
+
+The scale always runs from 0 to 60 minutes or slots. A value past either end reads “Above scale” or “Below scale”, even when its normal range goes further.
 
 Range indicator puts actual and unit beside a horizontal scale with labelled target tick or bracketed normal interval and a triangular actual marker. Show the idle limit beside queue age and free slots beside demand. Label outliers with direction and exact value at the edge. Use the same scale for comparable rows. If policy supplies no target, say “Target unset” and omit the band. Missing samples show Unknown with last good time.
 

@@ -4,12 +4,21 @@ title: Tabs
 description: Import Tabs from @afakt/ui.
 tags: [design-system, components, navigation-and-shell]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
+import Example from "../../../../../../../components/Example.astro"
+import HostTabs from "@afakt/ui/SiblingTabs/HostTabs.example.tsx"
+import hostTabsSource from "@afakt/ui/SiblingTabs/HostTabs.example.tsx?raw"
 import PropsTable from "../../../../../../../components/PropsTable.astro"
 import tabsSource from "@afakt/ui/Tabs/Tabs.tsx?raw"
 import siblingTabsSource from "@afakt/ui/SiblingTabs/SiblingTabs.tsx?raw"
+
+## Sibling tabs
+
+<Example source={hostTabsSource}>
+  <HostTabs client:visible />
+</Example>
 
 ## Props
 

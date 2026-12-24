@@ -8,10 +8,12 @@ package vmprovider //nolint:testpackage // Write the private folder records.
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -64,6 +66,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
+	check(os.WriteFile(provider.supervisorLog(dir), nil, privateFile))
 
 	return provider, end
 }
@@ -193,6 +196,67 @@ func acceptStop(listener *net.UnixListener, end func()) {
 	_ = conn.Close()
 
 	end()
+}
+
+// A VM that ended by itself is the reason, unless the guest gave its own or never
+// connected.
+func TestUnasked(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		why  error
+		exit workload.VMExitReason
+		want error
+	}{
+		"VM ended":       {io.EOF, workload.VMStopped, errVMEnded},
+		"VM failed":      {io.EOF, workload.VMFailed, errVMFailed},
+		"VM destroyed":   {io.EOF, workload.VMDestroyed, io.EOF},
+		"VM runs":        {io.EOF, "", io.EOF},
+		"guest's reason": {errContainer, workload.VMStopped, errContainer},
+		"no guest":       {errNoGuest, workload.VMFailed, errNoGuest},
+	} {
+		err := unasked(test.why, workload.VMExit{Status: 0, Reason: test.exit})
+		if err.Error() != "the workload ended: "+test.want.Error() {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A lost workload's log says why it ended, unless someone asked for the end or
+// killed the supervisor.
+func TestEndReason(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ended = "the workload ended: "
+		line  = "2026/12/24 01:02:03 serve: " + ended
+	)
+
+	for name, test := range map[string]struct{ log, want string }{
+		"a reason":         {"save: failed\n" + line + "the VM failed\n", ended + "the VM failed"},
+		"the newest":       {line + "old\n" + line + "new\n", ended + "new"},
+		"a guest's text":   {line + `"the workload ended: x"` + "\n", ended + `"the workload ended: x"`},
+		"after a long log": {strings.Repeat("x\n", reasonLog) + line + "late\n", ended + "late"},
+		"an asked end":     {"save: failed\nforcing vz stop\n", "<nil>"},
+		"a kill":           {"", "<nil>"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var provider Provider
+
+			provider.Logs = t.TempDir()
+			missing := provider.EndReason("one")
+			err := os.WriteFile(
+				provider.supervisorLog(provider.Folder("one")), []byte(test.log), privateFile,
+			)
+
+			reason := provider.EndReason("one")
+			if missing != nil || err != nil || fmt.Sprint(reason) != test.want {
+				t.Fatalf("no log: %v, reason: %v, %v", missing, reason, err)
+			}
+		})
+	}
 }
 
 // Only a kill removes the folder of an adopted guest.
