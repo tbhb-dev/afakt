@@ -28,6 +28,8 @@ const (
 	// containerLimit is how long the rest of Start may take: the clock, and then
 	// the container.
 	containerLimit = 20 * time.Second
+	// clockDelay is how long the host waits before it sends syncClock again.
+	clockDelay = 100 * time.Millisecond
 )
 
 var (
@@ -212,6 +214,13 @@ func (g *Guest) syncClock(ctx context.Context) error {
 		})
 		if !late(err) || ctx.Err() != nil {
 			return err
+		}
+
+		// A guest can say at once that it's late.
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w, after %w", ctx.Err(), err)
+		case <-time.After(clockDelay):
 		}
 	}
 }
