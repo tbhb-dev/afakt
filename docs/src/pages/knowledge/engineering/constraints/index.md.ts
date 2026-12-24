@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-import { link, page } from "../../../../records/markdown"
+import { anchor, link, page } from "../../../../records/markdown"
 import { constraints, CONSTRAINTS_DESCRIPTION } from "../../../../records/model"
 
 export async function GET() {
-  return page("Constraints", CONSTRAINTS_DESCRIPTION, (await constraints()).map(({ title, consequence, platforms, again, sources, badge, requirements }) => [
+  return page("Constraints", CONSTRAINTS_DESCRIPTION, (await constraints()).map(({ id, title, consequence, platforms, again, sources, badge, requirements }) => [
+    anchor(id),
     `## ${title}`,
     consequence,
     `**Status:** ${badge.label}`,

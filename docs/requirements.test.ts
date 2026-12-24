@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { resolveLink } from "@afakt/starlight-links"
+import { copyLink, resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
 import { filterStatus, listNote } from "./src/records/count.ts"
 import { matches, read, write } from "./src/records/filter.ts"
@@ -61,6 +61,14 @@ assert.equal(link("../../../systems/afakt.yaml"), "/knowledge/engineering/system
 assert.equal(link("../../../systems/run-command.yaml"), "/knowledge/engineering/systems/command-line-tool/workload-commands/run-command/")
 assert.match(link("../../../records/sentences.yaml")!, /^https:\/\/github\.com\//)
 
+for (const [href, want] of [
+  ["/", "/index.md"],
+  ["/?q=a#b", "/index.md?q=a#b"],
+  ["/a/b/", "/a/b/index.md"],
+  ["/a/b/?q=c/#d/", "/a/b/index.md?q=c/#d/"],
+]) assert.equal(copyLink(href!), want)
+for (const href of ["/_astro/a.svg", "/a/index.md#b", "#a", "//example.org/a/", "https://example.org/a/", "mailto:a@example.org"]) assert.equal(copyLink(href), href)
+
 // Every kind of link that a requirement can come from.
 const file = "src/requirements/supervisor/own-machine.yaml"
 const docs = "../../content/docs/knowledge"
@@ -81,7 +89,9 @@ const parts = inline("Follow [the `shell` rule](#shell-005).", "src/rules/engine
 assert.deepEqual(parts[1], {
   kind: "link", href: shell + "#shell-005", label: [{ kind: "text", value: "the " }, { kind: "code", value: "shell" }, { kind: "text", value: " rule" }],
 })
-assert.equal(inlineMarkdown(parts), "Follow [the `shell` rule](https://docs.afakt.dev/knowledge/engineering/rules/shell/#shell-005).")
+assert.equal(inlineMarkdown(parts), "Follow [the `shell` rule](/knowledge/engineering/rules/shell/index.md#shell-005).")
+const [, asked] = inline("See [one](?level=must#shell-005).", "src/rules/engineering/shell.yaml", shell)
+assert.equal(asked.kind === "link" && asked.href, shell + "?level=must#shell-005")
 for (const markup of ["**bold**", "*italic*", "![image](https://example.org)", "Some <i>HTML</i>"]) {
   assert.throws(() => inline(markup, "shell.yaml", shell), /shell\.yaml: unsupported inline markup/)
 }

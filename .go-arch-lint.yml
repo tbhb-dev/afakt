@@ -67,6 +67,7 @@ components:
   afaktup: {in: internal/cmd/afaktup/afaktup}
   afaktup_root: {in: internal/cmd/afaktup/root}
   afaktup_factory: {in: internal/cmd/afaktup/factory}
+  afaktup_check: {in: internal/cmd/afaktup/check}
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
@@ -86,6 +87,8 @@ components:
   apigen: {in: internal/apigen/**}
   prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
+  supervisor: {in: internal/adapter/supervisor}
+  supervisor_guesttest: {in: internal/adapter/supervisor/guesttest}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
@@ -149,6 +152,7 @@ components:
   out_egress: {in: internal/adapter/outbound/egress}
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
+  out_installation: {in: internal/adapter/outbound/installation}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
@@ -174,6 +178,7 @@ components:
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
+  boot_watchdog: {in: internal/bootstrap/watchdog}
   boot_worker_boot: {in: internal/bootstrap/worker/boottest}
   boot_worker_dial: {in: internal/bootstrap/worker/boottest/testdata/dial}
 
@@ -204,7 +209,11 @@ vendors:
       - github.com/opencontainers/image-spec/**
       - github.com/opencontainers/go-digest
   containerd:
-    in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**, github.com/moby/sys/user]
+    in:
+      - github.com/containerd/containerd/v2/**
+      - github.com/containerd/errdefs
+      - github.com/opencontainers/runtime-spec/**
+      - github.com/moby/sys/user
   erofs: {in: github.com/erofs/go-erofs}
   compress: {in: github.com/klauspost/compress/**}
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
@@ -290,6 +299,9 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
+  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, api]}
+  supervisor_guesttest:
+    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, guest, s_guestconn, api]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
@@ -351,6 +363,8 @@ deps:
     mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
     canUse: [sigstore_go, tuf, grpc]
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
+  out_installation:
+    mayDependOn: [out_installation, driver_programs, driver_programs_host, s_files, s_program]
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
@@ -438,14 +452,15 @@ deps:
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, service, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
   cmd_afakt_server: {mayDependOn: [afaktserver, service]}
-  afaktserver: {mayDependOn: [afaktserver, boot_server, service]}
+  afaktserver: {mayDependOn: [afaktserver, boot_server, cmdutil, s_program, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil, s_program]
   afaktup_root:
     mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
-  afaktup_factory: {mayDependOn: [afaktup_factory]}
+  afaktup_factory: {mayDependOn: [afaktup_factory, app]}
+  afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, app, cmdutil], canUse: [cobra]}
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
 
@@ -458,6 +473,7 @@ deps:
                   out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
+  boot_watchdog: {mayDependOn: [boot_watchdog, domain, s_files, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, out_vmprovider, s_faults, s_files, s_program, boot_localworkload]
     canUse: [pty, xsys, term]

@@ -40,7 +40,7 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
 
-`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and what they print later is lost. The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
+`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and you don't see what they print later. The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
 
 The command doesn't receive your environment variables. It reads an empty input unless you give `-i`.
 

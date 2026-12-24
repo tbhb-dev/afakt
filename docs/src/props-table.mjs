@@ -57,8 +57,8 @@ const inherited = source => (documentation, component) => {
   if (found.size) documentation.set("note", `Also accepts the props of ${list.format(found)}.`)
 }
 
-// Put a type or value on one line.
-const flat = text => text.trim().replace(/^\| /, "")
+// Put a type or value on one line, without its comments.
+const flat = text => text.replace(/\/\*\*.*?\*\/\s*/gs, "").trim().replace(/^\| /, "")
   .replace(/,?\s*\n\s*(?=[})])/g, " ")
   .replace(/(?<=[{(|&,])\s*\n\s*|\s*\n\s*(?=[|&])/g, " ")
   .replace(/\s*\n\s*/g, "; ")

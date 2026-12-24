@@ -1,0 +1,33 @@
+.alarm-list,
+.alarm-list > ol,
+.alarm-list > ol > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--afakt-space-12);
+  overflow-wrap: anywhere;
+}
+.alarm-list :is(h3, p, ol, dl, dd) {
+  margin: 0;
+}
+.alarm-list > ol {
+  padding: 0;
+  list-style: none;
+}
+.alarm-list > ol > li {
+  gap: var(--afakt-space-8);
+  padding: var(--afakt-space-16);
+  background: var(--afakt-color-surface-level-1);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  border-radius: var(--afakt-shape-panel-corner);
+}
+.alarm-list dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-layout-width-label)), 1fr));
+  gap: var(--afakt-space-12);
+}
+.alarm-list dt {
+  color: var(--afakt-color-fg-muted);
+}
+.alarm-list dd ol {
+  padding-inline-start: var(--afakt-space-24);
+}
