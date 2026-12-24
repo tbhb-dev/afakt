@@ -489,9 +489,10 @@ func TestWait(t *testing.T) {
 	}
 }
 
-// A locked disk fails the deletion of a running workload. The error names the
-// command that deletes the rest, and that command then works.
-func TestDeleteLockedDisk(t *testing.T) {
+// heldSocket is heldFolder with the control socket of a supervisor.
+func heldSocket(t *testing.T) (string, net.Listener, func()) {
+	t.Helper()
+
 	// t.TempDir is too long for a socket address under Bazel.
 	assets, err := os.MkdirTemp("/tmp", "held") //nolint:usetesting // See above.
 	if err != nil {
@@ -502,21 +503,96 @@ func TestDeleteLockedDisk(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 
 	dir, end := heldFolder(t, unix.LOCK_EX)
-	disk := filepath.Join(dir, "work")
-	err = errors.Join(os.WriteFile(disk, nil, 0o600), unix.Chflags(disk, unix.UF_IMMUTABLE))
-
-	t.Cleanup(func() { _ = unix.Chflags(disk, 0) })
 
 	var config net.ListenConfig
 
-	listener, listenErr := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
-	if errors.Join(err, listenErr) != nil || listener == nil {
-		t.Fatal(err, listenErr)
-
-		return
+	listener, err := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	defer func() { _ = listener.Close() }()
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return dir, listener, end
+}
+
+// ignore takes each request without an answer, as a supervisor does whose guest
+// is silent. It passes on the operation, and accepts a kill.
+func ignore(t *testing.T, listener net.Listener, asked chan<- byte, end func()) {
+	t.Helper()
+
+	for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
+		t.Cleanup(func() { _ = conn.Close() })
+
+		request := make([]byte, 33) // The key and the operation.
+		_, _ = io.ReadFull(conn, request)
+		asked <- request[32]
+
+		if request[32] == 'K' {
+			_, _ = conn.Write(request[32:])
+
+			end()
+		}
+	}
+}
+
+// exec and shell give up on a workload that takes their question and doesn't
+// answer. They leave it running, and a delete still ends it.
+func TestSilentWorkload(t *testing.T) {
+	_, listener, end := heldSocket(t)
+	asked := make(chan byte, 8)
+
+	go ignore(t, listener, asked, end)
+
+	silent := Workloads{answerWait: 100 * time.Millisecond}
+	args := []string{"true"}
+
+	_, execErr := silent.Exec(t.Context(), "held", args, nil, io.Discard, io.Discard)
+	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
+
+	for _, err := range []error{execErr, shellErr} {
+		if err == nil || !strings.Contains(err.Error(), `"held": it's running and doesn't answer`) {
+			t.Fatal(err)
+		}
+	}
+
+	// The first signal ends the longer wait of a shell.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	operations := []byte{<-asked, <-asked}
+
+	go func() { operations = append(operations, <-asked); cancel() }()
+
+	_, err := (Workloads{}).Shell(ctx, "held", "", nil, io.Discard, io.Discard)
+	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
+		t.Fatal(err)
+	}
+
+	found, err := silent.List(t.Context())
+	if err != nil || string(operations) != "RRR" || len(found) != 1 ||
+		found[0].State != workload.LocalRunning {
+		t.Fatalf("operations %q left %+v: %v", operations, found, err)
+	}
+
+	err = silent.Delete(t.Context(), "held")
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A locked disk fails the deletion of a running workload. The error names the
+// command that deletes the rest, and that command then works.
+func TestDeleteLockedDisk(t *testing.T) {
+	dir, listener, end := heldSocket(t)
+	disk := filepath.Join(dir, "work")
+
+	err := errors.Join(os.WriteFile(disk, nil, 0o600), unix.Chflags(disk, unix.UF_IMMUTABLE))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = unix.Chflags(disk, 0) })
 
 	go acceptKill(listener, end)
 

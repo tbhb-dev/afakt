@@ -17,10 +17,13 @@ import (
 )
 
 // Shell opens a terminal in a live local workload.
-func (Workloads) Shell(ctx context.Context, id, terminalType string,
+func (w Workloads) Shell(ctx context.Context, id, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
-	guest, err := enter(ctx, id)
+	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
+	guest, err := await(ctx, nil, notStarted, func() (port.Guest, error) {
+		return w.enter(ctx, id)
+	})
 	if err != nil {
 		return 0, err
 	}

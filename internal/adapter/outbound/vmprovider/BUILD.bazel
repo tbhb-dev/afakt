@@ -73,6 +73,7 @@ go_test(
     name = "vmprovider_test",
     srcs = [
         "adopt_test.go",
+        "await_test.go",
         "disks_test.go",
         "follow_test.go",
         "guestinput_test.go",

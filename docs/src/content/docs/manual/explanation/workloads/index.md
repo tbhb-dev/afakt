@@ -55,7 +55,7 @@ Between commands, the container stays up. Its main process only sleeps, unless y
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 
-A supervisor stops its virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer, and a command waits until it does.
+A supervisor stops its virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer. A command that already runs waits until it does, and a new `exec` or `shell` fails after 60 seconds.
 
 ## Why there's a container in the virtual machine
 
