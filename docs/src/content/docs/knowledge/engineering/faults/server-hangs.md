@@ -63,7 +63,7 @@ In both cases, the program's output says only that it's trying again.
 
 ### What afakt does
 
-Nothing. The supervisor passes a request on and waits for the server without a limit. `afakt-watchdog` can tell that a server hangs, but no afakt command starts it yet.
+Nothing. The supervisor passes a request on and waits for the server without a limit. `afakt-watchdog` can tell that a server hangs, but nothing starts it yet.
 
 Once the server goes on, so do the agents that haven't given up.
 
