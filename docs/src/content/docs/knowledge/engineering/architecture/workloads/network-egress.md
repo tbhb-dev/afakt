@@ -222,6 +222,7 @@ Some cases aren't covered:
 
 - **Public address of a router.** If a router forwards ports from that address to the host, a workload can use them, as anybody on the internet can. Some routers also show their settings there to devices inside.
 - **Networks with their own NAT64 prefix.** Only the standard one is on this list. If the translator passes on private IPv4 addresses, a workload can use them.
+- **Public addresses that only the host can get to.** A route of a virtual private network, or another IPv6 subnet in a home, can lead to such addresses. They aren't in the network of an interface, so a workload can use them.
 
 Everything else is open by default.
 
@@ -274,6 +275,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 | Data in flight for each stream | 64 KiB |
 | Connections to the LLM gateway | 16 of the 64 streams |
 | Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
+| Looking up a name and connecting to it | 10 seconds for both together. With more than one address, each attempt gets a share of the time that's left |
 | A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
 
 [Containment](containment.md) describes the limits on speed and on new connections, and the circuit breaker for a site that's down.
