@@ -4,7 +4,6 @@ title: Secret providers
 description: The Go interface that creates, checks, and refreshes secrets, how the server runs the vendors' own tools, and what each provider does.
 x-afakt-id: 01magajv3afama3k7xnp04ze2k
 x-afakt-architecture-status: wip
-updated: "2026-12-24"
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T04:44:00Z"
