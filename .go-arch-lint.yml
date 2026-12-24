@@ -29,6 +29,7 @@ components:
   af_kb: {in: internal/cmd/af/kb}
   af_kb_check: {in: internal/cmd/af/kb/check}
   af_pr: {in: internal/cmd/af/pr}
+  af_pr_check: {in: internal/cmd/af/pr/check}
   af_pr_size: {in: internal/cmd/af/pr/size}
   af_pr_coverage: {in: internal/cmd/af/pr/coverage}
   af_version: {in: internal/cmd/af/version}
@@ -102,6 +103,7 @@ components:
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
@@ -182,7 +184,6 @@ vendors:
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
   toml: {in: github.com/pelletier/go-toml/v2}
-  jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
@@ -232,7 +233,10 @@ deps:
   af_factory: {mayDependOn: [af_factory]}
   af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
   af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
-  af_pr: {mayDependOn: [af_factory, af_pr_size, af_pr_coverage, cmdutil, prsize], canUse: [cobra]}
+  af_pr:
+    mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, prsize]
+    canUse: [cobra]
+  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil], canUse: [cobra]}
   af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
@@ -246,7 +250,7 @@ deps:
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
-  apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
+  apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, api, s_guestconn, s_guestrules, s_wirecheck]}
@@ -272,6 +276,8 @@ deps:
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
+  out_secretprovider_claudecode:
+    mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [driver_macos, driver_secret]}

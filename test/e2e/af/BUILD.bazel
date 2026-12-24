@@ -17,6 +17,7 @@ go_test(
         "testdata/usage.txt",
         "testdata/version.txt",
         "testdata/pr-size.txt",
+        "testdata/pr-check.txt",
     ],
     env = {"AF_TEST_BINARY": "$(rootpath //cmd/af)"},
     rundir = ".",
