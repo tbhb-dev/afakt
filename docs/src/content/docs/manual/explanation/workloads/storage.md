@@ -62,6 +62,8 @@ Scratch and work begin as copies of two empty disks in the same folder. macOS ma
 afakt workload exec --local "$id" -- cat /workspace/report.txt >report.txt
 ```
 
+For code, [take out a patch and read it first](../../guides/workloads/take-work-out.md), because it can run with your rights on your Mac.
+
 Some files stay for the next workload:
 
 - **Empty disks,** in `~/Library/Application Support/dev.afakt/`. They take almost no room.

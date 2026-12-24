@@ -66,7 +66,7 @@ func Command(name, binary string) func(*testscript.TestScript, bool, []string) {
 func Binary(t *testing.T, path string) string {
 	t.Helper()
 
-	binary, err := filepath.Abs(binaryPath(t, path))
+	binary, err := filepath.Abs(Runfile(t, path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,12 +74,14 @@ func Binary(t *testing.T, path string) string {
 	return binary
 }
 
-func binaryPath(t *testing.T, binary string) string {
+// Runfile returns the path of a file that Bazel supplies to the test. Windows can
+// have a runfiles manifest without a symlink tree.
+func Runfile(t *testing.T, name string) string {
 	t.Helper()
 
 	manifest := os.Getenv("RUNFILES_MANIFEST_FILE")
 	if manifest == "" {
-		return binary
+		return name
 	}
 
 	data, err := os.ReadFile(manifest) // #nosec G304 G703 -- Bazel supplies this path.
@@ -87,14 +89,14 @@ func binaryPath(t *testing.T, binary string) string {
 		t.Fatal(err)
 	}
 
-	key := os.Getenv("TEST_WORKSPACE") + "/" + filepath.ToSlash(binary) + " "
+	key := os.Getenv("TEST_WORKSPACE") + "/" + filepath.ToSlash(name) + " "
 	for line := range strings.Lines(string(data)) {
 		if target, ok := strings.CutPrefix(strings.TrimSpace(line), key); ok {
 			return filepath.FromSlash(target)
 		}
 	}
 
-	t.Fatalf("missing %s in %s", binary, manifest)
+	t.Fatalf("missing %s in %s", name, manifest)
 
 	return ""
 }

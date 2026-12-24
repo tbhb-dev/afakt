@@ -58,7 +58,7 @@ The start fails. The error says what's missing and what to do about it:
 | Windows | `hcs is unavailable: add this account to Hyper-V Administrators` |
 | Windows | `hcs is unavailable: turn Hyper-V on, in Windows Pro or Enterprise` |
 
-On Linux, the same error also comes when a program is missing (`install afakt-workload`) or `the sandbox can't run`. Virtualization isn't the problem then.
+On Linux, the same error also comes when Cloud Hypervisor is missing (`install the static build of Cloud Hypervisor (cloud-hypervisor-static) and point afakt at it`), when afakt's own program is missing (`install afakt-workload`), or when `the sandbox can't run`. Virtualization isn't the problem then.
 
 On a Mac, afakt has no such check. There, it would look like [a workload that fails to start](guest-boot-fails.md).
 
