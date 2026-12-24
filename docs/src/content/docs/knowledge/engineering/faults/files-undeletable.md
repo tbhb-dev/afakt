@@ -6,8 +6,7 @@ x-afakt-id: 01mafnd2y0e8ktn110cd43b0fw
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:23Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: delete
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [removeFiles]
@@ -25,9 +26,9 @@ x-afakt-code:
 
 # afakt can't delete a workload's files
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 1 | 1 | 1 | Reproduced | No |
+| [afakt](../../../../../systems/afakt.yaml) | None | 1 | 1 | 1 | Reproduced | No |
 
 After the workload stops, `delete` or `run --rm` removes its folder. macOS can refuse, such as when someone locked a file in Finder.
 

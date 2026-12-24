@@ -6,8 +6,7 @@ x-afakt-id: 01mahxmpxbfgxbdgc1dzh5tjd2
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T18:18:04Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -22,14 +21,15 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [Launch, spawn]
 x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [files-undeletable.md]
 ---
 
 # A workload's folders are unavailable
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 2 | 4 | Read in code | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Read in code | No |
 
 afakt can't read or write a folder or file it needs to start a local workload.
 

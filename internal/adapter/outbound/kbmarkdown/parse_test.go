@@ -253,3 +253,28 @@ func TestQuoted(t *testing.T) {
 		checkSpan(t, page, page.Fields["key"], value)
 	}
 }
+
+func TestParserReuse(t *testing.T) {
+	t.Parallel()
+
+	reused := kbmarkdown.NewParser()
+	docs := []struct{ name, src string }{
+		{"a.yaml", "type: Requirement\n"},
+		{"b.md", "---\ntitle: One\n---\n\n## First\n\n[one](one.md)\n"},
+		{
+			"c.mdx",
+			"---\ntitle: Two\n---\n\n<C x={`# hidden\n[h](h.md)`}>\n\n## Second\n\n[two](two.md)\n\n</C>\n",
+		},
+		{"d.md", "---\ntitle: Three\n---\n\n## Third\n\n[three](three.md)\n"},
+	}
+
+	for _, doc := range docs {
+		got := reused.Parse(doc.name, []byte(doc.src))
+		want := kbmarkdown.Parse(doc.name, []byte(doc.src))
+
+		if got.Unreadable != want.Unreadable || !slices.Equal(got.Headings, want.Headings) ||
+			!slices.Equal(got.Links, want.Links) {
+			t.Fatalf("%s mismatch: got %+v, want %+v", doc.name, got, want)
+		}
+	}
+}

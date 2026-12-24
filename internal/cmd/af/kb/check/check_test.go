@@ -22,16 +22,23 @@ import (
 const (
 	ruleName = "page.check"
 	oldPage  = "old.md"
+	baseFlag = "--base"
+	pageFix  = "Correct the page."
 )
 
 //nolint:exhaustruct_v5 // Tests supply only the fields used by the command.
 func TestCheck(t *testing.T) {
 	t.Parallel()
 
-	rules, err := kblint.NewSet(kblint.Rule{
+	rule := kblint.Rule{
 		Name: ruleName, Level: kblint.Error, Check: kblint.SchemaCheck{},
-		Summary: "summary", Why: "reason", Fix: "Correct the page.",
-	})
+		Summary: "summary", Why: "reason", Fix: pageFix,
+	}
+	unreadable, link := rule, rule
+	unreadable.Name = "page.unreadable"
+	link.Name, link.Fix = "link.broken", "Point the link to an existing page."
+
+	rules, err := kblint.NewSet(rule, unreadable, link)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +68,7 @@ func TestCheck(t *testing.T) {
 			run := runner{rules: rules, format: format, all: false}
 			run.checkFindings(t, base, first, second)
 			run.checkStatus(t, base, second)
+			run.checkUnreadableAndRecordLink(t)
 		})
 	}
 }
@@ -75,7 +83,7 @@ func (r runner) checkFindings(t *testing.T, base *kb.Corpus, first, second kblin
 	t.Helper()
 
 	out, status, diagnostic := r.execute(t, base, first, second)
-	expect(t, out, oldPage, "new.md", ruleName, "Use one of: yes, no.", "Correct the page.")
+	expect(t, out, oldPage, "new.md", ruleName, "Use one of: yes, no.", pageFix)
 	expect(t, out, "bad  "+strings.Repeat("é", 195))
 
 	if status != 1 || !strings.Contains(diagnostic, "findings") ||
@@ -138,10 +146,10 @@ func (r runner) execute(
 	var out, stderr bytes.Buffer
 
 	mode := cmdutil.OutputMode{Format: r.format, Agent: false}
-	load := func(_ context.Context, dir, commit string, staged bool, pages []string) (
+	load := func(_ context.Context, dir, tree, commit string, staged bool, pages []string) (
 		kblint.Report, *kb.Corpus, *kb.Corpus, error,
 	) {
-		if dir != "." || commit != "main" || !staged ||
+		if dir != "." || tree != "" || commit != "main" || !staged ||
 			!slices.Equal(pages, []string{oldPage}) {
 			t.Errorf("unexpected load inputs: %s %s %v %v", dir, commit, staged, pages)
 		}
@@ -156,7 +164,7 @@ func (r runner) execute(
 	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: nil, Version: "test"}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(deps, chooseMode, load, r.rules)
-	args := []string{"--base", "main", "--staged", oldPage}
+	args := []string{baseFlag, "main", "--staged", oldPage}
 
 	if r.all {
 		args = append(args, "--all")
@@ -169,13 +177,106 @@ func (r runner) execute(
 	return out.String(), status, stderr.String()
 }
 
+//nolint:exhaustruct_v5 // Tests supply only command fields.
+func TestDirectoryOptions(t *testing.T) {
+	t.Parallel()
+
+	const rootFlag = "--root"
+
+	for _, row := range []struct {
+		args       []string
+		tree, base string
+		code       int
+	}{
+		{[]string{}, "", "origin/main", 0},
+		{[]string{rootFlag, "."}, ".", "", 0},
+		{[]string{baseFlag, ""}, "", "", 0},
+		{[]string{rootFlag, ""}, "", "", 1},
+		{[]string{rootFlag, ".", baseFlag, ""}, "", "", 1},
+		{[]string{rootFlag, ".", baseFlag, "origin/main"}, "", "", 1},
+		{[]string{rootFlag, ".", "--staged=false"}, "", "", 1},
+	} {
+		var out, stderr bytes.Buffer
+
+		called := false
+		mode := cmdutil.OutputMode{Format: cmdutil.ModePlain}
+		load := func(_ context.Context, dir, tree, base string, staged bool, pages []string) (
+			kblint.Report, *kb.Corpus, *kb.Corpus, error,
+		) {
+			called = true
+
+			if ([3]string{dir, tree, base}) != [3]string{".", row.tree, row.base} || staged ||
+				len(pages) != 0 {
+				t.Errorf("unexpected load inputs: %s %s %s %v %v", dir, tree, base, staged, pages)
+			}
+
+			return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
+		}
+		cmd := check.NewCmdCheck(factory.Factory{Stdout: &out, Stderr: &stderr},
+			func() (cmdutil.OutputMode, error) { return mode, nil }, load, new(kblint.Set))
+		cmd.SetArgs(row.args)
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		status := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
+
+		if status != row.code || called != (row.code == 0) {
+			t.Fatalf("%v: status %d, loaded %v", row.args, status, called)
+		}
+
+		if row.code != 0 && (out.Len() != 0 || !strings.Contains(stderr.String(), "usage")) {
+			t.Fatalf("usage: %s %s", &out, &stderr)
+		}
+	}
+}
+
+//nolint:exhaustruct_v5 // Tests supply only report fields.
+func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
+	t.Helper()
+
+	const record = "docs/src/requirements/team/empty.yaml"
+
+	base := &kb.Corpus{Pages: []*kb.Page{{Path: record}, {Path: oldPage, Source: []byte("link")}}}
+	first := kblint.Finding{
+		Rule: "page.unreadable", Level: kblint.Error, Page: record, Message: "Empty..",
+	}
+	second := kblint.Finding{
+		Rule: "link.broken", Level: kblint.Error,
+		Page: oldPage, At: kb.Span{Start: 0, End: 4}, Message: "Missing document " + record + ".",
+		Related: []kblint.Related{{Page: record, Note: "Target path"}},
+	}
+
+	out, status, diagnostic := r.execute(t, base, first, second)
+	if status != 1 {
+		t.Fatalf("status %d: %s", status, diagnostic)
+	}
+
+	expect(t, diagnostic, "findings")
+
+	if r.format == cmdutil.ModeJSON {
+		expect(
+			t,
+			out,
+			`"line":1,"column":1,"page":"`+record+`","rule":"page.unreadable"`,
+			`"message":"Empty.","fix":"Correct the page."`,
+			`"page":"`+record+`","note":"Target path"`,
+			`"line":1,"column":1,"page":"old.md","end":{"line":1,"column":5},"rule":"link.broken"`,
+		)
+	} else {
+		expect(
+			t,
+			out,
+			record+"\n  1:1 error page.unreadable: Empty. Correct the page.",
+			"1:1 error link.broken: Missing document "+record+". Point the link to an existing page.",
+		)
+	}
+}
+
 //nolint:exhaustruct_v5 // The fixtures populate only report fields.
 func TestReportLimit(t *testing.T) {
 	t.Parallel()
 
 	set, err := kblint.NewSet(kblint.Rule{
 		Name: ruleName, Level: kblint.Error, Check: kblint.SchemaCheck{},
-		Summary: "summary", Why: "reason", Fix: "Correct the page.",
+		Summary: "summary", Why: "reason", Fix: pageFix,
 	})
 	if err != nil {
 		t.Fatal(err)

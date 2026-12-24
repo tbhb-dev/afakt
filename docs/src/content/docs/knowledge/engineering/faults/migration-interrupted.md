@@ -6,8 +6,7 @@ x-afakt-id: 01mafp26g2eapaf555azdtd3j5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -22,6 +21,8 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestConcurrentOpen"
     shows: real-service
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
     names: [Migrate, ErrMigration]
@@ -33,9 +34,9 @@ x-afakt-code:
 
 # Something interrupts a database update
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
 
 At each start, the server brings its database's tables up to date in numbered steps. If a step fails, the database keeps a mark that says so. On SQLite, the mark also stays if something stops the server during a step.
 

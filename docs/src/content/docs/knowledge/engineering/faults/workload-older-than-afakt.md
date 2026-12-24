@@ -5,9 +5,8 @@ description: After an update, afakt may not understand a workload that the previ
 x-afakt-id: 01mafncw98fntbjytnknf62bxg
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T00:53:20Z"
-x-afakt-fault-area: workloads
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt, Lost]
@@ -23,9 +24,9 @@ x-afakt-code:
 
 # A running workload is older than afakt
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 3 | 2 | 6, critical | Read in code | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 3 | 2 | 6, critical | Read in code | No |
 
 A workload keeps running while someone updates `afakt`. Its record, its supervisor and its guest are still from the old version.
 

@@ -66,7 +66,17 @@ func (f Fetcher) Fetch(
 	}
 
 	name := "afakt-" + platform + ".tar.gz"
-	archive, signature := layer(manifest, name), layer(manifest, name+".sigstore.json")
+	sigName := name + ".sigstore.json"
+
+	archive, found := layer(manifest, name)
+	if !found {
+		return fmt.Errorf("%w: missing %s", errRelease, name)
+	}
+
+	signature, found := layer(manifest, sigName)
+	if !found {
+		return fmt.Errorf("%w: missing %s", errRelease, sigName)
+	}
 
 	if archive.Digest.String() != listed.Digest || archive.Size != listed.Size {
 		return mismatch(archive.Size, archive.Digest.String(), listed.Size, listed.Digest)
@@ -147,14 +157,14 @@ func (f Fetcher) repository(address string) (*remote.Repository, error) {
 }
 
 // layer finds the named file in the digest-addressed manifest.
-func layer(manifest ocispec.Manifest, name string) ocispec.Descriptor {
+func layer(manifest ocispec.Manifest, name string) (ocispec.Descriptor, bool) {
 	for _, desc := range manifest.Layers {
 		if desc.Annotations[ocispec.AnnotationTitle] == name {
-			return desc
+			return desc, true
 		}
 	}
 
-	return ocispec.Descriptor{} //nolint:exhaustruct_v5 // No match.
+	return ocispec.Descriptor{}, false //nolint:exhaustruct_v5 // No match.
 }
 
 func save(
@@ -180,10 +190,8 @@ func save(
 
 	if readErr != nil {
 		err = registryhttp.Classify(ctx, readErr)
-	}
-
-	if size != desc.Size || actual != desc.Digest.String() {
-		err = errors.Join(err, mismatch(size, actual, desc.Size, desc.Digest.String()))
+	} else if size != desc.Size || actual != desc.Digest.String() {
+		err = mismatch(size, actual, desc.Size, desc.Digest.String())
 	}
 
 	err = errors.Join(err, file.Close())

@@ -6,8 +6,7 @@ x-afakt-id: 01mafp26s3e2gbq25jmawaycg6
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
-x-afakt-fault-area: server
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
@@ -16,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [Connect]
@@ -23,9 +24,9 @@ x-afakt-code:
 
 # The database password changes while the server runs
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | None | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | No |
 
 The server reads the password file when it starts and never again. After the password changes, it keeps using the old one.
 

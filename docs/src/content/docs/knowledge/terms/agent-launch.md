@@ -1,0 +1,16 @@
+---
+type: Term
+title: agent launch
+x-afakt-id: 01majw4zw8fhf8f2vek531p5bq
+description: One execution of the harness as the main process of an agent workload.
+x-afakt-term-status: approved
+tags: [agents, workloads]
+x-afakt-relations:
+  distinct-from: [agent-session.md]
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T01:55:16Z"
+updated: "2026-12-24"
+---
+
+A retry or resume makes a new launch linked to the one before it, which may start the same workload again and reuse its disks. Its states run from `queued` through `placing`, `provisioning`, `running`, and `stopping` to `ended`, with an outcome such as `succeeded`, `failed`, or `lost`. The conversation is the [agent session](agent-session.md), which can go on after the launch ends. afakt plans this and can't launch an agent yet. See [launches](../engineering/architecture/workloads/lifecycle.md) and the [runtime view](../engineering/architecture/06-runtime-view.md).

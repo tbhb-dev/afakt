@@ -64,6 +64,7 @@ func ServeListener(
 	mux.HandleFunc("GET /readyz", checks.Health(ctx))
 	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
 		Handler:           http.MaxBytesHandler(mux, maxBody),
+		ConnContext:       withCaller,
 		ReadHeaderTimeout: timeout,
 		ReadTimeout:       timeout,
 		WriteTimeout:      timeout,

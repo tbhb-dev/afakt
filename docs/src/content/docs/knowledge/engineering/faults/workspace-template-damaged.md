@@ -6,8 +6,7 @@ x-afakt-id: 01maff46vaem9vg0mewrh69dvn
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
-x-afakt-fault-area: workloads
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -18,6 +17,8 @@ x-afakt-fault-evidence: assumed
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/disks_test.go#TestDamagedDiskRefused"
     shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [checkDisk, PrepareDisks]
@@ -25,9 +26,9 @@ x-afakt-code:
 
 # Something damages the blank workspace disk
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 1 | 2 | Assumed | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 1 | 2 | Assumed | Stand in |
 
 Every workload's `/workspace` starts as a copy of one disk file, whether `create` or `run` starts it. This comes from reading the code. Something can write to that file and damage it.
 

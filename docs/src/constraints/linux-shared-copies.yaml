@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://man7.org/linux/man-pages/man2/ioctl_ficlonerange.2.html
+    title: ioctl_ficlonerange(2)
+x-afakt-id: 01majwd6c0exe81p97mg23yw0f
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: allows copies that share their data only within one file system, and only on some kinds
+x-afakt-consequence: On `ext4`, afakt has to copy the data of each disk. XFS can share it.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A new default file system in a Linux distribution

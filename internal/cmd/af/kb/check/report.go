@@ -124,6 +124,15 @@ func describe(item kblint.Finding, now, base *kb.Corpus, rules *kblint.Set) find
 		Message: excerpt(item.Message), Fix: rule.Fix, Value: excerpt(item.Got),
 		Allowed: []string{}, Related: []related{},
 	}
+
+	if item.Rule == "page.unreadable" {
+		if got.Line == 0 {
+			got.position = position{Line: 1, Column: 1}
+		}
+
+		got.Message = strings.TrimRight(strings.TrimSpace(got.Message), ".") + "."
+	}
+
 	for _, value := range item.Allowed {
 		got.Allowed = append(got.Allowed, excerpt(value))
 	}

@@ -296,8 +296,10 @@ func TestSuperviseEndsTheVM(t *testing.T) {
 			stopping := newHalt()
 			stopping.stop()
 
-			err := supervise(vm, savingGuest(t, func(string) {}), stopping)
-			if !errors.Is(err, test.want) || !vm.destroyed.Load() || !stopping.saved {
+			err := supervise(vm, savingGuest(t, func(string) {}), stopping, pingEvery, io.Discard)
+			// A VM that failed can win over the request, and then nothing saves.
+			saved := test.failed || stopping.saved
+			if !errors.Is(err, test.want) || !vm.destroyed.Load() || !saved {
 				t.Fatalf("supervise: %v, destroyed %v", err, vm.destroyed.Load())
 			}
 		})

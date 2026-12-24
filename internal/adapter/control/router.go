@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package control
+
+import (
+	"cmp"
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"net"
+	"sync"
+	"time"
+
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
+)
+
+const (
+	// CommandOp selects the JSON-RPC command protocol after the workload key.
+	CommandOp           byte = 'R'
+	requestTimeout           = 5 * time.Second
+	defaultWriteTimeout      = 2 * time.Second
+)
+
+// Tunnel carries raw command frames. Close detaches without ending the command.
+type Tunnel interface {
+	ReadFrame() (shared.Frame, error)
+	WriteFrame(frame shared.Frame) error
+	Close() error
+}
+
+// Backend runs the methods allowed on a workload's private control socket.
+type Backend interface {
+	Exec(ctx context.Context, params guestv1.ExecParams) (guestv1.ExecResult, Tunnel, error)
+	Attach(ctx context.Context, params guestv1.AttachParams) (guestv1.AttachResult, Tunnel, error)
+	Signal(ctx context.Context, params guestv1.SignalParams) (guestv1.SignalResult, error)
+	Health(ctx context.Context, params guestv1.HealthParams) (guestv1.HealthResult, error)
+}
+
+// Error is a JSON-RPC error returned over the control socket.
+type Error guestv1.Error
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("control error %d %s: %q", e.Code, e.Data.Reason, e.Message)
+}
+
+// Router serves one JSON-RPC request per authenticated control connection and,
+// for exec (with a tunnel) or attach, bridges raw tunnel frames both ways.
+type Router struct {
+	Backend      Backend
+	WriteTimeout time.Duration
+	checker      *wirecheck.Checker
+}
+
+// NewRouter builds a Router validating requests against the guest schemas.
+func NewRouter(backend Backend) (*Router, error) {
+	checker, err := wirecheck.New(guestv1.Schemas)
+	if err != nil {
+		return nil, fmt.Errorf("control schemas: %w", err)
+	}
+
+	return &Router{Backend: backend, WriteTimeout: defaultWriteTimeout, checker: checker}, nil
+}
+
+// Serve handles one already-authenticated connection and closes it on return.
+//
+//nolint:cyclop // linear request guard sequence
+func (r *Router) Serve(ctx context.Context, conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
+
+	timeout := cmp.Or(r.WriteTimeout, defaultWriteTimeout)
+
+	if conn.SetReadDeadline(time.Now().Add(requestTimeout)) != nil {
+		return
+	}
+
+	raw, err := shared.ReadMessage(conn)
+	if err != nil || conn.SetReadDeadline(time.Time{}) != nil {
+		return
+	}
+
+	req, err := wirecheck.Decode[guestv1.Request](r.checker, "Request", raw)
+	if err != nil {
+		return
+	}
+
+	tunnel, result, err := r.dispatch(ctx, req)
+	msg, merr := json.Marshal(makeReply(req.Id, result, err))
+
+	if merr != nil || conn.SetWriteDeadline(time.Now().Add(timeout)) != nil ||
+		shared.WriteMessage(conn, msg) != nil || err != nil || tunnel == nil {
+		if tunnel != nil {
+			_ = tunnel.Close()
+		}
+
+		return
+	}
+
+	bridge(ctx, conn, tunnel, timeout)
+}
+
+func makeReply(reqID string, result any, err error) any {
+	if err == nil {
+		body, merr := json.Marshal(result)
+		if merr == nil {
+			return guestv1.ResultResponse{Jsonrpc: guestv1.VersionN20, Id: reqID, Result: body}
+		}
+
+		err = merr
+	}
+
+	return guestv1.ErrorResponse{Jsonrpc: guestv1.VersionN20, Id: reqID, Error: toError(err)}
+}
+
+//nolint:ireturn // Tunnel is the caller's stream interface.
+func (r *Router) dispatch(ctx context.Context, req guestv1.Request) (Tunnel, any, error) {
+	switch req.Method {
+	case "exec":
+		return call(ctx, r, "ExecParams", req.Params, guestrules.Exec, r.Backend.Exec)
+	case "attach":
+		return call(ctx, r, "AttachParams", req.Params, guestrules.Attach, r.Backend.Attach)
+	case "signal":
+		return call(ctx, r, "SignalParams", req.Params, guestrules.Signal, unary(r.Backend.Signal))
+	case "health":
+		return call(ctx, r, "HealthParams", req.Params, nil, unary(r.Backend.Health))
+	default:
+		return nil, nil, &Error{
+			Code:    guestv1.ErrorCodeMethodNotFound,
+			Message: fmt.Sprintf("method %q is not allowed", req.Method),
+			Data:    guestv1.ErrorData{Reason: "method_not_allowed"},
+		}
+	}
+}
+
+//nolint:ireturn // Tunnel is the caller's stream interface.
+func call[P, R any](
+	ctx context.Context, router *Router, def string, data []byte,
+	rule func(P) error, run func(context.Context, P) (R, Tunnel, error),
+) (Tunnel, any, error) {
+	params, err := wirecheck.Decode[P](router.checker, def, data)
+	if err == nil && rule != nil {
+		err = rule(params)
+	}
+
+	if err != nil {
+		return nil, nil, &Error{
+			Code: guestv1.ErrorCodeInvalidParams, Message: err.Error(),
+			Data: guestv1.ErrorData{Reason: "invalid_params"},
+		}
+	}
+
+	res, tun, err := run(ctx, params)
+
+	return tun, res, err
+}
+
+func unary[P, R any](
+	run func(context.Context, P) (R, error),
+) func(context.Context, P) (R, Tunnel, error) {
+	return func(ctx context.Context, params P) (R, Tunnel, error) {
+		res, err := run(ctx, params)
+
+		return res, nil, err
+	}
+}
+
+func toError(err error) guestv1.Error {
+	if controlErr, ok := errors.AsType[*Error](err); ok {
+		return guestv1.Error(*controlErr)
+	}
+
+	code, reason, msg := guestv1.ErrorCodeInternal, "internal", "internal error"
+
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		code, reason, msg = guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", "timeout"
+	case errors.Is(err, context.Canceled):
+		code, reason, msg = guestv1.ErrorCodeUnavailable, "unavailable", "unavailable"
+	}
+
+	return guestv1.Error{Code: code, Message: msg, Data: guestv1.ErrorData{Reason: reason}}
+}
+
+func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel, writeTimeout time.Duration) {
+	defer context.AfterFunc(ctx, func() { _ = tunnel.Close(); _ = conn.Close() })()
+
+	var done sync.WaitGroup
+
+	done.Go(func() {
+		defer func() { _ = tunnel.Close() }()
+
+		for {
+			frame, err := shared.ReadInput(conn)
+			if err != nil || tunnel.WriteFrame(frame) != nil {
+				return
+			}
+		}
+	})
+
+	for {
+		frame, err := tunnel.ReadFrame()
+		if err != nil || conn.SetWriteDeadline(time.Now().Add(writeTimeout)) != nil ||
+			shared.WriteFrame(conn, frame) != nil {
+			break
+		}
+	}
+
+	_ = tunnel.Close()
+	_ = conn.Close()
+
+	done.Wait()
+}

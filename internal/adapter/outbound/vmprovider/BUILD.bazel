@@ -80,6 +80,7 @@ go_test(
         "run_test.go",
         "stage_test.go",
         "stop_test.go",
+        "supervise_darwin_test.go",
         "vz_darwin_test.go",
     ],
     data = glob(["testdata/fuzz/**"]),

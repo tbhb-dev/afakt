@@ -5,9 +5,8 @@ description: The virtual machine of a worker's workload ends, but its record sti
 x-afakt-id: 01mafn09x3e70rm56pkqh2yyt5
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T00:53:20Z"
-x-afakt-fault-area: workloads
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
@@ -18,6 +17,7 @@ x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
+  handled-by: [../../../../../systems/worker.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/workflow/activities/create.go
@@ -30,9 +30,9 @@ x-afakt-code:
 
 # A worker's workload ends by itself
 
-| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 3 | 2 | 6, critical | Reproduced | No |
+| [Worker](../../../../../systems/worker.yaml) | None | 3 | 2 | 6, critical | Reproduced | No |
 
 Once a workload has started, the worker records it as `idle` and stops watching it. Its virtual machine can end later.
 
@@ -42,7 +42,7 @@ Anything that reads the record believes that the workload is ready. Severity is 
 
 ## Cause
 
-The supervisor [crashed](supervisor-crash.md), the guest [stopped answering](guest-stops-answering.md), or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
+The supervisor [crashed](supervisor-crash.md), the guest closed its connection, or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
 
 ## Prevention
 

@@ -5,13 +5,16 @@
 package kb
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown"
@@ -22,16 +25,17 @@ import (
 )
 
 var (
+	errEmptyTree         = errors.New("no knowledge base pages or records in root")
 	errMissingPage       = errors.New("no knowledge base page in either view")
 	errOutsideRepository = errors.New("page outside the repository")
 )
 
 // Load checks the current repository view against the merge base, if supplied.
 // Selected paths may be absolute or relative to dir.
-func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
+func Load(ctx context.Context, dir, tree, base string, staged bool, pages []string) (
 	kblint.Report, *kb.Corpus, *kb.Corpus, error,
 ) {
-	root, err := gitsnapshot.Root(ctx, dir)
+	root, err := sourceRoot(ctx, dir, tree)
 	if err != nil {
 		return kblint.Report{}, nil, nil, fmt.Errorf("load repository: %w", err)
 	}
@@ -41,27 +45,9 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 		return kblint.Report{}, nil, nil, err
 	}
 
-	open := gitsnapshot.OpenWorktree
-	if staged {
-		open = gitsnapshot.OpenIndex
-	}
-
-	snapshot, err := open(ctx, root)
-	if err != nil {
-		return kblint.Report{}, nil, nil, fmt.Errorf("open current view: %w", err)
-	}
-
-	now, err := corpus(ctx, snapshot)
+	snapshot, now, before, err := loadViews(ctx, root, tree, base, staged)
 	if err != nil {
 		return kblint.Report{}, nil, nil, err
-	}
-
-	var before *kb.Corpus
-	if base != "" {
-		before, err = baseCorpus(ctx, root, base)
-		if err != nil {
-			return kblint.Report{}, nil, nil, err
-		}
 	}
 
 	err = validateSelection(now, before, pages)
@@ -86,6 +72,142 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 
 	// Evaluating the rules takes no context, so report a cancellation during it here.
 	return report, now, before, errors.Join(err, ctx.Err())
+}
+
+func sourceRoot(ctx context.Context, dir, tree string) (string, error) {
+	if tree == "" {
+		root, err := gitsnapshot.Root(ctx, dir)
+
+		return root, errors.Join(err)
+	}
+
+	if !filepath.IsAbs(tree) {
+		tree = filepath.Join(dir, tree)
+	}
+
+	absolute, err := filepath.Abs(tree)
+	if err != nil {
+		return "", fmt.Errorf("resolve root %q: %w", tree, err)
+	}
+
+	root, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", fmt.Errorf("resolve root %q: %w", tree, err)
+	}
+
+	return root, nil
+}
+
+type rawCorpus struct {
+	snapshot   *gitsnapshot.Snapshot
+	sitePages  []string
+	candidates []string
+	data       map[string][]byte
+	readErr    error
+	err        error
+}
+
+func loadViews(
+	ctx context.Context,
+	root, tree, base string,
+	staged bool,
+) (*gitsnapshot.Snapshot, *kb.Corpus, *kb.Corpus, error) {
+	var baseRaw *rawCorpus
+
+	baseCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	if tree == "" && base != "" {
+		go func() {
+			defer close(done)
+
+			baseRaw = loadBaseRaw(baseCtx, root, base)
+		}()
+	} else {
+		close(done)
+	}
+
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	nowRaw := loadCurrentRaw(ctx, root, tree, staged)
+	if nowRaw.err != nil {
+		return nil, nil, nil, nowRaw.err
+	}
+
+	now, err := buildCorpus(ctx, nowRaw, nil)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	if tree != "" && len(now.Pages) == 0 {
+		return nil, nil, nil, fmt.Errorf("%w: %q", errEmptyTree, root)
+	}
+
+	<-done
+
+	var before *kb.Corpus
+	if baseRaw != nil {
+		before, err = finishBase(ctx, baseRaw, now)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+
+	return nowRaw.snapshot, now, before, nil
+}
+
+func finishBase(ctx context.Context, baseRaw *rawCorpus, now *kb.Corpus) (*kb.Corpus, error) {
+	if baseRaw.err != nil {
+		return nil, baseRaw.err
+	}
+
+	reuse := make(map[string]*kb.Page, len(now.Pages))
+	for _, page := range now.Pages {
+		reuse[page.Path] = page
+	}
+
+	return buildCorpus(ctx, baseRaw, reuse)
+}
+
+func failedRaw(err error) *rawCorpus {
+	raw := new(rawCorpus)
+	raw.err = err
+
+	return raw
+}
+
+func loadCurrentRaw(ctx context.Context, root, tree string, staged bool) *rawCorpus {
+	open := gitsnapshot.OpenWorktree
+
+	if tree != "" {
+		open = gitsnapshot.OpenDir
+	} else if staged {
+		open = gitsnapshot.OpenIndex
+	}
+
+	snapshot, err := open(ctx, root)
+	if err != nil {
+		return failedRaw(fmt.Errorf("open current view: %w", err))
+	}
+
+	return readCorpus(ctx, snapshot)
+}
+
+func loadBaseRaw(ctx context.Context, root, base string) *rawCorpus {
+	merge, err := gitsnapshot.MergeBase(ctx, root, base)
+	if err != nil {
+		return failedRaw(fmt.Errorf("resolve base: %w", err))
+	}
+
+	snapshot, err := gitsnapshot.OpenCommit(ctx, root, merge)
+	if err != nil {
+		return failedRaw(fmt.Errorf("open base: %w", err))
+	}
+
+	return readCorpus(ctx, snapshot)
 }
 
 func relativePages(root, dir string, pages []string) ([]string, error) {
@@ -143,20 +265,6 @@ func validateSelection(now, before *kb.Corpus, names []string) error {
 	return nil
 }
 
-func baseCorpus(ctx context.Context, root, base string) (*kb.Corpus, error) {
-	merge, err := gitsnapshot.MergeBase(ctx, root, base)
-	if err != nil {
-		return nil, fmt.Errorf("resolve base: %w", err)
-	}
-
-	snapshot, err := gitsnapshot.OpenCommit(ctx, root, merge)
-	if err != nil {
-		return nil, fmt.Errorf("open base: %w", err)
-	}
-
-	return corpus(ctx, snapshot)
-}
-
 type emptySchema struct{}
 
 func (emptySchema) Check(*kb.Page) []kbcheck.Failure { return nil }
@@ -166,6 +274,10 @@ type files func(string) bool
 func (f files) Has(name string) bool { return f(name) }
 
 func candidate(name string) bool {
+	if kb.IsRecord(name) {
+		return true
+	}
+
 	if strings.HasPrefix(path.Base(name), "_") {
 		return false
 	}
@@ -173,69 +285,127 @@ func candidate(name string) bool {
 	switch path.Ext(name) {
 	case ".md", ".mdx":
 		return strings.HasPrefix(name, "docs/src/content/docs/")
-	case ".yaml":
-		return path.Dir(path.Dir(name)) == "docs/src"
 	}
 
 	return false
 }
 
-func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, error) {
+func readCorpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) *rawCorpus {
 	names, err := snapshot.List(ctx, "docs/src/")
 	if err != nil {
-		return nil, fmt.Errorf("list knowledge base files: %w", err)
+		return failedRaw(fmt.Errorf("list knowledge base files: %w", err))
 	}
 
-	result := new(kb.Corpus)
-
-	var candidates []string
+	raw := new(rawCorpus)
+	raw.snapshot = snapshot
 
 	for _, name := range names {
 		if strings.HasPrefix(name, "docs/src/pages/") && path.Ext(name) == ".astro" {
-			result.SitePages = append(result.SitePages, strings.TrimPrefix(name, "docs/src/pages/"))
+			raw.sitePages = append(raw.sitePages, strings.TrimPrefix(name, "docs/src/pages/"))
 		}
 
 		if candidate(name) {
-			candidates = append(candidates, name)
+			raw.candidates = append(raw.candidates, name)
 		}
 	}
 
-	data, readErr := snapshot.ReadAll(ctx, candidates)
-	for _, name := range candidates {
-		if readErr != nil {
+	raw.data, raw.readErr = snapshot.ReadAll(ctx, raw.candidates)
+
+	return raw
+}
+
+func buildCorpus(
+	ctx context.Context,
+	raw *rawCorpus,
+	reuse map[string]*kb.Page,
+) (*kb.Corpus, error) {
+	pages := make([]*kb.Page, len(raw.candidates))
+
+	if raw.readErr != nil {
+		parser := kbmarkdown.NewParser()
+
+		for index, name := range raw.candidates {
+			if ctx.Err() != nil {
+				break
+			}
+
 			// Retry individual pages so an unreadable file cannot hide its peers.
-			data, err = snapshot.ReadAll(ctx, []string{name})
+			item, err := raw.snapshot.ReadAll(ctx, []string{name})
+			pages[index] = readPage(parser, name, item[name], err, reuse[name])
 		}
-
-		if page := readPage(name, data[name], err); page != nil {
-			result.Pages = append(result.Pages, page)
-		}
+	} else {
+		parseParallel(ctx, raw.candidates, raw.data, pages, reuse)
 	}
+
+	result := new(kb.Corpus)
+	result.Pages = pages
+	result.SitePages = raw.sitePages
 
 	return result, errors.Join(ctx.Err())
 }
 
-const maxPageSize = 1 << 20
+const (
+	maxPageSize = 1 << 20
+	maxWorkers  = 8
+)
 
-func readPage(name string, data []byte, err error) *kb.Page {
-	page := new(kb.Page)
-	page.Path = name
-
-	switch {
-	case err != nil:
-		page.Unreadable = err.Error()
-	case data == nil:
-		page.Unreadable = "Page contents unavailable."
-	case len(data) > maxPageSize:
-		page.Unreadable = "Page exceeds 1 MiB."
-	default:
-		page = kbmarkdown.Parse(name, data)
-
-		_, typed := page.Data["type"]
-		if path.Ext(name) == ".yaml" && !typed && page.Unreadable == "" {
-			return nil
-		}
+func parseParallel(
+	ctx context.Context,
+	candidates []string,
+	data map[string][]byte,
+	pages []*kb.Page,
+	reuse map[string]*kb.Page,
+) {
+	workers := min(runtime.GOMAXPROCS(0), maxWorkers, len(candidates))
+	if workers == 0 {
+		return
 	}
+
+	var group sync.WaitGroup
+	for worker := range workers {
+		group.Go(func() {
+			parser := kbmarkdown.NewParser()
+
+			for index := worker; index < len(candidates); index += workers {
+				if ctx.Err() != nil {
+					return
+				}
+
+				name := candidates[index]
+				pages[index] = readPage(parser, name, data[name], nil, reuse[name])
+			}
+		})
+	}
+
+	group.Wait()
+}
+
+func readPage(
+	parser *kbmarkdown.Parser,
+	name string,
+	data []byte,
+	err error,
+	prev *kb.Page,
+) *kb.Page {
+	switch {
+	case err == nil && prev != nil && prev.Source != nil && bytes.Equal(data, prev.Source):
+		return prev
+	case err != nil:
+		return unreadablePage(name, err.Error())
+	case data == nil:
+		return unreadablePage(name, "Page contents unavailable.")
+	case len(data) == 0:
+		return unreadablePage(name, "Page is empty.")
+	case len(data) > maxPageSize:
+		return unreadablePage(name, "Page exceeds 1 MiB.")
+	default:
+		return parser.Parse(name, data)
+	}
+}
+
+func unreadablePage(name, message string) *kb.Page {
+	page := new(kb.Page)
+	page.Path, page.Unreadable = name, message
 
 	return page
 }
