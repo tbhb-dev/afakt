@@ -25,8 +25,9 @@ go_test(
         "network_linux_test.go",
         "tunnel_test.go",
     ],
-    # A failure then prints its seed, and no file that ends with the sandbox.
-    args = ["-rapid.nofailfile"],
+    # A failure then prints its seed, and no file that ends with the sandbox. Only
+    # the Linux tests have rapid, and without it, its flag would be an error.
+    env = {"RAPID_NOFAILFILE": "1"},
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
