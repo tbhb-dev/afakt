@@ -11,16 +11,23 @@ repo_files()
 go_test(
     name = "afakt_test",
     srcs = ["afakt_test.go"],
-    data = ["//cmd/afakt:afakt_pure"],  # keep: scripts are embedded
+    data = [
+        "//cmd/afakt:afakt_pure",  # keep: scripts are embedded
+        "//cmd/afakt-server:afakt-server_pure",  # keep
+    ],
     embedsrcs = [
         "testdata/errors.txt",
         "testdata/healthcheck.txt",
         "testdata/help.txt",
+        "testdata/server.txt",
         "testdata/services.txt",
         "testdata/version.txt",
         "testdata/config.txt",
     ],
-    env = {"AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt:afakt_pure)"},
+    env = {
+        "AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)",
+        "AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt:afakt_pure)",
+    },
     rundir = ".",
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = [
