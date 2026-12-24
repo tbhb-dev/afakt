@@ -36,10 +36,12 @@ import (
 	"github.com/opencontainers/image-spec/identity"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"golang.org/x/sync/errgroup"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/containerd/containerd/v2/core/content"
 	"github.com/containerd/containerd/v2/core/diff"
 	"github.com/containerd/containerd/v2/core/images"
+	"github.com/containerd/containerd/v2/core/internal/traversal"
 	"github.com/containerd/containerd/v2/core/mount"
 	"github.com/containerd/containerd/v2/core/snapshots"
 	"github.com/containerd/containerd/v2/internal/cleanup"
@@ -49,8 +51,10 @@ import (
 )
 
 const (
-	labelSnapshotRef = "containerd.io/snapshot.ref"
-	unpackSpanPrefix = "pkg.unpack.unpacker"
+	labelSnapshotRef    = "containerd.io/snapshot.ref"
+	labelSnapshotParent = "containerd.io/snapshot/parent-chain-id"
+	labelSnapshotDiffID = "containerd.io/snapshot/diff-id"
+	unpackSpanPrefix    = "pkg.unpack.unpacker"
 )
 
 // Result returns information about the unpacks which were completed.
@@ -65,8 +69,7 @@ type unpackerConfig struct {
 
 	limiter               Limiter
 	duplicationSuppressor KeyedLocker
-
-	unpackLimiter Limiter
+	unpackLimiter         Limiter
 }
 
 // Platform represents a platform-specific unpack configuration which includes
@@ -183,6 +186,9 @@ func NewUnpacker(ctx context.Context, cs content.Store, opts ...UnpackerOpt) (*U
 			return nil, err
 		}
 	}
+	if u.limiter == nil {
+		u.limiter = semaphore.NewWeighted(traversal.DefaultMaxConcurrency)
+	}
 	if len(u.platforms) == 0 {
 		return nil, fmt.Errorf("no unpack platforms defined: %w", errdefs.ErrInvalidArgument)
 	}
@@ -206,7 +212,17 @@ func (u *Unpacker) Unpack(h images.Handler) images.Handler {
 		// Once these layers are queued for fetch, the value is set to nil. The key
 		// remains to prevent scheduling another unpack.
 		unpackedLayers = map[digest.Digest][]ocispec.Descriptor{}
+		// Counts every reference the handler sees, queued layers included,
+		// against the reference cap. Dispatch does not see the queued layers.
+		referenceCount atomic.Int64
 	)
+
+	admit := func(n int) error {
+		if referenceCount.Add(int64(n)) > traversal.MaxReferences {
+			return fmt.Errorf("too many descriptors (limit %d): %w", traversal.MaxReferences, errdefs.ErrResourceExhausted)
+		}
+		return nil
+	}
 
 	var layerTypes map[string]bool
 	var configTypes map[string]bool
@@ -243,9 +259,14 @@ func (u *Unpacker) Unpack(h images.Handler) images.Handler {
 			return children, err
 		}
 
+		if err := admit(len(children)); err != nil {
+			return nil, err
+		}
+
 		if images.IsManifestType(desc.MediaType) {
 			var nonLayers []ocispec.Descriptor
 			var manifestLayers []ocispec.Descriptor
+			var configs []digest.Digest
 			// Split layers from non-layers, layers will be handled after
 			// the config
 			for i, child := range children {
@@ -254,8 +275,11 @@ func (u *Unpacker) Unpack(h images.Handler) images.Handler {
 				)
 				if images.IsLayerType(child.MediaType) || layerTypes[child.MediaType] {
 					manifestLayers = append(manifestLayers, child)
-				} else {
-					nonLayers = append(nonLayers, child)
+					continue
+				}
+				nonLayers = append(nonLayers, child)
+				if images.IsConfigType(child.MediaType) || configTypes[child.MediaType] {
+					configs = append(configs, child.Digest)
 				}
 			}
 
@@ -263,11 +287,15 @@ func (u *Unpacker) Unpack(h images.Handler) images.Handler {
 				return nonLayers, nil
 			}
 
+			// admit(len(children)) counted one copy of the layers. Every
+			// further config queues another copy.
+			if err := admit(max(len(configs)-1, 0) * len(manifestLayers)); err != nil {
+				return nil, err
+			}
+
 			lock.Lock()
-			for _, nl := range nonLayers {
-				if images.IsConfigType(nl.MediaType) || configTypes[nl.MediaType] {
-					queuedLayers[nl.Digest] = append(queuedLayers[nl.Digest], manifestLayers)
-				}
+			for _, config := range configs {
+				queuedLayers[config] = append(queuedLayers[config], manifestLayers)
 			}
 			lock.Unlock()
 
@@ -292,9 +320,10 @@ func (u *Unpacker) Unpack(h images.Handler) images.Handler {
 			// If another manifest shares this config, explicitly fetch the first
 			// manifest's layers too so every manifest's blobs reach the content
 			// store. For a config used by only one manifest, leave fetching to
-			// unpack.
+			// unpack. The unpacked manifest's layers go first. When unpack
+			// fetches them itself, it shares this limiter and waits for each.
 			if len(queued) > 0 && len(unpacked) > 0 {
-				queued = append(queued, unpacked)
+				queued = slices.Insert(queued, 0, unpacked)
 				unpackedLayers[desc.Digest] = nil
 			}
 			lock.Unlock()
@@ -303,7 +332,8 @@ func (u *Unpacker) Unpack(h images.Handler) images.Handler {
 					return u.unpack(h, desc, first)
 				})
 			}
-			for _, layers := range queued {
+			if len(queued) > 0 {
+				layers := slices.Concat(queued...)
 				u.eg.Go(func() error {
 					return u.fetch(u.ctx, h, layers, nil)
 				})
@@ -451,6 +481,10 @@ func (u *Unpacker) unpack(
 		// inherits a filtered set of annotations which are provided as snapshot labels
 		snapshotLabels := layerSnapshotLabels(desc.Annotations)
 		snapshotLabels[labelSnapshotRef] = chainID
+		snapshotLabels[labelSnapshotDiffID] = diffIDs[i].String()
+		if i > 0 {
+			snapshotLabels[labelSnapshotParent] = chainIDs[i-1].String()
+		}
 
 		var (
 			key    string
@@ -464,13 +498,14 @@ func (u *Unpacker) unpack(
 			mounts, err = sn.Prepare(ctx, key, parent, opts...)
 			if err != nil {
 				if errdefs.IsAlreadyExists(err) {
-					if _, err := sn.Stat(ctx, chainID); err != nil {
+					if snInfo, err := sn.Stat(ctx, chainID); err != nil {
 						if !errdefs.IsNotFound(err) {
 							return nil, fmt.Errorf("failed to stat snapshot %s: %w", chainID, err)
 						}
 						// Try again, this should be rare, log it
 						log.G(ctx).WithField("key", key).WithField("chainid", chainID).Debug("extraction snapshot already exists, chain id not found")
 					} else {
+						log.G(ctx).Debugf("snapshot %s with chainID %s already exists skip fetch blob %q ", snInfo.Name, chainID, desc.Digest)
 						// no need to handle, snapshot now found with chain id
 						return nil, nil
 					}
@@ -704,8 +739,13 @@ func (u *Unpacker) unpack(
 
 func (u *Unpacker) fetch(ctx context.Context, h images.Handler, layers []ocispec.Descriptor, done []chan struct{}) error {
 	eg, ctx2 := errgroup.WithContext(ctx)
+	var acquireErr error
 	for i, desc := range layers {
-		ctx2, layerSpan := tracing.StartSpan(ctx2, tracing.Name(unpackSpanPrefix, "fetchLayer"))
+		if acquireErr = u.acquire(ctx2, u.limiter); acquireErr != nil {
+			break
+		}
+
+		layerCtx, layerSpan := tracing.StartSpan(ctx2, tracing.Name(unpackSpanPrefix, "fetchLayer"))
 		layerSpan.SetAttributes(
 			tracing.Attribute("layer.media.type", desc.MediaType),
 			tracing.Attribute("layer.media.size", desc.Size),
@@ -716,20 +756,16 @@ func (u *Unpacker) fetch(ctx context.Context, h images.Handler, layers []ocispec
 			ch = done[i]
 		}
 
-		if err := u.acquire(ctx, u.limiter); err != nil {
-			return err
-		}
-
 		eg.Go(func() error {
 			defer layerSpan.End()
 
-			unlock, err := u.lockBlobDescriptor(ctx2, desc)
+			unlock, err := u.lockBlobDescriptor(layerCtx, desc)
 			if err != nil {
 				u.release(u.limiter)
 				return err
 			}
 
-			_, err = h.Handle(ctx2, desc)
+			_, err = h.Handle(layerCtx, desc)
 
 			unlock()
 			u.release(u.limiter)
@@ -745,7 +781,11 @@ func (u *Unpacker) fetch(ctx context.Context, h images.Handler, layers []ocispec
 		})
 	}
 
-	return eg.Wait()
+	if err := eg.Wait(); err != nil {
+		return err
+	}
+	// eg.Wait covers only the fetches that started.
+	return acquireErr
 }
 
 func (u *Unpacker) acquire(ctx context.Context, l Limiter) error {

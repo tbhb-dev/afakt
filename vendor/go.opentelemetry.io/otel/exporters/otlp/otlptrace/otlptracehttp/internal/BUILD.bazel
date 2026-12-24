@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "gen.go",
+        "partialsuccess.go",
+        "response.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal",
+    importpath = "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal",
+    visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp:__subpackages__"],
+)

@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mak76ya1e169gs6p1kp9ewbv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server gives a launch to a worker
+  system: server
+  shall: choose one with the right processor and a free slot
+x-afakt-reason: A free Mac can't run a job for an x86-64 processor, and a busy computer has no room for another job.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  only-the-wrong-one-is-free:
+    method: test
+    level: whole
+    shows: A job for x86-64 waits while only an arm64 Mac is free, and starts once a worker with an x86-64 processor has a free slot.

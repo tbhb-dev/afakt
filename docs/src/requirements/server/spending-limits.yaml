@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - gateways
+x-afakt-id: 01mak76y98f9wr1svk28chr26x
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the spending of a calendar month is at the operator's limit for an API key or a provider
+  system: server
+  shall: refuse further paid requests under that limit until the month ends
+x-afakt-reason: Profiles can share a key, and all keys for a provider add up to one bill.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/decide-spending.yaml"
+x-afakt-verification:
+  key-limit:
+    method: test
+    level: part
+    shows: At the limit of a key, both profiles that use it get a refusal, and the provider doesn't get a request.
+  provider-limit:
+    method: test
+    level: part
+    shows: At the limit of a provider, a second key for that provider gets a refusal too.
