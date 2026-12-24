@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package llmprofiles owns the use cases for managing LLM profiles.
+// Package llmprofiles owns the use cases of LLM profiles, and keeps the values of
+// their secrets in memory.
 package llmprofiles
 
 import (
@@ -20,15 +21,17 @@ type SecretReader interface {
 	ReadSecret(ctx context.Context, id string) (secret.Secret, error)
 }
 
-// Service manages LLM profile pairings without reading secret values.
+// Service manages LLM profiles. Only Resolve reads secret values.
 type Service struct {
 	profiles port.LLMProfileStore
 	records  SecretReader
+	granter  SecretGranter
+	memory   *cache
 }
 
-// New returns a service backed by the given profile and secret stores.
-func New(profiles port.LLMProfileStore, records SecretReader) *Service {
-	return &Service{profiles: profiles, records: records}
+// New returns a service with no values in memory yet.
+func New(profiles port.LLMProfileStore, records SecretReader, granter SecretGranter) *Service {
+	return &Service{profiles: profiles, records: records, granter: granter, memory: newCache()}
 }
 
 // Create validates provider, name, and secret, then stores and returns the profile view.
@@ -116,7 +119,13 @@ func (s *Service) readView(
 		return llmprofile.View{}, fmt.Errorf("%s: %w", label, err)
 	}
 
-	return viewFromRecord(record), nil
+	view := viewFromRecord(record)
+	if view.State == llmprofile.StateNotLoaded &&
+		s.memory.has(loadKey{record.Profile.SecretID, record.SecretVersion}) {
+		view.State = llmprofile.StateReady
+	}
+
+	return view, nil
 }
 
 func (s *Service) readExpected(

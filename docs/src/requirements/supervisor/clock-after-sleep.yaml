@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka3489e75axah5avvxb6dn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the computer wakes from sleep
+  system: supervisor
+  shall: set the clock of each workload to the computer's time
+x-afakt-reason: With a clock that's behind, build tools skip files that changed, and encrypted connections can fail.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  one-hour:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: One minute after the end of an hour of sleep, `date` in the workload and on the computer differ by 2 seconds or less.
+  short-sleep:
+    method: test
+    level: whole
+    shows: After a sleep of 20 seconds, which doesn't break the connection to the guest, the difference is 2 seconds or less too.

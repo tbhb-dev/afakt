@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka347yfswr1d31h5w5q6w3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person interrupts `run` with `Ctrl+C`
+  system: run command
+  shall: end the command within 15 seconds
+x-afakt-reason: The command is the first process in its container, and Linux lets that process ignore an interrupt.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/stop-anything.yaml"
+    - "../../../../constraints/linux-first-process.yaml"
+x-afakt-verification:
+  sleep:
+    method: test
+    level: whole
+    shows: After one `Ctrl+C`, `run` with `sleep 600` ends within 15 seconds, and the `sleep` doesn't run any more.
