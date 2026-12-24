@@ -38,7 +38,7 @@ Workers run directly on their hosts, not in containers, because they start light
 | --- | --- | --- | --- |
 | Architecture | arm64 | amd64 | amd64 |
 | VM provider | vz, inside `afakt-workload` | `cloud-hypervisor`, started without root | Host Compute Service, through a privileged VM service |
-| Disk hot-attach | USB mass storage | Proposed: VirtIO block, added over the API socket | Small Computer System Interface (SCSI) |
+| Disk hot-attach | USB mass storage | Proposed: virtio block, added over the API socket | Small Computer System Interface (SCSI) |
 | Guest socket | vsock | Proposed: vsock, through a Unix socket | hvsock |
 | Copy-on-write clone | `clonefile` | `FICLONE`, falling back to `copy_file_range` | ReFS block clone |
 | Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |

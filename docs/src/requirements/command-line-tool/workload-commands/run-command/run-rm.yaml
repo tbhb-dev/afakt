@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z6fr0arfnmfdaq3c7p
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a command that `run --rm` started ends
+  system: run command
+  shall: delete the workload
+x-afakt-reason: Nobody has to clean up the computer afterwards.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  after-the-end:
+    method: test
+    level: whole
+    shows: After the command ends, the workload doesn't exist any more.
+  after-an-interrupt:
+    method: test
+    level: whole
+    shows: After Ctrl-C ends a command that doesn't ignore it, the workload doesn't exist any more.

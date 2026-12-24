@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { InferGetStaticPropsType } from "astro"
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Systems from "../../../../components/Systems.astro"
+import { capital, index, plain, systems } from "../../../../records/model"
+
+export async function getStaticPaths() {
+  const all = await systems()
+  return all.map(system => ({
+    params: { system: system.path.slice(0, -1) || undefined },
+    props: { system, whole: all.some(({ part }) => part.at(-2)?.page === system.page) },
+  }))
+}
+
+const { system, whole } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
+const above = system.part.slice(0, -1)
+const count = (await index(system)).reduce((sum, { rows }) => sum + rows.length, 0)
+const lead = plain(system.description)
+const headings = [
+  ...(whole ? [{ depth: 2, slug: "contains", text: "Contains" }] : []),
+  { depth: 2, slug: "requirements", text: "Requirements" },
+]
+---
+<StarlightPage frontmatter={{ type: "System", title: capital(system.title), description: lead, header: { lead }, "x-afakt-system-status": system.state }} {headings}>
+  {above.length > 0 && <p>Part of {above.map(({ title, page }, i) => <>{i > 0 && " › "}<a href={page}>{title}</a></>)}</p>}
+  {whole && <h2 id="contains">Contains</h2>}
+  <Systems inside={system.page} />
+  <h2 id="requirements">Requirements</h2>
+  {count === 0 ? <p>This system has no requirements yet.</p> : (
+    <p><a href={system.href}>{count === 1 ? "1 requirement" : `${count} requirements`}</a>{whole && ", with those of the systems inside it"}</p>
+  )}
+</StarlightPage>
