@@ -20,6 +20,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/exec_test.go#TestExecEndsBeforeSession"
     shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/control_test.go#TestDroppedAnswers"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestEndedSession"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
@@ -27,10 +31,14 @@ x-afakt-code:
     names: [serve, end, reason]
   - file: internal/adapter/inbound/guestconn/call.go
     names: [Call]
+  - file: internal/adapter/inbound/guestconn/control.go
+    names: [droppedPerSecond, received]
   - file: internal/adapter/inbound/guestconn/exec.go
     names: [ReadFrame]
   - file: internal/guest/hostconn/session.go
     names: [Connect]
+  - file: internal/adapter/supervisor/guest.go
+    names: [Start, Ended]
 ---
 
 # The connection to a guest breaks
@@ -47,7 +55,13 @@ All tunnels and output streams end together. The commands may run on in the gues
 
 ## Cause
 
-The guest's own program crashes, or it breaks a rule of the protocol, such as the limit on new streams. A guest that's only silent [keeps its connection](guest-stops-answering.md), even after a long pause. Reproduced at `8b067635d` with a guest in the same process. Nobody has seen it with a real one, so probability is 2, a guess. No afakt command uses this connection yet. It needs a supervisor and a guest that both do.
+- **The guest's own program crashes.**
+- **The guest breaks a rule of the protocol,** such as the limit on new streams.
+- **The guest recovers from a long pause,** although silence alone [doesn't end the connection](guest-stops-answering.md). It then answers everything that has arrived meanwhile. The supervisor has stopped waiting for a health check after 2 seconds, and takes at most 200 late answers at once, and then 100 a second. More than that counts as a broken rule.
+
+All three come from tests with a guest in the same process. The first two ran at `8b067635d`. For the third one, at `34fcbfc18`, the supervisor sent a health check every 5 seconds to a guest that didn't read. The connection held after 190 checks, and broke after 250, at the moment when the guest went on. With only 32 KiB of room for unread data, it held after 400 too, because the rest never left the supervisor. No part of afakt sends such checks yet, and the plan has no interval for them.
+
+Nobody has seen any of this with a real guest, so probability is 2, a guess. No afakt command uses this connection yet. It needs a supervisor and a guest that both do.
 
 ## Prevention
 
@@ -61,11 +75,13 @@ A call that was waiting returns `no answer from the guest: guest session ended`.
 
 ### What afakt does
 
-It closes every tunnel. The reader of a command still gets the output that had arrived, and the exit status if that came in time. The guest can't open a second session yet. The supervisor would refuse one too, because it allows one session for each workload once the control stream is open.
+The supervisor closes every tunnel. A command's reader still gets the output that had arrived, and the exit status if that came in time.
+
+This workload can't come back. Its guest never opens a second session, and the supervisor would refuse one too, because it closes the virtual machine's port as soon as the control stream is open. If the connection breaks right after the sign-in, the start fails with `guest connection lost`. Nobody loses work then, because the container hasn't started.
 
 ### What to do
 
-Check in the workload whether the call took effect before you repeat it.
+Create a new workload, because this one won't come back. Some calls change something outside the workload, such as a push. Check whether they took effect before you repeat them.
 
 ### Not built yet
 
