@@ -36,14 +36,23 @@ export function AlarmBadge({
   ruleDetails,
   shelved,
 }: {
+  /** The priority, from 1 for high to 3 for low. */
   priority: 1 | 2 | 3
+  /** What the alarm is about. */
   cause: string
+  /** How many things the alarm covers, as a number and then a noun, such as `3 runners`. */
   count: string
+  /** Whether the condition still holds. Otherwise the badge says that it returned to normal. */
   active?: boolean
+  /** Whether somebody has acknowledged the alarm. */
   acknowledged?: boolean
+  /** Why the alarm is withheld. It makes the badge quiet and adds the rule details. */
   handling?: 'Shelved' | 'Suppressed by design' | 'Out of service' | 'Disabled'
+  /** More about the handling, such as when it ends. It makes the badge quiet too. */
   mode?: React.ReactNode
+  /** The rule that withholds the alarm, for the part that a reader can open. */
   ruleDetails?: React.ReactNode
+  /** Treats the alarm as shelved without `handling`, so that its button says Unshelve. */
   shelved?: boolean
 }) {
   const [restored, set] = React.useState(false)

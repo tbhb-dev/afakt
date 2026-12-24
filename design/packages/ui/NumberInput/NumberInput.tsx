@@ -1,9 +1,13 @@
 import React from 'react'
 
-export function NumberInput({ label, unit, min, max, ...props }: React.ComponentProps<'input'> & {
+export function NumberInput({ label, unit, min, max, ...props }: Omit<React.ComponentProps<'input'>, 'className' | 'type'> & {
+  /** The visible label above the field. The range and unit follow it. */
   label: string
+  /** The unit to show after the range, such as `min`. */
   unit: string
+  /** The lowest number the field accepts. */
   min: number
+  /** The highest number the field accepts. */
   max: number
 }) {
   return (

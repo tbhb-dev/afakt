@@ -7,7 +7,12 @@ export function Progress({
   value,
   max = 100,
   ...props
-}: React.ComponentProps<typeof R.Root>) {
+}: Omit<React.ComponentProps<typeof R.Root>, 'children'> & {
+  /** The amount done, from 0 to `max`. Use `null` while the amount is unknown. */
+  value?: number | null
+  /** The amount that counts as complete. */
+  max?: number
+}) {
   return (
     <R.Root className="rx-progress" value={value} max={max} {...props}>
       <R.Indicator

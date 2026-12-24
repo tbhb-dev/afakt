@@ -1,6 +1,7 @@
 import React from 'react'
 
-export function TextField({ label, ...props }: React.ComponentProps<'input'> & {
+export function TextField({ label, ...props }: Omit<React.ComponentProps<'input'>, 'className' | 'type'> & {
+  /** The visible label above the field. */
   label: string
 }) {
   return (
