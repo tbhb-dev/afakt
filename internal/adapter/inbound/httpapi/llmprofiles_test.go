@@ -145,11 +145,7 @@ func profileTests() []profileTest {
 func TestLLMProfileAnswers(t *testing.T) {
 	t.Parallel()
 
-	var (
-		calls strings.Builder
-		fails error
-	)
-
+	fails, calls := error(nil), ""
 	checker, err := wirecheck.New(serverv1.Schemas)
 	requireOK(t, err)
 
@@ -159,7 +155,7 @@ func TestLLMProfileAnswers(t *testing.T) {
 	traces := map[int][]string{}
 	srv := startProfiles(t, "unix", os.Geteuid(),
 		func(_ context.Context, call string) (llmprofile.View, error) {
-			calls.WriteString(call)
+			calls += call
 
 			defer func() { fails = nil }()
 
@@ -167,19 +163,16 @@ func TestLLMProfileAnswers(t *testing.T) {
 		})
 
 	for _, test := range profileTests() {
-		fails = test.err
-
-		calls.Reset()
-
+		fails, calls = test.err, ""
 		status, header, body := send(srv.dial(t), test.target, len(test.body), test.body)
 		got := fmt.Sprint(
 			header["Cache-Control"], header["Content-Type"], header["Etag"], header["Location"],
 		)
 
-		if status != test.status || calls.String() != test.calls ||
+		if status != test.status || calls != test.calls ||
 			!strings.Contains(body, test.want) ||
 			got != cmp.Or(headers[status], "[no-store] [application/problem+json] [] []") {
-			t.Errorf("%+v: got %d %s %s after %q", test, status, got, body, calls.String())
+			t.Errorf("%+v: got %d %s %s after %q", test, status, got, body, calls)
 		}
 
 		trace := checkAnswer(t, checker, status, strings.TrimSuffix(body, "<nil>"))

@@ -20,7 +20,7 @@ import (
 )
 
 // A person has 30 seconds to answer a prompt for a secret.
-const viewProfileLimit = 35 * time.Second
+const maxView = 35 * time.Second
 
 // LLMProfileService manages LLM profiles. Only Get can wait for a person.
 type LLMProfileService interface {
@@ -97,14 +97,12 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 		}
 
 		// The answer gets ServeListener's usual time once the wait is over.
-		end := time.Now().Add(viewProfileLimit + timeout)
-
-		err = http.NewResponseController(writer).SetWriteDeadline(end)
+		err = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(maxView + timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the view of an LLM profile", "", err}
 		}
 
-		use, cancel := context.WithTimeout(request.Context(), viewProfileLimit)
+		use, cancel := context.WithTimeout(request.Context(), maxView)
 		defer cancel()
 		defer context.AfterFunc(ctx, cancel)()
 
