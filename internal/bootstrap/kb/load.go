@@ -27,7 +27,7 @@ import (
 var (
 	errEmptyTree         = errors.New("no knowledge base pages or records in root")
 	errMissingPage       = errors.New("no knowledge base page in either view")
-	errOutsideRepository = errors.New("page outside the repository")
+	errOutsideRepository = errors.New("path outside the repository")
 )
 
 // Load checks the current repository view against the merge base, if supplied.

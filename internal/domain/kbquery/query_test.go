@@ -50,7 +50,7 @@ func corpus() *kb.Corpus {
 func run(t *testing.T, filters ...string) kbquery.Answer {
 	t.Helper()
 
-	answer, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: filters})
+	answer, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: filters, Path: nil})
 	if err != nil {
 		t.Fatalf("%q: %v", filters, err)
 	}
@@ -112,14 +112,14 @@ func TestUsageErrors(t *testing.T) {
 		filters []string
 		want    string
 	}{
-		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: id, tag, type`},
+		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: folder, id, tag, type, without`},
 		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{fruits, reds, "type:Root"}, "type" + once},
 		{[]string{oneID, oneID}, "id" + once},
 	} {
-		_, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: row.filters})
+		_, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: row.filters, Path: nil})
 
 		usage, ok := errors.AsType[*kbquery.UsageError](err)
 		if !ok || usage.Error() != row.want {
