@@ -4,7 +4,7 @@ title: Button
 description: Import Button from @afakt/ui and render one named action.
 tags: [design-system, components, actions]
 status: experimental
-updated: "2026-12-19"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -12,6 +12,8 @@ import ButtonPrimary from "@afakt/ui/Button/ButtonPrimary.example.tsx"
 import primary from "@afakt/ui/Button/ButtonPrimary.example.tsx?raw"
 import ButtonLink from "@afakt/ui/Button/ButtonLink.example.tsx"
 import link from "@afakt/ui/Button/ButtonLink.example.tsx?raw"
+import ButtonCopyId from "@afakt/ui/Button/ButtonCopyId.example.tsx"
+import copyId from "@afakt/ui/Button/ButtonCopyId.example.tsx?raw"
 import PropsTable from "../../../../../../../components/PropsTable.astro"
 import buttonSource from "@afakt/ui/Button/Button.tsx?raw"
 
@@ -25,6 +27,12 @@ import buttonSource from "@afakt/ui/Button/Button.tsx?raw"
 
 <Example source={link}>
   <ButtonLink client:visible />
+</Example>
+
+## Copy ID
+
+<Example source={copyId}>
+  <ButtonCopyId client:visible />
 </Example>
 
 ## Props
