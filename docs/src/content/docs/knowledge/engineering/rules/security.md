@@ -57,5 +57,5 @@ This standard has no recorded breaches. Add one here with its rule ID, scope, an
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Configuration standard](configuration.md)
-- [Go standard](go/index.md)
+- [Go standard](../../../../../rules/engineering/go.yaml)
 - [Repository instructions](../../../../../../../AGENTS.md)

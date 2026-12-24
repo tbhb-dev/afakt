@@ -23,7 +23,7 @@ Use this standard to keep TypeScript projects strictly typed, linted, formatted,
 
 This standard applies to any TypeScript or web project in this repository. New projects follow it from their first change, and existing projects come into line as their handwritten TypeScript changes. Generated files, such as rendered client types or `wrangler types` output, follow their generator, and a freshness check covers them instead. Companion pages cover the rest. See the [layout and build standard](layout.md) for project files and toolchains, and the [boundaries standard](boundaries.md) for imports.
 
-This page has no command-line tool rules. First-party repositories write command-line tools in Go under the [Go command-line tool standard](../go/cli.md), and TypeScript's Node code is build and test tooling for a web or Worker project.
+This page has no command-line tool rules. First-party repositories write command-line tools in Go under the [Go command-line tool standard](../../../../../../rules/engineering/go/cli.yaml), and TypeScript's Node code is build and test tooling for a web or Worker project.
 
 ## Rules
 

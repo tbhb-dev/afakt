@@ -52,6 +52,6 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Go standard](go/index.md)
+- [Go standard](../../../../../rules/engineering/go.yaml)
 - [Human command-line experience](../../design/rules/ux-cli-human.md)
 - [Repository instructions](../../../../../../../AGENTS.md)
