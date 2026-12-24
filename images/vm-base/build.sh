@@ -97,15 +97,11 @@ for program in containerd containerd-shim-runc-v2; do
 done >root/usr/share/afakt/containerd.tsv
 chmod 644 root/usr/share/afakt/containerd.tsv
 cat root/usr/share/afakt/containerd.tsv
-# On ARM, containerd logs an error if it can't read the processor's variant.
-mkdir -p root/proc
-cp /proc/cpuinfo root/proc/
 # The daemon only warns about a key that it doesn't know.
 if ! chroot root /usr/bin/containerd config dump >/config 2>/warnings || [ -s /warnings ]; then
   cat /warnings >&2
   exit 1
 fi
-rm root/proc/cpuinfo
 for setting in "version = 4" \
   "disabled_plugins = ['io.containerd.grpc.v1.transfer', 'io.containerd.transfer.v1.local', 'io.containerd.nri.v1.nri']"; do
   if ! grep -qxF "$setting" /config; then
