@@ -162,6 +162,40 @@ func TestFilesOfOneSystem(t *testing.T) {
 			t.Errorf("%s breaks no rule: take it off test/systems/exceptions.yaml", name)
 		}
 	}
+
+	for _, name := range leftOut(t, repository, packages) {
+		t.Errorf("%s needs cgo, and macOS leaves it out: put `pure = \"off\"` on its go_test", name)
+	}
+}
+
+// leftOut returns the test files that need cgo on macOS and that no go_test with
+// the setting `pure = "off"` lists. Bazel builds the other tests there without
+// cgo, and they pass without the file.
+func leftOut(t *testing.T, repository fs.FS, packages map[string][]source) []string {
+	t.Helper()
+
+	var found []string
+
+	for _, file := range slices.Concat(slices.Collect(maps.Values(packages))...) {
+		if !file.test || !slices.Contains(file.builds, "darwin") ||
+			slices.Contains(file.pure, "darwin") {
+			continue
+		}
+
+		rules, err := fs.ReadFile(repository, path.Join(path.Dir(file.name), "BUILD.bazel"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !slices.ContainsFunc(strings.Split(string(rules), "\n)\n"), func(rule string) bool {
+			return strings.Contains(rule, strconv.Quote(path.Base(file.name))) &&
+				strings.Contains(rule, `"off",`)
+		}) {
+			found = append(found, file.name)
+		}
+	}
+
+	return found
 }
 
 // read gathers the Go files of each folder.
@@ -637,6 +671,33 @@ func TestMistakes(t *testing.T) {
 		}, ""},
 	} {
 		mistake.check(t, name)
+	}
+}
+
+// TestLeftOut plants two tests that need cgo, and turns it on for one of them.
+func TestLeftOut(t *testing.T) {
+	t.Parallel()
+
+	repository := fstest.MapFS{}
+	for name, text := range map[string]string{
+		oneTest:       "//go:build cgo\n\n" + shared,
+		"p/b_test.go": "//go:build cgo\n\n" + shared,
+		"p/c_test.go": "//go:build linux && cgo\n\n" + shared,
+		"p/BUILD.bazel": "go_test(srcs = [\"a_test.go\"]\n)\n" +
+			"go_test(srcs = [\"b_test.go\"], pure = \"off\",\n)\n",
+	} {
+		repository[name] = &fstest.MapFile{
+			Data: []byte(text), Mode: 0, ModTime: time.Time{}, Sys: nil,
+		}
+	}
+
+	packages, err := read(repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := leftOut(t, repository, packages); !slices.Equal(got, []string{oneTest}) {
+		t.Errorf("%q left out, want %s", got, oneTest)
 	}
 }
 

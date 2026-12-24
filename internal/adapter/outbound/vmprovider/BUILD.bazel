@@ -93,6 +93,13 @@ go_test(
     ],
     data = glob(["testdata/fuzz/**"]),
     embed = [":vmprovider"],
+    # keep
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "auto",
+    }),
+    # The linter can't type-check the vz driver, so Linux lints this package.
+    tags = ["no-go-lint-macos"],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/guest/rpc",
