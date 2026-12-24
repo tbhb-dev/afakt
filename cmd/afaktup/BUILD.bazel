@@ -19,6 +19,7 @@ go_binary(
     visibility = [
         "//:__pkg__",
         "//test/e2e/afaktup:__pkg__",
+        "//test/e2e/bundle:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
@@ -38,6 +39,10 @@ linked_test(
         "go.tbhb.dev/afakt/cmd/afaktup",
         "go.tbhb.dev/afakt/internal/cmdutil",
         "go.tbhb.dev/afakt/internal/support/errs",
+        "go.tbhb.dev/afakt/internal/support/files",
+        "go.tbhb.dev/afakt/internal/support/program",
+        "golang.org/x/sys/unix",
+        "golang.org/x/sys/windows",
     ] + select({
         "@rules_go//go/platform:windows": ["github.com/inconshreveable/mousetrap"],
         "//conditions:default": [],

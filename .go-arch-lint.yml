@@ -139,6 +139,7 @@ components:
   s_wirecheck: {in: internal/support/wirecheck}
   s_guestrules: {in: internal/support/wire/guestrules}
   s_process: {in: internal/support/process}
+  s_program: {in: internal/support/program}
   # guest
   guest: {in: internal/guest/**}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
@@ -248,6 +249,7 @@ deps:
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
+  bundle_e2e: {mayDependOn: [s_files, s_program]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
@@ -334,6 +336,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
+  s_program: {mayDependOn: [s_files, s_program]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_wire, s_guestrules]
@@ -342,14 +345,14 @@ deps:
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
 
   cmd_workload: {mayDependOn: [workload_entry]}
-  workload_entry: {mayDependOn: [boot_workload, workload_entry]}
+  workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
-                        s_testkit]}
+                        cmdutil, s_program, s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, config, cmdutil, cmdutiltest, domain]
@@ -383,7 +386,7 @@ deps:
   cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
-    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]
+    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil, s_program]
   afaktup_root:
     mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
