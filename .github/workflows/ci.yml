@@ -401,7 +401,7 @@ jobs:
         run: bazel build --config=ci //cmd/afakt-workload:signed
       # Not on a push alone: main skips macOS when the merge group passed it.
       - name: Check workload supervisor cache keys
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         run: |
           bazel aquery --config=ci --output=text \
             'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
