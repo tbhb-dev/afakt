@@ -72,6 +72,7 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 	return err
 }
 
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt/api/v1"+ask.path,
 		bytes.NewReader(ask.body))
@@ -111,6 +112,8 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 
 // connect opens a connection to a server that runs as the client's own user. A
 // request can hold a secret, so nothing is sent to anyone else.
+//
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	path, err := c.socket()
 
