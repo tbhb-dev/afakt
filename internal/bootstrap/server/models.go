@@ -20,10 +20,8 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -44,15 +42,14 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 	return egress.New(policy).Dial(ctx, host, uint16(port)) //nolint:wrapcheck // Has the address.
 }
 
-// newGateway returns what answers model requests with the secrets in sql. Without
+// newGateway returns what answers model requests with the secrets of profiles. Without
 // roots, it trusts the system's.
 func newGateway(
-	log *slog.Logger, sql postgres.Store, service *secrets.Service,
-	dial llmupstream.Dial, roots *x509.CertPool,
+	log *slog.Logger, profiles *llmprofiles.Service, dial llmupstream.Dial, roots *x509.CertPool,
 ) *llmgateway.Gateway {
 	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log)
 
-	return llmgateway.NewGateway(llmprofiles.New(sql, sql, service), forwarder, defaultProject)
+	return llmgateway.NewGateway(profiles, forwarder, defaultProject)
 }
 
 // startModels answers the model requests of this user's supervisors on

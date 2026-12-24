@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -84,7 +85,7 @@ func TestSecretRoutes(t *testing.T) {
 	requireOK(t, store.SetSecretState(t.Context(), gone, secret.Deleted, ""))
 
 	socket := filepath.Join(t.TempDir(), "api.sock")
-	tcp := serveSecrets(t, log, addresses, socket, service)
+	tcp := serveSecrets(t, log, addresses, socket, service, nil)
 
 	otherSocket := serveOtherUser(t, log, service)
 
@@ -169,7 +170,7 @@ func serveOtherUser(t *testing.T, log *slog.Logger, service *secrets.Service) st
 // TCP address.
 func serveSecrets(
 	t *testing.T, log *slog.Logger, addresses <-chan string,
-	socket string, service *secrets.Service,
+	socket string, service *secrets.Service, profiles *llmprofiles.Service,
 ) string {
 	t.Helper()
 
@@ -177,7 +178,7 @@ func serveSecrets(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	go func() { done <- serve(ctx, log, cfg, nil, nil, service, new(secrets.Creator)) }()
+	go func() { done <- serve(ctx, log, cfg, nil, nil, service, new(secrets.Creator), profiles) }()
 
 	t.Cleanup(func() {
 		stop()

@@ -51,6 +51,7 @@ go_test(
     name = "server_test",
     srcs = [
         "listeners_internal_test.go",
+        "llmprofiles_internal_test.go",
         "models_internal_test.go",
         "run_internal_test.go",
         "secretroutes_internal_test.go",
