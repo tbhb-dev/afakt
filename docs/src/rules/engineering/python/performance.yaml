@@ -36,7 +36,7 @@ x-afakt-rules:
         shows: For each new cache or process pool, the pull request shows the time that it saves, and one named part of the code clears the cache or stops the pool.
   python-performance-005:
     level: must
-    rule: Follow the [efficiency standard](../../../content/docs/knowledge/engineering/rules/efficiency.md) for loops and repeated reads.
+    rule: Follow the [efficiency standard](../efficiency.yaml) for loops and repeated reads.
     reason: One standard sets the efficiency rules for the Go and Python code.
     verification:
       - method: inspection

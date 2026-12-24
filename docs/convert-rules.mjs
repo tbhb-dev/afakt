@@ -57,6 +57,10 @@ const AUTHORIZED = [
   ["dependencies-023", "added", "", "Pin a container image by digest.", "split from dependencies-002"],
   ["dependencies-024", "added", "", "Put a version comment beside the commit hash of a GitHub Actions reference.", "split from dependencies-002"],
   ["dependencies-025", "added", "", "Group Go module security updates and npm security updates by ecosystem, and open other security updates in individual pull requests.", "split from dependencies-004"],
+  ["errors-and-exit-codes-007", "rule", "Write the error line once, at the process boundary, and let only `main` exit.", "Let only `main` exit.", "split into errors-and-exit-codes-009"],
+  ["errors-and-exit-codes-007", "reason", "A failure isn't reported twice, and library code can't stop the process.", "Library code can't stop the process.", "split into errors-and-exit-codes-009"],
+  ["errors-and-exit-codes-007", "check", "golangci_lint_test", "", "forbidigo only forbids time.Now, and cmdutil_test finds os.Exit in a command"],
+  ["errors-and-exit-codes-009", "added", "", "Write the error line once, at the process boundary.", "split from errors-and-exit-codes-007"],
   ["fault-handling-008", "rule", "After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, the check is another try.", "After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, each check is one try, with a time limit.", "changed on main in c05f3bf48"],
   ["fault-handling-024", "added", "", "Give each wait a limit, and a short fixed text that says what it waits for.", "changed on main in c05f3bf48"],
   ["go-boundaries-003", "rule", "Forbid domain packages from importing `flag`, `os/exec`, `net`, `net/http`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm), and forbid direct filesystem or process calls in command leaves.", "Forbid domain packages from importing `flag`, `os/exec`, `net`, `net/http`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm).", "split into go-boundaries-008"],
@@ -135,6 +139,10 @@ const AUTHORIZED = [
   ["go-testing-025", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#changed-line-coverage", "", "the verification says what the section said"],
   ["go-testing-026", "added", "", "Run branch and condition coverage for production packages outside `internal/domain` whose tests can run without executable `runfiles`.", "split from go-testing-008"],
   ["go-testing-027", "added", "", "Mark a package that runs only in a VM once, in `.gitattributes`, with `-pr-coverage` and the reason. Leave out code that only a child process can run with `//coverage:ignore REASON`, never under `internal/domain`.", "split from go-testing-025"],
+  ["language-choice-001", "check", "review", "", "Bazel itself refuses any other kind of file"],
+  ["observability-003", "rule", "Send traces, metrics, and logs as OTLP to a collector, on [the path for the source](docs/src/content/docs/knowledge/engineering/architecture/observability/index.md#the-path-from-each-source). A program without such a path uses the loopback address (port 4318 for HTTP, port 4317 for gRPC). The collector routes each signal to its backend.", "Send traces, metrics, and logs over the OpenTelemetry Protocol (OTLP) to a collector, on [the path for the source](docs/src/content/docs/knowledge/engineering/architecture/observability/index.md#the-path-from-each-source). A program without such a path uses the loopback address (port 4318 for HTTP, port 4317 for gRPC). The collector routes each signal to its backend.", "spells out OTLP, because Vale reads each rule by itself"],
+  ["observability-009", "check", "delete_key", "", "no collector configuration here has these statements"],
+  ["observability-009", "check", "which drop session identifiers from metric data points", "", "no collector configuration here has these statements"],
   ["markdown-links-001", "check", "review", "", "programs judge the whole rule"],
   ["python-boundaries-008", "check", "review", "", "programs judge the whole rule"],
   ["python-004", "rule", "Pass `ruff` with `select = [\"ALL\"]` and a line length of 88, and justify each ignored rule in a comment.", "Pass `ruff` with `select = [\"ALL\"]` and a line length of 88.", "split into python-017"],
@@ -174,6 +182,8 @@ const AUTHORIZED = [
   ["standards-007", "check", "@afakt_rules//docs:pytest_test", "", "it tests the checker on samples, and standards_docs_test runs the checker on the pages"],
   ["standards-008", "check", "@afakt_rules//docs:pytest_test", "", "it tests the checker on samples, and standards_docs_test runs the checker on the pages"],
   ["standards-009", "added", "", "Split a rule that needs both a program and an inspection, unless the two judge one demand.", "the operator's decision that one way to verify a rule is the norm"],
+  ["time-005", "rule", "Take the current time as a parameter or an injected clock in domain code, and read the system clock only at the edge of the program.", "Take the current time as a parameter or an injected clock in domain code.", "split into time-009"],
+  ["time-009", "added", "", "Read the system clock only at the edge of the program.", "split from time-005"],
 ]
 
 const { dirname, join, relative } = posix

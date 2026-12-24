@@ -4,7 +4,7 @@ title: Python
 description: Pinned, typed, linted Python packages with mirrored tests and explicit subprocess calls.
 x-afakt-id: 01mamf04xbfz992sj0km8ab6hh
 x-afakt-rules-status: approved
-x-afakt-scope: The standards for [layout](python/layout.yaml), [testing](python/testing.yaml), [boundaries](python/boundaries.yaml), [command-line tools](python/cli.yaml), [observability](python/observability.yaml), [security](python/security.yaml), and [performance](python/performance.yaml) build on this standard. The [language choice standard](../../content/docs/knowledge/engineering/rules/language-choice.md) decides when to use Python at all.
+x-afakt-scope: The standards for [layout](python/layout.yaml), [testing](python/testing.yaml), [boundaries](python/boundaries.yaml), [command-line tools](python/cli.yaml), [observability](python/observability.yaml), [security](python/security.yaml), and [performance](python/performance.yaml) build on this standard. The [language choice standard](language-choice.yaml) decides when to use Python at all.
 x-afakt-rules:
   python-001:
     level: must

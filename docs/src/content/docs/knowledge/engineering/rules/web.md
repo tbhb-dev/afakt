@@ -74,6 +74,6 @@ This standard has no exceptions.
 - [TypeScript layout and build](typescript/layout.md)
 - [TypeScript testing](typescript/testing.md)
 - [TypeScript performance](typescript/performance.md)
-- [Observability standard](observability.md)
+- [Observability standard](../../../../../rules/engineering/observability.yaml)
 - [Security standard](security.md)
-- [Time standard](time.md)
+- [Time standard](../../../../../rules/engineering/time.yaml)

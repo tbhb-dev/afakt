@@ -43,7 +43,7 @@ x-afakt-rules:
         shows: For each expected error, one `try` in `main` picks the exit code and writes the message, and the code below it doesn't write that message as well.
   python-cli-006:
     level: must
-    rule: Follow the [errors and exit codes standard](../../../content/docs/knowledge/engineering/rules/errors-and-exit-codes.md).
+    rule: Follow the [errors and exit codes standard](../errors-and-exit-codes.yaml).
     reason: Callers can distinguish errors across commands.
     verification:
       - method: inspection

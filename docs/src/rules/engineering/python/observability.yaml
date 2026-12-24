@@ -15,7 +15,7 @@ x-afakt-rules:
         shows: One span covers the whole run of a command, the entry point starts it, and its name is the path of the command.
   python-observability-002:
     level: must
-    rule: Use the shared [attribute naming rules](../../../content/docs/knowledge/engineering/rules/observability.md).
+    rule: Use the shared [attribute naming rules](../observability.yaml).
     reason: Consistent names let a query span components.
     verification:
       - method: inspection
@@ -71,7 +71,7 @@ x-afakt-rules:
         shows: The settings for export arrive together with the user's other settings, and no telemetry code looks up an environment variable by itself.
   python-observability-010:
     level: must
-    rule: Follow the [observability standard](../../../content/docs/knowledge/engineering/rules/observability.md) for names, units, and resource attributes.
+    rule: Follow the [observability standard](../observability.yaml) for names, units, and resource attributes.
     reason: One standard sets the names for the Go and Python code.
     verification:
       - method: inspection
