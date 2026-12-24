@@ -95,8 +95,8 @@ func fixture(t *testing.T) string {
 
 	write(t, root, source, "---\ntitle: Old\n---\n")
 	write(t, root, record, "---\ntype: System\n")
-	write(t, root, "docs/src/systems/config.yaml", "enabled: true\n")
-	write(t, root, "docs/src/systems/list.yaml", "- item\n")
+	write(t, root, "docs/src/records/config.yaml", "enabled: true\n")
+	write(t, root, "docs/src/records/list.yaml", "- item\n")
 	write(t, root, docs+"_ignored.md", "invalid")
 	write(t, root, "docs/src/systems/_ignored.yaml", "type: System\n")
 	git(t, root, "add", ".")
@@ -137,14 +137,14 @@ func TestLoad(t *testing.T) {
 
 	dir := filepath.Join(root, "docs")
 
-	report, now, before, err := kb.Load(t.Context(), dir, "upstream", false, nil)
+	report, now, before, err := kb.Load(t.Context(), dir, "", "upstream", false, nil)
 	if err != nil || now == nil || before == nil {
 		t.Fatalf("load: %v", err)
 
 		return
 	}
 
-	if report.Pages != 4 || len(before.Pages) != 2 {
+	if report.Pages != 5 || len(before.Pages) != 3 {
 		t.Fatalf("pages: %d, base: %+v", report.Pages, before)
 	}
 
@@ -167,6 +167,78 @@ func TestLoad(t *testing.T) {
 	checkReadFailure(t, root)
 }
 
+func TestDirectory(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+
+	const nested = "docs/src/requirements/team/item.yaml"
+
+	write(t, root, source, "---\ntitle: Test\n---\n[bad](missing.md)\n")
+	write(t, root, nested, "type: [")
+	write(t, root, "docs/src/requirements/empty.yaml", "")
+	write(t, root, record, "name: Untyped\n")
+	write(t, root, "docs/src/systems/list.yaml", "- item\n")
+	write(t, root, "docs/src/records/config.yaml", "[")
+	write(t, root, docs+"_ignored.md", "invalid")
+	write(t, root, "docs/src/systems/_ignored.yaml", "type: System\n")
+
+	linked := filepath.Join(t.TempDir(), "tree")
+	symlink(t, root, linked)
+	dir := filepath.Join(linked, "docs")
+
+	report, now, before, err := kb.Load(t.Context(), dir, "..", "", false, nil)
+	if err != nil || now == nil || before != nil || report.Pages != 6 ||
+		len(report.Skipped) != 1 || report.Skipped[0] != kblint.BaseScope {
+		t.Fatalf("directory load: %+v, %v", report, err)
+
+		return
+	}
+
+	checkFindings(
+		t,
+		report,
+		map[string]kblint.Name{
+			source:                             brokenLink,
+			nested:                             unreadable,
+			"docs/src/requirements/empty.yaml": unreadable,
+		},
+	)
+	requirePage(t, now, record)
+	checkDirectorySelection(t, root, dir, nested)
+}
+
+func checkDirectorySelection(t *testing.T, root, dir, nested string) {
+	t.Helper()
+
+	report, _, _, err := kb.Load(
+		t.Context(),
+		dir,
+		"..",
+		"",
+		false,
+		[]string{"src/requirements/team/item.yaml"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkFindings(t, report, map[string]kblint.Name{nested: unreadable})
+
+	for _, page := range []string{"../absent.md", "../../outside.md"} {
+		_, _, _, err := kb.Load(t.Context(), dir, "..", "", false, []string{page})
+		if err == nil {
+			t.Fatalf("accepted %s", page)
+		}
+	}
+
+	empty := t.TempDir()
+
+	_, now, _, err := kb.Load(t.Context(), root, empty, "", false, nil)
+	if now != nil || err == nil || !strings.Contains(err.Error(), filepath.Base(empty)) {
+		t.Fatalf("empty root: %v", err)
+	}
+}
+
 func checkFindings(t *testing.T, report kblint.Report, want map[string]kblint.Name) {
 	t.Helper()
 
@@ -186,7 +258,7 @@ func checkFindings(t *testing.T, report kblint.Report, want map[string]kblint.Na
 func checkStagedAndErrors(t *testing.T, root string) {
 	t.Helper()
 
-	report, now, before, err := kb.Load(t.Context(), root, "", true, []string{source})
+	report, now, before, err := kb.Load(t.Context(), root, "", "", true, []string{source})
 	if err != nil || now == nil || before != nil || len(report.Findings) != 0 ||
 		requirePage(t, now, source).Data["title"] != "Staged" {
 		t.Fatalf("staged: %+v, %v", report, err)
@@ -196,7 +268,7 @@ func checkStagedAndErrors(t *testing.T, root string) {
 		{"absent-commit", source, `absent-commit" (it may be missing from this clone; fetch the commit`},
 		{"upstream", docs + "absent.md", "absent.md"},
 	} {
-		_, _, _, err := kb.Load(t.Context(), root, input.base, false, []string{input.page})
+		_, _, _, err := kb.Load(t.Context(), root, "", input.base, false, []string{input.page})
 		if err == nil || !strings.Contains(err.Error(), input.want) {
 			t.Fatalf("error: %v", err)
 		}
@@ -216,7 +288,7 @@ func checkReadFailure(t *testing.T, root string) {
 	//nolint:gosec // The path is a file in this test's temporary repository.
 	_, err = os.ReadFile(file)
 	if err != nil {
-		report, _, _, err := kb.Load(t.Context(), root, "", false, []string{bad, source})
+		report, _, _, err := kb.Load(t.Context(), root, "", "", false, []string{bad, source})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +348,7 @@ func checkNamedPages(t *testing.T, root string) {
 		}
 
 		for _, page := range []string{relative, absolute} {
-			report, _, _, err := kb.Load(t.Context(), dir, "upstream", false, []string{page})
+			report, _, _, err := kb.Load(t.Context(), dir, "", "upstream", false, []string{page})
 			if err != nil {
 				t.Fatalf("%s, %s: %v", dir, page, err)
 			}
@@ -291,7 +363,7 @@ func checkOutsidePage(t *testing.T, root string) {
 
 	outside := filepath.Join(t.TempDir(), "outside.md")
 
-	_, now, _, err := kb.Load(t.Context(), root, "upstream", false, []string{outside})
+	_, now, _, err := kb.Load(t.Context(), root, "", "upstream", false, []string{outside})
 	if err == nil || now != nil || !strings.Contains(err.Error(), "outside the repository") ||
 		!strings.Contains(err.Error(), strconv.Quote(outside)) {
 		t.Fatalf("outside page: %v", err)
@@ -307,7 +379,7 @@ func checkDeletedPage(t *testing.T, root string) {
 	}
 
 	_, now, before, err := kb.Load(
-		t.Context(), root, "upstream", false, []string{filepath.Join(root, source)},
+		t.Context(), root, "", "upstream", false, []string{filepath.Join(root, source)},
 	)
 	if err != nil || now == nil || before == nil || now.At(source) != nil ||
 		before.At(source) == nil {
@@ -336,7 +408,7 @@ func TestHookAndNonregularFiles(t *testing.T) {
 
 	dir := filepath.Join(linked, "docs")
 	for _, staged := range []bool{false, true} {
-		report, now, before, err := kb.Load(t.Context(), dir, "HEAD", staged, nil)
+		report, now, before, err := kb.Load(t.Context(), dir, "", "HEAD", staged, nil)
 		if err != nil || now == nil || before == nil || report.Pages != 1 ||
 			len(before.Pages) != 1 ||
 			len(report.Findings) != 0 ||

@@ -1,47 +1,49 @@
 ---
 type: Fault
 title: A workload's guest stops answering
-description: The supervisor turns the virtual machine off because its guest hangs or pauses.
+description: A workload's guest hangs or pauses, and its commands wait while the workload keeps running.
 x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
+  at: "2026-12-24T01:50:00Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-response: stop
+x-afakt-fault-response: none
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestSupervisePausedGuest"
+    shows: stand-in
 x-afakt-relations:
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/guest/rpc/session.go
     names: [New, pingPeriod]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [supervise]
+    names: [supervise, watchSilence]
 ---
 
 # A workload's guest stops answering
 
 | Area | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Stop | 4 | 2 | 8, critical | Reproduced | No |
+| Workloads | None | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-A workload's supervisor keeps one connection to its guest and the session checks it every 5 seconds. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
+A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
 
 ## Effect
 
-Everything running in the workload ends, and so does anything not yet written to its disk. The files usually stay. A supervisor that exits normally for `run --rm` deletes the files too. Severity is 4 because people lose running work.
+Commands on the workload wait. A paused guest carries on when it recovers, and nothing is lost. A hung one stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
 
 ## Cause
 
 A bug in the guest's kernel can hang it until the next boot. A Mac that's short of memory could pause it for a while. Nobody has measured either, so probability is a guess.
 
-Reproduced on a real virtual machine at `0c8548a6`. A pause of 15 seconds ended the workload without a new command connecting. A pause of 3 seconds ended it when a new command connected, and it survived 3 seconds without one. These runs preceded the increase in the host's stream-open limit from 1 to 5 seconds.
+Reproduced on a real virtual machine during work on tbhb-dev/afakt#564. A command sent while the virtual machine's process was frozen for 30 seconds waited, then succeeded.
 
 ## Prevention
 
@@ -49,18 +51,20 @@ None.
 
 ## Detection
 
-A connected command can end with `read length: EOF`. `run` returns 125 if its next call fails. This comes from reading the code. The next command reports the workload as `lost`, and so does `list`, but not why.
+A command doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers.
 
 ## Handling
 
 ### What afakt does
 
-The supervisor turns the virtual machine off when the guest misses a check, or takes more than 5 seconds to accept a call. It doesn't wait to see if the guest recovers. The files usually stay, but `run --rm` can delete them.
+Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, or when the guest closes its connection. Silence alone doesn't. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
+
+The guest still checks on its supervisor, so a supervisor that alone pauses for about 10 seconds or more still loses its workload, because the guest closes its connection.
 
 ### What to do
 
-Create a new workload. Copy the old one's folder first if you need its files, then run `delete`.
+Wait, or press Ctrl-C to leave the command. If the guest doesn't recover, run `delete`. It removes the workload's files, so copy its folder first if you need them.
 
 ### Not built yet
 
-The plan is that a short pause doesn't end a workload, including when a new command tries to connect. The supervisor should log why it ends the workload.
+The plan is that `exec` and `shell` wait for a limited time, then say that the workload is running and doesn't answer. The guest is to stop checking on its supervisor.

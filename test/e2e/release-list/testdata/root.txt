@@ -170,7 +170,7 @@ stderr 'publish: published list is incomplete'
 -- empty --
 nothing to type
 -- release.json --
-{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":1,
+{"version":"v0.1.0-dev.1+abcdef0","commit":"0123456789abcdef0123456789abcdef01234567","sequence":1,
 "identity":"https://example.test/release.yml@refs/heads/main",
 "platforms":{
 "linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
@@ -178,7 +178,7 @@ nothing to type
 "darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12},
 "windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
 -- next.json --
-{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":2,
+{"version":"v0.1.0-dev.1+abcdef0","commit":"0123456789abcdef0123456789abcdef01234567","sequence":2,
 "identity":"https://example.test/release.yml@refs/heads/main",
 "platforms":{
 "linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
@@ -186,7 +186,7 @@ nothing to type
 "darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12},
 "windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
 -- third.json --
-{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":3,
+{"version":"v0.1.0-dev.1+abcdef0","commit":"0123456789abcdef0123456789abcdef01234567","sequence":3,
 "identity":"https://example.test/release.yml@refs/heads/main",
 "platforms":{
 "linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
@@ -194,7 +194,7 @@ nothing to type
 "darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12},
 "windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
 -- forged.json --
-{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":9,
+{"version":"v0.1.0-dev.1+abcdef0","commit":"0123456789abcdef0123456789abcdef01234567","sequence":9,
 "identity":"https://example.test/release.yml@refs/heads/main",
 "platforms":{
 "linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},

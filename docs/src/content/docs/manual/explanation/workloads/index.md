@@ -7,7 +7,7 @@ sidebar:
 description: The programs that make up a workload on your Mac, what each one does, and why they're separate.
 tags: [afakt, workloads]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -54,6 +54,8 @@ Between commands, the container stays up. Its main process only sleeps, unless y
 `afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command. If the command hasn't started yet, the supervisor deletes the workload too.
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
+
+A supervisor stops its virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer, and a command waits until it does.
 
 ## Why there's a container in the virtual machine
 

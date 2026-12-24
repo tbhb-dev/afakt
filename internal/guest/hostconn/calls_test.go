@@ -96,7 +96,11 @@ func serve(t *testing.T) (peer, <-chan error, func()) {
 
 	//nolint:exhaustruct_v5 // the others are unknown
 	return serveCalls(t, hostconn.Calls{
-		Health: func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
+		Health: func(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
+			if !strings.HasPrefix(hostconn.RequestID(ctx), "c_") {
+				t.Error("the call has no id")
+			}
+
 			return guestv1.HealthResult{UptimeMs: 7}, nil //nolint:exhaustruct_v5 // no containerd
 		},
 		Signal: func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error) {
