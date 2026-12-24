@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka348denjsq5nw4x4kjgxw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the computer shuts down while a workload runs
+  system: supervisor
+  shall: leave each file of the workload on the disk as last written
+x-afakt-reason: System updates restart a computer often, and nobody stops each workload by hand first.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  terminate-signal:
+    method: test
+    level: part
+    shows: A program keeps writing to a file while the supervisor gets a `SIGTERM`. Afterwards, the file has everything that the program had finished writing, without a damaged end.
+  normal-restart:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A program writes numbered lines until the computer restarts in the normal way. Afterwards, its file has every line that the program had finished writing.
