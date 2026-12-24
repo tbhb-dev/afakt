@@ -50,9 +50,13 @@ func TestPrepareDirectory(t *testing.T) {
 		t.Errorf("repair: %v, mode %v", err, mode())
 	}
 
-	// Root owns the root directory.
+	// Root owns the root directory, so as root this would change its mode.
+	if os.Geteuid() == 0 {
+		return
+	}
+
 	err = config.PrepareDirectory("/")
-	if os.Geteuid() != 0 && !errors.Is(err, os.ErrPermission) {
+	if !errors.Is(err, os.ErrPermission) {
 		t.Errorf("another user's directory: %v", err)
 	}
 }
