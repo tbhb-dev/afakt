@@ -154,31 +154,48 @@ func TestForwardAnswers(t *testing.T) {
 func TestForwardRefuses(t *testing.T) {
 	t.Parallel()
 
+	const unreachable = "upstream-unreachable"
+
 	fails := func(err error) provider {
 		return func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
 			return port.ModelResponse{}, err
 		}
 	}
+	wrapping := func(err error) provider { return fails(fmt.Errorf("%w: %w", errStatusLine, err)) }
 	quoting := fmt.Errorf("%w: %s: %w", errStatusLine, token, os.ErrDeadlineExceeded)
 
 	for name, test := range map[string]struct {
 		upstream      provider
 		message, code string
 		status        int
+		cause         string
 	}{
-		"no answer": {fails(quoting), harness(), "upstream-unreachable", 502},
-		"redirect":  {fails(port.ErrModelRedirect), harness(), "upstream-redirect", 502},
+		"no answer": {fails(quoting), harness(), unreachable, 502, "i/o timeout"},
+		"redirect": {
+			wrapping(port.ErrModelRedirect), harness(), "upstream-redirect", 502,
+			"model provider redirected the request",
+		},
+		"certificate": {
+			wrapping(port.ErrModelCertificate), harness(), unreachable, 502,
+			"model provider's certificate isn't accepted",
+		},
+		"address": {
+			wrapping(&port.ModelAddressError{Name: "provider.test", Kind: "private address"}),
+			harness(), unreachable, 502,
+			"refused the address of provider.test: private address",
+		},
 		"echo": {
 			answers(http.Header{"X-Echo": {token}}, strings.NewReader("")),
-			harness(), echoed, 502,
+			harness(), echoed, 502, "",
 		},
-		"request": {fails(quoting), "nonsense", "invalid-request", 400},
+		"request": {fails(quoting), "nonsense", "invalid-request", 400, ""},
 	} {
 		got := serve(t, test.upstream, false, test.message)
 		if got.err != nil || got.status != test.status ||
 			got.header.Get("Afakt-Llm-Gateway-Error") != test.code ||
 			!strings.Contains(got.log, "reason="+test.code) ||
-			strings.Contains(got.log, `error="i/o timeout"`) != (name == "no answer") ||
+			strings.Contains(got.log, " error=") != (test.cause != "") ||
+			!strings.Contains(got.log, test.cause) ||
 			!strings.HasPrefix(got.body, `{"type":"error",`) || strings.Contains(got.body, token) {
 			t.Errorf("%s: status %d, body %q, error %v", name, got.status, got.body, got.err)
 		}
