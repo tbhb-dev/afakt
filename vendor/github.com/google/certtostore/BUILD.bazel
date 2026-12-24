@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "certtostore",
+    srcs = [
+        "certtostore.go",
+        "certtostore_windows.go",
+        "sysinfo_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/google/certtostore",
+    importpath = "github.com/google/certtostore",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/StackExchange/wmi",
+            "//vendor/github.com/google/deck",
+            "//vendor/golang.org/x/crypto/cryptobyte",
+            "//vendor/golang.org/x/crypto/cryptobyte/asn1",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

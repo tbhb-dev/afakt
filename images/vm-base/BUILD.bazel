@@ -129,21 +129,34 @@ sh_test(
     ],
 )
 
-# The shim that this machine can run.
-SHIM = "//vendor/github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2:containerd-shim-runc-v2_"
+PROGRAMS = [
+    "containerd",
+    "containerd-shim-runc-v2",
+]
 
-NATIVE_SHIM = select({
-    "@platforms//cpu:aarch64": [SHIM + "arm64"],
-    "//conditions:default": [SHIM + "amd64"],
-})
+# The builds of containerd's programs that this machine can run.
+[
+    alias(
+        name = program,
+        actual = select({
+            "@platforms//cpu:aarch64": "//vendor/github.com/containerd/containerd/v2/cmd/" + program + ":" + program + "_arm64",
+            "//conditions:default": "//vendor/github.com/containerd/containerd/v2/cmd/" + program + ":" + program + "_amd64",
+        }),
+        tags = ["manual"],
+    )
+    for program in PROGRAMS
+]
 
 sh_test(
     name = "versions_test",
     srcs = ["versions_test.sh"],
-    args = ["$(rootpath //:go.mod)"] + select({
-        "@platforms//cpu:aarch64": ["$(rootpath " + SHIM + "arm64)"],
-        "//conditions:default": ["$(rootpath " + SHIM + "amd64)"],
-    }),
-    data = ["//:go.mod"] + NATIVE_SHIM,
+    args = [
+        "$(rootpath //:go.mod)",
+        "$(rootpath //vendor:modules.txt)",
+    ] + ["$(rootpath :" + program + ")" for program in PROGRAMS],
+    data = [
+        "//:go.mod",
+        "//vendor:modules.txt",
+    ] + PROGRAMS,
     target_compatible_with = ["@platforms//os:linux"],
 )

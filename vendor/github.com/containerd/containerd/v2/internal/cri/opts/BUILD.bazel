@@ -1,0 +1,58 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "opts",
+    srcs = [
+        "container.go",
+        "spec_darwin_opts.go",
+        "spec_linux.go",
+        "spec_linux_opts.go",
+        "spec_nonlinux.go",
+        "spec_nonwindows.go",
+        "spec_opts.go",
+        "spec_windows.go",
+        "spec_windows_opts.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cri/opts",
+    importpath = "github.com/containerd/containerd/v2/internal/cri/opts",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/client",
+        "//vendor/github.com/containerd/containerd/v2/core/containers",
+        "//vendor/github.com/containerd/containerd/v2/core/images",
+        "//vendor/github.com/containerd/containerd/v2/core/mount",
+        "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+        "//vendor/github.com/containerd/containerd/v2/core/unpack",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/util",
+        "//vendor/github.com/containerd/containerd/v2/pkg/oci",
+        "//vendor/github.com/containerd/containerd/v2/pkg/os",
+        "//vendor/github.com/containerd/containerd/v2/pkg/snapshotters",
+        "//vendor/github.com/containerd/continuity/fs",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        "//vendor/github.com/opencontainers/selinux/go-selinux/label",
+        "//vendor/golang.org/x/sync/semaphore",
+        "//vendor/k8s.io/cri-api/pkg/apis/runtime/v1:runtime",
+        "//vendor/k8s.io/cri-api/pkg/errors",
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/cgroups/v3:cgroups",
+            "//vendor/github.com/containerd/containerd/v2/pkg/cdi",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/tags.cncf.io/container-device-interface/pkg/cdi",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/cgroups/v3:cgroups",
+            "//vendor/github.com/containerd/containerd/v2/pkg/cdi",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/tags.cncf.io/container-device-interface/pkg/cdi",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

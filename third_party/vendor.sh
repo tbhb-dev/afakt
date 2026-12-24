@@ -36,6 +36,19 @@ echo 'exports_files(["modules.txt"])' >>vendor/BUILD.bazel
 # Every program in this folder goes into the guest.
 echo '# gazelle:map_kind go_binary vendored_binary //:vendor.bzl' >"vendor/$containerd/cmd/BUILD.bazel"
 
+# vendored_binary leaves out these plugins with its build tags, and btrfs with
+# pure Go. Gazelle ignores both, and would make the daemon depend on them.
+for plugin in btrfs_linux.go cri.go devmapper_linux.go zfs_linux.go; do
+  if [[ ! -f vendor/$containerd/cmd/containerd/builtins/$plugin ]]; then
+    echo "containerd $version has no cmd/containerd/builtins/$plugin to leave out" >&2
+    exit 1
+  fi
+  echo "# gazelle:exclude $plugin"
+done >"vendor/$containerd/cmd/containerd/builtins/BUILD.bazel"
+
+# wazero's assembly names its Go functions by their upstream package path.
+echo '# gazelle:importmap_prefix github.com/tetratelabs/wazero' >vendor/github.com/tetratelabs/wazero/BUILD.bazel
+
 # The plugins and rules_go's analyzer driver must share Go type identities.
 for dir in vendor/fillmore-labs.com/errortype vendor/go.temporal.io/sdk/contrib/tools/workflowcheck vendor/go.uber.org/nilaway; do
   echo "# gazelle:resolve_regexp go ^golang[.]org/x/tools/(.*)$ @org_golang_x_tools//\$1:go_default_library" >"$dir/BUILD.bazel"

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "utils",
+    srcs = [
+        "delayedreader.go",
+        "ioutils.go",
+        "testing.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/utils",
+    importpath = "github.com/containers/ocicrypt/utils",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp",
+        "//vendor/github.com/containers/ocicrypt/config/pkcs11config",
+        "//vendor/github.com/containers/ocicrypt/crypto/pkcs11",
+        "//vendor/github.com/go-jose/go-jose/v4:go-jose",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
+)

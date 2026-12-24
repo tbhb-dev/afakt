@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "boltutil",
+    srcs = [
+        "context.go",
+        "helpers.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/metadata/boltutil",
+    importpath = "github.com/containerd/containerd/v2/core/metadata/boltutil",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/proto",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/go.etcd.io/bbolt",
+    ],
+)

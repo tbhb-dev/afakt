@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgp",
+    srcs = ["keywrapper_gpg.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/keywrap/pgp",
+    importpath = "github.com/containers/ocicrypt/keywrap/pgp",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/packet",
+        "//vendor/github.com/containers/ocicrypt/config",
+        "//vendor/github.com/containers/ocicrypt/keywrap",
+    ],
+)
