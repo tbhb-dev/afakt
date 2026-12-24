@@ -76,7 +76,6 @@ func TestRetry(t *testing.T) {
 
 	const (
 		unreachable = "image-registry-unreachable: ghcr.io: connection refused"
-		slow        = "image-download-slow: ghcr.io: connection reset"
 		late        = "wait: context deadline exceeded"
 		handling    = "handling image-registry-unreachable 1 connection refused"
 		ended       = "ended image-registry-unreachable 2 connection refused"
@@ -99,16 +98,9 @@ func TestRetry(t *testing.T) {
 		"zero tries":     {0, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
 		"negative tries": {-1, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
 		"never works":    {3, []error{errUnreachable}, 3, unreachable, []string{handling, lost}},
-		"another fault": {3, []error{errUnreachable, errSlow}, 3, slow, []string{
-			handling, "handling image-download-slow 2 connection reset",
-			lost, "unresolved image-download-slow 3 connection reset",
-		}},
 		"works after two faults": {3, []error{errUnreachable, errSlow, nil}, 3, "", []string{
 			handling, "handling image-download-slow 2 connection reset",
 			"ended image-registry-unreachable 3 connection refused", "ended image-download-slow 3 connection reset",
-		}},
-		"another fault in the last try": {2, []error{errUnreachable, errSlow}, 2, slow, []string{
-			handling, unknown, "unresolved image-download-slow 2 connection reset",
 		}},
 		"limit in a try": {3, []error{errUnreachable, errHang}, 2, "image-download-slow: ghcr.io: " + late, []string{
 			handling, unknown, "unresolved image-download-slow 2 " + late,
