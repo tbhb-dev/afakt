@@ -18,6 +18,7 @@ LOGIC_PACKAGES = [
     "port",
     "secret",
     "typeid",
+    "watchdog",
     "workload",
 ]
 

@@ -23,7 +23,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/secretstore/keychain_darwin.go
-    names: [unlocked, call, promptLimit]
+    names: [unlocked]
+  - file: internal/adapter/outbound/secretstore/store.go
+    names: [call, promptLimit]
   - file: internal/bootstrap/server/secrets.go
     names: [startSecrets]
   - file: internal/app/llmprofiles/cache.go
