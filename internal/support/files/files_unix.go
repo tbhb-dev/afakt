@@ -140,6 +140,12 @@ func OwnedDir(folder string) error {
 		return fmt.Errorf("make folder: %w", err)
 	}
 
+	return CheckOwnedDir(folder)
+}
+
+// CheckOwnedDir refuses what [OwnedDir] refuses, and a missing folder. It makes
+// and changes nothing.
+func CheckOwnedDir(folder string) error {
 	dir, err := unix.Open(folder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("open folder %q: %w", folder, err)
