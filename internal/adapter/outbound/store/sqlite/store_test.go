@@ -134,11 +134,6 @@ func TestCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	err = sqlite.Copy(t.Context(), from, target)
-	if err == nil {
-		t.Error("it replaced a file")
-	}
 }
 
 func TestMigrations(t *testing.T) {

@@ -53,10 +53,10 @@ func start(t *testing.T, env map[string]string, err error, args ...string) resul
 		return err
 	}
 
-	try := func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	try := func(context.Context, *slog.Logger, config.Config) error {
 		got.tried = true
 
-		return run(ctx, log, cfg)
+		return err
 	}
 
 	got.status = service.Main(t.Context(), service.Server, version, args, streams,

@@ -45,11 +45,7 @@ func Try(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	// killed try leaves it.
 	folder := filepath.Join(store, "try")
 
-	err := os.RemoveAll(folder)
-	if err == nil {
-		err = config.PrepareDirectory(folder)
-	}
-
+	err := errors.Join(os.RemoveAll(folder), config.PrepareDirectory(folder))
 	if err != nil {
 		return fmt.Errorf("prepare the try: %w", err)
 	}
@@ -130,22 +126,18 @@ func tryServer(ctx context.Context, log *slog.Logger, cfg config.Config, folder 
 func awaitReady(
 	ctx context.Context, stop func(), ended <-chan error, ready func(context.Context) error,
 ) error {
-	limit := time.NewTimer(tryLimit)
-	defer limit.Stop()
-
-	ticker := time.NewTicker(tryInterval)
-	defer ticker.Stop()
+	limit, ticks := time.After(tryLimit), time.Tick(tryInterval)
 
 	for {
 		select {
 		case err := <-ended:
 			// The server also ends without an error when ctx does.
 			return fmt.Errorf("start the server: %w", cmp.Or(err, ctx.Err(), errTryEnded))
-		case <-limit.C:
+		case <-limit:
 			stop()
 
 			return errors.Join(errTryLimit, <-ended)
-		case <-ticker.C:
+		case <-ticks:
 		}
 
 		// Waiting doesn't help on a system that can't tell who answers on a socket.

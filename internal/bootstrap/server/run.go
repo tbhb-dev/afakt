@@ -190,8 +190,18 @@ func serve(
 	creator *secrets.Creator,
 	requests *httpapi.Requests,
 ) error {
-	ctx, stop := drainOnHangup(ctx, requests)
-	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Started with nohup, the server outlives its terminal.
+	if !signal.Ignored(syscall.SIGHUP) {
+		// Until stop, more such signals do nothing.
+		hangup, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
+		defer stop()
+
+		// Once ctx has ended by itself, this changes nothing.
+		context.AfterFunc(hangup, func() { requests.Drain(cancel) })
+	}
 
 	mux := http.NewServeMux()
 
@@ -227,33 +237,6 @@ func serve(
 	}
 
 	return serveAll(ctx, log, endpoints, checks)
-}
-
-// drainOnHangup returns a context that also ends at the first moment without a
-// request after SIGHUP. More such signals do nothing. The function that it returns
-// ends the context and the watch for signals.
-func drainOnHangup(
-	ctx context.Context, requests *httpapi.Requests,
-) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(ctx)
-
-	// Started with nohup, the server outlives its terminal.
-	if signal.Ignored(syscall.SIGHUP) {
-		return ctx, cancel
-	}
-
-	hangups := make(chan os.Signal, 1)
-	signal.Notify(hangups, syscall.SIGHUP)
-
-	go func() {
-		select {
-		case <-hangups:
-			requests.Drain(cancel)
-		case <-ctx.Done():
-		}
-	}()
-
-	return ctx, func() { signal.Stop(hangups); cancel() }
 }
 
 func serviceChecks(
