@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "flow",
+    srcs = [
+        "cycle.go",
+        "flow.go",
+        "run.go",
+        "state_string.go",
+        "tasks.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/tools/flow",
+    importpath = "cuelang.org/go/tools/flow",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/stats",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/core/convert",
+        "//vendor/cuelang.org/go/internal/core/dep",
+        "//vendor/cuelang.org/go/internal/cuedebug",
+        "//vendor/cuelang.org/go/internal/value",
+    ],
+)

@@ -1,0 +1,22 @@
+[
+  {"name": "no cue", "want": "missing", "clear": true, "set": {"docs/frontmatter.schema.json": "{}"}},
+  {"name": "no json", "want": "docs/frontmatter.schema.json", "delete": ["docs/frontmatter.schema.json"]},
+  {"name": "extra file", "want": "unexpected", "set": {"docs/extra.txt": ""}},
+  {"name": "bad json", "want": "parse", "set": {"docs/frontmatter.schema.json": "{"}},
+  {"name": "empty enum", "want": "invalid properties", "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[]}}}"}},
+  {"name": "empty type", "want": "invalid properties", "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"\"]}}}"}},
+  {"name": "bad cue", "want": "parse", "set": {"docs/cue/b.cue": "package docs\nx: {"}},
+  {"name": "bad import", "want": "build", "set": {"docs/cue/b.cue": "package docs\nimport \"example.com/nope\"\nx: nope.A"}},
+  {"name": "bad package", "want": "add", "set": {"docs/cue/b.cue": "package other\nx: 1"}},
+  {"name": "no index", "want": "\"Index\"", "delete": ["docs/cue/index.cue"]},
+  {"name": "no standard", "want": "\"Standard\"", "delete": ["docs/cue/standard.cue"]},
+  {"name": "bad page", "want": "Fault", "set": {"docs/cue/b.cue": "package docs\npages: \"Fault\": {frontmatter: type: \"Other\"}"}},
+  {"name": "bad records", "want": "records", "set": {"docs/cue/b.cue": "package docs\nrecords: 1"}},
+  {"name": "records conflict", "want": "needs", "set": {"docs/cue/b.cue": "package docs\nrecords: needs: {type: \"Wrong\"}"}},
+  {"name": "generic conflict", "want": "generic", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {a: int & string}\npages: {}\nrecords: {}"}},
+  {"name": "missing pages", "want": "pages", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\nrecords: {}"}},
+  {"name": "pages not struct", "want": "struct", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: 1\nrecords: {}"}},
+  {"name": "missing records", "want": "records", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}"}},
+  {"name": "missing generic", "want": "generic", "clear": true, "set": {"docs/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\npages: {Index: {}, Standard: {}}\nrecords: {}"}},
+  {"name": "incomplete page entry", "want": "pages.Bad", "set": {"docs/cue/b.cue": "package docs\npages: Bad: nope"}}
+]

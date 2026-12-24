@@ -11,6 +11,7 @@ vendored_library(
         "goid_go1.5.s",
         "goid_slow.go",
         "runtime_go1.23.go",
+        "runtime_go1.25.go",
         "runtime_go1.5.go",
         "runtime_go1.6.go",
         "runtime_go1.9.go",
