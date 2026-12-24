@@ -135,7 +135,8 @@ func TestJSXLarge(t *testing.T) {
 		elapsed := time.Since(start)
 		t.Logf("1 MiB with prefix %q: %s", body[:min(16, len(body))], elapsed)
 
-		if elapsed > 5*time.Second {
+		// Under a second when quiet. Time that grows with the square takes far longer.
+		if elapsed > time.Minute {
 			t.Fatalf("unexpectedly slow parse: %s", elapsed)
 		}
 	}

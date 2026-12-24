@@ -12,6 +12,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -43,63 +44,65 @@ func (l *failingListener) Accept() (net.Conn, error) {
 func TestControlAuthentication(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	listener := &failingListener{
-		Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: false,
-	}
+		listener := &failingListener{
+			Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: false,
+		}
 
-	key := make([]byte, KeySize)
+		key := make([]byte, KeySize)
 
-	_, err := rand.Read(key)
-	if err != nil {
-		t.Fatal(err)
-	}
+		_, err := rand.Read(key)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	var log bytes.Buffer
+		var log bytes.Buffer
 
-	go Accept(ctx, listener, key, &log,
-		func(conn net.Conn, opcode byte) {
-			_, _ = conn.Write([]byte{opcode})
-		})
+		go Accept(ctx, listener, key, &log,
+			func(conn net.Conn, opcode byte) {
+				_, _ = conn.Write([]byte{opcode})
+			})
 
-	// An incomplete request must not delay the authenticated connection.
-	stalled := dialControl(t, listener)
-	defer func() { _ = stalled.Close() }()
+		// An incomplete request must not delay the authenticated connection.
+		stalled := dialControl(t, listener)
+		defer func() { _ = stalled.Close() }()
 
-	authorized := dialControl(t, listener)
-	defer func() { _ = authorized.Close() }()
+		authorized := dialControl(t, listener)
+		defer func() { _ = authorized.Close() }()
 
-	request := append(bytes.Clone(key), 'R')
+		request := append(bytes.Clone(key), 'R')
 
-	_, err = authorized.Write(request)
-	if err != nil {
-		t.Fatal(err)
-	}
+		_, err = authorized.Write(request)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	var reply [1]byte
+		var reply [1]byte
 
-	_, err = io.ReadFull(authorized, reply[:])
-	if err != nil || reply[0] != 'R' {
-		t.Fatal("authenticated control request failed", err)
-	}
+		_, err = io.ReadFull(authorized, reply[:])
+		if err != nil || reply[0] != 'R' {
+			t.Fatal("authenticated control request failed", err)
+		}
 
-	if !strings.Contains(log.String(), errAccept.Error()) {
-		t.Fatal("accept error was not logged")
-	}
+		if !strings.Contains(log.String(), errAccept.Error()) {
+			t.Fatal("accept error was not logged")
+		}
 
-	request[0] ^= 1
+		request[0] ^= 1
 
-	wrong := dialControl(t, listener)
-	defer func() { _ = wrong.Close() }()
+		wrong := dialControl(t, listener)
+		defer func() { _ = wrong.Close() }()
 
-	_, err = wrong.Write(request)
-	if err != nil {
-		t.Fatal(err)
-	}
+		_, err = wrong.Write(request)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	requireControlClosed(t, wrong, stalled)
+		requireControlClosed(t, wrong, stalled)
+	})
 }
 
 // Connections without a key can hold only pendingLimit slots, and each slot
@@ -107,55 +110,57 @@ func TestControlAuthentication(t *testing.T) {
 func TestControlPendingLimit(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	listener := &failingListener{
-		Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: true,
-	}
-	key := make([]byte, KeySize)
+		listener := &failingListener{
+			Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: true,
+		}
+		key := make([]byte, KeySize)
 
-	go Accept(ctx, listener, key, io.Discard,
-		func(conn net.Conn, opcode byte) {
-			_, _ = conn.Write([]byte{opcode})
-		})
+		go Accept(ctx, listener, key, io.Discard,
+			func(conn net.Conn, opcode byte) {
+				_, _ = conn.Write([]byte{opcode})
+			})
 
-	start := time.Now()
+		start := time.Now()
 
-	// One more than the limit: the listener holds it while it waits for a slot.
-	for range pendingLimit + 1 {
-		stalled := dialControl(t, listener)
-		defer func() { _ = stalled.Close() }()
-	}
+		// One more than the limit: the listener holds it while it waits for a slot.
+		for range pendingLimit + 1 {
+			stalled := dialControl(t, listener)
+			defer func() { _ = stalled.Close() }()
+		}
 
-	client, server := net.Pipe()
-	defer func() { _ = client.Close() }()
-	defer func() { _ = server.Close() }()
+		client, server := net.Pipe()
+		defer func() { _ = client.Close() }()
+		defer func() { _ = server.Close() }()
 
-	select {
-	case listener.connections <- server:
-	case <-time.After(3 * time.Second):
-		t.Fatal("no slot came free")
-	}
+		select {
+		case listener.connections <- server:
+		case <-time.After(3 * time.Second):
+			t.Fatal("no slot came free")
+		}
 
-	if time.Since(start) < time.Second {
-		t.Fatal("accepted beyond the pending limit")
-	}
+		if time.Since(start) < time.Second {
+			t.Fatal("accepted beyond the pending limit")
+		}
 
-	err := client.SetDeadline(time.Now().Add(3 * time.Second))
-	if err == nil {
-		_, err = client.Write(append(bytes.Clone(key), 'R'))
-	}
+		err := client.SetDeadline(time.Now().Add(3 * time.Second))
+		if err == nil {
+			_, err = client.Write(append(bytes.Clone(key), 'R'))
+		}
 
-	var reply [1]byte
+		var reply [1]byte
 
-	if err == nil {
-		_, err = io.ReadFull(client, reply[:])
-	}
+		if err == nil {
+			_, err = io.ReadFull(client, reply[:])
+		}
 
-	if err != nil || reply[0] != 'R' {
-		t.Fatal("authenticated control request failed", err)
-	}
+		if err != nil || reply[0] != 'R' {
+			t.Fatal("authenticated control request failed", err)
+		}
+	})
 }
 
 func requireControlClosed(t *testing.T, connections ...net.Conn) {

@@ -1,0 +1,18 @@
+---
+type: Rules
+title: Temporary files
+description: Templates for the paths of temporary files in scripts and workflows.
+x-afakt-id: 01mamewha4ej3tkgjmyv65rv1p
+x-afakt-rules-status: approved
+x-afakt-scope: 'Shell scripts and workflow steps. A template for a script starts with `${TMPDIR:-/tmp}/`, one for a GitHub workflow with `${RUNNER_TEMP:-${TMPDIR:-/tmp}}/`, and one for a Bazel test can start with `${TEST_TMPDIR:-${TMPDIR:-/tmp}}/`.'
+x-afakt-rules:
+  temporary-files-001:
+    level: must
+    rule: Pass an explicit template to `mktemp`.
+    reason: Temporary files stay in the selected directory.
+    verification:
+      - method: test
+        program: "@afakt_rules//repo/tests:mktemp_test"
+        shows: In the `.sh`, `.sh.tpl`, and `.yml` files below `rules/`, no `mktemp` or `mktemp -d` comes without an argument.
+      - method: inspection
+        shows: In every other script and workflow, and wherever `mktemp` has another option, its last argument is a path that ends in `XXXXXX`.

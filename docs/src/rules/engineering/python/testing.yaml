@@ -1,0 +1,98 @@
+---
+type: Rules
+title: Python testing
+description: Test Python with pytest functions, typed fakes, an injected clock, and real boundaries where the boundary is the risk.
+x-afakt-id: 01mamf04yeemsam8b1hnmshwpd
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers unit and integration tests of an afakt Python project. Where the project runs the repository's lint, the lint's baseline is the exception to the double rules. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
+x-afakt-rules:
+  python-testing-001:
+    level: must
+    rule: Write each test as a pytest function, and share setup through fixtures.
+    reason: Functions and fixtures show their inputs in the signature.
+    verification:
+      - method: inspection
+        shows: A test is a function outside any class, and it gets the setup that it shares with other tests from fixtures among its parameters.
+  python-testing-002:
+    level: must
+    rule: Import `unittest.mock` and `TestCase` in no test.
+    reason: A typed fake documents the boundary, and a patched attribute hides it.
+    verification:
+      - method: test
+        program: //:hooks_test
+        shows: With the settings of the root and of the `afakt_rules` module, the `ruff` rule `TID251` finds no `unittest.mock` and no `unittest.TestCase` without a `noqa` comment.
+      - method: inspection
+        shows: No test in `rules/python/`, where the settings don't ban the two, imports either of them, and no `noqa` comment lets one in anywhere else.
+  python-testing-003:
+    level: must
+    rule: Give each fake the interface of the boundary it replaces, and keep it in a shared test package when more than one test file uses it.
+    reason: "`pyrefly` checks the fake against the real interface."
+    verification:
+      - method: inspection
+        shows: The methods of a fake take and return the same types as the real ones, and a fake that two or more test files need is in a test package that they share.
+  python-testing-004:
+    level: must
+    rule: Inject the clock into code that reads the time, and pass a fixed clock from the test.
+    reason: A test sets the time and doesn't patch it.
+    verification:
+      - method: inspection
+        shows: Code that depends on the time gets it, or a clock, from its caller, and the test hands over a value that never changes.
+  python-testing-005:
+    level: must
+    rule: Don't patch the file system. Take a path argument and pass a temporary directory from `tmp_path`.
+    reason: A real directory shows real path behavior.
+    verification:
+      - method: inspection
+        shows: A test gives the code a path in its own `tmp_path`, and swaps out no function or method that reads or writes files, such as `Path.read_text`.
+  python-testing-006:
+    level: must
+    rule: Create each mock from a spec of the class it replaces.
+    reason: A mock with no spec accepts calls that the real type refuses.
+    verification:
+      - method: inspection
+        shows: The call that makes a mock is `create_autospec`, or it has a `spec` or `autospec` argument, and so the mock refuses a call that the real one doesn't know.
+  python-testing-007:
+    level: must
+    rule: Don't call `monkeypatch.setattr`. Pass the replacement through an argument or a fixture.
+    reason: A replaced attribute ties the test to the module's internals.
+    verification:
+      - method: inspection
+        shows: Nothing in a test file or a `conftest.py` calls `monkeypatch.setattr`.
+  python-testing-008:
+    level: must
+    rule: Cover each external boundary, such as a child process or a network client, with one test against the real boundary or a recorded one.
+    reason: A fake can't show that the boundary behaves as the code assumes.
+    verification:
+      - method: inspection
+        shows: For each kind of program that the code starts and each service that it calls, one test gets its answers from the real one or from a recording of it.
+  python-testing-009:
+    level: must
+    rule: Test each safety property, such as a refusal or a redaction, with an input that violates it.
+    reason: A test that passes on valid input alone doesn't show the guard works.
+    verification:
+      - method: inspection
+        shows: For each guard, such as a refusal or a mask, a test hands over something that the guard has to stop and asserts that it did.
+  python-testing-010:
+    level: must
+    rule: When you regenerate an expected-output fixture, state the revision and the reason in the pull request.
+    reason: A reviewer can tell a corrected output from an accidental one.
+    verification:
+      - method: inspection
+        shows: When a change replaces a file with expected output, the pull request gives the commit whose code wrote the new one and explains the difference.
+  python-testing-011:
+    level: must
+    rule: Give each test one reason to fail, and name it for the behavior it checks.
+    reason: A failure points to the broken behavior.
+    verification:
+      - method: inspection
+        shows: The name of a test says what the code does in one case, and every assertion in the test is about that case.
+  python-testing-012:
+    level: must
+    rule: Make each test independent of order and of the other tests in the process.
+    reason: "`pytest-xdist` runs tests in any order."
+    verification:
+      - method: test
+        program: bazel test
+        shows: The tests of each `pytest_test` target pass in the order that `pytest-randomly` shuffles them into for that run.
+      - method: inspection
+        shows: A fixture puts back whatever a test changes outside itself, such as a module's variable, an environment variable, or a file.

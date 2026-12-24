@@ -101,6 +101,7 @@ check_change vendor.bzl vm-base
 check_change third_party/vendor.sh vm-base
 mkdir images/kernel
 check_change images/kernel/build.sh vm-base
+check_change images/kernel/erofstest/BUILD.bazel none
 check_change images/kernel/hyperv-amd64.config vm-base-hyperv
 # "vm-base-a" is the images for amd64 and arm64 hosts other than Hyper-V.
 check_change images/kernel/virtio-amd64.config vm-base-a
