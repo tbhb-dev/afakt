@@ -58,6 +58,7 @@ Keep credentials and private infrastructure details out of this public repositor
 
 - Build with `bazel build //...` and test with `bazel test //...`.
 - Check the knowledge base with `bazel test //docs:kb_check_test`.
+- Find pages and records by type, tag, or ID with `bazelisk run //cmd/af -- kb query type:Policy`.
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
 - Check a branch before pushing with `bazelisk run //cmd/af -- pr check`. The `pre-push` hook runs it without the two slow Go linters.

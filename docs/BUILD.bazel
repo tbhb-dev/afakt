@@ -33,6 +33,23 @@ tree_check_test(
     ],
 )
 
+tree_check_test(
+    name = "kb_query_test",
+    size = "small",
+    srcs = [":repo_files"],
+    min_files = 1,
+    output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
+    tool = "//cmd/af",
+    tool_args = [
+        "kb",
+        "query",
+        "--plain",
+        "--root",
+        ".",
+        "type:Policy",
+    ],
+)
+
 exports_files(["package.json"])
 
 npm_link_all_packages(name = "node_modules")
