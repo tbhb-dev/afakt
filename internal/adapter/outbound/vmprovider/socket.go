@@ -1,65 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider
 
 import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
-// Check each parent before creating anything inside it.
-func socketDirectory(path string) error {
-	err := os.Mkdir(path, privateDir)
-	if err != nil && !errors.Is(err, os.ErrExist) {
-		return fmt.Errorf("create socket directory: %w", err)
-	}
-
-	dir, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return fmt.Errorf("open socket directory %q: %w", path, err)
-	}
-	defer func() { _ = unix.Close(dir) }()
-
-	var stat unix.Stat_t
-
-	err = unix.Fstat(dir, &stat)
-	if err != nil {
-		return fmt.Errorf("inspect socket directory %q: %w", path, err)
-	}
-
-	if int(stat.Uid) != os.Geteuid() || os.FileMode(stat.Mode).Perm() != privateDir {
-		return fmt.Errorf("%q must belong to you and have mode 0700: %w", path, os.ErrPermission)
-	}
-
-	return nil
-}
+// unixNet is the network of a control socket.
+const unixNet = "unix"
 
 func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 	path := cmp.Or(plan.Socket, "control")
 
 	if plan.Socket != "" {
 		dir := filepath.Dir(path)
+		// Check each parent before creating anything inside it.
 		for _, folder := range []string{filepath.Dir(dir), dir} {
-			err := socketDirectory(folder)
+			err := files.OwnedDir(folder)
 			if err != nil {
-				return nil, err
+				return nil, errors.Join(err)
 			}
 		}
 	}
 
-	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", path)
+	listener, err := new(net.ListenConfig).Listen(context.Background(), unixNet, path)
 	if err != nil {
 		return nil, errors.Join(err)
 	}

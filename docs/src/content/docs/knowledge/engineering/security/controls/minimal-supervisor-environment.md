@@ -6,7 +6,7 @@ sidebar:
 description: "The supervisor gets two environment variables and none of the user's tokens."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsmen5bmc6mg091bftp
 x-afakt-label: C8
 x-afakt-tested: partial
@@ -16,13 +16,13 @@ x-afakt-relations:
   mitigates:
     - ../threats/host-process-takeover.md
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/launch_darwin.go
+  - file: internal/adapter/outbound/vmprovider/launch.go
     names: [supervisorEnv]
 x-afakt-requirements:
   - id: no-token
     text: A registry token in the user's environment doesn't get to the supervisor.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/images_darwin_test.go#TestSupervisorEnvironment
+      - test: internal/adapter/outbound/vmprovider/stage_test.go#TestSupervisorEnvironment
         shows: stand-in
   - id: two-variables
     text: The supervisor gets the home folder and the temporary folder, and no other variable.
@@ -59,4 +59,4 @@ The supervisor doesn't download anything or start other programs. `afakt` fetche
 
 ## Source files
 
-`supervisorEnv` in [`launch_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/launch_darwin.go). `TestSupervisorEnvironment` in [`images_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/images_darwin_test.go) checks it.
+`supervisorEnv` in [`launch.go`](../../../../../../../../internal/adapter/outbound/vmprovider/launch.go). `TestSupervisorEnvironment` in [`stage_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stage_test.go) checks it.
