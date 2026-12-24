@@ -33,7 +33,7 @@ Take the first row that fits:
 | Hostile input reaches the vulnerable code | 7 days |
 | Hostile input doesn't reach it | 14 days |
 
-- **Days** are calendar days. The first scan or report that shows the finding starts the count. If a finding moves to a stricter row, the days of that row start on the day it moves. The earlier of the two dates counts.
+- **Days** are calendar days. The first scan or [report](../../../../../../../SECURITY.md) that shows the finding starts the count. If a finding moves to a stricter row, the days of that row start on the day it moves. The earlier of the two dates counts.
 - **Hostile input** is anything that a workload, an image, a registry, or a stranger on the network can shape.
 - **It reaches the code** unless someone shows why it can't, such as a build without the code, or code that nothing calls. A trace by `govulncheck` helps for Go code that afakt compiles. It says nothing about a separate program in the guest, such as `containerd`.
 - **Automated** and **total control** come from the fields `Automatable` and `Technical Impact` in the federal [`vulnrichment`](https://github.com/cisagov/vulnrichment) data. Without a value, assume total control and no automation, as the federal directive does.

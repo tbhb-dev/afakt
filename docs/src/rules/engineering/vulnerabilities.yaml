@@ -4,7 +4,7 @@ title: Known vulnerabilities
 description: Deadlines for fixing known vulnerabilities, and what to do without a fix.
 x-afakt-id: 01mamffkd0e1yvjjm74k4y7t5m
 x-afakt-rules-status: draft
-x-afakt-scope: This standard applies to all software that afakt runs or builds with. That includes indirect dependencies, the system packages and kernel of the guest images, toolchains, CI actions, and afakt's own code. A finding is one vulnerability in one component. OSV lists its other names as `aliases`, and they all count as the same finding. The [table of deadlines](../../content/docs/knowledge/engineering/guides/vulnerabilities.md#deadlines) sets the time limit for each case. It's for the operator's own use, and isn't a promise to anyone else.
+x-afakt-scope: This standard applies to all software that afakt runs or builds with. That includes indirect dependencies, the system packages and kernel of the guest images, toolchains, CI actions, and afakt's own code. A finding is one vulnerability in one component. OSV lists its other names as `aliases`, and they all count as the same finding. The [table of deadlines](../../content/docs/knowledge/engineering/guides/vulnerabilities.md#deadlines), with the terms below it, sets the time limit for each case. It's for the operator's own use, and isn't a promise to anyone else.
 x-afakt-rules:
   vulnerabilities-001:
     level: must
@@ -40,7 +40,7 @@ x-afakt-rules:
     reason: The operator bears the loss.
     verification:
       - method: inspection
-        shows: Each accepted risk is an entry in `x-afakt-exceptions` with a reason and an end date, and it links the operator's own approval.
+        shows: Each accepted risk is an entry in `x-afakt-exceptions` with a reason and an end date, and the reviewer has seen that the operator approved it.
   vulnerabilities-006:
     level: must
     rule: Fail a pull request only for a vulnerability that it brings in.
@@ -54,7 +54,7 @@ x-afakt-rules:
     reason: A release puts the flaw on more machines.
     verification:
       - method: inspection
-        shows: On the day of publication, every open issue for a finding is due on that day or later.
+        shows: On the day of publication, every open issue for a finding is due on that day or later or has an accepted risk whose end date hasn't passed.
   vulnerabilities-008:
     level: must
     rule: If attackers already use the flaw and afakt ran the code, look for signs of an attack before replacing it, and write down what you checked.

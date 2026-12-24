@@ -40,7 +40,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:gitleaks_history_test
-        shows: With `.gitleaks.toml`, `gitleaks` has read the text that each new commit adds, and has no finding.
+        shows: With `.gitleaks.toml`, `gitleaks` has read the text that each new commit adds outside `vendor/`, and has no finding.
       - method: test
         program: //:gitleaks_test
         shows: "`gitleaks` doesn't find anything in the text files at the head of the branch either."
@@ -64,7 +64,7 @@ x-afakt-rules:
     reason: A request from an unknown party must not change state.
     verification:
       - method: inspection
-        shows: The handler looks for a valid signature, key, or user ID first, and without one it returns an error and leaves the state alone.
+        shows: The handler looks for a valid signature, key, certificate, or user ID first, and without one it returns an error and leaves the state alone.
   security-008:
     level: must
     rule: Give every outbound network call an explicit timeout or deadline.
