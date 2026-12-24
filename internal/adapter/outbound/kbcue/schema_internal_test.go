@@ -123,14 +123,23 @@ func TestCompileAndRecordFolders(t *testing.T) {
 
 	folders := schema.RecordFolders()
 
-	want := []string{"constraints", "example", "needs", "requirements", "systems"}
-	if !slices.Equal(folders, want) {
-		t.Fatalf("RecordFolders = %v, want %v", folders, want)
+	if !slices.IsSorted(folders) {
+		t.Fatalf("RecordFolders = %v, want sorted names", folders)
 	}
+
+	// Only the test's own schema declares "example"; the repository schemas
+	// declare "requirements". Other folders may come and go in docs/cue.
+	for _, name := range []string{"example", "requirements"} {
+		if !slices.Contains(folders, name) {
+			t.Fatalf("RecordFolders = %v, want %q", folders, name)
+		}
+	}
+
+	before := slices.Clone(folders)
 
 	folders[0] = "mutated"
 
-	if schema.RecordFolders()[0] != "constraints" {
+	if !slices.Equal(schema.RecordFolders(), before) {
 		t.Fatal("RecordFolders exposed internal slice")
 	}
 
