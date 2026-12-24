@@ -118,7 +118,7 @@ The routes start with `/api/v1` (proposed).
 | `POST /image-tokens` | A private image, by its name |
 | `POST /llm-profiles`, `GET /llm-profiles` | [LLM profiles](#llm-profiles): creates one, or lists them with the newest first. With `?secret_id=`, only those with that secret |
 | `GET /llm-profiles/{ref}` | One of the LLM profiles, by its ID or a name such as `claude-code:primary`. This request loads the secret, so it can wait for a person. A list never does |
-| `PATCH /llm-profiles/{ref}`, `DELETE /llm-profiles/{ref}` | Points one of the LLM profiles to another secret, or deletes it. Both need `If-Match` with the `ETag` of a view. It has the profile's ID and revision, so the server refuses an old one even when a new profile has the same name. The server doesn't load a secret for these requests |
+| `PATCH /llm-profiles/{ref}`, `DELETE /llm-profiles/{ref}` | Points one of the LLM profiles to another secret, or deletes it. Both need `If-Match` with the `ETag` of a view. It has the profile's ID and revision. An old one gets status 412, also when a new profile has the same name. The server doesn't load a secret for these requests |
 
 With `?dry_run=true`, a request only checks the caller, the options, the vendor's tool, and the store. Only `POST /secrets` takes it today.
 
