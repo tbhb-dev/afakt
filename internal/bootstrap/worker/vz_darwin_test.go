@@ -147,8 +147,6 @@ func TestTrial(t *testing.T) {
 	}
 
 	step("exec")
-	check(t, guest.ExtractArchive(ctx, 1<<20, &buf))
-	step("extract")
 	check(t, guest.Shutdown(ctx))
 	discardKept(t, provider)
 	step("shutdown")

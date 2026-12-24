@@ -7,9 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
-	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +26,6 @@ type fixture struct {
 	states []workload.LeaseState
 	action workload.Action
 	failed bool
-	ref    string
 	tty    bool
 }
 
@@ -73,34 +70,6 @@ func (f *fixture) Start(
 	return proc, errors.Join(err)
 }
 
-func (*fixture) Dial(context.Context, uint16) (net.Conn, error) {
-	client, server := net.Pipe()
-
-	go func() {
-		defer func() { _ = server.Close() }()
-
-		_, _ = io.Copy(server, server)
-	}()
-
-	return client, nil
-}
-
-func (f *fixture) PushWIP(_ context.Context, _ port.Guest, ref string) error {
-	f.ref = ref
-
-	return nil
-}
-
-func (*fixture) ExtractArchive(_ context.Context, limit int64, dst io.Writer) error {
-	if limit < 1 {
-		return workload.ErrArchiveTooLarge
-	}
-
-	_, err := fmt.Fprint(dst, "x")
-
-	return errors.Join(err)
-}
-
 func check(t *testing.T, err error) {
 	t.Helper()
 
@@ -115,10 +84,6 @@ func (f *fixture) ended(t *testing.T, action workload.Action) {
 	expected := []workload.LeaseState{workload.Requested, workload.Provisioning}
 	if action != workload.BootFailed {
 		expected = append(expected, workload.Running)
-	}
-
-	if f.ref != "" {
-		expected = append(expected, workload.Checkpointing)
 	}
 
 	expected = append(expected, workload.Terminated)
@@ -214,52 +179,6 @@ func exercise(t *testing.T, name string, session *app.Session, fake *fixture) {
 	fake.ended(t, action)
 }
 
-func TestCheckpoint(t *testing.T) {
-	t.Parallel()
-
-	for _, limit := range []int64{0, 1} {
-		var (
-			fake   fixture
-			spec   workload.WorkloadSpec
-			limits app.Limits
-		)
-
-		ctx := t.Context()
-
-		session, err := app.Create(
-			ctx,
-			&fake,
-			&fake,
-			"lease",
-			1,
-			spec,
-			limits,
-		)
-		if err != nil || session == nil {
-			t.Errorf("missing session: %v", err)
-
-			return
-		}
-
-		var archive bytes.Buffer
-
-		err = session.Checkpoint(ctx, &fake, "refs/wip/test", &archive, limit)
-		if limit == 0 && !errors.Is(err, workload.ErrArchiveTooLarge) {
-			t.Fatal(err)
-		}
-
-		if limit == 1 && (err != nil || archive.String() != "x") {
-			t.Fatalf("archive %q: %v", archive.String(), err)
-		}
-
-		if fake.ref != "refs/wip/test" {
-			t.Fatal(fake.ref)
-		}
-
-		fake.ended(t, workload.TerminateLease)
-	}
-}
-
 func TestExec(t *testing.T) {
 	t.Parallel()
 
@@ -318,140 +237,6 @@ func TestExec(t *testing.T) {
 	check(t, session.Terminate(ctx))
 }
 
-func proxy(t *testing.T) *app.Session {
-	t.Helper()
-
-	var (
-		fake fixture
-		spec workload.WorkloadSpec
-	)
-
-	limits := app.Limits{
-		Heartbeat: 0,
-		Streams:   4,
-		Reserved:  1,
-		PerSecond: 8,
-		ProxyIdle: time.Minute,
-	}
-
-	spec.DeclaredPorts = []uint16{80}
-
-	session, err := app.Create(t.Context(), &fake, &fake, "lease", 3, spec, limits)
-	if err != nil || session == nil {
-		t.Errorf("missing session: %v", err)
-
-		return nil
-	}
-
-	_, err = session.Open(t.Context(), 80, false)
-	if err == nil {
-		t.Fatal("declaring the port granted access")
-	}
-
-	check(t, session.Authorize(80))
-
-	return session
-}
-
-func TestFlood(t *testing.T) {
-	t.Parallel()
-
-	session := proxy(t)
-	if session == nil {
-		return
-	}
-
-	ctx := t.Context()
-
-	var cmd workload.Command
-
-	stream, err := session.Start(ctx, "shell", cmd, io.Discard, io.Discard)
-	if err != nil || stream == nil {
-		t.Errorf("missing stream: %v", err)
-
-		return
-	}
-
-	interactive, err := session.Open(ctx, 80, true)
-	if err != nil || interactive == nil {
-		t.Errorf("missing interactive: %v", err)
-
-		return
-	}
-
-	if interactive.Generation != 3 {
-		t.Fatal("wrong generation")
-	}
-
-	check(t, interactive.SetDeadline(time.Now().Add(time.Second)))
-
-	flood(t, session, interactive)
-
-	_, err = session.Open(ctx, 80, true)
-	check(t, err)
-
-	_, err = session.Open(ctx, 80, true)
-	if !errors.Is(err, app.ErrLimited) {
-		t.Fatal("stream cap")
-	}
-
-	check(t, session.Revoke(ctx))
-
-	_, err = stream.Wait()
-	check(t, err)
-
-	_, err = interactive.Write([]byte("x"))
-	if err == nil || session.Signal("shell", workload.Kill) == nil {
-		t.Fatal("resources survived revoke")
-	}
-}
-
-func TestRateAndIdle(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		session := proxy(t)
-		if session == nil {
-			return
-		}
-
-		ctx := t.Context()
-		for range 8 {
-			conn, err := session.Open(ctx, 80, false)
-			if err != nil || conn == nil {
-				t.Errorf("missing conn: %v", err)
-
-				return
-			}
-
-			check(t, conn.Close())
-		}
-
-		_, err := session.Open(ctx, 80, false)
-		if !errors.Is(err, app.ErrLimited) {
-			t.Fatal("open rate")
-		}
-
-		time.Sleep(time.Second)
-
-		conn, err := session.Open(ctx, 80, false)
-		if err != nil || conn == nil {
-			t.Errorf("missing conn: %v", err)
-
-			return
-		}
-
-		time.Sleep(time.Minute)
-		synctest.Wait()
-
-		_, err = conn.Write([]byte("x"))
-		if err == nil {
-			t.Fatal("idle connection survived")
-		}
-
-		check(t, session.Terminate(ctx))
-	})
-}
-
 func timeouts(name string) (workload.WorkloadSpec, app.Limits) {
 	var (
 		spec   workload.WorkloadSpec
@@ -468,46 +253,6 @@ func timeouts(name string) (workload.WorkloadSpec, app.Limits) {
 	}
 
 	return spec, limits
-}
-
-func flood(t *testing.T, session *app.Session, interactive *app.Forward) {
-	t.Helper()
-	ctx := t.Context()
-	results := make(chan error, 48)
-
-	for range 48 {
-		go func() {
-			_, err := session.Open(ctx, 80, false)
-			results <- err
-		}()
-	}
-
-	start := time.Now()
-
-	_, err := interactive.Write([]byte("x"))
-	check(t, err)
-
-	var buf [1]byte
-
-	_, err = io.ReadFull(interactive, buf[:])
-	check(t, err)
-
-	t.Logf("interactive echo took %v", time.Since(start))
-
-	accepted := 0
-
-	for range 48 {
-		err = <-results
-		if err == nil {
-			accepted++
-		} else if !errors.Is(err, app.ErrLimited) {
-			t.Fatal(err)
-		}
-	}
-
-	if accepted != 2 || buf[0] != 'x' {
-		t.Fatalf("accepted %d, echo %q", accepted, buf)
-	}
 }
 
 func TestStreamActivity(t *testing.T) {
@@ -547,6 +292,10 @@ func TestStreamActivity(t *testing.T) {
 
 		_, err = stream.Wait()
 		check(t, err)
+
+		if session.Signal("shell", workload.Kill) == nil {
+			t.Fatal("the process survived the lease")
+		}
 
 		fake.ended(t, workload.Expire)
 	})
