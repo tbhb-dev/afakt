@@ -154,5 +154,5 @@ Help and version skip configuration file discovery.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Repository instructions](../../../../../../../AGENTS.md)

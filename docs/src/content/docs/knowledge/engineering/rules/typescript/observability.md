@@ -6,7 +6,7 @@ title: TypeScript observability standard
 description: Bounded metrics, safe diagnostics, and version reporting for TypeScript Workers and browser code.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 ---
 
 # TypeScript observability standard
@@ -49,7 +49,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [TypeScript service standard](service.md)
 - [Web standard](../web.md)

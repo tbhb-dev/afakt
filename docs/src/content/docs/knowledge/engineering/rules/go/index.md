@@ -63,6 +63,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go boundaries standard](boundaries.md)
 - [Repository instructions](../../../../../../../../AGENTS.md)
