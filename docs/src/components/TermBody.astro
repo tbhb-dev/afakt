@@ -16,6 +16,8 @@ const groups = term ? [
   { title: "Don't use", names: synonyms(term, "deprecated") },
   { title: "Former name", names: plain(term.formerNames) },
 ].filter(group => group.names.length) : []
+// pagefind-ranking.mjs lists this page first when a search is exactly one of its names.
+const names = term && JSON.stringify([term.data.title, ...groups.flatMap(group => group.names.map(({ label }) => label))])
 const kinds = {
   initialism: "An initialism, said letter by letter.",
   acronym: "An acronym, said as a word.",
@@ -24,7 +26,7 @@ const kinds = {
 // The Markdown copy gets each element with data-markdown. Its description already has the definition.
 ---
 {term && (
-  <div class="term-summary not-content">
+  <div class="term-summary not-content" data-pagefind-meta="names[data-names]" data-names={names}>
     {term.replacements.map(next => <p data-markdown>Use <a href={next.href}>{next.data.title}</a> instead.</p>)}
     <p class="term-definition">{term.data.description}</p>
     {groups.length > 0 && (

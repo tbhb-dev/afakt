@@ -117,9 +117,9 @@ const title = `Requirements for ${withArticle(system.title)}`
   .catalog { display: grid; gap: var(--afakt-docs-content-gap-y); }
   @media (min-width: 72rem) { .catalog:has(search) { grid-template-columns: 1fr 3fr; } }
   [hidden] { display: none; }
-  search label { display: flex; gap: var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-body-small); }
+  search label { display: flex; align-items: center; min-block-size: var(--afakt-target-pointer); gap: var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-body-small); }
   search label span { margin-inline-start: auto; }
-  search .text { flex-direction: column; }
+  search .text { flex-direction: column; align-items: stretch; }
   search [type="search"] { inline-size: 100%; padding: var(--afakt-docs-nav-control-pad-y) var(--afakt-docs-nav-control-pad-y); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body); }
   fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
   legend { padding: 0; font: var(--afakt-docs-text-h5); }
