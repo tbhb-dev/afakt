@@ -94,7 +94,9 @@ go_test(
     data = glob(["testdata/fuzz/**"]),
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
-    deps = select({
+    deps = [
+        "//internal/guest/rpc",
+    ] + select({
         "@rules_go//go/platform:android": [
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
@@ -102,7 +104,6 @@ go_test(
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
-            "//internal/guest/rpc",
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
@@ -114,7 +115,6 @@ go_test(
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
-            "//internal/guest/rpc",
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
@@ -126,7 +126,6 @@ go_test(
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
-            "//internal/guest/rpc",
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
@@ -138,7 +137,6 @@ go_test(
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
-            "//internal/guest/rpc",
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
