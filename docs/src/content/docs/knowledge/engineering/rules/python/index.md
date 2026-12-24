@@ -62,7 +62,7 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
-- [Go standard](../go/index.md)
+- [Go standard](../../../../../../rules/engineering/go.yaml)
 - [Language choice standard](../language-choice.md)
 - [Python layout standard](layout.md)
 - [Python testing standard](testing.md)

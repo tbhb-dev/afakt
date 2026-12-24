@@ -52,7 +52,7 @@ Each time a breaker opens, a block starts, or a quarantine starts, afakt writes 
 | Memory of the proxy | A fixed limit | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, and a limit of the system on macOS |
 | Threads of the proxy | A limit on Linux only | cgroup |
 | Disks | The size of each, from the spec | The virtual disk |
-| Free space on the host | `create` refuses below 10 GiB (proposed) | Worker |
+| Free space on the host | `create` refuses below 10 GiB | Worker |
 | Calls into the guest | 16 at a time, and 16 live commands, without main processes | Proxy |
 | Output of one command | 16 MiB in the guest | Guest |
 | Time | `ttl`, `idle_timeout`, and `active_deadline` | Supervisor |
