@@ -48,7 +48,7 @@ The limits, the waiting time, and its random part come from the [catalog](respon
 
 A circuit breaker stops calls to something that's down. Without one, each caller finds out for itself, and they all wait for the timeout.
 
-afakt doesn't need a separate one. The [fault handling standard](../../rules/fault-handling.md) already describes it, and the state of the fault is the state of the breaker:
+afakt doesn't need a separate one. The [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml) already describes it, and the state of the fault is the state of the breaker:
 
 | Breaker | Fault | What a call gets |
 | --- | --- | --- |

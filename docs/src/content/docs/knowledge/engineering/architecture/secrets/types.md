@@ -6,7 +6,7 @@ x-afakt-id: 01magajv36eahsbra2xet9ey32
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-24T17:25:40Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -49,7 +49,7 @@ A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a lett
 | Place | How it refers to a secret |
 | --- | --- |
 | Command line | The name or the ID |
-| Configuration | `secret:images-app`, as [the configuration standard](../../rules/configuration.md) defines it |
+| Configuration | `secret:images-app`, as [the configuration standard](../../../../../../rules/engineering/configuration.yaml) defines it |
 | API, database, grants, and LLM profiles | The ID |
 
 A reference never says which store holds the value or which version it wants, so it stays the same after a rotation or in a new store.

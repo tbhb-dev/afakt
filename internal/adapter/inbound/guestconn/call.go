@@ -112,11 +112,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 
 	callID := newID("c")
 
-	request, err := encode(callID, name, params)
-	if err == nil && name == "container.create" {
-		err = c.checkCreate(params)
-	}
-
+	request, err := c.encode(callID, name, params)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
@@ -266,8 +262,9 @@ func (a answer) into(result any) error {
 
 // checkCreate refuses what the guest would, and what doesn't fit the schema,
 // which the guest doesn't check. The rules come first: an empty certificate is
-// missing from the JSON, and the validator quotes one that's too long.
-func (c *Control) checkCreate(params any) error {
+// missing from the JSON, and the validator quotes one that's too long. body is
+// params as JSON.
+func (c *Control) checkCreate(params any, body []byte) error {
 	create, ok := params.(guestv1.ContainerCreateParams)
 	if !ok {
 		return errParams
@@ -278,21 +275,23 @@ func (c *Control) checkCreate(params any) error {
 		return err //nolint:wrapcheck // Call adds context
 	}
 
-	body, err := json.Marshal(create)
-	if err == nil {
-		_, err = wirecheck.Decode[guestv1.ContainerCreateParams](
-			c.checker, "ContainerCreateParams", body,
-		)
-	}
+	_, err = wirecheck.Decode[guestv1.ContainerCreateParams](
+		c.checker, "ContainerCreateParams", body,
+	)
 
 	return err
 }
 
-// encode makes the request, within the size of one message.
-func encode(callID, name string, params any) ([]byte, error) {
+// encode makes the request, within the size of one message. It checks the params
+// of container.create.
+func (c *Control) encode(callID, name string, params any) ([]byte, error) {
 	var message []byte
 
 	body, err := json.Marshal(params)
+	if err == nil && name == "container.create" {
+		err = c.checkCreate(params, body)
+	}
+
 	if err == nil {
 		message, err = json.Marshal(guestv1.Request{
 			Jsonrpc: guestv1.VersionN20, Id: callID, Method: name, Params: body,
