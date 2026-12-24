@@ -344,6 +344,8 @@ func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, tol
 	)
 
 	body := answer.Body.String()
+	t.Logf("the agent gets %sthe log has %s", body, &logs)
+
 	if answer.Code != http.StatusBadGateway ||
 		!strings.HasSuffix(body, " gateway: "+told+"\"}}\n") ||
 		!strings.Contains(logs.String(), `msg="model request"`+logged+" workload_id=") {
