@@ -9,6 +9,8 @@
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(var(--afakt-layout-width-pane), var(--afakt-layout-width-dialog-viewport));
+  max-height: var(--afakt-layout-height-dialog);
+  overflow-y: auto;
   padding: var(--afakt-space-24);
   background: var(--afakt-color-surface-level-1);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);

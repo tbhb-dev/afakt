@@ -30,10 +30,10 @@ This standard applies to all source, configuration, build, test, and documentati
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `security-001` | `must` | Store a credential as a reference (a path to a secret file or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation. | Reviewers can read a committed reference without seeing the secret. | `//:gitleaks_test` and pull request review |
+| `security-001` | `must` | Store a credential as a reference (a path to a secret file or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation. | Reviewers can read a committed reference without seeing the secret. | `//:gitleaks_test` for the files at the head, `//:gitleaks_history_test` for commits, and pull request review |
 | `security-002` | `must` | Resolve a credential reference where the code uses it, and keep the resolved value in memory. | A secret kept out of files and logs can't leak from them. | Pull request review |
 | `security-003` | `must` | Mask a credential in every report, error message, and log line, including a debug line. | Output travels to places that the secret's owner doesn't control. | Pull request review |
-| `security-004` | `must` | Scan every text file in each commit with gitleaks, using the repository's `.gitleaks.toml`, and fail the change on a finding. | One text path catches a secret before it enters history. | `//:gitleaks_test` |
+| `security-004` | `must` | Scan every text file in each commit with gitleaks, using the repository's `.gitleaks.toml`, and fail the change on a finding. | One text path catches a secret before it enters history. | `//:gitleaks_history_test` for commits and `//:gitleaks_test` for the files at the head |
 | `security-005` | `must` | Add a gitleaks allowlist entry only with a description and the narrowest path, rule, and regular expression that cover the case. | A broad allowlist hides the next real secret. | Pull request review of `.gitleaks.toml` |
 | `security-006` | `must` | Check the type, size, and range of every inbound value (flag, environment variable, file, request, or message) before use. | Unchecked input is the common route to a defect that an attacker can use. | Pull request review |
 | `security-007` | `must` | Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one. | A request from an unknown party must not change state. | Pull request review |
@@ -47,7 +47,11 @@ This standard applies to all source, configuration, build, test, and documentati
 
 ## How it's checked
 
-`//:gitleaks_test` scans the commits of a pull request with `.gitleaks.toml`. The workflow check looks for unsafe patterns. It doesn't match action versions to advisories. Reviewers check each rule whose `enforced_by` cites pull request review against the changed files. When a reviewer finds a breach, the change needs a fix or an Exceptions entry.
+Both scans use `.gitleaks.toml`. `//:gitleaks_test` reads the files at the head. In CI, `//:gitleaks_history_test` reads each new commit of a pull request, a merge group, or a push to `main`, so it also finds a secret that a later commit removed. It skips binary files, `vendor/`, lines marked `gitleaks:allow`, and what `.gitleaks.toml` allows.
+
+The repository is public, so a pushed secret is public too. Replace the credential, even if its commit is gone.
+
+The workflow check looks for unsafe patterns. It doesn't match action versions to advisories. Reviewers check each rule whose `enforced_by` cites pull request review against the changed files. When a reviewer finds a breach, the change needs a fix or an Exceptions entry.
 
 ## Exceptions
 

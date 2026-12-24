@@ -117,12 +117,12 @@ try {
   assert.equal(await noScript.locator("[data-rule]:visible").count(), total)
   assert.ok(await noScript.locator("search[aria-label='Filter rules']").isHidden())
 
-  const source = `https://docs.afakt.dev/${route}`
+  const source = `/${route}`
   const copy = path => readFileSync(`dist/${route}${path}index.md`, "utf8")
   assert.ok(copy("").includes(`---\n\n${note}\n\n`))
   if (remaining) assert.ok(copy("").indexOf("\n## Topics with a page of their own\n") < copy("").indexOf("\n## [Shell]"))
-  assert.ok(copy("").includes(`- [shell-005](${source}shell/#shell-005) (must) Remove scratch files on exit.`))
-  assert.ok(copy("").includes(`- [shell-009](${source}shell/#shell-009) (must) Explain each \`shellcheck disable\` comment.`))
+  assert.ok(copy("").includes(`- [shell-005](${source}shell/index.md#shell-005) (must) Remove scratch files on exit.`))
+  assert.ok(copy("").includes(`- [shell-009](${source}shell/index.md#shell-009) (must) Explain each \`shellcheck disable\` comment.`))
   assert.match(copy("shell/"), /^## shell-005$/m)
   assert.match(copy("shell/"), /^## shell-009$/m)
   assert.match(copy("go/"), /^## go-013$/m)

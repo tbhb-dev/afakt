@@ -3,11 +3,10 @@
 
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { resolveLink } from "@afakt/starlight-links"
+import { copyLink, resolveLink } from "@afakt/starlight-links"
 import remarkParse from "remark-parse"
 import { unified } from "unified"
 import { parse } from "yaml"
-import { ORIGIN } from "../origin.mjs"
 
 type Phrase = { kind: "text" | "code"; value: string }
 export type InlinePart = Phrase | { kind: "link"; href: string; label: Phrase[] }
@@ -15,7 +14,7 @@ export type InlinePart = Phrase | { kind: "link"; href: string; label: Phrase[] 
 const parser = unified().use(remarkParse)
 
 export function proseLink(value: string, file: string, page: string) {
-  if (value.startsWith("#") || value.startsWith("?")) return new URL(value, new URL(page, ORIGIN)).href.slice(ORIGIN.length)
+  if (value.startsWith("#") || value.startsWith("?")) return page + value
   if (value.startsWith("/") || /^(https?|mailto):/i.test(value)) return value
   const root = resolve("src/content/docs")
   const from = pathToFileURL(resolve(file))
@@ -52,6 +51,6 @@ function phraseMarkdown({ kind, value }: Phrase) {
 
 export function inlineMarkdown(parts: InlinePart[]): string {
   return parts.map(part => part.kind === "link"
-    ? `[${part.label.map(phraseMarkdown).join("")}](${new URL(part.href, ORIGIN).href.replace(/[()]/g, ch => ch === "(" ? "%28" : "%29")})`
+    ? `[${part.label.map(phraseMarkdown).join("")}](${copyLink(part.href).replace(/[()]/g, ch => ch === "(" ? "%28" : "%29")})`
     : phraseMarkdown(part)).join("")
 }
