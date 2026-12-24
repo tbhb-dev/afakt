@@ -25,19 +25,17 @@ import (
 )
 
 const (
-	hostCID     = 2
-	controlPort = 29173
-	retryDelay  = 100 * time.Millisecond
-	scanSize    = 1 << 20
-	cgroups     = "/sys/fs/cgroup"
-	workDisk    = "/work"
-	// memory is a file system in memory, where /init puts the boot files.
-	memory = "/run/afakt"
-	// tasks has the output of the running processes, on the scratch disk.
-	tasks     = "/run/tasks"
-	private   = 0o700
-	runUser   = 1000 // Runs the containers' commands.
-	sealLimit = 2 * time.Second
+	hostCID        = 2
+	controlPort    = 29173
+	retryDelay     = 100 * time.Millisecond
+	scanSize       = 1 << 20
+	cgroups        = "/sys/fs/cgroup"
+	workDisk       = "/work"
+	bootFileFolder = "/run/afakt" // In memory. /init puts the boot files there.
+	tasks          = "/run/tasks" // On the scratch disk, for the processes' output.
+	private        = 0o700
+	runUser        = 1000 // Runs the containers' commands.
+	sealLimit      = 2 * time.Second
 )
 
 var _ error = unix.Errno(0)
@@ -108,7 +106,7 @@ func loopbackUp() error {
 
 func boot() error {
 	// Only a host that signs the guest in adds them to the initramfs.
-	_, err := os.Stat(filepath.Join(memory, guestconn.BootFolder))
+	_, err := os.Stat(filepath.Join(bootFileFolder, guestconn.BootFolder))
 	if err != nil {
 		return fmt.Errorf("no boot files from the host: %w", err)
 	}
@@ -176,7 +174,7 @@ func serve() error {
 
 	//nolint:wrapcheck // It says what ended the session.
 	return agent.Run(context.Background(), agent.Config{
-		Folder: memory, Workload: container, Save: seal,
+		Folder: bootFileFolder, Workload: container, Save: seal,
 		Dial: func(ctx context.Context) (net.Conn, error) {
 			return vsock.DialContext(ctx, hostCID, controlPort, nil)
 		},

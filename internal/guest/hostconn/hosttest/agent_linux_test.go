@@ -43,10 +43,11 @@ type machine struct {
 	exits    chan int   // the exit code of process 1
 	ran      chan error // what Run returned
 	hangUp   func() error
-	dials    int           // The first two fail.
-	seen     string        // the clock, and the grace period of the save
-	failure  error         // of the clock and of the save
-	hangs    chan struct{} // If it's there, the save waits for it.
+	dials    int    // The first two fail.
+	seen     string // the clock, and the grace period of the save
+	failure  error  // of the clock and of the save
+
+	hangs chan struct{} // If it's there, the save waits for it.
 }
 
 // shell is one of its processes.
