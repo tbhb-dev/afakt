@@ -15,6 +15,8 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
@@ -267,6 +269,82 @@ func TestExecLostOutput(t *testing.T) {
 	if string(frame.Data) != "kept" || err == nil || errors.Is(err, io.EOF) ||
 		!errors.Is(failed, io.ErrShortWrite) {
 		t.Errorf("got %q, and then %v, %v; the guest: %v", frame.Data, status, err, failed)
+	}
+}
+
+// After the log has failed, the guest waits for a host that hasn't read all of the
+// output, until the host detaches or the context ends.
+func TestExecLostOutputWaits(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]func(*guestconn.Exec, context.CancelFunc){
+		"read":     nil,
+		"detached": func(exec *guestconn.Exec, _ context.CancelFunc) { _ = exec.Close() },
+		"canceled": func(_ *guestconn.Exec, cancel context.CancelFunc) { cancel() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) { checkLostOutputWaits(t, end) })
+		})
+	}
+}
+
+func checkLostOutputWaits(t *testing.T, end func(*guestconn.Exec, context.CancelFunc)) {
+	t.Helper()
+
+	session, control, _ := pipeSession(t)
+	log := createLog(t, "lost")
+	// The host holds one frame of 8 KiB for its reader, and the stream's window takes
+	// all but the end of the others. HTTP/2 has that end, and can't send it yet.
+	part := bytes.Repeat([]byte("abcdefgh"), 1<<10)
+	for range 9 {
+		writeLog(t, log, tasklog.Stdout, part)
+	}
+
+	log.Fail(io.ErrShortWrite)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	exec, done := control.OpenExec("lost"), make(chan error, 1)
+	defer func() { _ = exec.Close() }()
+
+	go func() {
+		done <- session.ServeExec(ctx, "lost", exec.Tunnel, newTask(log, process{nil, new(int)}))
+	}()
+
+	time.Sleep(time.Hour)
+	synctest.Wait()
+
+	if len(done) != 0 {
+		t.Error("the guest didn't wait for the host:", <-done)
+	}
+
+	if end != nil {
+		end(exec, cancel)
+	} else {
+		var got []byte
+
+		frame, err := exec.ReadFrame()
+		for ; err == nil; frame, err = exec.ReadFrame() {
+			got = append(got, frame.Data...)
+		}
+
+		if !bytes.Equal(got, bytes.Repeat(part, 9)) || !errors.Is(err, guestconn.ErrLost) {
+			t.Errorf("got %d of %d bytes, and then %v", len(got), 9*len(part), err)
+		}
+	}
+
+	synctest.Wait()
+
+	if len(done) == 0 {
+		t.Fatal("the guest still waits")
+	}
+
+	err := <-done
+	if !errors.Is(err, io.ErrShortWrite) {
+		t.Error("the guest:", err)
 	}
 }
 
