@@ -14,6 +14,9 @@ x-afakt-rules:
       - method: test
         program: //:gitleaks_test
         shows: Outside `vendor/`, no file at the head of the branch has text that `gitleaks` takes for a credential, and that includes the modules below `rules/`.
+      - method: test
+        program: //:gitleaks_history_test
+        shows: No new commit adds text of that kind outside `vendor/`, even if a later one removes it.
       - method: inspection
         shows: Where the changed code, logs, or pages need a credential, they have a path or a `secret:NAME` reference, and nobody could mistake an example value for a real one.
   security-002:
@@ -36,10 +39,11 @@ x-afakt-rules:
     reason: One text path catches a secret before it enters history.
     verification:
       - method: test
+        program: //:gitleaks_history_test
+        shows: With `.gitleaks.toml`, `gitleaks` has read the text that each new commit adds, and has no finding.
+      - method: test
         program: //:gitleaks_test
-        shows: "`gitleaks` reads the text files at the head of the branch, apart from those that `.gitleaks.toml` leaves out, and finds nothing."
-      - method: inspection
-        shows: The output of `bazelisk run //:gitleaks_history`, with `GITLEAKS_HISTORY_RANGE` set to the change's `BASE..HEAD`, counts at least one commit and doesn't list a finding, even for a commit that a later one undoes.
+        shows: "`gitleaks` doesn't find anything in the text files at the head of the branch either."
   security-005:
     level: must
     rule: Add a gitleaks allowlist entry only with a description and the narrowest path, rule, and regular expression that cover the case.
@@ -96,3 +100,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Before the change merges, each departure from a rule here that it adds or keeps is an entry in `x-afakt-exceptions`, with the rule, how far it goes, and a reason or an issue.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/security.md
