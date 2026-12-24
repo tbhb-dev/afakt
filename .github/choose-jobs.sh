@@ -129,7 +129,9 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
-        '.github/release/macos-sign*' .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum ||
+        '.github/release/macos-sign*' .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum \
+        'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
+        'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.

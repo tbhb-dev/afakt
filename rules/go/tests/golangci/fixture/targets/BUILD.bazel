@@ -14,11 +14,12 @@ repo_files()
         srcs = ["targets.go"],
         importpath = "example.com/fixture/targets/" + name,
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:" + name] if name in ("linux", "windows") else [],
+        target_compatible_with = ["@platforms//os:" + name] if name in ("linux", "macos", "windows") else [],
     )
     for name in [
         "built",
         "linux",
+        "macos",
         "portable",
         "run",
         "tested",
@@ -39,6 +40,14 @@ go_test(
     embed = [":linux"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+go_test(
+    name = "macos_test",
+    srcs = ["targets.go"],
+    embed = [":macos"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # Only Linux builds it, so elsewhere the library it embeds needs its own entry.
