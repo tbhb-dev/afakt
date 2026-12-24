@@ -64,6 +64,22 @@ for (const name of pages) {
 
 console.log(`Validated ${pages.length} docs pages with CUE`)
 
+// Every page schema must be readable without a page; types with expected sections expose a list.
+const unreadable: string[] = []
+for (const name of specialized) {
+  const result = spawnSync(cue, ["export", ...schemas, "-e", `pages[${JSON.stringify(name)}].outline.sections`], {
+    encoding: "utf8",
+  })
+  if (result.error) throw result.error
+  if (result.status === 0) {
+    const sections = JSON.parse(result.stdout)
+    assert.ok(Array.isArray(sections) && sections.every(s => typeof s === "string"), `${name}: outline.sections`)
+  } else if (!/^undefined field: sections:(?:\n    .*)*$/.test(result.stderr.trim())) {
+    unreadable.push(`${name}: ${result.stderr.trim()}`)
+  }
+}
+assert.deepEqual(unreadable, [])
+
 // Run fixtures through the same parser and CUE dispatch as the site.
 const standard = `---
 type: Standard

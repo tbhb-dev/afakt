@@ -199,6 +199,23 @@ for (const [source, from, to, want] of [
   }
 }
 
+const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in records {name}]"], { encoding: "utf8" })
+if (recordNames.error) throw recordNames.error
+assert.equal(recordNames.status, 0, recordNames.stderr)
+assert.deepEqual(JSON.parse(recordNames.stdout).sort(), Object.keys(folders).sort())
+const samples = { requirements: requirement, constraints: constraint, needs: need, systems: system }
+for (const [folder, source] of Object.entries(samples)) {
+  const check = (input: string) => {
+    const result = spawnSync(cue, ["vet", "-c", ...schemas, "yaml:", "-", "-d", `records.${folder}`], { input, encoding: "utf8" })
+    if (result.error) throw result.error
+    if (result.status !== 0) throw new Error(result.stderr)
+  }
+  check(source)
+  for (const [other, otherSource] of Object.entries(samples)) {
+    if (other !== folder) assert.throws(() => check(otherSource), `${folder} accepted ${other}`)
+  }
+}
+
 const whole = { type: "System", title: "afakt", "x-afakt-id": "1" }
 const part = (up: string, title = "tool", key = "2") => ({ type: "System", title, "x-afakt-id": key, "x-afakt-relations": { "part-of": [up] } })
 const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { "derived-from": [link] } })

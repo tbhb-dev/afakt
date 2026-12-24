@@ -81,8 +81,10 @@ pages: "Term": {
 
 pages: "Term Alias": {
 	frontmatter: #TermAliasFrontmatter
-	if frontmatter."x-afakt-alias-kind" == "former-name" {
-		frontmatter: "x-afakt-term-alias-status"!: "retired"
+	if frontmatter.title != _|_ {
+		if frontmatter."x-afakt-alias-kind" == "former-name" {
+			frontmatter: "x-afakt-term-alias-status"!: "retired"
+		}
 	}
 	outline: {
 		preamble: ["paragraph"]
