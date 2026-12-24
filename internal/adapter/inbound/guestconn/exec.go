@@ -29,6 +29,7 @@ var (
 type tunnelEntry struct {
 	path          string
 	open, expired bool
+	input         bool // the stream of the command's input
 	exec          *Exec
 }
 
@@ -66,8 +67,9 @@ type ExecFrame struct {
 	err     error
 }
 
-// Exec holds the host's end of one command's output stream. Input, window
-// sizes, end-of-input, and post-answer expiry follow in a later change.
+// Exec holds the host's end of one command's two streams: ReadFrame reads its
+// output, and Write, CloseWrite and Resize go to its input. Both directions can
+// be used at the same time.
 type Exec struct {
 	Tunnel  guestv1.ExecTunnel
 	execs   *execRegistry
@@ -76,20 +78,30 @@ type Exec struct {
 	stopped chan struct{}
 	stopDo  sync.Once
 	stopErr atomic.Pointer[error]
+
+	input       chan inputFrame // to the input stream
+	inputDone   chan struct{}
+	inputEnd    sync.Once
+	inputWhy    error      // set before inputDone closes
+	writing     sync.Mutex // keeps the end of input behind the input
+	inputClosed bool       // guarded by writing
 }
 
-// OpenExec reserves a tunnel ID for taskID's output stream. InputId holds a
-// distinct schema-valid ID that is not accepted yet.
+// OpenExec reserves the tunnel IDs for the streams of taskID's output and input.
 func (c *Control) OpenExec(taskID string) *Exec {
 	tunnel := guestv1.ExecTunnel{Id: newID("t"), InputId: newID("t"), Offset: nil}
-	exec := &Exec{ //nolint:exhaustruct_v5 // sync.Once and atomic start at zero
+	exec := &Exec{ //nolint:exhaustruct_v5 // locks and atomic start at zero
 		Tunnel: tunnel, execs: c.execs, session: c.done,
 		frames: make(chan ExecFrame), stopped: make(chan struct{}),
+		input: make(chan inputFrame), inputDone: make(chan struct{}),
 	}
+	path := execPrefix + taskID
 
 	c.execs.mu.Lock()
 	//nolint:exhaustruct_v5 // starts waiting
-	c.execs.tunnels[tunnel.Id] = &tunnelEntry{path: execPrefix + taskID, exec: exec}
+	c.execs.tunnels[tunnel.Id] = &tunnelEntry{path: path, exec: exec}
+	//nolint:exhaustruct_v5 // starts waiting
+	c.execs.tunnels[tunnel.InputId] = &tunnelEntry{path: path, exec: exec, input: true}
 	c.execs.mu.Unlock()
 
 	return exec
@@ -111,7 +123,8 @@ func (e *Exec) ReadFrame() (ExecFrame, error) {
 	}
 }
 
-// Close detaches the output stream and expires its ID if not yet opened.
+// Close detaches both streams and expires their IDs if not yet opened. The
+// command goes on, and its input stays open.
 func (e *Exec) Close() error {
 	e.stop(ErrExecClosed)
 
@@ -122,9 +135,12 @@ func (e *Exec) stop(err error) {
 	e.stopDo.Do(func() {
 		e.stopErr.Store(&err)
 		close(e.stopped)
+		e.endInput(err)
 		e.execs.mu.Lock()
-		if entry, ok := e.execs.tunnels[e.Tunnel.Id]; ok && !entry.open {
-			entry.expired = true
+		for _, id := range []string{e.Tunnel.Id, e.Tunnel.InputId} {
+			if entry, ok := e.execs.tunnels[id]; ok && !entry.open {
+				entry.expired = true
+			}
 		}
 		e.execs.mu.Unlock()
 	})
@@ -140,6 +156,12 @@ func (s *session) execStream(writer http.ResponseWriter, request *http.Request) 
 
 	if status != http.StatusOK || entry == nil {
 		refuse(writer, status)
+
+		return
+	}
+
+	if entry.input {
+		inputStream(writer, request, entry.exec)
 
 		return
 	}
@@ -198,6 +220,8 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 
 			return false
 		}
+
+		exec.endInputAtExit(exited) // before ReadFrame returns the status
 
 		if !send(frame) {
 			return false
