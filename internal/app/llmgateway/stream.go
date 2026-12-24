@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -106,12 +107,12 @@ func (f *Forwarder) answer(
 
 	stop := context.AfterFunc(ctx, out.cut)
 
-	complete := false
+	complete, log := false, f.log
 
 	defer func() {
 		stop()
 		out.close()
-		out.record(ctx, f.log, complete)
+		out.record(ctx, log, complete)
 	}()
 
 	out.limit(out.control.SetReadDeadline, requestTimeout)
@@ -122,6 +123,10 @@ func (f *Forwarder) answer(
 		abortOn(ctx.Err())
 
 		out.reason = reply.Code
+		if reply.Status >= http.StatusInternalServerError && reply.cause != nil {
+			log = log.With("error", reply.cause)
+		}
+
 		reply.Write(out)
 	}
 
@@ -162,7 +167,6 @@ func (f *Forwarder) forward(
 	abortOn(ctx.Err())
 
 	if err != nil {
-		// The error's text can quote the provider's bytes, so it goes nowhere.
 		return unreachable(err)
 	}
 
@@ -211,8 +215,11 @@ func unreachable(err error) *RefusalError {
 			"the model provider redirected the request", nil)
 	}
 
+	// The text of any other error can quote the provider's bytes, so it goes nowhere.
+	network, _ := errors.AsType[net.Error](err)
+
 	return refusal(http.StatusBadGateway, upstreamFailed,
-		"the model provider gave no answer", nil)
+		"the model provider gave no answer", network)
 }
 
 // callerWriter limits how long the caller can keep a write waiting.

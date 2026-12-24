@@ -121,10 +121,18 @@ components:
   driver_programs: {in: internal/driver/programs}
   driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
+  driver_diskspace: {in: internal/driver/diskspace}
+  driver_diskspace_host: {in: internal/driver/diskspace/host}
+  driver_linux_diskspace: {in: internal/driver/linux/diskspace}
+  driver_macos_diskspace: {in: internal/driver/macos/diskspace}
+  driver_windows_diskspace: {in: internal/driver/windows/diskspace}
   driver_macos: {in: internal/driver/macos}
   driver_files_host: {in: internal/driver/files/host}
   driver_linux_files: {in: internal/driver/linux/files}
   driver_macos_files: {in: internal/driver/macos/files}
+  driver_terminal_host: {in: internal/driver/terminal/host}
+  driver_linux_terminal: {in: internal/driver/linux/terminal}
+  driver_macos_terminal: {in: internal/driver/macos/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_macos_programs: {in: internal/driver/macos/programs}
   driver_windows_programs: {in: internal/driver/windows/programs}
@@ -322,8 +330,16 @@ deps:
   driver_programs_host:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
+  driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
+  driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
+  driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
+  driver_macos_diskspace: {mayDependOn: [driver_macos_diskspace], canUse: [xsys]}
+  driver_windows_diskspace: {mayDependOn: [driver_windows_diskspace], canUse: [xsys]}
   driver_macos: {mayDependOn: [driver_macos]}
   driver_files_host: {mayDependOn: [driver_linux_files, driver_macos_files]}
+  driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal]}
+  driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
+  driver_macos_terminal: {canUse: [xsys]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
   driver_windows_programs:
@@ -363,7 +379,7 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
-  s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults]}
   s_safego: {mayDependOn: [s_safego]}
@@ -442,11 +458,12 @@ deps:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
-                  out_secretprovider_claudecode, driver_files_host]
+                  out_secretprovider_claudecode, driver_files_host, in_supervisorlink,
+                  out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
-    mayDependOn: [domain, config, out_vmprovider, s_files, s_program, boot_localworkload]
+    mayDependOn: [domain, config, driver_diskspace, out_vmprovider, s_faults, s_files, s_program, boot_localworkload]
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}

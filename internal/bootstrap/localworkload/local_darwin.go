@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -204,6 +205,18 @@ func create(ctx context.Context, image string, command []string,
 		return "", err
 	}
 
+	err = checkSpace(local.State, diskspace.Free)
+	if err != nil {
+		return "", err
+	}
+
+	return start(local, image, command, launch)
+}
+
+// start gives the new workload an ID and launches it.
+func start(local vmprovider.Provider, image string, command []string,
+	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
+) (string, error) {
 	ref, err := resolveImage(image, local.Assets)
 	if err != nil {
 		return "", err
