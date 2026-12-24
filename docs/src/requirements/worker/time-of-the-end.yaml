@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: The worker stops at 10:00, a workload ends at 10:10, and the worker starts again at 10:30. It reports an end at 10:10.
+  crash:
+    method: test
+    level: whole
+    shows: The worker is off when the computer loses its power at 10:10. After the restart, the worker reports the last time at which the workload still ran, at most a minute before 10:10, and says that it isn't the exact end.

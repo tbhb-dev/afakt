@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a client repeats a launch request with the same idempotency key
   system: server
-  shall: return the first launch
+  shall: return the answer to the first request, and not start a second launch
 x-afakt-reason: A client that loses the answer can't know whether its request arrived.
 x-afakt-relations:
   derived-from:
@@ -17,4 +17,8 @@ x-afakt-verification:
   lost-answer:
     method: test
     level: part
-    shows: The connection breaks before the answer. The client repeats the request, gets the ID of the first launch, and the server has one launch.
+    shows: The connection breaks before the answer. The client repeats the request and gets the first answer, and the server has one launch.
+  same-work-key:
+    method: test
+    level: part
+    shows: The first launch still runs, and the repeated request has its work key too. The client gets the first answer, and not the refusal of a duplicate.

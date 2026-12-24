@@ -22,3 +22,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: While other launches use the slots that fit, a launch waits for ten minutes and the server doesn't raise an alarm.
+  account-limit:
+    method: test
+    level: part
+    shows: A slot is free, and the only waiting launch needs an account at its usage limit. The server doesn't raise an alarm.

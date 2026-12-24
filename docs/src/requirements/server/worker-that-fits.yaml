@@ -24,4 +24,8 @@ x-afakt-verification:
   full-memory:
     method: test
     level: part
-    shows: A launch needs 8 GB. It goes to the worker with 16 GB of free memory, although one with 2 GB also has a free slot.
+    shows: A launch needs 8 GB, and the only free slot is on a worker with 2 GB of free memory. The launch waits, and starts when another worker with 16 GB has a slot.
+  other-system:
+    method: test
+    level: part
+    shows: Only a Linux computer with an arm64 processor has a free slot. A launch that needs macOS waits for the Mac.

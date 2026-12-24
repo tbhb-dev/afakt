@@ -24,4 +24,4 @@ x-afakt-verification:
   keeps-its-own:
     method: test
     level: part
-    shows: An older afakt prunes on a computer that also has a newer image. Its own image is still there, and `create --offline` works.
+    shows: An older afakt prunes on a computer that also has a newer image. The newer one goes when no workload uses it. Its own image is still there, and `create --offline` works.

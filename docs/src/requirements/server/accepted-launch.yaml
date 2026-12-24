@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the server accepts a launch request
   system: server
-  shall: answer with the ID of the launch, and show the launch and its state from then on
+  shall: answer with the request's ID, and from then on show the state of the request and its launch
 x-afakt-reason: Without a record, a lost launch looks like one that nobody asked for.
 x-afakt-relations:
   derived-from:
@@ -17,8 +17,8 @@ x-afakt-verification:
   server-ends:
     method: test
     level: whole
-    shows: The server ends right after its answer. After a restart, a request for that ID returns the launch with its state.
+    shows: The server ends right after its answer. After a restart, a client that asks for that ID gets the state, and the ID of the launch when there is one.
   before-the-worker:
     method: test
     level: part
-    shows: While every worker is off, the new launch is in the list as `queued`.
+    shows: Without any worker, the list still shows the launch as `queued` within ten seconds.
