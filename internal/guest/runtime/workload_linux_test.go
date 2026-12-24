@@ -25,6 +25,7 @@ import (
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
+	"github.com/containerd/errdefs"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -49,8 +50,15 @@ type first struct {
 	ended     atomic.Bool
 	env       []string       // of the program, or nil for the one of this process
 	described *specs.Process // what the last command was made with
-	records   *sync.Map      // the processes that aren't deleted
+	records   *sync.Map      // the processes that aren't deleted, with their names
+	sent      *sync.Map      // the last signal for each name
+	// fails has what containerd answers to "kill" and "delete". With "wait", it
+	// loses each exit status.
+	fails map[string]error
 }
+
+// errGone is containerd's answer for a process that has ended.
+var errGone = errdefs.ErrNotFound.WithMessage("process already finished")
 
 // waits is more than how often anything waits for one process.
 const waits = 9
@@ -111,7 +119,7 @@ func (f *first) Exec(
 	command := &first{
 		exited: make(chan client.ExitStatus, waits), pipes: pipes, records: f.records,
 		program: "cd " + request.Dir + "; " + request.Command[0], env: described.Env,
-		starting: f.starting,
+		starting: f.starting, sent: f.sent, fails: f.fails,
 	}
 	f.described = described
 	f.records.Store(command, name)
@@ -160,21 +168,38 @@ func (f *first) Pid() uint32 {
 	return 1
 }
 
-func (f *first) Kill(context.Context, syscall.Signal, ...client.KillOpts) error {
-	f.kill()
+// Kill ends the program, whatever the signal.
+func (f *first) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillOpts) error {
+	name, known := f.records.Load(f)
+	if !known || f.ended.Load() {
+		return errGone
+	}
 
-	return nil
+	f.sent.Store(name, signal.String())
+
+	if f.fails["kill"] == nil && f.kill != nil {
+		f.kill()
+	}
+
+	return f.fails["kill"]
 }
 
 // Delete refuses a process that hasn't ended.
 func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
-	if !f.ended.Load() {
+	if f.kill != nil && !f.ended.Load() {
 		return nil, io.ErrNoProgress
 	}
 
-	f.records.Delete(f)
+	if f.fails["delete"] != nil {
+		return nil, f.fails["delete"]
+	}
+
+	if f.kill != nil {
+		f.pipes.Wait() // As containerd's shim, but without its limit of 10 seconds.
+	}
+
 	f.pipes.Cancel()
-	f.pipes.Wait()
+	f.records.Delete(f)
 
 	return nil, f.pipes.Close() //nolint:wrapcheck // Nothing reads it.
 }
@@ -210,11 +235,11 @@ func (f *first) run(ctx context.Context) {
 
 func (f *first) exit(code uint32) {
 	var err error
-	if code == client.UnknownExitStatus {
+	if code == client.UnknownExitStatus || f.fails["wait"] != nil {
 		err = io.ErrUnexpectedEOF
+	} else {
+		f.ended.Store(true)
 	}
-
-	f.ended.Store(true)
 
 	f.exited <- *client.NewExitStatus(code, time.Time{}, err)
 }
@@ -232,7 +257,9 @@ func workload(t *testing.T) (*Workload, *first, chan guestv1.ContainerExitedPara
 	t.Helper()
 
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	daemon := &first{exited: make(chan client.ExitStatus, waits), records: new(sync.Map)}
+	daemon := &first{
+		exited: make(chan client.ExitStatus, waits), records: new(sync.Map), sent: new(sync.Map),
+	}
 	ended := make(chan guestv1.ContainerExitedParams, 1)
 
 	root := t.TempDir()
@@ -311,7 +338,7 @@ func TestContainer(t *testing.T) {
 	if !slices.Equal(got, []string{
 		"no_such_container", "unknown_user", streams, streams,
 		"<nil>", "<nil>", "container_exists", //nolint:goconst // What each call returned.
-		streams, "<nil>", "<nil>", "container_started",
+		streams, "<nil>", "<nil>", startedOnce,
 	}) || !started.Started || again.Started || exit.Code == nil || *exit.Code != 127 {
 		t.Fatal(got, started, again, exit)
 	}
