@@ -43,7 +43,8 @@ ci.yml:
   Test the provider and the keychain with cgo: Runs bazel test, then fails on a skipped or missing test.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.
-  Boot the kernel: Runs bazel test through with-btf-tools.sh, which fetches the BTF tools.
+  Boot the kernel and build the VM image: Runs bazel test through with-btf-tools.sh, which fetches the BTF tools.
+  Build the Arm VM image: Runs bazel build through with-btf-tools.sh, which fetches the BTF tools.
   Cancel the older runs whose group is gone: Frees runners and checks nothing.
 docs-latest.yml:
   Build the docs: Deploying; copies the site out of Bazel.

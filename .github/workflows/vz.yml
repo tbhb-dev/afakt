@@ -31,6 +31,7 @@ jobs:
     if: vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
     # Kconfig checks for ML-DSA support in OpenSSL 3.5 or newer.
     runs-on: ubuntu-26.04-arm
+    environment: cache
     timeout-minutes: 30
     permissions:
       contents: read
@@ -41,13 +42,20 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       - name: Build vm-base, the workspace disk and the workload image
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
           # The guest kernel loads only signed modules. Trust a throwaway key.
           .github/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
-          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64
+          # The kernel embeds that key's certificate, so only the rest is in the
+          # cache, from ci.yml's build before the merge. Upload nothing.
+          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64 \
+            --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")

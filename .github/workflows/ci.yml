@@ -4,11 +4,11 @@
 ---
 # Pull requests and merge groups check what the diff touches: the affected
 # targets are built and tested, a file check runs when the diff changes what it
-# reads, and the other systems' jobs and the kernel boot run when the diff
-# reaches them. .github/choose-jobs.sh decides. A push to main checks
+# reads, and the other systems' jobs, the kernel boot and the VM images run when
+# the diff reaches them. .github/choose-jobs.sh decides. A push to main checks
 # everything, to catch what a narrow choice missed and what only other systems
 # show, except the macOS job when it completed successfully in the merge queue
-# on the same commit.
+# on the same commit, and the Arm VM image, which vz.yml builds there.
 # A merge needs `conclusion` alone.
 #
 # A new push to a pull request cancels the run before it. On main, a run that's
@@ -313,6 +313,7 @@ jobs:
       binary: ${{ steps.choose.outputs.binary }}
       mac: ${{ steps.choose.outputs.mac }}
       kernel: ${{ steps.choose.outputs.kernel }}
+      arm_image: ${{ steps.choose.outputs.arm_image }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -331,7 +332,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh agents binary kernel mac
+        run: bash .github/choose-jobs.sh agents arm_image binary kernel mac
       # GitHub lends five macOS runners at a time, and the queue needs them.
       - name: Choose the binary jobs' runners
         id: matrix
@@ -492,7 +493,8 @@ jobs:
           path: ${{ runner.temp }}/verified/*
           if-no-files-found: error
 
-  # Boots the amd64 kernel under both Linux hypervisors. It fails when /dev/kvm is missing.
+  # Boots the amd64 kernel under both Linux hypervisors, and builds the VM image
+  # around it. It fails when /dev/kvm is missing.
   kernel-boot:
     name: Boot the kernel on both hypervisors
     needs: choose
@@ -500,7 +502,8 @@ jobs:
       ${{ !cancelled() && (github.event_name == 'push' ||
       needs.choose.outputs.kernel != 'false') }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -510,6 +513,11 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Allow the runner user to open /dev/kvm
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
@@ -524,10 +532,43 @@ jobs:
           echo "fd605342f62268753076aa7d9321ff098b36ba53e47434145a9aedc28fd141a4  $deb" | sha256sum -c -
           dpkg-deb -x "$deb" "$RUNNER_TEMP/busybox"
           echo "$RUNNER_TEMP/busybox/usr/bin" >>"$GITHUB_PATH"
-      - name: Boot the kernel
+      - name: Boot the kernel and build the VM image
         run: >-
-          timeout -k 30s 13m .github/release/with-btf-tools.sh amd64
-          test --nocache_test_results --test_output=all --test_env=PATH //images/kernel:virtio-amd64_boot_test
+          timeout -k 30s 28m .github/release/with-btf-tools.sh amd64
+          test --config=ci --flaky_test_attempts=1 --nocache_test_results --test_output=all --test_env=PATH
+          //images/kernel:virtio-amd64_boot_test //images/vm-base:amd64
+
+  # Builds the Arm VM image as vz.yml does on main, where a push leaves it to
+  # vz.yml. Nothing boots it here, so it keeps the repository's certificate, and
+  # the cache can hold its kernel.
+  arm-image:
+    name: Build the Arm VM image
+    needs: choose
+    if: >-
+      ${{ !cancelled() && github.event_name != 'push' &&
+      needs.choose.outputs.arm_image != 'false' }}
+    # Kconfig checks for ML-DSA support in OpenSSL 3.5 or newer.
+    runs-on: ubuntu-26.04-arm
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      - name: Build the Arm VM image
+        run: >-
+          timeout -k 30s 28m .github/release/with-btf-tools.sh arm64
+          build --config=ci //images/vm-base:arm64
 
   # Tests the image with the coding agents. Their licenses don't let us publish
   # their programs, so they must not leave the runner: no artifact, no remote or
@@ -617,7 +658,7 @@ jobs:
   conclusion:
     name: conclusion
     if: always()
-    needs: [choose, checks, files, vet, binary, kernel-boot, agent-image]
+    needs: [choose, checks, files, vet, binary, kernel-boot, arm-image, agent-image]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -629,10 +670,11 @@ jobs:
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
-          # Pushes run the vet. A successful choice rules out other jobs, and
-          # it rules none out on a push.
+          # Pushes run the vet, and leave the Arm image to vz.yml. A successful
+          # choice rules out other jobs, and it rules none out on a push.
           skippable: >-
-            ${{ format('{0} {1} {2} {3}', github.event_name != 'push' && 'vet' || '',
+            ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
             needs.choose.outputs.binary == 'false' && 'binary' || '',
             needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
+            (github.event_name == 'push' || needs.choose.outputs.arm_image == 'false') && 'arm-image' || '',
             needs.choose.outputs.agents == 'false' && 'agent-image' || '') }}
