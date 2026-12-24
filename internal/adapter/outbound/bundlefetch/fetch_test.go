@@ -96,7 +96,7 @@ func run(t *testing.T, mode, want string) {
 	fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
 
 	if mode == silentMode {
-		fetcher.Silence = 300 * time.Millisecond
+		fetcher.Transport = faults.NewHTTPClient(reg.Transport(), 300*time.Millisecond).Transport
 	}
 
 	// No folder has the name before "..", so only the cleaned path leads to the file.
