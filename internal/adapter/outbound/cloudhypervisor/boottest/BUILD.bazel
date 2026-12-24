@@ -13,8 +13,8 @@ exports_files(
 )
 
 # It needs bubblewrap, /dev/kvm, Landlock ABI 8, mkfs.ext4 and the network,
-# for the images that images.txt pins, and fails without them. CI runs it when a
-# diff reaches it. To run it by hand:
+# for the images that this images.txt and vmimage's pin, and fails without them.
+# CI runs it when a diff reaches it. To run it by hand:
 # bazelisk test --test_output=all //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
 # To boot an amd64 VM archive that isn't published, add
 # --test_env=AFAKT_VM_BASE=ABSOLUTE_PATH. images/vm-base/test-amd64.sh builds one.
@@ -60,6 +60,7 @@ go_test(
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/cloudhypervisor",
@@ -70,6 +71,7 @@ go_test(
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/oras.land/oras-go/v2/registry/remote",
         ],
         "//conditions:default": [],
     }),

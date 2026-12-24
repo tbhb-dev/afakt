@@ -65,7 +65,8 @@ type workload struct {
 	ended    chan error
 	control  chan *guestconn.Control
 	exited   chan guestv1.ContainerExitedParams
-	stop     func() error // ends Serve, and returns its error
+	stop     func() error     // ends Serve, and returns its error
+	client   *http.ClientConn // of the session that command opened
 }
 
 func start(t *testing.T) *workload {

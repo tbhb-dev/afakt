@@ -157,7 +157,7 @@ These settings differ from the defaults, which are for servers:
 
 - **At most one start each second, and without a limit on the number.** The host alone counts the starts of the guest agent, giving up after the third in 10 minutes (proposed). afakt doesn't leave that decision to the guest.
 - **Dependencies are for starting and stopping only.** When containerd restarts, s6 doesn't restart the guest agent.
-- **s6 doesn't notice a program that hangs.** A hung guest agent doesn't answer the host's `PING`, and the host ends the workload after 30 seconds.
+- **s6 doesn't notice a program that hangs.** A hung guest agent stays silent, and [silence doesn't end a session](supervision.md#unresponsive-guest). Calls fail at their time limits until somebody stops the workload.
 
 ### Guest agent crashes
 
@@ -253,7 +253,7 @@ The workspace, home, and scratch disks are safe before any of that. The system d
 | PID 1 crashes | The kernel panics, and the virtual machine ends without a save. The workload is `lost` |
 | The guest reboots | The host sees the restart or another boot ID, and destroys the virtual machine. The workload is `lost` (proposed) |
 | containerd hangs | The guest agent's calls to it time out. A `shutdown` still works, because the guest agent can empty the cgroups without containerd |
-| The guest agent hangs | The host ends the workload after 30 seconds. The files on the disks are as after a power cut |
+| The guest agent hangs | Calls fail at their time limits, and the workload stays until somebody stops it. The files on the disks are then as after a power cut |
 | Memory runs out | The kernel ends a process in a container, or a service. s6 starts a service again |
 | The system disk is full | Only afakt can fill it. The services still restart, and a save still works |
 
