@@ -59,7 +59,7 @@ The shell keeps the size that your terminal had when it opened, so resizing the 
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal. If the main process ends while the shell is open, the status is 137.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal. If an interrupt or `SIGTERM` arrives while `shell` is still sending its request to the workload, it returns 2. If the main process ends while the shell is open, the status is 137.
 
 ## Examples
 
