@@ -9,9 +9,12 @@ export function Toolbar({
   disabled,
   pressed,
   ...props
-}: React.ComponentProps<typeof R.Root> & {
+}: Omit<React.ComponentProps<typeof R.Root>, 'children'> & {
+  /** Names the toolbar, and follows Open on its first button. */
   label: string
+  /** Turns off both buttons. */
   disabled?: boolean
+  /** Starts with Watch on. Later changes have no effect. */
   pressed?: boolean
 }) {
   return (

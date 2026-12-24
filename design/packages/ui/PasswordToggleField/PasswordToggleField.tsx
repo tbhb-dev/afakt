@@ -9,7 +9,9 @@ export function PasswordToggleField({
   defaultVisible,
   ...props
 }: React.ComponentProps<typeof R.Input> & {
+  /** Marks the field as invalid. */
   invalid?: boolean
+  /** Starts with the password shown. */
   defaultVisible?: boolean
 }) {
   return (
