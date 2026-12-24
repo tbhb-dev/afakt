@@ -17,8 +17,8 @@ const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, ho
 const browser = await chromium.launch()
 try {
   const folder = "src/rules/engineering"
-  const total = readdirSync(folder, { recursive: true }).filter(file => file.endsWith(".yaml"))
-    .reduce((count, file) => count + Object.keys(parse(readFileSync(join(folder, file), "utf8"))["x-afakt-rules"]).length, 0)
+  const files = readdirSync(folder, { recursive: true }).filter(file => file.endsWith(".yaml"))
+  const total = files.reduce((count, file) => count + Object.keys(parse(readFileSync(join(folder, file), "utf8"))["x-afakt-rules"]).length, 0)
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
@@ -39,7 +39,13 @@ try {
   }
 
   await page.goto(list)
-  assert.ok(await page.locator(".page-attributes").getByText(`${total} rules`, { exact: true }).isVisible())
+  const links = page.locator("section", { has: page.getByRole("heading", { name: "Topics with a page of their own" }) }).getByRole("link")
+  const remaining = await links.count()
+  const note = (await page.locator(".page-attributes dd").last().textContent()).trim()
+  assert.ok(note.startsWith(`${total} rules in ${files.length} topics`), note)
+  assert.equal(Number(note.match(/, and (\d+) topics? with a page of (?:its|their) own$/)?.[1] ?? 0), remaining)
+  if (remaining) assert.ok((await links.last().boundingBox()).y < (await search.boundingBox()).y)
+  assert.equal(await search.getByRole("status").textContent(), `${total} rules in this list`)
   assert.equal(await rows.count(), total)
   assert.ok(await fits())
   await accessible()
@@ -52,7 +58,7 @@ try {
   ]) {
     await verified.selectOption({ label })
     assert.deepEqual(await ids(), want)
-    assert.equal(await search.getByRole("status").textContent(), `${want.length} rules`)
+    assert.equal(await search.getByRole("status").textContent(), `${want.length} of the ${total} rules in this list`)
   }
   await topic.selectOption({ label: "Standards" })
   assert.deepEqual(await ids(), [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `standards-00${n}`))
@@ -63,7 +69,7 @@ try {
   assert.deepEqual(await ids(), shell(1, 8))
   await verified.selectOption({ label: "Program" })
   assert.equal(await rows.count(), 0)
-  assert.equal(await search.getByRole("status").textContent(), "No rules match")
+  assert.equal(await search.getByRole("status").textContent(), `None of the ${total} rules in this list match`)
   await search.getByRole("button", { name: "Clear filters" }).click()
   assert.equal(await rows.count(), total)
 
@@ -97,6 +103,8 @@ try {
 
   const source = `https://docs.afakt.dev/${route}`
   const copy = path => readFileSync(`dist/${route}${path}index.md`, "utf8")
+  assert.ok(copy("").includes(`---\n\n${note}\n\n`))
+  if (remaining) assert.ok(copy("").indexOf("\n## Topics with a page of their own\n") < copy("").indexOf("\n## [Shell]"))
   assert.ok(copy("").includes(`- [shell-005](${source}shell/#shell-005) (must) Remove scratch files on exit.`))
   assert.ok(copy("").includes(`- [shell-009](${source}shell/#shell-009) (must) Explain each \`shellcheck disable\` comment.`))
   assert.match(copy("shell/"), /^## shell-005$/m)

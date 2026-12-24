@@ -5,7 +5,8 @@ tags:
 x-afakt-id: 01mafxg3yte5qtwgkppa2xk5ts
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a computer can't run local workloads
+  where: a person gives the `--local` flag
+  if: the computer can't run workloads
   system: workload commands
   shall: fail with an error that says which part is missing
 x-afakt-reason: The person can then stop looking for a mistake of their own.
@@ -16,4 +17,8 @@ x-afakt-verification:
   names-the-part:
     method: test
     level: part
-    shows: On a computer without support for virtual machines, each workload command fails and says what's needed.
+    shows: On a computer without support for virtual machines, each workload command with `--local` fails and says what's needed.
+  through-a-server:
+    method: test
+    level: whole
+    shows: On the same computer, `create`, `exec`, and `delete` work through a server on another one.

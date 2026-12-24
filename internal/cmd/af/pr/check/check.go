@@ -33,7 +33,8 @@ func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	base := cmd.Flags().String("base", "",
 		"Compare with the merge base of this commit (default $AFAKT_PR_BASE, else origin/main)")
-	hook := cmd.Flags().Bool("hook", false, "Leave out the two slow Go linters")
+	hook := cmd.Flags().
+		Bool("hook", false, "Leave out the two slow Go linters, and a push of anything but HEAD")
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
 		output, err := mode()
 		if err != nil {
@@ -53,6 +54,7 @@ func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
 			run:      run,
 			stderr:   deps.Stderr,
 			hook:     *hook,
+			getenv:   deps.Getenv,
 		}
 		checks.report = report{Schema: "v1", Passed: true} //nolint:exhaustruct_v5 // As above.
 

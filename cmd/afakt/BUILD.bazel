@@ -26,16 +26,29 @@ go_binary(
     tags = ["no-remote-cache-upload"],
     visibility = [
         "//:__pkg__",
-        "//test/e2e/afakt:__pkg__",
+        "//test/e2e/bundle:__pkg__",
     ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# The tests that start a server run this one, on every system. Without cgo it
+# has no adapter for the Mac's keychain, so no test reaches the person's.
+go_binary(
+    name = "afakt_pure",
+    testonly = True,
+    embed = [":afakt_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt",
+    pure = "on",
+    tags = ["no-remote-cache-upload"],
+    visibility = ["//test/e2e/afakt:__pkg__"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
 go_test(
     name = "afakt_test",
     srcs = ["main_test.go"],
-    data = [":afakt"],  # keep: linked binary for TestBinary
-    env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt)"},
+    data = [":afakt_pure"],  # keep: linked binary for TestBinary
+    env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt_pure)"},
     pure = "on",
     rundir = ".",
     tags = ["no-remote-cache-upload"],

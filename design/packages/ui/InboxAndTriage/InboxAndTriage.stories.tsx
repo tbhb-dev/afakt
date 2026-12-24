@@ -46,7 +46,7 @@ function Inbox({
   }
   const allowed = owner !== 'Ada' && authorized && reviewed
   return (
-    <Screen counts={{ 'Active alarms': 0 }} title="Inbox · Release decisions">
+    <Screen title="Inbox · Release decisions">
       <div className="row">
         <Button disabled={!i} onClick={() => move(i - 1)}>
           Previous request

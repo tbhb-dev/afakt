@@ -203,6 +203,7 @@ extraheader
 fakehost
 fakeop
 fakeoperator
+faultgen
 favail
 fchmod
 fergusstrange
@@ -635,6 +636,7 @@ Sddl
 sdists
 seccomp
 secretprovider
+secretstore
 Segoe
 selectattr
 SERVFAIL

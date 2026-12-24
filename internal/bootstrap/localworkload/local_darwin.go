@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 const (
@@ -76,12 +77,10 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
 	local.Cache, local.Sockets = paths.Cache, paths.Runtime
 
-	exe, err := os.Executable()
+	local.Binary, err = program.Find("afakt-workload")
 	if err != nil {
 		return local, errors.Join(err)
 	}
-
-	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
 
 	// Only a person at a terminal sees progress: scripts see nothing new.
 	if term.IsTerminal(int(os.Stderr.Fd())) {
@@ -218,10 +217,11 @@ func create(ctx context.Context, image string, command []string,
 	spec.ImageRef = ref
 	spec.Command = command
 
-	err = launch(local, spec)
+	err = deletion(workloadID, launch(local, spec))
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
-		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
+		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+
+			"the image may lack a tool, or check %s: %w",
 			filepath.Join(local.Assets, "workspace.ext4"), err)
 	}
 

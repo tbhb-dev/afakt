@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "control",
     srcs = [
+        "client.go",
         "control.go",
         "router.go",
     ],
@@ -18,6 +19,7 @@ go_library(
         "//api/guest/v1",
         "//internal/adapter/inbound/guestconn",
         "//internal/support/guestconn",
+        "//internal/support/wire",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
     ],
@@ -26,9 +28,11 @@ go_library(
 go_test(
     name = "control_test",
     srcs = [
+        "client_test.go",
         "control_test.go",
         "router_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":control"],
     visibility = ["//:__pkg__"],
     deps = [

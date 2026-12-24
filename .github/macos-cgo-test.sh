@@ -15,13 +15,15 @@ names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestMachineChecksScratch TestMainProcess
   TestOwnerLockIsReleased TestOwnerProtocol TestPrepareGivesReason TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize
-  TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)
+  TestSuperviseClosedGuest TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)
 status=0
 
 # A test added to a cgo file must be named above, and its target run below.
 found=$(git grep -lE '^//go:build (.*[ (])?cgo' -- '*_test.go' ':!vendor' ':!third_party' |
   xargs sed -nE 's/^func (Test[A-Za-z0-9_]*)\(.*/\1/p')
 for name in $found; do
+  # TestMain sets up a package's tests, and `go test` reports no result for it.
+  [[ $name != TestMain ]] || continue
   if [[ " ${names[*]} " != *" $name "* ]]; then
     echo "$name needs cgo and isn't expected here" >&2
     status=1

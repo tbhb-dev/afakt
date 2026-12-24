@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package programstest has the tests that the drivers for installed programs
+// share on systems with symbolic links.
+package programstest
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"syscall"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/driver/programs"
+)
+
+const (
+	first, second = "versions/1", "versions/2"
+	theirs        = "somebody's file"
+
+	private = 0o600
+)
+
+// Tells the errortype analyzer that syscall.Errno is compared by value.
+var _ error = syscall.Errno(0)
+
+// Folders checks what a driver answers in the environment env.
+func Folders(
+	t *testing.T, driver programs.Driver, env map[string]string, want programs.Folders, fails error,
+) {
+	t.Helper()
+
+	got, err := driver.Folders(func(name string) (string, bool) {
+		value, ok := env[name]
+
+		return value, ok
+	})
+	if !errors.Is(err, fails) || got != want {
+		t.Errorf("with %v: got %+v, %v; want %+v, %v", env, got, err, want, fails)
+	}
+}
+
+// Run checks the names and the links of a driver. Releases call its system system.
+func Run(t *testing.T, driver programs.Driver, system string) {
+	t.Helper()
+
+	platform, file := driver.Platform(), driver.Executable("afakt")
+	if platform != system+"_"+runtime.GOARCH || file != "afakt" {
+		t.Errorf("got the platform %q and the file %q", platform, file)
+	}
+
+	for name, check := range map[string]func(*testing.T, programs.Driver, string){
+		"replace":      replace,
+		"never absent": neverAbsent,
+		"file":         refuseFile,
+		"other errors": otherErrors,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			check(t, driver, filepath.Join(t.TempDir(), "current"))
+		})
+	}
+}
+
+func replace(t *testing.T, driver programs.Driver, link string) {
+	t.Helper()
+
+	for _, target := range []string{first, second} {
+		want(t, driver.Point(link, target), nil)
+
+		got, err := os.Readlink(link)
+		if err != nil || got != target {
+			t.Errorf("the link leads to %q, want %q: %v", got, target, err)
+		}
+
+		// Nothing is left, so this link can stand for one of a run that stopped.
+		want(t, os.Symlink("versions/0", link+".next"), nil)
+	}
+}
+
+// neverAbsent reads the link for as long as another goroutine moves it.
+func neverAbsent(t *testing.T, driver programs.Driver, link string) {
+	t.Helper()
+	want(t, driver.Point(link, first), nil)
+
+	const moves = 25
+
+	moved := make(chan error, 1)
+
+	// A failed test waits, too, so nothing moves the link while its folder goes.
+	var mover sync.WaitGroup
+	defer mover.Wait()
+
+	mover.Go(func() {
+		var err error
+		for range moves {
+			err = errors.Join(err, driver.Point(link, second), driver.Point(link, first))
+		}
+
+		moved <- err
+	})
+
+	for len(moved) == 0 {
+		got, err := os.Readlink(link)
+		// CI's Mac has macOS 26, which afakt doesn't support. There, readlink can
+		// fail with EINVAL during a rename, so read the link again.
+		if errors.Is(err, syscall.EINVAL) {
+			continue
+		}
+
+		if err != nil || got != first && got != second {
+			t.Fatalf("while it moves, the link leads to %q: %v", got, err)
+		}
+	}
+
+	want(t, <-moved, nil)
+}
+
+// refuseFile puts a file in the place of the new link, and then of the old one.
+func refuseFile(t *testing.T, driver programs.Driver, link string) {
+	t.Helper()
+
+	for _, name := range []string{link + ".next", link} {
+		want(t, os.WriteFile(name, []byte(theirs), private), nil)
+		want(t, driver.Point(link, first), programs.ErrNotLink)
+
+		got, err := os.ReadFile(name) //nolint:gosec // The test's own file.
+		if err != nil || string(got) != theirs {
+			t.Errorf("%s has %q, want %q: %v", name, got, theirs, err)
+		}
+
+		want(t, os.Remove(name), nil)
+
+		_, err = os.Lstat(link)
+		want(t, err, os.ErrNotExist)
+	}
+}
+
+func otherErrors(t *testing.T, driver programs.Driver, link string) {
+	t.Helper()
+
+	// The folder of the link is missing, and then it's a file.
+	below := filepath.Join(link, "current")
+	want(t, driver.Point(below, first), os.ErrNotExist)
+	want(t, driver.Sync(link), os.ErrNotExist)
+	want(t, os.WriteFile(link, nil, private), nil)
+
+	err := driver.Point(below, first)
+	if err == nil || errors.Is(err, programs.ErrNotLink) || errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a file in the place of the folder: %v", err)
+	}
+}
+
+func want(t *testing.T, got, want error) {
+	t.Helper()
+
+	if !errors.Is(got, want) {
+		t.Fatalf("got the error %v, want %v", got, want)
+	}
+}

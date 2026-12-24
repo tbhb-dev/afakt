@@ -19,6 +19,7 @@ go_binary(
     visibility = [
         "//:__pkg__",
         "//test/e2e/afaktup:__pkg__",
+        "//test/e2e/bundle:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
@@ -32,16 +33,22 @@ go_library(
 
 linked_test(
     name = "deps_test",
-    allowed_packages = [
-        "github.com/spf13/cobra",
-        "github.com/spf13/pflag",
-        "go.tbhb.dev/afakt/cmd/afaktup",
-        "go.tbhb.dev/afakt/internal/cmdutil",
-        "go.tbhb.dev/afakt/internal/support/errs",
-    ] + select({
-        "@rules_go//go/platform:windows": ["github.com/inconshreveable/mousetrap"],
-        "//conditions:default": [],
-    }),
-    allowed_prefixes = ["go.tbhb.dev/afakt/internal/cmd/afaktup/"],
     binary = ":afaktup",
+    # It starts no virtual machine and serves nothing.
+    forbidden_prefixes = [
+        "github.com/Code-Hex/vz/",
+        "github.com/nats-io/",
+        "go.tbhb.dev/afakt/internal/adapter/inbound/",
+        "go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor",
+        "go.tbhb.dev/afakt/internal/adapter/outbound/hcs",
+        "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider",
+        "go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox",
+        "go.tbhb.dev/afakt/internal/adapter/outbound/vz",
+        "go.tbhb.dev/afakt/internal/driver/hypervisor",
+        "go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor",
+        "go.tbhb.dev/afakt/internal/driver/macos/vz",
+        "go.tbhb.dev/afakt/internal/driver/windows/hcs",
+        "go.temporal.io/",
+        "runtime/cgo",
+    ],
 )
