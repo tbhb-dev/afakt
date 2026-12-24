@@ -69,7 +69,7 @@ The server starts, and looks only at values whose names have the ID of its own d
 
 If you have the database that fits the keychain, stop the server and put it back. Otherwise create the secrets and the LLM profiles again.
 
-Before you delete old values, find out which server each one belongs to. Nothing brings back a value that you delete.
+Before you delete old values, find out which server each one belongs to. afakt can't restore a value that you delete.
 
 1. Get the ID of each server's database. By default, that's:
 
@@ -82,7 +82,7 @@ Before you delete old values, find out which server each one belongs to. Nothing
 
 2. Search for `afakt` in the Keychain Access app. The name of each value starts with `afakt/`, the ID of its database, and the ID of its secret, such as `afakt/deployment_01kd2y8m3zf5s9q7v4x6n0t1ab/secret_01kd2y9c5xe8t1r6w3z7m2q4hn/1`.
 
-3. Keep each value with the ID of a database that a server still uses, unless that server's log names its secret in the warning above. If you copied that database for another server, both have the same ID, so also check that the secret isn't in the other server's `GET /api/v1/secrets`.
+3. Keep each value with the ID of a database that a server still uses. The exception is a value from the warning in that server's log. A copy of a database has the same ID as the original. With a copy, first check that the secret isn't in the list that the other server returns for `GET /api/v1/secrets`.
 
 4. Delete a value with any other ID only if you don't want its database back.
 

@@ -167,7 +167,8 @@ func createProfile(t *testing.T, folder string, values port.SecretValueStore) {
 	store, err := openStore(t.Context(), folder)
 	requireOK(t, err)
 
-	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deploymentOf(t, store))
+	deployment := deploymentOf(t, store)
+	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
 	_, err = llmprofiles.New(store, store, service).Create(t.Context(), defaultProject,
 		"claude-code", "try", createSecrets(t, service, "model")["model"])
 	requireOK(t, errors.Join(err, store.Close()))
