@@ -69,6 +69,10 @@ func TestTryPrograms(t *testing.T) {
 			map[string]script{more: {"echo v2", programMode}},
 			`afakt-more of v1: it gives another version: "v2\n"`,
 		},
+		"one more with a line after its version": {
+			map[string]script{more: {"echo v1; echo more", programMode}},
+			`afakt-more of v1: it gives another version: "v1\nmore\n"`,
+		},
 		"broken afakt": {
 			map[string]script{afakt: {"echo v1; echo no memory >&2; exit 3", programMode}},
 			"afakt of v1: try FOLDER/afakt: exit status 3: no memory",

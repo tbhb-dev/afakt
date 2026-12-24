@@ -51,10 +51,19 @@ func TestHidden(t *testing.T) {
 		}
 	}
 
-	// Without a program behind our link, a shell finds none, and PATH isn't why.
+	// Without a program behind our link, a shell goes on to the next folder.
 	check(t, os.Remove(filepath.Join(inst.Folder("v1"), "afakt")))
 
-	if got := inst.Hidden(inst.Commands); got != "" {
-		t.Errorf("with a broken link: %q", got)
+	broken := ours + " leads to no program, so " + theirs + " starts"
+
+	for want, path := range map[string][]string{
+		"":     {inst.Commands}, // It finds none, and PATH isn't why.
+		broken: {inst.Commands, other},
+		first:  {other, inst.Commands},
+	} {
+		got := inst.Hidden(strings.Join(path, string(os.PathListSeparator)))
+		if got != want {
+			t.Errorf("with a broken link and %q: %q, want %q", path, got, want)
+		}
 	}
 }

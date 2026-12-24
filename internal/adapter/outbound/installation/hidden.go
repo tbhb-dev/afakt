@@ -16,8 +16,9 @@ func (i Installation) Hidden(path string) string {
 	const afakt = "afakt"
 
 	var (
-		first  string // What a shell starts.
-		listed bool   // PATH has the folder of our commands.
+		first   string // What a shell starts.
+		listed  bool   // PATH has the folder of our commands.
+		reached bool   // A shell looks into that folder.
 	)
 
 	for _, folder := range filepath.SplitList(path) {
@@ -31,18 +32,23 @@ func (i Installation) Hidden(path string) string {
 		if first == "" {
 			// With a folder in the name, this looks only there.
 			first, _ = exec.LookPath(filepath.Join(folder, afakt))
+			reached = listed
 		}
 	}
 
+	command := filepath.Join(i.Commands, i.driver.Executable(afakt))
+
 	switch {
-	case sameFile(first, filepath.Join(i.Commands, i.driver.Executable(afakt))):
+	case sameFile(first, command):
 		return ""
 	case !listed:
 		return i.Commands + " isn't on PATH: add it in your shell's profile"
-	case first != "":
-		return first + " comes first on PATH, and isn't the installed afakt"
+	case first == "":
+		return "" // There's no other afakt, so PATH isn't why.
+	case reached:
+		return command + " leads to no program, so " + first + " starts"
 	default:
-		return ""
+		return first + " comes first on PATH, and isn't the installed afakt"
 	}
 }
 
