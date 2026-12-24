@@ -27,7 +27,7 @@ const (
 //
 //nolint:exhaustruct_v5 // These rules use the default applicability and guidance fields.
 func All() []kblint.Rule {
-	return []kblint.Rule{
+	return append(schemaRules(), []kblint.Rule{
 		{
 			Name: "page.unreadable", Level: kblint.Error,
 			Summary: "A page cannot be read.",
@@ -56,7 +56,7 @@ func All() []kblint.Rule {
 			Fix:     "Update the relation to an existing document.",
 			Check:   kblint.CorpusCheck(checkRelations),
 		},
-	}
+	}...)
 }
 
 //nolint:exhaustruct_v5 // Evidence includes the applicable fields.

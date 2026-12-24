@@ -37,9 +37,11 @@ const (
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
-	ownerLock   = "owner"
 	bootLog     = 1 << 20 // More than a supervisor logs until the container runs.
 	reasonLog   = 1 << 16 // The end of a log, which has the reason for the end.
+	// Release this lock with Unlock. A close alone leaves it held while a process
+	// that was forked meanwhile still has the file.
+	ownerLock = "owner"
 )
 
 var (
@@ -213,7 +215,7 @@ func liveSupervisor(dir string) (bool, error) {
 		return live, errors.Join(err)
 	}
 
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Unlock() }()
 
 	// The owner lock proves no running guest still uses this base.
 	err = os.RemoveAll(filepath.Join(dir, bootDir))
@@ -569,7 +571,7 @@ func (handle *guest) monitor(dir string) {
 	if err == nil {
 		handle.removeFiles(dir)
 
-		_ = lock.Close()
+		_ = lock.Unlock()
 	}
 
 	close(handle.done)
@@ -589,7 +591,7 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 
 	handle.removeFiles(dir)
 
-	_ = lock.Close()
+	_ = lock.Unlock() // First, as in watch.
 
 	close(handle.done)
 }

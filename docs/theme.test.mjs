@@ -325,7 +325,7 @@ try {
           panel: getComputedStyle(content.closest(".content-panel")).padding,
           column: size(content)[0],
           diagrams: [...content.querySelectorAll(":scope > p > .diagram, :scope > p > a[data-lightbox] img")]
-            .map(node => [...size(node), Number(node.getAttribute("width") ?? 624)]),
+            .map(node => [...size(node), node.matches("img") ? Number(node.getAttribute("width")) : 624]),
         }
       })
       assert.equal(panel, padding, `Page margins of ${path} at ${width}px`)
