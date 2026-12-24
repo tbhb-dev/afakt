@@ -213,13 +213,15 @@ func (r *report) file(name string, exempt bool, only, ran lineSet) error {
 
 	// A file with no profile is one that no test links, or that isn't built here.
 	if ran == nil {
-		reason, err := unbuilt(name)
+		target := testBuild()
+
+		built, err := target.MatchFile(path.Dir(name), path.Base(name))
 		if err != nil {
-			return err
+			return fmt.Errorf("match %s: %w", name, err)
 		}
 
-		if reason != "" {
-			r.skip(name, reason)
+		if !built {
+			r.skip(name, "not built for tests on "+target.GOOS+"/"+target.GOARCH)
 
 			return nil
 		}
@@ -233,27 +235,13 @@ func (r *report) file(name string, exempt bool, only, ran lineSet) error {
 	return nil
 }
 
-// unbuilt says why Bazel's tests don't build a file here, or nothing if they do.
-func unbuilt(name string) (string, error) {
+// testBuild is the build that Bazel's tests use here.
+func testBuild() build.Context {
 	target := build.Default
-	reason := "not built on " + target.GOOS + "/" + target.GOARCH
-
 	// .bazelrc turns cgo off for tests on macOS.
-	if target.GOOS == "darwin" {
-		target.CgoEnabled = false
-		reason += " without cgo"
-	}
+	target.CgoEnabled = target.CgoEnabled && target.GOOS != "darwin"
 
-	built, err := target.MatchFile(path.Dir(name), path.Base(name))
-	if err != nil {
-		return "", fmt.Errorf("match %s: %w", name, err)
-	}
-
-	if built {
-		return "", nil
-	}
-
-	return reason, nil
+	return target
 }
 
 // statementLines marks every statement's lines as not run.
