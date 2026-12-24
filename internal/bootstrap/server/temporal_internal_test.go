@@ -12,8 +12,6 @@ import (
 
 // Temporal exports the spans it still holds in the full stop, which also closes its
 // port. The short stop leaves the port open until the process ends.
-//
-//nolint:paralleltest // Temporal reads the setting from the environment.
 func TestStopTemporal(t *testing.T) {
 	for exporter, full := range map[string]bool{"": false, "none": false, "otlp": true} {
 		t.Run("exporter="+exporter, func(t *testing.T) {
