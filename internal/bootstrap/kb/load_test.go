@@ -5,7 +5,9 @@ package kb_test
 
 import (
 	"context"
+	"embed"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +33,25 @@ const (
 )
 
 var _ error = syscall.Errno(0)
+
+// schemas is a tree with the least that every view needs.
+//
+//go:embed testdata/schemas
+var schemas embed.FS
+
+func writeSchemas(t *testing.T, root string) {
+	t.Helper()
+
+	tree, err := fs.Sub(schemas, "testdata/schemas")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.CopyFS(root, tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -94,6 +115,7 @@ func fixture(t *testing.T) string {
 	t.Helper()
 	root := repository(t)
 
+	writeSchemas(t, root)
 	write(t, root, source, "---\ntitle: Old\n---\n")
 	write(t, root, record, "---\ntype: System\n")
 	write(t, root, "docs/src/records/config.yaml", "enabled: true\n")
@@ -173,9 +195,13 @@ func TestLoad(t *testing.T) {
 func checkReuseAndCancel(t *testing.T, dir string, now, before *model.Corpus, parsed *model.Page) {
 	t.Helper()
 
-	if requirePage(t, before, record) != parsed ||
-		requirePage(t, before, source) == requirePage(t, now, source) {
-		t.Fatal("expected unchanged base page reuse and distinct changed page")
+	unchanged := requirePage(t, before, record)
+	if unchanged == parsed || &unchanged.Source[0] != &parsed.Source[0] {
+		t.Fatal("expected two pages with the same contents for an unchanged file")
+	}
+
+	if string(requirePage(t, before, source).Source) == string(requirePage(t, now, source).Source) {
+		t.Fatal("expected the base's contents of a changed page")
 	}
 
 	cancelled, cancel := context.WithCancel(t.Context())
@@ -193,6 +219,7 @@ func TestDirectory(t *testing.T) {
 
 	const nested = "docs/src/requirements/team/item.yaml"
 
+	writeSchemas(t, root)
 	write(t, root, source, "---\ntitle: Test\n---\n[bad](missing.md)\n")
 	write(t, root, nested, "type: [")
 	write(t, root, "docs/src/requirements/empty.yaml", "")
@@ -409,6 +436,7 @@ func checkDeletedPage(t *testing.T, root string) {
 
 func TestHookAndNonregularFiles(t *testing.T) {
 	root := repository(t)
+	writeSchemas(t, root)
 	write(t, root, source, "---\ntitle: Old\n---\n")
 
 	symlink(t, "source.md", filepath.Join(root, docs+"alias.md"))

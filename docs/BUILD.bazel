@@ -20,7 +20,11 @@ repo_files()
 tree_check_test(
     name = "kb_check_test",
     size = "small",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        ":schema",
+        ":shared_cue_schema",
+    ],
     min_files = 1,
     output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]* pages?\. Skipped base checks\.$",
     tool = "//cmd/af",
@@ -37,7 +41,11 @@ tree_check_test(
 tree_check_test(
     name = "kb_query_test",
     size = "small",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        ":schema",
+        ":shared_cue_schema",
+    ],
     min_files = 1,
     output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
     tool = "//cmd/af",
@@ -514,6 +522,17 @@ js_test(
         "manual",
         "no-sandbox",
     ],
+)
+
+js_test(
+    name = "marks_test",
+    size = "small",
+    data = PAGES + [
+        ":dist",
+        ":node_modules/parse5",
+        ":node_modules/yaml",
+    ],
+    entry_point = "marks.test.mjs",
 )
 
 js_test(
