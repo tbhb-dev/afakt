@@ -125,6 +125,12 @@ components:
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
   driver_secret: {in: internal/driver/secret}
+  # A driver interface, its picker for the host, and each system's drivers
+  drv_folders: {in: internal/driver/folders}
+  drv_folders_host: {in: internal/driver/folders/host}
+  drv_linux: {in: internal/driver/linux/**}
+  drv_macos: {in: internal/driver/macos/**}
+  drv_windows: {in: internal/driver/windows/**}
   driver_programs: {in: internal/driver/programs}
   driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
@@ -135,7 +141,6 @@ components:
   driver_linux_diskspace: {in: internal/driver/linux/diskspace}
   driver_macos_diskspace: {in: internal/driver/macos/diskspace}
   driver_windows_diskspace: {in: internal/driver/windows/diskspace}
-  driver_macos: {in: internal/driver/macos}
   driver_files_host: {in: internal/driver/files/host}
   driver_linux_files: {in: internal/driver/linux/files}
   driver_macos_files: {in: internal/driver/macos/files}
@@ -303,7 +308,7 @@ deps:
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
+  config: {mayDependOn: [domain, config, drv_folders, drv_folders_host], canUse: [toml, xsys]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
@@ -344,7 +349,12 @@ deps:
   out_serverapi: {mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]}
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
-  driver_secret: {mayDependOn: [driver_macos, driver_secret]}
+  driver_secret: {mayDependOn: [drv_macos, driver_secret]}
+  drv_folders: {mayDependOn: [drv_folders]}
+  drv_folders_host: {mayDependOn: [drv_folders, drv_linux, drv_macos, drv_windows]}
+  drv_linux: {mayDependOn: [drv_folders, drv_linux], canUse: [xsys]}
+  drv_macos: {mayDependOn: [drv_folders, drv_macos], canUse: [xsys]}
+  drv_windows: {mayDependOn: [drv_folders, drv_windows], canUse: [xsys]}
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
@@ -356,7 +366,6 @@ deps:
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
   driver_macos_diskspace: {mayDependOn: [driver_macos_diskspace], canUse: [xsys]}
   driver_windows_diskspace: {mayDependOn: [driver_windows_diskspace], canUse: [xsys]}
-  driver_macos: {mayDependOn: [driver_macos]}
   driver_files_host: {mayDependOn: [driver_linux_files, driver_macos_files]}
   driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal]}
   driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
