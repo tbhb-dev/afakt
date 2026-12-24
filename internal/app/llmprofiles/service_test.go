@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -22,6 +23,8 @@ const (
 )
 
 type memoryStore struct {
+	port.SecretStore
+
 	secrets  map[string]secret.Secret
 	profiles map[string]llmprofile.Profile
 	writeErr error
@@ -30,11 +33,11 @@ type memoryStore struct {
 func newFixture(t *testing.T) (*memoryStore, *Service, string, string) {
 	t.Helper()
 
-	store := &memoryStore{map[string]secret.Secret{}, map[string]llmprofile.Profile{}, nil}
+	store := &memoryStore{nil, map[string]secret.Secret{}, map[string]llmprofile.Profile{}, nil}
 	first := store.addSecret(testProject, "first", secret.ClaudeCodeOAuthToken, secret.Ready)
 	second := store.addSecret(testProject, "second", secret.ClaudeCodeOAuthToken, secret.Ready)
 
-	return store, New(store, store), first, second
+	return store, New(store, store, nil), first, second
 }
 
 func (m *memoryStore) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
