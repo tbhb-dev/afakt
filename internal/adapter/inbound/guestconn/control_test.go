@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -60,15 +61,17 @@ func (w *workload) command(t *testing.T) (*io.PipeWriter, io.ReadCloser) {
 	return sender, response.Body
 }
 
-// receive returns the id of the next request.
+// receive returns the id of the next request, which can follow notices.
 func (g *guest) receive(t *testing.T) string {
 	t.Helper()
 
 	var request guestv1.Request
 
-	message, err := shared.ReadMessage(g.from)
-	if err != nil || json.Unmarshal(message, &request) != nil {
-		t.Fatalf("request %s: %v", message, err)
+	for request.Id == "" {
+		message, err := shared.ReadMessage(g.from)
+		if err != nil || json.Unmarshal(message, &request) != nil {
+			t.Fatalf("request %s: %v", message, err)
+		}
 	}
 
 	return request.Id
@@ -149,14 +152,10 @@ func TestAnswers(t *testing.T) {
 
 		machine.send(t, late, healthy)
 
-		if machine.reason() != nil {
-			t.Error("a late answer ended the session")
-		}
-
 		machine.send(t, late, healthy)
 
-		if !errors.Is(machine.reason(), guestconn.ErrViolation) {
-			t.Error("a second answer didn't end the session")
+		if machine.reason() != nil {
+			t.Error("a late or a second answer ended the session")
 		}
 	})
 }
@@ -233,31 +232,12 @@ func TestShutdownGrace(t *testing.T) {
 	})
 }
 
-// A caller that gives up cancels its call, and the answer may still come. Only
-// the newest of those calls are remembered.
+// An answer that crosses the cancel of its call counts for it or is dropped.
 func TestCancel(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
-		giveUp := func() string {
-			ctx, cancel := context.WithCancel(t.Context())
-			done := machine.call(ctx, "health", struct{}{})
-			callID := machine.receive(t)
-
-			cancel()
-
-			err := <-done
-			if !errors.Is(err, context.Canceled) {
-				t.Errorf("canceled call: %v", err)
-			}
-
-			machine.canceled(t, callID)
-
-			return callID
-		}
-
-		// An answer that crosses the cancel counts for the call or is dropped.
 		ctx, cancel := context.WithCancel(t.Context())
 		done := machine.call(ctx, "health", struct{}{})
 		callID := machine.receive(t)
@@ -274,22 +254,47 @@ func TestCancel(t *testing.T) {
 		if err != nil {
 			machine.canceled(t, callID)
 		}
+	})
+}
 
-		oldest, second := giveUp(), giveUp()
-		for range 63 {
-			giveUp()
+// A guest that's silent for 200 calls and then answers them all keeps its
+// session. Meanwhile, the calls cost the host no goroutine.
+//
+//nolint:paralleltest // it counts goroutines
+func TestLateAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		health := func() chan error { return machine.call(t.Context(), "health", struct{}{}) }
+
+		synctest.Wait()
+
+		before := runtime.NumGoroutine()
+
+		for range 199 { // each waits for 2 seconds, so more than ten run at once
+			health()
+			time.Sleep(150 * time.Millisecond)
 		}
 
-		machine.send(t, second, healthy)
+		// This one fills the window, so the notices for the last ones have to wait.
+		err := <-machine.call(t.Context(), "exec", []string{strings.Repeat("a", 40<<10)})
 
-		if machine.reason() != nil {
-			t.Error("a late answer ended the session")
+		synctest.Wait()
+
+		if now := runtime.NumGoroutine(); now != before || !errors.Is(err, guestconn.ErrNoAnswer) {
+			t.Errorf("%d goroutines, and %d before the calls: %v", now, before, err)
 		}
 
-		machine.send(t, oldest, healthy)
+		for range 200 {
+			machine.send(t, machine.receive(t), healthy)
+		}
 
-		if !errors.Is(machine.reason(), guestconn.ErrViolation) {
-			t.Error("the oldest call is still remembered")
+		next := health()
+
+		machine.send(t, machine.receive(t), healthy)
+
+		err = errors.Join(<-next, machine.reason())
+		if err != nil {
+			t.Error(err)
 		}
 	})
 }
@@ -348,36 +353,32 @@ func TestBadMessages(t *testing.T) {
 	}
 }
 
-// A guest that stops in the middle of a message has 2 seconds for the rest.
+// A guest may pause in the middle of a message, however long.
 func TestStalledMessage(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
+		// An answer of 78 bytes that nobody waits for.
+		message := "\x00\x00\x00N" +
+			strings.ReplaceAll(healthy, "ID", "c_00000000000000000000000000")
+		_, begun := io.WriteString(machine.sender, message[:5])
 
-		// Between messages, the guest may take any time.
-		time.Sleep(time.Minute)
+		time.Sleep(time.Hour)
 
-		_, err := machine.sender.Write([]byte{0, 0, 0, 9, '{'})
+		_, err := io.WriteString(machine.sender, message[5:])
+		done := machine.health(t, new(guestv1.HealthResult))
+		machine.send(t, machine.receive(t), healthy)
+
+		err = errors.Join(begun, err, <-done, machine.reason())
 		if err != nil {
-			t.Fatal(err)
-		}
-
-		time.Sleep(2*time.Second - time.Nanosecond)
-
-		if machine.reason() != nil {
-			t.Fatal("ended early")
-		}
-
-		time.Sleep(time.Nanosecond)
-
-		if !errors.Is(machine.reason(), guestconn.ErrSlow) {
-			t.Error("the session is open")
+			t.Error(err)
 		}
 	})
 }
 
-// A guest that stops reading has a minute for a message that waits.
+// While a guest doesn't read, each call leaves at its own time limit. The guest
+// keeps its session, and gets the message that waited.
 func TestStoppedReading(t *testing.T) {
 	t.Parallel()
 
@@ -393,21 +394,24 @@ func TestStoppedReading(t *testing.T) {
 		first := machine.call(t.Context(), "exec", params)
 		second := machine.call(t.Context(), "exec", params)
 
-		time.Sleep(time.Minute - time.Nanosecond)
+		synctest.Wait()
+
+		err := <-machine.health(t, nil)
+		if !errors.Is(err, guestconn.ErrNotSent) || time.Since(began) != 2*time.Second {
+			t.Errorf("health after %v: %v", time.Since(began), err)
+		}
+
+		err = errors.Join(<-first, <-second)
+		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != 11*time.Second {
+			t.Errorf("exec after %v: %v", time.Since(began), err)
+		}
+
+		time.Sleep(time.Hour)
+		machine.receive(t)
+		machine.receive(t)
 
 		if machine.reason() != nil {
-			t.Fatal("ended early")
-		}
-
-		time.Sleep(time.Nanosecond)
-
-		if !errors.Is(machine.reason(), guestconn.ErrSlow) {
-			t.Errorf("open after %v", time.Since(began))
-		}
-
-		err := errors.Join(<-first, <-second)
-		if err == nil {
-			t.Error("a call succeeded")
+			t.Error("the session ended")
 		}
 	})
 }

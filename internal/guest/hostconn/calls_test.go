@@ -40,7 +40,7 @@ func (p peer) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 			select {
 			case p.answers <- string(message):
-			case <-request.Context().Done(): // nobody reads in TestSlowHost
+			case <-request.Context().Done(): // nobody reads anymore
 			}
 		}
 	}()
@@ -198,22 +198,34 @@ func TestCancelledByLoss(t *testing.T) {
 	})
 }
 
-// A host that stops reading, but keeps the connection, loses the session.
+// A host that stops reading for an hour keeps the session, and gets each message.
 func TestSlowHost(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		session, _ := dial(t, peer{nil, nil}.ServeHTTP)
+		// More than the 1 MiB that a host takes in without reading.
+		host, sent := peer{nil, make(chan string)}, make(chan error, 32)
+		session, _ := dial(t, host.ServeHTTP)
 
-		began := time.Now()
+		go func() {
+			for range cap(sent) {
+				sent <- session.Send(make([]byte, shared.MaxMessage))
+			}
+		}()
 
-		// The test would hang here without a deadline on Send.
-		for session.Send(make([]byte, shared.MaxMessage)) == nil {
-			synctest.Wait()
+		time.Sleep(time.Hour)
+
+		if len(sent) == cap(sent) {
+			t.Error("no message had to wait")
 		}
 
-		if waited := time.Since(began); waited != time.Minute {
-			t.Errorf("lost after %v", waited)
+		for range cap(sent) {
+			<-host.answers
+
+			err := <-sent
+			if err != nil {
+				t.Error(err)
+			}
 		}
 	})
 }

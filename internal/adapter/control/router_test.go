@@ -13,7 +13,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -26,8 +25,6 @@ const (
 	tunJ      = `"tunnel":{"id":"t_01JFQ3K7A1B2C3D4E5F6G7H8J9","input_id":"t_01JFQ3K7A1B2C3D4E5F6G7H8JA"}`
 	execReq   = `exec","params":{"id":"t1","command":{"args":["sh"]}`
 	leavesOp  = "leaves"
-	// patience is for a busy machine. No test waits for it.
-	patience = 10 * time.Second
 )
 
 type fakeTunnel struct {
@@ -35,7 +32,6 @@ type fakeTunnel struct {
 	closed  chan struct{}
 	once    sync.Once
 	endIn   atomic.Bool
-	refused error // of WriteFrame
 }
 
 func (f *fakeTunnel) ReadFrame() (shared.Frame, error) {
@@ -52,10 +48,6 @@ func (f *fakeTunnel) ReadFrame() (shared.Frame, error) {
 }
 
 func (f *fakeTunnel) WriteFrame(frame shared.Frame) error {
-	if f.refused != nil {
-		return f.refused
-	}
-
 	f.endIn.Store(f.endIn.Load() || frame.Channel == shared.EndOfInput)
 
 	f.in <- frame
@@ -115,13 +107,13 @@ func serve(
 		panic(err)
 	}
 
-	router.WriteTimeout = patience
+	router.WriteTimeout = 60 * time.Millisecond
 	client, server := net.Pipe()
 	done := make(chan struct{})
 
 	go func() { router.Serve(ctx, server); close(done) }()
 
-	_ = client.SetDeadline(time.Now().Add(patience))
+	_ = client.SetDeadline(time.Now().Add(time.Second))
 	_ = shared.WriteMessage(client, []byte(reqPrefix+body))
 
 	reply, err := shared.ReadMessage(client)
@@ -243,9 +235,11 @@ func newTun() *fakeTunnel {
 func TestRouterLifecycle(t *testing.T) {
 	t.Parallel()
 	checkLifecycle(t, leavesOp)
+	checkLifecycle(t, "stalls")
 	checkLifecycle(t, "ends")
 }
 
+//nolint:cyclop // three lifecycle triggers in one helper
 func checkLifecycle(t *testing.T, mode string) {
 	t.Helper()
 
@@ -258,9 +252,22 @@ func checkLifecycle(t *testing.T, mode string) {
 
 	defer func() { _ = conn.Close() }()
 
-	if mode == leavesOp {
+	switch mode {
+	case leavesOp:
 		_ = conn.Close()
-	} else {
+	case "stalls":
+		chunk := bytes.Repeat([]byte("x"), shared.MaxPayload)
+
+		go func() {
+			for {
+				select {
+				case tun.out <- shared.Frame{Channel: shared.Output, Payload: chunk}:
+				case <-tun.closed:
+					return
+				}
+			}
+		}()
+	default:
 		cancel()
 	}
 
@@ -273,66 +280,4 @@ func checkLifecycle(t *testing.T, mode string) {
 	if mode == leavesOp && (tun.endIn.Load() || backend.signals.Load() != 0) {
 		t.Fatal("disconnect ended or signaled command")
 	}
-}
-
-// expect reads the next frame of a command's output.
-func expect(t *testing.T, conn net.Conn, channel shared.Channel, payload string) {
-	t.Helper()
-
-	got, err := shared.ReadOutput(conn)
-	if err != nil || got.Channel != channel || string(got.Payload) != payload {
-		t.Errorf("got %d %.40q, want %d %.40q: %v", got.Channel, got.Payload, channel, payload, err)
-	}
-}
-
-// Input that nobody takes doesn't end the output.
-func TestRouterRefusedInput(t *testing.T) {
-	t.Parallel()
-
-	tun := newTun()
-	tun.refused = io.ErrClosedPipe
-	//nolint:exhaustruct_v5 // fixture
-	conn, _, done := serve(t.Context(), &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
-
-	for range 2 {
-		_ = shared.WriteFrame(conn, shared.Frame{Channel: shared.Input, Payload: []byte("hi")})
-	}
-
-	tun.out <- shared.Frame{Channel: shared.Output, Payload: []byte("out")}
-
-	expect(t, conn, shared.Output, "out")
-
-	_ = conn.Close()
-
-	<-done
-}
-
-func TestRouterPausedReader(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		tun := newTun()
-		//nolint:exhaustruct_v5 // fixture
-		conn, _, done := serve(t.Context(), &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
-		_ = conn.SetDeadline(time.Time{})
-		chunk := strings.Repeat("x", shared.MaxPayload)
-
-		go func() {
-			for range 32 {
-				tun.out <- shared.Frame{Channel: shared.Output, Payload: []byte(chunk)}
-			}
-
-			tun.out <- shared.Frame{Channel: shared.Status, Payload: []byte(`{"type":"exit","code":0}`)}
-
-			close(tun.out)
-		}()
-
-		for range 32 {
-			time.Sleep(time.Hour)
-			expect(t, conn, shared.Output, chunk)
-		}
-
-		expect(t, conn, shared.Status, `{"type":"exit","code":0}`)
-		<-done
-	})
 }

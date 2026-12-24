@@ -24,10 +24,6 @@ const (
 	// answerSlack is what the host waits past a method's own time limit, so that
 	// the guest can say that its time ran out.
 	answerSlack = time.Second
-	// maxAbandoned is how many calls that nobody waits for are remembered, so
-	// that their late answers are accepted. An answer to an older one ends the
-	// session.
-	maxAbandoned = 64
 )
 
 // Each error of Call that isn't a GuestError matches ErrNotSent or ErrNoAnswer.
@@ -184,8 +180,8 @@ func (c *Control) forget(callID string) {
 	delete(c.starts, callID)
 }
 
-// abandon tells the guest to cancel a call that nobody waits for anymore,
-// unless its answer is here already.
+// abandon drops a call that nobody waits for anymore, and tells the guest to
+// cancel it, unless its answer is here already.
 func (c *Control) abandon(callID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -194,22 +190,24 @@ func (c *Control) abandon(callID string) {
 		return
 	}
 
-	c.abandoned = append(c.abandoned, callID)
-	if len(c.abandoned) > maxAbandoned {
-		delete(c.pending, c.abandoned[0]) // gone already, if it was answered
-		c.abandoned = c.abandoned[1:]
-	}
+	delete(c.pending, callID)
 
-	// Beside the caller, who mustn't wait for a guest that's slow to read. The
-	// id is the host's own, so it needs no escaping.
-	notice := `{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"` + callID + `"}}`
+	// The id is the host's own, so it needs no escaping.
+	notice := []byte(
+		`{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"` + callID + `"}}`,
+	)
 
-	go func() {
+	// The caller mustn't wait for a guest that doesn't read.
+	select {
+	case c.cancels <- notice:
+	default:
 		select {
-		case c.outbox <- []byte(notice):
-		case <-c.done:
+		case <-c.cancels: // the oldest
+		default:
 		}
-	}()
+
+		c.cancels <- notice // there's room, because only the holder of mu sends
+	}
 }
 
 // finish decodes an answer. A command's streams have to follow it.

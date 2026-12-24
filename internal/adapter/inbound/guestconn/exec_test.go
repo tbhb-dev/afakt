@@ -346,3 +346,38 @@ func checkNotOpened(t *testing.T, opened bool) {
 		t.Errorf("late stream: %d, output: %v", late.StatusCode, err)
 	}
 }
+
+// A command that has ended stays that way when its guest goes away, however many
+// frames its reader has read.
+func TestExecEndsBeforeSession(t *testing.T) {
+	t.Parallel()
+
+	for try := range 60 { // an error that comes first by chance shows up
+		synctest.Test(t, func(t *testing.T) { checkEnded(t, try%3) })
+	}
+}
+
+func checkEnded(t *testing.T, read int) {
+	t.Helper()
+
+	machine := commanded(t)
+	cmd := openTask(t, machine.control, machine.client, "a")
+
+	go func() {
+		_, _ = cmd.out.Write([]byte{byte(shared.ErrorOutput), 0, 1, 'a'})
+		exit(cmd.out)
+	}()
+
+	for range read {
+		_, _ = cmd.exec.ReadFrame()
+	}
+
+	synctest.Wait()
+
+	_ = machine.client.Close()
+
+	_, got, err := drainExec(cmd.exec)
+	if got != []string{"aexit", "exit", ""}[read] || !errors.Is(err, io.EOF) {
+		t.Errorf("after %d frames: %q, %v", read, got, err)
+	}
+}

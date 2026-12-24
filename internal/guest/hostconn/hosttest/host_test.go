@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/guest/tasklog"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -284,9 +286,10 @@ func callEach(t *testing.T, control *guestconn.Control) {
 	call("shutdown", guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: nil})
 }
 
-// pausing holds up what the guest sends until a time, so that neither end gets an
-// answer from the other. Its queue is deeper than any test fills: HTTP/2 writes
-// with a mutex held, and virtual time stands still while something waits for one.
+// pausing holds up what the guest sends and reads until a time, so that neither
+// end gets an answer, and the host's writes block. Its queue is deeper than any
+// test fills: HTTP/2 writes with a mutex held, and virtual time stands still while
+// something waits for one.
 type pausing struct {
 	net.Conn
 
@@ -294,6 +297,13 @@ type pausing struct {
 	queue  chan []byte
 	closed chan struct{}
 	stop   func()
+}
+
+func (p *pausing) Read(data []byte) (int, error) {
+	count, err := p.Conn.Read(data)
+	p.wait()
+
+	return count, err //nolint:wrapcheck // as it is
 }
 
 func (p *pausing) Write(data []byte) (int, error) {
@@ -311,13 +321,17 @@ func (p *pausing) Close() error {
 	return p.Conn.Close() //nolint:wrapcheck // as it is
 }
 
+func (p *pausing) wait() {
+	if until := p.until.Load(); until != nil {
+		time.Sleep(time.Until(*until))
+	}
+}
+
 func (p *pausing) send() {
 	for {
 		select {
 		case data := <-p.queue:
-			if until := p.until.Load(); until != nil {
-				time.Sleep(time.Until(*until))
-			}
+			p.wait()
 
 			_, _ = p.Conn.Write(data)
 		case <-p.closed:
@@ -352,25 +366,37 @@ func pipeSession(t *testing.T) (*hostconn.Session, *guestconn.Control, func(time
 	}
 }
 
-// A machine that's busy or asleep keeps its session for a minute.
+// Neither end loses the session when the other one pauses while output flows. A
+// call fails at its own time limit meanwhile, and its late answer hurts no other.
 func TestPause(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		session, control, pause := pipeSession(t)
+		log, code := createLog(t, "flow"), 0
+		bulk := bytes.Repeat([]byte("abcdefgh"), 1<<14)
+		exec, done := openExec(t, session, control, "flow", log, nil, &code)
 
 		go func() { _ = session.Serve(t.Context(), calls()) }()
 
-		for _, length := range []time.Duration{11 * time.Second, 30 * time.Second, time.Minute} {
-			pause(length)
-			time.Sleep(length + time.Second)
+		go func() {
+			defer log.Close()
 
-			health := guestv1.HealthParams{UnderscoreMeta: nil}
+			for _, length := range []time.Duration{30 * time.Second, time.Hour} {
+				pause(length)
+				writeLog(t, log, tasklog.Stdout, bulk)
 
-			err := control.Call(t.Context(), "health", health, nil)
-			if err != nil {
-				t.Fatalf("after a pause of %v: %v", length, err)
+				during := control.Call(t.Context(), "health", struct{}{}, nil)
+
+				time.Sleep(length)
+
+				after := control.Call(t.Context(), "health", struct{}{}, nil)
+				if during == nil || after != nil {
+					t.Errorf("pause of %v: %v, and then %v", length, during, after)
+				}
 			}
-		}
+		}()
+
+		checkExec(t, exec, done, slices.Repeat(bulk, 2), nil, 0, &code)
 	})
 }

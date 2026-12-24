@@ -364,32 +364,6 @@ func TestExecDetachIdle(t *testing.T) {
 	}
 }
 
-// Whoever reads the output may pause at any point, also before its end.
-func TestExecPausedReader(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		session, control, _ := pipeSession(t)
-		log := createLog(t, "less")
-		code := 0
-		bulk := bytes.Repeat([]byte("abcdefgh"), 1<<14)
-		writeLog(t, log, tasklog.Stdout, bulk)
-		log.Close()
-
-		exec, done := openExec(t, session, control, "less", log, nil, &code)
-
-		time.Sleep(time.Hour)
-
-		frame, err := exec.ReadFrame()
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		time.Sleep(time.Hour)
-		checkExec(t, exec, done, bulk[len(frame.Data):], nil, 0, &code)
-	})
-}
-
 // The end of its context ends a tunnel whose reader pauses.
 func TestExecPausedReaderCanceled(t *testing.T) {
 	t.Parallel()
