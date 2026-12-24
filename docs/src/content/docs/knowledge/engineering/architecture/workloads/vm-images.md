@@ -5,16 +5,16 @@ description: What a virtual machine boots from, and how afakt builds, signs, tes
 x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:18:21Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
       surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      session: sha-256-64:c1d1601b40cc54c8
+      at: "2026-12-24T07:18:21Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
 ---
@@ -373,7 +373,7 @@ A program that runs during a build can request every token that its job may have
 - **The set comes with a signed list of software** and a signed statement of the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
 - **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host can get them without an account.
-- **The registry keeps the last 10 sets, and every set for at least 90 days** (proposed). The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
+- **Each set stays in the registry for 30 days, and one that a version of afakt boots stays for good.** Publishing the same set again restarts the 30 days. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
 
 ## Tests
 
