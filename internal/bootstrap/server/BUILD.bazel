@@ -57,6 +57,7 @@ go_test(
         "run_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
+        "store_internal_darwin_test.go",
         "store_internal_test.go",
         "workload_internal_test.go",
     ],

@@ -5,14 +5,16 @@ description: The connection between the host and the guest, its calls, streams, 
 x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 ---
@@ -53,15 +55,16 @@ The contract for that connection follows these principles:
 | Step | What happens | Time limit |
 | --- | --- | --- |
 | 1 | The guest agent dials every 100 ms until the host answers | 30 s from the boot, see [Supervision](supervision.md) |
-| 2 | TLS, and then the guest authenticates with an [HMAC](https://www.rfc-editor.org/rfc/rfc2104), a hash that only the holder of a key can make. It sends `HMAC-SHA256(token, exporter)`, with an exporter of 32 bytes. The host compares in constant time, and answers with the byte `0x01` or closes. [Workload identity](identity.md) has the details | 4 s together |
-| 3 | HTTP/2 starts. The guest sends `POST /v1/hello` | 2 s from the host's byte, and 2 s for the body |
+| 2 | TLS, with a certificate on each end. The host refuses a guest that doesn't show the guest certificate of its workload. [Workload identity](identity.md) has the details | 4 s |
+| 3 | HTTP/2 starts after the handshake. The guest sends `POST /v1/hello` | 2 s from when the host has accepted the guest's certificate to the end of the body |
 | 4 | The host answers `200`. The guest opens `POST /v1/control`, the control stream. Once the host has accepted it, the guest stops its [watchdog](supervision.md#unresponsive-guest), a timer of 30 s | |
 | 5 | The host sends `syncClock` as its first call, then all others | 1 s |
 
 - **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest connection has it, and that the host refuses a guest without it.
 - **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
-- **The guest trusts one certificate,** the one of its workload, for the fixed name `guestconn.afakt.internal` (proposed). It has no certificate of its own. The host knows the virtual machine from its socket, and the guest agent from the HMAC.
-- **Without the right HMAC, nothing gets to the HTTP/2 parser.** A wrong or slow one closes this socket and has no effect on others.
+- **Each end trusts one certificate,** the one that was made for the other end of its workload. The host's has the fixed name `guestconn.afakt.internal`. The host knows the virtual machine from its socket, and the guest agent from its certificate.
+- **Without the right certificate, nothing gets to the HTTP/2 parser.** A handshake that fails or stalls closes this socket and has no effect on others.
+- **The guest learns of a refusal late.** In TLS 1.3, its handshake can succeed before the host has checked its certificate. A refusal then fails what the guest reads or writes next, and the guest dials again.
 - **`Authorization` headers have no effect** on the guest connection.
 - **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything.
 - **Streams may open only after the hello.**
@@ -200,7 +203,6 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | `fs.write`, `fs.replace`, `fs.move`, `fs.delete`, `fs.mkdir`, `fs.link` | Change files | By ID | See [Files](#files-and-repository-operations) |
 | `fs.watch`, `fs.unwatch` | Report changed files | Yes | See [Files](#files-and-repository-operations) |
 | `git.run` | Runs one Git operation | Reading: yes. Else by ID | 10 min, 1 h |
-| `rotateGuestConnectionToken` | Gives the guest a new token | Yes | 1 s, 5 s |
 | `shutdown` | Ends everything and saves the disks | Yes | Grace period and 10 s |
 
 The `container.*`, `fs.*`, and `git.*` groups, `top`, and `confirmOutput` are proposals.
@@ -273,7 +275,7 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 
 | Methods | Caller |
 | --- | --- |
-| `syncClock`, `workspace.populate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts`, `rotateGuestConnectionToken` | The proxy itself |
+| `syncClock`, `workspace.populate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts` | The proxy itself |
 | `health` | The proxy, and the worker |
 | `writeRunFiles` | The worker, before a launch. It also gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does both |
 | `workspace.export` | The worker, in a builder only |
@@ -926,7 +928,7 @@ These came from running hostile guests against a prototype:
 - **Put a lock around each deadline.** If a handler has returned, a call of [`ResponseController.SetWriteDeadline`](https://pkg.go.dev/net/http#ResponseController.SetWriteDeadline) crashes the process with Go 1.27.3. `SetReadDeadline` does the same. Every such call from another goroutine has to take a lock that it shares with the writes. Before returning, a handler sets the write deadline to now and marks the stream as closed under the lock, in that order. Later calls get an error.
 - **Each message sets its own read deadline** when its first byte arrives, and removes it after the last one. Each write sets its own too. A time limit on the queue alone doesn't help, because the writer at its head waits inside `net/http`.
 - **When a session ends, set all write deadlines to now.** Otherwise a blocked writer keeps the close waiting. Every open call has to fail over to the journal within 100 ms.
-- **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or HMAC closes one connection.
+- **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or certificate closes one connection.
 - **Build with Go 1.27.5 or newer.** Older releases of 1.27 have a [memory error in the JSON decoder](https://pkg.go.dev/vuln/GO-2026-7038).
 
 ## Schemas
@@ -1002,7 +1004,7 @@ The VM image does have a release of its own. [VM images](vm-images.md#contract-w
 
 ## When something fails
 
-![The guest agent dials and does TLS. It sends its HMAC and gets one byte in return. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
+![The guest agent dials and does TLS with a certificate on each end. After the hello with the build and boot ID, the agent gets 200 with the limit on calls. It then opens the control stream. The proxy sends a clock sync. To run a command, it sends an exec call with a task ID and a tunnel ID. After answering, the guest agent opens the tunnel and sends output entries 0 to 41. When the connection breaks, the guest agent connects again with the same boot ID. Next the proxy syncs the clock and requests an attach from entry 42 with a new tunnel ID. In reply, the guest agent sends output from entry 42 and the exit code. The proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
 
 **Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, two `PING` answers are missing, or the guest goes over a limit from the tables above. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the workload counts as `lost`.
 
@@ -1041,7 +1043,7 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 
 | Kind | Examples | Counts as a violation |
 | --- | --- | --- |
-| Time ran out | A slow message, a full write queue, no hello after the HMAC | No |
+| Time ran out | A slow message, a full write queue, no hello after the handshake | No |
 | Late or repeated | A tunnel after its time, or with a reused ID | No, and the session stays |
 | Wrong format | A message above 64 KiB, invalid UTF-8, an unknown channel, a length of 0 | Yes |
 | Wrong order | A stream before the hello, a second control stream, `GET` on the control path, an ID that the host never issued | Yes |
@@ -1067,7 +1069,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 | Test | What has to happen | Prototype |
 | --- | --- | --- |
 | **Setup** | | |
-| One connection stops before TLS, and one sends a wrong HMAC | An honest guest still authenticates at once | 0 ms, and 3.9 s without the rule |
+| One connection stops before TLS, and one shows a wrong certificate | An honest guest still authenticates at once | The refusal of a wrong certificate passed on the main branch. The times come from a prototype with a shared secret instead of certificates: 0 ms, and 3.9 s without the rule |
 | A guest that doesn't offer the hybrid key exchange | The host refuses it | Not tested |
 | 8 more connections with 100 unfinished hellos each | The host refuses them all, and the number of goroutines goes back to normal | Passed |
 | A second hello | `409` | Passed |
@@ -1093,7 +1095,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 | **Tunnels** | | |
 | An ID that the host never issued | The session ends with one violation | Passed |
 | A repeated ID, and one that comes 3 s late | `409` and `404` | Passed for tasks. Not tested for transfers |
-| A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks, but it didn't count a wrong length as a violation. Not tested for ports and transfers |
+| A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks. Not tested for ports and transfers |
 | A message in a tunnel, one byte at a time | Only this tunnel closes | Passed |
 | A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Not tested |
 | A guest that doesn't end the stream after `exit` | The host resets it within 1.1 s | 1.0 s |
@@ -1128,15 +1130,15 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 
 On the main branch, these parts of the new protocol are still unused: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
-At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and returns results for the host's calls, at most 16 at once. It also opens network tunnels and the two streams of a task. Both ends are still unused. The calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`, each with its default time limit. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it. The host accepts a late answer to the newest 64 of those calls. The host also takes `container.exited` from the guest. An answer without a waiting call, a second answer, a message that doesn't fit its schema, or anything else from the guest ends the session. That's stricter than [Checks on the host](#checks-on-the-host). A session also ends for a message that takes more than 2 seconds to arrive after its length, or one that the host can't write within 10 seconds. Other methods and notifications are still to come.
+At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. It also sends the output of a command, and its exit code last. If writing one piece takes more than 2 seconds, that stream ends and the command runs on. On a second stream, it takes the command's input, the end of the input, and terminal sizes. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet. The calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`, each with its default time limit. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it. The host accepts a late answer to the newest 64 of those calls. The host also takes `container.exited` from the guest. An answer without a waiting call, a second answer, a message that doesn't fit its schema, or anything else from the guest ends the session. That's stricter than [Checks on the host](#checks-on-the-host). A session also ends for a message that takes more than 2 seconds to arrive after its length, or one that the host can't write within 10 seconds. Other methods and notifications are still to come.
 
 Before networking, the new protocol replaces the old one in one step because networking needs it. They don't run side by side. Initially, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. After networking come the calls for files, Git, and workspaces.
 
 ## Open questions
 
 - **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. Since a launch is also a main process, a workload with a large number of containers could use up the streams for tasks and cause `exec` to fail. Recommendation: a row of 32 streams for main processes. Give one to each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
-- **How does a guest agent keep its token when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
-- **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestConnectionToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
+- **How does a guest agent keep its key when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
+- **Can the host replace the key of a running guest?** Recommendation: yes, and never after a quarantine. Nobody has designed the call.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends a high number of `WINDOW_UPDATE` frames, which count. Dropped messages at a high rate also slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed. A burst below 200 would end it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a small number of milliseconds.
 - **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
 - **Which tunnels need two streams for data in both directions?** A task has two. Recommendation for ports: one at first. The pair would count as one of its 32. Decide when somebody measures a port that stops because of it.

@@ -85,11 +85,14 @@ func startService(ctx context.Context, t *testing.T, service string) serviceLog 
 func TestServices(t *testing.T) {
 	for _, key := range []string{
 		"CONFIG", "POSTGRES_URL", "NATS_URL", "TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE",
+		"STORAGE_ASSETS",
 	} {
 		t.Setenv("AFAKT_"+key, "")
 	}
 
 	t.Setenv("AFAKT_NO_USER_CONFIG", "true")
+	// On a Mac, the server keeps its database under HOME.
+	t.Setenv("HOME", t.TempDir())
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)

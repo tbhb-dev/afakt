@@ -16,12 +16,12 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/google/jsonschema-go/jsonschema"
+
+	legacy "encoding/json" // The validator knows exact numbers only as this package's Number.
 
 	"go.tbhb.dev/afakt/internal/apigen"
 )
-
-const lintID = "https://schemas.afakt.dev/lint.json"
 
 // schemas holds the files of one folder, such as core/v1, under their names.
 type schemas = map[string]jsontext.Value
@@ -76,7 +76,7 @@ func TestJoins(t *testing.T) {
 	}
 }
 
-// TestAllows uses each shape, and default values that look like keywords.
+// TestAllows uses each shape, default values that look like keywords, and numbers that the validator can't decode.
 func TestAllows(t *testing.T) {
 	t.Parallel()
 
@@ -92,6 +92,7 @@ func TestAllows(t *testing.T) {
 	for _, want := range []string{
 		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
 		`"default":{"$ref":"b.json","required":["x"]}`,
+		`{"default":1e400,"description":"d","enum":["1e9999999"],"examples":[1e400],"maxLength":1e1,"type":"string"}`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %s in %s", want, got)
@@ -175,7 +176,12 @@ func TestEnumNames(t *testing.T) {
 func decode(t *testing.T, data []byte) any {
 	t.Helper()
 
-	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
+	var value any
+
+	decoder := legacy.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+
+	err := decoder.Decode(&value)
 	if err != nil {
 		t.Fatalf("%s: %v", data, err)
 	}
@@ -183,23 +189,32 @@ func decode(t *testing.T, data []byte) any {
 	return value
 }
 
-func compile(t *testing.T, lint any) *jsonschema.Schema {
+func compile(t *testing.T, lint any) *jsonschema.Resolved {
 	t.Helper()
 
-	compiler := jsonschema.NewCompiler()
+	var schema jsonschema.Schema
 
-	err := compiler.AddResource(lintID, lint)
+	data, err := json.Marshal(lint)
+	if err == nil {
+		err = schema.UnmarshalJSON(data)
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return compiler.MustCompile(lintID)
+	rules, err := schema.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return rules
 }
 
 // Taking out a removable keyword of lint.json has to let a case through. A kept one is a note, or groups schemas.
 const (
 	removable = "$ref anyOf then else items additionalProperties unevaluatedProperties propertyNames " +
-		"type const enum pattern minLength minItems minimum maximum"
+		"type const enum pattern minLength minItems uniqueItems minimum maximum exclusiveMaximum"
 	kept = "$schema $id title description default allOf"
 )
 
