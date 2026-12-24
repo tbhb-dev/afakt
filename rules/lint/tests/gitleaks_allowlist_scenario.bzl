@@ -97,6 +97,9 @@ regex = '"'''/home/[a-z]+/\\.codex/auth\\.json'''"'
     printf '%s h1:%s\\n' '{go_sum_module}' '{go_sum_hash}' >"$work/go.sum"
     cp "$work/go.sum" "$work/sub/go.sum"
     cp "$work/go.sum" "$work/notes.txt"
+    # A made-up key where the checksum belongs.
+    mkdir -p "$work/key"
+    printf '%s h1:%s%s\\n' '{go_sum_module}' Kj82Fd90 cYbqJ6uV3nW7sH1p >"$work/key/go.sum"
     (cd "$work" && "$subject" dir --no-banner --redact --verbose --config .gitleaks.toml .) >"$work/out" 2>&1 || status=$?
     ;;
   own_config_history)
@@ -133,6 +136,7 @@ elif [[ {scenario} == go_sum ]]; then
   [[ $status == 1 ]]
   grep -Eq 'RuleID: +generic-api-key' "$work/out"
   grep -Eq 'File: +notes\\.txt' "$work/out"
+  grep -Eq 'File: +key/go\\.sum' "$work/out"
   ! grep -Eq 'File: +(sub/)?go\\.sum' "$work/out"
 elif [[ {scenario} == own_config_* ]]; then
   [[ $status == 1 ]]
