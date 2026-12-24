@@ -7,7 +7,7 @@ sidebar:
 description: "The controls on local workloads, each linked to the threats it mitigates and the guarantees it satisfies."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 ---
 
 # afakt security controls
@@ -60,4 +60,4 @@ These settings slow an attacker down. A guest's root can undo them, so no guaran
 
 - Commands run as an ordinary user, with user ID 1000.
 - The kernel refuses new modules after the boot, and each boot checks that it does.
-- The scratch disk has to be empty at each boot.
+- The scratch disk has to be empty at each boot. The host checks it too, before it copies the disk.

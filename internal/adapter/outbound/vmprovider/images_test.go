@@ -6,6 +6,7 @@
 package vmprovider //nolint:testpackage // Exercise the private supervisor launch record.
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,6 +19,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,6 +34,7 @@ import (
 
 const (
 	fixtureImage = "fixture"
+	ubuntuImage  = "ubuntu"
 	vmRepository = "test/vm"
 )
 
@@ -152,7 +155,7 @@ func TestPrepareBuiltInImage(t *testing.T) {
 	reg := newFixtureRegistry(t)
 	manifest, layer := reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
 	plan := reg.plan()
-	plan.Spec.ImageRef = "ubuntu"
+	plan.Spec.ImageRef = ubuntuImage
 
 	for range 2 {
 		workload := t.TempDir()
@@ -163,7 +166,7 @@ func TestPrepareBuiltInImage(t *testing.T) {
 		}
 
 		ready, err := plan.finished(workload)
-		if err != nil || ready.Spec.ImageRef != "ubuntu@"+manifest.Digest.String() {
+		if err != nil || ready.Spec.ImageRef != ubuntuImage+"@"+manifest.Digest.String() {
 			t.Fatalf("image: %q, %v", ready.Spec.ImageRef, err)
 		}
 
@@ -315,6 +318,103 @@ func TestHalfWrittenFolder(t *testing.T) {
 	}
 
 	checkMissingFiles(t, plan, workload)
+
+	// The end of the disk counts too.
+	err = os.WriteFile(filepath.Join(reg.assets, scratchDisk),
+		append(make([]byte, 3<<20), 'x'), privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = plan.finished(workload)
+	if !errors.Is(err, errUsed) || !strings.Contains(err.Error(), "assets/"+scratchDisk) {
+		t.Fatalf("used scratch disk accepted: %v", err)
+	}
+}
+
+// Neither registry question gets an answer until both have arrived.
+func TestFetchTogether(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
+
+	var asked sync.WaitGroup
+
+	asked.Add(2)
+
+	reg.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+		if req.Method == http.MethodHead {
+			asked.Done()
+			asked.Wait()
+		}
+
+		return false
+	}
+
+	plan := reg.plan()
+	plan.Spec.ImageRef = ubuntuImage
+
+	var out bytes.Buffer
+
+	reg.from.fetcher.Progress = new(vmimage.Progress)
+	reg.from.fetcher.Progress.Out = &out
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	err := prepareAssets(ctx, t.TempDir(), plan, reg.from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Count(out.String(), "\n") != 1 || !strings.HasSuffix(out.String(), "\n") {
+		t.Fatalf("progress isn't one line: %q", out.String())
+	}
+}
+
+// An error from one image ends the fetch of the other, and is the one reported.
+func TestFetchFailsTogether(t *testing.T) {
+	t.Parallel()
+
+	const vm, base = vmRepository, "afakt-base-ubuntu"
+
+	for broken, waiting := range map[string]string{vm: base, base: vm} {
+		reg := newFixtureRegistry(t)
+		reg.Image(t, "test/"+base, runtime.GOARCH)
+
+		started := make(chan struct{})
+		reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+			if strings.Contains(req.URL.Path, waiting) {
+				close(started)
+				<-req.Context().Done()
+
+				return true
+			}
+
+			<-started
+			http.NotFound(writer, req)
+
+			return true
+		}
+
+		plan := reg.plan()
+		plan.Spec.ImageRef = ubuntuImage
+		dir := t.TempDir()
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		err := prepareAssets(ctx, dir, plan, reg.from)
+		ended := ctx.Err()
+
+		cancel()
+
+		if err == nil || ended != nil || !strings.Contains(err.Error(), broken) ||
+			!strings.Contains(err.Error(), "not found") {
+			t.Fatalf("%s: %v, %v", broken, err, ended)
+		}
+
+		checkNoFolder(t, dir)
+	}
 }
 
 // The supervisor boots nothing from a folder that lacks a file.
