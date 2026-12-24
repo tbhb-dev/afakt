@@ -33,17 +33,17 @@ type localWorkloads struct {
 }
 
 func (local *localWorkloads) Create(
-	_ context.Context, image string, command []string,
+	_ context.Context, opts workload.LocalOptions, command []string,
 ) (string, error) {
-	local.id, local.image, local.args = exampleID, image, command
+	local.id, local.image, local.args = exampleID, opts.Image, command
 
 	return local.id, nil
 }
 
 func (local *localWorkloads) Run(
-	_ context.Context, image string, command []string, _ bool, _, _ io.Writer,
+	_ context.Context, opts workload.LocalOptions, command []string, _ bool, _, _ io.Writer,
 ) (int, error) {
-	local.id, local.image, local.args = exampleID, image, command
+	local.id, local.image, local.args = exampleID, opts.Image, command
 
 	return 0, local.err
 }
