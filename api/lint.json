@@ -55,7 +55,7 @@
     },
     "length": {"type": "integer", "minimum": 0, "maximum": 1048576},
     "count": {"type": "integer", "minimum": 0, "maximum": 10000},
-    "int64": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
+    "int64": {"type": "integer", "minimum": -9223372036854775808, "exclusiveMaximum": 9223372036854775808},
     "exact": {
       "description": "An integer that a float64 holds exactly. oapi-codegen reads enum values as float64 and would write another number.",
       "type": "integer",
@@ -121,7 +121,7 @@
       "properties": {
         "type": true,
         "additionalProperties": {"const": false},
-        "required": {"type": "array", "items": {"type": "string"}},
+        "required": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
         "minProperties": {"$ref": "#/$defs/count"},
         "maxProperties": {"$ref": "#/$defs/count"},
         "properties": {

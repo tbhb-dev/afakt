@@ -5,11 +5,18 @@
   "regex": {
     "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "string", "maxLength": 9, "pattern": "^(?=a)"}}}
   },
-  "not found": {
+  "Nobody": {
     "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "$ref": "#/$defs/Nobody"}}}
   },
   "b.json": {
     "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "$ref": "b.json#/$defs/B"}}}
+  },
+  "bad.json": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "$ref": "bad.json#/$defs/B"}}},
+    "bad.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/bad.json", "title": "A", "$defs": {"B": {"description": "d", "type": "string", "maxLength": 9, "pattern": "^(?=a)"}}}
+  },
+  "1e9999999 isn't a string": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "string", "enum": [1e9999999]}}}
   },
   "\"b\" isn't in properties": {
     "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "object", "additionalProperties": false, "properties": {}, "required": ["b"]}}}
