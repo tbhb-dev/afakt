@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka3478fy8vgez0xmpab1e3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks to stop every workload
+  system: workload commands
+  shall: end each running workload within 15 seconds, whatever its grace period
+x-afakt-reason: Someone who wants everything to stop has no time to look up each ID.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+x-afakt-verification:
+  one-silent:
+    method: test
+    level: whole
+    shows: Of three running workloads, one never answers, and one has a grace period of 60 seconds. After 15 seconds, all three have ended, and their files are still there.
+  other-computer:
+    method: test
+    level: whole
+    shows: Through a server, the command on one computer ends the workloads on another.

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mak76y98f9wr1svk28chr26x
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: the spending of a calendar month is at the operator's limit for an API key or a provider
+  when: the spending of a calendar month, in UTC, is at the operator's limit for an API key or a provider
   system: server
   shall: refuse further paid requests under that limit until the month ends
 x-afakt-reason: Profiles can share a key, and all keys for a provider add up to one bill.
@@ -21,3 +21,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: At the limit of a provider, a second key for that provider gets a refusal too.
+  below-the-limit:
+    method: test
+    level: part
+    shows: One cent below the limit, a request goes out.
+  new-month:
+    method: test
+    level: part
+    shows: At the limit, the first request after midnight UTC on the first day of the next month goes out.

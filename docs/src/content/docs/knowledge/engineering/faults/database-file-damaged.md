@@ -30,7 +30,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 1 | 2 | Reproduced | No |
 
-With `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
+On a Mac, and on any system with `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
 
 ## Effect
 

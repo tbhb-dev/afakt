@@ -16,4 +16,8 @@ x-afakt-verification:
   after-a-release:
     method: test
     level: part
-    shows: After the release of a new image, the next `create` uses it.
+    shows: After the release of a new image that fits this afakt, the next `create` uses it.
+  needs-a-newer-afakt:
+    method: test
+    level: part
+    shows: When the newest image needs a newer afakt, `create` fails and says to update afakt.

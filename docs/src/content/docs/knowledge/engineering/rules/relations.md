@@ -50,7 +50,7 @@ CUE validates the names and target formats. The following registry identifies th
 | Relation | Meaning | Reverse label | Source | Target | One target |
 | --- | --- | --- | --- | --- | --- |
 | `part-of` | is part of | Contains | Procedure | Process | Yes |
-| `part-of` | is part of | Contains | Rules | Process | Yes |
+| `part-of` | is part of | Contains | Guide | Process | Yes |
 | `part-of` | is part of | Contains | System | System | Yes |
 | `part-of` | is part of | Contains | Requirement | Requirement | No |
 | `part-of` | is part of | Contains | RFC Page | RFC | Yes |
@@ -64,6 +64,7 @@ CUE validates the names and target formats. The following registry identifies th
 | `derived-from` | comes from | Led to | Process | RFC, URL | No |
 | `derived-from` | comes from | Led to | Procedure | RFC, URL | No |
 | `derived-from` | comes from | Led to | Rules | RFC, URL | No |
+| `derived-from` | comes from | Led to | Guide | RFC, URL | No |
 | `superseded-by` | is replaced by | Replaces | Any | Same type | No |
 | `will-replace` | will replace | To be replaced by | Architecture | Architecture | Yes |
 | `alias-of` | is another name for | Also called | Term Alias | Term | Yes |
