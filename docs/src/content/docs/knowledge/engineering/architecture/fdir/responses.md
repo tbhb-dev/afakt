@@ -6,7 +6,7 @@ x-afakt-id: 01maj5xj14f3cvvmg67s13221f
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T19:26:44Z"
+  at: "2026-12-24T04:00:04Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Responses, order: 6}
 ---
@@ -97,11 +97,10 @@ Safe mode is one switch for the whole server. It's for a fault that makes afakt 
 
 ## The fault catalog
 
-The fault catalog lists every known fault, with its scores, the faults that it can cause, and the settings for the fault manager. The build makes it from the [fault pages](../../faults/index.md), one for each fault, and puts it into the server. The code has no list of its own. Each fault page gets these new fields (proposed):
+The fault catalog lists every known fault, with its scores, the faults that it can cause, and the settings for the fault manager. The build makes it from the [fault pages](/knowledge/engineering/faults/), one for each fault, and puts it into the server. The code has no list of its own. Each fault page gets these new fields (proposed):
 
 | Field | Meaning | Default |
 | --- | --- | --- |
-| `handled-by`, a [relation](../../rules/relations.md) | The [subsystem](index.md#who-handles-what) that handles and reports the fault. Replaces `x-afakt-fault-area`. | None, it's required |
 | `x-afakt-fault-detection` | How afakt [notices the fault](detectors.md#faults-that-nobody-notices) | None, it's required |
 | `x-afakt-fault-check-interval` | How often its [detector](detectors.md) checks | 30 seconds |
 | `x-afakt-fault-check-time-limit` | How long one check may take | 5 seconds |

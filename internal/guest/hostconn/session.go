@@ -192,7 +192,7 @@ func (s *Session) open(ctx context.Context, seq int) (failure error) {
 		return fmt.Errorf("hello: %w", err)
 	}
 
-	answer, err := s.post(ctx, "/v1/hello", bytes.NewReader(body))
+	answer, err := s.post(ctx, "/v1/hello", "", bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("hello: %w", err)
 	}
@@ -211,7 +211,7 @@ func (s *Session) open(ctx context.Context, seq int) (failure error) {
 	reader, writer := io.Pipe()
 
 	// The stream lasts as long as the session, and not only as long as ctx.
-	s.control, err = s.post(context.WithoutCancel(ctx), "/v1/control", reader)
+	s.control, err = s.post(context.WithoutCancel(ctx), "/v1/control", "", reader)
 	if err != nil {
 		return fmt.Errorf("control stream: %w", err)
 	}
@@ -222,10 +222,18 @@ func (s *Session) open(ctx context.Context, seq int) (failure error) {
 }
 
 // post returns the body of a 200 response.
-func (s *Session) post(ctx context.Context, path string, body io.Reader) (io.ReadCloser, error) {
+func (s *Session) post(
+	ctx context.Context,
+	path, tunnelID string,
+	body io.Reader,
+) (io.ReadCloser, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://host"+path, body)
 	if err != nil {
 		return nil, fmt.Errorf("request: %w", err)
+	}
+
+	if tunnelID != "" {
+		request.Header.Set("Afakt-Tunnel", tunnelID)
 	}
 
 	response, err := s.client.RoundTrip(request)

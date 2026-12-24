@@ -21,12 +21,22 @@ import (
 	"strings"
 )
 
+type snapshotKind uint8
+
+const (
+	kindDir snapshotKind = iota
+	kindWorktree
+	kindIndex
+	kindCommit
+)
+
 // Snapshot records the file names visible in a repository source at open time.
 // Contents are read on demand.
 type Snapshot struct {
-	root         string
-	objectPrefix string // empty for files read from disk
-	files        map[string]bool
+	root    string
+	objects bool
+	lazy    bool
+	files   map[string]string // blob OID when objects is true
 }
 
 func git(ctx context.Context, dir, input string, args ...string) ([]byte, error) {
@@ -98,7 +108,7 @@ func OpenDir(ctx context.Context, root string) (*Snapshot, error) {
 	}
 	defer func() { _ = dir.Close() }()
 
-	snapshot := &Snapshot{root: root, objectPrefix: "", files: make(map[string]bool)}
+	snapshot := &Snapshot{root: root, objects: false, lazy: false, files: make(map[string]string)}
 
 	err = fs.WalkDir(dir.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -118,7 +128,7 @@ func OpenDir(ctx context.Context, root string) (*Snapshot, error) {
 		}
 
 		if entry.Type().IsRegular() {
-			snapshot.files[name] = true
+			snapshot.files[name] = ""
 		}
 
 		return nil
@@ -132,12 +142,21 @@ func OpenDir(ctx context.Context, root string) (*Snapshot, error) {
 
 // OpenWorktree lists tracked and nonignored untracked files on disk.
 func OpenWorktree(ctx context.Context, root string) (*Snapshot, error) {
-	return open(ctx, root, "", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	return open(
+		ctx,
+		root,
+		kindWorktree,
+		"ls-files",
+		"-z",
+		"--cached",
+		"--others",
+		"--exclude-standard",
+	)
 }
 
 // OpenIndex lists files in the index.
 func OpenIndex(ctx context.Context, root string) (*Snapshot, error) {
-	return open(ctx, root, ":0:", "ls-files", "-z", "--stage")
+	return open(ctx, root, kindIndex, "ls-files", "-z", "--stage")
 }
 
 // OpenCommit lists files at the resolved commit.
@@ -147,37 +166,68 @@ func OpenCommit(ctx context.Context, root, rev string) (*Snapshot, error) {
 		return nil, err
 	}
 
-	return open(ctx, root, id+":", "ls-tree", "-rz", id)
+	return open(ctx, root, kindCommit, "ls-tree", "-rz", id)
 }
 
-func open(ctx context.Context, root, prefix string, args ...string) (*Snapshot, error) {
+func open(
+	ctx context.Context,
+	root string,
+	kind snapshotKind,
+	args ...string,
+) (*Snapshot, error) {
 	data, err := git(ctx, root, "", args...)
 	if err != nil {
 		return nil, err
 	}
 
-	snapshot := &Snapshot{root: root, objectPrefix: prefix, files: make(map[string]bool)}
+	objects := kind == kindIndex || kind == kindCommit
+	snapshot := &Snapshot{
+		root:    root,
+		objects: objects,
+		lazy:    kind == kindWorktree,
+		files:   make(map[string]string, bytes.Count(data, []byte{0})),
+	}
 
-	for name := range strings.SplitSeq(string(data), "\x00") {
-		if name == "" || ctx.Err() != nil {
+	for entry := range strings.SplitSeq(string(data), "\x00") {
+		if entry == "" || ctx.Err() != nil {
 			break
 		}
 
-		if prefix != "" {
-			metadata, file, _ := strings.Cut(name, "\t")
-			if !strings.HasPrefix(metadata, "100644 ") && !strings.HasPrefix(metadata, "100755 ") {
-				continue
-			}
+		if !objects {
+			snapshot.files[entry] = ""
 
-			name = file
-		} else if !worktreeFile(root, name) {
 			continue
 		}
 
-		snapshot.files[name] = true
+		name, oid, ok := parseObjectEntry(entry, kind)
+		if !ok {
+			continue
+		}
+
+		snapshot.files[name] = oid
 	}
 
 	return snapshot, errors.Join(ctx.Err())
+}
+
+func parseObjectEntry(entry string, kind snapshotKind) (string, string, bool) {
+	metadata, name, ok := strings.Cut(entry, "\t")
+	if !ok {
+		return "", "", false
+	}
+
+	const expectedParts = 3
+
+	parts := strings.SplitN(metadata, " ", expectedParts)
+	if len(parts) != expectedParts || (parts[0] != "100644" && parts[0] != "100755") {
+		return "", "", false
+	}
+
+	if kind == kindIndex {
+		return name, parts[1], parts[2] == "0"
+	}
+
+	return name, parts[2], parts[1] == "blob"
 }
 
 // Keep inspection failures so readers can report the unreadable file.
@@ -192,7 +242,9 @@ func worktreeFile(root, name string) bool {
 
 // Has reports whether name was present when the view was opened.
 func (s *Snapshot) Has(ctx context.Context, name string) (bool, error) {
-	return s.files[name], errors.Join(ctx.Err())
+	_, ok := s.files[name]
+
+	return ok && (!s.lazy || worktreeFile(s.root, name)), errors.Join(ctx.Err())
 }
 
 // List returns repository-relative names with the given literal prefix in order.
@@ -200,7 +252,7 @@ func (s *Snapshot) List(ctx context.Context, prefix string) ([]string, error) {
 	var names []string
 
 	for name := range s.files {
-		if strings.HasPrefix(name, prefix) {
+		if strings.HasPrefix(name, prefix) && (!s.lazy || worktreeFile(s.root, name)) {
 			names = append(names, name)
 		}
 
@@ -220,7 +272,11 @@ func (s *Snapshot) ReadAll(ctx context.Context, names []string) (map[string][]by
 		return nil, fmt.Errorf("read files: %w", ctx.Err())
 	}
 
-	if s.objectPrefix == "" {
+	if len(names) == 0 {
+		return map[string][]byte{}, nil
+	}
+
+	if !s.objects {
 		return s.readWorktree(ctx, names)
 	}
 
@@ -231,7 +287,12 @@ func (s *Snapshot) ReadAll(ctx context.Context, names []string) (map[string][]by
 			return nil, fmt.Errorf("path %q: %w", name, fs.ErrInvalid)
 		}
 
-		input.WriteString(s.objectPrefix + name + "\x00")
+		oid, ok := s.files[name]
+		if !ok {
+			return nil, fmt.Errorf("read %q: %w", name, fs.ErrNotExist)
+		}
+
+		input.WriteString(oid + "\x00")
 	}
 
 	format := "--batch=%(objecttype) %(objectsize)"
@@ -298,7 +359,7 @@ func (s *Snapshot) readWorktree(ctx context.Context, names []string) (map[string
 			return nil, fmt.Errorf("read files: %w", ctx.Err())
 		}
 
-		if !s.files[name] {
+		if _, ok := s.files[name]; !ok || (s.lazy && !worktreeFile(s.root, name)) {
 			return nil, fmt.Errorf("read %q: %w", name, fs.ErrNotExist)
 		}
 

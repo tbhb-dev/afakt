@@ -57,7 +57,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	secured, err := s.host.Accept(ctx, conn)
 	if err != nil {
 		<-s.unready
-		s.config.Ended(err)
+		s.config.Ended(cut{err}) // the error quotes what the guest offered
 
 		return
 	}

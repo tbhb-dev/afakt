@@ -29,8 +29,9 @@ const (
 )
 
 var (
-	// ErrViolation is a guest that broke the rules of the control stream.
-	ErrViolation = errors.New("guest broke the rules of the control stream")
+	// ErrViolation is a guest that broke the rules of the control stream or of a
+	// command's stream.
+	ErrViolation = errors.New("guest broke the rules of the protocol")
 	// ErrSlow is a guest that didn't finish a message, or didn't read one, in
 	// time. A busy guest can do that, so it isn't a violation.
 	ErrSlow = errors.New("guest was too slow on the control stream")

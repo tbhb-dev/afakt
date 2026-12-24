@@ -35,7 +35,7 @@ The record is a YAML file. Like every record, it has a type, an ID, and a title.
 
 ## The procedure
 
-The procedure is a page in the knowledge base, next to the [fault pages](../../faults/index.md). Alarms with the same procedure share one page. It has these parts:
+The procedure is a page in the knowledge base, next to the [fault pages](/knowledge/engineering/faults/). Alarms with the same procedure share one page. It has these parts:
 
 1. **What's wrong, and what happens if nobody acts.** Nobody needs an alarm without an answer to the second question.
 2. **What to do,** step by step, starting with how to confirm it.

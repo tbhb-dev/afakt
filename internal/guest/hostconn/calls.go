@@ -77,6 +77,16 @@ var (
 	errSize     = errors.New("the answer is too large")
 )
 
+type requestKey struct{}
+
+// RequestID returns the id of the request whose function has ctx, for what the
+// guest reports about that request later. It's empty without one.
+func RequestID(ctx context.Context) guestv1.RequestId {
+	id, _ := ctx.Value(requestKey{}).(guestv1.RequestId)
+
+	return id
+}
+
 type run func(context.Context) (any, error)
 
 type method struct {
@@ -211,7 +221,7 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 
-		result, err := await(ctx, work)
+		result, err := await(context.WithValue(ctx, requestKey{}, request.Id), work)
 
 		// Before the answer, after which the host may send its next call.
 		s.mu.Lock()

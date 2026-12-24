@@ -3,7 +3,7 @@ type: Index
 title: Fault detection, isolation, and recovery
 description: How afakt notices failures while it runs, finds what they have in common, and responds. For people and agents who build it.
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, faults, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 <!-- cspell:words AUTOSAR FDIR -->
 
-These pages describe how afakt handles [faults](../../faults/index.md) while it runs. Each part of afakt deals with its own, and reports them to a **fault manager** in the server. Decisions on everything that affects more than one part belong to the fault manager. Nobody has built it yet. [Today](#today) says what exists.
+These pages describe how afakt handles [faults](/knowledge/engineering/faults/) while it runs. Each part of afakt deals with its own, and reports them to a **fault manager** in the server. Decisions on everything that affects more than one part belong to the fault manager. Nobody has built it yet. [Today](#today) says what exists.
 
 ## The whole in five minutes
 
@@ -87,7 +87,7 @@ Workloads with `--local` have no fault manager. The subsystem's own handling is 
 - **FDIR** is the usual short form in space engineering of Fault Detection, Isolation, and Recovery (FDIR). The “R” is recovery here, as in the European standard. The draft [Fault Management Handbook](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf) from NASA has “response.”
 - **Isolation** means finding where the cause is, as in the NASA handbook. In the European standard, it means keeping a failure from spreading. These pages call that containment.
 - **Fault manager (proposed)** is the part of the server. [Fault management](../../../processes/fault-management/index.md) is what people and agents do. They analyze changes and write the fault pages. They also look into failures.
-- **The fault catalog (proposed)** is the set of all known faults, as data in the server. The build makes it from the [fault pages](../../faults/index.md), which people and agents write and read. In space engineering, there isn't one agreed name for it. The European standard mentions “FDIR tables,” and calls the analysis behind them a Failure Modes, Effects, and Criticality Analysis (FMECA).
+- **The fault catalog (proposed)** is the set of all known faults, as data in the server. The build makes it from the [fault pages](/knowledge/engineering/faults/), which people and agents write and read. In space engineering, there isn't one agreed name for it. The European standard mentions “FDIR tables,” and calls the analysis behind them a Failure Modes, Effects, and Criticality Analysis (FMECA).
 - **System health management** is the wider discipline. It also covers design that prevents failures, forecasts, and learning from failures.
 - **Function (proposed)** is something that a subsystem does for others. AUTOSAR, the standard for software in cars, uses the word in the same way.
 - **Restriction (proposed)** means that a function doesn't start new work. AUTOSAR says “inhibition.” Kubernetes says “cordon,” but only for a whole machine.

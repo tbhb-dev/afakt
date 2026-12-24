@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package vendortool manages private temporary homes for vendor tools and cleans
-// up recorded tool process groups after a crash.
+// Package vendortool finds and runs vendor tools in private temporary homes
+// and cleans up recorded tool process groups after a crash.
 package vendortool
 
 import (
