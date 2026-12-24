@@ -56,19 +56,20 @@ def _commit(repo: Path, msg: str) -> str:
 
 
 def _setup(tmp_path: Path) -> tuple[Path, Path]:
-    runfiles, repo = tmp_path / "runfiles", tmp_path / "repo"
-    _write(runfiles, "words.txt", "workerd\n")
-    _write(runfiles, "accept.txt", "afakt\n")
-    _write(runfiles, "pkg/Google.zip", "zip")
+    runfiles, repo = tmp_path / "rf", tmp_path / "repo"
+    for rel in ("words.txt", "accept.txt", "pkg/Google.zip"):
+        _write(runfiles, rel, "x\n")
     _write(runfiles, "vale.sh", STUB).chmod(0o755)
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    _write(repo, ".vale.ini", "StylesPath = .vale\n")
-    _write(repo, ".vale/project/Rule.yml", "extends: existence\n")
-    _write(repo, ".vale/Google/Skip.yml", "skip\n")
-    _write(repo, ".vale/alerts.txt", "# h\n2 a.md\n5 b.md\n")
-    _write(repo, "a.md", "alpha\n")
-    _write(repo, "b.md", "beta\n")
+    for rel, txt in (
+        (".vale.ini", "StylesPath = .vale\n"),
+        (".vale/project/Rule.yml", "extends: existence\n"),
+        (".vale/Google/Skip.yml", "skip\n"),
+        (".vale/alerts.txt", "# h\n2 a.md\n5 b.md\n"),
+        ("a.md", "alpha\n"), ("b.md", "beta\n"),
+    ):  # fmt: skip
+        _write(repo, rel, txt)
     _commit(repo, "init")
     return runfiles, repo
 
@@ -76,25 +77,14 @@ def _setup(tmp_path: Path) -> tuple[Path, Path]:
 def _args(
     runfiles: Path, files: list[str] | None = None, base: str = ".vale/alerts.txt"
 ) -> argparse.Namespace:
-    return checker.parse_args(
-        [
-            "--runfiles",
-            str(runfiles),
-            "--vale-sh",
-            "vale.sh",
-            "--config",
-            ".vale.ini",
-            "--words",
-            "words.txt",
-            "--accept",
-            "accept.txt",
-            "--package",
-            "vale/packages/000/Google.zip=pkg/Google.zip",
-            *(("--baseline", base) if base else ()),
-            *(x for p in INCLUDES for x in ("--include", p)),
-            *(("--", *files) if files else ()),
-        ]
-    )
+    return checker.parse_args([
+        "--runfiles", str(runfiles), "--vale-sh", "vale.sh", "--config", ".vale.ini",
+        "--words", "words.txt", "--accept", "accept.txt",
+        "--package", "vale/packages/000/Google.zip=pkg/Google.zip",
+        *(("--baseline", base) if base else ()),
+        *(x for p in INCLUDES for x in ("--include", p)),
+        *(("--", *files) if files else ()),
+    ])  # fmt: skip
 
 
 def test_select_filter_zero_and_package() -> None:
@@ -187,22 +177,10 @@ def test_manual_errors_and_vale_sh(
     monkeypatch.setenv("PRE_COMMIT_FROM_REF", "missing")
     monkeypatch.setenv("PRE_COMMIT_TO_REF", "HEAD")
     monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "x",
-            "--runfiles",
-            str(runfiles),
-            "--vale-sh",
-            "vale.sh",
-            "--config",
-            ".vale.ini",
-            "--words",
-            "words.txt",
-            "--accept",
-            "accept.txt",
-        ],
-    )
+        sys, "argv",
+        ["x", "--runfiles", str(runfiles), "--vale-sh", "vale.sh", "--config",
+         ".vale.ini", "--words", "words.txt", "--accept", "accept.txt"],
+    )  # fmt: skip
     assert checker.main() == 1
     assert "vale_files: FAIL:" in capfd.readouterr().err
 
@@ -210,22 +188,15 @@ def test_manual_errors_and_vale_sh(
     empty.mkdir()
     vale_sh = str(Path("lint/private/vale.sh").resolve())
     env = {**os.environ, "TEST_TMPDIR": str(empty), "XDG_CACHE_HOME": str(empty)}
+    base_cmd = ["bash", vale_sh, ".vale.ini"]
     ok = subprocess.run(
-        ["bash", vale_sh, ".vale.ini", "--allow-empty", "--include", "*.md"],
-        cwd=empty,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+        [*base_cmd, "--allow-empty", "--include", "*.md"],
+        cwd=empty, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
     assert ok.returncode == 0
     assert "vale: no page to check" in ok.stdout
     bad = subprocess.run(
-        ["bash", vale_sh, ".vale.ini", "--include", "*.md"],
-        cwd=empty,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+        [*base_cmd, "--include", "*.md"],
+        cwd=empty, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
     assert bad.returncode == 1
