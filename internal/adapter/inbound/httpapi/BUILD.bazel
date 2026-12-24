@@ -29,7 +29,10 @@ go_library(
 
 go_test(
     name = "httpapi_test",
-    srcs = ["newsecret_test.go"],
+    srcs = [
+        "health_test.go",
+        "newsecret_test.go",
+    ],
     deps = [
         ":httpapi",
         "//internal/app/secrets",

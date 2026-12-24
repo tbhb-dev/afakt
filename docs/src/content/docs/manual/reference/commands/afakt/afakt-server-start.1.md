@@ -54,7 +54,7 @@ With `--postgres-url`, the server brings the database up to date before it liste
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
-`GET /readyz` returns status 200 when the server is ready.
+`GET /readyz` returns status 200 when the server is ready. `GET /healthz` returns status 200 while the server can handle a request, and its JSON names the server's process ID as `pid`.
 
 The `afakt workload` commands don't use the server yet. They run workloads on this computer with `--local`.
 
