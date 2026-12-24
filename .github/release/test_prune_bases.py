@@ -250,7 +250,7 @@ def test_a_dry_run_only_reports(
     summary, _, listing = capsys.readouterr().out.partition("\n\nwould delete ")
     assert page.read_text() == f"{summary}\n"
     title, _, _, _, *lines = summary.splitlines()
-    assert title == "## afakt-base-alpine: 13 of 22 versions to delete"
+    assert title == "## afakt-base-alpine: 13 of 22 versions are old"
     assert lines == [
         f"| Images | 1 | {dates[10]} | {dates[10]} |",
         f"| Platform manifests | 2 | {dates[13]} | {dates[13]} |",
