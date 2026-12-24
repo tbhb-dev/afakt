@@ -20,9 +20,9 @@ go_library(
 go_test(
     name = "claudecode_test",
     srcs = ["claudecode_test.go"],
-    embed = [":claudecode"],
     visibility = ["//:__pkg__"],
     deps = [
+        ":claudecode",
         "//internal/domain/port",
         "//internal/support/safego",
     ],
