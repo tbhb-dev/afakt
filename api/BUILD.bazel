@@ -6,8 +6,8 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 
 # Every folder of schemas with Go types.
 _FOLDERS = [
-    "core/v1",
     "guest/v1",
+    "server/v1",
 ]
 
 repo_files()

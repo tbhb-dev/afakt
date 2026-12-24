@@ -19,7 +19,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/httpapi",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//api/core/v1",
+        "//api/server/v1",
         "//internal/app/secrets",
         "//internal/domain/secret",
         "//internal/domain/typeid",

@@ -18,9 +18,10 @@ api_types()
 go_library(
     name = "v1",
     srcs = [
-        "doc.go",
+        "schema.go",
         "types.gen.go",
     ],
-    importpath = "go.tbhb.dev/afakt/api/core/v1",
+    embedsrcs = glob(["*.json"]),
+    importpath = "go.tbhb.dev/afakt/api/server/v1",
     visibility = ["//:__subpackages__"],
 )

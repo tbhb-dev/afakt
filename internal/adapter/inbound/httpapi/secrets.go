@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"time"
 
-	corev1 "go.tbhb.dev/afakt/api/core/v1"
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -47,7 +47,7 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Serv
 	handle("GET /api/v1/secrets", func(r *http.Request) (any, error) {
 		records, err := service.List(r.Context())
 
-		body := corev1.SecretList{Secrets: make([]corev1.Secret, 0, len(records))}
+		body := serverv1.SecretList{Secrets: make([]serverv1.Secret, 0, len(records))}
 		for _, record := range records {
 			body.Secrets = append(body.Secrets, secretBody(record))
 		}
@@ -62,25 +62,25 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Serv
 }
 
 // secretProblem answers an error in words that hold nothing of the error's text.
-func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, corev1.Error) {
+func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
 	switch {
 	case errors.Is(err, errNotAllowed):
-		return http.StatusForbidden, corev1.Error{
+		return http.StatusForbidden, serverv1.Error{
 			Code:    "not-allowed",
 			Message: "secrets are served only on the server's Unix socket, to its own user",
 		}
 	case errors.Is(err, secret.ErrNotFound), errors.Is(err, typeid.ErrID):
 		return http.StatusNotFound,
-			corev1.Error{Code: "secret-not-found", Message: "no such secret"}
+			serverv1.Error{Code: "secret-not-found", Message: "no such secret"}
 	default:
 		log.ErrorContext(ctx, "secret request failed", "error", err)
 
 		return http.StatusInternalServerError,
-			corev1.Error{Code: "internal-error", Message: "the server's log says what failed"}
+			serverv1.Error{Code: "internal-error", Message: "the server's log says what failed"}
 	}
 }
 
-func secretBody(record secret.Secret) corev1.Secret {
+func secretBody(record secret.Secret) serverv1.Secret {
 	optional := func(text string) *string {
 		if text == "" {
 			return nil
@@ -96,7 +96,7 @@ func secretBody(record secret.Secret) corev1.Secret {
 		return instant.UTC().Format(time.RFC3339)
 	}
 
-	return corev1.Secret{
+	return serverv1.Secret{
 		Id: record.ID, Name: record.Name, Type: string(record.Type),
 		State: string(record.State), StateReason: optional(record.StateReason),
 		Version:  int(record.Version),  //nolint:gosec // Versions count rotations.
