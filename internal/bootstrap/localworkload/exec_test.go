@@ -223,6 +223,8 @@ func TestExecInterruptedBeforeStart(t *testing.T) {
 }
 
 // endedContext has ended, but its reader hasn't seen that yet.
+//
+//nolint:containedctx // It stands in for a context.
 type endedContext struct{ context.Context }
 
 func (endedContext) Done() <-chan struct{} { return nil }
