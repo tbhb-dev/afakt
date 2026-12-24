@@ -55,6 +55,7 @@ _VALE_STYLES = [
     ".vale/config/vocabularies/afakt/accept.txt",
     ".vale/config/vocabularies/afakt/reject.txt",
     ".vale/project/Acronyms.yml",
+    ".vale/project/Adverbs.yml",
     ".vale/project/CoinedTerms.yml",
     ".vale/project/Colons.yml",
     ".vale/project/HeadingTitleCase.yml",
