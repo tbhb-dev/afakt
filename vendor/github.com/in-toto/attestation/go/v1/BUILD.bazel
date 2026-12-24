@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go",
+    srcs = [
+        "resource_descriptor.go",
+        "resource_descriptor.pb.go",
+        "statement.go",
+        "statement.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/in-toto/attestation/go/v1",
+    importpath = "github.com/in-toto/attestation/go/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/structpb",
+    ],
+)

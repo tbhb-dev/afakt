@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "logger",
+    srcs = [
+        "logger.go",
+        "standard.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/logger",
+    importpath = "github.com/go-openapi/runtime/logger",
+    visibility = ["//visibility:public"],
+)

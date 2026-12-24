@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "request",
+    srcs = [
+        "credentials.go",
+        "request.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/client/internal/request",
+    importpath = "github.com/go-openapi/runtime/client/internal/request",
+    visibility = ["//vendor/github.com/go-openapi/runtime/client:__subpackages__"],
+    deps = [
+        "//vendor/github.com/go-openapi/runtime",
+        "//vendor/github.com/go-openapi/strfmt",
+    ],
+)

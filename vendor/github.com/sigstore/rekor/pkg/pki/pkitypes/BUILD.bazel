@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkitypes",
+    srcs = ["types.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/pki/pkitypes",
+    importpath = "github.com/sigstore/rekor/pkg/pki/pkitypes",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/rekor/pkg/pki/identity",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+    ],
+)
