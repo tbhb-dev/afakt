@@ -282,21 +282,22 @@ func TestTry(t *testing.T) {
 	t.Parallel()
 
 	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = filepath.Join(socketFolder(t), "run")
-	path, folder := filepath.Join(cfg.Folders.Store, databaseFile), filepath.Join(cfg.Folders.Store, "try")
+	store := filepath.Join(socketFolder(t), "run")
+	path, folder := filepath.Join(store, databaseFile), filepath.Join(store, "try")
+	cfg.Folders.Store = store
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	try := func() error { return Try(t.Context(), slog.New(slog.DiscardHandler), cfg) }
 	requireOK(t, try())
 
-	left, err := os.ReadDir(cfg.Folders.Store)
+	left, err := os.ReadDir(store)
 	if err != nil || len(left) != 0 {
 		t.Errorf("a try without a database left %v, %v", left, err)
 	}
 
 	// Another server runs, a killed try left its folder, and a change is unfinished.
-	cfg.Server.Socket = filepath.Join(cfg.Folders.Store, "server.sock")
+	cfg.Server.Socket = filepath.Join(store, "server.sock")
 	serveSecrets(t, log, addresses, cfg.Server.Socket, nil)
 	requireOK(t, os.MkdirAll(filepath.Join(folder, databaseFile), folderMode))
 
@@ -324,7 +325,7 @@ func TestTry(t *testing.T) {
 		QueryRowContext(t.Context(), query).Scan(&kept, &tables))
 
 	if kept != version || tables != 0 {
-		t.Errorf("the copy has migration %d, not %d, and %d unfinished tables", kept, version, tables)
+		t.Errorf("the copy has migration %d, not %d, or %d new tables", kept, version, tables)
 	}
 
 	checkNewerDatabase(t, database, path+".previous", try)
@@ -346,7 +347,9 @@ func checkNewerDatabase(t *testing.T, database *sql.DB, previous string, try fun
 	before := readFile(t, previous)
 
 	err = try()
-	if err == nil || !strings.Contains(err.Error(), "999") || !bytes.Equal(before, readFile(t, previous)) {
-		t.Errorf("a newer database: %v, or the earlier copy is gone", err)
+
+	same := bytes.Equal(before, readFile(t, previous))
+	if err == nil || !strings.Contains(err.Error(), "999") || !same {
+		t.Errorf("a newer database: %v, and the earlier copy stayed: %t", err, same)
 	}
 }

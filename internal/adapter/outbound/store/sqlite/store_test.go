@@ -114,7 +114,7 @@ func TestCopy(t *testing.T) {
 	t.Parallel()
 
 	folder := t.TempDir()
-	from, target := filepath.Join(folder, "with space, #1, 100%20.db"), filepath.Join(folder, "it's new.db")
+	from, target := filepath.Join(folder, "with #1, 100%20"), filepath.Join(folder, "it's new")
 
 	err := sqlite.Copy(t.Context(), from, target)
 

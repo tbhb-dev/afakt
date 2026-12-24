@@ -67,7 +67,7 @@ func TestAwaitReady(t *testing.T) {
 
 			took := int(time.Since(start).Seconds())
 			if !errors.Is(err, test.want) || took != test.took {
-				t.Errorf("%s: %v after %d s, want %v after %d s", name, err, took, test.want, test.took)
+				t.Errorf("%s: %v after %d s, want %v, %d s", name, err, took, test.want, test.took)
 			}
 		})
 	}
