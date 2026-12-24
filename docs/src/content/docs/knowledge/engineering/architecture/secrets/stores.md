@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3demwv5h1v96a1q3h7
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-24T01:10:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:44:00Z"
+      at: "2026-12-24T01:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
 ---
@@ -69,7 +69,7 @@ One key in the keychain and all values in encrypted files would have no size lim
 
 ### macOS
 
-The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt`. When another program asks for the item, macOS asks the person.
+The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person. `afakt-server` is still a plan. Today, the server is part of `afakt`, and the list contains that program.
 
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
 - **Sign development builds too.** Otherwise macOS asks again after each build.
