@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-Guests can't write to it. In the plan, a builder workload clones the repository and runs its setup script. The worker then publishes the result as an Open Container Initiative (OCI) artifact. Nobody has built this yet, and [VM disks](../engineering/architecture/workloads/vm-disks.md) has the design. A workspace image is neither the [VM image](vm-image.md) that boots the guest nor the [container image](container-image.md) that a container starts from.
+In the plan, a builder workload clones the repository and runs its setup script. The worker then publishes the result as an Open Container Initiative (OCI) artifact. Nobody has built this yet, and [VM disks](../engineering/architecture/workloads/vm-disks.md) has the design. A workspace image is neither the [VM image](vm-image.md) that boots the guest nor the [container image](container-image.md) that a container starts from.

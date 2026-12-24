@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsgrantvmaccess
+    title: HcsGrantVmAccess
+  - resource: https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsrevokevmaccess
+    title: HcsRevokeVmAccess
+x-afakt-id: 01majv3f9neqt9pr3hzfvtrgpq
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Windows
+  fact: requires a grant on each file that a virtual machine opens
+x-afakt-consequence: The grant changes the access list of the file itself, and stays there until somebody takes it back. Virtual machines with the same file could change it for each other.
+x-afakt-platforms:
+  - Windows
+x-afakt-look-again: A new release of Windows

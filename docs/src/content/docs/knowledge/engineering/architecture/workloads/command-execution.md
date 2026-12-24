@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  at: "2026-12-24T01:58:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -85,7 +85,7 @@ Options of `attach` and `logs`:
 | `diff` | The workspace | The root filesystem of that container |
 
 - **Names** are those of the spec, and `editor` and `debug-ID` for afakt's own containers.
-- **Most of these commands need a workload that runs.** After its end, only `logs` of a main process and `diff` without `-c` work, from what the host stored. The others fail with `workload-exited`. [Container processes](container-init.md#what-an-ended-workload-offers) has the whole list.
+- **Most of these commands need a workload that runs.** After its end, only `logs` of a main process and `diff` without `-c` work, from what the host stored. The others fail with `workload-exited`. [Container processes](container-init.md#operations-on-an-ended-workload) has the whole list.
 - **A plain init container that has ended** still has logs. The other commands refuse it.
 - **`-c` and `--exec` don't go together,** because a command already belongs to a container.
 

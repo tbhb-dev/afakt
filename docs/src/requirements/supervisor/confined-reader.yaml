@@ -6,7 +6,7 @@ x-afakt-id: 01mafxg3ztffn9t10x6n0vtpng
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: supervisor
-  shall: read a workload's data only in a process without access to the person's files, keys, and network
+  shall: read a workload's data only in a process without access to the person's files or keys, or to the network
 x-afakt-reason: The program that reads a hostile workload's data is the likeliest way out.
 x-afakt-relations:
   derived-from:
