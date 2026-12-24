@@ -8,7 +8,7 @@ x-afakt-ears:
   where: a person hasn't asked this command for a terminal in the workload
   when: a command prints a workload's output to a terminal
   system: workload commands
-  shall: show each control sequence and each character that turns the direction of text as visible text, other than line breaks, tabs, and colors
+  shall: show each control character, each control sequence, and each character that turns the direction of text as visible text, other than line breaks, tabs, and colors
 x-afakt-reason: A control sequence can change the clipboard or rewrite the screen, so a person pastes or believes something false.
 x-afakt-relations:
   derived-from:

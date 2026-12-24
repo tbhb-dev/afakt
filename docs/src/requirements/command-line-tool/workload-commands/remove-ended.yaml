@@ -25,4 +25,4 @@ x-afakt-verification:
   stopped:
     method: test
     level: whole
-    shows: A workload that somebody stopped and one that a restart of the computer ended are still there. Both still start.
+    shows: A workload that somebody stopped still starts. One that a restart of the computer ended still has its files.

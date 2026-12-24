@@ -38,4 +38,4 @@ x-afakt-verification:
   terminate:
     method: test
     level: whole
-    shows: After a `SIGTERM` to `exec`, the command doesn't run any more.
+    shows: After a `SIGTERM` to `exec`, neither the command nor a program that it started runs any more.

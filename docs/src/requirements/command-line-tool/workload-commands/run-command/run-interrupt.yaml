@@ -26,4 +26,4 @@ x-afakt-verification:
   terminate:
     method: test
     level: whole
-    shows: After a `SIGTERM` to `run`, a `sleep 600` in the workload ends within 15 seconds.
+    shows: A script writes a file when it gets a `SIGTERM`, and goes on. After a `SIGTERM` to `run`, the file is there, and the script ends within 15 seconds.

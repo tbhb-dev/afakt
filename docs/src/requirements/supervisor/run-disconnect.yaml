@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: The network to a server breaks for a minute. The command of a `run` ends within a minute after the break began.
+  sleep:
+    method: test
+    level: whole
+    shows: The computer sleeps for ten minutes during a `run`. After that, the command still runs, and `run` shows its output.
