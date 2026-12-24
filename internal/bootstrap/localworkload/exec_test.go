@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
@@ -218,5 +219,91 @@ func TestExecInterruptedBeforeStart(t *testing.T) {
 	_, err := execute(ctx, connect, []string{"true"}, nil, io.Discard, io.Discard, nil)
 	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
 		t.Fatalf("error %v", err)
+	}
+}
+
+// endedContext has ended, but its reader hasn't seen that yet.
+//
+//nolint:containedctx // It stands in for a context.
+type endedContext struct{ context.Context }
+
+func (endedContext) Done() <-chan struct{} { return nil }
+func (endedContext) Err() error            { return context.Canceled }
+
+// The end of a context can fail a call before await sees it.
+func TestAwaitFailedByContext(t *testing.T) {
+	t.Parallel()
+
+	ctx := endedContext{Context: t.Context()}
+
+	_, err := await(ctx, nil, maybeStarted, func() (port.Process, error) { return nil, ctx.Err() })
+	if err == nil || err.Error() != maybeStarted {
+		t.Fatalf("error %v", err)
+	}
+}
+
+// waitingGuest starts a command only once its context ends.
+type waitingGuest struct {
+	port.Guest
+
+	starting chan struct{} // Closed when Start is called.
+	ended    chan struct{} // Closed when the context of Start has ended.
+}
+
+func newWaitingGuest() waitingGuest {
+	return waitingGuest{Guest: nil, starting: make(chan struct{}), ended: make(chan struct{})}
+}
+
+//nolint:ireturn // Guest.Start returns the process port.
+func (g waitingGuest) Start(
+	ctx context.Context, _ workload.Command, _, _ io.Writer,
+) (port.Process, error) {
+	close(g.starting)
+	<-ctx.Done()
+	close(g.ended)
+
+	return nil, errors.Join(ctx.Err())
+}
+
+func TestExecInterruptedDuringStart(t *testing.T) {
+	t.Parallel()
+
+	for name, sig := range map[string]os.Signal{
+		"interrupt": os.Interrupt, "terminate": syscall.SIGTERM, "context": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				t.Helper()
+
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+
+				guest := newWaitingGuest()
+				signals := make(chan os.Signal, 1)
+
+				go func() {
+					<-guest.starting
+
+					if sig == nil {
+						cancel()
+					} else {
+						signals <- sig
+					}
+				}()
+
+				connect := func(context.Context) (port.Guest, error) { return guest, nil }
+
+				args := shellArgs("exit 0")
+
+				_, err := execute(ctx, connect, args, nil, io.Discard, io.Discard, signals)
+				if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted {
+					t.Fatalf("error %v", err)
+				}
+
+				<-guest.ended // The bubble fails if the context of Start never ends.
+			})
+		})
 	}
 }
