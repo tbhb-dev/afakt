@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 # Phase 2: Architecture
@@ -42,7 +42,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 
 | Link | Protocol and authentication |
 | --- | --- |
-| `afakt` to the supervisor | A Unix socket at `afakt/ID/control` under the user's private temporary directory. The key stays with the boot record. Each connection starts with the workload's 32-byte key |
+| `afakt` to the supervisor | A Unix socket at `afakt/ID/control` under the user's private temporary directory. The key stays with the boot record. Each connection starts with the workload's key |
 | Guest to the supervisor | One virtual socket connection for each boot, with a stream for each request. The guest dials it, and the supervisor then closes the port. The supervisor doesn't authenticate the guest |
 | Guest to `afakt` | A stream inside that connection. The supervisor copies its bytes to `afakt` without reading them |
 | `afakt` to the registry | HTTPS, without a sign-in. `afakt` doesn't read registry credentials |

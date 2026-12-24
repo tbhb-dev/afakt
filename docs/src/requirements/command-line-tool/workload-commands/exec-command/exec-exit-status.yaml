@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z6ff3tdppzdr93231w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a command in a workload ends
+  system: exec command
+  shall: return the exit status of the command
+x-afakt-reason: Scripts decide what to do next from the exit status.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  exit-7:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A command that exits 7 makes `exec` exit 7.

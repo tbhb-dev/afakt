@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3ywe33bbvhx4xxfrbre
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person names a container image
+  system: create command
+  shall: start the workload from that image
+x-afakt-reason: The tools that a job needs come from its image.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/agents-have-what-they-need.yaml"
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  debian:
+    method: test
+    level: whole
+    shows: A workload from a Debian image runs `apt --version`, and `view` shows that image.

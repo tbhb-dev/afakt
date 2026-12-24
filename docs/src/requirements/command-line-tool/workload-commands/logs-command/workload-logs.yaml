@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zqe4jt6zcmg4cswe05
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks for the logs of a workload
+  system: logs command
+  shall: print the output of the workload's main command
+x-afakt-reason: A job that ran in the background is only useful if someone can read what it printed.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  ended-command:
+    method: test
+    level: whole
+    shows: After a command ends, `logs` prints its whole output.
