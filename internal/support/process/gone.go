@@ -6,6 +6,7 @@ package process
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 )
 
@@ -23,4 +24,25 @@ func Identity(pid int) (string, error) {
 	}
 
 	return identity(pid)
+}
+
+// KillGroup sends SIGKILL to the process group led by pid on Unix. It treats a
+// group that is already gone as success, rejects invalid PIDs with os.ErrInvalid,
+// and returns errors.ErrUnsupported on Windows.
+func KillGroup(pid int) error {
+	err := validGroupPID(pid)
+	if err != nil {
+		return err
+	}
+
+	return killGroup(pid)
+}
+
+func validGroupPID(pid int) error {
+	// Zero and minus one address special signal targets.
+	if pid <= 1 || int64(pid) > math.MaxInt32 {
+		return fmt.Errorf("process group %d: %w", pid, os.ErrInvalid)
+	}
+
+	return nil
 }
