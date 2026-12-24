@@ -8,7 +8,7 @@ inspect)
   [ "$HOME" = "$EXTRA" ] && [ "$TMPDIR" = "$HOME/tmp" ] &&
     [ "$PWD" -ef "$HOME/work" ] && [ "$PATH" = '/usr/bin:/bin:/usr/sbin:/sbin' ] &&
     [ "$LANG" = 'en_US.UTF-8' ] && [ -z "${PARENT_PRIVATE+x}" ] &&
-    ! read -r input || exit 8
+    ! read -r _ || exit 8
   echo 'ok'
   echo 'private-fixture-text' >&2
   exit 7
