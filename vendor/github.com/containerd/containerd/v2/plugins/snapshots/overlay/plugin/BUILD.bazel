@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugin",
+    srcs = ["plugin.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/snapshots/overlay/plugin",
+    importpath = "github.com/containerd/containerd/v2/plugins/snapshots/overlay/plugin",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/containerd/v2/plugins",
+            "//vendor/github.com/containerd/containerd/v2/plugins/snapshots/overlay",
+            "//vendor/github.com/containerd/containerd/v2/plugins/snapshots/overlay/overlayutils",
+            "//vendor/github.com/containerd/platforms",
+            "//vendor/github.com/containerd/plugin",
+            "//vendor/github.com/containerd/plugin/registry",
+            "//vendor/github.com/moby/sys/userns",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/containerd/v2/plugins",
+            "//vendor/github.com/containerd/containerd/v2/plugins/snapshots/overlay",
+            "//vendor/github.com/containerd/containerd/v2/plugins/snapshots/overlay/overlayutils",
+            "//vendor/github.com/containerd/platforms",
+            "//vendor/github.com/containerd/plugin",
+            "//vendor/github.com/containerd/plugin/registry",
+            "//vendor/github.com/moby/sys/userns",
+        ],
+        "//conditions:default": [],
+    }),
+)

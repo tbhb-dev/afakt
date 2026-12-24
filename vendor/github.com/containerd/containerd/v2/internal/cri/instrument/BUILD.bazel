@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "instrument",
+    srcs = ["instrumented_service.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cri/instrument",
+    importpath = "github.com/containerd/containerd/v2/internal/cri/instrument",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/util",
+        "//vendor/github.com/containerd/containerd/v2/pkg/tracing",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/log",
+        "//vendor/k8s.io/cri-api/pkg/apis/runtime/v1:runtime",
+    ],
+)

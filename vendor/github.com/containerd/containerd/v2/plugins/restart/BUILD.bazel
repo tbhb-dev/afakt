@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "restart",
+    srcs = [
+        "change.go",
+        "monitor.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/restart",
+    importpath = "github.com/containerd/containerd/v2/plugins/restart",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/client",
+        "//vendor/github.com/containerd/containerd/v2/core/runtime/restart",
+        "//vendor/github.com/containerd/containerd/v2/internal/tomlext",
+        "//vendor/github.com/containerd/containerd/v2/pkg/cio",
+        "//vendor/github.com/containerd/containerd/v2/pkg/namespaces",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/version",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+    ],
+)

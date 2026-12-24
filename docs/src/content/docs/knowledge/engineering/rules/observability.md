@@ -6,7 +6,7 @@ title: Observability standard
 description: Language-neutral rules for where logs, traces, and metrics go, how code records them, and shared attribute names with bounded metric labels.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -84,7 +84,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Configuration standard](configuration.md)
 - [Go standard](go/index.md)
 - [Observability architecture](../architecture/observability/index.md)

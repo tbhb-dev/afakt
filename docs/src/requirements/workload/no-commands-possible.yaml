@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01make6jvve2ra26bmgc5ds3jb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload can't start commands any more
+  system: workload
+  shall: report that the workload isn't healthy
+x-afakt-reason: With a good health report, a person looks for the fault in the command and not in the workload.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  container-service:
+    method: test
+    level: whole
+    shows: When `containerd` ends in the guest and each new start of it fails, the health check fails within a minute, and `view` shows it.
+  short-outage:
+    method: test
+    level: whole
+    shows: When `containerd` ends once and starts again, the health check passes within a minute, and `exec` works.

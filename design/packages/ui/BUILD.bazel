@@ -83,7 +83,6 @@ design_project(
         "//design/packages/ui/Separator",
         "//design/packages/ui/SiblingTabs",
         "//design/packages/ui/SidePanel",
-        "//design/packages/ui/Sidebar",
         "//design/packages/ui/Slider",
         "//design/packages/ui/Sparkline",
         "//design/packages/ui/StateChip",

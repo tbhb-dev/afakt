@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "manager",
+    srcs = [
+        "buckets.go",
+        "format.go",
+        "manager.go",
+        "mkdir.go",
+        "mkfs.go",
+        "transformer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/mount/manager",
+    importpath = "github.com/containerd/containerd/v2/core/mount/manager",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/leases",
+        "//vendor/github.com/containerd/containerd/v2/core/metadata",
+        "//vendor/github.com/containerd/containerd/v2/core/metadata/boltutil",
+        "//vendor/github.com/containerd/containerd/v2/core/mount",
+        "//vendor/github.com/containerd/containerd/v2/internal/kmutex",
+        "//vendor/github.com/containerd/containerd/v2/pkg/gc",
+        "//vendor/github.com/containerd/containerd/v2/pkg/namespaces",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/docker/go-units",
+        "//vendor/go.etcd.io/bbolt",
+    ],
+)

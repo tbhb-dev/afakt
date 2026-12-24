@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "constants",
+    srcs = ["constants.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cri/constants",
+    importpath = "github.com/containerd/containerd/v2/internal/cri/constants",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+)

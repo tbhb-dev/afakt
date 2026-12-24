@@ -1,0 +1,11 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "filecache",
+    srcs = [
+        "compilationcache.go",
+        "file_cache.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/filecache",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+)

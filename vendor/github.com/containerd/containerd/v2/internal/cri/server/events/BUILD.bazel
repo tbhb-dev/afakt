@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "events",
+    srcs = ["events.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cri/server/events",
+    importpath = "github.com/containerd/containerd/v2/internal/cri/server/events",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/events",
+        "//vendor/github.com/containerd/containerd/v2/core/events",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/constants",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/k8s.io/utils/clock",
+    ],
+)

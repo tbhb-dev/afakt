@@ -1,0 +1,8 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "u32",
+    srcs = ["u32.go"],
+    importpath = "github.com/tetratelabs/wazero/internal/u32",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+)

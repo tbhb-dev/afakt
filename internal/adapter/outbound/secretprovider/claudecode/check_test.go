@@ -179,23 +179,68 @@ func TestCheckRun(t *testing.T) {
 	}
 }
 
+func TestPrepare(t *testing.T) {
+	t.Parallel()
+
+	home, folder := t.TempDir(), t.TempDir()
+	vendor := claudecode.Claude("")
+	vendor.Folders, vendor.Requirement = []string{folder}, ""
+	provider := claudecode.New(vendor)
+
+	tool, err := provider.Prepare(t.Context(), home)
+	requireCode(t, err, port.SecretToolMissing)
+
+	if tool != "" || !strings.Contains(err.Error(), folder) {
+		t.Fatalf("missing: %q, %v", tool, err)
+	}
+
+	script, err := filepath.EvalSymlinks(copyScript(t, t.TempDir()))
+
+	err = errors.Join(err, os.Symlink(script, filepath.Join(folder, "claude")))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tool, err = provider.Prepare(t.Context(), home)
+	requireCode(t, err, "")
+
+	if tool != script || read(home, "ran") != "" {
+		t.Fatalf("got %q, want %q without a request", tool, script)
+	}
+
+	write(t, home, "version", "1.0.0 (Claude Code) private")
+	tool, err = provider.Prepare(t.Context(), home)
+	requireCode(t, err, port.SecretToolUntested, "private")
+
+	if tool != "" {
+		t.Fatalf("refused, but got %q", tool)
+	}
+}
+
 // fakeProvider uses testdata/claude.sh, which reads its answers from its home
 // and records there what it got.
 func fakeProvider(t *testing.T) *claudecode.Provider {
 	t.Helper()
 
+	vendor := claudecode.Claude("")
+	vendor.Folders, vendor.Requirement = []string{filepath.Dir(copyScript(t, t.TempDir()))}, ""
+
+	return claudecode.New(vendor)
+}
+
+// copyScript returns the path of the made-up claude in folder.
+func copyScript(t *testing.T, folder string) string {
+	t.Helper()
+
+	path := filepath.Join(folder, "claude")
 	script, err := os.ReadFile("testdata/claude.sh")
-	folder := t.TempDir()
 	//nolint:gosec // The made-up tool has to be executable.
-	err = errors.Join(err, os.WriteFile(filepath.Join(folder, "claude"), script, 0o700))
+	err = errors.Join(err, os.WriteFile(path, script, 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	vendor := claudecode.Claude("")
-	vendor.Folders, vendor.Requirement = []string{folder}, ""
-
-	return claudecode.New(vendor)
+	return path
 }
 
 func check(ctx context.Context, provider *claudecode.Provider, home, token string) error {
