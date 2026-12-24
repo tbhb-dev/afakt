@@ -24,10 +24,107 @@ const AUTHORIZED = [
   ["shell-009", "added", "", "Explain each `shellcheck disable` comment.", "split from shell-003"],
   ["shell-005", "rule", "Follow the [temporary file standard](docs/src/rules/engineering/temporary-files.yaml) and remove scratch files on exit.", "Remove scratch files on exit.", "temporary-files-001 has the other demand"],
   ["shell-005", "reason", "Scripts respect the caller’s scratch directory.", "Leftover scratch files fill the temporary directory and can leave stale data behind. For how to create them, see `temporary-files-001` in [Temporary files](docs/src/rules/engineering/temporary-files.yaml).", "gives the reason for the demand that stays"],
+  ["configuration-004", "rule", "Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](docs/src/content/docs/knowledge/engineering/guides/configuration.md#linux-directories) table. On macOS, read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. Default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*` on macOS. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit. On Windows, read `%APPDATA%\\afakt\\config.toml` instead and save contexts beside it. Use `%LOCALAPPDATA%\\afakt` for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections.", "Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](docs/src/content/docs/knowledge/engineering/guides/configuration.md#linux-directories) table. On macOS, read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. Default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Without `server.socket`, put the server's socket in `run/server.sock` in the default folder, which neither setting moves. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*` on macOS. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit. On Windows, read `%APPDATA%\\afakt\\config.toml` instead and save contexts beside it. Use `%LOCALAPPDATA%\\afakt` for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections.", "changed on main in 6991d36d7"],
+  ["database-059", "reason", "Using one default unit avoids unnecessary conversions between duration columns, while keeping coarse settings readable.", "Using one default unit avoids unnecessary conversions between duration columns, and coarse settings are still easy to read.", "changed on main in cd438287a"],
+  ["dependencies-009", "reason", "One person can stop. A second maintainer, an organization, or a large user can carry the code on. [OpenSSF](https://github.com/ossf/wg-best-practices-os-developers/blob/43f443af0ce43212ea37ce9b365060bc498def5a/docs/Concise-Guide-for-Evaluating-Open-Source-Software.md) asks for more than one maintainer, and [Russ Cox](https://research.swtch.com/deps) counts wide use as a hedge.", "One person can stop. A second maintainer, an organization, or a large user can continue the work on the code. [OpenSSF](https://github.com/ossf/wg-best-practices-os-developers/blob/43f443af0ce43212ea37ce9b365060bc498def5a/docs/Concise-Guide-for-Evaluating-Open-Source-Software.md) asks for more than one maintainer, and [Russ Cox](https://research.swtch.com/deps) counts wide use as a hedge.", "changed on main in cd438287a"],
+  ["dependencies-010", "reason", "Nobody fixes an abandoned project. [Scorecard](https://github.com/ossf/scorecard/blob/c138c5e688a98b67da39a3bbd54c3289513d4f95/docs/checks.md#maintained) notes that a small utility may need no maintenance.", "Nobody fixes an abandoned project. [Scorecard](https://github.com/ossf/scorecard/blob/c138c5e688a98b67da39a3bbd54c3289513d4f95/docs/checks.md#maintained) notes that a small utility may not need any maintenance.", "changed on main in cd438287a"],
+  ["dependencies-012", "reason", "Other users find faults before we do.", "Other users find faults first.", "changed on main in cd438287a"],
+  ["dependencies-013", "rule", "Ship only code under Apache-2.0, a license on the [CNCF list](https://github.com/cncf/foundation/blob/92d14b725f0c0b7812ccc31c691bf158036593d7/policies-guidance/allowed-third-party-license-policy.md#approved-licenses-for-allowlist), MPL-2.0 if we don't change the code, or OFL-1.1 for a font. This includes the packages that a dependency brings along.", "Ship only code under Apache-2.0, a license on the [CNCF list](https://github.com/cncf/foundation/blob/92d14b725f0c0b7812ccc31c691bf158036593d7/policies-guidance/allowed-third-party-license-policy.md#approved-licenses-for-allowlist), MPL-2.0 if afakt doesn't change the code, or OFL-1.1 for a font. This includes the packages that a dependency brings along.", "changed on main in cd438287a"],
+  ["dependencies-013", "reason", "These licenses let us publish the programs and keep our own code under Apache-2.0.", "These licenses let afakt publish the programs and still license its own code under Apache-2.0.", "changed on main in cd438287a"],
+  ["dependencies-014", "rule", "Take a version with no known open vulnerability in the code that we use.", "Take a version with no known open vulnerability in the code that afakt uses.", "changed on main in cd438287a"],
+  ["dependencies-014", "reason", "Attackers read the same [advisories](https://osv.dev/) as we do.", "Attackers read the [advisories](https://osv.dev/) too.", "changed on main in cd438287a"],
+  ["dependencies-016", "reason", "[Tests on each change](https://github.com/ossf/scorecard/blob/c138c5e688a98b67da39a3bbd54c3289513d4f95/docs/checks.md#ci-tests) catch a fault before a release carries it to us.", "[Tests on each change](https://github.com/ossf/scorecard/blob/c138c5e688a98b67da39a3bbd54c3289513d4f95/docs/checks.md#ci-tests) catch a fault before a release brings it to afakt.", "changed on main in cd438287a"],
+  ["dependencies-017", "reason", "A release is a point that its makers chose, with notes and a number that scanners know.", "A release is a point that its makers chose. It has notes and a number that scanners know.", "changed on main in cd438287a"],
+  ["dependencies-019", "rule", "For secrets, cryptography, or hostile input, read the source of what we call at the version that we take, and say in the pull request what it showed.", "For secrets, cryptography, or hostile input, read the source of what afakt calls at the version that it takes, and say in the pull request what it showed.", "changed on main in cd438287a"],
+  ["dependencies-020", "rule", "State in the pull request how many packages and lines the dependency brings along, beside the lines of our own that it replaces.", "State in the pull request how many packages and lines the dependency brings along, beside the lines of afakt's own code that it replaces.", "changed on main in cd438287a"],
+  ["dependencies-021", "rule", "Import a dependency only where the import rules list it: in the adapter or driver that wraps it, or in the code written in it if it is a framework, such as Cobra or React.", "Import a dependency only where the import rules list it: in the adapter or driver that wraps it, or in the code written in it if it's a framework, such as Cobra or React.", "changed on main in cd438287a"],
+  ["dependencies-022", "rule", "Check a dependency against this page again when its project is archived, changes owner, ends the release line that we use, or goes a year without a release.", "Check a dependency against this page again when its project is archived, changes owner, ends the release line that afakt uses, or goes a year without a release.", "changed on main in cd438287a"],
+  ["dependencies-022", "reason", "A good choice can turn bad while our code stays the same.", "A good choice can turn bad while afakt's code stays the same.", "changed on main in cd438287a"],
+  ["fault-handling-008", "rule", "After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, the check is another try.", "After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, each check is one try, with a time limit.", "changed on main in c05f3bf48"],
+  ["fault-handling-024", "added", "", "Give each wait a limit, and a short fixed text that says what it waits for.", "changed on main in c05f3bf48"],
+  ["go-boundaries-003", "rule", "Forbid domain packages from importing `flag`, `os/exec`, `net`, `net/http`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm), and forbid direct filesystem or process calls in command leaves.", "Forbid domain packages from importing `flag`, `os/exec`, `net`, `net/http`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm).", "split into go-boundaries-008"],
+  ["go-boundaries-003", "reason", "Keeping I/O and framework imports out of domain and leaf packages preserves pure, testable logic.", "Keeping I/O and framework imports out of domain packages preserves pure, testable logic.", "split into go-boundaries-008"],
+  ["go-boundaries-006", "rule", "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, classifying every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists, and include all Go targets in `go_arch_lint_test`'s `srcs`.", "In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists.", "split into go-boundaries-010"],
+  ["go-boundaries-006", "reason", "Unclassified packages or implicit vendor access would bypass boundary enforcement.", "Unclassified packages would bypass boundary enforcement.", "split into go-boundaries-010"],
+  ["go-boundaries-007", "rule", "Place package fakes in `<pkg>/<pkg>test` beside the package under test, shared test harnesses in a shared test package (or the domain module's own test package), and binary integration tests in `test/e2e`. Mark test-helper targets `testonly = True` in Bazel and forbid production code from importing test helpers.", "Forbid production code from importing test helpers.", "split into go-boundaries-009"],
+  ["go-boundaries-007", "reason", "Isolating fakes prevents harnesses and fixtures from leaking into production binaries.", "Test harnesses and fixtures stay out of production binaries.", "split into go-boundaries-009"],
+  ["go-boundaries-007", "check", "testonly", "", "bazel build runs this analysis"],
+  ["go-boundaries-007", "check", "golangci_lint_test", "", "bazel build refuses the same import first"],
+  ["go-boundaries-007", "check", "go_arch_lint_test", "", "it can't tell a test from production code"],
+  ["go-boundaries-008", "added", "", "Forbid direct filesystem or process calls in command leaves.", "split from go-boundaries-003"],
+  ["go-boundaries-009", "added", "", "Place package fakes in `<pkg>/<pkg>test` beside the package under test, shared test harnesses in a shared test package (or the domain module's own test package), and binary integration tests in `test/e2e`. Mark test-helper targets `testonly = True` in Bazel.", "split from go-boundaries-007"],
+  ["go-boundaries-010", "added", "", "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, and include all Go targets in `go_arch_lint_test`'s `srcs`.", "split from go-boundaries-006"],
+  ["go-cli-006", "rule", "Copy into a command's options only the factory fields that the command uses, and pass domain code values instead of the factory.", "Pass domain code values instead of the factory.", "split into go-cli-011"],
+  ["go-cli-006", "reason", "The options show a command's dependencies, and domain code has no import of the command layer.", "Domain code has no import of the command layer.", "split into go-cli-011"],
+  ["go-cli-008", "rule", "Return errors from the runner to the shared exit function in `internal/cmdutil`, and call `os.Exit` and `fmt.Print*` from no command.", "Call `os.Exit` and `fmt.Print*` from no command.", "split into go-cli-012"],
+  ["go-cli-008", "reason", "One function maps each error to its exit class and writes each diagnostic once.", "One function writes each diagnostic once.", "split into go-cli-012"],
+  ["go-cli-009", "check", "docs/src/rules/engineering/go/testing.yaml", "", "the verification says what the linked section said"],
+  ["go-cli-010", "rule", "Put each binary's tree in `internal/cmd/<binary>/`, with its entry in `<binary>/`, its root in `root/`, its factory type in `factory/`, and one directory per command below them that mirrors the command path. Give each command directory the command word as typed, and give its package that word without hyphens.", "Put each binary's tree in `internal/cmd/<binary>/`. Its entry is in `<binary>/`, its root is in `root/`, and its factory type is in `factory/`. Below them, one directory per command mirrors the command path. Give each command directory the command word as typed.", "split into go-cli-013"],
+  ["go-cli-010", "reason", "A reader finds a command's code from its path, and a check can match each package to its directory.", "A reader finds a command's code from its path.", "split into go-cli-013"],
+  ["go-cli-011", "added", "", "Copy into a command's options only the factory fields that the command uses.", "split from go-cli-006"],
+  ["go-cli-012", "added", "", "Return errors from the runner to the shared exit function in `internal/cmdutil`.", "split from go-cli-008"],
+  ["go-cli-013", "added", "", "Give each command's package its command word without hyphens.", "split from go-cli-010"],
+  ["go-002", "rule", "Return wrapped errors with `%w` or structured error types carrying code, message, fix hint, and exit class, and call `os.Exit` from `main` alone.", "Return wrapped errors with `%w` or structured error types carrying code, message, fix hint, and exit class.", "split into go-013"],
+  ["go-002", "reason", "Preserving causes and exit classes lets callers act on failures without stopping tests or libraries.", "Preserving causes and exit classes lets callers act on failures.", "split into go-013"],
+  ["go-002", "check", "//:nogo", "", "none of its analyzers looks at how code returns an error"],
+  ["go-004", "rule", "Use the repository's pinned Go toolchain, `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, `golines` with max line length 120), and `go.mod` / `go.sum` pins.", "Format Go code with the `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, `golines` with max line length 120).", "split into go-014"],
+  ["go-004", "reason", "Pinned toolchains and formatters make builds reproducible and diffs free of style noise.", "Pinned formatters keep diffs free of style noise.", "split into go-014"],
+  ["go-004", "check", "golangci_fmt", "", "golangci_lint_test runs the same formatters"],
+  ["go-004", "check", "go_mod_tidy_test", "", "go-014 has the demand and cites it"],
+  ["go-004", "check", "go_mod_scan_test", "", "it runs on the rules module only, and go-014 has the demand"],
+  ["go-006", "rule", "Pass `golangci-lint` (default-all configuration), `govet` (`enable-all` with strict shadowing), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module. Apply the [Go security standard](docs/src/rules/engineering/go/security.yaml) to vulnerability scans.", "Pass `golangci-lint` (default-all configuration), `govet` (`enable-all` with strict shadowing), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module.", "go-security-009 has the demand for vulnerability scans"],
+  ["go-006", "reason", "Static analysis, dead-code elimination, and vulnerability scanning catch defects before review.", "Static analysis and the removal of dead code catch defects before review.", "go-security-009 has the demand for vulnerability scans"],
+  ["go-006", "check", "//:nogo", "", "cited as bazel build, which runs it"],
+  ["go-006", "check", "go_deadcode_test", "", "cited as the rules module's deadcode_test, the only one on this repository's code"],
+  ["go-008", "rule", "Cap each pull request at 400 added code lines and 1,500 added raw lines, and mark `go.sum` and generated files as `linguist-generated`. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count. The check trusts `linguist-generated` from the pull request itself. For that reason, a reviewer checks each new use.", "Cap each pull request at 400 added code lines and 1,500 added raw lines. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count.", "split into go-015"],
+  ["go-012", "check", "golangci_lint_test", "", "goheader has no template here, so it checks nothing"],
+  ["go-013", "added", "", "Call `os.Exit` from `main` alone.", "split from go-002"],
+  ["go-014", "added", "", "Use the repository's pinned Go toolchain and `go.mod` / `go.sum` pins.", "split from go-004"],
+  ["go-015", "added", "", "Mark `go.sum` and generated files as `linguist-generated`. The size check trusts `linguist-generated` from the pull request itself. For that reason, a reviewer checks each new use.", "split from go-008"],
+  ["go-layout-005", "check", "go_arch_lint_test", "", "it passes although three programs call other packages"],
+  ["go-observability-009", "check", "each service's test against a receiver fixture", "", "the inspection asks for the test"],
+  ["go-security-001", "rule", "Don't write a credential or key as a Go literal, including in tests. Read it through an injected resolver at the adapter that uses it.", "Don't write a credential or key as a Go literal, including in tests.", "split into go-security-011"],
+  ["go-security-003", "reason", "A bounded, typed decode rejects malformed or oversized input before any policy runs.", "A bounded, typed decode rejects input that's malformed or too large before any policy runs.", "changed on main in cd438287a"],
+  ["go-security-004", "check", "golangci_lint_test", "", "gosec reports each path from a variable, so it can't tell which ones to trust"],
+  ["go-security-007", "rule", "Give each outbound client a total timeout, Transport Layer Security (TLS) 1.2 or later, a fixed destination, and explicit redirect and proxy settings.", "Give each outbound client Transport Layer Security (TLS) 1.2 or later.", "split into go-security-012"],
+  ["go-security-007", "reason", "A stalled or redirected call can't reach a host the caller didn't choose.", "An older protocol can't keep a call private from others on the network.", "split into go-security-012"],
+  ["go-security-009", "check", "both tests where declared", "", "the inspection asks for both tests"],
+  ["go-security-010", "rule", "Don't import cryptographic building blocks (`crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/rc4`, `crypto/md5`, `crypto/sha1`, `crypto/hmac`, `crypto/hkdf`, `crypto/pbkdf2`, `crypto/rsa`, `crypto/dsa`, `crypto/ecdsa`, `crypto/ecdh`, `crypto/elliptic`, `crypto/ed25519`, `crypto/mlkem`, `golang.org/x/crypto`, `encoding/asn1`), `C`, or `unsafe` outside tests. Use a maintained library, or add the package to the list in `.golangci.yml` with a reason. `crypto/rand`, `crypto/sha256`, `crypto/tls`, and `crypto/x509` remain free for random names, checksums, and TLS configuration.", "Don't import cryptographic building blocks (`crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/rc4`, `crypto/md5`, `crypto/sha1`, `crypto/hmac`, `crypto/hkdf`, `crypto/pbkdf2`, `crypto/rsa`, `crypto/dsa`, `crypto/ecdsa`, `crypto/ecdh`, `crypto/elliptic`, `crypto/ed25519`, `crypto/mlkem`, `golang.org/x/crypto`, `encoding/asn1`), `C`, or `unsafe` outside tests. Use a maintained library, or add the package to the list in `.golangci.yml` with a reason. `crypto/rand`, `crypto/sha256`, `crypto/tls`, and `crypto/x509` remain free for random names, checksums, and the configuration of Transport Layer Security (TLS).", "spells out TLS, because Vale reads each rule by itself"],
+  ["go-security-010", "check", "golangci_lint_test", "", "crypto_imports_test reads the same list, and for every platform"],
+  ["go-security-011", "added", "", "Read a credential or key through an injected resolver at the adapter that uses it.", "split from go-security-001"],
+  ["go-security-012", "added", "", "Give each outbound client a total timeout, a fixed destination, and explicit redirect and proxy settings.", "split from go-security-007"],
+  ["go-testing-001", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#property-record-review", "", "the verification says what the section said"],
+  ["go-testing-002", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#safety-property-check", "", "the verification says what the section said"],
+  ["go-testing-003", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#bounded-liveness-check", "", "the verification says what the section said"],
+  ["go-testing-004", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#model-liveness-check", "", "the verification says what the section said"],
+  ["go-testing-005", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#go-test-checks", "", "the verification says what the section said"],
+  ["go-testing-006", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#go-test-checks", "", "the verification says what the section said"],
+  ["go-testing-007", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#go-test-checks", "", "the verification says what the section said"],
+  ["go-testing-008", "rule", "Keep condition coverage at 100% in `internal/domain`: tests of each package exercise both outcomes of each of its conditions. Run branch and condition coverage for other production packages whose tests can run without executable `runfiles`.", "Keep condition coverage at 100% in `internal/domain`: tests of each package exercise both outcomes of each of its conditions.", "split into go-testing-026"],
+  ["go-testing-008", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#domain-coverage-check", "", "the verification says what the section said"],
+  ["go-testing-008", "check", "internal/domain", "", "names the folder and not a check"],
+  ["go-testing-008", "check", "review", "", "go-testing-026 has the part for a reviewer"],
+  ["go-testing-009", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#linked-binary-check", "", "the verification says what the section said"],
+  ["go-testing-010", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#trace-replay-check", "", "the verification says what the section said"],
+  ["go-testing-012", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#real-boundary-check", "", "the verification says what the section said"],
+  ["go-testing-013", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#real-boundary-check", "", "the verification says what the section said"],
+  ["go-testing-016", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#shared-fake-check", "", "the verification says what the section said"],
+  ["go-testing-019", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#generated-fake-check", "", "the verification says what the section said"],
+  ["go-testing-020", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#virtual-time-check", "", "the verification says what the section said"],
+  ["go-testing-021", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#virtual-time-check", "", "the verification says what the section said"],
+  ["go-testing-022", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#real-boundary-check", "", "the verification says what the section said"],
+  ["go-testing-025", "rule", "Run at least 80% of the changed lines that can run in a test, where a change has ten or more. Mark a package that runs only in a VM once, in `.gitattributes`, with `-pr-coverage` and the reason. Leave out code that only a child process can run with `//coverage:ignore REASON`, never under `internal/domain`.", "Run at least 80% of the changed lines that can run in a test, where a change has ten or more.", "split into go-testing-027"],
+  ["go-testing-025", "check", "docs/src/content/docs/knowledge/engineering/guides/go-testing.md#changed-line-coverage", "", "the verification says what the section said"],
+  ["go-testing-026", "added", "", "Run branch and condition coverage for production packages outside `internal/domain` whose tests can run without executable `runfiles`.", "split from go-testing-008"],
+  ["go-testing-027", "added", "", "Mark a package that runs only in a VM once, in `.gitattributes`, with `-pr-coverage` and the reason. Leave out code that only a child process can run with `//coverage:ignore REASON`, never under `internal/domain`.", "split from go-testing-025"],
+  ["python-012", "reason", "Unit tests run quickly and give the same result each time.", "Unit tests are fast and give the same result each time.", "changed on main in cd438287a"],
+  ["security-001", "rule", "Store a credential as a reference (a secret file path or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation.", "Store a credential as a reference (a path to a secret file or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation.", "changed on main in cd438287a"],
+  ["shell-008", "rule", "Make an operator script that changes a host safe to run twice, and print each change it makes.", "Make an operator script that changes a host safe to run twice.", "split into shell-010"],
+  ["shell-008", "reason", "A rerun after a partial failure repairs the host, and the operator can see what changed.", "A rerun after a partial failure repairs the host.", "split into shell-010"],
+  ["shell-010", "added", "", "Print each change that an operator script makes to a host.", "split from shell-008"],
   ["standards-001", "rule", "Use the six section headings on this page in the same order.", "Use the six standard section headings (Purpose, Scope, Rules, How it's checked, Exceptions, Related) in the same order on any Markdown standard page.", "the page with the headings is gone"],
   ["standards-001", "check", "review", "", "programs judge the whole rule"],
   ["standards-002", "rule", "Assign each rule a unique ID in the form `<standard-id>-NNN`, where `NNN` is a three-digit number.", "Assign each rule a unique ID in the form `<topic>-NNN`, where `<topic>` is the file's path below its area with hyphens and `NNN` is a three-digit number.", "a rules file has no standard ID"],
-  ["standards-002", "check", "review", "", "programs judge the whole rule"],
   ["standards-003", "check", "@afakt_rules//docs:pytest_test", "", "it tests the checker on samples, and standards_docs_test runs the checker on the pages"],
   ["standards-005", "check", "review", "", "programs judge the whole rule"],
   ["standards-007", "rule", "Identify the check or review that verifies each rule in its `enforced_by` field.", "Identify how each rule is verified in its `verification` list: cite the program that checks it, or state what a reviewer inspects.", "a rules file has a verification list"],
@@ -50,7 +147,11 @@ export function destination(path) {
   return topic && topic !== "index" ? `docs/src/rules/${area}/${topic}.yaml` : undefined
 }
 
-const guide = yaml => `${KNOWLEDGE}/engineering/guides/${yaml.split("/").slice(4).join("-").replace(/yaml$/, "md")}`
+/** The guide for what a rules file has no place for, in the same area. */
+function guide(yaml) {
+  const [, , , area, ...topic] = yaml.split("/")
+  return `${KNOWLEDGE}/${area}/guides/${topic.join("-").replace(/yaml$/, "md")}`
+}
 
 /** What a link in the file `from` leads to: a repository path and the rest of the link. Links to other sites have none. */
 function resolve(url, from) {
@@ -94,16 +195,18 @@ export function canonical(text, from) {
   return show(parser.parse(text))
 }
 
-/** A standards page in parts: its fields, the nodes of each section, and the cells of each rule. */
+/** A standards page in parts: its fields, the nodes of each section, its HTML comments, and the cells of each rule. */
 function standard(text, path) {
   const [head, front] = /^---\n([\s\S]*?)\n---\n/.exec(text)
   const body = text.slice(head.length)
   const raw = nodes => nodes.length ? body.slice(nodes[0].position.start.offset, nodes.at(-1).position.end.offset) : ""
   const sections = {}
+  const comments = []
   let name = "Preface"
   for (const node of parser.parse(body).children) {
     if (node.type === "heading" && node.depth === 2) name = raw(node.children)
-    else if (node.type !== "html" && node.depth !== 1) (sections[name] ??= []).push(node)
+    else if (node.type === "html") comments.push(raw([node]))
+    else if (node.depth !== 1) (sections[name] ??= []).push(node)
   }
   const cells = row => row.children.map(cell => raw(cell.children).replaceAll("\\|", "|"))
   const isRules = node => node.type === "table" && cells(node.children[0]).join().replaceAll("`", "").toLowerCase() === COLUMNS
@@ -113,9 +216,10 @@ function standard(text, path) {
     ({ id: id.replaceAll("`", ""), level: level.replaceAll("`", ""), rule, reason, check }))
   if (new Set(rules.map(({ id }) => id)).size < rules.length) throw new Error(`${path}: repeats a rule ID`)
   const [, list = ""] = /Retired IDs \(never reused\)([\s\S]*?)(?:\n#|$)/.exec(raw(sections.Rules)) ?? []
-  const isRetired = node => /^\W*Retired IDs/.test(raw([node])) || raw([node]) === "None."
-  sections.Rules = sections.Rules.filter(node => !isRules(node) && !isRetired(node))
-  return { fields: parse(front), sections, rules, retired: list.match(/[a-z][a-z0-9-]*-\d{3}/g) ?? [], raw }
+  const startsRetired = node => /^\W*Retired IDs/.test(raw([node]))
+  const isRetired = (node, i, nodes) => startsRetired(node) || (i > 0 && startsRetired(nodes[i - 1]) && raw([node]) === "None.")
+  sections.Rules = sections.Rules.filter((node, i, nodes) => !isRules(node) && !isRetired(node, i, nodes))
+  return { fields: parse(front), sections, comments, rules, retired: list.match(/[a-z][a-z0-9-]*-\d{3}/g) ?? [], raw }
 }
 
 /** Each check in an `enforced_by` cell: a program, a link, `review`, or words that name something else. */
@@ -249,43 +353,58 @@ const redate = text => text.replace(/^---\n[\s\S]*?\n---\n/, front => /^updated:
   ? front.replace(/^updated:.*$/m, `updated: "${now.slice(0, 10)}"`)
   : front.replace(/^(generated:\n(?: .*\n)*? {2}at:).*$/m, (_, start) => `${start} "${now}"`))
 
+/** What a standards page becomes: its rules file, a guide if it needs one, and the text that has no place yet. */
+export function split(text, path, gone) {
+  const { fields, sections, comments, rules, retired, raw } = standard(text, path)
+  const yaml = destination(path)
+  const line = nodes => relink(raw(nodes).replace(/\s*\n\s*/g, " "), path, yaml, gone)
+  // A scope's list or table goes to the guide, with the sentence before it and everything after it.
+  const cut = sections.Scope.findIndex(node => node.type !== "paragraph" || raw([node]).endsWith(":"))
+  const breakdown = sections.Scope.splice(cut < 0 ? Infinity : cut)
+  const exceptions = sections.Exceptions.flatMap(node => node.type === "list" ? node.children.map(item => line(item.children)) : line([node]))
+    .filter(text => !/^(Otherwise )?this standard has no exceptions\.$|^No other exceptions apply\.$/i.test(text))
+  const rest = Object.entries({ Preface: sections.Preface, Scope: breakdown, Rules: sections.Rules, "How it's checked": sections["How it's checked"] })
+    .filter(([, nodes]) => nodes?.length)
+  const keepsGuide = rest.some(([, nodes]) => nodes.some(node => node.type !== "paragraph"))
+  const status = fields.status === "active" ? "approved" : fields.status
+  const shared = { title: fields.title.replace(/ standard$/, ""), description: fields.description }
+  const doc = new Document({
+    type: "Rules", ...shared, "x-afakt-id": newId(), "x-afakt-rules-status": status,
+    "x-afakt-scope": line(sections.Scope),
+    "x-afakt-rules": Object.fromEntries(rules.map(({ id, level, rule, reason }) =>
+      [id, { level, rule: relink(rule, path, yaml, gone), reason: relink(reason, path, yaml, gone), verification: [] }])),
+    ...retired.length && { "x-afakt-retired-rules": retired },
+    ...exceptions.length && { "x-afakt-exceptions": exceptions },
+    ...keepsGuide && { "x-afakt-relations": { "explained-by": [relative(dirname(yaml), guide(yaml))] } },
+  })
+  for (const { id, check } of rules) doc.getIn(["x-afakt-rules", id]).items.at(-1).key.commentBefore = ` was: ${check}`
+  const files = new Map([[yaml, `---\n${doc.toString({ lineWidth: 0 })}`]])
+  if (keepsGuide) {
+    const front = { type: "Guide", ...shared, "x-afakt-id": newId(), "x-afakt-guide-status": status,
+      generated: { by: "process:convert-rules", at: now, ...Array.isArray(fields.generated) && { "x-afakt-contributors": fields.generated } } }
+    const body = rest.map(([name, nodes]) => [`## ${name}`, ...nodes.map(node => raw([node]))].join("\n\n"))
+    files.set(guide(yaml), `---\n${stringify(front, { lineWidth: 0 }).replace(/\bat: (\S+Z)$/gm, 'at: "$1"')}---\n\n# ${shared.title}\n\n${relink([...comments, ...body].join("\n\n"), path, guide(yaml), gone)}\n`)
+  }
+  const purpose = raw(sections.Purpose ?? [])
+  const known = stems(fields.description)
+  const homeless = [
+    ...[...stems(purpose)].some(word => !known.has(word)) ? [["Purpose", purpose]] : [],
+    ...keepsGuide ? [] : [...comments.map(comment => ["a comment", comment]), ...rest.map(([name, nodes]) => [name, raw(nodes)])],
+  ]
+  return { files, homeless, count: rules.length }
+}
+
 function convert(topics) {
   const gone = new Set(topics.map(topic => FOLDERS.map(folder => `${folder}/${topic}.md`).find(existsSync) ?? topic))
   for (const path of gone) {
-    const { fields, sections, rules, retired, raw } = standard(read(path), path)
-    const yaml = destination(path)
-    const line = nodes => relink(raw(nodes).replace(/\s*\n\s*/g, " "), path, yaml, gone)
-    // A scope's list or table goes to the guide, with the sentence before it and everything after it.
-    const cut = sections.Scope.findIndex(node => node.type !== "paragraph" || raw([node]).endsWith(":"))
-    const breakdown = sections.Scope.splice(cut < 0 ? Infinity : cut)
-    const exceptions = sections.Exceptions.flatMap(node => node.type === "list" ? node.children.map(item => line(item.children)) : line([node]))
-      .filter(text => !/^(Otherwise )?this standard has no exceptions\.$|^No other exceptions apply\.$/i.test(text))
-    const rest = Object.entries({ Preface: sections.Preface, Scope: breakdown, Rules: sections.Rules, "How it's checked": sections["How it's checked"] })
-      .filter(([, nodes]) => nodes?.length)
-    const keepsGuide = rest.some(([, nodes]) => nodes.some(node => node.type !== "paragraph"))
-    const status = fields.status === "active" ? "approved" : fields.status
-    const shared = { title: fields.title.replace(/ standard$/, ""), description: fields.description }
-    const doc = new Document({
-      type: "Rules", ...shared, "x-afakt-id": newId(), "x-afakt-rules-status": status,
-      "x-afakt-scope": line(sections.Scope),
-      "x-afakt-rules": Object.fromEntries(rules.map(({ id, level, rule, reason }) =>
-        [id, { level, rule: relink(rule, path, yaml, gone), reason: relink(reason, path, yaml, gone), verification: [] }])),
-      ...retired.length && { "x-afakt-retired-rules": retired },
-      ...exceptions.length && { "x-afakt-exceptions": exceptions },
-      ...keepsGuide && { "x-afakt-relations": { "explained-by": [relative(dirname(yaml), guide(yaml))] } },
-    })
-    for (const { id, check } of rules) doc.getIn(["x-afakt-rules", id]).items.at(-1).key.commentBefore = ` was: ${check}`
-    mkdirSync(dirname(yaml), { recursive: true })
-    writeFileSync(yaml, `---\n${doc.toString({ lineWidth: 0 })}`)
-    console.log(`${path} -> ${yaml}: ${rules.length} rules`)
-    if (keepsGuide) {
-      const front = { type: "Guide", ...shared, "x-afakt-id": newId(), "x-afakt-guide-status": status,
-        generated: { by: "process:convert-rules", at: now, ...Array.isArray(fields.generated) && { "x-afakt-contributors": fields.generated } } }
-      const body = rest.map(([name, nodes]) => [`## ${name}`, ...nodes.map(node => raw([node]))].join("\n\n")).join("\n\n")
-      mkdirSync(dirname(guide(yaml)), { recursive: true })
-      writeFileSync(guide(yaml), `---\n${stringify(front, { lineWidth: 0 }).replace(/\bat: (\S+Z)$/gm, 'at: "$1"')}---\n\n# ${shared.title}\n\n${relink(body, path, guide(yaml), gone)}\n`)
-      console.log(`Wrote ${guide(yaml)}. Edit it, and fold what checks a rule into the rule's verification.`)
-    } else for (const [name, nodes] of rest) console.log(`Has no place yet, from ${name}:\n${raw(nodes)}`)
+    const { files, homeless, count } = split(read(path), path, gone)
+    console.log(`${path}: ${count} rules`)
+    for (const [file, text] of files) {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, text)
+      console.log(`Wrote ${file}.${file.endsWith(".md") ? " Edit it, and fold what checks a rule into the rule's verification." : ""}`)
+    }
+    for (const [name, text] of homeless) console.log(`Has no place yet, from ${name}:\n${text}`)
     rmSync(path)
     const folder = dirname(path)
     if (!FOLDERS.includes(folder) && !readdirSync(folder).some(file => file.endsWith(".md"))) rmSync(folder, { recursive: true })
