@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider
 
 import (
@@ -11,13 +13,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
+	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -53,8 +53,8 @@ func (handle *guest) exited(limit time.Duration) bool {
 
 // end signals the supervisor. It owns the VM and starts no process, so both go.
 func (handle *guest) end() error {
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
-		err := handle.signal(sig)
+	for _, stop := range []func(*os.Process) error{process.Terminate, (*os.Process).Kill} {
+		err := handle.signal(stop)
 		if handle.exited(termLimit) {
 			return nil
 		}
@@ -72,7 +72,7 @@ func (handle *guest) end() error {
 }
 
 // signal reaches the supervisor only while the records still name this guest's.
-func (handle *guest) signal(sig syscall.Signal) error {
+func (handle *guest) signal(stop func(*os.Process) error) error {
 	var record boot
 
 	data, _ := os.ReadFile(filepath.Join(handle.dir, "spec"))
@@ -93,40 +93,36 @@ func (handle *guest) signal(sig syscall.Signal) error {
 
 	// The handle names our own child exactly, even after its ID is reused.
 	if handle.child != nil {
-		_ = handle.child.Signal(sig) // It fails only once the child has ended.
+		_ = stop(handle.child) // It fails only once the child has ended.
 
 		return nil
 	}
 
+	return handle.signalRecorded(stop)
+}
+
+// signalRecorded reaches a supervisor that another process started.
+func (handle *guest) signalRecorded(stop func(*os.Process) error) error {
 	var pid int
 
-	data, _ = os.ReadFile(filepath.Join(handle.dir, processRecord))
+	data, _ := os.ReadFile(filepath.Join(handle.dir, processRecord))
 	_, _ = fmt.Sscan(string(data), &pid) // A bad record leaves no usable ID.
 
-	current, err := processIdentity(pid)
+	current, err := process.Identity(pid)
 	if err != nil || pid <= 1 || current != string(data) {
 		return workload.ErrStopped
 	}
 
-	_ = syscall.Kill(pid, sig)
-
-	return nil
-}
-
-// processIdentity tells a process apart from a later one with the same ID.
-func processIdentity(pid int) (string, error) {
-	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
-	if err != nil {
-		return "", errors.Join(err)
+	target, err := os.FindProcess(pid)
+	if err == nil {
+		_ = stop(target)
 	}
 
-	start := info.Proc.P_starttime
-
-	return fmt.Sprintf("%d %d.%06d", pid, start.Sec, start.Usec), nil
+	return errors.Join(err)
 }
 
 func recordProcess(dir string, pid int) error {
-	record, err := processIdentity(pid)
+	record, err := process.Identity(pid)
 	if err == nil {
 		err = os.WriteFile(filepath.Join(dir, processRecord), []byte(record), privateFile)
 	}

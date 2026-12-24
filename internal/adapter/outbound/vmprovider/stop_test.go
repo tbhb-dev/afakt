@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider //nolint:testpackage // Exercise the private stop fallback.
 
 import (
@@ -62,8 +64,8 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 	check(writeFence(filepath.Join(dir, fenceRecord), handle.owner))
 	check(recordProcess(dir, cmd.Process.Pid))
 
-	address := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"}
-	listener, err := net.ListenUnix("unix", address)
+	address := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: unixNet}
+	listener, err := net.ListenUnix(unixNet, address)
 	check(err)
 	t.Cleanup(func() { _ = listener.Close() })
 

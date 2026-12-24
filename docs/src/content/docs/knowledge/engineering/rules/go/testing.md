@@ -6,7 +6,7 @@ title: Go testing standard
 description: Specify what Go tests must show about safety and progress.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 # Go testing standard
@@ -32,7 +32,7 @@ Apply these rules to new and changed tests for the afakt command-line tool and i
 | `go-testing-005` | `must` | Run affected Go tests with the race-enabled `go_test` wrapper. | Concurrent accesses that reach the same state can expose data races. | [Go test checks](#go-test-checks) |
 | `go-testing-006` | `must` | Use `rapid` to generate inputs or event sequences for properties with a range of valid states. | Generated inputs exercise combinations that a fixed fixture can miss. | [Go test checks](#go-test-checks) |
 | `go-testing-007` | `must` | Give each external parser or decoder a native Go fuzz target with valid and malformed seeds checked into `testdata/fuzz`. | Affected tests run the seed corpus, and nightly fuzzing explores new inputs. | [Go test checks](#go-test-checks) |
-| `go-testing-008` | `must` | Keep condition coverage at 100% in `internal/domain`: tests of each package reach both outcomes of each of its conditions. Run branch and condition coverage for other production packages whose tests can run without executable `runfiles`. | Coverage reveals untested outcomes in the package. | [Domain coverage check](#domain-coverage-check) for `internal/domain`, pull request review elsewhere |
+| `go-testing-008` | `must` | Keep condition coverage at 100% in `internal/domain`: tests of each package exercise both outcomes of each of its conditions. Run branch and condition coverage for other production packages whose tests can run without executable `runfiles`. | Coverage reveals untested outcomes in the package. | [Domain coverage check](#domain-coverage-check) for `internal/domain`, pull request review elsewhere |
 | `go-testing-009` | `must` | Exercise the built command as a child process for each changed command-line contract. | A linked process exposes its actual argument handling, streams, and exit status. | [Linked binary check](#linked-binary-check) |
 | `go-testing-010` | `must` | Replay shared event traces through the production transition function and the model. | A shared trace can pinpoint where the code and model disagree. | [Trace replay check](#trace-replay-check) |
 | `go-testing-011` | `should` | Start with a cheap real dependency and introduce a fake for a slow, unsafe, or nondeterministic boundary or to trigger a specific failure. | A real dependency exercises behavior a fake might omit. | Pull request review (`prose-only`) |
@@ -83,7 +83,7 @@ Run generated cases and native fuzz seeds in Bazel tests. Keep reduced failures 
 
 CI runs the affected tests with `--config=cover` and then, where Go changes, `af pr coverage`, which lists each block that no test ran. Run both locally to see the same list.
 
-When the check fails, write a test for the listed blocks. A test binary that runs itself again as a child, and a program that a test starts, don't count yet. So a test may run a block that the list shows.
+When the check fails, write a test for the listed blocks. A test binary that runs itself again as a child, and a program that a test starts, don't count yet. For that reason, a test may run a block that the list still shows.
 
 For code that only a child process can run, such as the last step before `exec`, put `//coverage:ignore REASON` on the function or the block. Write it in the function's doc comment, at the end of the line that opens the function or block, or on the line above it. A `case` of a `switch` or `select` counts as a block. The lines that open and close a block still count, unless the whole block is on one line. The check fails on a marker without a reason, on a marker that belongs to no function or block, and on a marker under `internal/domain`. It lists each marker that the pull request adds or changes, for the reviewer to judge the reason.
 

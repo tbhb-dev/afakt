@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider //nolint:testpackage // Write the private folder records.
 
 import (
@@ -12,10 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 // localFolder makes the folder of the workload "one". The returned function
@@ -40,11 +41,11 @@ func localFolder(t *testing.T) (Provider, func()) {
 	dir := provider.Folder("one")
 	check(os.Mkdir(dir, privateDir))
 
-	//nolint:gosec // The owner lock is inside the test directory.
-	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
+	path := filepath.Join(dir, ownerLock)
+	check(files.Create(path))
+	lock, err := files.TryLock(path, files.Exclusive)
 	check(err)
 	t.Cleanup(func() { _ = lock.Close() })
-	check(unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB))
 
 	var record boot
 
@@ -54,7 +55,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
 
-	return provider, func() { check(unix.Flock(int(lock.Fd()), unix.LOCK_UN)) }
+	return provider, func() { check(lock.Unlock()) }
 }
 
 // Only a lost workload is discarded, and asking about one removes nothing.
@@ -69,9 +70,10 @@ func TestDiscard(t *testing.T) {
 
 	running, err := provider.Lost("one")
 	held := provider.DiscardLost("one")
+	specs, _, listErr := provider.Running()
 
-	if running || err != nil || !errors.Is(held, errHeld) {
-		t.Fatalf("running: %v, %v, %v", running, err, held)
+	if running || errors.Join(err, listErr) != nil || !errors.Is(held, errHeld) || len(specs) != 1 {
+		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
 	}
 
 	end()
@@ -85,7 +87,12 @@ func TestDiscard(t *testing.T) {
 		t.Fatalf("lost: %v, %v, %v", lost, err, statErr)
 	}
 
-	err = provider.DiscardLost("one")
+	// A reader holds the lock only for an instant, so a discard waits for it.
+	reader, readErr := files.TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
+
+	time.AfterFunc(2*retryDelay, func() { _ = reader.Unlock() })
+
+	err = errors.Join(readErr, provider.DiscardLost("one"))
 	_, unknown := provider.Lost("one")
 
 	_, logErr = os.Stat(log)

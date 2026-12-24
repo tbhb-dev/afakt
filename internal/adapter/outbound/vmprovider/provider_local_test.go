@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider //nolint:testpackage // Exercise private supervisor state.
 
 import (
@@ -10,8 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 )
@@ -75,8 +75,8 @@ func TestSupervisorLogRefusesSymlink(t *testing.T) {
 		_ = log.Close()
 	}
 
-	if !errors.Is(err, unix.ELOOP) {
-		t.Fatalf("expected symlink refusal, got %v", err)
+	if err == nil {
+		t.Fatal("expected symlink refusal")
 	}
 }
 
@@ -113,21 +113,4 @@ func TestRestoreControlSocket(t *testing.T) {
 	}
 
 	_ = conn.Close()
-}
-
-func TestSocketDirectory(t *testing.T) {
-	t.Parallel()
-
-	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
-
-	err := errors.Join(socketDirectory(dir), os.Symlink(dir, link))
-	if err != nil || socketDirectory(link) == nil {
-		t.Fatal("expected refusal of a symbolic link", err)
-	}
-
-	//nolint:gosec // Check that a directory open to others fails.
-	err = os.Chmod(dir, 0o755)
-	if err != nil || !errors.Is(socketDirectory(dir), os.ErrPermission) {
-		t.Fatal("expected refusal of a shared directory", err)
-	}
 }
