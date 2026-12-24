@@ -6,13 +6,18 @@
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
 import (
+	"context"
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -154,5 +159,128 @@ func TestStartAdopts(t *testing.T) {
 	_, err = os.Stat(handle.dir)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the folder stayed", err)
+	}
+}
+
+// Safety: whatever closes the owner lock leaves it free, even while a process
+// that was forked meanwhile still has a copy of the open file.
+func TestOwnerLockIsReleased(t *testing.T) {
+	t.Parallel()
+
+	for name, use := range map[string]func(Provider, *guest){
+		"reap": func(_ Provider, handle *guest) {
+			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
+			go handle.reap(new(exec.Cmd), handle.dir, lock) // Its supervisor is gone.
+			<-handle.done
+		},
+		"monitor": func(_ Provider, handle *guest) {
+			go handle.monitor(handle.dir)
+			<-handle.done
+		},
+		"watch": func(_ Provider, handle *guest) {
+			go handle.watch(handle.dir)
+			<-handle.done
+		},
+		"start": func(provider Provider, handle *guest) {
+			_ = provider.start(t.Context(), handle, new(boot).Spec)
+		},
+		"live supervisor": func(_ Provider, handle *guest) { _, _ = liveSupervisor(handle.dir) },
+		"lost":            func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
+		"adopt":           func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
+		"discard":         func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider, end := localFolder(t)
+			end()
+
+			// These keep the folder, so that each round finds it as it was.
+			dir := provider.Folder("one")
+
+			err := errors.Join(
+				os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile),
+				os.WriteFile(filepath.Join(dir, "spec"), []byte("unreadable"), privateFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			checkReleased(t, filepath.Join(dir, ownerLock), func() {
+				handle := new(guest)
+				handle.dir, handle.done = dir, make(chan struct{})
+				handle.owner.Generation = 1
+
+				use(provider, handle)
+			})
+		})
+	}
+}
+
+// checkReleased calls use until 20 calls had their lock file copied while they
+// ran. The lock has to be free after each call.
+func checkReleased(t *testing.T, path string, use func()) {
+	t.Helper()
+
+	var (
+		calls  atomic.Int64 // Odd while use runs.
+		copies = make(chan int)
+	)
+
+	go copyOpen(t.Context(), path, &calls, copies)
+
+	for seen := 0; seen < 20; {
+		calls.Add(1)
+		use()
+		calls.Add(1)
+
+		lock, err := files.TryLock(path, files.Exclusive)
+		if err != nil || lock == nil {
+			t.Fatalf("the lock isn't free after %d copies: %v", seen, err)
+
+			return // For the nil analyzer.
+		}
+
+		_ = lock.Unlock()
+
+		select {
+		case copied := <-copies:
+			_ = unix.Close(copied)
+			seen++
+		default:
+		}
+	}
+}
+
+// copyOpen looks for descriptors of the file at path in this process, and copies
+// each as a fork does. It sends a copy that it made during a single call.
+func copyOpen(ctx context.Context, path string, calls *atomic.Int64, copies chan<- int) {
+	var want, got unix.Stat_t
+
+	_ = unix.Stat(path, &want)
+	isWanted := func(fd int) bool {
+		return unix.Fstat(fd, &got) == nil && got.Dev == want.Dev && got.Ino == want.Ino
+	}
+
+	for fd := 0; ctx.Err() == nil; fd = (fd + 1) % 64 {
+		call := calls.Load()
+		if call%2 == 0 || !isWanted(fd) {
+			continue
+		}
+
+		// Close-on-exec, so that no other test's child gets the copy.
+		copied, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+		if err != nil {
+			continue
+		}
+
+		if isWanted(copied) && calls.Load() == call {
+			select {
+			case copies <- copied:
+				continue
+			case <-ctx.Done():
+			}
+		}
+
+		_ = unix.Close(copied)
 	}
 }

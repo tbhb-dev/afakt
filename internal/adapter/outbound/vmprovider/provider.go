@@ -35,7 +35,9 @@ const (
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
-	ownerLock   = "owner"
+	// Release this lock with Unlock. A close alone leaves it held while a process
+	// that was forked meanwhile still has the file.
+	ownerLock = "owner"
 )
 
 // Provider keeps one private control socket per workload generation.
@@ -191,7 +193,7 @@ func liveSupervisor(dir string) (bool, error) {
 		return live, errors.Join(err)
 	}
 
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Unlock() }()
 
 	// The owner lock proves no running guest still uses this base.
 	err = os.RemoveAll(filepath.Join(dir, bootDir))
@@ -492,7 +494,7 @@ func (handle *guest) monitor(dir string) {
 	if err == nil {
 		handle.removeFiles(dir)
 
-		_ = lock.Close()
+		_ = lock.Unlock()
 	}
 
 	close(handle.done)
@@ -506,7 +508,7 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock) {
 		handle.removeFiles(dir)
 	}
 
-	_ = lock.Close()
+	_ = lock.Unlock() // First, as in watch.
 
 	close(handle.done)
 }

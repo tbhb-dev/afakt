@@ -9,10 +9,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestBridgeDropsAbandonedOpens
-  TestDisconnect TestDisconnectBeforeStart TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
+  TestDisconnect TestDisconnectBeforeStart TestFailedFetchManagedRetry
+  TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
   TestKeychain TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestKeychainUnanswered
   TestMainProcess
-  TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
+  TestOwnerLockIsReleased TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize
   TestSuperviseEnds TestSuperviseEndsTheVM TestSupervisePausedGuest)
 status=0
