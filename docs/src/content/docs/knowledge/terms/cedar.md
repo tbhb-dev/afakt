@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-afakt plans to translate [network policy rules](../engineering/architecture/workloads/network-policies.md#cedar) into Cedar and check them in the supervisor for outbound connections. The [built-in deny list](built-in-deny-list.md) applies before Cedar can allow a connection. Workloads have no network egress today.
+afakt plans to translate [network policy rules](../engineering/architecture/workloads/network-policies.md#cedar) into Cedar and check them in the supervisor for outbound connections. The [built-in deny list](built-in-deny-list.md) applies before Cedar can allow a connection. The [solution strategy](../engineering/architecture/04-solution-strategy.md#technology-choices) also proposes Cedar for API admission. Workloads have no network egress today.
