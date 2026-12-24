@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "token",
+    srcs = [
+        "fsloc.go",
+        "position.go",
+        "stringer_gen.go",
+        "token.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/cue/token",
+    importpath = "cuelang.org/go/cue/token",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/internal/core/layer",
+        "//vendor/cuelang.org/go/internal/cueexperiment",
+    ],
+)
