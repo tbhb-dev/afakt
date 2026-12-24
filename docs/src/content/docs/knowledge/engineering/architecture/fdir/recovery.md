@@ -88,7 +88,7 @@ Automatic recovery can do harm by itself. It can restart something forever, or d
 
 At a limit, the fault manager raises an alarm, and the restriction stays. The count for the server's restart is in a file, because it has to still be there after that restart. Erlang's supervisors have [the same kind of limit](https://www.erlang.org/doc/system/sup_princ.html): after more restarts in a short time than they allow, they give up and hand the problem one level up.
 
-**Damage that's happening right now raises an alarm at once.** Recovery starts then too. How soon someone has to act on an alarm belongs to alarm management.
+**Damage that's happening right now raises an alarm at once.** Recovery starts then too. How soon someone has to act on an alarm belongs to [alarm management](../alarms/index.md#levels).
 
 ## Trying out a new action
 

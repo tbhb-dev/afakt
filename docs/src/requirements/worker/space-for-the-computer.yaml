@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mak76yaqeeda08zhx5d0nbb3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the disk for workloads has less than 10 GiB free
+  system: worker
+  shall: take no new workloads
+x-afakt-reason: The disks of workloads grow while they run, and other programs on the computer need space too.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  below-the-limit:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With one byte less than 10 GiB free on that disk, workloads don't start, even when another disk has space.
+  at-the-limit:
+    method: test
+    level: part
+    shows: With 10 GiB free, and not a byte more, a workload starts.

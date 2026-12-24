@@ -6,7 +6,7 @@ title: Naming standard
 description: Language-neutral rules for package, field, run, and ref names, including bans on catch-all and coined names.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -38,7 +38,7 @@ This standard applies to package, module, library, and Bazel target names, to fi
 | `naming-005` | `should` | Keep one field name for one concept across formats, changing only the case convention, as in `run_id` for a field and `AFAKT_RUN_ID` for an environment variable. | A reader can follow a value from a file to a log record to the environment by its name. | Pull request review |
 | `naming-006` | `must` | Write a run name in lowercase letters, digits, and hyphens, and give each run a unique name. | A run name is safe in a filename, a Git ref, a command line, and a log, and it identifies one run. | Pull request review |
 | `naming-007` | `must` | Use `agent/<run name>` as the Git branch of an agent run, with the run name unchanged. | A reader maps a branch to its run and a run to its branch without a lookup. | Pull request review |
-| `naming-008` | `must` | Use a term from the glossary or ordinary English for a concept, and don't coin a new term for a concept that already has a name. Add each retired coined term to the swap list. | Readers and agents use one word for one concept. A search finds every use. | Pull request review |
+| `naming-008` | `must` | Use a term from the [Terms index](/knowledge/terms/) or ordinary English for a concept, and don't coin a new term for a concept that already has a name. Add each retired coined term to the swap list. | Readers and agents use one word for one concept. A search finds every use. | Pull request review |
 | `naming-009` | `should` | Don't put a lifecycle word such as `new`, `old`, `temp`, `final`, or a version suffix in the name of a package, a field, a run, or a ref. | The name remains accurate after the thing it describes changes state. | Pull request review |
 
 ## How it's checked

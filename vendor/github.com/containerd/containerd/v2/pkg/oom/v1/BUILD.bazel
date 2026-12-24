@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "oom",
+    srcs = ["v1.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/oom/v1",
+    importpath = "github.com/containerd/containerd/v2/pkg/oom/v1",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/cgroups/v3/cgroup1",
+            "//vendor/github.com/containerd/containerd/api/events",
+            "//vendor/github.com/containerd/containerd/v2/core/events",
+            "//vendor/github.com/containerd/containerd/v2/core/runtime",
+            "//vendor/github.com/containerd/containerd/v2/pkg/oom",
+            "//vendor/github.com/containerd/containerd/v2/pkg/sys",
+            "//vendor/github.com/containerd/log",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/cgroups/v3/cgroup1",
+            "//vendor/github.com/containerd/containerd/api/events",
+            "//vendor/github.com/containerd/containerd/v2/core/events",
+            "//vendor/github.com/containerd/containerd/v2/core/runtime",
+            "//vendor/github.com/containerd/containerd/v2/pkg/oom",
+            "//vendor/github.com/containerd/containerd/v2/pkg/sys",
+            "//vendor/github.com/containerd/log",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)

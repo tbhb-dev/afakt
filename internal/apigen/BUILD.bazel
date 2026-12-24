@@ -11,7 +11,7 @@ go_library(
     srcs = ["apigen.go"],
     importpath = "go.tbhb.dev/afakt/internal/apigen",
     visibility = ["//:__subpackages__"],
-    deps = ["//vendor/github.com/santhosh-tekuri/jsonschema/v6:jsonschema"],
+    deps = ["//vendor/github.com/google/jsonschema-go/jsonschema"],
 )
 
 go_test(
@@ -24,7 +24,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":apigen",
-        "//vendor/github.com/santhosh-tekuri/jsonschema/v6:jsonschema",
+        "//vendor/github.com/google/jsonschema-go/jsonschema",
     ],
 )
 

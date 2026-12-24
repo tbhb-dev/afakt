@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26k0f558yyzns4r851ds
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T03:58:53Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -34,7 +34,7 @@ The server connects to PostgreSQL before it does anything else that shows. Somet
 
 ## Effect
 
-For a minute, the server's process runs, but it isn't listening and shows nothing. Then it ends. Severity is 2 because a person has to fix the database and start the server again.
+For a minute, the server's process runs, but it isn't listening and doesn't show anything. Then it ends. Severity is 2 because a person has to fix the database and start the server again.
 
 ## Cause
 

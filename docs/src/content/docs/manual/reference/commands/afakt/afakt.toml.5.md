@@ -7,7 +7,7 @@ sidebar:
 description: The configuration files that the afakt server and worker read.
 tags: [afakt, cli, configuration]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -49,7 +49,7 @@ An unknown key is an error, and so is a value of the wrong type.
 
 ## Files
 
-On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations through its known-folder API. A required lookup that fails reports the folder name. A service that skips these files does not look up their known folders. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`. The Windows worker installer makes the system file readable by all local users. Keep credentials out of it.
+On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations through its known-folder API. If a required lookup fails, `afakt` reports the folder name. A service that skips these files doesn't look up their known folders. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`. The Windows worker installer makes the system file readable by all local users. Keep credentials out of it.
 
 `/Library/Application Support/dev.afakt/config.toml`
 : The system file on macOS.
@@ -58,7 +58,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 : The user file on macOS. Reading this layer requires an absolute `HOME`. On a Mac, afakt ignores all `XDG_*` variables.
 
 `/etc/xdg/afakt/config.toml`
-: The default system file on Linux. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`.
+: The default system file on Linux. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. A key comes from the first directory that supplies it. With no absolute entries, it uses `/etc/xdg`.
 
 `~/.config/afakt/config.toml`
 : The user file on Linux. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
@@ -94,7 +94,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 ## The storage table
 
 `assets`
-: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_STORAGE_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services need no default workload data folder. Windows workload commands do not use it yet.
+: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. On macOS, this key doesn't move that database, which is in `~/Library/Application Support/dev.afakt/run/server.db`. Only `AFAKT_STORAGE_ASSETS` moves it. [afakt-server-start(1)](afakt-server-start.1.md#files) says how to delete it. `AFAKT_STORAGE_ASSETS` takes precedence over this key. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services don't need a default folder for workload data, and Windows workload commands don't use the one you set yet.
 
 ## The server table
 

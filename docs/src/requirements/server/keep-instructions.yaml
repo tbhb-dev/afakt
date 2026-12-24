@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mak76y9pe08shvehdtrkd10v
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the server can't save the prompt or a file of a launch request
+  system: server
+  shall: refuse the request with an error that says to try again
+x-afakt-reason: A job that starts without its instructions can give a convincing answer to the wrong question.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/say-it-and-get-it-built.yaml"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  last-file-fails:
+    method: test
+    level: part
+    shows: When the server fails to store the last file, the caller gets the error, without a launch in the queue.
+  prompt-fails:
+    method: test
+    level: part
+    shows: When the server fails to store the prompt, the caller gets the error, without a launch in the queue.

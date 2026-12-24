@@ -19,7 +19,7 @@ These pages describe how afakt handles [faults](/knowledge/engineering/faults/) 
 
 ## The whole in five minutes
 
-![Inside afakt server, the secrets service, the workloads service, and the LLM gateway run and send reports to the fault manager. Workload supervisors on other computers send theirs over their connection to the server. Before new work, each part of the server has to find out from the fault manager whether it may start. The fault manager tells the parts of the server, and the supervisors and workers, to recover. It reads the fault catalog and writes a history to the database. Safe mode stays in a file that it keeps. It also raises alarms. They go to an agent first, and then to a person.](./overview.d2)
+![Inside afakt server, the secrets service, the workloads service, and the LLM gateway run and send reports to the fault manager. Workload supervisors on other computers send theirs over their connection to the server. Before new work, each part of the server has to find out from the fault manager whether it may start. The fault manager tells the parts of the server, and the supervisors and workers, to recover. It reads the fault catalog and writes a history to the database. Safe mode stays in a file that it keeps. It also raises alarms. They go to an agent, and to a person if the agent can't finish. If they're urgent, both get them at once.](./overview.d2)
 
 - **A subsystem handles its own faults first,** within a fixed number of tries and a time limit. The [fault handling standard](../../rules/fault-handling.md) has the rules.
 - **It [reports](reports.md) each one,** even if it fixed it. A report says what's wrong and what the subsystem can't do now. It doesn't say what others should do.
@@ -32,7 +32,7 @@ These pages describe how afakt handles [faults](/knowledge/engineering/faults/) 
 - **[Safe mode](responses.md#safe-mode) stops all new work.** afakt can start it by itself, but only a person can end it.
 - **The [watchdog](watchdog.md) watches the server itself.** It's a separate program, `afakt-watchdog`, that notices when the server hangs.
 - **The [observer](observer.md) watches the server's computer** from another one. It's a program too, `afakt-observer`.
-- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent first, and then to a person. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to alarm management, which has no design yet.
+- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent, and to a person if the agent can't finish. In [five urgent cases](../alarms/index.md#levels), both get it at once. An alarm from the observer goes only to a person, because an agent can do little for a computer that's off. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to [alarm management](../alarms/index.md).
 
 ## An example
 
@@ -67,7 +67,7 @@ Decisions exist only for these points. Everything else on these pages is a propo
 - The server has a subsystem that collects fault reports, and decides on responses that affect more than one subsystem.
 - The other subsystems must all use one standard interface to it.
 - A standard says how a subsystem handles faults inside itself.
-- Alarms go to an agent first, and then to a person.
+- Alarms go to an agent, and to a person if the agent can't finish. In five urgent cases, both get them at once.
 - afakt tries to fix a fault by itself first, when that's possible.
 - There's a safe mode. Only a person can end it.
 - New work needs a permit from the fault manager, and code that forgets to ask doesn't compile.

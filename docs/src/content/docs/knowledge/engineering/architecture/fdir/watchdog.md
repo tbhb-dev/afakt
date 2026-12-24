@@ -98,7 +98,7 @@ A person gets the alarm at the same moment, even if no agent can start.
 
 ## Its alarm
 
-The alarm can't lead through the server. How it's delivered belongs to alarm management, which has no design yet.
+The alarm can't lead through the server. [Alarm delivery](../alarms/delivery.md) describes that way.
 
 ## Planned stops
 

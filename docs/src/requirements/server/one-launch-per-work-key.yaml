@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mak76y9wed8t0qsmjrtwf3d8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a project already has a launch with the same work key that hasn't ended
+  system: server
+  shall: refuse the second launch as a duplicate
+x-afakt-reason: Callers don't know about each other, and doing the same change twice costs twice as much.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/decide-spending.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  same-moment:
+    method: test
+    level: whole
+    shows: Of two requests at the same moment with one work key, one starts a launch. The other gets a refusal with the ID of that launch.
+  queued:
+    method: test
+    level: part
+    shows: While the first launch waits in the queue, a second one with its work key gets the refusal.
