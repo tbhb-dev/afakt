@@ -29,6 +29,7 @@ type localWorkloads struct {
 	image string
 	args  []string
 	input bool
+	err   error
 }
 
 func (local *localWorkloads) Create(
@@ -44,7 +45,7 @@ func (local *localWorkloads) Run(
 ) (int, error) {
 	local.id, local.image, local.args = exampleID, image, command
 
-	return 0, nil
+	return 0, local.err
 }
 
 func (local *localWorkloads) Exec(
@@ -84,7 +85,7 @@ func (local *localWorkloads) View(_ context.Context, id string) (workload.LocalV
 
 	var view workload.LocalView
 
-	return view, nil
+	return view, local.err
 }
 
 type localWorkloadCase struct {
