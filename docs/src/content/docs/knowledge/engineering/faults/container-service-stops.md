@@ -5,8 +5,8 @@ description: The program that starts each command in the guest ends, and no comm
 x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -23,7 +23,7 @@ x-afakt-code:
   - file: internal/guest/runtime/container_linux.go
     names: [runJob, Signal]
   - file: internal/guest/runtime/exec_linux.go
-    names: [startCommand]
+    names: [startCommand, awaitCommand]
 ---
 
 # A workload's container service stops
@@ -36,7 +36,7 @@ In the guest, a program called containerd starts each command. The guest starts 
 
 ## Effect
 
-Every `exec` and `shell` fails until someone deletes the workload. A new `run` needs the service during boot and signal delivery to a running main process needs it too. `/workspace` is intact, but commands can't read it. Severity is 3 because the workload needs repair, and there's no way in to repair it.
+Every new `exec` and `shell` fails until someone deletes the workload. An `exec` that was running returns 255 after about a second. Its command may still run. When the main process of `run` ends later, `run` returns 255 and not the real status. A new `run` needs the service during boot and signal delivery to a running main process needs it too. `/workspace` is intact, but commands can't read it. Severity is 3 because the workload needs repair, and there's no way in to repair it.
 
 ## Cause
 
@@ -48,7 +48,7 @@ None.
 
 ## Detection
 
-Each command fails with an error from the guest, and `exec` and `shell` exit with status 1. The health check still passes, because it doesn't ask containerd.
+Each new command fails with an error from the guest, and `exec` and `shell` exit with status 1. A command that was already running gets status 255, without an error. The health check still passes, because it doesn't ask containerd.
 
 ## Handling
 

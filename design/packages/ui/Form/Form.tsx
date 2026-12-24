@@ -11,10 +11,15 @@ export function Form({
   disabled,
   loading,
 }: {
+  /** The label of the title field. */
   label: string
+  /** The title to start with. */
   initial?: string
+  /** Marks the title as one that already exists. */
   invalid?: boolean
+  /** Turns off the fields and the button. */
   disabled?: boolean
+  /** Shows that the issue is saving, and turns off the fields and the button. */
   loading?: boolean
 }) {
   return (

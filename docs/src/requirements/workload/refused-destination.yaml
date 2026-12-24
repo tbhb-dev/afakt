@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maka348reysakcjebm7f3eqs
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: afakt refuses a connection of a program in a workload
+  if: a rule refuses a connection of a program in a workload
   system: workload
-  shall: let programs inside read which destination afakt refused
+  shall: let that program find out which destination afakt refused
 x-afakt-reason: A refusal that looks like a broken site makes an agent try again and again. With the reason, it can take another way or ask for access.
 x-afakt-relations:
   derived-from:
@@ -17,4 +17,12 @@ x-afakt-verification:
   refused-site:
     method: test
     level: whole
-    shows: After a program connects to a site that isn't allowed, a command in the workload prints the name of the site and that afakt refused it.
+    shows: After a program connects to a site that isn't allowed, it can find out that afakt refused this site.
+  private-address:
+    method: test
+    level: whole
+    shows: A program gets the same answer for a name that resolves to a private address as for a name that doesn't exist.
+  other-programs:
+    method: test
+    level: whole
+    shows: A second program in the workload can't find out which site the first one asked for.

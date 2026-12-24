@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26g2eapaf555azdtd3j5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:58:53Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -49,16 +49,17 @@ The server refuses to start while the mark is there, even after someone fixes th
 Reproduced with the real store or server:
 
 - The disk filled up while the server was making a new `server.db`.
-- A second server started at the same moment on the same new `server.db`. At `16c05a521`, 30 rounds of two concurrent opens with the store code left 6 databases unusable. In 14 rounds a start failed. With the real server, 1 of 6 rounds left the database unusable.
 - PostgreSQL refused a step, because a table with that name was already there.
 
 On SQLite, killing the server during a step should do the same, but nobody has tried it. How often any of these happen is a guess.
 
 ## Prevention
 
-If a step fails, the database undoes the whole step. The tables are then as they were. On PostgreSQL, servers that start together take turns, and a server that stops partway doesn't leave anything behind. On SQLite, neither is true.
+If a step fails, the database undoes the whole step. The tables are then as they were. On PostgreSQL, a server that stops partway doesn't leave anything behind. On SQLite, the mark stays.
 
-Both stores have tests for a failed migration. The test for concurrent opens covers PostgreSQL alone. SQLite's migration lock belongs to the driver instance in one process.
+Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. The servers then take turns.
+
+Both stores have tests for a failed migration and for the server's lock.
 
 ## Detection
 
@@ -76,4 +77,4 @@ If nothing in the database matters, stop the servers that use it, move `server.d
 
 ### Not built yet
 
-The plan is that servers on SQLite take turns too, and that the error there has a step that someone can follow.
+The plan is that the error on SQLite has a step that someone can follow.

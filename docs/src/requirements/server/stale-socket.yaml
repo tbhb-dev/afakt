@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01make6jv7fz3r391b4dw768f9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the file of the server's socket exists and no program answers on it
+  system: server
+  shall: replace the file and start
+x-afakt-reason: A crash or a power loss leaves the file behind, and the server should come back without a person.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  after-a-kill:
+    method: test
+    level: part
+    shows: After a `SIGKILL` to the server, the next one starts and answers on the socket.
+  in-use:
+    method: test
+    level: part
+    shows: While one server answers on the socket, a second one refuses to start, and the first one still answers.
+  another-file:
+    method: test
+    level: part
+    shows: When an ordinary file is at the path of the socket, the server refuses to start, and the file is still there.

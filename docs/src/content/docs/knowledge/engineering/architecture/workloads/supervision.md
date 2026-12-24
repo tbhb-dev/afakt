@@ -359,7 +359,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them.
-- **A guest that doesn't answer for 5 seconds** loses its connection, and the supervisor then stops the virtual machine (tbhb-dev/afakt#627). The guest can't connect again.
+- **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it.
 - **The host doesn't store logs.** Output stays in the guest.
 - **The virtual machine and its supervisor run on** after the workload's command has ended. A record of the end doesn't exist, and neither does `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.

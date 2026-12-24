@@ -9,7 +9,7 @@ import '../Designed/Designed.css'
 import './DataTable.css'
 
 type Entry = { id: string }
-type Field<T> = {
+export type Field<T> = {
   id: string
   label: string
   width: number
@@ -32,11 +32,17 @@ const compare = new Intl.Collator('en', { numeric: true }).compare
 export function DataTable<T extends Entry>({
   records, columns, label, snapshot, stale = false, density = 'standard',
 }: {
+  /** The rows. Each one needs a unique `id`. */
   records: T[]
+  /** The columns, in order. The first one names the row and sorts the table at the start. `width` is in pixels, `value` returns what to sort and filter by, and `render` returns the cell when it isn't that value. */
   columns: Field<T>[]
+  /** What the rows are, in lower case and plural, such as `runs`. It names the table and its filter. */
   label: string
+  /** When the rows were read, in ISO 8601 format. */
   snapshot: string
+  /** Shows `snapshot` as the last good time of stale rows. */
   stale?: boolean
+  /** The height of the rows. */
   density?: 'compact' | 'standard' | 'relaxed'
 }) {
   const [sort, setSort] = React.useState<SortDescriptor>({
