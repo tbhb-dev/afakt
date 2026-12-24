@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -19,12 +20,16 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-// A person has 30 seconds to answer a prompt for a secret.
-const maxView = 35 * time.Second
+const (
+	// A person has 30 seconds to answer a prompt for a secret.
+	maxView       = 35 * time.Second
+	secretIDField = "secret_id"
+)
 
 // LLMProfileService manages LLM profiles. Only Get can wait for a person.
 type LLMProfileService interface {
 	Create(ctx context.Context, projectID, provider, name, secretID string) (llmprofile.View, error)
+	List(ctx context.Context, projectID, secretID string) ([]llmprofile.View, error)
 	Get(ctx context.Context, projectID string, key llmprofile.Lookup) (llmprofile.View, error)
 }
 
@@ -38,7 +43,7 @@ type profileError struct {
 func (e *profileError) Error() string { return e.failed + " (the cause may hold private data)" }
 func (e *profileError) Unwrap() error { return e.cause }
 
-// RegisterLLMProfiles adds the routes that create and read LLM profiles, for the same
+// RegisterLLMProfiles adds the routes that create, list, and view LLM profiles, for the same
 // callers as RegisterSecrets. The end of ctx also ends a wait for a person.
 func RegisterLLMProfiles(
 	ctx context.Context, mux *http.ServeMux, log *slog.Logger,
@@ -51,6 +56,7 @@ func RegisterLLMProfiles(
 
 	handle := secretRoutes(mux, log, uid)
 	handle("POST /api/v1/llm-profiles", createProfile(checker, projectID, service))
+	handle("GET /api/v1/llm-profiles", listProfiles(projectID, service))
 	handle("GET /api/v1/llm-profiles/{ref}", viewProfile(ctx, projectID, service))
 
 	return nil
@@ -74,7 +80,7 @@ func createProfile(
 
 		id, err := typeid.Parse("secret", asked.SecretId)
 		if err != nil {
-			return 0, nil, &profileError{"read secret ID", "secret_id", errInvalidRequest}
+			return 0, nil, &profileError{"read secret ID", secretIDField, errInvalidRequest}
 		}
 
 		view, err := service.Create(request.Context(), projectID, asked.Provider, asked.Name, id)
@@ -87,6 +93,48 @@ func createProfile(
 
 		return http.StatusCreated, profileBody(view), nil
 	}
+}
+
+func listProfiles(projectID string, service LLMProfileService) secretHandler {
+	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
+		id, err := secretFilter(request.URL.RawQuery)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		views, err := service.List(request.Context(), projectID, id)
+		if err != nil {
+			return 0, nil, &profileError{"list LLM profiles", "", err}
+		}
+
+		body := serverv1.LLMProfileList{Profiles: make([]serverv1.LLMProfile, 0, len(views))}
+		for _, view := range views {
+			body.Profiles = append(body.Profiles, profileBody(view))
+		}
+
+		return http.StatusOK, body, nil
+	}
+}
+
+// secretFilter returns the ID of the secret whose profiles a query asks for. An empty
+// one means all profiles.
+func secretFilter(rawQuery string) (string, error) {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return "", errInvalidRequest
+	}
+
+	given := query[secretIDField]
+	if len(given) == 0 || len(given) == 1 && given[0] == "" {
+		return "", nil
+	}
+
+	id, err := typeid.Parse("secret", given[0])
+	if err != nil || len(given) > 1 {
+		return "", &profileError{"read secret ID", secretIDField, errInvalidRequest}
+	}
+
+	return id, nil
 }
 
 func viewProfile(ctx context.Context, projectID string, service LLMProfileService) secretHandler {
@@ -140,7 +188,7 @@ func wrongField(err error) string {
 	case errors.Is(err, llmprofile.ErrInvalidName):
 		return "name"
 	case errors.Is(err, llmprofile.ErrSecretTypeMismatch), errors.Is(err, secret.ErrNotFound):
-		return "secret_id"
+		return secretIDField
 	}
 
 	return ""

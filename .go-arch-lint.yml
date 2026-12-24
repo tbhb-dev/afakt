@@ -72,6 +72,9 @@ components:
   afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
   workload_entry: {in: internal/cmd/afakt-workload/afakt-workload}
+  cmd_watchdog: {in: cmd/afakt-watchdog}
+  watchdog_entry: {in: internal/cmd/afakt-watchdog/afakt-watchdog}
+  watchdog_e2e: {in: test/e2e/afakt-watchdog}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
@@ -122,6 +125,8 @@ components:
   driver_programs: {in: internal/driver/programs}
   driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
+  driver_service: {in: internal/driver/service}
+  driver_service_host: {in: internal/driver/service/host}
   driver_diskspace: {in: internal/driver/diskspace}
   driver_diskspace_host: {in: internal/driver/diskspace/host}
   driver_linux_diskspace: {in: internal/driver/linux/diskspace}
@@ -232,6 +237,7 @@ vendors:
   jwt: {in: github.com/golang-jwt/jwt/v5}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
+  rapid: {in: pgregory.net/rapid}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -290,7 +296,7 @@ deps:
   bundle_e2e: {mayDependOn: [s_files, s_program]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
-  domain: {mayDependOn: [domain]}
+  domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
@@ -340,6 +346,8 @@ deps:
   driver_programs_host:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
+  driver_service: {mayDependOn: [driver_service]}
+  driver_service_host: {mayDependOn: [driver_service]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
@@ -413,6 +421,9 @@ deps:
 
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
+  cmd_watchdog: {mayDependOn: [watchdog_entry]}
+  watchdog_entry: {mayDependOn: [boot_watchdog, s_program, watchdog_entry]}
+  watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}

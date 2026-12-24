@@ -1,0 +1,18 @@
+---
+type: Rules
+title: Commit identity
+description: Allowed commit identities and required agent identity trailers.
+x-afakt-id: 01mamewh8cfm184jd98p2m85hs
+x-afakt-rules-status: approved
+x-afakt-scope: Commits checked by the identity rule.
+x-afakt-rules:
+  commit-identity-001:
+    level: must
+    rule: Use an allowed author and committer pair.
+    reason: Reviewers can trace who produced the change.
+    verification:
+      - method: inspection
+        shows: For the commits of the pull request, `git log --no-merges --format='%an <%ae> -> %cn <%ce>'` prints only lines that `ALLOWED_PAIRS` in `rules/lint/private/commit_identity.bzl` has.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/commit-identity.md

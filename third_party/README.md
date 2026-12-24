@@ -24,6 +24,9 @@ Builds of the daemon leave out its Kubernetes, `btrfs`, `devmapper`, and `zfs`
 plugins, which the guest doesn't use. Gazelle ignores the build tags for that.
 For this reason, the script excludes the plugins' files too.
 
+`pgregory.net/rapid` is for tests only. The script marks its target `testonly`,
+so Bazel refuses to build a program that depends on it.
+
 The tools build tag in `analyzers.go` keeps the three `nogo` plugins in
 the root module when Go tidies and vendors it. The plugins use the same
 `x/tools` packages as the Bazel analyzer driver so Go sees identical types.

@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "rules",
-    srcs = ["rules.go"],
+    srcs = [
+        "rules.go",
+        "schema.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/kblint/rules",
     visibility = ["//:__subpackages__"],
     deps = [
