@@ -41,9 +41,11 @@ x-afakt-rules:
     verification:
       - method: test
         program: bazel test
-        shows: For each story in `design/packages`, `axe` doesn't find a violation of the Web Content Accessibility Guidelines (WCAG) 2.2, level A or AA, in what the story first renders inside its own container.
+        shows: For each story in `design/packages` that a Bazel target lists, `axe` doesn't find a violation of the Web Content Accessibility Guidelines (WCAG) 2.2, level A or AA, in what the story first renders inside its own container.
       - method: inspection
         shows: For each story that a change touches, Storybook's accessibility panel doesn't list a violation of color contrast, or one in what appears after a click, such as a popover, menu, or dialog.
+      - method: inspection
+        shows: The `srcs` of the test target in the folder's `BUILD.bazel` list each story file that the change adds.
   typescript-testing-007:
     level: must
     rule: Run unit tests with 100% branch, line, function, and statement coverage.
@@ -53,7 +55,7 @@ x-afakt-rules:
         program: "@afakt_rules_storybook//tests:build_output_test"
         shows: The unit tests of `build_output.mjs` in the Storybook module run all its branches, lines, functions, and statements.
       - method: inspection
-        shows: In every other project, a `vitest_test` runs the unit tests, and its launcher fails the run if one of the four measures is below 100%.
+        shows: For the rest of the Storybook module, such as `resolve_hooks.mjs`, and in every other project, a `vitest_test` runs the unit tests, and its launcher fails the run if one of the four measures is below 100%.
   typescript-testing-008:
     level: must
     rule: Run a test that needs the Worker runtime under `@cloudflare/vitest-plugin` with Istanbul coverage.

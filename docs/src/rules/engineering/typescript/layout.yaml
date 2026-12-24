@@ -19,7 +19,7 @@ x-afakt-rules:
     reason: Readers and build rules find source in the same place in each project. [TypeScript](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html)
     verification:
       - method: inspection
-        shows: A handwritten module outside `src/` is only there because a tool looks for it in the project's root folder, as Astro does for `astro.config.mjs`.
+        shows: Every handwritten source file that a change adds or edits is below its project's `src/` folder.
   typescript-layout-003:
     level: must
     rule: Expose a shared package only through the `exports` field of its `package.json`.
