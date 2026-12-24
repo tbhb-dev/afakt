@@ -35,6 +35,8 @@ x-afakt-rules:
       - method: test
         program: //test/e2e/afakt:afakt_test
         shows: Started as the server and as the worker, the built `afakt` exits with status 0 after SIGTERM.
+      - method: inspection
+        shows: An invalid setting, a port that's taken, an error while serving, and a shutdown that runs out of time each reach the exit function as an error, and the status isn't 0.
   go-service-005:
     level: must
     rule: On cancellation, fail readiness, call `http.Server.Shutdown` with a bounded timeout, wait for workers to return, then close stores and flush telemetry in that order.

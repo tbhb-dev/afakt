@@ -76,7 +76,7 @@ x-afakt-rules:
     reason: A shared trace can pinpoint where the code and model disagree.
     verification:
       - method: inspection
-        shows: One test sends a recorded trace through the production transition function and the model, and compares their state and effects after each event.
+        shows: One test, whose result Bazel can cache, sends a recorded trace through the production transition function and the model, and compares their state and effects after each event.
   go-testing-011:
     level: should
     rule: Start with a cheap real dependency and introduce a fake for a slow, unsafe, or nondeterministic boundary or to trigger a specific failure.
@@ -139,7 +139,7 @@ x-afakt-rules:
     reason: Go tools can use the checked-in copy, and comparison with fresh output catches drift.
     verification:
       - method: inspection
-        shows: A Bazel test runs the pinned generator and finds the same content as in the copy that's checked in.
+        shows: A Bazel test with a result that Bazel can cache runs the pinned generator and finds the same content as in the copy that's checked in.
   go-testing-020:
     level: must
     rule: Use `testing/synctest.Test` for in-process tests of deadlines, retries, and goroutine coordination.
@@ -192,7 +192,7 @@ x-afakt-rules:
     reason: Coverage reveals untested outcomes in the package.
     verification:
       - method: inspection
-        shows: Each changed production package outside `internal/domain` has a `gobco_test` target, unless its tests need a program from `runfiles`.
+        shows: For each changed production package outside `internal/domain`, the pull request has the output of a `gobco` run which counts the outcomes of branches and conditions that the tests covered, unless those tests need a program from `runfiles`.
   go-testing-027:
     level: must
     rule: Mark a package that runs only in a VM once, in `.gitattributes`, with `-pr-coverage` and the reason. Leave out code that only a child process can run with `//coverage:ignore REASON`, never under `internal/domain`.

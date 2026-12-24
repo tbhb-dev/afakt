@@ -6,7 +6,7 @@ x-afakt-id: 01makvv56cf0dab3j7g2mgm1tv
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T11:11:40Z"
+  at: "2026-12-24T12:46:40Z"
 ---
 
 # How to test Go code
@@ -27,6 +27,14 @@ Write the record before the code, and put it into the pull request. For each pro
 
 Then break the property on purpose, and see the test fail.
 
+## Check telemetry as it's sent
+
+Start an `OTLP` receiver in the test, and read the logs and spans that it gets. An object of the SDK can look right although the program sends something else. Check that:
+
+- The log line and the span have the same trace ID and span ID.
+- The span's parent is the span that the caller sent, and not another one in the same trace.
+- The span has no attribute apart from the allowed ones.
+
 ## Show that something doesn't happen
 
 A test for an outcome that isn't allowed can pass for the wrong reason, such as a counter that never counts. Take a reservation that fails: after it, the number of requests is zero. Send an allowed request through the same fixture too, and see the counter go up.
@@ -34,6 +42,8 @@ A test for an outcome that isn't allowed can pass for the wrong reason, such as 
 ## Replay a trace
 
 Use one trace from a real incident, without its private data, and one that ends in success. Compare the state and the effects after each event, so that the first difference points to the cause.
+
+Keep the trace in the repository and name it in the `data` of the test. Then Bazel reuses the result until one of the test's inputs changes. A test that compares a generated fake with the output of its generator works the same way, with the pinned generator as an input.
 
 When a model finds a way for progress to stop, keep its counterexample. It's often the next trace to replay.
 
@@ -72,7 +82,18 @@ The tool counts only conditions. The check also passes if no test runs a functio
 
 ## Find the lines that no test ran
 
-CI runs the affected tests with `--config=cover`. If Go code changed, it then runs `af pr coverage`, which lists each block that no test ran. Run both locally to get the same list, and write a test for each block on it.
+CI runs the affected tests with `--config=cover`. If Go code changed, it then runs `af pr coverage`, which lists each block that no test ran. To get the same list, commit your change and run these commands at the top of the repository. Change the first one to test the packages that you changed and those that use them directly:
+
+```sh
+bazelisk test --config=cover --build_tests_only //internal/cmd/af/pr/...
+bazelisk build --remote_download_outputs=toplevel //cmd/af
+base=$(git merge-base origin/main HEAD)
+profile=$(mktemp)
+find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec cat {} + >"$profile"
+.bazel-bin/cmd/af/af_/af pr coverage "$base" "$profile"
+```
+
+Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. Write a test for each block on its list.
 
 A test binary that starts itself again as a child doesn't count yet, and neither does a program that a test starts. A block can be on the list although a test runs it.
 

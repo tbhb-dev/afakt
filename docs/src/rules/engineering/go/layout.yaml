@@ -69,6 +69,8 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: Each Go file of the root module, tests included, is in a Bazel target that the linter reads.
+      - method: inspection
+        shows: In `rules/go`, a `go_library` or `go_binary` names each Go file outside the fixtures, and a `go_test` names each `_test.go` file.
   go-layout-009:
     level: must
     rule: Put a package test in `<file>_test.go` beside the code it tests, and put fixtures in `testdata/` beside the test.
@@ -84,3 +86,5 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`gomoddirectives` finds no `replace` line in `go.mod`, apart from the modules on the allow list in `.golangci.yml`."
+      - method: inspection
+        shows: Each module that a change imports has a `require` line in the importing module's `go.mod`, no `go.mod` outside the root and the fixtures has a `replace` line, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.

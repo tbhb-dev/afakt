@@ -6,7 +6,7 @@ x-afakt-id: 01makvv54ge0gbajmwvga5cvjz
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T11:11:40Z"
+  at: "2026-12-24T12:46:40Z"
   x-afakt-contributors:
     - role: generated
       harness: codex:0.171.0
@@ -25,7 +25,7 @@ The [rules for Go](../../../../../rules/engineering/go.yaml) name a program for 
 The repository has two Go modules of its own: the root module, and the rules module in `rules/go`.
 
 - **Root module:** this is the only one that the targets in the root `BUILD.bazel` read. Two of them are `//:golangci_lint_test` and `//:go_arch_lint_test`.
-- **Rules module:** it has its own checks in `rules/go/tests/self`. They turn on fewer linters, and there's no architecture check. Until [`go-006`](../../../../../rules/engineering/go.yaml#go-006) and [`go-boundaries-010`](../../../../../rules/engineering/go/boundaries.yaml#go-boundaries-010) hold there, a reviewer checks the other rules by hand in that module.
+- **Rules module:** it has its own checks in `rules/go/tests/self`. They turn on fewer linters, and there's no architecture check. Until [`go-006`](../../../../../rules/engineering/go.yaml#go-006) and [`go-boundaries-010`](../../../../../rules/engineering/go/boundaries.yaml#go-boundaries-010) hold there, a reviewer checks the other rules by hand in that module. CI doesn't run its Gazelle, so after a change there, run `bazelisk run //:gazelle -- -mode=diff` in `rules/go`. It prints what's missing.
 
 `//:nogo` isn't a test. Its analyzers run whenever Bazel compiles a package of the root module, and a finding fails the build.
 

@@ -47,14 +47,14 @@ x-afakt-rules:
     reason: A request or command joins the trace of its caller.
     verification:
       - method: inspection
-        shows: The middleware at the boundary extracts `traceparent` before it starts a span, and a test finds the trace ID of a valid parent on the span that arrives at an `OTLP` receiver.
+        shows: The middleware at the boundary extracts `traceparent` before it starts a span, and in what arrives at an `OTLP` receiver, a test finds a span with the trace ID of a valid parent and with the parent's span ID as its parent.
   go-observability-007:
     level: must
     rule: Record each request in one middleware. It starts the span and logs one completion line while the span is active. It also records the status and the duration.
     reason: One middleware writes every signal for a request, so a handler can't omit them.
     verification:
       - method: inspection
-        shows: One middleware around every route starts the span and logs the status and duration before the span ends, and a test finds one log line and one span with the same IDs at an `OTLP` receiver.
+        shows: One middleware around every route starts the span and logs the status and duration before the span ends, and in what arrives at an `OTLP` receiver, a test finds one log line and one span with the same IDs, and only allowed attributes on the span.
   go-observability-008:
     level: must
     rule: Create each metric instrument once at construction with a constant name. Take attribute values from a fixed set.

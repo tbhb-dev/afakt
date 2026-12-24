@@ -27,7 +27,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: No command imports one that isn't its own child, because the `mayDependOn` list of a namespace has only its children.
+        shows: No namespace imports a command that its `mayDependOn` list leaves out.
+      - method: inspection
+        shows: A constructor calls `AddCommand` only on the command that it builds, and the commands that it adds, like those on its `mayDependOn` list, have their folders directly in its own, or next to `root/` for the root command.
   go-cli-004:
     level: must
     rule: Build the tree without reading configuration, credentials, or the network, and defer those reads to the command's run function.
@@ -49,7 +51,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: No package outside `internal/cmd/` imports a `factory` package.
+        shows: No domain package imports a `factory` package that the domain's `mayDependOn` list leaves out.
+      - method: inspection
+        shows: The `mayDependOn` list of the domain in `.go-arch-lint.yml` doesn't have a factory.
   go-cli-007:
     level: must
     rule: Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, using the command vocabulary defined by the noun and verb lists in `internal/cmdutil/cmdutiltest/tree.go`.
@@ -64,6 +68,8 @@ x-afakt-rules:
       - method: test
         program: //internal/cmd/afaktup/root:root_test
         shows: "`CheckTree` accepts each path of `afaktup` as well."
+      - method: inspection
+        shows: In a program whose root test doesn't call `CheckTree`, each runnable path outside the exceptions has one or two nouns and a verb from its lists, and a word that a change adds to one of the lists is a noun or a verb, as that list says.
   go-cli-008:
     level: must
     rule: Call `os.Exit` and `fmt.Print*` from no command.

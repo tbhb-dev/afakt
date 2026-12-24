@@ -51,7 +51,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: No package of the domain, an adapter, or `internal/support` imports a command package or `internal/cmdutil`.
+        shows: No shared package imports a command package that its `mayDependOn` list leaves out.
+      - method: inspection
+        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package, such as one in `internal/support`, has neither a command nor `cmdutil`.
   go-boundaries-006:
     level: must
     rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists.

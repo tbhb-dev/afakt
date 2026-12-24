@@ -50,6 +50,8 @@ x-afakt-rules:
       - method: test
         program: //:gazelle_go
         shows: With `-mode=diff`, Gazelle proposes no change to a `BUILD.bazel` file of the root module.
+      - method: inspection
+        shows: In `rules/go`, `bazel run //:gazelle -- -mode=diff` proposes no change, and in a `BUILD.bazel` that tells Gazelle to ignore it, each Go target lists the files and imports of its package.
   go-006:
     level: must
     rule: Pass `golangci-lint` (default-all configuration), `govet` (`enable-all` with strict shadowing), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module.
