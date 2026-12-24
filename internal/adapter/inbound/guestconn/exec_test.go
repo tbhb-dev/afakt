@@ -196,6 +196,7 @@ func TestExecOutput(t *testing.T) {
 	var group sync.WaitGroup
 
 	for i := range 15 {
+		//nolint:gosec // 0..14
 		group.Go(func() { runExec(t, ctrl, client, "t"+string(rune('a'+i)), bulk[:64], nil, true, 0) })
 	}
 
@@ -204,7 +205,7 @@ func TestExecOutput(t *testing.T) {
 	_ = errors.Join(pipeW.Close(), resp.Body.Close(), stuck.Close())
 
 	for i := range 100 {
-		task := "s" + string(rune('0'+i/10)) + string(rune('0'+i%10)) //nolint:gosec // 0..99
+		task := "s" + string(rune('0'+i/10)) + string(rune('0'+i%10))
 		runExec(t, ctrl, client, task, bulk[:64], nil, true, 0)
 	}
 }
