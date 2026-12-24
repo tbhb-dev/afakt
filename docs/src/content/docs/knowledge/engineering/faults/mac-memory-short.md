@@ -6,7 +6,7 @@ x-afakt-id: 01maff46v6fsa8dw6fymcwfcmp
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-24T02:08:58Z"
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: computer-affected
 x-afakt-fault-response: none
@@ -33,7 +33,7 @@ Every workload can use up to 6 GiB of memory and 4 CPUs. `create` and `run` star
 
 ## Effect
 
-Every workload and program on the Mac slows down. Severity is 2. It can lead to worse, because afakt [turns off a guest that gets too slow](guest-stops-answering.md). Nobody has tested either.
+Every workload and program on the Mac slows down. Severity is 2. It can lead to worse, because a [guest can stop answering](guest-stops-answering.md). Nobody has tested either.
 
 ## Cause
 

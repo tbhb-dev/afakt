@@ -82,7 +82,7 @@ func (a agent) receive(t *testing.T) string {
 	body, err := io.ReadAll(response.Body)
 
 	return fmt.Sprintf("%d %s %t %s%v", response.StatusCode,
-		response.Header.Get("Afakt-Gateway-Error"), response.Close, body, err)
+		response.Header.Get("Afakt-Llm-Gateway-Error"), response.Close, body, err)
 }
 
 func TestRequest(t *testing.T) {
@@ -234,7 +234,7 @@ func TestRefusals(t *testing.T) {
 
 			got := client.receive(t)
 			head := fmt.Sprintf("%d %s true ", test.status, test.code)
-			message := `"message":"afakt gateway: ` + test.code + ": "
+			message := `"message":"afakt LLM gateway: ` + test.code + ": "
 
 			if !strings.HasPrefix(got, head) || !strings.Contains(got, message) {
 				t.Errorf("%s: %s", test.code, got)

@@ -6,7 +6,7 @@ x-afakt-id: 01mafncytpfndv6rhs0ryf1s8a
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-24T02:08:58Z"
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: fail
@@ -44,7 +44,7 @@ A script can act on a wrong answer. `exec` returns 1, and so do ordinary command
 
 ## Cause
 
-A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md) or a [silent guest](guest-stops-answering.md). Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
+A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
 
 ## Prevention
 

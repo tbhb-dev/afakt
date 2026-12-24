@@ -17,4 +17,4 @@ x-afakt-verification:
   constant-writer:
     method: test
     level: whole
-    shows: After many shutdowns with a program that keeps writing, its file has everything that the program had finished writing, and no damaged end.
+    shows: After 100 shutdowns with a program that keeps writing, its file has everything that the program had finished writing, and no damaged end.

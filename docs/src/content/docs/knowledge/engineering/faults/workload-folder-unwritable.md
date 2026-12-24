@@ -6,7 +6,7 @@ x-afakt-id: 01mahxmpxbfgxbdgc1dzh5tjd2
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:08:58Z"
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail

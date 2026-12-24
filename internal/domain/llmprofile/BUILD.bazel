@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "llmprofile",
+    srcs = ["llmprofile.go"],
+    importpath = "go.tbhb.dev/afakt/internal/domain/llmprofile",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/secret",
+        "//internal/domain/typeid",
+    ],
+)
+
+go_test(
+    name = "llmprofile_test",
+    srcs = ["llmprofile_test.go"],
+    data = glob(["testdata/**"]),
+    visibility = [
+        "//:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
+    deps = [
+        ":llmprofile",
+        "//internal/domain/secret",
+    ],
+)

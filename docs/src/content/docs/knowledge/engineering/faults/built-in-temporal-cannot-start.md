@@ -6,7 +6,7 @@ x-afakt-id: 01mafp270gf9yv47g5187e02yz
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T02:08:58Z"
+  at: "2026-12-24T03:25:38Z"
 x-afakt-fault-step: start-temporal
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic

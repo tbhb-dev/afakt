@@ -26,7 +26,7 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | --- | --- | --- | --- | --- |
 | [The run command loses its connection](run-client-disconnects.md) | Supervisor | Stop | 16, critical | Stand in |
 | [The Mac restarts while workloads are running](mac-restarts.md) | Workload commands | Fail | 12, critical | Stand in |
-| [A workload's guest stops answering](guest-stops-answering.md) | Supervisor | Stop | 8, critical | No |
+| [A workload's guest stops answering](guest-stops-answering.md) | Workload commands | None | 8, critical | Stand in |
 | [A workload's supervisor crashes](supervisor-crash.md) | Workload commands | Fail | 8, critical | Stand in |
 | [The Mac's disk fills up](mac-disk-full.md) | afakt | None | 8, critical | No |
 | [The server gets another program's database](wrong-database.md) | Server | None | 8, critical | Real service |

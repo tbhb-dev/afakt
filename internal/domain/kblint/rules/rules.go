@@ -109,7 +109,7 @@ func checkLinks(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 		}
 
 		target := path.Join(path.Dir(page.Path), file)
-		if strings.HasPrefix(target, docsRoot) && pageExtension(target) &&
+		if (strings.HasPrefix(target, docsRoot) && pageExtension(target) || kb.IsRecord(target)) &&
 			corpus.At(target) == nil {
 			emit(missing(target, link.Target, "", link.At))
 		}

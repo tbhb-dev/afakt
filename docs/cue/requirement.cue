@@ -86,3 +86,10 @@ import (
 	"x-afakt-relations"?:              #Relations & {#type: "System", #retired: status == "retired"}
 	"x-afakt-model"?:                  =~"^[a-z][A-Za-z0-9]*$" // Its identifier in the architecture model.
 }
+
+records: {
+	requirements: #Requirement
+	constraints:  #Constraint
+	needs:        #Need
+	systems:      #System
+}

@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01majnknvnf0psbjawfrngqt36
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: no VM image on the computer fits this afakt, and the command can't download one
+  system: create command
+  shall: fail with an error that says how to get a VM image
+x-afakt-reason: This happens on a new computer without a connection, and with `--offline`. The person has to know that a download solves it.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  no-connection:
+    method: test
+    level: whole
+    shows: Without a connection, `create` fails without an image, and with only an image that doesn't fit, and says how to get one.
+  offline-flag:
+    method: test
+    level: part
+    shows: With `--offline`, `create` fails without an image, and with only an image that doesn't fit, and says how to get one.

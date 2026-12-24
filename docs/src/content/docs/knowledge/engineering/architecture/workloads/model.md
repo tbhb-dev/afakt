@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azrped3v7j98jabr98qy
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  at: "2026-12-24T01:58:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -59,7 +59,7 @@ All workload pages use these words in this sense.
 
 | Term | Meaning |
 | --- | --- |
-| **Worker** | The afakt process that manages the workloads on one host for a server |
+| **Worker** | A registered resource through which a server runs workloads on one host. Where a page says that the worker does something, its program does it: [`afakt worker`](../../../terms/afakt-worker.md), or the one inside `afakt server` |
 | **Workload supervisor**, or supervisor | `afakt-workload`, the host process that runs one virtual machine and has its keys |
 | **Workload proxy**, or proxy | `afakt-workload-proxy`, the supervisor's child without rights. It reads everything that the guest sends |
 | **Reconcile loop** | The part of the proxy that compares the spec with the containers and has the guest agent change what differs. It decides about the start order, restarts, probes, and completion |
@@ -83,12 +83,12 @@ All workload pages use these words in this sense.
 | **Warm pool** | Virtual machines that a worker has booted in advance. None of them has a workload yet. See [Workload lifecycle](lifecycle.md#warm-pool) |
 | **Claim** | Take something that's free, so that nobody else can. A worker claims a virtual machine from the warm pool for a workload, and a launch claims a workload |
 | **Adopt** | Take over a running supervisor after a restart of the worker |
-| **`idle`**, **`busy`** | The two states of a started workload: without a launch, and with one |
+| **`idle`**, **`busy`** | Started workload states: without a launch, and with one |
 | **`exited`** | The state after the end of the command, or after a `stop`. The virtual machine is gone, and the disks are still on the host |
 | **Suspend** | Pack the workspace of an `exited` workload, store it, and terminate the workload. That frees the space on the host |
 | **Resume** | Continue with a suspended workspace, in a new workload |
 | **Termination** | The planned end of a workload. Its virtual machine goes, and its record stays. The command is `delete` |
-| **`lost`** | The unplanned end of a workload, for example because its guest or its supervisor stopped answering |
+| **`lost`** | The unplanned end of a workload, such as when its guest or its supervisor stops answering |
 
 [Workload lifecycle](lifecycle.md) describes these, and [Supervision](supervision.md) describes adoption.
 
@@ -97,11 +97,11 @@ All workload pages use these words in this sense.
 | Term | Meaning |
 | --- | --- |
 | **Built-in deny list** | The addresses that no rule can open, such as those of the host. See [Network egress](network-egress.md) |
-| **Published port** | A record on the server that opens one port of a workload for certain people. See [Network ingress](network-ingress.md) |
+| **Published port** | A record on the server that opens one port of a workload for specified people. See [Network ingress](network-ingress.md) |
 | **Port forward** | A port on your own computer that leads to a port in a workload |
 | **Preview** | A port in a workload that opens in a browser, at an address of its own |
 | **Egress block** | The network of a workload is off, and the workload runs on. See [Containment](containment.md) |
-| **Quarantine** | A workload is cut off from everything and paused, because an attacker may control it |
+| **Quarantine** | afakt cuts a workload off from everything and pauses it, because an attacker may control it |
 
 ## The specification
 
@@ -179,7 +179,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 | `startup_probe`, `readiness_probe` | See [Probes](#probes) |
 | `resources` | `vcpus` and `memory` limits inside the virtual machine |
 | `security` | Replaces the workload's setting for this container. afakt doesn't merge the two |
-| `addons` | The add-ons that this container may use. If no container lists an add-on, only the default container can use it. If one does, only the containers that list it can (proposed). See [Add-ons](add-ons.md#grants) |
+| `addons` | The add-ons that this container may use. If no container lists an add-on, only the default container can use it. Once any container lists an add-on, access narrows to the containers that list it (proposed). See [Add-ons](add-ons.md#grants) |
 
 ### Rules
 
@@ -189,8 +189,8 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 - **A path starts with `/` or `~/`,** and has no `..` part. `~/` stands for the home folder of the container's user.
 - **A mount refers to an entry in `volumes`.** Paths are unique among the mounts of a container, and names are unique among the volumes.
 - **An init container can't be the default container.**
-- **Only the main container of an `empty` workload has `hold`.** There it's always true. The spec can leave it out, but can't set it to false. [`start --hold`](lifecycle.md#start) holds any workload open for one boot, and doesn't change the spec.
-- **The main container of an `agent` workload has no `command`** (proposed). It comes from the launch, together with the user and more variables.
+- **Only the main container of an `empty` workload has `hold`.** There it's always true. The spec can leave it out, but can't set it to false. [`start --hold`](lifecycle.md#start) keeps any workload open for one boot, and doesn't change the spec.
+- **The main container of an `agent` workload has no `command`** (proposed). That command comes from the launch (with the user and extra variables).
 - **afakt resolves a tag to a digest once,** when it creates the workload. A restart never picks up a newer image. An `image` volume always needs a digest.
 - **Containers are final at creation.** An image arrives as a disk that the host attaches, because the guest can't pull one. The exceptions are `editor` and `debug-ID`, which afakt adds on request. A spec can't use those names.
 
@@ -209,7 +209,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 
 These numbers only bound the document. Policy sets the real ones for containers, CPUs, and memory.
 
-afakt checks the size first. Then it looks for too many levels or values, for a name that occurs twice in an object, and for invalid UTF-8. The schema comes next, and then the preceding rules. A document that breaks the schema doesn't get to the rules, so a second try can show new problems. afakt reports up to 64 of them at once, each with its place in the document:
+afakt checks the size first. Then it checks for excess nesting or values, duplicate names in an object, and invalid UTF-8. The schema comes next, and then the preceding rules. A document that breaks the schema doesn't get to the rules, so a second try can show new problems. afakt reports up to 64 of them at once, each with its place in the document:
 
 ```text
 /containers/0/mounts/0/volume: names no volume
@@ -223,21 +223,21 @@ A **template** is a separate resource that fills in part of a spec. It belongs t
 - **Order.** The template's fields come first, then those of the caller's file, and then the flags. A list from the caller replaces the whole list of the template. afakt doesn't merge lists by name.
 - **Record.** The workload stores the filled-in spec, with the name, version, and digest of the template beside it. The settings that the server worked out, for security and add-ons, are there too. A new version doesn't change existing workloads.
 - **Policy.** The policy check reads the filled-in spec, so a template can't get around a rule.
-- **Home folder.** A template doesn't know the user of the image, so its paths start with `~/`.
+- **Home folder.** A template's paths start with `~/` because it doesn't know the user of the image.
 
 A template is the right place for what a kind of project always needs. One for Bazel puts a scratch volume at `~/.cache/bazel`, and one for projects with Docker lists the add-on.
 
 ### Profile
 
-An agent's profile belongs to each launch. It sets the harness, the models, the user, the variables, and the network rules. A workload can name a profile too:
+An agent's profile belongs to each launch. It sets the harness, the models, the user, the variables, and the network rules. A workload can reference a profile too:
 
-- **Its defaults apply** to commands, and to launches that don't name a profile of their own, in every container.
+- **Its defaults apply** to commands, and to launches that don't specify a profile of their own, in every container.
 - **It limits the containers.** No container can have a higher security level than the profile's `max`. A profile can also refuse images that aren't on its list (proposed).
-- **It doesn't replace the profile of a launch.** A launch with a profile of its own gets its user and its Landlock rules from there.
+- **It doesn't replace the profile of a launch.** A launch that specifies its own profile gets its user and its Landlock rules from there.
 
 ## Types
 
-The type sets the defaults, and it can't change later.
+The type sets the defaults and can't change later.
 
 | Type | Main containers | Ends | `restart_policy` | Security preset |
 | --- | --- | --- | --- | --- |
@@ -247,19 +247,17 @@ The type sets the defaults, and it can't change later.
 | `app` | One or more | At a stop | `always` | `standard` |
 | `temporal-worker` (proposed) | One, with a [Temporal worker](https://docs.temporal.io/workers) | At a stop | `always` | `standard` |
 
-An `empty` or `agent` workload can leave out `containers`. afakt then adds one with the name `main`.
+An `empty` or `agent` workload can omit `containers`. afakt then adds one named `main`.
 
-**An end isn't a termination.** After it, the workload is `exited` and has no virtual machine, but its files are still there. The lease or a `delete` terminates it.
+**An end leaves a workload `exited`.** It has no virtual machine, but its files stay. The lease or a `delete` terminates it.
 
-The type also picks the image of a main container that names none (proposed). In an `agent` workload, that's afakt's private image with the harnesses. In the others, it's the public `base-ubuntu`, and init containers without an image get that one too. See [Container images](container-images.md#images-with-agents).
+Main containers without an image also get a default from the type (proposed). For `agent`, that's afakt's private image with the harnesses. Other types use the public `base-ubuntu`, as do init containers without an image. See [Container images](container-images.md#images-with-agents).
 
-**A `job` or a launch completes by itself,** and so does an `app` or a `temporal-worker` whose `restart_policy` isn't `always`. The others end at a stop, when their lease runs out, or as `lost`. [Workload lifecycle](lifecycle.md#exit) has the rules and the exit codes.
+**A `job` or a launch completes by itself,** and so does an `app` or a `temporal-worker` whose `restart_policy` isn't `always`. All others end at a stop, when their lease runs out, or as `lost`. [Workload lifecycle](lifecycle.md#exit) has the rules and the exit codes.
 
 ## Containers
 
-**The first process of a container is its command,** as in Docker. afakt puts no program of its own around it. When the command ends, the container ends, and everything that `exec` started in it does too. A container without a command is held open by [`catatonit`](https://github.com/openSUSE/catatonit), a small program that only waits. [Container processes](container-init.md) describes both, and what a command as first process has to take care of.
-
-**When the last main container has ended for good, the virtual machine stops.** The files stay, and [Workload lifecycle](lifecycle.md#exit) has the steps.
+**The first process of a container is its command,** as in Docker. afakt doesn't put a program of its own around it. When the command ends, the container ends, and everything that `exec` started in it does too. [`catatonit`](https://github.com/openSUSE/catatonit), a small program that only waits, keeps a container without a command open. [Container processes](container-init.md) describes both, and what a command as first process has to take care of. **When the last main container has ended permanently, the virtual machine stops.** The files stay, and [Workload lifecycle](lifecycle.md#exit) has the steps.
 
 **Order.** The reconcile loop starts containers in this order:
 
@@ -267,9 +265,7 @@ The type also picks the image of a main container that names none (proposed). In
 2. A sidecar lets the next one start as soon as its startup probe passes. Without a probe, that's at once.
 3. All main containers start together.
 
-At a stop, the main containers get `TERM` first. The sidecars follow in reverse order. A database then stops after the program that uses it.
-
-Because the order matters, sidecars are in the list of init containers and don't have one of their own. In the preceding example, `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
+At a stop, the main containers get `TERM` first. The sidecars follow in reverse order. A database then stops after the program that uses it. Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the preceding example, `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
 
 **Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `never` fails the workload, and the other two policies try again.
 
@@ -277,7 +273,7 @@ Because the order matters, sidecars are in the list of init containers and don't
 
 ### User of the main process
 
-Commands run as the run user, and a launch as the user from its profile. Both are under Landlock. For the main process, the [preset](security-presets.md) decides, because many images need their own user. `postgres`, for one, starts as root, prepares its data folder, and changes to a user without rights.
+Commands run as the run user, and a launch as the user from its profile. Both are under Landlock. For the main process, the [preset](security-presets.md) decides, because many images need their own user. `postgres` starts as root and prepares its data folder before changing to a user without rights.
 
 | Preset | User of the main process | Landlock |
 | --- | --- | --- |
@@ -293,19 +289,19 @@ Commands run as the run user, and a launch as the user from its profile. Both ar
 | `startup_probe` | Has the container started? | The next container waits for it |
 | `readiness_probe` | Is the container ready for work? | Shows in the status |
 
-A probe is either `exec`, a command that passes with exit code 0, or `tcp`, a port that has to accept a connection on localhost. The guest agent makes that connection. An HTTP probe doesn't exist, because the host has no route into the guest's network. `exec` with `curl` does the same. afakt has no liveness probe either, so a program that hangs doesn't restart by itself.
+A probe is either `exec`, a command that passes with exit code 0, or `tcp`, a port that has to accept a connection on localhost. The guest agent makes that connection. afakt has no HTTP probe, because the host has no route into the guest's network. `exec` with `curl` does the same. afakt has no liveness probe either, so a program that hangs doesn't restart by itself.
 
 Probe results come from the guest. afakt shows them and waits for them, but grants nothing because of one.
 
 ### Containers and services
 
-**What the guest needs whatever the spec says is a service** under [s6](https://skarnet.org/software/s6/). What the spec asks for runs in a container.
+**What the guest needs whatever the spec says is a service** under [s6](https://skarnet.org/software/s6/). What the spec defines runs in a container.
 
 | Program | Runs as | Reason |
 | --- | --- | --- |
 | containerd, the guest agent, and the steps `early` and `bpf` at the boot | Services. See [VM init](vm-init.md) | Every container needs them |
 | `dockerd` and other programs of add-ons | Services | They need rights over the whole virtual machine |
-| Main processes, with launches | The first process of a container | They come from the spec, the image, or a launch |
+| Main processes, with launches | The first process of a container | Supplied by the spec or image, or by a launch |
 | `catatonit` | The first process of a container without a command | Something has to hold the container open. afakt puts it there, and the image doesn't have it |
 | Commands from `exec` | Further processes in a container | They come from a request |
 | The editor | A container with the name `editor` | It has an image, and starts on request |
@@ -327,13 +323,13 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 - **Containers don't share `/tmp` and `/var/tmp`.** Each has its own, on the scratch disk.
 - **A scratch volume can hide part of the home folder.** A mount at `~/.cache/bazel` keeps a large cache out of what a suspend saves.
 - **afakt doesn't lock the workspace** when more than one container writes to it. The status shows which containers can write.
-- **Only the guest agent mounts disks.** The host attaches them, at the boot or later. The guest never fetches an image, so a volume can only use a disk that the worker already has.
+- **Only the guest agent mounts disks.** The host attaches them (at the boot or later). The guest never fetches an image, so a volume can only use a disk that the worker already has.
 
 [VM disks](vm-disks.md) has the disks behind the volumes, and [Container filesystem](container-filesystem.md) has what a container sees.
 
 ## Resources
 
-**The size of the virtual machine is the size of the workload.** `create` sets it once. Because the host enforces it, a program in the guest can't exceed it. The machine can't grow later. Machines in the warm pool boot before anybody knows the spec, so a worker keeps some of each common size and set of images, and picks a matching one (proposed).
+**The size of the virtual machine is the size of the workload.** `create` sets it once. Because the host enforces it, a program in the guest can't exceed it. The machine can't grow later. Machines in the warm pool boot before anybody knows the spec. A worker keeps some of each common size and set of images, and picks a matching one (proposed).
 
 Limits on a container are different: the guest's own kernel applies them. They protect the main container from a sidecar that uses too much. Against a hostile guest they do nothing. `afakt workload update -c NAME` changes them while the container runs.
 
@@ -376,7 +372,7 @@ A container status has `name`, `image`, `image_digest`, `state`, `last_state`, `
 | `running` | `started_at` |
 | `terminated` | `exit_code`, `reason`, `started_at`, and `finished_at` |
 
-**A container that's `terminated` doesn't mean that the workload is.** The container can start again. If it was the last main container, the workload is `exited`. [Workload lifecycle](lifecycle.md#three-uses-of-terminated) compares the states with this name.
+**A container that's `terminated` doesn't mean that the workload is.** The container can start again. If the last main container ended, the workload is `exited`. [Workload lifecycle](lifecycle.md#uses-of-the-terminated-state) compares the states with this name.
 
 `restart_count` counts every restart. The `reason` in `last_state` tells them apart: `policy` if the restart policy caused it, and `requested` if a person did.
 
@@ -411,13 +407,13 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 **The direction is the reverse, though.** In Kata, the host connects to the agent. In afakt, the guest agent connects to the host, and nothing in the guest waits for a connection from outside.
 
-**afakt doesn't implement the [Container Runtime Interface](https://kubernetes.io/docs/concepts/containers/cri/) (CRI)** of Kubernetes. That interface expects an IP address for each pod, a runtime that pulls images, and one endpoint for a whole node. afakt has none of them. It only borrows what fits: creating a container apart from starting it, a grace period before `KILL`, a count of restarts, and the format of the logs. An adapter for a whole host could come later, to run CRI's tests against afakt's containers (proposed).
+**afakt doesn't implement the [Container Runtime Interface](https://kubernetes.io/docs/concepts/containers/cri/) (CRI)** of Kubernetes. That interface expects an IP address for each pod, a runtime that pulls images, and one endpoint for a whole node. afakt has none of them. It borrows only what fits. The parts are a separate create and start, a grace period before `KILL`, a restart count, and the log format. An adapter for a whole host could come later, to run the CRI tests against afakt's containers (proposed).
 
 ## Agents that a provider runs
 
 Some providers run the agent themselves, and only send its tool calls to a computer of the customer. [OpenAI](https://developers.openai.com/api/docs/guides/agents-api/environments/self-hosted) and [Anthropic](https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes) both call that a self-hosted sandbox. afakt doesn't support this, and nobody has planned it. If it does one day, these rules apply (proposed):
 
-- **Each session of the provider gets a workload of its own.** OpenAI needs one executor for each session anyway. Anthropic also has a [worker](https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes-workers) that runs many sessions in one folder. afakt doesn't use that, because sessions could read each other's files.
+- **Each session of the provider gets a workload of its own.** OpenAI needs one executor for each session anyway. Anthropic also has a [worker](https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes-workers) that runs more than one session in one folder. afakt doesn't use that, because sessions could read each other's files.
 - **The part that waits for work runs outside the workloads.** Anthropic puts sessions in a queue. The program that takes them from there has the key for the queue, and starts a workload for each one. The workload only gets the secret for its own session.
 - **The provider's general API key never enters a workload.** The narrow key for a session or an environment is a secret like any other. See [Network credentials](network-credentials.md).
 - **A workload only needs connections to the outside.** Both providers work without a port that's open to the internet.
@@ -437,7 +433,7 @@ Some providers run the agent themselves, and only send its tool calls to a compu
 
 - `db` from the preceding example starts first. `migrate` waits for its probe, and `main` waits for `migrate`.
 - `main` reaches `db` at `127.0.0.1`, and both can use a volume that they share.
-- A command reaches a port that another container declares. Without the declaration, it can't (proposed).
+- A command connects to a port that another container declares. Without the declaration, it can't (proposed).
 - A killed sidecar starts again after the delay.
 - The last main container ends, and the virtual machine stops. The sidecars get their `TERM` first.
 
@@ -458,12 +454,12 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 ## Open questions
 
 - **Does a workload have a list of containers?** This page depends on it, but nobody has decided it yet. Recommendation: yes, and start with one container. The same spec then describes one container or more, and its fields don't have to change later.
-- **May commands and launches reach the ports that other containers declare?** Otherwise, each launch has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and the ports of the guest agent stay closed. See [Container hardening](container-hardening.md).
+- **May commands and launches connect to the ports that other containers declare?** Otherwise, each launch has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and the guest agent's ports stay closed. See [Container hardening](container-hardening.md).
 - **How often does a probe run, and after how many tries does it fail?** The spec has no fields for that. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
 - **How does afakt store templates, and which commands manage them?** The rules under [Templates](#templates) don't cover the table and the commands. Recommendation: design both before the first `create --template`.
 - **Does afakt run the tools of agents that a provider hosts?** Recommendation: not now. Before that, these points need an answer:
   - which launch a provider's session belongs to, so that audit records and quotas are right,
   - whether the proxy can add the provider's keys to a request, so that they stay out of the guest,
-  - whether files and processes have to stay between two sessions. At OpenAI, the ID of an environment [doesn't bring back its files](https://developers.openai.com/api/docs/guides/agents-api/environments/lifecycle.md) on another computer, and the application has to keep them,
+  - whether files and processes have to stay between two sessions. At OpenAI, the ID of an environment [doesn't bring back its files](https://developers.openai.com/api/docs/guides/agents-api/environments/lifecycle.md) on another computer, and the app has to keep them,
   - how afakt notices that nobody takes work from the queue, that work piles up, or that the provider has a fault,
   - what it costs. These interfaces charge for each token through an API key.

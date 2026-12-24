@@ -36,7 +36,7 @@ function check(files) {
     const [link] = data["x-afakt-relations"]?.["handled-by"] ?? []
     const system = link && systems.get(resolve(dirname(resolve(root, name)), link))
     if (!system) {
-      failures.push(`${name}: handled-by names ${link}, which isn't a system`)
+      failures.push(link ? `${name}: handled-by names ${link}, which isn't a system` : `${name}: needs handled-by, with the system that handles the fault`)
       continue
     }
     const all = cells(data, system)

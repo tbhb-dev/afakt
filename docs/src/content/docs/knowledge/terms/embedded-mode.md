@@ -6,9 +6,9 @@ description: A deployment of one server that uses its built-in database, workflo
 x-afakt-term-status: approved
 tags: [deployment]
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T00:53:29Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T01:45:22Z"
 updated: "2026-12-24"
 ---
 
-The built-in services are SQLite, Temporal, and NATS. By default the database is in memory, so stopping the server erases it. [`afakt server start`](../../manual/reference/commands/afakt/afakt-server-start.1.md) lists the settings that keep it on disk. afakt plans to run a worker inside this server, and workload supervisors beside it, as the [deployment view](../engineering/architecture/07-deployment-view.md) shows.
+The built-in services are SQLite, Temporal, and NATS. By default the database is in memory, so stopping the server erases it. [`afakt server start`](../../manual/reference/commands/afakt/afakt-server-start.1.md) lists the settings that keep it on disk. For workloads, afakt plans to run a [worker](worker.md) beside this server, with a supervisor for each workload, as the [deployment view](../engineering/architecture/07-deployment-view.md) shows.

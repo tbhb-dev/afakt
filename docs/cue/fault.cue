@@ -45,14 +45,18 @@ import "list"
 	}
 }
 
-if frontmatter.type == "Fault" {
+pages: "Fault": {
 	frontmatter: #Fault
 	outline: {
 		preamble: []
-		headings: [{level: 1, title: frontmatter.title, blocks: ["table", "paragraph", ...]}, ...{level: >=2}]
-		sections: [for h in outline.headings if h.level == 2 {h.title}]
 		sections: ["Effect", "Cause", "Prevention", "Detection", "Handling"]
-		handling: [for h in outline.headings if h.level == 3 {h.title}]
 		handling: ["What afakt does", "What to do", "Not built yet"]
+	}
+	if frontmatter.title != _|_ {
+		outline: {
+			headings: [{level: 1, title: frontmatter.title, blocks: ["table", "paragraph", ...]}, ...{level: >=2}]
+			sections: [for h in outline.headings if h.level == 2 {h.title}]
+			handling: [for h in outline.headings if h.level == 3 {h.title}]
+		}
 	}
 }
