@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -68,4 +69,9 @@ func (Workloads) Shell(
 	io.Writer,
 ) (int, error) {
 	return 0, errUnsupported
+}
+
+// PullImage reports that local workloads are unavailable.
+func PullImage(context.Context, port.SecretValue, string, string) (string, error) {
+	return "", &port.ImageError{Kind: port.ErrImagePull, Reason: errUnsupported.Error()}
 }
