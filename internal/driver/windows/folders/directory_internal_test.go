@@ -17,11 +17,9 @@ import (
 func TestPrepareDirectory(t *testing.T) {
 	t.Parallel()
 
-	var driver Resolver
-
 	path := filepath.Join(t.TempDir(), "parent", "created")
 	// A second start finds the directory in place.
-	err := errors.Join(driver.PrepareDirectory(path), driver.PrepareDirectory(path))
+	err := errors.Join(Resolver{}.PrepareDirectory(path), Resolver{}.PrepareDirectory(path))
 
 	info, statErr := os.Stat(path)
 	if err != nil || statErr != nil || !info.IsDir() {
@@ -32,13 +30,11 @@ func TestPrepareDirectory(t *testing.T) {
 func TestSocketLimit(t *testing.T) {
 	t.Chdir(t.TempDir()) // A relative path has the same length everywhere.
 
-	var driver Resolver
-
 	// The limit counts bytes, and this letter has two.
 	longest := strings.Repeat("s", 105) + "é"
 
 	for path, want := range map[string]error{longest: nil, longest + "s": os.ErrInvalid} {
-		checked := driver.CheckSocket(path)
+		checked := Resolver{}.CheckSocket(path)
 		listener, bound := new(net.ListenConfig).Listen(t.Context(), "unix", path)
 
 		if !errors.Is(checked, want) || (bound == nil) != (want == nil) {
