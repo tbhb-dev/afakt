@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[windows] skip
+
+chmod 755 bin/bazelisk
+env PATH=$WORK/bin${:}$PATH
+exec git init -q
+exec git config user.name test
+exec git config user.email test@example.invalid
+exec git commit -q --allow-empty -m base
+exec git add p
+exec git commit -q -m change
+
+cp all.cover go.cover
+af pr check --base HEAD~1 --hook --plain
+stdout '^PASS coverage\ncoverage 10 of 10 lines'
+
+cp none.cover go.cover
+! af pr check --base HEAD~1 --hook --plain
+stdout '^FAIL coverage'
+stdout 'uncovered p/p.go:'
+stderr '^error: findings:'
+
+! af pr check --base missing --plain
+! stdout .
+stderr '--base'
+
+-- bin/bazelisk --
+#!/bin/sh
+case $1 in
+query) echo //p:p_test ;;
+info) echo "$WORK/logs" ;;
+test)
+  mkdir -p "$WORK/logs/p/p_test/test.outputs"
+  cp "$WORK/go.cover" "$WORK/logs/p/p_test/test.outputs/go.cover"
+  ;;
+esac
+-- all.cover --
+go.tbhb.dev/afakt/p/p.go:3.12,13.2 9 1
+-- none.cover --
+go.tbhb.dev/afakt/p/p.go:3.12,13.2 9 0
+-- p/BUILD.bazel --
+-- p/p.go --
+package p
+
+func F() {
+	_ = 1
+	_ = 2
+	_ = 3
+	_ = 4
+	_ = 5
+	_ = 6
+	_ = 7
+	_ = 8
+	_ = 9
+}
