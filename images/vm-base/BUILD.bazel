@@ -153,6 +153,7 @@ sh_test(
         "vz.plist",
         ":arm64",
         ":vm-base",
+        "//:.bazelrc",
         "//:MODULE.bazel",
         "//:go.mod",
         "//images/vm-base/limits:limits_test",
