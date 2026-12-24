@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "iterutil",
+    srcs = ["iter.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/iterutil",
+    importpath = "cuelang.org/go/internal/iterutil",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+)

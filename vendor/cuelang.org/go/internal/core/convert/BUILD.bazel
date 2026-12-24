@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "convert",
+    srcs = ["go.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/core/convert",
+    importpath = "cuelang.org/go/internal/core/convert",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/ast/astutil",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/parser",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/core/compile",
+        "//vendor/cuelang.org/go/internal/core/runtime",
+        "//vendor/cuelang.org/go/internal/encoding/json",
+        "//vendor/github.com/cockroachdb/apd/v3:apd",
+    ],
+)
