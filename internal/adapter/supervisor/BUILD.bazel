@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "supervisor",
     srcs = [
+        "commands.go",
         "guest.go",
         "port.go",
     ],
@@ -16,6 +17,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/guest/v1",
+        "//internal/adapter/control",
         "//internal/adapter/inbound/guestconn",
         "//internal/support/guestconn",
         "//internal/support/wire",

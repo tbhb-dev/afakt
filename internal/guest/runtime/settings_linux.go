@@ -38,16 +38,27 @@ func writeCertificate(folder string, certificate *string) error {
 	}
 
 	if err == nil {
-		err = os.WriteFile(name, []byte(*certificate), private)
+		err = fillCertificate(parent, name, *certificate)
 	}
 
+	if err != nil {
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+
+	return nil
+}
+
+// fillCertificate writes the file name in the new folder parent. After an error,
+// it removes both, so that a part of a certificate never stays.
+func fillCertificate(parent, name, certificate string) error {
+	err := os.WriteFile(name, []byte(certificate), private)
 	if err == nil {
 		//nolint:gosec // The run user reads it, whatever the umask is.
 		err = errors.Join(os.Chmod(name, certificateMode), os.Chmod(parent, certificateFolder))
 	}
 
 	if err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
+		return errors.Join(err, os.RemoveAll(parent))
 	}
 
 	return nil
