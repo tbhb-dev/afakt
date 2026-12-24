@@ -46,16 +46,16 @@ It shows these fields:
 : What the state means. A `lost` workload can't run commands, and only [`delete`](afakt-workload-delete.1.md) works on it. `view` and `list` still show it.
 
 `Exit status`
-: The exit status of an `exited` workload's main process. For other workloads, `view` leaves this line out.
+: The exit status of the main process of an `exited` or `lost` workload, or `unknown` if `afakt` couldn't save or read it. For other workloads, `view` leaves this line out.
 
 `Created`
 : The time of the workload's creation, in UTC, and how long ago that was.
 
 `Image`
-: The name of the container image, with its digest.
+: The container image reference that `create` recorded, with its digest. For `--image`, this is the normalized reference such as `docker.io/library/debian:stable@sha256:...`.
 
 `VM image`
-: The image of the virtual machine, with its digest. It's `unknown` for a workload whose images you prepared yourself.
+: The image of the virtual machine, with its digest. It's `unknown` while the download isn't complete, and for a workload whose images you prepared yourself.
 
 `Command`
 : `none` when you gave `create` no command. Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
@@ -67,7 +67,7 @@ It shows these fields:
 : The folder with the workload's files.
 
 `Damaged`
-: A record that `view` couldn't read, with the reason. There's one line for each. `view` still shows every other field, and a field that the record would give is `unknown`.
+: A record that `view` couldn't read, with the reason. There's one line for each. `view` still shows every other field. A field that the record would give is `unknown`. `Exit status` and the disks can be missing then, and `Image` can lack its digest.
 
 Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
 
@@ -118,7 +118,7 @@ One object with `schema_version`, which is `v1`, and `workload`. It uses the sam
 `damaged`
 : A list of records that `view` couldn't read, each with `record` and `reason`.
 
-The JSON leaves out each field that `view` doesn't know. `view` also reports a failure to view the workload as JSON, on standard error.
+The JSON leaves out each field that `view` doesn't know. `view` also reports a failure to view the workload as JSON, on standard error. A usage error is plain text.
 
 ## Exit status
 

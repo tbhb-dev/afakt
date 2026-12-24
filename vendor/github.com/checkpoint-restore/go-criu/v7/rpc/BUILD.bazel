@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rpc",
+    srcs = ["rpc.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/checkpoint-restore/go-criu/v7/rpc",
+    importpath = "github.com/checkpoint-restore/go-criu/v7/rpc",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

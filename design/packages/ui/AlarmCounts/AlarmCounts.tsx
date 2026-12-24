@@ -1,6 +1,7 @@
 import React from 'react'
 
 export function AlarmCounts({ alarms }: {
+  /** The alarms to count. Each area gets its counts by priority, and how many nobody has acknowledged. */
   alarms: { area: string; priority: 1 | 2 | 3; acknowledged: boolean }[]
 }) {
   const areas = new Map<string, { counts: number[]; pending: number }>()

@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26s3e2gbq25jmawaycg6
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
@@ -32,7 +32,7 @@ The server reads the password file when it starts and never again. After the pas
 
 ## Effect
 
-Open connections keep working. When they close, the server can't open new ones. The failure can come long after the password change, which makes the link hard to see. Severity is 2.
+Open connections keep working. When they close, the server can't open new ones. If the connection that holds the server's lock closes too, such as when PostgreSQL restarts, [the server stops](postgresql-down.md). The failure can come long after the password change, which makes the link hard to see. Severity is 2.
 
 ## Cause
 
@@ -50,7 +50,7 @@ None. The server's manual page doesn't say that a change needs a restart.
 
 ### What afakt does
 
-It keeps trying the old password.
+It keeps trying the old password until it loses its lock and stops. The next start reads the new password.
 
 ### What to do
 

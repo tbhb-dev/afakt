@@ -4,14 +4,19 @@
 package hostconn_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json/v2"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
@@ -40,7 +45,7 @@ func (p peer) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 			select {
 			case p.answers <- string(message):
-			case <-request.Context().Done(): // nobody reads in TestSlowHost
+			case <-request.Context().Done(): // nobody reads anymore
 			}
 		}
 	}()
@@ -148,6 +153,7 @@ func TestCalls(t *testing.T) {
 		host.expect(t, 1, `"code":-32005`) // it hung all along
 
 		host.call(10, "exec", command)
+		time.Sleep(24 * time.Hour) // without timeout_ms, it has no limit
 		host.call(11, "shutdown", `{}`)
 		host.call(12, "health", `{}`)
 		host.expect(t, 12, `"reason":"shutting_down"`)
@@ -188,7 +194,8 @@ func TestCancelledByLoss(t *testing.T) {
 
 		host.calls <- "x"
 
-		host.expect(t, 1, `"code":-32006,"data":{"reason":"session_lost"},"message":"session lost"`)
+		host.expect(t, 1,
+			`"code":-32006,"data":{"reason":"session_lost"},"message":"the session was lost"`)
 		host.expect(t, 2, `"result"`)
 
 		err := <-served
@@ -198,31 +205,58 @@ func TestCancelledByLoss(t *testing.T) {
 	})
 }
 
-// A host that stops reading, but keeps the connection, loses the session.
+// A host that stops reading for an hour keeps the session, and gets each message.
 func TestSlowHost(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		session, _ := dial(t, peer{nil, nil}.ServeHTTP)
+		// More than the 1 MiB that a host takes in without reading.
+		host, sent := peer{nil, make(chan string)}, make(chan error, 32)
+		session, _ := dial(t, host.ServeHTTP)
 
-		// The test would hang here without a deadline on Send.
-		for session.Send(make([]byte, shared.MaxMessage)) == nil {
-			synctest.Wait()
+		go func() {
+			for range cap(sent) {
+				sent <- session.Send(make([]byte, shared.MaxMessage))
+			}
+		}()
+
+		time.Sleep(time.Hour)
+
+		if len(sent) == cap(sent) {
+			t.Error("no message had to wait")
+		}
+
+		for range cap(sent) {
+			<-host.answers
+
+			err := <-sent
+			if err != nil {
+				t.Error(err)
+			}
 		}
 	})
 }
 
+//nolint:paralleltest // It replaces the program's log.
 func TestBadFunctions(t *testing.T) {
-	t.Parallel()
+	const secret = "hunter2" // of a panic
+
+	var logs bytes.Buffer
+
+	previous := slog.Default()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	synctest.Test(t, func(t *testing.T) {
 		//nolint:exhaustruct_v5 // the others are unknown
 		host, _, _ := serveCalls(t, hostconn.Calls{
 			Health: func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
-				panic("boom")
+				panic(fmt.Errorf("key %s: %w", secret, os.ErrPermission))
 			},
 			Signal: func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error) {
-				return guestv1.SignalResult{}, fmt.Errorf("open /secret: %w", os.ErrNotExist)
+				return guestv1.SignalResult{}, fmt.Errorf("write %s: %w",
+					"\xff"+strings.Repeat("é", 4000), syscall.ENOSPC)
 			},
 			Exec: func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error) {
 				id := strings.Repeat("a", shared.MaxMessage) // too large
@@ -231,17 +265,29 @@ func TestBadFunctions(t *testing.T) {
 			},
 		})
 
-		const internal = `"code":-32603,"data":{"reason":"internal"},"message":"internal"`
-
 		host.call(1, "health", `{}`)
-		host.expect(t, 1, internal)
+		host.expect(t, 1,
+			`"code":-32603,"data":{"reason":"internal"},"message":"the call panicked"}`)
+
+		logged := logs.String()
+		if strings.Contains(logged, secret) || !strings.Contains(logged, "type=*fmt.wrapError") ||
+			!strings.Contains(logged, "calls_test.go:") {
+			t.Errorf("log %s", logged)
+		}
+
 		host.call(2, "exec", command)
-		host.expect(t, 2, `"message":"result too large"`)
+		host.expect(t, 2, `"reason":"result_too_large"},"message":"the answer is too large"`)
 		host.call(3, "signal", `{"signal":"TERM","task_id":"one"}`)
 
-		got := <-host.answers
-		if strings.Contains(got, "secret") || !strings.Contains(got, internal) {
-			t.Errorf("answer %s", got)
+		var got guestv1.ErrorResponse
+
+		err := json.Unmarshal([]byte(<-host.answers), &got) // refuses invalid UTF-8
+		text := got.Error.Message
+
+		// The next character doesn't fit into the last byte.
+		if err != nil || got.Error.Data.Reason != "internal" || len(text) != 2047 ||
+			!utf8.ValidString(text) || !strings.HasPrefix(text, "write \uFFFDéé") {
+			t.Errorf("%d bytes, %+v: %v", len(text), got.Error, err)
 		}
 	})
 }
@@ -258,8 +304,10 @@ func TestTooManyCalls(t *testing.T) {
 
 		host.call(10, "exec", command)
 		host.expect(t, 10, `"reason":"duplicate_id"`)
-		host.call(30, "health", `{}`)
+		host.call(30, "signal", `{"signal":"TERM","task_id":"one"}`)
 		host.expect(t, 30, `"reason":"too_many_calls"`)
+		host.call(32, "health", `{}`) // counted on its own
+		host.expect(t, 32, `"result":`)
 		host.call(31, "shutdown", `{}`) // never one too many
 		host.expect(t, 31, `"result":`)
 	})
@@ -300,4 +348,30 @@ func TestFailedShutdown(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Calls of health have a bound of their own, beside the others.
+func TestTooManyHealthCalls(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		//nolint:exhaustruct_v5 // the others are unknown
+		host, _, _ := serveCalls(t, hostconn.Calls{
+			Exec: hang,
+			Health: func(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
+				<-ctx.Done()
+
+				return guestv1.HealthResult{}, ctx.Err() //nolint:exhaustruct_v5 // none
+			},
+		})
+
+		for id := range 16 {
+			host.call(id+10, "health", `{}`)
+		}
+
+		host.call(30, "health", `{}`)
+		host.expect(t, 30, `"reason":"too_many_calls"`)
+		host.call(31, "exec", `{"id":"one","command":{"args":["true"]},"_meta":{"timeout_ms":1}}`)
+		host.expect(t, 31, `"code":-32005`) // admitted
+	})
 }

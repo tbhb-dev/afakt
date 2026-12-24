@@ -16,15 +16,16 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
 	answerLimit = time.Second            // A supervisor accepts a stop within this.
 	termLimit   = 500 * time.Millisecond // Then SIGTERM gets this long.
+	// saveLimit is the longest a guest that answers has to save its disks.
+	saveLimit = 10 * time.Second
 	// An accepted shutdown has this long to report: the save, then power-off.
-	resultLimit   = rpc.SaveLimit + stopLimit
+	resultLimit   = saveLimit + stopLimit
 	processRecord = "process" // The supervisor's ID and start time.
 	fenceRecord   = "fence"   // The managed guest's current owner.
 	savedResult   = 's'
@@ -33,7 +34,8 @@ const (
 var (
 	errRefused = errors.New("supervisor refused the request")
 	// errUnheard is silence: a dial failed.
-	errUnheard = fmt.Errorf("supervisor isn't listening: %w", os.ErrDeadlineExceeded)
+	errUnheard    = fmt.Errorf("supervisor isn't listening: %w", os.ErrDeadlineExceeded)
+	errEndedFirst = errors.New("the workload ended before anyone deleted it")
 )
 
 func (handle *guest) exited(limit time.Duration) bool {

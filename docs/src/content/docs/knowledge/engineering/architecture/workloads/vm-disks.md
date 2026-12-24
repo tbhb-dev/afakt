@@ -158,7 +158,7 @@ Deleting a workload with `--local` deletes its files, and that frees everything.
 - **The guest never formats a disk.** Each set of VM images includes its templates, so a host that can boot a machine has them too. The largest template is also the largest possible disk.
 - **The build uses a fixed list of ext4 features,** and the test of the guest's kernel mounts a sample. A kernel that can't read the disks doesn't come out.
 
-The alternative is what the first iteration does: give the guest a disk of zeros and let it format it. For safety, the guest then has to read the whole disk first and check that it's empty. With 2 GiB, that took about 12 seconds in one test, and the time grows with the size.
+The alternative is what the first iteration does: give the guest a disk of zeros and let it format it. For safety, somebody has to check first that the whole disk is empty. When the guest does that, it reads every byte. With 2 GiB, that took about 12 seconds in one test, and the time grows with the size. The host sees the holes in the file, so it needs less than a millisecond. For the scratch disk, it passes the result to the guest on the [kernel's command line](vm-images.md#initial-ram-disk).
 
 **Until somebody writes, the copy shares its blocks with the template.** It takes no time and no space, but the host's file system has to support it:
 
@@ -330,7 +330,7 @@ A local workload has four disks: base, scratch, work, and the image. [Storage in
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
 - **Both writable disks have 2 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
-- **The guest formats scratch at each boot,** after it has checked that the disk is empty. Templates come before larger sizes.
+- **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 
 ## Open questions

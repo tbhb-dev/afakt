@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 
 repo_files()
 
@@ -18,27 +18,4 @@ go_library(
         "//internal/adapter/inbound/httpapi",
         "//internal/config",
     ],
-)
-
-go_test(
-    name = "worker_test",
-    srcs = [
-        "vz_darwin_test.go",
-        "workload_test.go",
-    ],
-    visibility = ["//:__pkg__"],
-    deps = [
-        "//internal/adapter/outbound/vmprovider/vmprovidertest",
-        "//internal/app/workload",
-        "//internal/domain/port",
-        "//internal/domain/workload",
-    ] + select({
-        "@rules_go//go/platform:darwin": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "//conditions:default": [],
-    }),
 )

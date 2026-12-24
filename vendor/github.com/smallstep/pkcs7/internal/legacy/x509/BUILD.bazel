@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "x509",
+    srcs = [
+        "debug.go",
+        "doc.go",
+        "oid.go",
+        "parser.go",
+        "pkcs1.go",
+        "verify.go",
+        "x509.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/smallstep/pkcs7/internal/legacy/x509",
+    importpath = "github.com/smallstep/pkcs7/internal/legacy/x509",
+    visibility = ["//vendor/github.com/smallstep/pkcs7:__subpackages__"],
+    deps = [
+        "//vendor/golang.org/x/crypto/cryptobyte",
+        "//vendor/golang.org/x/crypto/cryptobyte/asn1",
+    ],
+)

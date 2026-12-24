@@ -11,9 +11,13 @@ export function Popover({
   disabled,
   defaultOpen,
 }: {
+  /** What the popover is about. The button shows it before the word details, and it names the panel. */
   label: string
+  /** The panel's content. */
   children: React.ReactNode
+  /** Turns off the button that opens the panel. */
   disabled?: boolean
+  /** Starts with the panel open. */
   defaultOpen?: boolean
 }) {
   return (

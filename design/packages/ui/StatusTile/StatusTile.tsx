@@ -2,8 +2,11 @@ import React from 'react'
 import '../Instruments/LinkedRecords.css'
 
 export function StatusTile({ check, status, value }: {
+  /** The name of the check. */
   check: string
+  /** The result of the check. */
   status: 'Go' | 'Watch' | 'Unknown'
+  /** The value behind the result. */
   value: string
 }) {
   return (

@@ -11,7 +11,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T19:26:44Z"
+    at: "2026-12-24T07:53:37Z"
 ---
 
 # Fault handling standard
@@ -35,7 +35,7 @@ Every subsystem of afakt that runs in the server, in a worker, or in a workload 
 | `fault-handling-005` | `must` | Retry an operation at one level only. | Retries inside retries multiply. | Pull request review |
 | `fault-handling-006` | `must` | Retry only an operation that has the same result when it runs twice. | A second try can't do harm after a first one that worked without an answer. | Pull request review |
 | `fault-handling-007` | `must` | Report `unresolved` at the limit, and refuse further work that needs what's broken, with an error that has the name of the fault. | Callers get an answer at once and don't wait for something that can't work. | Pull request review |
-| `fault-handling-008` | `must` | After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, the check is another try. | The subsystem recovers without a restart. | Pull request review |
+| `fault-handling-008` | `must` | After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, each check is one try, with a time limit. | The subsystem recovers without a restart. | Pull request review |
 | `fault-handling-009` | `must` | Report `ended` only after a check that the condition has ended. | An action that ran isn't proof that it helped. | Pull request review |
 | `fault-handling-010` | `must` | Respond only inside the subsystem, and leave the rest to the fault manager. | This way, two subsystems can't work against each other. | Pull request review |
 | `fault-handling-011` | `must` | Never delete files that may hold someone's work as an automatic response to a fault. | Recovery can't cause the worst outcome itself. | Pull request review |
@@ -51,6 +51,7 @@ Every subsystem of afakt that runs in the server, in a worker, or in a workload 
 | `fault-handling-021` | `must` | Limit the number of calls to one dependency that run and wait at once. | A slow dependency can't use up the whole process. | Pull request review |
 | `fault-handling-022` | `must` | Add a [fallback](../architecture/fdir/resilience.md#fallbacks) only if a decision record allows it. | A second way that seldom runs hides the fault, and may not work. | Pull request review |
 | `fault-handling-023` | `must` | Give each fault a [recovery action](../architecture/fdir/recovery.md), or a reason on its page why afakt can't fix it by itself. | People get an alarm only for what afakt can't fix. | Pull request review |
+| `fault-handling-024` | `must` | Give each wait a limit, and a short fixed text that says what it waits for. | When [nothing moves](../architecture/fdir/detectors.md#when-nothing-moves), people can see where each part is stuck. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
@@ -86,6 +87,7 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | 021 | A call to a dependency without a limit in the shared code doesn't compile. | If the number fits |
 | 022 | | The whole rule. Code can't show that a second way is a fallback. |
 | 023 | The build refuses a fault page that has neither, or that refers to an action that nobody registered. | If the reason is good |
+| 024 | `WaitFor` needs a limit, a fault, and a text, and keeps the [list of open waits](../architecture/fdir/reports.md#the-faults-package). A lint rule refuses other waits. | If the text says enough |
 
 When a check exists, its rule has it in `enforced_by`.
 
@@ -100,7 +102,7 @@ The checks also have to find code that should use the shared code and doesn't. C
 | `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
 | `os.RemoveAll` | The code that deletes workloads | `ast-grep` |
 | An error that's only logged, or dropped | `Wrap`, and return it | `ast-grep` |
-| A call to a function that does one of these further down | The same | A Go analyzer that follows calls, as the `workflowcheck` tool from Temporal does |
+| A call to a function that does one of these further down | The same | A Go analyzer that follows calls, as the `workflowcheck` tool from Temporal does. It comes only after simpler checks have missed a real case. |
 | An unused fault in the catalog | The fault, in the code that meets it | A test that compares both |
 
 - **An exception needs a reason,** in a comment on its line. The check for sleeping in tests works like that already.

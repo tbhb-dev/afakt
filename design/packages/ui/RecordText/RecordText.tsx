@@ -1,6 +1,9 @@
 import React from 'react'
 
-export function RecordText({ children }: { children: React.ReactNode }) {
+export function RecordText({ children }: {
+  /** The text. IDs and numbers in it get the record style, and other elements stay as they are. */
+  children: React.ReactNode
+}) {
   return formatText(children)
 }
 

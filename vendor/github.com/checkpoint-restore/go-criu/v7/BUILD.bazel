@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-criu",
+    srcs = [
+        "features.go",
+        "main.go",
+        "notify.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/checkpoint-restore/go-criu/v7",
+    importpath = "github.com/checkpoint-restore/go-criu/v7",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/checkpoint-restore/go-criu/v7/rpc",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

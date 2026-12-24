@@ -35,6 +35,8 @@ func (r Resolved) Value() []byte { return bytes.Clone(r.value()) }
 
 // Resolve returns the secret that the profile names right now. It reads the
 // profile from the database each time, and the value from memory if it can.
+//
+// An error with [ErrLoadPaused] comes back for each call until the pause is over.
 func (s *Service) Resolve(
 	ctx context.Context, projectID string, ref llmprofile.Ref,
 ) (Resolved, error) {
@@ -69,12 +71,16 @@ func (s *Service) load(
 
 	switch {
 	case errors.Is(err, port.ErrSecretNotFound):
-		err = llmprofile.ErrSecretMissing
+		err = fmt.Errorf("%w: %w", llmprofile.ErrSecretMissing, err)
 	case errors.Is(err, secret.ErrNotFound), errors.Is(err, secrets.ErrUnusable):
 		// The secret changed after the first read, and the profile says how.
-		_, readErr := s.readUsable(ctx, projectID, key)
+		latest, readErr := s.readUsable(ctx, projectID, key)
 		if readErr != nil {
 			err = readErr
+		}
+
+		if latest.Profile.ID != "" {
+			record = latest
 		}
 	}
 

@@ -11,7 +11,7 @@
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
-load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
 repo_files()
@@ -139,6 +139,36 @@ genrule(
     srcs = ["@afakt_rules//docs/schemas:docs.cue"],
     outs = ["cue/shared.cue"],
     cmd = "cp $< $@",
+)
+
+filegroup(
+    name = "cue_schemas",
+    srcs = glob(["cue/*.cue"]) + [
+        ":schema",
+        ":shared_cue_schema",
+    ],
+    visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
+)
+
+CONVERT_RULES = [
+    ":node_modules/remark-gfm",
+    ":node_modules/remark-parse",
+    ":node_modules/unified",
+    ":node_modules/yaml",
+]
+
+# Goes away with the last Markdown standard.
+js_binary(
+    name = "convert_rules",
+    data = CONVERT_RULES,
+    entry_point = "convert-rules.mjs",
+)
+
+js_test(
+    name = "convert_rules_test",
+    size = "small",
+    data = CONVERT_RULES + ["convert-rules.mjs"],
+    entry_point = "convert-rules.test.mjs",
 )
 
 js_test(
@@ -314,7 +344,7 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
-    "//internal/bootstrap/worker:repo_files",
+    "//internal/bootstrap/worker/boottest:repo_files",
     "//internal/guest/rpc:repo_files",
 ]
 
@@ -479,10 +509,22 @@ js_test(
 )
 
 js_test(
+    name = "props_table_test",
+    size = "small",
+    data = [
+        "src/props-table.mjs",
+        ":node_modules/@afakt/ui",
+        ":node_modules/react-docgen",
+    ],
+    entry_point = "props-table.test.mjs",
+)
+
+js_test(
     name = "markdown_test",
     data = [
         "src/inline-diagrams.mjs",
         "src/markdown-components.mjs",
+        "src/props-table.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/tokens",

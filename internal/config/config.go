@@ -12,13 +12,15 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
 
-// Config holds the server settings, port and its origin. Zero requests a free port.
+// Config holds the server settings, port and its origin, and the version of the
+// program. Zero requests a free port.
 type Config struct {
 	Addresses
 
@@ -27,6 +29,8 @@ type Config struct {
 	Port   uint16
 	Source string
 	Server Server
+
+	Version string
 
 	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
 }
@@ -44,6 +48,7 @@ func defaults(defaultPort uint16) Config {
 		PostgresDirectURL: "", PostgresPasswordFile: "",
 		NATSCredsFile:     "",
 		WebhookSecretFile: "",
+		Version:           "",
 
 		Port:   defaultPort,
 		Source: "default",
@@ -133,6 +138,7 @@ func (c *Config) loadFolders(changed map[string]string, lookup func(string) (str
 	}
 
 	c.Folders, err = resolveFolders(lookup, c.Folders.Assets, false)
+	c.setSocket()
 
 	return err
 }
@@ -158,7 +164,10 @@ func skipUserConfig(changed map[string]string, lookup func(string) (string, bool
 	return skip, nil
 }
 
-var errInvalidFlag = errors.New("invalid flag or value")
+var (
+	errInvalidFlag = errors.New("invalid flag or value")
+	imageDigest    = regexp.MustCompile(`@sha256:[0-9a-f]{64}\b`)
+)
 
 // SafeFlagError keeps credential hints without the values quoted by flag parsers.
 func SafeFlagError(err error) error {
@@ -168,7 +177,7 @@ func SafeFlagError(err error) error {
 		}
 	}
 
-	if strings.ContainsAny(err.Error(), "@?#") {
+	if strings.ContainsAny(imageDigest.ReplaceAllString(err.Error(), ""), "@?#") {
 		return errInvalidFlag
 	}
 

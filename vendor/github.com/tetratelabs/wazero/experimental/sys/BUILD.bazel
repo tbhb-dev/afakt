@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sys",
+    srcs = [
+        "dir.go",
+        "errno.go",
+        "error.go",
+        "file.go",
+        "fs.go",
+        "oflag.go",
+        "poll.go",
+        "syscall_errno.go",
+        "syscall_errno_notwindows.go",
+        "syscall_errno_unsupported.go",
+        "syscall_errno_windows.go",
+        "time.go",
+        "unimplemented.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/experimental/sys",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/sys",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

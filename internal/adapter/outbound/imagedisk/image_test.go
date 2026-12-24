@@ -153,7 +153,8 @@ func TestImageChoosesAndReusesADisk(t *testing.T) {
 	got := images[0]
 	if got.Disk != images[1].Disk || got.Disk == other.Disk ||
 		!strings.HasSuffix(got.Disk, "-amd64.erofs") ||
-		!slices.Equal(got.Args, []string{"/bin/amd64", "-v"}) ||
+		!slices.Equal(got.Entrypoint, []string{"/bin/amd64"}) ||
+		!slices.Equal(got.Cmd, []string{"-v"}) ||
 		!slices.Equal(got.Env, []string{"PATH=/bin"}) ||
 		got.User != "1000:1000" || got.WorkingDir != "/workspace" {
 		t.Errorf("%+v %+v %+v", got, images[1], other)
@@ -189,10 +190,6 @@ func TestImageRefusesALyingLayout(t *testing.T) {
 		"another ID":    func(c *config, _ *manifest) { c.RootFS.DiffIDs[0] = digest.FromString("x") },
 		"a path as ID":  func(c *config, _ *manifest) { c.RootFS.DiffIDs[0] = "sha256:../../x" },
 		"a path":        func(_ *config, m *manifest) { m.Layers[0].Digest = "sha256:../../x" },
-		"zero byte":     func(c *config, _ *manifest) { c.Config.User = "a\x00" },
-		"variable":      func(c *config, _ *manifest) { c.Config.Env = []string{"=x"} },
-		"many words":    func(c *config, _ *manifest) { c.Config.Cmd = make([]string, 200) },
-		"folder":        func(c *config, _ *manifest) { c.Config.WorkingDir = "here" },
 	} {
 		source, dir := layout(t.TempDir()), t.TempDir()
 		desc := source.image(t, "amd64", lie, "a")

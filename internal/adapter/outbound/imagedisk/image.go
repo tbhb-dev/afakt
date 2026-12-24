@@ -11,7 +11,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,8 +19,6 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
-
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 const (
@@ -38,8 +35,10 @@ var errUnfit = errors.New("the guest can't take it")
 
 // Image is a workload image as a disk, with what its configuration says to run.
 type Image struct {
-	Disk       string   `json:"disk"` // the disk's file
-	Args       []string `json:"args"` // the entrypoint followed by the command
+	Disk       string   `json:"disk"`       // the disk's file
+	Digest     string   `json:"digest"`     // the digest of the image's own manifest, not of an index
+	Entrypoint []string `json:"entrypoint"` // the image's entrypoint
+	Cmd        []string `json:"cmd"`        // the image's default command
 	Env        []string `json:"env"`
 	User       string   `json:"user"`       // Empty when the image names none.
 	WorkingDir string   `json:"workingDir"` // Empty when the image names none.
@@ -71,7 +70,7 @@ func (c Cache) Image(
 	}
 
 	left := maxDocuments
-	manifest, config, err := choose(layout, arch, list, &left)
+	manifest, config, chosen, err := choose(layout, arch, list, &left)
 
 	switch {
 	case err != nil:
@@ -103,7 +102,7 @@ func (c Cache) Image(
 		}
 	}
 
-	image, err := runs(config.Config)
+	image, err := runs(config.Config, chosen)
 	// The first diff ID is the whole chain of one layer, and it names a file.
 	if chain.Validate() != nil {
 		err = fmt.Errorf("%w: a diff ID isn't a digest", errRefused)
@@ -145,12 +144,13 @@ func named(list []ocispec.Descriptor, sum digest.Digest) ([]ocispec.Descriptor, 
 	return list, nil
 }
 
-// choose returns the first image for arch that the descriptors list, also through other indexes. It
-// returns no manifest when there's none. left counts down the documents that it may still read.
+// choose returns the first image for arch that the descriptors list, also through other indexes, and
+// the digest of its manifest. It returns no manifest when there's none. left counts down the
+// documents that it may still read.
 //
 //nolint:cyclop,gocognit // One loop, with a case for each kind of descriptor and each way to lie.
 func choose(layout, arch string, list []ocispec.Descriptor, left *int) (
-	*ocispec.Manifest, ocispec.Image, error,
+	*ocispec.Manifest, ocispec.Image, digest.Digest, error,
 ) {
 	var config ocispec.Image
 
@@ -171,7 +171,9 @@ func choose(layout, arch string, list []ocispec.Descriptor, left *int) (
 		}
 
 		if *left--; *left < 0 {
-			return nil, config, fmt.Errorf("%w: it has too many indexes and manifests", errRefused)
+			return nil, config, "", fmt.Errorf(
+				"%w: it has too many indexes and manifests", errRefused,
+			)
 		}
 
 		err := decode(layout, desc, &document)
@@ -180,19 +182,19 @@ func choose(layout, arch string, list []ocispec.Descriptor, left *int) (
 		}
 
 		if err != nil {
-			return nil, config, err
+			return nil, config, "", err
 		}
 
 		switch {
 		case nested:
-			manifest, found, err := choose(layout, arch, document.Manifests, left)
+			manifest, found, sum, err := choose(layout, arch, document.Manifests, left)
 			if manifest != nil || err != nil {
-				return manifest, found, err
+				return manifest, found, sum, err
 			}
 		case config.OS == "linux" && config.Architecture == arch:
-			return &document.Manifest, config, nil
+			return &document.Manifest, config, desc.Digest, nil
 		case said != nil:
-			return nil, config, fmt.Errorf(
+			return nil, config, "", fmt.Errorf(
 				"%w: the index says linux/%s for an image of %.20q/%.20q",
 				errRefused,
 				arch,
@@ -202,39 +204,38 @@ func choose(layout, arch string, list []ocispec.Descriptor, left *int) (
 		}
 	}
 
-	return nil, config, nil
+	return nil, config, "", nil
 }
 
-// runs takes from a configuration what the guest needs, and refuses what the guest can't take.
-func runs(config ocispec.ImageConfig) (Image, error) {
-	args := slices.Concat(config.Entrypoint, config.Cmd)
-	// The guest's own limits on a command's words, variables and folder.
-	command := rpc.ContainerCreate{
-		ID: "", Image: "", Args: args, Env: config.Env, Dir: config.WorkingDir,
-		TTY: false, Security: rpc.ContainerSecurity{Root: false}, AddOns: nil,
+// runs takes from a configuration what the guest needs, and refuses what the guest can't take. sum is
+// the digest of the image's manifest.
+func runs(config ocispec.ImageConfig, sum digest.Digest) (Image, error) {
+	image := Image{
+		Disk: "", Digest: sum.String(), Entrypoint: config.Entrypoint, Cmd: config.Cmd,
+		Env: config.Env, User: config.User, WorkingDir: config.WorkingDir,
 	}
-	words := strings.Join(slices.Concat(args, config.Env,
-		[]string{config.User, config.WorkingDir}), "")
 
-	_, err := command.MarshalBinary()
+	command := slices.Concat(config.Entrypoint, config.Cmd)
+	if len(command) == 0 {
+		// Only a request with a command has the working folder in it.
+		command = []string{"sh"}
+	}
+
+	err := checkContainer(image.Container(command))
 
 	switch {
 	case err != nil:
-	case strings.ContainsRune(words, 0) || len(config.User) > maxUser:
-		err = fmt.Errorf("%w: a value holds a zero byte, or the user is too long", errUnfit)
-	case len(args) > 0 && strings.HasPrefix(args[0], "-"):
+	case strings.ContainsRune(config.User, 0) || len(config.User) > maxUser:
+		err = fmt.Errorf("%w: the user holds a zero byte or is too long", errUnfit)
+	case strings.HasPrefix(command[0], "-"):
 		err = fmt.Errorf("%w: the command starts with -", errUnfit)
-	case slices.ContainsFunc(config.Env, func(v string) bool { return strings.Index(v, "=") < 1 }):
-		err = fmt.Errorf("%w: a variable isn't NAME=value", errUnfit)
-	case config.WorkingDir != "" && !path.IsAbs(config.WorkingDir):
-		err = fmt.Errorf("%w: the working folder isn't an absolute path", errUnfit)
 	}
 
 	if err != nil {
 		return Image{}, fmt.Errorf("%w: its configuration: %w", errRefused, err)
 	}
 
-	return Image{"", args, config.Env, config.User, config.WorkingDir}, nil
+	return image, nil
 }
 
 // blobFile is the file of a digest in the layout. The digest is checked before it names a path.

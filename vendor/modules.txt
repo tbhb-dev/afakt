@@ -80,6 +80,107 @@ codeberg.org/miekg/dns/pkg/pool
 codeberg.org/miekg/dns/rdata
 codeberg.org/miekg/dns/svcb
 codeberg.org/miekg/dns/svcb/svcbutil
+# cuelang.org/go v0.18.1
+## explicit; go 1.26.0
+cuelang.org/go/cue
+cuelang.org/go/cue/ast
+cuelang.org/go/cue/ast/astutil
+cuelang.org/go/cue/build
+cuelang.org/go/cue/cuecontext
+cuelang.org/go/cue/errors
+cuelang.org/go/cue/format
+cuelang.org/go/cue/inject/embed
+cuelang.org/go/cue/literal
+cuelang.org/go/cue/parser
+cuelang.org/go/cue/scanner
+cuelang.org/go/cue/stats
+cuelang.org/go/cue/token
+cuelang.org/go/encoding/ini
+cuelang.org/go/encoding/json
+cuelang.org/go/encoding/jsonschema
+cuelang.org/go/encoding/jsonschema/internal/structbuilder
+cuelang.org/go/encoding/openapi
+cuelang.org/go/encoding/protobuf
+cuelang.org/go/encoding/protobuf/jsonpb
+cuelang.org/go/encoding/protobuf/pbinternal
+cuelang.org/go/encoding/protobuf/textproto
+cuelang.org/go/encoding/toml
+cuelang.org/go/encoding/xml/koala
+cuelang.org/go/internal
+cuelang.org/go/internal/anyhash
+cuelang.org/go/internal/anyunique
+cuelang.org/go/internal/astinternal
+cuelang.org/go/internal/cli
+cuelang.org/go/internal/core/adt
+cuelang.org/go/internal/core/compile
+cuelang.org/go/internal/core/convert
+cuelang.org/go/internal/core/debug
+cuelang.org/go/internal/core/dep
+cuelang.org/go/internal/core/export
+cuelang.org/go/internal/core/layer
+cuelang.org/go/internal/core/runtime
+cuelang.org/go/internal/core/subsume
+cuelang.org/go/internal/core/toposort
+cuelang.org/go/internal/core/walk
+cuelang.org/go/internal/cuedebug
+cuelang.org/go/internal/cueexperiment
+cuelang.org/go/internal/cueversion
+cuelang.org/go/internal/encoding
+cuelang.org/go/internal/encoding/json
+cuelang.org/go/internal/encoding/yaml
+cuelang.org/go/internal/encoding/yaml/goccy
+cuelang.org/go/internal/encoding/yaml/yamlbase
+cuelang.org/go/internal/filetypes
+cuelang.org/go/internal/iterutil
+cuelang.org/go/internal/mod/modfiledata
+cuelang.org/go/internal/mod/semver
+cuelang.org/go/internal/pkg
+cuelang.org/go/internal/pretty
+cuelang.org/go/internal/source
+cuelang.org/go/internal/task
+cuelang.org/go/internal/value
+cuelang.org/go/mod/module
+cuelang.org/go/pkg
+cuelang.org/go/pkg/crypto/ed25519
+cuelang.org/go/pkg/crypto/hmac
+cuelang.org/go/pkg/crypto/md5
+cuelang.org/go/pkg/crypto/sha1
+cuelang.org/go/pkg/crypto/sha256
+cuelang.org/go/pkg/crypto/sha512
+cuelang.org/go/pkg/encoding/base64
+cuelang.org/go/pkg/encoding/csv
+cuelang.org/go/pkg/encoding/hex
+cuelang.org/go/pkg/encoding/json
+cuelang.org/go/pkg/encoding/openapi
+cuelang.org/go/pkg/encoding/toml
+cuelang.org/go/pkg/encoding/yaml
+cuelang.org/go/pkg/html
+cuelang.org/go/pkg/list
+cuelang.org/go/pkg/math
+cuelang.org/go/pkg/math/bits
+cuelang.org/go/pkg/net
+cuelang.org/go/pkg/path
+cuelang.org/go/pkg/regexp
+cuelang.org/go/pkg/strconv
+cuelang.org/go/pkg/strings
+cuelang.org/go/pkg/struct
+cuelang.org/go/pkg/text/tabwriter
+cuelang.org/go/pkg/text/template
+cuelang.org/go/pkg/time
+cuelang.org/go/pkg/tool
+cuelang.org/go/pkg/tool/cli
+cuelang.org/go/pkg/tool/exec
+cuelang.org/go/pkg/tool/file
+cuelang.org/go/pkg/tool/http
+cuelang.org/go/pkg/tool/os
+cuelang.org/go/pkg/uuid
+cuelang.org/go/tools/flow
+# cyphar.com/go-pathrs v0.2.1
+## explicit; go 1.18
+cyphar.com/go-pathrs
+cyphar.com/go-pathrs/internal/fdutils
+cyphar.com/go-pathrs/internal/libpathrs
+cyphar.com/go-pathrs/procfs
 # dario.cat/mergo v1.0.2
 ## explicit; go 1.13
 dario.cat/mergo
@@ -152,12 +253,24 @@ github.com/Microsoft/go-winio/internal/fs
 github.com/Microsoft/go-winio/internal/socket
 github.com/Microsoft/go-winio/internal/stringbuffer
 github.com/Microsoft/go-winio/pkg/bindfilter
+github.com/Microsoft/go-winio/pkg/etw
+github.com/Microsoft/go-winio/pkg/etwlogrus
+github.com/Microsoft/go-winio/pkg/fs
 github.com/Microsoft/go-winio/pkg/guid
+github.com/Microsoft/go-winio/pkg/security
 github.com/Microsoft/go-winio/vhd
 # github.com/Microsoft/hcsshim v0.15.0-rc.1
 ## explicit; go 1.24.0
 github.com/Microsoft/hcsshim
+github.com/Microsoft/hcsshim/cmd/containerd-shim-runhcs-v1/options
+github.com/Microsoft/hcsshim/cmd/containerd-shim-runhcs-v1/stats
 github.com/Microsoft/hcsshim/computestorage
+github.com/Microsoft/hcsshim/ext4/dmverity
+github.com/Microsoft/hcsshim/ext4/internal/compactext4
+github.com/Microsoft/hcsshim/ext4/internal/format
+github.com/Microsoft/hcsshim/ext4/tar2ext4
+github.com/Microsoft/hcsshim/hcn
+github.com/Microsoft/hcsshim/internal/cni
 github.com/Microsoft/hcsshim/internal/cow
 github.com/Microsoft/hcsshim/internal/hcs
 github.com/Microsoft/hcsshim/internal/hcs/schema1
@@ -174,17 +287,24 @@ github.com/Microsoft/hcsshim/internal/mergemaps
 github.com/Microsoft/hcsshim/internal/oc
 github.com/Microsoft/hcsshim/internal/protocol/guestrequest
 github.com/Microsoft/hcsshim/internal/queue
+github.com/Microsoft/hcsshim/internal/regstate
+github.com/Microsoft/hcsshim/internal/runhcs
 github.com/Microsoft/hcsshim/internal/safefile
 github.com/Microsoft/hcsshim/internal/security
 github.com/Microsoft/hcsshim/internal/timeout
 github.com/Microsoft/hcsshim/internal/vmcompute
 github.com/Microsoft/hcsshim/internal/wclayer
+github.com/Microsoft/hcsshim/internal/wclayer/cim
 github.com/Microsoft/hcsshim/internal/winapi
 github.com/Microsoft/hcsshim/internal/winapi/cimfs
 github.com/Microsoft/hcsshim/internal/winapi/cimwriter
 github.com/Microsoft/hcsshim/internal/winapi/types
 github.com/Microsoft/hcsshim/osversion
+github.com/Microsoft/hcsshim/pkg/cimfs
+github.com/Microsoft/hcsshim/pkg/cimfs/format
+github.com/Microsoft/hcsshim/pkg/go-runhcs
 github.com/Microsoft/hcsshim/pkg/ociwclayer
+github.com/Microsoft/hcsshim/pkg/ociwclayer/cim
 # github.com/ProtonMail/go-crypto v1.5.2
 ## explicit; go 1.23.0
 github.com/ProtonMail/go-crypto/bitcurves
@@ -212,6 +332,9 @@ github.com/ProtonMail/go-crypto/openpgp/s2k
 github.com/ProtonMail/go-crypto/openpgp/slhdsa
 github.com/ProtonMail/go-crypto/openpgp/x25519
 github.com/ProtonMail/go-crypto/openpgp/x448
+# github.com/StackExchange/wmi v0.0.0-20190523213315-cbe66965904d
+## explicit
+github.com/StackExchange/wmi
 # github.com/agnivade/levenshtein v1.2.2-0.20250519083737-420867539855
 ## explicit; go 1.21
 github.com/agnivade/levenshtein
@@ -433,6 +556,15 @@ github.com/cenkalti/backoff/v5
 # github.com/cespare/xxhash/v2 v2.3.0
 ## explicit; go 1.11
 github.com/cespare/xxhash/v2
+# github.com/checkpoint-restore/checkpointctl v1.5.0
+## explicit; go 1.24.6
+github.com/checkpoint-restore/checkpointctl/lib
+# github.com/checkpoint-restore/go-criu/v7 v7.2.0
+## explicit; go 1.20
+github.com/checkpoint-restore/go-criu/v7
+github.com/checkpoint-restore/go-criu/v7/rpc
+github.com/checkpoint-restore/go-criu/v7/stats
+github.com/checkpoint-restore/go-criu/v7/utils
 # github.com/cilium/ebpf v0.22.0
 ## explicit; go 1.25.0
 github.com/cilium/ebpf
@@ -498,6 +630,12 @@ github.com/cncf/xds/go/xds/data/orca/v3
 github.com/cncf/xds/go/xds/service/orca/v3
 github.com/cncf/xds/go/xds/type/matcher/v3
 github.com/cncf/xds/go/xds/type/v3
+# github.com/cockroachdb/apd/v3 v3.2.4-0.20261022180432-e9c7a71a8579
+## explicit; go 1.17
+github.com/cockroachdb/apd/v3
+# github.com/containerd/btrfs/v2 v2.0.0
+## explicit; go 1.19
+github.com/containerd/btrfs/v2
 # github.com/containerd/callscreen v0.1.0
 ## explicit; go 1.25.0
 github.com/containerd/callscreen
@@ -516,6 +654,7 @@ github.com/containerd/console
 github.com/containerd/containerd/api/events
 github.com/containerd/containerd/api/runtime/bootstrap/v1
 github.com/containerd/containerd/api/runtime/sandbox/v1
+github.com/containerd/containerd/api/runtime/task/v2
 github.com/containerd/containerd/api/runtime/task/v3
 github.com/containerd/containerd/api/services/containers/v1
 github.com/containerd/containerd/api/services/content/v1
@@ -535,98 +674,245 @@ github.com/containerd/containerd/api/services/ttrpc/events/v1
 github.com/containerd/containerd/api/services/version/v1
 github.com/containerd/containerd/api/types
 github.com/containerd/containerd/api/types/runc/options
+github.com/containerd/containerd/api/types/runtimeoptions/v1
 github.com/containerd/containerd/api/types/task
 github.com/containerd/containerd/api/types/transfer
 # github.com/containerd/containerd/v2 v2.3.9
 ## explicit; go 1.26.0
 github.com/containerd/containerd/v2/client
+github.com/containerd/containerd/v2/cmd/containerd
 github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2
 github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2/manager
 github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2/process
 github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2/runc
 github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2/task
 github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2/task/plugin
+github.com/containerd/containerd/v2/cmd/containerd/builtins
+github.com/containerd/containerd/v2/cmd/containerd/command
+github.com/containerd/containerd/v2/cmd/containerd/server
+github.com/containerd/containerd/v2/cmd/containerd/server/config
+github.com/containerd/containerd/v2/contrib/apparmor
+github.com/containerd/containerd/v2/contrib/seccomp
 github.com/containerd/containerd/v2/core/containers
 github.com/containerd/containerd/v2/core/content
 github.com/containerd/containerd/v2/core/content/proxy
 github.com/containerd/containerd/v2/core/diff
+github.com/containerd/containerd/v2/core/diff/apply
 github.com/containerd/containerd/v2/core/diff/proxy
 github.com/containerd/containerd/v2/core/events
+github.com/containerd/containerd/v2/core/events/exchange
 github.com/containerd/containerd/v2/core/events/proxy
 github.com/containerd/containerd/v2/core/images
 github.com/containerd/containerd/v2/core/images/archive
+github.com/containerd/containerd/v2/core/images/converter
 github.com/containerd/containerd/v2/core/images/usage
 github.com/containerd/containerd/v2/core/internal/traversal
 github.com/containerd/containerd/v2/core/introspection
 github.com/containerd/containerd/v2/core/introspection/proxy
 github.com/containerd/containerd/v2/core/leases
 github.com/containerd/containerd/v2/core/leases/proxy
+github.com/containerd/containerd/v2/core/metadata
+github.com/containerd/containerd/v2/core/metadata/boltutil
+github.com/containerd/containerd/v2/core/metrics
+github.com/containerd/containerd/v2/core/metrics/cgroups
+github.com/containerd/containerd/v2/core/metrics/cgroups/common
+github.com/containerd/containerd/v2/core/metrics/cgroups/v1
+github.com/containerd/containerd/v2/core/metrics/cgroups/v2
+github.com/containerd/containerd/v2/core/metrics/types/v1
+github.com/containerd/containerd/v2/core/metrics/types/v2
 github.com/containerd/containerd/v2/core/mount
+github.com/containerd/containerd/v2/core/mount/manager
 github.com/containerd/containerd/v2/core/mount/proxy
 github.com/containerd/containerd/v2/core/remotes
 github.com/containerd/containerd/v2/core/remotes/docker
 github.com/containerd/containerd/v2/core/remotes/docker/auth
+github.com/containerd/containerd/v2/core/remotes/docker/config
 github.com/containerd/containerd/v2/core/remotes/errors
 github.com/containerd/containerd/v2/core/runtime
+github.com/containerd/containerd/v2/core/runtime/restart
+github.com/containerd/containerd/v2/core/runtime/v2
 github.com/containerd/containerd/v2/core/sandbox
 github.com/containerd/containerd/v2/core/sandbox/proxy
 github.com/containerd/containerd/v2/core/snapshots
 github.com/containerd/containerd/v2/core/snapshots/proxy
+github.com/containerd/containerd/v2/core/snapshots/storage
 github.com/containerd/containerd/v2/core/streaming
 github.com/containerd/containerd/v2/core/streaming/proxy
 github.com/containerd/containerd/v2/core/transfer
+github.com/containerd/containerd/v2/core/transfer/archive
+github.com/containerd/containerd/v2/core/transfer/image
+github.com/containerd/containerd/v2/core/transfer/local
+github.com/containerd/containerd/v2/core/transfer/plugins
 github.com/containerd/containerd/v2/core/transfer/proxy
+github.com/containerd/containerd/v2/core/transfer/registry
 github.com/containerd/containerd/v2/core/transfer/streaming
 github.com/containerd/containerd/v2/core/unpack
 github.com/containerd/containerd/v2/defaults
 github.com/containerd/containerd/v2/internal/cleanup
+github.com/containerd/containerd/v2/internal/cri/annotations
+github.com/containerd/containerd/v2/internal/cri/bandwidth
+github.com/containerd/containerd/v2/internal/cri/config
+github.com/containerd/containerd/v2/internal/cri/constants
+github.com/containerd/containerd/v2/internal/cri/instrument
+github.com/containerd/containerd/v2/internal/cri/io
+github.com/containerd/containerd/v2/internal/cri/labels
+github.com/containerd/containerd/v2/internal/cri/nri
+github.com/containerd/containerd/v2/internal/cri/opts
+github.com/containerd/containerd/v2/internal/cri/server
+github.com/containerd/containerd/v2/internal/cri/server/events
+github.com/containerd/containerd/v2/internal/cri/server/images
+github.com/containerd/containerd/v2/internal/cri/server/podsandbox
+github.com/containerd/containerd/v2/internal/cri/server/podsandbox/types
+github.com/containerd/containerd/v2/internal/cri/seutil
+github.com/containerd/containerd/v2/internal/cri/sputil
+github.com/containerd/containerd/v2/internal/cri/store
+github.com/containerd/containerd/v2/internal/cri/store/container
+github.com/containerd/containerd/v2/internal/cri/store/image
+github.com/containerd/containerd/v2/internal/cri/store/label
+github.com/containerd/containerd/v2/internal/cri/store/sandbox
+github.com/containerd/containerd/v2/internal/cri/store/snapshot
+github.com/containerd/containerd/v2/internal/cri/store/stats
+github.com/containerd/containerd/v2/internal/cri/systemd
+github.com/containerd/containerd/v2/internal/cri/util
+github.com/containerd/containerd/v2/internal/dmverity
+github.com/containerd/containerd/v2/internal/erofsutils
+github.com/containerd/containerd/v2/internal/eventq
+github.com/containerd/containerd/v2/internal/fsmount
+github.com/containerd/containerd/v2/internal/fsverity
 github.com/containerd/containerd/v2/internal/fsview
 github.com/containerd/containerd/v2/internal/kmutex
 github.com/containerd/containerd/v2/internal/lazyregexp
 github.com/containerd/containerd/v2/internal/netpolicy
+github.com/containerd/containerd/v2/internal/nri
 github.com/containerd/containerd/v2/internal/oom
 github.com/containerd/containerd/v2/internal/pprof
 github.com/containerd/containerd/v2/internal/randutil
+github.com/containerd/containerd/v2/internal/registrar
+github.com/containerd/containerd/v2/internal/tomlext
+github.com/containerd/containerd/v2/internal/truncindex
 github.com/containerd/containerd/v2/internal/userns
+github.com/containerd/containerd/v2/internal/wintls
+github.com/containerd/containerd/v2/pkg/apparmor
 github.com/containerd/containerd/v2/pkg/archive
 github.com/containerd/containerd/v2/pkg/archive/compression
 github.com/containerd/containerd/v2/pkg/archive/tarheader
 github.com/containerd/containerd/v2/pkg/atomicfile
+github.com/containerd/containerd/v2/pkg/blockio
 github.com/containerd/containerd/v2/pkg/cap
+github.com/containerd/containerd/v2/pkg/cdi
 github.com/containerd/containerd/v2/pkg/cio
 github.com/containerd/containerd/v2/pkg/deprecation
 github.com/containerd/containerd/v2/pkg/dialer
 github.com/containerd/containerd/v2/pkg/epoch
 github.com/containerd/containerd/v2/pkg/filters
+github.com/containerd/containerd/v2/pkg/gc
+github.com/containerd/containerd/v2/pkg/httpdbg
 github.com/containerd/containerd/v2/pkg/identifiers
+github.com/containerd/containerd/v2/pkg/imageverifier
+github.com/containerd/containerd/v2/pkg/imageverifier/bindir
+github.com/containerd/containerd/v2/pkg/ioutil
 github.com/containerd/containerd/v2/pkg/kernelversion
 github.com/containerd/containerd/v2/pkg/labels
 github.com/containerd/containerd/v2/pkg/namespaces
+github.com/containerd/containerd/v2/pkg/netns
 github.com/containerd/containerd/v2/pkg/oci
 github.com/containerd/containerd/v2/pkg/oom
 github.com/containerd/containerd/v2/pkg/oom/v1
+github.com/containerd/containerd/v2/pkg/os
 github.com/containerd/containerd/v2/pkg/protobuf
 github.com/containerd/containerd/v2/pkg/protobuf/proto
 github.com/containerd/containerd/v2/pkg/protobuf/types
+github.com/containerd/containerd/v2/pkg/rdt
 github.com/containerd/containerd/v2/pkg/reference
 github.com/containerd/containerd/v2/pkg/rootfs
 github.com/containerd/containerd/v2/pkg/schedcore
+github.com/containerd/containerd/v2/pkg/seccomp
 github.com/containerd/containerd/v2/pkg/shim
 github.com/containerd/containerd/v2/pkg/shutdown
+github.com/containerd/containerd/v2/pkg/snapshotters
 github.com/containerd/containerd/v2/pkg/stdio
 github.com/containerd/containerd/v2/pkg/sys
 github.com/containerd/containerd/v2/pkg/sys/reaper
+github.com/containerd/containerd/v2/pkg/timeout
 github.com/containerd/containerd/v2/pkg/tracing
 github.com/containerd/containerd/v2/pkg/tracing/plugin
 github.com/containerd/containerd/v2/pkg/ttrpcutil
 github.com/containerd/containerd/v2/plugins
+github.com/containerd/containerd/v2/plugins/content/local
+github.com/containerd/containerd/v2/plugins/content/local/plugin
+github.com/containerd/containerd/v2/plugins/cri
+github.com/containerd/containerd/v2/plugins/cri/images
+github.com/containerd/containerd/v2/plugins/cri/runtime
+github.com/containerd/containerd/v2/plugins/diff/erofs
+github.com/containerd/containerd/v2/plugins/diff/erofs/plugin
+github.com/containerd/containerd/v2/plugins/diff/lcow
+github.com/containerd/containerd/v2/plugins/diff/walking
+github.com/containerd/containerd/v2/plugins/diff/walking/plugin
+github.com/containerd/containerd/v2/plugins/diff/windows
+github.com/containerd/containerd/v2/plugins/events
+github.com/containerd/containerd/v2/plugins/gc
+github.com/containerd/containerd/v2/plugins/imageverifier
+github.com/containerd/containerd/v2/plugins/leases
+github.com/containerd/containerd/v2/plugins/metadata
+github.com/containerd/containerd/v2/plugins/mount
+github.com/containerd/containerd/v2/plugins/mount/erofs
+github.com/containerd/containerd/v2/plugins/mount/fsview/erofs
+github.com/containerd/containerd/v2/plugins/nri
+github.com/containerd/containerd/v2/plugins/restart
+github.com/containerd/containerd/v2/plugins/sandbox
+github.com/containerd/containerd/v2/plugins/server/debug
+github.com/containerd/containerd/v2/plugins/server/grpc
+github.com/containerd/containerd/v2/plugins/server/internal
+github.com/containerd/containerd/v2/plugins/server/metrics
+github.com/containerd/containerd/v2/plugins/server/ttrpc
 github.com/containerd/containerd/v2/plugins/services
+github.com/containerd/containerd/v2/plugins/services/containers
+github.com/containerd/containerd/v2/plugins/services/content
+github.com/containerd/containerd/v2/plugins/services/content/contentserver
+github.com/containerd/containerd/v2/plugins/services/diff
+github.com/containerd/containerd/v2/plugins/services/events
+github.com/containerd/containerd/v2/plugins/services/healthcheck
+github.com/containerd/containerd/v2/plugins/services/images
+github.com/containerd/containerd/v2/plugins/services/introspection
+github.com/containerd/containerd/v2/plugins/services/leases
+github.com/containerd/containerd/v2/plugins/services/mounts
+github.com/containerd/containerd/v2/plugins/services/namespaces
+github.com/containerd/containerd/v2/plugins/services/opt
+github.com/containerd/containerd/v2/plugins/services/sandbox
+github.com/containerd/containerd/v2/plugins/services/snapshots
+github.com/containerd/containerd/v2/plugins/services/streaming
+github.com/containerd/containerd/v2/plugins/services/tasks
+github.com/containerd/containerd/v2/plugins/services/transfer
+github.com/containerd/containerd/v2/plugins/services/version
 github.com/containerd/containerd/v2/plugins/services/warning
+github.com/containerd/containerd/v2/plugins/snapshots/blockfile
+github.com/containerd/containerd/v2/plugins/snapshots/blockfile/plugin
+github.com/containerd/containerd/v2/plugins/snapshots/btrfs
+github.com/containerd/containerd/v2/plugins/snapshots/btrfs/plugin
+github.com/containerd/containerd/v2/plugins/snapshots/devmapper
+github.com/containerd/containerd/v2/plugins/snapshots/devmapper/blkdiscard
+github.com/containerd/containerd/v2/plugins/snapshots/devmapper/dmsetup
+github.com/containerd/containerd/v2/plugins/snapshots/devmapper/plugin
+github.com/containerd/containerd/v2/plugins/snapshots/erofs
+github.com/containerd/containerd/v2/plugins/snapshots/erofs/plugin
+github.com/containerd/containerd/v2/plugins/snapshots/lcow
+github.com/containerd/containerd/v2/plugins/snapshots/native
+github.com/containerd/containerd/v2/plugins/snapshots/native/plugin
+github.com/containerd/containerd/v2/plugins/snapshots/overlay
+github.com/containerd/containerd/v2/plugins/snapshots/overlay/overlayutils
+github.com/containerd/containerd/v2/plugins/snapshots/overlay/plugin
+github.com/containerd/containerd/v2/plugins/snapshots/windows
+github.com/containerd/containerd/v2/plugins/streaming
+github.com/containerd/containerd/v2/plugins/transfer
 github.com/containerd/containerd/v2/version
 # github.com/containerd/continuity v0.5.0
 ## explicit; go 1.21
+github.com/containerd/continuity
 github.com/containerd/continuity/devices
+github.com/containerd/continuity/driver
 github.com/containerd/continuity/fs
+github.com/containerd/continuity/pathdriver
+github.com/containerd/continuity/proto
 github.com/containerd/continuity/sysx
 # github.com/containerd/errdefs v1.0.0
 ## explicit; go 1.20
@@ -639,12 +925,40 @@ github.com/containerd/errdefs/pkg/internal/types
 # github.com/containerd/fifo v1.1.0
 ## explicit; go 1.18
 github.com/containerd/fifo
+# github.com/containerd/go-cni v1.1.13
+## explicit; go 1.21
+github.com/containerd/go-cni
+# github.com/containerd/go-dmverity v0.1.0
+## explicit; go 1.24.3
+github.com/containerd/go-dmverity/pkg/dm
+github.com/containerd/go-dmverity/pkg/keyring
+github.com/containerd/go-dmverity/pkg/utils
+github.com/containerd/go-dmverity/pkg/verity
 # github.com/containerd/go-runc v1.1.0
 ## explicit; go 1.18
 github.com/containerd/go-runc
+# github.com/containerd/imgcrypt/v2 v2.0.3
+## explicit; go 1.25.0
+github.com/containerd/imgcrypt/v2
+github.com/containerd/imgcrypt/v2/images/encryption
 # github.com/containerd/log v0.1.0
 ## explicit; go 1.20
 github.com/containerd/log
+# github.com/containerd/nri v0.12.5
+## explicit; go 1.24.0
+github.com/containerd/nri
+github.com/containerd/nri/pkg/adaptation
+github.com/containerd/nri/pkg/adaptation/builtin
+github.com/containerd/nri/pkg/api
+github.com/containerd/nri/pkg/log
+github.com/containerd/nri/pkg/net
+github.com/containerd/nri/pkg/net/multiplex
+github.com/containerd/nri/pkg/plugin
+github.com/containerd/nri/pkg/runtime-tools/generate
+github.com/containerd/nri/pkg/version
+github.com/containerd/nri/plugins/default-validator
+github.com/containerd/nri/plugins/default-validator/builtin
+github.com/containerd/nri/types/v1
 # github.com/containerd/otelttrpc v0.1.0
 ## explicit; go 1.21
 github.com/containerd/otelttrpc
@@ -662,9 +976,49 @@ github.com/containerd/ttrpc
 # github.com/containerd/typeurl/v2 v2.2.3
 ## explicit; go 1.21
 github.com/containerd/typeurl/v2
+# github.com/containerd/zfs/v2 v2.0.0
+## explicit; go 1.23.0
+github.com/containerd/zfs/v2
+github.com/containerd/zfs/v2/plugin
+# github.com/containernetworking/cni v1.3.0
+## explicit; go 1.21
+github.com/containernetworking/cni/libcni
+github.com/containernetworking/cni/pkg/invoke
+github.com/containernetworking/cni/pkg/types
+github.com/containernetworking/cni/pkg/types/020
+github.com/containernetworking/cni/pkg/types/040
+github.com/containernetworking/cni/pkg/types/100
+github.com/containernetworking/cni/pkg/types/create
+github.com/containernetworking/cni/pkg/types/internal
+github.com/containernetworking/cni/pkg/utils
+github.com/containernetworking/cni/pkg/version
+# github.com/containernetworking/plugins v1.9.1
+## explicit; go 1.24.2
+github.com/containernetworking/plugins/pkg/ns
+# github.com/containers/ocicrypt v1.3.2
+## explicit; go 1.25.0
+github.com/containers/ocicrypt
+github.com/containers/ocicrypt/blockcipher
+github.com/containers/ocicrypt/config
+github.com/containers/ocicrypt/config/keyprovider-config
+github.com/containers/ocicrypt/config/pkcs11config
+github.com/containers/ocicrypt/crypto/pkcs11
+github.com/containers/ocicrypt/keywrap
+github.com/containers/ocicrypt/keywrap/jwe
+github.com/containers/ocicrypt/keywrap/keyprovider
+github.com/containers/ocicrypt/keywrap/pgp
+github.com/containers/ocicrypt/keywrap/pkcs11
+github.com/containers/ocicrypt/keywrap/pkcs7
+github.com/containers/ocicrypt/spec
+github.com/containers/ocicrypt/utils
+github.com/containers/ocicrypt/utils/keyprovider
 # github.com/coreos/go-systemd/v22 v22.7.0
 ## explicit; go 1.23
+github.com/coreos/go-systemd/v22/daemon
 github.com/coreos/go-systemd/v22/dbus
+# github.com/cpuguy83/go-md2man/v2 v2.0.7
+## explicit; go 1.12
+github.com/cpuguy83/go-md2man/v2/md2man
 # github.com/creack/pty v1.1.24
 ## explicit; go 1.18
 github.com/creack/pty
@@ -675,6 +1029,16 @@ github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer
 ## explicit; go 1.18
 github.com/cyphar/filepath-securejoin
 github.com/cyphar/filepath-securejoin/internal/consts
+github.com/cyphar/filepath-securejoin/pathrs-lite
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal/assert
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal/fd
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal/gocompat
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal/gopathrs
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal/kernelversion
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal/linux
+github.com/cyphar/filepath-securejoin/pathrs-lite/internal/procfs
+github.com/cyphar/filepath-securejoin/pathrs-lite/procfs
 # github.com/danwakefield/fnmatch v0.0.0-20160403171240-cbb64ac3d964
 ## explicit
 github.com/danwakefield/fnmatch
@@ -693,6 +1057,12 @@ github.com/digitorus/timestamp
 # github.com/distribution/reference v0.6.0
 ## explicit; go 1.20
 github.com/distribution/reference
+# github.com/docker/go-events v0.0.0-20190806004212-e31b211e4f1c
+## explicit
+github.com/docker/go-events
+# github.com/docker/go-metrics v0.0.1
+## explicit; go 1.11
+github.com/docker/go-metrics
 # github.com/docker/go-units v0.5.0
 ## explicit
 github.com/docker/go-units
@@ -710,6 +1080,9 @@ github.com/ebitengine/purego/objc
 ## explicit; go 1.13
 github.com/emicklei/go-restful/v3
 github.com/emicklei/go-restful/v3/log
+# github.com/emicklei/proto v1.14.3
+## explicit; go 1.12
+github.com/emicklei/proto
 # github.com/emirpasic/gods v1.18.1
 ## explicit; go 1.2
 github.com/emirpasic/gods/containers
@@ -783,6 +1156,10 @@ github.com/facebookgo/clock
 # github.com/felixge/httpsnoop v1.1.0
 ## explicit; go 1.25
 github.com/felixge/httpsnoop
+# github.com/fsnotify/fsnotify v1.10.1
+## explicit; go 1.23
+github.com/fsnotify/fsnotify
+github.com/fsnotify/fsnotify/internal
 # github.com/fxamacker/cbor/v2 v2.9.1
 ## explicit; go 1.20
 github.com/fxamacker/cbor/v2
@@ -861,6 +1238,10 @@ github.com/go-logr/logr/funcr
 # github.com/go-logr/stdr v1.2.2
 ## explicit; go 1.16
 github.com/go-logr/stdr
+# github.com/go-ole/go-ole v1.2.6
+## explicit; go 1.12
+github.com/go-ole/go-ole
+github.com/go-ole/go-ole/oleutil
 # github.com/go-openapi/analysis v1.0.2
 ## explicit; go 1.26.0
 github.com/go-openapi/analysis
@@ -959,7 +1340,7 @@ github.com/go-sql-driver/mysql/internal/compression
 ## explicit; go 1.18
 github.com/go-viper/mapstructure/v2
 github.com/go-viper/mapstructure/v2/internal/errors
-# github.com/goccy/go-yaml v1.19.2
+# github.com/goccy/go-yaml v1.19.3-0.20260407131736-edee2f91616c
 ## explicit; go 1.21.0
 github.com/goccy/go-yaml
 github.com/goccy/go-yaml/ast
@@ -1009,6 +1390,12 @@ github.com/golang/mock/mockgen/model
 # github.com/golang/snappy v1.0.0
 ## explicit
 github.com/golang/snappy
+# github.com/google/certtostore v1.0.6
+## explicit; go 1.18
+github.com/google/certtostore
+# github.com/google/deck v0.0.0-20230104221208-105ad94aa8ae
+## explicit; go 1.19
+github.com/google/deck
 # github.com/google/gnostic-models v0.7.1
 ## explicit; go 1.22
 github.com/google/gnostic-models/compiler
@@ -1071,8 +1458,12 @@ github.com/googleapis/gax-go/v2/iterator
 # github.com/gorilla/mux v1.8.1
 ## explicit; go 1.20
 github.com/gorilla/mux
+# github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus v1.1.1
+## explicit; go 1.23.0
+github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus
 # github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4
 ## explicit; go 1.24.0
+github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors
 github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/retry
 github.com/grpc-ecosystem/go-grpc-middleware/v2/metadata
 github.com/grpc-ecosystem/go-grpc-middleware/v2/util/backoffutils
@@ -1107,6 +1498,13 @@ github.com/in-toto/in-toto-golang/in_toto/slsa_provenance/v1
 # github.com/inconshreveable/mousetrap v1.1.0
 ## explicit; go 1.18
 github.com/inconshreveable/mousetrap
+# github.com/intel/goresctrl v0.12.0
+## explicit; go 1.25.0
+github.com/intel/goresctrl/pkg/blockio
+github.com/intel/goresctrl/pkg/kubernetes
+github.com/intel/goresctrl/pkg/path
+github.com/intel/goresctrl/pkg/rdt
+github.com/intel/goresctrl/pkg/utils
 # github.com/jackc/pgpassfile v1.0.0
 ## explicit; go 1.12
 github.com/jackc/pgpassfile
@@ -1168,6 +1566,9 @@ github.com/klauspost/compress/zstd/internal/xxhash
 # github.com/klauspost/cpuid/v2 v2.3.0
 ## explicit; go 1.22
 github.com/klauspost/cpuid/v2
+# github.com/knqyf263/go-plugin v0.9.0
+## explicit; go 1.24.0
+github.com/knqyf263/go-plugin/wasm
 # github.com/lib/pq v1.12.3
 ## explicit; go 1.21
 github.com/lib/pq
@@ -1198,12 +1599,21 @@ github.com/mdlayher/socket
 # github.com/mdlayher/vsock v1.4.0
 ## explicit; go 1.26.0
 github.com/mdlayher/vsock
+# github.com/miekg/pkcs11 v1.1.2
+## explicit; go 1.12
+github.com/miekg/pkcs11
 # github.com/minio/highwayhash v1.0.4
 ## explicit; go 1.15
 github.com/minio/highwayhash
+# github.com/mistifyio/go-zfs/v3 v3.0.1
+## explicit; go 1.14
+github.com/mistifyio/go-zfs/v3
 # github.com/mitchellh/copystructure v1.2.0
 ## explicit; go 1.15
 github.com/mitchellh/copystructure
+# github.com/mitchellh/go-wordwrap v1.0.1
+## explicit; go 1.14
+github.com/mitchellh/go-wordwrap
 # github.com/mitchellh/mapstructure v1.5.0
 ## explicit; go 1.14
 github.com/mitchellh/mapstructure
@@ -1213,6 +1623,13 @@ github.com/mitchellh/reflectwalk
 # github.com/moby/locker v1.0.1
 ## explicit; go 1.13
 github.com/moby/locker
+# github.com/moby/spdystream v0.5.1
+## explicit; go 1.13
+github.com/moby/spdystream
+github.com/moby/spdystream/spdy
+# github.com/moby/sys/capability v0.4.0
+## explicit; go 1.21
+github.com/moby/sys/capability
 # github.com/moby/sys/mountinfo v0.7.2
 ## explicit; go 1.17
 github.com/moby/sys/mountinfo
@@ -1222,6 +1639,9 @@ github.com/moby/sys/sequential
 # github.com/moby/sys/signal v0.7.1
 ## explicit; go 1.17
 github.com/moby/sys/signal
+# github.com/moby/sys/symlink v0.3.0
+## explicit; go 1.17
+github.com/moby/sys/symlink
 # github.com/moby/sys/user v0.5.1
 ## explicit; go 1.24
 github.com/moby/sys/user
@@ -1287,9 +1707,10 @@ github.com/oklog/ulid/v2
 github.com/olivere/elastic/v7
 github.com/olivere/elastic/v7/config
 github.com/olivere/elastic/v7/uritemplates
-# github.com/opencontainers/go-digest v1.0.0
-## explicit; go 1.13
+# github.com/opencontainers/go-digest v1.0.1-0.20261015205711-63db54280247
+## explicit; go 1.18
 github.com/opencontainers/go-digest
+github.com/opencontainers/go-digest/digestset
 # github.com/opencontainers/image-spec v1.1.1
 ## explicit; go 1.18
 github.com/opencontainers/image-spec/identity
@@ -1299,6 +1720,16 @@ github.com/opencontainers/image-spec/specs-go/v1
 ## explicit
 github.com/opencontainers/runtime-spec/specs-go
 github.com/opencontainers/runtime-spec/specs-go/features
+# github.com/opencontainers/runtime-tools v0.9.1-0.20251114084447-edf4cb3d2116
+## explicit; go 1.21
+github.com/opencontainers/runtime-tools/generate
+github.com/opencontainers/runtime-tools/generate/seccomp
+github.com/opencontainers/runtime-tools/validate/capabilities
+# github.com/opencontainers/selinux v1.13.1
+## explicit; go 1.19
+github.com/opencontainers/selinux/go-selinux
+github.com/opencontainers/selinux/go-selinux/label
+github.com/opencontainers/selinux/pkg/pwalkdir
 # github.com/opentracing/opentracing-go v1.2.0
 ## explicit; go 1.14
 github.com/opentracing/opentracing-go
@@ -1313,6 +1744,9 @@ github.com/pelletier/go-toml/v2
 github.com/pelletier/go-toml/v2/internal/parserbridge
 github.com/pelletier/go-toml/v2/internal/tracker
 github.com/pelletier/go-toml/v2/unstable
+# github.com/petermattis/goid v0.0.0-20260716134002-a9b348f0a2b9
+## explicit; go 1.17
+github.com/petermattis/goid
 # github.com/pjbgf/sha1cd v0.6.0
 ## explicit; go 1.22
 github.com/pjbgf/sha1cd
@@ -1353,6 +1787,18 @@ github.com/prometheus/otlptranslator
 github.com/prometheus/procfs
 github.com/prometheus/procfs/internal/fs
 github.com/prometheus/procfs/internal/parsers
+# github.com/protocolbuffers/txtpbfmt v0.0.0-20261013103202-7c8a61a7a736
+## explicit; go 1.19
+github.com/protocolbuffers/txtpbfmt/ast
+github.com/protocolbuffers/txtpbfmt/config
+github.com/protocolbuffers/txtpbfmt/impl
+github.com/protocolbuffers/txtpbfmt/logger
+github.com/protocolbuffers/txtpbfmt/parser
+github.com/protocolbuffers/txtpbfmt/printer
+github.com/protocolbuffers/txtpbfmt/quote
+github.com/protocolbuffers/txtpbfmt/sort
+github.com/protocolbuffers/txtpbfmt/unquote
+github.com/protocolbuffers/txtpbfmt/wrap
 # github.com/rcrowley/go-metrics v0.0.0-20250401214520-65e299d6c5c9
 ## explicit
 github.com/rcrowley/go-metrics
@@ -1365,7 +1811,7 @@ github.com/robfig/cron
 # github.com/robfig/cron/v3 v3.0.1
 ## explicit; go 1.12
 github.com/robfig/cron/v3
-# github.com/rogpeppe/go-internal v1.16.0
+# github.com/rogpeppe/go-internal v1.16.1-0.20261005065351-38c169d642f5
 ## explicit; go 1.25
 github.com/rogpeppe/go-internal/diff
 github.com/rogpeppe/go-internal/imports
@@ -1376,6 +1822,12 @@ github.com/rogpeppe/go-internal/testenv
 github.com/rogpeppe/go-internal/testscript
 github.com/rogpeppe/go-internal/testscript/internal/pty
 github.com/rogpeppe/go-internal/txtar
+# github.com/russross/blackfriday/v2 v2.1.0
+## explicit
+github.com/russross/blackfriday/v2
+# github.com/sasha-s/go-deadlock v0.3.5
+## explicit
+github.com/sasha-s/go-deadlock
 # github.com/sassoftware/relic/v8 v8.2.0
 ## explicit; go 1.22.0
 github.com/sassoftware/relic/v8/lib/pkcs7
@@ -1480,6 +1932,10 @@ github.com/sirupsen/logrus
 # github.com/skeema/knownhosts v1.3.2
 ## explicit; go 1.24.0
 github.com/skeema/knownhosts
+# github.com/smallstep/pkcs7 v0.2.1
+## explicit; go 1.14
+github.com/smallstep/pkcs7
+github.com/smallstep/pkcs7/internal/legacy/x509
 # github.com/sony/gobreaker v1.0.0
 ## explicit; go 1.12
 github.com/sony/gobreaker
@@ -1504,6 +1960,9 @@ github.com/spiffe/go-spiffe/v2/internal/jwtutil
 github.com/spiffe/go-spiffe/v2/internal/pemutil
 github.com/spiffe/go-spiffe/v2/internal/x509util
 github.com/spiffe/go-spiffe/v2/spiffeid
+# github.com/stefanberger/go-pkcs11uri v0.0.0-20230803200340-78284954bff6
+## explicit; go 1.19
+github.com/stefanberger/go-pkcs11uri
 # github.com/stretchr/objx v0.5.3
 ## explicit; go 1.20
 github.com/stretchr/objx
@@ -1515,6 +1974,9 @@ github.com/stretchr/testify/internal/difflib
 github.com/stretchr/testify/internal/spew
 github.com/stretchr/testify/mock
 github.com/stretchr/testify/require
+# github.com/tchap/go-patricia/v2 v2.3.3
+## explicit; go 1.16
+github.com/tchap/go-patricia/v2/patricia
 # github.com/temporalio/ringpop-go v0.1.0
 ## explicit; go 1.11
 github.com/temporalio/ringpop-go
@@ -1549,6 +2011,42 @@ github.com/temporalio/tchannel-go/tnet
 github.com/temporalio/tchannel-go/tos
 github.com/temporalio/tchannel-go/trand
 github.com/temporalio/tchannel-go/typed
+# github.com/tetratelabs/wazero v1.12.0
+## explicit; go 1.25.0
+github.com/tetratelabs/wazero
+github.com/tetratelabs/wazero/api
+github.com/tetratelabs/wazero/experimental
+github.com/tetratelabs/wazero/experimental/sys
+github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1
+github.com/tetratelabs/wazero/internal/descriptor
+github.com/tetratelabs/wazero/internal/engine/interpreter
+github.com/tetratelabs/wazero/internal/engine/wazevo
+github.com/tetratelabs/wazero/internal/engine/wazevo/backend
+github.com/tetratelabs/wazero/internal/engine/wazevo/backend/isa/amd64
+github.com/tetratelabs/wazero/internal/engine/wazevo/backend/isa/arm64
+github.com/tetratelabs/wazero/internal/engine/wazevo/backend/regalloc
+github.com/tetratelabs/wazero/internal/engine/wazevo/frontend
+github.com/tetratelabs/wazero/internal/engine/wazevo/ssa
+github.com/tetratelabs/wazero/internal/engine/wazevo/wazevoapi
+github.com/tetratelabs/wazero/internal/expctxkeys
+github.com/tetratelabs/wazero/internal/filecache
+github.com/tetratelabs/wazero/internal/ieee754
+github.com/tetratelabs/wazero/internal/internalapi
+github.com/tetratelabs/wazero/internal/leb128
+github.com/tetratelabs/wazero/internal/moremath
+github.com/tetratelabs/wazero/internal/platform
+github.com/tetratelabs/wazero/internal/sock
+github.com/tetratelabs/wazero/internal/sys
+github.com/tetratelabs/wazero/internal/sysfs
+github.com/tetratelabs/wazero/internal/u32
+github.com/tetratelabs/wazero/internal/u64
+github.com/tetratelabs/wazero/internal/version
+github.com/tetratelabs/wazero/internal/wasip1
+github.com/tetratelabs/wazero/internal/wasm
+github.com/tetratelabs/wazero/internal/wasm/binary
+github.com/tetratelabs/wazero/internal/wasmdebug
+github.com/tetratelabs/wazero/internal/wasmruntime
+github.com/tetratelabs/wazero/sys
 # github.com/theupdateframework/go-tuf v0.7.1
 ## explicit; go 1.20
 github.com/theupdateframework/go-tuf/data
@@ -1587,12 +2085,25 @@ github.com/uber-go/tally/v4
 github.com/uber-go/tally/v4/internal/identity
 github.com/uber-go/tally/v4/prometheus
 github.com/uber-go/tally/v4/statsd
+# github.com/urfave/cli/v2 v2.27.7
+## explicit; go 1.18
+github.com/urfave/cli/v2
+# github.com/vishvananda/netlink v1.3.1
+## explicit; go 1.12
+github.com/vishvananda/netlink
+github.com/vishvananda/netlink/nl
+# github.com/vishvananda/netns v0.0.5
+## explicit; go 1.17
+github.com/vishvananda/netns
 # github.com/x448/float16 v0.8.4
 ## explicit; go 1.11
 github.com/x448/float16
 # github.com/xanzy/ssh-agent v0.3.3
 ## explicit; go 1.16
 github.com/xanzy/ssh-agent
+# github.com/xrash/smetrics v0.0.0-20250705151800-55b8f293f342
+## explicit; go 1.15
+github.com/xrash/smetrics
 # github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78
 ## explicit; go 1.17
 github.com/youmark/pkcs8
@@ -1606,6 +2117,12 @@ github.com/yuin/goldmark/v2/renderer
 github.com/yuin/goldmark/v2/renderer/html
 github.com/yuin/goldmark/v2/text
 github.com/yuin/goldmark/v2/util
+# go.etcd.io/bbolt v1.4.3
+## explicit; go 1.23
+go.etcd.io/bbolt
+go.etcd.io/bbolt/errors
+go.etcd.io/bbolt/internal/common
+go.etcd.io/bbolt/internal/freelist
 # go.opencensus.io v0.24.0
 ## explicit; go 1.13
 go.opencensus.io
@@ -2218,7 +2735,7 @@ golang.org/x/crypto/ssh
 golang.org/x/crypto/ssh/agent
 golang.org/x/crypto/ssh/internal/bcrypt_pbkdf
 golang.org/x/crypto/ssh/knownhosts
-# golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4
+# golang.org/x/exp v0.0.0-20261120130654-b6de8d37927a
 ## explicit; go 1.26.0
 golang.org/x/exp/maps
 # golang.org/x/exp/typeparams v0.0.0-20260908205506-85c1c2202aba
@@ -2247,6 +2764,7 @@ golang.org/x/net/ipv4
 golang.org/x/net/ipv6
 golang.org/x/net/proxy
 golang.org/x/net/trace
+golang.org/x/net/websocket
 # golang.org/x/oauth2 v0.38.0
 ## explicit; go 1.26.0
 golang.org/x/oauth2
@@ -2273,6 +2791,7 @@ golang.org/x/sys/unix
 golang.org/x/sys/windows
 golang.org/x/sys/windows/registry
 golang.org/x/sys/windows/svc
+golang.org/x/sys/windows/svc/debug
 golang.org/x/sys/windows/svc/eventlog
 golang.org/x/sys/windows/svc/mgr
 # golang.org/x/term v0.49.0
@@ -2282,6 +2801,10 @@ golang.org/x/term
 ## explicit; go 1.26.0
 golang.org/x/text/cases
 golang.org/x/text/currency
+golang.org/x/text/encoding
+golang.org/x/text/encoding/internal
+golang.org/x/text/encoding/internal/identifier
+golang.org/x/text/encoding/unicode
 golang.org/x/text/feature/plural
 golang.org/x/text/internal
 golang.org/x/text/internal/catmsg
@@ -2291,6 +2814,7 @@ golang.org/x/text/internal/language/compact
 golang.org/x/text/internal/number
 golang.org/x/text/internal/stringset
 golang.org/x/text/internal/tag
+golang.org/x/text/internal/utf8internal
 golang.org/x/text/language
 golang.org/x/text/message
 golang.org/x/text/message/catalog
@@ -2848,6 +3372,16 @@ k8s.io/client-go/util/flowcontrol
 k8s.io/client-go/util/homedir
 k8s.io/client-go/util/keyutil
 k8s.io/client-go/util/workqueue
+# k8s.io/cri-api v0.36.3
+## explicit; go 1.26.0
+k8s.io/cri-api/pkg/apis/runtime/v1
+k8s.io/cri-api/pkg/errors
+# k8s.io/cri-streaming v0.36.3
+## explicit; go 1.26.0
+k8s.io/cri-streaming/pkg/streaming
+k8s.io/cri-streaming/pkg/streaming/internal/httpresponse
+k8s.io/cri-streaming/pkg/streaming/portforward
+k8s.io/cri-streaming/pkg/streaming/remotecommand
 # k8s.io/klog/v2 v2.140.0
 ## explicit; go 1.21
 k8s.io/klog/v2
@@ -2871,10 +3405,17 @@ k8s.io/kube-openapi/pkg/spec3
 k8s.io/kube-openapi/pkg/util
 k8s.io/kube-openapi/pkg/util/proto
 k8s.io/kube-openapi/pkg/validation/spec
+# k8s.io/streaming v0.36.3
+## explicit; go 1.26.0
+k8s.io/streaming/pkg/httpstream
+k8s.io/streaming/pkg/httpstream/spdy
+k8s.io/streaming/pkg/httpstream/wsstream
+k8s.io/streaming/pkg/runtime
 # k8s.io/utils v0.0.0-20260319190234-28399d86e0b5
 ## explicit; go 1.23
 k8s.io/utils/clock
 k8s.io/utils/dump
+k8s.io/utils/exec
 k8s.io/utils/internal/third_party/forked/golang/net
 k8s.io/utils/net
 k8s.io/utils/ptr
@@ -2952,5 +3493,14 @@ sigs.k8s.io/structured-merge-diff/v6/value
 # sigs.k8s.io/yaml v1.6.0
 ## explicit; go 1.22
 sigs.k8s.io/yaml
+# tags.cncf.io/container-device-interface v1.1.0
+## explicit; go 1.21
+tags.cncf.io/container-device-interface/internal/validation
+tags.cncf.io/container-device-interface/internal/validation/k8s
+tags.cncf.io/container-device-interface/pkg/cdi
+tags.cncf.io/container-device-interface/pkg/parser
+# tags.cncf.io/container-device-interface/specs-go v1.1.0
+## explicit; go 1.19
+tags.cncf.io/container-device-interface/specs-go
 # github.com/spf13/pflag => github.com/spf13/pflag v1.0.10
 # go.opentelemetry.io/otel/exporters/prometheus => go.opentelemetry.io/otel/exporters/prometheus v0.64.0

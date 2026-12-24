@@ -25,32 +25,55 @@ cp "$root/.github/release/version.sh" .github/release/
 git add .
 git commit -qm initial
 
-mkdir assets bin
+mkdir assets bin pages
 export PATH="$dir/bin:$PATH"
-export PUBLISHED=""
+# gh logs the number of each page that a script asks for, and answers with pages/N.
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
-[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions?per_page=100" ]]
-if [[ -z $PUBLISHED ]]; then
-  echo '{"message":"Not Found"}'
-  exit 1
-fi
-echo '[[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}}],
-        [{"metadata":{"container":{"tags":["v0.1.0-dev.9_abcdef0","latest","v0.1.0-dev.10_'"$PUBLISHED"'"]}}}]]'
+request=$*
+page=${request#"api /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions?per_page=100&page="}
+echo "$page" >>requests
+cat "pages/$page"
+! grep -q '"status"' "pages/$page"
 STUB
 chmod +x bin/gh
+# list_versions PAGE...: list a page for each argument, then an empty one. A page has a
+# build without latest, and then one with the tags in the argument. A page that is an
+# HTTP status fails.
+list_versions() {
+  local tags page=0
+  rm -f pages/*
+  for tags in "$@" ""; do
+    page=$((page + 1))
+    case $tags in
+    "") echo '[]' ;;
+    404 | 500) echo "{\"message\":\"Failed.\",\"status\":\"$tags\"}" ;;
+    *)
+      echo '[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}},'
+      echo "{\"metadata\":{\"container\":{\"tags\":[\"${tags// /\",\"}\"]}}}]"
+      ;;
+    esac >"pages/$page"
+  done
+}
+# publish_commit REVISION: latest is on the image of that commit.
+publish_commit() {
+  local commit
+  commit=$(git rev-parse --short "$1")
+  list_versions "v0.1.0-dev.9_abcdef0 latest v0.1.0-dev.10_$commit"
+}
 select_image() {
   IMAGE=$1 "$root/.github/release/select-image.sh"
 }
 case_name="first image publication"
+list_versions 404
 first=$(select_image vm-base-arm64)
 [[ $first == *image=v0.1.0-dev.* ]]
 
 # check_change PATH EXPECTED [IMAGE...]: a change to PATH selects the images that
 # EXPECTED names, of the given ones or of all.
 check_change() {
-  PUBLISHED=$(git rev-parse --short HEAD)
+  publish_commit HEAD
   local image actual images=("${@:3}")
   ((${#images[@]})) || images=(base-alpine base-ubuntu vm-base-arm64 vm-base-amd64 vm-base-hyperv-amd64)
   mkdir -p "$(dirname "$1")"
@@ -72,6 +95,10 @@ check_change internal/guest/main_test.go none
 check_change images/vm-base/init vm-base
 check_change images/vm-base/load-modules.sh vm-base
 check_change images/vm-base/services.sh vm-base
+check_change images/vm-base/containerd.toml vm-base
+check_change images/vm-base/containerd-version.sh vm-base
+check_change vendor.bzl vm-base
+check_change third_party/vendor.sh vm-base
 mkdir images/kernel
 check_change images/kernel/build.sh vm-base
 check_change images/kernel/hyperv-amd64.config vm-base-hyperv
@@ -106,7 +133,7 @@ echo unrelated >>README
 git commit -qam unrelated
 pending=$(select_image vm-base-amd64)
 [[ $pending == *image=v0.1.0-dev.* ]]
-PUBLISHED=$(git rev-parse --short HEAD^)
+publish_commit HEAD^
 published=$(select_image vm-base-amd64)
 [[ -z $published ]]
 check_change go.sum all
@@ -288,14 +315,9 @@ cat >bin/oras <<'STUB'
 echo "oras $*" >>"$CALLS"
 if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
 STUB
-cat >bin/gh <<'STUB'
-#!/usr/bin/env bash
-[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-base-alpine/versions?per_page=100" ]] || exit 1
-echo '[[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}}],
-  [{"metadata":{"container":{"tags":["latest","v0.1.0-dev.'"$NEWEST"'_abcdef0"]}}}]]'
-STUB
 chmod +x bin/cosign bin/oras bin/sleep
-export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR NEWEST=9
+export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR IMAGE=base-alpine
+list_versions "latest v0.1.0-dev.9_abcdef0"
 index=sha256:$(printf '%064d' 1)
 amd64=sha256:$(printf '%064d' 2)
 arm64=sha256:$(printf '%064d' 3)
@@ -363,12 +385,45 @@ checks=$(grep -c "^cosign verify .*@$amd64\$" calls)
 if grep -q '^oras tag' calls; then exit 1; fi
 FAIL_STEP=""
 # A re-run or a late older push signs its image and leaves latest alone.
-for NEWEST in 10 11; do
-  case_name="move latest from development build $NEWEST to 10"
+for newest in 10 11; do
+  case_name="move latest from development build $newest to 10"
+  list_versions "latest v0.1.0-dev.${newest}_abcdef0"
   sign_image "$index"
   tagged=$(grep -c '^oras tag' calls || true)
-  [[ $tagged == $((NEWEST == 10)) ]]
+  [[ $tagged == $((newest == 10)) ]]
 done
+# check_list SELECTED SIGNED REQUESTS PAGE...: with these pages, both scripts end as
+# given and ask for no other page, so thousands of versions don't stop publishing.
+check_list() {
+  local selected signed=failed requests
+  case_name="version list: ${*:4}"
+  list_versions "${@:4}"
+  : >requests
+  if selected=$(select_image base-alpine 2>notice); then
+    selected=${selected:+publish}
+  else
+    selected=failed
+  fi
+  [[ ${selected:-skip} == "$1" ]]
+  requests=$(paste -sd ' ' requests)
+  [[ $requests == "$3" ]]
+  : >requests
+  if sign_image "$index"; then signed=keep; fi
+  if grep -q '^oras tag' calls; then signed=${signed/keep/}move; fi
+  [[ $signed == "$2" ]]
+  requests=$(paste -sd ' ' requests)
+  [[ $requests == "$3" ]]
+}
+commit=$(git rev-parse --short HEAD)
+other="v0.1.0-dev.98_abcdef0"
+check_list skip keep "1" "latest v0.1.0-dev.11_$commit" "$other"
+check_list skip keep "1 2" "$other" "latest v0.1.0-dev.11_$commit" "$other"
+check_list publish move "1 2 3" "$other" "$other"
+check_list publish move "1" "latest"
+check_list failed failed "1 2" "$other" 500
+check_list failed failed "1 2" "$other" 404
+check_list failed failed "1" 500
+check_list publish failed "1" 404
 case_name="refuse to sign a tag"
 if sign_image latest; then exit 1; fi
 [[ ! -s calls ]]

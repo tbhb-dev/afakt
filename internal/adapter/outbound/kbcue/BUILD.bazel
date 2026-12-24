@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "kbcue",
+    srcs = ["schema.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/kb",
+        "//internal/domain/kblint",
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/build",
+        "//vendor/cuelang.org/go/cue/cuecontext",
+        "//vendor/cuelang.org/go/cue/parser",
+    ],
+)
+
+go_test(
+    name = "kbcue_test",
+    srcs = ["schema_internal_test.go"],
+    data = ["//docs:cue_schemas"] + glob(["testdata/**"]),
+    embed = [":kbcue"],
+    deps = ["//internal/domain/kb"],
+)

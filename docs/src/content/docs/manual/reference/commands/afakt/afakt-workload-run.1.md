@@ -27,14 +27,14 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
 ```
 
 ## Description
 
-Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, with standard output and standard error separate.
+Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, with standard output and standard error separate. If `run` can't reach the workload's supervisor for a moment, it tries again every second, and then prints the rest.
 
-`run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of each download there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them.
+`run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
 With `--rm`, `run` deletes the workload after the command ends, however it ended.
 
@@ -57,6 +57,9 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 
 ## Options
 
+`--image REF`
+: Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).
+
 `--local`
 : Run the workload on this Mac, without a server. Required.
 
@@ -71,7 +74,7 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them.
 
 `126`
 : The command exists but can't run.
@@ -83,7 +86,7 @@ A command can itself exit with 125, 126, or 127, and `run` passes that status on
 
 ## Known limits
 
-- The guest keeps everything that the command prints in an event file on its system disk. Command output can fill the disk, after which the caller may hang waiting for an exit status. afakt doesn't limit the log or provide a command to read it yet.
+- The guest keeps everything that the command prints on its [system disk](../../../explanation/workloads/storage.md#disks). When that disk is full, `run` hangs until a second `Ctrl+C`. afakt has no limit for this output, and no command to read it later.
 - If you kill `afakt` with `kill -9` while the images download, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/` or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
 
 ## Examples
@@ -94,10 +97,22 @@ Run a command and don't keep anything:
 afakt workload run --local --rm -- sh -c 'echo hi; exit 7'
 ```
 
-Keep the workload, and its ID, to look at what the command left:
+Run a command in Debian:
 
 ```sh
-afakt workload run --local -- sh -c 'echo done > /workspace/result'
+afakt workload run --local --rm --image debian:stable -- apt --version
+```
+
+Keep the workload for ten minutes after the work is done, so that you can still read its files with `exec` from another terminal:
+
+```sh
+afakt workload run --local -- sh -c 'echo done > /workspace/result; sleep 600'
+```
+
+While that command sleeps, read the file in the other terminal, with the ID that `run` printed:
+
+```sh
+afakt workload exec --local ID -- cat /workspace/result
 ```
 
 ## See also

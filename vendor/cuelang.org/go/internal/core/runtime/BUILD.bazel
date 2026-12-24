@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "runtime",
+    srcs = [
+        "build.go",
+        "extern.go",
+        "go.go",
+        "imports.go",
+        "index.go",
+        "runtime.go",
+        "value.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/internal/core/runtime",
+    importpath = "cuelang.org/go/internal/core/runtime",
+    visibility = ["//vendor/cuelang.org/go:__subpackages__"],
+    deps = [
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/build",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/stats",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/core/compile",
+        "//vendor/cuelang.org/go/internal/core/debug",
+        "//vendor/cuelang.org/go/internal/core/walk",
+        "//vendor/cuelang.org/go/internal/cuedebug",
+        "//vendor/cuelang.org/go/internal/cueexperiment",
+    ],
+)

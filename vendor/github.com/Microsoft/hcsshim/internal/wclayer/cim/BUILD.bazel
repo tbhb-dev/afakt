@@ -1,0 +1,37 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cim",
+    srcs = [
+        "block_cim_writer.go",
+        "common.go",
+        "doc.go",
+        "file_writer.go",
+        "forked_cim_writer.go",
+        "mount.go",
+        "pending.go",
+        "process.go",
+        "registry.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/wclayer/cim",
+    importpath = "github.com/Microsoft/hcsshim/internal/wclayer/cim",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/github.com/Microsoft/hcsshim/internal/log",
+            "//vendor/github.com/Microsoft/hcsshim/internal/oc",
+            "//vendor/github.com/Microsoft/hcsshim/internal/safefile",
+            "//vendor/github.com/Microsoft/hcsshim/internal/wclayer",
+            "//vendor/github.com/Microsoft/hcsshim/internal/winapi",
+            "//vendor/github.com/Microsoft/hcsshim/osversion",
+            "//vendor/github.com/Microsoft/hcsshim/pkg/cimfs",
+            "//vendor/github.com/pkg/errors",
+            "//vendor/github.com/sirupsen/logrus",
+            "//vendor/go.opencensus.io/trace",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

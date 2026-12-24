@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "wasm",
+    srcs = [
+        "const_expr.go",
+        "counts.go",
+        "engine.go",
+        "exception.go",
+        "func_validation.go",
+        "function_definition.go",
+        "global.go",
+        "gofunc.go",
+        "host.go",
+        "instruction.go",
+        "memory.go",
+        "memory_definition.go",
+        "module.go",
+        "module_instance.go",
+        "module_instance_lookup.go",
+        "store.go",
+        "store_module_list.go",
+        "table.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/wasm",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/api",
+        "//vendor/github.com/tetratelabs/wazero/experimental",
+        "//vendor/github.com/tetratelabs/wazero/internal/expctxkeys",
+        "//vendor/github.com/tetratelabs/wazero/internal/internalapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/leb128",
+        "//vendor/github.com/tetratelabs/wazero/internal/sys",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasmdebug",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasmruntime",
+        "//vendor/github.com/tetratelabs/wazero/sys",
+    ],
+)

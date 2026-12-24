@@ -32,7 +32,7 @@ type ended struct {
 	err  error //exhaustruct:optional
 }
 
-func (e ended) Run(context.Context, []string, bool, io.Writer, io.Writer) (int, error) {
+func (e ended) Run(context.Context, string, []string, bool, io.Writer, io.Writer) (int, error) {
 	return e.code, e.err
 }
 
@@ -79,7 +79,8 @@ func TestFlags(t *testing.T) {
 			)
 
 			cmd := run.NewCmdRun(deps, func(
-				_ context.Context, _ factory.LocalWorkloads, args []string, rm bool, _, _ io.Writer,
+				_ context.Context, _ factory.LocalWorkloads,
+				_ string, args []string, rm bool, _, _ io.Writer,
 			) error {
 				command, removed = args, rm
 
@@ -97,6 +98,39 @@ func TestFlags(t *testing.T) {
 				t.Fatalf("command %q, remove %t", command, removed)
 			}
 		})
+	}
+}
+
+func TestImageFlag(t *testing.T) {
+	t.Parallel()
+
+	var (
+		got  string
+		errs strings.Builder
+		deps factory.Factory
+		mode cmdutil.OutputMode
+	)
+
+	cmd := run.NewCmdRun(deps, func(
+		_ context.Context, _ factory.LocalWorkloads, img string, _ []string, _ bool, _, _ io.Writer,
+	) error {
+		got = img
+
+		return nil
+	})
+	cmd.SilenceErrors, cmd.SilenceUsage = true, true
+	cmd.SetArgs([]string{local, "--image", "debian:stable", "--", "apt", "--version"})
+
+	code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
+	if code != 0 || got != "debian:stable" {
+		t.Fatalf("status %d, image %q, stderr %q", code, got, errs.String())
+	}
+
+	cmd.SetArgs([]string{local, "--image", "", "--", pwd})
+
+	code = cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
+	if code != 125 || errs.String() != "error: usage: --image needs a value\n" {
+		t.Fatalf("status %d, stderr %q", code, errs.String())
 	}
 }
 
@@ -129,7 +163,9 @@ func TestExitStatus(t *testing.T) {
 				mode cmdutil.OutputMode
 			)
 
-			err := run.Run(t.Context(), test.main, []string{"true"}, false, io.Discard, io.Discard)
+			err := run.Run(
+				t.Context(), test.main, "", []string{"true"}, false, io.Discard, io.Discard,
+			)
 
 			code := cmdutil.Exit(err, &errs, mode)
 			if code != test.code || errs.String() != test.diagnostic {

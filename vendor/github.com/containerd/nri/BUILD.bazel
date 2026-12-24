@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "nri",
+    srcs = ["client.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/nri",
+    importpath = "github.com/containerd/nri",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/nri/types/v1:types",
+        "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+    ],
+)

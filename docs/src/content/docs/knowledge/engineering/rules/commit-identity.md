@@ -6,7 +6,7 @@ title: Commit identity
 description: Allowed commit identities and required agent identity trailers.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-24"
 ---
 
 # Commit identity
@@ -94,4 +94,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

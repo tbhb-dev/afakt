@@ -6,7 +6,7 @@ title: TypeScript boundaries standard
 description: Acyclic TypeScript modules with a declared public surface and no leaked test code.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-24"
 ---
 
 # TypeScript boundaries standard
@@ -47,7 +47,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [TypeScript layout and build standard](layout.md)
 - [TypeScript testing standard](testing.md)
