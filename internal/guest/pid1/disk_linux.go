@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -20,10 +21,14 @@ import (
 
 const (
 	blockDevices = "/sys/block"
+	deviceNodes  = "/dev"
 	// lunsArgument lists the disks by LUN, from a VMM whose disks have no serial.
 	lunsArgument = "afakt.luns="
 	// scsiPrefix starts the address of a disk on the VM's one SCSI controller.
 	scsiPrefix = "0:0:0:"
+
+	diskLimit = 2 * time.Second
+	diskPause = 5 * time.Millisecond
 )
 
 var errDisk = errors.New("expected one disk")
@@ -44,9 +49,28 @@ func deviceOf(disk string) (string, error) {
 		return "", fmt.Errorf("find the disk %s: %w", disk, err)
 	}
 
-	name, err := findDisk(blockDevices, string(arguments), disk)
+	return waitForDisk(blockDevices, deviceNodes, string(arguments), disk)
+}
 
-	return "/dev/" + name, err
+// waitForDisk returns the device node of a disk. Linux can start the guest before
+// it has found every disk, so it looks again for one that's missing.
+func waitForDisk(blocks, nodes, arguments, disk string) (string, error) {
+	for deadline := time.Now().Add(diskLimit); ; time.Sleep(diskPause) {
+		name, err := findDisk(blocks, arguments, disk)
+		node := filepath.Join(nodes, name)
+
+		if err == nil {
+			_, err = os.Stat(node)
+		}
+
+		if err == nil {
+			return node, nil
+		}
+
+		if time.Now().After(deadline) {
+			return "", fmt.Errorf("find the disk %s: %w", disk, err)
+		}
+	}
 }
 
 // mountImage lays the scratch disk, which holds /var/lib, over the image disk and
@@ -96,7 +120,7 @@ func findDisk(blocks, arguments, disk string) (string, error) {
 
 	devices, err := os.ReadDir(blocks)
 	if err != nil {
-		return "", fmt.Errorf("find the disk %s: %w", disk, err)
+		return "", fmt.Errorf("list the disks: %w", err)
 	}
 
 	var found []string
@@ -108,7 +132,7 @@ func findDisk(blocks, arguments, disk string) (string, error) {
 	}
 
 	if len(found) != 1 {
-		return "", fmt.Errorf("find the disk %s: %w, found %d", disk, errDisk, len(found))
+		return "", fmt.Errorf("%w, found %d", errDisk, len(found))
 	}
 
 	return found[0], nil

@@ -46,7 +46,7 @@ Package managers keep their caches in the home folder, so move large ones to `/w
 
 **Command output fills the same disk.** The guest keeps everything that commands and shells print until you delete the workload. After about 2 GB in total, commands hang or fail, and you have to delete the workload. Write large output to a file in `/workspace` instead. A `| head` behind `afakt workload exec` doesn't help, because the command in the workload still runs and prints.
 
-When a workload starts, `afakt` checks that the scratch disk is empty before it copies it, and refuses to start if there's any data. The guest checks its copy again.
+When a workload starts, `afakt` checks that the scratch disk is empty before it copies it, and refuses to start if there's any data. It then checks the copy too.
 
 ## Disk space
 
