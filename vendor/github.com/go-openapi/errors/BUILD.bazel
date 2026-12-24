@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errors",
+    srcs = [
+        "api.go",
+        "auth.go",
+        "doc.go",
+        "headers.go",
+        "middleware.go",
+        "parsing.go",
+        "schema.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/errors",
+    importpath = "github.com/go-openapi/errors",
+    visibility = ["//visibility:public"],
+)

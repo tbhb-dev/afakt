@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = ["util.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore-go/pkg/util",
+    importpath = "github.com/sigstore/sigstore-go/pkg/util",
+    visibility = ["//visibility:public"],
+)

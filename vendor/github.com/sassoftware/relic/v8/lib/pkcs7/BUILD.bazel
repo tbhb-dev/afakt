@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkcs7",
+    srcs = [
+        "attributes.go",
+        "builder.go",
+        "content.go",
+        "marshal.go",
+        "structs.go",
+        "verify.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sassoftware/relic/v8/lib/pkcs7",
+    importpath = "github.com/sassoftware/relic/v8/lib/pkcs7",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sassoftware/relic/v8/lib/x509tools",
+        "//vendor/github.com/sassoftware/relic/v8/signers/sigerrors",
+    ],
+)

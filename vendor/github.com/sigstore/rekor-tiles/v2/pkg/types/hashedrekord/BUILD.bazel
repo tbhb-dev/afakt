@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hashedrekord",
+    srcs = ["hashedrekord.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor-tiles/v2/pkg/types/hashedrekord",
+    importpath = "github.com/sigstore/rekor-tiles/v2/pkg/types/hashedrekord",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/internal/algorithmregistry",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/generated/protobuf",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/types/verifier",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/verifier",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/verifier/certificate",
+        "//vendor/github.com/sigstore/rekor-tiles/v2/pkg/verifier/publickey",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/options",
+        "//vendor/github.com/transparency-dev/merkle/rfc6962",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+    ],
+)

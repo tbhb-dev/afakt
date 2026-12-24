@@ -168,6 +168,27 @@ export function checkControl(path, source, read) {
   return problems
 }
 
+const value = /\b(?:\d[\d,.]*[ -](?:random )?(?:[KMGT]i?B|ms|(?:byte|second|minute|hour|day|processor|request|event|connection)s?)|(?:an?|one|two|three|four|five|six|ten)[ -](?:second|minute|hour|day)s?)\b/gi
+const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")
+// The values of one page: the code sets each of them, and the page shows no other.
+export function checkValues(path, source, read) {
+  const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source)
+  const { description = "", "x-afakt-values": listed = [] } = parse(head)
+  const problems = []
+  const texts = new Set()
+  for (const { text, file, code } of listed) {
+    const lines = read(file)
+    if (lines === undefined) problems.push(`${path}: ${file} doesn't exist, or docs/BUILD.bazel doesn't give it to this test`)
+    else if (!new RegExp(`(?<![\\w.])${literal(code)}(?![\\w.]| *[-+*/<])`).test(lines.replace(/\/\/.*$/gm, ""))) problems.push(`${path}: ${file} no longer has "${code}", so check the value "${text}"`)
+    if (!body.toLowerCase().includes(text.toLowerCase())) problems.push(`${path}: the page doesn't show the value "${text}"`)
+    texts.add(text.toLowerCase())
+  }
+  for (const [shown] of `${description}\n${body}`.matchAll(value)) {
+    if (!texts.has(shown.toLowerCase().replace("-", " "))) problems.push(`${path}: add "${shown}" to x-afakt-values with the code that sets it, or take it off the page`)
+  }
+  return problems
+}
+
 const root = "docs/src/content/docs"
 const files = new Map(readdirSync(root, { recursive: true })
   .filter(name => /\.mdx?$/.test(name))
@@ -175,6 +196,7 @@ const files = new Map(readdirSync(root, { recursive: true })
 assert.deepEqual(check(files), [])
 const readCode = file => existsSync(file) ? readFileSync(file, "utf8") : undefined
 assert.deepEqual([...files].filter(([path]) => path.startsWith(`${folder}/controls/`) && !path.endsWith("/index.md")).flatMap(([path, source]) => checkControl(path, source, readCode)), [])
+assert.deepEqual([...files].filter(([path]) => path.startsWith(`${folder}/`)).flatMap(([path, source]) => checkValues(path, source, readCode)), [])
 
 // Each broken copy of two related pages and their overviews gives its own message.
 const item = (type, short, id, relations, body) => `---\ntype: ${type}\nx-afakt-id: ${id}\nx-afakt-label: ${short}\n${relations}---\n${body}\n`
@@ -232,3 +254,16 @@ assert.match(control1("a.go", "b.go"), /b\.go doesn't exist/)
 assert.match(control1("| It waits. | None |", ""), /add the row "\| It waits\. \| None \|"/)
 assert.match(control1("id: waits", "id: closes"), /same id/)
 assert.match(control1("tested: partial", "tested: automated"), /is automated, and the evidence says partial/)
+
+// A page with one value, and the constant behind it.
+const size = "---\nx-afakt-values:\n  - {text: 6 GiB, file: a.go, code: memory = 6 << 30}\n---\nEach has 6 GiB.\n"
+const values = (page, go) => checkValues("c.md", page, file => ({ "a.go": go })[file]).join("\n")
+assert.equal(values(size, "const (\n\tmemory   = 6 << 30 // For a guest.\n)\n"), "")
+assert.match(values(size, "const memory = 8 << 30\n"), /no longer has "memory = 6 << 30"/)
+assert.match(values(size, "const memory = 6 << 30 * 2\n"), /no longer has/)
+assert.match(values(size, "// memory = 6 << 30\n"), /no longer has/)
+assert.match(values(size.replace("a.go", "b.go"), ""), /b\.go doesn't exist/)
+assert.match(values(size.replace("has 6 GiB", "is big"), "const memory = 6 << 30\n"), /doesn't show the value "6 GiB"/)
+assert.match(values(size.replace("6 GiB.\n", "6 GiB, for one hour.\n"), "const memory = 6 << 30\n"), /add "one hour" to x-afakt-values/)
+assert.match(values(size.replace("6 GiB.\n", "6 GiB, for a 5-second boot.\n"), "const memory = 6 << 30\n"), /add "5-second"/)
+assert.match(values(size.replace("---\n", "---\ndescription: It ends after a minute.\n"), "const memory = 6 << 30\n"), /add "a minute"/)

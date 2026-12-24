@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "govalidator",
+    srcs = [
+        "arrays.go",
+        "converter.go",
+        "doc.go",
+        "error.go",
+        "numerics.go",
+        "patterns.go",
+        "types.go",
+        "utils.go",
+        "validator.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/asaskevich/govalidator",
+    importpath = "github.com/asaskevich/govalidator",
+    visibility = ["//visibility:public"],
+)

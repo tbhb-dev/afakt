@@ -134,6 +134,8 @@ go_fix_test(
         ":go_targets",
         "//vendor:modules.txt",
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
+        "//vendor/github.com/go-openapi/spec:embed_files",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/tuf:embed_files",
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
@@ -652,6 +654,8 @@ vale_test(
         "docs/src/needs/*.yaml",
         "docs/src/requirements/*.yaml",
     ],
+    # Pages with alerts from before the check could fail. The list only shrinks.
+    baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
 )
 

@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "log",
+    srcs = [
+        "checkpoint.go",
+        "identifier.go",
+        "note.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/transparency-dev/formats/log",
+    importpath = "github.com/transparency-dev/formats/log",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/mod/sumdb/note"],
+)

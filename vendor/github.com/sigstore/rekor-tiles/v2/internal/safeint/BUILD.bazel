@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "safeint",
+    srcs = ["safeint.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor-tiles/v2/internal/safeint",
+    importpath = "github.com/sigstore/rekor-tiles/v2/internal/safeint",
+    visibility = ["//vendor/github.com/sigstore/rekor-tiles/v2:__subpackages__"],
+)

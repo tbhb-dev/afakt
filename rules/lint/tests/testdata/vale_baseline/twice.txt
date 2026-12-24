@@ -1,0 +1,2 @@
+5 lint/tests/testdata/coined_terms/known_hits.md
+5 lint/tests/testdata/coined_terms/known_hits.md
