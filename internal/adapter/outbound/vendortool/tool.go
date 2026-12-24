@@ -30,6 +30,9 @@ var _ error = (*exec.ExitError)(nil)
 // Tool is a program located and checked by a Vendor.
 type Tool struct{ path string }
 
+// Path returns the absolute path of the checked file, without symbolic links.
+func (t Tool) Path() string { return t.path }
+
 // Output runs the tool in home, returning its bounded stdout and exit status.
 func (t Tool) Output(
 	ctx context.Context,
