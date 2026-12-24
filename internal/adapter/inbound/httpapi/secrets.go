@@ -37,8 +37,8 @@ var errNotAllowed = errors.New("not-allowed")
 // secretHandler returns a status and a body, or an error for secretProblem.
 type secretHandler func(http.ResponseWriter, *http.Request) (int, any, error)
 
-// secretRoutes returns what adds one route for secrets or LLM profiles. It checks the
-// caller before anything else.
+// secretRoutes returns what adds one route for the server's own user, such as one for
+// secrets. It checks the caller before anything else.
 func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, secretHandler) {
 	return func(pattern string, answer secretHandler) {
 		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
