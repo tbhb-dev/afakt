@@ -6,8 +6,11 @@ import { HoverCard } from './HoverCard'
 
 export default function ReviewerCard() {
   return (
-    <HoverCard label="SG-179">
-      <span className="muted">Release feed times out · In progress · Ada Chen</span>
-    </HoverCard>
+    <>
+      <p id="SG-179">Release feed times out · In progress · Ada Chen</p>
+      <HoverCard label="SG-179">
+        <span className="muted">Release feed times out · In progress · Ada Chen</span>
+      </HoverCard>
+    </>
   )
 }
