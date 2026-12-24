@@ -96,6 +96,8 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 	}
 
 	if err == nil {
+		keepTimes(&doc)
+
 		err = doc.Decode(&page.Data)
 	}
 
@@ -112,6 +114,17 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 	}
 
 	return true
+}
+
+// keepTimes makes YAML dates and times decode to the text in the source.
+func keepTimes(node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!timestamp" {
+		node.Tag = "!!str"
+	}
+
+	for _, child := range node.Content {
+		keepTimes(child)
+	}
 }
 
 //nolint:ireturn // Goldmark exposes its parser as an interface.

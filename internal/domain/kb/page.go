@@ -19,8 +19,9 @@ func IsRecord(name string) bool {
 
 	folder, _, nested := strings.Cut(relative, "/")
 
-	return nested &&
-		slices.Contains([]string{"constraints", "needs", "requirements", "systems"}, folder)
+	return nested && slices.Contains(
+		[]string{"constraints", "needs", "requirements", "rules", "systems"}, folder,
+	)
 }
 
 // Span identifies a half-open byte interval in the original document.

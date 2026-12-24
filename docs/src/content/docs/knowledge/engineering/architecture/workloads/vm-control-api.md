@@ -5,16 +5,14 @@ description: The connection between the host and the guest, its calls, streams, 
 x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T06:45:00Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T13:20:00Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 ---
@@ -107,7 +105,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 {"jsonrpc": "2.0", "id": "c_01JFQ3K6Y8T2M4N6P8R0S2V4W6", "method": "exec",
  "params": {"_meta": {"timeout_ms": 10000}, "id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6",
             "command": {"args": ["make", "test"]},
-            "tunnel": {"id": "t_01JFQ3K7A1B2C3D4E5F6G7H8J9", "offset": 0, "role": "writer"}}}
+            "tunnel": {"id": "t_01JFQ3K7A1B2C3D4E5F6G7H8J9", "input_id": "t_01JFQ3K7K2M3N4P5Q6R7S8T9V0", "offset": 0}}}
 {"jsonrpc": "2.0", "id": "c_01JFQ3K6Y8T2M4N6P8R0S2V4W6",
  "result": {"exec_id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6", "started": true}}
 {"jsonrpc": "2.0", "method": "taskExited",
@@ -710,7 +708,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 ### Shutdown
 
-**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
+**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
 
 - **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
 - **An error means that the save isn't confirmed,** because a disk couldn't be unmounted or a write failed. The code is `-32603`, with the reason `save_failed` (proposed). The host ends the machine anyway.
@@ -734,17 +732,17 @@ Bytes don't fit into 64 KiB messages. A slow command shouldn't hold up a `shutdo
 
 The time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command's output is lost. Without the input stream, the command only gets no input. A transfer's tunnel can come as long as its call is open.
 
-| Status | Meaning | Counts as a violation |
-| --- | --- | --- |
-| `200` | The tunnel is open | |
-| `400` | The path or the kind doesn't fit the ID | No |
-| `404` | The ID came too late | No |
-| `404`, and the session ends | The host never issued this ID in this session | Yes |
-| `409` | The guest used the ID before | No |
-| Reset with `REFUSED_STREAM` | Streams of this kind exceed the limit | No |
+| Status | Meaning |
+| --- | --- |
+| `200` | The tunnel is open |
+| `404` | The host isn't waiting for this ID on this path. The ID came too late, the guest used it before, the path or the kind doesn't fit, or the host never issued it |
+| Reset with `REFUSED_STREAM` | Streams of this kind exceed the limit |
 
-- **The host lists each ID it issued in the session.** For each open ID, it records the kind, the path, and the deadline.
-- **A slow guest can be late without bad intentions,** so the host only refuses that and logs it.
+None of these counts as a violation, and the session goes on.
+
+- **The host only lists the IDs that the guest may still open.** For each one, it records the kind, the path, and the deadline. An ID leaves the list when its tunnel opens, its time runs out, or the host closes the tunnel. So the list doesn't grow with each command.
+- **A slow guest can be late without bad intentions,** so the host only refuses that. It can't tell a late ID from one that it never issued, because that would need a list of all old ones.
+- **Each of a task's two streams has a deadline of its own.** An open output stream doesn't stop the time for the input stream.
 - **A tunnel that never arrives ends nothing else.** For a task, the host sends `attach`.
 - **Nothing sends a `PING`,** neither for a tunnel nor for the session.
 
@@ -882,10 +880,10 @@ For a workload on a server, a command or a port also has to get from the host to
 | Writing a task's input or output | None | |
 | Between two messages | None | |
 | End of a task's tunnel after `exit` | 1 s | Tunnel gets reset |
-| Opening a task's tunnel after the answer | 60 s | `404` |
+| Opening each of a task's streams after the answer | 60 s | `404` |
 | Opening a port's tunnel after the answer | 1 s | `404` |
 
-[Silence doesn't end a session](supervision.md#unresponsive-guest), so no limit in this table does. If the guest reads nothing at all from the connection, the host can't tell it that a tunnel has closed. That tunnel then keeps its place until the guest reads again or the session ends.
+[Silence doesn't end a session](supervision.md#unresponsive-guest), so no limit in this table does. If the guest reads nothing at all from the connection, the host can't tell it that a tunnel has closed. That tunnel then keeps its place until the guest reads again or the session ends. Whoever was writing to the tunnel gets an error at once.
 
 A tunnel that closes hurts nobody else. A program that doesn't read its input is slow, and not an attack. Cutting its input would lose bytes. The host waits for it as long as the session lives, and only that stream stands still. The wait also ends with the task, or when the host detaches. Output works the same way: whoever reads it slowly, such as `less`, makes the program wait. After the end of the task, the guest resets the input stream, even if nobody reads the output. It gives the exit status up to 250 ms to arrive first.
 
@@ -989,7 +987,7 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 | `ExecTunnel` | `id`, `input_id`, and `offset`. For tasks |
 | `PortTunnel`, `TransferTunnel` | `id` only |
 | `Command` | `args`, `env`, and `dir` |
-| `TtySize` | `Width` and `Height`, each 1 to 65,535 |
+| `TtySize` | `width` and `height`, each 1 to 65,535 |
 | `PortRanges`, `GuestPorts` | Up to 256 ports or ranges, and the object `ports` around them |
 
 ## Versions
@@ -1048,9 +1046,9 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 | Kind | Examples | Counts as a violation |
 | --- | --- | --- |
 | Time ran out | No hello after the handshake | No |
-| Late or repeated | A tunnel after its time, or with a reused ID | No, and the session stays |
+| Late, repeated, or unknown | A tunnel after its time, with a reused ID, or with one that the host never issued | No, and the session stays |
 | Wrong format | A message above 64 KiB, invalid UTF-8, an unknown channel, a length of 0 | Yes |
-| Wrong order | A stream before the hello, a second control stream, `GET` on the control path, an ID that the host never issued | Yes |
+| Wrong order | A stream before the hello, a second control stream, `GET` on the control path | Yes |
 | Too much | Frames, requests, or dropped messages above their rate | Yes |
 
 Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
@@ -1097,8 +1095,8 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A real guest floods the network, on each hypervisor | The control stream answers within twice its normal time plus 1 ms, until the flood ends the session | Not tested with network traffic. In 63 other cases with a hostile guest on real hypervisors, the first version failed 18. The corrected one passed 60, but only without a virtual machine |
 | 142 open streams, and 300 at once | The session and streams continue. The host refuses 158 of the 300 | Passed |
 | **Tunnels** | | |
-| An ID that the host never issued | The session ends with one violation | Passed |
-| A repeated ID, and one that comes 3 s late | `409` and `404` | Passed for tasks. Not tested for transfers |
+| An ID that the host never issued | `404`, and the session stays | Passed for tasks. Not tested for transfers |
+| A repeated ID, and one that comes too late | `404`, and the session stays | Passed for tasks. Not tested for transfers |
 | A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks. Not tested for ports and transfers |
 | A message in a tunnel, one byte at a time | Only this tunnel closes | Passed |
 | A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Passed |
@@ -1128,17 +1126,17 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 | Streams | [`github.com/hashicorp/yamux`](https://github.com/hashicorp/yamux) instead of HTTP/2, with one stream for each call |
 | Messages | Protocol Buffers with three fields, up to 65,536 bytes. No hello |
 | Calls | `Health`, `SyncClock`, `PrepareWorkspace`, `EnsureImage`, `RunContainer`, `Exec`, `Signal`, `DialPort`, `WatchPorts`, `ExtractChanges`, and `Shutdown` |
-| After a break | The host ends the virtual machine. The guest dials again, but the host has closed its port. Silence alone doesn't break the connection |
+| After a break | The host ends the virtual machine. The guest dials again, but the host has closed its port. [Silence alone](../../faults/guest-stops-answering.md) doesn't break the connection |
 | Concurrent calls | 16, and a running command counts (tbhb-dev/afakt#632). The next one fails without a reason |
 | Who reads the guest's messages | The supervisor itself. There's no proxy yet |
 
 On the main branch, these parts of the new protocol are still unused: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
-At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet.
+At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
 - **A task's output:** the guest sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, the stream ends without an exit code. A reader that pauses holds up its stream, without a time limit, and gets all of the output.
 - **A task's input:** on a second stream, the guest takes the command's input, the end of the input, and terminal sizes.
-- **Opening the streams:** a task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.start` takes a `tunnel` too, but no terminal size. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream.
+- **Opening the streams:** a task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.start` takes a `tunnel` too, but no terminal size. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream. Without the output stream, it gives up on both.
 - **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it, so such a call runs on and keeps its place.
 - **Checks:** the host drops an answer that no call waits for, up to the rate for dropped messages. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
 - **The end:** the session that opens its control stream first is the only one. When it ends, the exit reports that had arrived reach the supervisor before it learns of the end, and whoever reads a command's output still gets everything that had arrived, with the exit code.

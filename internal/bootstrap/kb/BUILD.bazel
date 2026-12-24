@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "kb",
     srcs = [
+        "changed.go",
         "load.go",
         "query.go",
     ],
@@ -29,6 +30,7 @@ go_test(
     name = "kb_test",
     srcs = [
         "bench_test.go",
+        "changed_test.go",
         "load_test.go",
         "query_test.go",
     ],
