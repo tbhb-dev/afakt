@@ -7,7 +7,7 @@ sidebar:
 description: "The controls on local workloads, each linked to the threats it mitigates and the guarantees it satisfies."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 ---
 
 # afakt security controls
