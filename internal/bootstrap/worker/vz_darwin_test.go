@@ -212,8 +212,6 @@ func checkControlDuringBoot(ctx context.Context, state string) error {
 func TestContract(t *testing.T) {
 	provider, spec := vzFixture(t)
 
-	var proc port.Process
-
 	vmprovidertest.Run(
 		t,
 		vmprovidertest.Fixture{
@@ -222,17 +220,6 @@ func TestContract(t *testing.T) {
 			Spec:       spec,
 			Echo:       shell("cat; exit 7"),
 			Block:      shell("exec cat"),
-			Listen: func(ctx context.Context, guest port.Guest, on bool) error {
-				if !on {
-					return proc.Signal(workload.Kill)
-				}
-
-				var err error
-
-				proc, err = guest.Start(ctx, shell("exec nc -l -p 8080"), io.Discard, os.Stderr)
-
-				return errors.Join(err)
-			},
 		},
 	)
 }

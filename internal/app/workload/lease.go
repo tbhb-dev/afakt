@@ -235,7 +235,7 @@ func (s *Session) configure(spec workload.WorkloadSpec) {
 	}
 
 	for _, p := range spec.DeclaredPorts {
-		s.ports[p] = workload.ExposedPort{Port: p, Authorized: false, Source: workload.Declared}
+		s.ports[p] = workload.ExposedPort{Port: p, Authorized: false}
 	}
 }
 

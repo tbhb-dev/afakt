@@ -24,6 +24,7 @@ import (
 )
 
 const (
+	privateFile = 0o600
 	privateDir  = 0o700
 	bootDir     = "boot"
 	imageFile   = "image"

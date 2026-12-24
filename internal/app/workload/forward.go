@@ -14,30 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Observe records guest events without granting access.
-func (s *Session) Observe(event workload.PortEvent) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if !s.running() {
-		return
-	}
-
-	switch observation := event.(type) {
-	case workload.PortListening:
-		if _, ok := s.ports[observation.Port]; !ok {
-			s.ports[observation.Port] = workload.ExposedPort{
-				Port:       observation.Port,
-				Authorized: false,
-				Source:     workload.Discovered,
-			}
-		}
-	case workload.PortClosed:
-		delete(s.ports, observation.Port)
-	}
-}
-
-// Authorize explicitly permits a known listener.
+// Authorize explicitly permits a declared port.
 func (s *Session) Authorize(number uint16) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -203,21 +180,4 @@ func (f *Forward) activity(n int) {
 
 		owner.touch()
 	}
-}
-
-// WatchPorts records listener changes until the caller or lease cancels the watch.
-func (s *Session) WatchPorts(ctx context.Context) error {
-	child, cancel := s.bind(ctx)
-	defer cancel()
-
-	events, err := s.guest.WatchPorts(child)
-	if err != nil {
-		return fmt.Errorf("watch ports: %w", err)
-	}
-
-	for event := range events {
-		s.Observe(event)
-	}
-
-	return nil
 }

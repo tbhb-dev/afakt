@@ -33,8 +33,6 @@ type Guest interface {
 	// ExtractArchive streams at most maxBytes and returns ErrArchiveTooLarge on overflow.
 	ExtractArchive(ctx context.Context, maxBytes int64, archive io.Writer) error
 	Dial(ctx context.Context, port uint16) (net.Conn, error)
-	// WatchPorts stops on context cancellation or teardown. Events never grant access.
-	WatchPorts(ctx context.Context) (<-chan workload.PortEvent, error)
 	Shutdown(ctx context.Context) error
 	Kill(ctx context.Context) error
 }

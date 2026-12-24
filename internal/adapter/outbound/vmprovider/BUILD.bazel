@@ -29,7 +29,6 @@ go_library(
         "provider.go",
         "references.go",
         "run.go",
-        "snapshot.go",
         "socket.go",
         "stop.go",
         "unsupported.go",
