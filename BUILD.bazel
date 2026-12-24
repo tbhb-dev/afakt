@@ -72,6 +72,7 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":all_files"],
     top_level_dirs = [
+        ".agents",
         ".claude",
         ".codex",
         ".github",
@@ -598,6 +599,15 @@ exports_files([
 ])
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
+
+# The harnesses' settings, for a test that runs their hooks.
+exports_files(
+    [
+        ".agents/hooks.json",
+        ".claude/settings.json",
+    ],
+    visibility = ["//test/e2e/af:__pkg__"],
+)
 
 # The VM image build reads the version of runc from its pin.
 exports_files(

@@ -53,6 +53,19 @@ ARCHES = [
     ]
 ]
 
+# With these settings, Claude Code's first start asks nothing. It rewrites the
+# file, so the run user owns it. The layer has no parent folders, so that those
+# in the base image keep their owners.
+pkg_tar(
+    name = "claude_settings",
+    create_parents = False,
+    extension = "tar.gz",
+    files = {"claude.json": "home/agent/.claude.json"},
+    mode = "0600",
+    owner = "1000.1000",
+    tags = PRIVATE,
+)
+
 [
     oci_image(
         name = arch,
@@ -61,8 +74,10 @@ ARCHES = [
         tags = PRIVATE,
         tars = [
             ":claude_" + arch,
+            ":claude_settings",
             ":codex_" + arch,
         ],
+        workdir = "/workspace",
     )
     for arch in ARCHES
 ]

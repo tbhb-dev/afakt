@@ -3,11 +3,11 @@ type: CLI Reference
 title: afaktup-version(1)
 sidebar:
   label: afaktup version
-  order: 2
+  order: 9.1
 description: Print the afaktup version.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

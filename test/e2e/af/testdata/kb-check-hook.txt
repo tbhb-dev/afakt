@@ -99,11 +99,19 @@ stdout '\\ndocs/src/content/docs/first.md\\n  4:10 error link.broken: Missing do
 stdout 'Not shown here: 1 finding on docs/src/content/docs/new/intro/guide.md\.'
 ! stderr .
 
-# Antigravity's answer keeps the output of the tool in front.
+# Antigravity's answer keeps the output of the tool in front. That harness sends
+# no duration, so the change has to be from the last 5 seconds.
+cp links.txt docs/src/content/docs/first.md
 stdin antigravity.json
 af kb check --format hook
 stdout '^{"overwriteResult":"removed\\n\\naf kb check: 2 errors .*link.broken: .*"}$'
 ! stderr .
+
+# A terminal gives the usage error, even if somebody types a call.
+[unix] ttyin -stdin first.json
+[unix] ! af kb check --format hook
+[unix] ! stdout .
+[unix] stderr 'needs the JSON of a post-edit hook'
 
 # Only the option selects this format.
 env AFAKT_OUTPUT=hook
@@ -164,4 +172,4 @@ title: First
 -- shell.json --
 {"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":"docs","duration_ms":600000,"tool_input":{"command":"true"}}
 -- antigravity.json --
-{"hookEventName":"PostToolUse","cwd":".","duration_ms":600000,"toolCall":{"name":"run_command","args":{"CommandLine":"rm second.md"}},"result":"removed","error":""}
+{"hookEventName":"PostToolUse","cwd":".","toolCall":{"name":"run_command","args":{"CommandLine":"rm second.md"}},"result":"removed","error":""}
