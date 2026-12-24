@@ -253,7 +253,7 @@ func readTarget(request *http.Request) (llmprofile.Lookup, llmprofile.Profile, e
 		return key, seen, errNoPrecondition
 	}
 
-	seen, err = parseTag(strings.Join(tags, ", ")) // More than one is a list, which has no tag's form.
+	seen, err = parseTag(strings.Join(tags, ", ")) // It refuses a list.
 
 	return key, seen, err
 }

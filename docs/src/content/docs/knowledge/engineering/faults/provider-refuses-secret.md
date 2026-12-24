@@ -63,7 +63,7 @@ Make a new token with `claude setup-token`. afakt has no command yet that puts i
 
 1. Create a second secret with the new token, through `POST /api/v1/secrets`.
 2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
-3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](/manual/reference/commands/afakt/afakt-server-start.1/) has the body.
+3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
 
 The next model request uses the new token, and nothing has to restart. The old secret stays in the store.
 
