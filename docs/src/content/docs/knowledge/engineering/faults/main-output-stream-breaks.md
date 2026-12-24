@@ -1,6 +1,6 @@
 ---
 type: Fault
-title: A main process's output stream ends early
+title: A main process's output stream breaks
 description: A stream closes before the main process has sent its exit event.
 x-afakt-id: 01mahxmpxbfrhvmbef3av5z7cg
 x-afakt-fault-status: draft
@@ -32,7 +32,7 @@ x-afakt-code:
     names: [readOutput]
 ---
 
-# A main process's output stream ends early
+# A main process's output stream breaks
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ Each event has an offset. The guest keeps the event log and the client advances 
 
 ## Detection
 
-The client recognizes a read failure as an early end. A person normally sees only a delay.
+The client recognizes a read failure as a stream that ended too soon. In most cases, a person sees only a delay.
 
 ## Handling
 

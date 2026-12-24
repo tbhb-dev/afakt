@@ -5,12 +5,11 @@
 # Never raise a number or add a line. After fixing a page, its line can change or go,
 # but that can wait, so that two fixes do not conflict here.
 
-7 deploy/compose/server/README.md
-8 deploy/worker/README.md
-1 design/docs/research/data-table-engines.mdx
+1 deploy/compose/server/README.md
+1 deploy/worker/README.md
 1 docs/src/content/docs/knowledge/design/rules/ux-cli-human.md
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/access.md
-3 docs/src/content/docs/knowledge/engineering/architecture/secrets/rotation.md
+1 docs/src/content/docs/knowledge/engineering/architecture/secrets/rotation.md
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/stores.md
 8 docs/src/content/docs/knowledge/engineering/architecture/workloads/add-ons.md
 7 docs/src/content/docs/knowledge/engineering/architecture/workloads/command-execution.md
@@ -37,16 +36,8 @@
 3 docs/src/content/docs/knowledge/engineering/architecture/workloads/vm-images.md
 2 docs/src/content/docs/knowledge/engineering/architecture/workloads/vm-init.md
 1 docs/src/content/docs/knowledge/engineering/architecture/workloads/windows-vmm.md
-1 docs/src/content/docs/knowledge/engineering/faults/database-fails-during-create.md
-2 docs/src/content/docs/knowledge/engineering/faults/guest-stops-answering.md
-1 docs/src/content/docs/knowledge/engineering/faults/image-program-missing.md
-4 docs/src/content/docs/knowledge/engineering/faults/main-output-stream-breaks.md
-3 docs/src/content/docs/knowledge/engineering/faults/run-client-disconnects.md
-1 docs/src/content/docs/knowledge/engineering/faults/service-down-at-start.md
-1 docs/src/content/docs/knowledge/engineering/faults/socket-left-behind.md
+1 docs/src/content/docs/knowledge/engineering/faults/run-client-disconnects.md
 1 docs/src/content/docs/knowledge/engineering/faults/supervisor-hangs.md
-1 docs/src/content/docs/knowledge/engineering/faults/workload-ends-during-command.md
-1 docs/src/content/docs/knowledge/engineering/faults/workload-older-than-afakt.md
 1 docs/src/content/docs/knowledge/engineering/rules/bazel.md
 3 docs/src/content/docs/knowledge/engineering/rules/commit-identity.md
 3 docs/src/content/docs/knowledge/engineering/rules/configuration.md
@@ -59,24 +50,18 @@
 15 docs/src/content/docs/knowledge/engineering/rules/relations.md
 1 docs/src/content/docs/knowledge/engineering/rules/web.md
 3 docs/src/content/docs/knowledge/policies/factory-constitution.md
-2 docs/src/content/docs/knowledge/processes/fault-management/analyze-a-change.md
-15 docs/src/content/docs/knowledge/processes/fault-management/fault-pages.md
-2 docs/src/content/docs/knowledge/processes/fault-management/triage-a-failure.md
-5 docs/src/content/docs/manual/explanation/workloads/index.md
+1 docs/src/content/docs/knowledge/processes/fault-management/analyze-a-change.md
+8 docs/src/content/docs/knowledge/processes/fault-management/fault-pages.md
+1 docs/src/content/docs/knowledge/processes/fault-management/triage-a-failure.md
+3 docs/src/content/docs/manual/explanation/workloads/index.md
 1 docs/src/content/docs/manual/explanation/workloads/storage.md
-7 docs/src/content/docs/manual/reference/commands/afakt/afakt-launch.8.md
+3 docs/src/content/docs/manual/reference/commands/afakt/afakt-launch.8.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-secret-reveal.1.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-secret.1.md
-7 docs/src/content/docs/manual/reference/commands/afakt/afakt-server-start.1.md
 2 docs/src/content/docs/manual/reference/commands/afakt/afakt-worker-start.1.md
-7 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-create.1.md
-1 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-delete.1.md
-4 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-exec.1.md
-8 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-list.1.md
-7 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-run.1.md
-8 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-view.1.md
-7 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload.1.md
-6 docs/src/content/docs/manual/reference/commands/afakt/afakt.toml.5.md
+3 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload-exec.1.md
+3 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload.1.md
+3 docs/src/content/docs/manual/reference/commands/afakt/afakt.toml.5.md
 2 docs/src/needs/agents-have-what-they-need.yaml
 1 docs/src/needs/asked-only-when-needed.yaml
 1 docs/src/needs/say-it-and-get-it-built.yaml

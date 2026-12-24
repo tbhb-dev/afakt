@@ -39,7 +39,7 @@ The create fails though the workload was ready. Severity is 2, and there's no wo
 
 ## Cause
 
-A database that's down or refuses writes for more than a few seconds, or a connection that breaks during the write. A test with a stand-in guest and database reproduced both. How often it happens is a guess. On PostgreSQL, a lost connection also [stops the server](postgresql-down.md) within about 20 seconds. No afakt program picks up such a job yet.
+A database that's down or refuses writes for longer than some seconds, or a connection that breaks during the write. A test with a stand-in guest and database reproduced both. How often it happens is a guess. On PostgreSQL, a lost connection also [stops the server](postgresql-down.md) within about 20 seconds. No afakt program picks up such a job yet.
 
 ## Prevention
 
