@@ -34,7 +34,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 
 ## Comparison
 
-[VM hardening](vm-hardening.md#the-three-systems) compares macOS, Linux, and Windows.
+[VM hardening](vm-hardening.md#operating-systems) compares macOS, Linux, and Windows.
 
 ## Processes
 
