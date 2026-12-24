@@ -6,6 +6,7 @@
 package process
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -29,7 +30,20 @@ func Detach(command *exec.Cmd) {
 func Group(command *exec.Cmd) {
 	attrs := attributes(command)
 	attrs.Setpgid = !attrs.Setsid
-	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
+	command.Cancel = func() error { return KillGroup(command.Process.Pid) }
+}
+
+func killGroup(pid int) error {
+	err := syscall.Kill(-pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("kill process group %d: %w", pid, err)
+	}
+
+	return nil
 }
 
 // Terminate asks the process to end. It may refuse, or take its time.

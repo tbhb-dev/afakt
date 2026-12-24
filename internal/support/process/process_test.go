@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"strings"
@@ -147,4 +148,20 @@ func TestIdentityAndTerminate(t *testing.T) {
 	_ = child.Wait()
 
 	waitGone(t, child.Process.Pid)
+}
+
+func TestKillGroupInvalidPID(t *testing.T) {
+	t.Parallel()
+
+	pids := []int{-100, -1, 0, 1}
+	if int64(math.MaxInt) > math.MaxInt32 {
+		pids = append(pids, int(int64(math.MaxInt32)+1))
+	}
+
+	for _, pid := range pids {
+		err := process.KillGroup(pid)
+		if !errors.Is(err, os.ErrInvalid) {
+			t.Errorf("KillGroup(%d) = %v; want os.ErrInvalid", pid, err)
+		}
+	}
 }
