@@ -47,7 +47,35 @@ const (
 	maxOpens    = 16                    // Matches rpc's stream-open backlog.
 )
 
-var errVMFailed = errors.New("the VM failed")
+var (
+	errVMFailed    = errors.New("the VM failed")
+	errGuestClosed = errors.New("the guest closed its connection")
+	errUnconfirmed = fmt.Errorf("no confirmation within %v", saveLimit)
+	errSilent      = fmt.Errorf("the guest answered no health check for %v", silenceLimit)
+)
+
+// session is a guest that the supervisor watches and ends.
+type session interface {
+	// Ended is closed once the connection to the guest is over.
+	Ended() <-chan struct{}
+	// Err is why, once Ended is closed.
+	Err() error
+	// Save has the guest end everything and save its disks.
+	Save(ctx context.Context) error
+	// Watch logs when the guest stops answering, and when it answers again.
+	Watch(ctx context.Context, every time.Duration, log io.Writer)
+}
+
+// rpcSession is the session of a guest that speaks [rpc].
+type rpcSession struct{ rpc.Session }
+
+func (s rpcSession) Ended() <-chan struct{}         { return s.CloseChan() }
+func (rpcSession) Err() error                       { return errGuestClosed }
+func (s rpcSession) Save(ctx context.Context) error { return save(s.Session, ctx) }
+
+func (s rpcSession) Watch(ctx context.Context, every time.Duration, log io.Writer) {
+	watchSilence(ctx, s.Session, every, log)
+}
 
 // machine clones the workload's disks and describes the VM to boot.
 func (plan boot) machine() (workload.Machine, error) {
@@ -62,12 +90,13 @@ func (plan boot) machine() (workload.Machine, error) {
 		return none, err
 	}
 
-	args, err := plan.firstBoot("panic=1" + diskArgs)
+	resources := plan.Spec.Resources
+
+	args, err := plan.firstBoot("panic=1"+diskArgs+packArgument(resources), workDisk)
 	if err != nil {
 		return none, err
 	}
 
-	resources := plan.Spec.Resources
 	if resources.VCPUs == 0 {
 		resources.VCPUs = 4
 	}
@@ -269,11 +298,12 @@ func (plan *boot) run(
 
 	close(ready)
 
-	return supervise(vm, *session, stopping, pingEvery, os.Stderr)
+	return supervise(vm, rpcSession{*session}, stopping, pingEvery, os.Stderr)
 }
 
-// stopFunc stops the guest. kill skips the guest's sync. Otherwise it writes
-// the result of the sync to conn before it returns.
+// stopFunc accepts a stop on conn, if there is one, and stops the guest. kill
+// skips the guest's sync. Otherwise it writes the result of the sync to conn
+// before it returns.
 type stopFunc func(kill bool, conn net.Conn)
 
 // halt is the supervisor's stop state. A kill overrides a shutdown in progress.
@@ -283,6 +313,7 @@ type halt struct {
 	settled         chan struct{}
 	saved           bool
 	replies         sync.WaitGroup
+	joining         sync.Mutex // Orders each new reply before or after settled.
 }
 
 func newHalt() *halt {
@@ -293,16 +324,26 @@ func newHalt() *halt {
 	return h
 }
 
+// request accepts before it stops, because stopping can end this process. A
+// shutdown that comes after the end isn't accepted: nothing waits for its reply.
 func (h *halt) request(kill bool, conn net.Conn) {
 	if kill {
+		if conn != nil {
+			_, _ = conn.Write([]byte{'K'})
+		}
+
 		h.force()
 		h.stop()
 
 		return
 	}
 
-	h.replies.Add(1)
+	if !h.join() {
+		return
+	}
 	defer h.replies.Done()
+
+	_, _ = conn.Write([]byte{'S'})
 
 	h.stop()
 	<-h.settled
@@ -317,10 +358,28 @@ func (h *halt) request(kill bool, conn net.Conn) {
 	_, _ = conn.Write([]byte{result})
 }
 
+// join makes settle wait for one more reply. It reports whether it still can.
+func (h *halt) join() bool {
+	h.joining.Lock()
+	defer h.joining.Unlock()
+
+	select {
+	case <-h.settled:
+		return false
+	default:
+		h.replies.Add(1)
+
+		return true
+	}
+}
+
 // settle records whether the guest saved its disks and sends the replies.
 func (h *halt) settle(saved bool) {
+	h.joining.Lock()
 	h.saved = saved
 	close(h.settled)
+	h.joining.Unlock()
+
 	h.replies.Wait()
 }
 
@@ -339,21 +398,31 @@ func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
 // supervise ends the VM when someone asks, when the VM has ended by itself, or
 // when the guest closes its end. A silent guest only gets a line in the log.
 func supervise(
-	vm port.VM, session rpc.Session, stopping *halt,
+	vm port.VM, guest session, stopping *halt,
 	every time.Duration, log io.Writer,
 ) error {
 	watching, unwatch := context.WithCancel(context.Background())
 	defer unwatch()
 
-	go watchSilence(watching, session, every, log)
+	go guest.Watch(watching, every, log)
 
-	why, exit, ended := awaitReason(vm.Exited(), session, stopping)
+	why, exit, ended := awaitReason(vm.Exited(), guest, stopping)
 	if why != "" {
 		_, _ = fmt.Fprintln(log, "ending the VM:", why)
 		stopping.force()
 	}
 
-	saved := stopping.forced.Err() == nil && save(session, stopping.forced)
+	saved := false
+
+	if stopping.forced.Err() == nil {
+		err := guest.Save(stopping.forced)
+		saved = err == nil
+
+		// The log says why a save failed, unless a kill ended it.
+		if err != nil && !errors.Is(err, context.Canceled) {
+			_, _ = fmt.Fprintln(log, "save:", err)
+		}
+	}
 
 	// A guest that saved gets a moment to power off.
 	if !ended {
@@ -387,13 +456,13 @@ func supervise(
 // awaitReason waits for a reason to end the VM. It returns "" for a request,
 // and keeps the VM's exit value if the VM ended by itself.
 func awaitReason(
-	exited <-chan workload.VMExit, session rpc.Session, stopping *halt,
+	exited <-chan workload.VMExit, guest session, stopping *halt,
 ) (string, workload.VMExit, bool) {
 	select {
 	case <-stopping.stopped.Done():
 		return "", workload.VMExit{}, false
-	case <-session.CloseChan():
-		return "the guest closed its connection", workload.VMExit{}, false
+	case <-guest.Ended():
+		return guest.Err().Error(), workload.VMExit{}, false
 	case exit := <-exited:
 		return "the VM ended by itself", exit, true
 	}
@@ -449,39 +518,29 @@ func awaitEnd(
 }
 
 // save asks the guest to sync. A guest that keeps answering health checks has
-// [rpc.SaveLimit] to confirm it. It reports whether the guest did.
-func save(session rpc.Session, forced context.Context) bool {
+// [saveLimit] to confirm it. The error says which limit ended a save.
+func save(session rpc.Session, forced context.Context) error {
 	acked := make(chan error, 1)
-	go func() { acked <- session.Shutdown(rpc.SaveLimit) }()
+	go func() { acked <- session.Shutdown(saveLimit) }()
 
 	ctx, cancel := context.WithCancel(forced)
 	defer cancel()
 
-	// The log says which limit ended a save.
 	select {
 	case err := <-acked:
-		return confirmed(err)
+		return errors.Join(err)
 	case <-forced.Done():
-	case <-time.After(rpc.SaveLimit):
-		fmt.Fprintln(os.Stderr, "save: no confirmation within", rpc.SaveLimit)
+		return errors.Join(forced.Err())
+	case <-time.After(saveLimit):
+		return errUnconfirmed
 	case <-silence(ctx, session):
 		select { // The confirmation may have arrived as the guest powered off.
 		case err := <-acked:
-			return confirmed(err)
+			return errors.Join(err)
 		default:
-			fmt.Fprintln(os.Stderr, "save: the guest answered no health check for", silenceLimit)
+			return errSilent
 		}
 	}
-
-	return false
-}
-
-func confirmed(err error) bool {
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "save:", err)
-	}
-
-	return err == nil
 }
 
 // silence closes the channel it returns once the guest has answered no health
@@ -557,6 +616,15 @@ func (plan boot) storage() ([]workload.Disk, string, error) {
 
 		fmt.Fprintf(&diskArgs, " afakt.%s=%d", serial, info.Size())
 
+		if serial == scratchDisk {
+			argument, err := scratchArgument(path)
+			if err != nil {
+				return nil, "", err
+			}
+
+			diskArgs.WriteString(argument)
+		}
+
 		disks = append(disks, workload.Disk{Name: serial, Path: path, ReadOnly: serial == baseDisk})
 	}
 
@@ -580,8 +648,6 @@ func handleRequest(
 			return
 		}
 
-		// Accept first: stopping can end this process.
-		_, _ = conn.Write([]byte{opcode})
 		stop(opcode == 'K', conn)
 	case 'R':
 		bridge(conn, session, opens, openLimit)
@@ -773,7 +839,8 @@ func (f *authority) command(conn net.Conn, stop stopFunc) {
 	}
 }
 
-// apply accepts or refuses a command. It reports whether to stop the guest.
+// apply refuses a command, accepts an adoption, or reports that stop may accept
+// a command to end the guest.
 func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -794,6 +861,7 @@ func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) b
 		}
 
 		f.owner, f.adopted = owner, true
+		_, _ = conn.Write(opcode[:])
 	case 'S', 'K':
 		if f.owner != owner {
 			return false
@@ -803,8 +871,6 @@ func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) b
 	default:
 		return false
 	}
-
-	_, _ = conn.Write(opcode[:])
 
 	return f.stopping
 }

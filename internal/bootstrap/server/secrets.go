@@ -14,16 +14,21 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
 	defaultDeployment = "default"
+	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
 	lockCheckInterval = 15 * time.Second
+	signInFolder      = "sign-ins" // Beside the database.
 )
 
 // memoryLock is the lock of an in-memory SQLite database, which no other process shares.
@@ -105,6 +110,66 @@ func startSecrets(
 	}
 
 	return service, nil
+}
+
+// secretProviders returns the providers of the types that this server can create.
+func secretProviders() map[secret.Type]port.SecretProvider {
+	home, _ := os.UserHomeDir() // Without one, Claude can only be in the system's folders.
+
+	//nolint:exhaustive // The other types have no provider here yet.
+	return map[secret.Type]port.SecretProvider{
+		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
+	}
+}
+
+// signInHomes returns the folders for vendors' tools, after it has deleted what a crash
+// left there. It returns nil if this server can't create secrets: its database is in
+// memory or in PostgreSQL, or another user could reach the folders. The caller holds
+// the lock of the database.
+//
+//nolint:ireturn // A nil interface is what turns creation off.
+func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secrets.Homes {
+	if cfg.Folders.Store == "" {
+		return nil
+	}
+
+	if cfg.PostgresURL != "" {
+		warnLeft(ctx, log, cfg.Folders.Store)
+
+		return nil
+	}
+
+	store, err := trustedPath(cfg.Folders.Store)
+	homes := vendortool.Homes{Root: filepath.Join(store, signInFolder)}
+
+	if err == nil {
+		err = config.PrepareDirectory(homes.Root)
+	}
+
+	if err != nil {
+		log.WarnContext(ctx, "the server can't create secrets", "error", err)
+		warnLeft(ctx, log, cfg.Folders.Store)
+
+		return nil
+	}
+
+	err = homes.Sweep()
+	if err != nil {
+		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
+	}
+
+	return homes
+}
+
+// warnLeft names the folder for vendors' tools if a crash left something there that this
+// server doesn't delete.
+func warnLeft(ctx context.Context, log *slog.Logger, store string) {
+	folder := filepath.Join(store, signInFolder)
+
+	left, _ := os.ReadDir(folder) // Usually, there's no such folder.
+	if len(left) > 0 {
+		log.WarnContext(ctx, "an old sign-in is left and can hold a token", "folder", folder)
+	}
 }
 
 // watchLock polls lock.Held at interval, also when idle, and cancels the server

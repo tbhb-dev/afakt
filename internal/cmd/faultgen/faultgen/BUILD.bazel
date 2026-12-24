@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "faultgen",
+    srcs = ["faultgen.go"],
+    importpath = "go.tbhb.dev/afakt/internal/cmd/faultgen/faultgen",
+    visibility = ["//:__subpackages__"],
+    deps = ["//vendor/go.yaml.in/yaml/v3:yaml"],
+)
+
+go_test(
+    name = "faultgen_test",
+    srcs = ["faultgen_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [":faultgen"],
+)

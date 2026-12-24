@@ -98,18 +98,6 @@
 .flow-demo [aria-selected='true'] {
   background: var(--afakt-color-surface-selected);
 }
-.flow-demo .warn .alarm {
-  color: var(--afakt-color-state-watch-fg);
-  border-color: currentColor;
-}
-.flow-demo .high .alarm {
-  background: var(--afakt-color-alarm-high-subtle);
-  border-color: var(--afakt-color-alarm-high-border);
-}
-.flow-demo .paused {
-  border-style: dashed;
-  color: var(--afakt-color-fg-muted);
-}
 .flow-demo .stream {
   max-height: var(--afakt-layout-height-stream);
   overflow: auto;

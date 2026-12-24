@@ -22,16 +22,19 @@ import (
 // before the input stream ends, so that the host knows why it did.
 const exitLinger = 250 * time.Millisecond
 
+// resizeTimeout is how long a process may take to apply a window size.
+const resizeTimeout = 2 * time.Second
+
 // serveInput opens the stream of a command's input, and passes on what arrives
 // until the stream or the command ends. sent closes once the output's stream
 // has ended. Only the host's message ends the input itself.
 func (s *Session) serveInput(
-	ctx context.Context, taskID, tunnelID string, task *Task, sent <-chan struct{},
+	ctx context.Context, taskID, tunnelID string, process Process, sent <-chan struct{},
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	timer := time.AfterFunc(execTimeout, cancel)
+	timer := time.AfterFunc(openTimeout, cancel)
 	body, err := s.post(ctx, "/v1/execs/"+taskID, tunnelID, http.NoBody)
 
 	timer.Stop()
@@ -51,37 +54,17 @@ func (s *Session) serveInput(
 
 	// A host that waits to send more input must not outwait the command.
 	go func() {
-		_, _ = task.Process.ExitCode(ctx)
+		_, _ = process.ExitCode(ctx)
 
 		linger()
 		cancel()
 	}()
 
-	err = task.takeInput(ctx, cancel, body)
+	err = copyInput(ctx, process, body)
 
 	linger() // A write also fails when the command has just ended.
 
 	return err
-}
-
-// takeInput makes body the newest stream of the input. It ends the one before,
-// and waits until that one has written what had arrived, so that the process
-// gets each byte once and in order.
-func (t *Task) takeInput(ctx context.Context, cancel func(), body io.Reader) error {
-	written := make(chan struct{})
-	defer close(written)
-
-	t.mu.Lock()
-	replace, before := t.replace, t.written
-	t.replace, t.written = cancel, written
-	t.mu.Unlock()
-
-	if replace != nil {
-		replace()
-		<-before
-	}
-
-	return copyInput(ctx, t.Process, body)
 }
 
 // copyInput passes the frames of one stream on to the process. A canceled
@@ -145,7 +128,7 @@ func (r *resizer) set(ctx context.Context, process Process, message []byte) erro
 		next := r.newest.Swap(nil)
 
 		// A size that arrived before a cut counts too.
-		limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), execTimeout)
+		limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), resizeTimeout)
 		defer cancel()
 
 		//nolint:gosec // The range is checked above. A size that fails isn't worth the input.

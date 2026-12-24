@@ -4,6 +4,7 @@
 package guestconn
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -18,45 +19,83 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const execPrefix, tunnelHeader, exitGrace = "/v1/execs/", "Afakt-Tunnel", time.Second
-
-// ErrExecClosed is returned by Exec.ReadFrame after Close.
-var (
-	ErrExecClosed = errors.New("command tunnel closed")
-	errAfterExit  = errors.New("data after exit status")
+const (
+	execPrefix, tunnelHeader, exitGrace = "/v1/execs/", "Afakt-Tunnel", time.Second
+	// openTimeout is how long the guest may take to open a command's streams
+	// after its answer. A guest that pauses for longer then loses the command's
+	// output, and keeps the session.
+	openTimeout = time.Minute
 )
 
+var (
+	// ErrExecClosed is returned by Exec.ReadFrame after Close.
+	ErrExecClosed = errors.New("command tunnel closed")
+	// ErrNotOpened is a stream of a command that the guest didn't open in time.
+	ErrNotOpened = errors.New("guest didn't open the command's stream in time")
+	errAfterExit = errors.New("data after exit status")
+)
+
+// tunnelEntry is a stream that the guest may still open.
 type tunnelEntry struct {
-	path          string
-	open, expired bool
-	input         bool // the stream of the command's input
-	exec          *Exec
+	path  string
+	input bool // the stream of the command's input
+	exec  *Exec
+	limit *time.Timer // ends the time to open it, once the guest has answered
 }
 
+// execRegistry has the streams that the guest may still open, by their IDs, and
+// no others. So it doesn't grow with each command.
 type execRegistry struct {
 	mu      sync.Mutex
 	tunnels map[string]*tunnelEntry
 }
 
-func (r *execRegistry) claim(id, path string) (*tunnelEntry, int) {
+// take removes the stream with this ID and path, which the guest can't open from
+// then on. It returns nil if the guest can't open such a stream now.
+func (r *execRegistry) take(tunnelID, path string) *tunnelEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	entry, ok := r.tunnels[id]
-	switch {
-	case !ok:
-		return nil, 0
-	case entry.path != path:
-		return nil, http.StatusBadRequest
-	case entry.open:
-		return nil, http.StatusConflict
-	case entry.expired:
-		return nil, http.StatusNotFound
+	entry, ok := r.tunnels[tunnelID]
+	if !ok || entry.path != path {
+		return nil
 	}
 
-	entry.open = true
+	if entry.limit != nil {
+		entry.limit.Stop()
+	}
 
-	return entry, http.StatusOK
+	delete(r.tunnels, tunnelID)
+
+	return entry
+}
+
+// awaitStreams starts the time that the guest has to open each stream in the
+// params of a call that it answered, unless that stream is open already.
+func (c *Control) awaitStreams(params any) {
+	var tunnel *guestv1.ExecTunnel
+
+	switch params := params.(type) {
+	case guestv1.ExecParams:
+		tunnel = params.Tunnel
+	case guestv1.ContainerStartParams:
+		tunnel = params.Tunnel
+	case guestv1.AttachParams:
+		tunnel = &params.Tunnel
+	}
+
+	if tunnel == nil {
+		return
+	}
+
+	c.execs.mu.Lock()
+	defer c.execs.mu.Unlock()
+
+	for _, id := range []string{tunnel.Id, tunnel.InputId} {
+		if entry, ok := c.execs.tunnels[id]; ok {
+			entry.limit = time.AfterFunc(openTimeout, func() { entry.exec.expire(id) })
+		}
+	}
 }
 
 // ExecFrame is one frame from a command's output stream.
@@ -72,9 +111,14 @@ type ExecFrame struct {
 // be used at the same time.
 type Exec struct {
 	Tunnel  guestv1.ExecTunnel
+	path    string // of both streams
 	execs   *execRegistry
 	session <-chan struct{}
 	frames  chan ExecFrame
+	// kept gets what reads the frames that were left when the session ended,
+	// before stopped closes. ReadFrame alone uses late, where it puts that.
+	kept    chan func() (ExecFrame, error)
+	late    func() (ExecFrame, error)
 	stopped chan struct{}
 	stopDo  sync.Once
 	stopErr atomic.Pointer[error]
@@ -88,47 +132,74 @@ type Exec struct {
 }
 
 // OpenExec reserves the tunnel IDs for the streams of taskID's output and input.
+// The caller closes the Exec, also after a call that failed.
 func (c *Control) OpenExec(taskID string) *Exec {
 	tunnel := guestv1.ExecTunnel{Id: newID("t"), InputId: newID("t"), Offset: nil}
 	exec := &Exec{ //nolint:exhaustruct_v5 // locks and atomic start at zero
-		Tunnel: tunnel, execs: c.execs, session: c.done,
-		frames: make(chan ExecFrame), stopped: make(chan struct{}),
-		input: make(chan inputFrame), inputDone: make(chan struct{}),
+		Tunnel: tunnel, path: execPrefix + taskID, execs: c.execs, session: c.done,
+		frames: make(chan ExecFrame), kept: make(chan func() (ExecFrame, error), 1),
+		stopped: make(chan struct{}), input: make(chan inputFrame), inputDone: make(chan struct{}),
 	}
-	path := execPrefix + taskID
 
 	c.execs.mu.Lock()
-	//nolint:exhaustruct_v5 // starts waiting
-	c.execs.tunnels[tunnel.Id] = &tunnelEntry{path: path, exec: exec}
-	//nolint:exhaustruct_v5 // starts waiting
-	c.execs.tunnels[tunnel.InputId] = &tunnelEntry{path: path, exec: exec, input: true}
+	//nolint:exhaustruct_v5 // no time limit before the answer
+	c.execs.tunnels[tunnel.Id] = &tunnelEntry{path: exec.path, exec: exec}
+	//nolint:exhaustruct_v5 // no time limit before the answer
+	c.execs.tunnels[tunnel.InputId] = &tunnelEntry{path: exec.path, exec: exec, input: true}
 	c.execs.mu.Unlock()
 
 	return exec
 }
 
-// ReadFrame returns the next output frame, or io.EOF only after exit and EOF.
+// ReadFrame returns the next output frame, or io.EOF only after exit and EOF. It
+// has one caller at a time. When the session ends, everything that has arrived
+// from the command is delivered before the error, always. So a slow reader still
+// gets an exit status that was waiting for it.
 func (e *Exec) ReadFrame() (ExecFrame, error) {
-	select {
-	case frame, ok := <-e.frames:
-		if !ok {
-			return ExecFrame{}, io.EOF
-		}
+	if e.late != nil {
+		return e.late()
+	}
 
+	select {
+	case frame := <-e.frames:
 		return frame, frame.err
 	case <-e.stopped:
-		return ExecFrame{}, *e.stopErr.Load()
 	case <-e.session:
-		return ExecFrame{}, ErrSessionEnded
+		// A stream that's open stops by itself, after it has kept what's left.
+		if e.execs.take(e.Tunnel.Id, e.path) != nil {
+			e.stop(ErrSessionEnded)
+		}
+
+		<-e.stopped
+	}
+
+	select {
+	case e.late = <-e.kept:
+		return e.late()
+	default:
+		return ExecFrame{}, *e.stopErr.Load()
 	}
 }
 
-// Close detaches both streams and expires their IDs if not yet opened. The
-// command goes on, and its input stays open.
+// Close detaches both streams, and the guest can't open one anymore that it
+// hasn't opened yet. It ends a Write that waits. The command goes on, and its
+// input stays open.
 func (e *Exec) Close() error {
 	e.stop(ErrExecClosed)
 
 	return nil
+}
+
+// expire gives up on one stream if the guest hasn't opened it. A command goes on
+// without its input.
+func (e *Exec) expire(id string) {
+	switch {
+	case e.execs.take(id, e.path) == nil: // it opened, or Close came first
+	case id == e.Tunnel.InputId:
+		e.endInput(ErrNotOpened)
+	default:
+		e.stop(ErrNotOpened)
+	}
 }
 
 func (e *Exec) stop(err error) {
@@ -136,26 +207,16 @@ func (e *Exec) stop(err error) {
 		e.stopErr.Store(&err)
 		close(e.stopped)
 		e.endInput(err)
-		e.execs.mu.Lock()
-		for _, id := range []string{e.Tunnel.Id, e.Tunnel.InputId} {
-			if entry, ok := e.execs.tunnels[id]; ok && !entry.open {
-				entry.expired = true
-			}
-		}
-		e.execs.mu.Unlock()
+		e.execs.take(e.Tunnel.Id, e.path)
+		e.execs.take(e.Tunnel.InputId, e.path)
 	})
 }
 
 func (s *session) execStream(writer http.ResponseWriter, request *http.Request) {
-	entry, status := s.execs.claim(request.Header.Get(tunnelHeader), request.URL.Path)
-
-	if status == 0 {
-		s.end(ErrStream)
-		panic(http.ErrAbortHandler)
-	}
-
-	if status != http.StatusOK || entry == nil {
-		refuse(writer, status)
+	// An honest guest can be late, so an ID that nobody waits for ends nothing.
+	entry := s.execs.take(request.Header.Get(tunnelHeader), request.URL.Path)
+	if entry == nil {
+		refuse(writer, http.StatusNotFound)
 
 		return
 	}
@@ -166,14 +227,15 @@ func (s *session) execStream(writer http.ResponseWriter, request *http.Request) 
 		return
 	}
 
+	exec, end := entry.exec, make(chan struct{})
+	defer exec.stop(ErrLost) // unless there's a reason already
+	defer close(end)
+
 	writer.WriteHeader(http.StatusOK)
 
 	if http.NewResponseController(writer).Flush() != nil {
 		return
 	}
-
-	exec, end := entry.exec, make(chan struct{})
-	defer close(end)
 
 	go func() {
 		select {
@@ -184,7 +246,6 @@ func (s *session) execStream(writer http.ResponseWriter, request *http.Request) 
 	}()
 
 	if !s.readExec(request.Body, exec) {
-		exec.stop(ErrLost)
 		panic(http.ErrAbortHandler)
 	}
 }
@@ -196,6 +257,7 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 			return true
 		case <-exec.stopped:
 		case <-s.closed:
+			exec.kept <- s.keep(frame, body)
 		}
 
 		return false
@@ -225,6 +287,32 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 		if exited {
 			return s.waitExitEOF(body, exec)
 		}
+	}
+}
+
+// keep reads what else has arrived on a command's stream whose session has ended.
+// The stream's window bounds that. It returns what gives a slow reader first
+// frame, then the rest, and then an error each time.
+func (s *session) keep(frame ExecFrame, body io.Reader) func() (ExecFrame, error) {
+	data, err := io.ReadAll(body)
+	rest, end := bytes.NewReader(data), io.EOF
+
+	if err != nil {
+		end = ErrSessionEnded
+	}
+
+	return func() (ExecFrame, error) {
+		next := frame
+
+		switch {
+		case next.err != nil:
+		case next.Status.Type == guestv1.ExecStatusTypeExit:
+			frame = ExecFrame{err: end} //nolint:exhaustruct_v5 // error only
+		default:
+			frame, _, frame.err = s.nextExec(rest)
+		}
+
+		return next, next.err
 	}
 }
 
@@ -272,7 +360,7 @@ func (s *session) waitExitEOF(body io.ReadCloser, exec *Exec) bool {
 		return false
 	}
 
-	close(exec.frames)
+	exec.stop(io.EOF)
 
 	return true
 }

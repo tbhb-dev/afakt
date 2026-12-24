@@ -80,10 +80,16 @@ type RefusalError struct {
 
 	message string
 	cause   error
+	final   bool // The harness shouldn't try again.
 }
 
 func refusal(status int, code, message string, cause error) *RefusalError {
-	return &RefusalError{Status: status, Code: code, message: message, cause: cause}
+	return &RefusalError{status, code, message, cause, false}
+}
+
+// finalRefusal is a refusal that the harness shouldn't answer with another try.
+func finalRefusal(status int, code, message string) *RefusalError {
+	return &RefusalError{status, code, message, nil, true}
 }
 
 // Error returns the code and the message.
@@ -98,6 +104,8 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 	kind := "invalid_request_error"
 
 	switch r.Status {
+	case http.StatusForbidden:
+		kind = "permission_error"
 	case http.StatusNotFound:
 		kind = "not_found_error"
 	case http.StatusRequestEntityTooLarge:
@@ -111,8 +119,12 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.Header().Set(gatewayError, r.Code)
 
-	if r.Code == credentialEcho {
+	if r.final {
 		writer.Header().Set("X-Should-Retry", "false")
+	}
+
+	if r.Code == gatewayBusy {
+		writer.Header().Set("Retry-After", "1")
 	}
 
 	writer.WriteHeader(r.Status)

@@ -43,5 +43,3 @@ Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md))
 afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down, even if its main process has ended. `run --rm` deletes its own workload when the command ends. `list` shows each workload and its state.
 
 The image cache can stay over 50 GB, because afakt keeps the images of each running or stopped workload. It also skips the cleanup while another `create` or `run` downloads.
-
-While a guest boots, the supervisor collects a list of its open ports. A hostile image can't grow that list without limit, because the boot fails at a [limit on port events](../controls/guest-message-limits.md), or if the ports don't settle in time.

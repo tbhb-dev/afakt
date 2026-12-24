@@ -22,9 +22,9 @@ const (
 	pageCheck = "page.check"
 )
 
-type schemaFunc func(*kb.Page) []kbcheck.Failure
+type schemaFunc func(*kb.Page) []kblint.Failure
 
-func (f schemaFunc) Check(page *kb.Page) []kbcheck.Failure { return f(page) }
+func (f schemaFunc) Check(page *kb.Page) []kblint.Failure { return f(page) }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func rules(t *testing.T, checks map[kblint.Name]kblint.Check, types ...string) *kblint.Set {
@@ -53,7 +53,7 @@ func input(pages ...*kb.Page) kbcheck.Input {
 	return kbcheck.Input{
 		Now: &kb.Corpus{Pages: pages},
 		Schema: func() (kbcheck.Schema, error) {
-			return schemaFunc(func(*kb.Page) []kbcheck.Failure { return nil }), nil
+			return schemaFunc(func(*kb.Page) []kblint.Failure { return nil }), nil
 		},
 	}
 }
@@ -79,7 +79,7 @@ func TestUnreadable(t *testing.T) {
 	for _, message := range []string{"invalid frontmatter", "page exceeds 1 MiB"} {
 		request := input(&kb.Page{Path: "bad.md", Unreadable: message}, &kb.Page{Path: "good.md"})
 		request.Schema = func() (kbcheck.Schema, error) {
-			return schemaFunc(func(page *kb.Page) []kbcheck.Failure {
+			return schemaFunc(func(page *kb.Page) []kblint.Failure {
 				if page.Unreadable != "" {
 					t.Error("schema checked unreadable page")
 				}
@@ -138,8 +138,8 @@ func TestSelectionAndTypes(t *testing.T) {
 	request := input(typed("a", guide), typed("b", guide), typed("c", "Other"))
 	request.Pages, request.Files = []string{"a"}, files{}
 	request.Schema = func() (kbcheck.Schema, error) {
-		return schemaFunc(func(*kb.Page) []kbcheck.Failure {
-			return []kbcheck.Failure{{Rule: "schema.check"}}
+		return schemaFunc(func(*kb.Page) []kblint.Failure {
+			return []kblint.Failure{{Rule: "schema.check"}}
 		}), nil
 	}
 	set := selectionRules(t)
@@ -186,8 +186,8 @@ func TestSchemaErrors(t *testing.T) {
 	} {
 		request := input(&kb.Page{Path: "a"})
 		request.Schema = func() (kbcheck.Schema, error) {
-			return schemaFunc(func(*kb.Page) []kbcheck.Failure {
-				return []kbcheck.Failure{{Rule: row.name}}
+			return schemaFunc(func(*kb.Page) []kblint.Failure {
+				return []kblint.Failure{{Rule: row.name}}
 			}), row.start
 		}
 

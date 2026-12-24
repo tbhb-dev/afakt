@@ -37,7 +37,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. None of the commands in afakt store anything there yet. Severity is 2.
+No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. None of the commands in afakt store anything there yet. Only a [request that creates a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) does. It works only with the database on disk, so a crash doesn't lose the secrets that the server has already created. Severity is 2.
 
 ## Cause
 

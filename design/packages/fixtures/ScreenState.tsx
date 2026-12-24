@@ -1,18 +1,16 @@
 import { RecordText } from '@afakt/ui'
 import React, { createContext, useContext, useState } from 'react'
 import { AppShell } from '@afakt/ui'
-import { AlarmBadge } from '@afakt/ui'
 import { Button } from '@afakt/ui'
 import { Time } from '@afakt/ui'
 import { emptyResults } from './sb-c18-states-sweep'
-import { incidents } from './sb-c18-states-sweep'
 import { lastGood } from './sb-c18-states-sweep'
 import { observed } from './sb-c18-states-sweep'
 import { failures } from './sb-c49-empty-and-error-states-new-screens'
 import { nextRetry } from './sb-c49-empty-and-error-states-new-screens'
 import './ScreenState.css'
 
-type State = 'Loading' | 'Empty' | 'Error' | 'StaleData' | 'PermissionDenied' | 'ReadOnly' | 'AlarmFlood'
+type State = 'Loading' | 'Empty' | 'Error' | 'StaleData' | 'PermissionDenied' | 'ReadOnly'
 const Scenario = createContext<{ state: State; title: string; layer: string; failure?: keyof typeof failures } | null>(null)
 
 export function stateStory(base: object, state: State, failure?: keyof typeof failures) {
@@ -42,20 +40,6 @@ export function useWorkspace<Page extends string>(initial: Page, labels: Record<
     if (next) open(next)
   }
   return { page, open, navigate }
-}
-
-function Flood() {
-  return <section className="screen-notice" aria-label="Alarm flood">
-    <strong role="alert">Alarm flood · Production writes are failing. Switch to standby now.</strong>
-    {incidents.map(({ priority, cause, affected, unit, onset, owner, action, evidence }) =>
-      <div key={cause}>
-        <AlarmBadge priority={priority} cause={cause} count="Unacknowledged" />
-        <p className="muted">Affected {unit} <b className="affected-count">{affected}</b> · First seen <Time iso={onset} /></p>
-        <p>{owner} · <RecordText>{action}</RecordText></p>
-        <details><summary>Inspect {unit}</summary>{evidence}</details>
-      </div>
-    )}
-  </section>
 }
 
 export function useScreenNotice(current: string) {
@@ -90,12 +74,6 @@ export function ScreenShell(props: React.ComponentProps<typeof AppShell>) {
   if (recovered) return <Scenario.Provider value={null}><AppShell {...props} /></Scenario.Provider>
   const { state, layer } = scenario
   const title = layer === 'Factory' || !props.defaultCurrent ? scenario.title : props.defaultCurrent
-  if (state === 'AlarmFlood') return (
-    <AppShell {...props} counts={{ 'P1 High · Active alarms': incidents.length, Shelved: 0, 'Suppressed by design': 0, 'Out of service': 0, Disabled: 0 }}>
-      <Flood />
-      {props.children}
-    </AppShell>
-  )
   const snapshot = state === 'StaleData' || state === 'ReadOnly'
   return (
     <AppShell {...props} showHeading={snapshot && props.showHeading !== false}>

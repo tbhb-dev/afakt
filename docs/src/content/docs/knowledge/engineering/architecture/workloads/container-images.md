@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsqeavagytvnafszhd8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T01:58:00Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:27:23Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
 ---
@@ -113,9 +113,9 @@ In Bazel, each base image has these targets (proposed):
 | `:run_test_ARCH` | A test that starts the images in a real workload, as the run user, with the check of the certificates. For the images with agents, one turn of each harness against a stand-in for the model |
 | `:publish` | Upload, signature, and attestations |
 
-**Before a release,** both CPU types have to pass the test, and a scan looks for known security problems. CI signs each image with [`cosign`](https://docs.sigstore.dev/cosign/signing/overview/). The signature covers the digest. Two more signed files state the software in the image and the origin of the build.
+**Before a release,** both CPU types have to pass the test, and a scan looks for known security problems (proposed). CI signs each image with [`cosign`](https://docs.sigstore.dev/cosign/signing/overview/). The signature covers the digest. Two more signed files state the software in the image and the origin of the build (proposed).
 
-**How often:** the base images get a new build each day, and at once for an urgent fix. A tag moves to a new digest only after the tests.
+**How often:** the base images get a new build each day, and at once for an urgent fix (proposed). Today, only a push to `main` builds them. A tag moves to a new digest only after the tests.
 
 ## Images with agents
 
@@ -216,7 +216,7 @@ Each worker has a cache in a folder. It isn't a registry. Only the worker writes
 
 | Path in the cache (proposed) | Contents | Key | Used by |
 | --- | --- | --- | --- |
-| `blobs/sha256/` | Downloaded layers and other parts | Their digest | Unpacking |
+| `blobs/` | Downloaded layers and other parts | Their digest | Unpacking |
 | `snapshots/` | Finished disks for images | The digest of all layers in order, with the CPU type | Virtual machines |
 | `toolchains/` | Toolchain snapshots | The toolchain, the project's lock file, the CPU type, and the C library | [Image volumes](container-filesystem.md#image-volumes) |
 | `workspaces/` | [Workspace images](vm-disks.md#workspace-images) | The digest | Virtual machines |
@@ -298,7 +298,7 @@ The guest agent sets these variables for each task:
 | Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
-| Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in memory in the process that creates the workload, and not in a virtual machine |
+| Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |
 | Layers, toolchain snapshots | None |
 | Certificates | Only the ones of the image. The host doesn't end encryption yet |
 

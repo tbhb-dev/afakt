@@ -65,7 +65,26 @@ type workload struct {
 	ended    chan error
 	control  chan *guestconn.Control
 	exited   chan guestv1.ContainerExitedParams
-	stop     func() error // ends Serve, and returns its error
+	stop     func() error     // ends Serve, and returns its error
+	client   *http.ClientConn // of the session that command opened
+	// gate, once set, keeps the guest from reading until it closes.
+	gate atomic.Pointer[chan struct{}]
+}
+
+// gated is the guest's end of a connection, behind the workload's gate.
+type gated struct {
+	net.Conn
+
+	gate *atomic.Pointer[chan struct{}]
+}
+
+func (g gated) Read(data []byte) (int, error) {
+	count, err := g.Conn.Read(data)
+	if gate := g.gate.Load(); gate != nil {
+		<-*gate
+	}
+
+	return count, err //nolint:wrapcheck // as it is
 }
 
 func start(t *testing.T) *workload {
@@ -116,7 +135,7 @@ func (w *workload) dial() net.Conn {
 	guest, host := net.Pipe()
 	w.listener.conns <- host
 
-	return guest
+	return gated{guest, &w.gate}
 }
 
 // connect authenticates and starts HTTP/2, and sends no stream.
@@ -646,4 +665,56 @@ func TestRefusedGuest(t *testing.T) {
 
 	machine.command(t) // the right guest
 	<-machine.control
+}
+
+// Once a control stream has opened, no other connection takes over.
+func TestChosenSession(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := start(t)
+		machine.control <- nil // full, so that Ready waits
+
+		spare := machine.connect(t) // authenticated, without a hello
+		first := machine.session(t, "1")
+		chosen := machine.session(t, "2") // first had no control stream yet
+
+		body, sender := io.Pipe()
+		response := postExec(t, chosen, "/v1/control", "", body)
+
+		t.Cleanup(func() { _, _ = sender.Close(), response.Body.Close() })
+
+		// Before Ready has its Control, and after.
+		early := hello(t, spare, `{"session_seq":3}`)
+
+		<-machine.control
+		synctest.Wait()
+
+		control := <-machine.control // the chosen one's
+		after := send(t, spare, http.MethodPost, "http://host/v1/control", http.NoBody)
+
+		late, err := machine.guest.Connect(t.Context(), machine.dial())
+		if err == nil {
+			_, err = late.Read(make([]byte, 1))
+		}
+
+		others := early != 0 || after != 0 || err == nil || !ended(first) || ended(chosen)
+		if others || control == nil || len(machine.control) != 0 {
+			t.Errorf("another connection counts: %d, %d, %v", early, after, err)
+		}
+
+		superseded(t, machine, 3) // first, spare, and late
+	})
+}
+
+// superseded checks that count connections ended because another one counts.
+func superseded(t *testing.T, machine *workload, count int) {
+	t.Helper()
+
+	for range count {
+		reason := <-machine.ended
+		if !errors.Is(reason, guestconn.ErrSuperseded) {
+			t.Error("ended:", reason)
+		}
+	}
 }

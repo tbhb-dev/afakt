@@ -109,6 +109,12 @@ filegroup(
     visibility = ["//internal/cmd/afaktup/root:__pkg__"],
 )
 
+filegroup(
+    name = "fault_pages",
+    srcs = glob(["src/content/docs/knowledge/engineering/faults/*.md"]),
+    visibility = ["//internal/support/faults:__pkg__"],
+)
+
 PAGES = glob(
     [
         "src/content/docs/**/*.md",
@@ -139,6 +145,15 @@ genrule(
     srcs = ["@afakt_rules//docs/schemas:docs.cue"],
     outs = ["cue/shared.cue"],
     cmd = "cp $< $@",
+)
+
+filegroup(
+    name = "cue_schemas",
+    srcs = glob(["cue/*.cue"]) + [
+        ":schema",
+        ":shared_cue_schema",
+    ],
+    visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
 )
 
 CONVERT_RULES = [
@@ -335,7 +350,7 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
-    "//internal/bootstrap/worker:repo_files",
+    "//internal/bootstrap/worker/boottest:repo_files",
     "//internal/guest/rpc:repo_files",
 ]
 

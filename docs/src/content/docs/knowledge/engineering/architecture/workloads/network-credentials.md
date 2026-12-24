@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-24T08:13:18Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -45,28 +45,13 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
 | Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
 
-- **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. Other parts of afakt refer to a secret by its name, and don't know which store has it.
+- **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. LLM profiles and grants refer to a secret by its ID, and settings by its [name](../secrets/types.md#names-and-references). None of them says which store has it.
 - **No process on the host of a workload has a provider's secret.** That includes the supervisor and the proxy.
 - **Secrets are never in a log, an error message, or an audit record.**
 
 ### Types of secrets
 
-Each secret has a type. A person creates one on the server:
-
-```text
-afakt secret create PROVIDER NAME
-```
-
-`PROVIDER` is a **secret provider**, a program of its own that gets a secret of one type. For an API key, it asks for the key. For a sign-in, it runs the sign-in of the vendor's own program, and stores the result.
-
-| Secret provider and type | Contents | Changes in use |
-| --- | --- | --- |
-| `claude-code-oauth-token` | A sign-in for Claude Code | No |
-| `codex-login` | A sign-in for Codex | Yes |
-| `agy-login` | A sign-in for Antigravity (`agy`) | Yes |
-| `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | An API key | No |
-
-For the types that change in use, the gateway writes each new version back to the store. How people list, rotate, and delete secrets gets pages of its own, which tbhb-dev/afakt#716 tracks. `af`, the command for agents, has nothing for secrets.
+Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each type has a [secret provider](../secrets/providers.md), which is Go code in `afakt server` and not a program of its own. [Secrets architecture](../secrets/index.md) covers how people create, list, rotate, and delete secrets.
 
 ## A model request
 
@@ -97,7 +82,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | --- | --- | --- |
 | Written by | Proxy | Harness |
 | `Authorization` | Launch token | Placeholder |
-| Other headers | `X-Forwarded-Host` with the name that the harness connected to, `Afakt-Profile` with the launch's LLM profile, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Expect` and headers for the connection itself |
+| Other headers | `X-Forwarded-Host` with the name that the harness connected to, `Afakt-Workload-Id` with the workload's ID, `Afakt-Profile` with the launch's LLM profile, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Expect` and headers for the connection itself |
 | Format | HTTP/2 | [`message/http`](https://www.rfc-editor.org/rfc/rfc9112#section-10.1) |
 
 **Only the outer `X-Forwarded-Host` counts.** The proxy always writes it itself, from the name that it has checked. A harness can put a header with the same name into its own request. That one is part of the inner request, where the gateway doesn't look for it.
@@ -172,7 +157,7 @@ The gateway compares the path as it arrived, without cleaning it up. `//` and `%
 
 **Only the credential changes.** The body goes to the provider byte for byte, and the headers keep their order. The gateway has its own small client for HTTP/1.1, because the one in Go's standard library sorts headers. It doesn't imitate another program's way of encrypting.
 
-- **It never asks a provider for anything by itself.** The exceptions are a check of a secret, which runs the provider's own program, and reading reports about usage.
+- **It never asks a provider for anything by itself.** The exception is reading reports about usage. A [check of a secret](../secrets/providers.md#checks) is the work of the secrets service, and doesn't go through the gateway.
 - **It doesn't follow redirects.** A redirect becomes `502`.
 - **Launches never share a connection to a provider,** so that an error can't mix up their answers.
 
@@ -187,7 +172,7 @@ The gateway compares the path as it arrived, without cleaning it up. `//` and `%
 | New requests on the supervisor connection | 32 per second, with bursts of 16 |
 | Encrypted handshake | 10 seconds |
 | Head of a request | 64 KiB, within 10 seconds |
-| Body of a request | 32 MiB. 64 MiB at a time for each launch, and 512 MiB for the server |
+| Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
 | Start of the provider's answer | 10 minutes. Claude Code gives up after 5 |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
@@ -214,11 +199,15 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 400 `ambiguous-credential` | More than one credential, or one in the wrong field |
 | 400 `oauth-capability-missing` | A request with a Claude sign-in doesn't have the entry for it in `anthropic-beta` |
 | 401 `unknown-credential` | It isn't the placeholder of this launch |
-| 401 `secret-needs-rotation` | The secret expired, the provider revoked it, or it's missing |
-| 401 `secret-not-found` | Somebody deleted the secret during the launch |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
 | 403 `launch-not-running` | The workload doesn't have a running launch |
 | 403 `route-refused` | A route that the gateway knows and never forwards |
+| 403 `profile-invalid`, `profile-not-found` | The LLM profile's name is malformed, or no profile has it |
+| 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
+| 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
+| 403 `secret-missing` | The secret store doesn't have the secret's value |
+| 403 `secret-not-found` | Somebody deleted the secret |
+| 403 `secret-refused` | The provider answered `401`. The message names the LLM profile |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 404 `route-not-allowed` | The route isn't on the list |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
@@ -228,38 +217,24 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-unavailable`, `native-cli-unavailable` | A renewal needs the store or the provider's program, and it's missing |
+| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | A person has to open the secret store, it refused access, or afakt can't get the secret for another reason |
+| 503 `audit-unavailable` | afakt can't write to its audit log |
+| 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
-Codes with `profile-` are a proposal. When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Only a wrong placeholder gets a `401`. The answers about the LLM profile, its secret, the secret store, and the audit log have `X-Should-Retry: false`.
+
+When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it. Only a `401` becomes `secret-refused`, and the log keeps the provider's status.
 
 ## Broken secrets
 
 A guest can provoke a `401` from a provider with a strange request. One refused request isn't enough to call a secret broken.
 
-1. The harness gets the `401`.
-2. The server runs the provider's own program once, in a [temporary home folder](#home-folder-for-a-providers-program). The program sends one small request through the gateway, which adds the secret. This happens at most every 10 minutes for each secret.
-3. If that fails too, the server marks the secret as broken. New launches with the LLM profile fail, and an alarm tells the operator.
+The harness gets a `403` with `secret-refused`, and the server [checks the stored value](../secrets/rotation.md#refused-requests). If the vendor refuses the value, the secret gets the state `needs-rotation`. New launches with the LLM profile fail, and an alarm tells the operator, who has to [rotate the secret](../secrets/rotation.md#rotation-by-a-person). For an API key without credit, the operator adds credit instead.
 
-| Type | Renewal | What an operator has to do |
-| --- | --- | --- |
-| `claude-code-oauth-token` | None | Sign in again |
-| `codex-login`, `agy-login` | The gateway runs the provider's own program when the token has less than 5 minutes left. One run at a time for each secret, and requests wait for up to 60 seconds. The new version goes to the store | Sign in again, if the renewal fails |
-| API keys | None | Store a new key, or add credit |
+**During a renewal,** requests go on with the current version of the sign-in while it's valid. Otherwise, they wait for up to 60 seconds. [Rotation and versions](../secrets/rotation.md#sign-ins-that-change-in-use) describes how the server renews a sign-in, and what it does [after a crash](../secrets/rotation.md#after-a-crash).
 
-**A renewal that broke off counts as failed.** Tokens for renewal work once. After a crash, nobody knows whether the provider has already used the old one up.
-
-**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile fail until then. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
-
-### Home folder for a provider's program
-
-A renewal and a check run a provider's own program on the server. No such program runs all the time (proposed). Each run gets a home folder that exists only for the length of the command:
-
-1. Make a temporary folder with the mode `0700`. On Linux, it's in memory (proposed). On macOS, it's on the disk.
-2. For a renewal, write the secret's files into it. The program has to store its secrets in files, and not in the keychain. For a check, the folder has only a placeholder.
-3. Run the program with `HOME`, or the provider's own variable, set to the folder. For a renewal, it can reach only the hosts that it needs. For a check, it can reach only the gateway.
-4. After a renewal, store the new version, while the lock on the secret is still there.
-5. Delete the folder. On macOS, that can't guarantee that the disk doesn't have the bytes anymore. The keychain with the same secret is on that disk too, so afakt accepts this (proposed).
+**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile fail until then, and so do those with another profile that uses the same secret. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
 
 ## Spending
 
@@ -271,7 +246,7 @@ With an API key, each request costs money. The gateway adds up the cost from the
 
 ## Git
 
-A workload reads its repository from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it.
+A workload reads its repository from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it. The [building block view](../05-building-block-view.md) calls the same part the forge broker, and leaves open whether a workload may fetch through it.
 
 **The guest runs plain Git without a token.** For the forge's host, the proxy ends the encrypted session, as for a model. It then sends the request to the server, which adds the token (proposed).
 
@@ -332,8 +307,9 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
+| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, which says so, without another prompt or audit record. A new version of the secret ends this pause at once |
 | The provider is down | Its error goes to the harness |
-| Somebody deletes the secret | Its open requests end, and new ones fail |
+| Somebody deletes the secret | Requests that the gateway has already sent finish, and new ones fail. See [Deletion](../secrets/rotation.md#deletion) |
 | An operator blocks the workload's egress | Model requests stop too (proposed). See [Containment](containment.md) |
 
 ## Tests that have to pass
@@ -356,7 +332,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway doesn't exist yet.** The server has no port for it.
+- **The LLM gateway doesn't run yet.** `afakt server` has no route for model requests. Parts of the gateway exist, but nothing starts them. Build on `internal/app/llmgateway`, `internal/app/llmprofiles`, `internal/adapter/inbound/llmproxy`, `internal/adapter/outbound/llmlink`, and `internal/adapter/outbound/llmupstream`.
 
 The first agent in a workload is going to need these parts (planned):
 
