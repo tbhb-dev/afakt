@@ -47,6 +47,11 @@ export function resolveLink(value, fileURL, root, base, parse) {
   return href + url.search + url.hash
 }
 
+// The address of a page becomes that of its Markdown copy. Assets, other sites, and anchors stay as they are.
+export function copyLink(href) {
+  return href.replace(/^(\/(?!\/)(?:[^?#]*\/)?)(?=[?#]|$)/, "$1index.md")
+}
+
 export default function links(parse) {
   function setup({ config }) {
     const root = fileURLToPath(new URL("content/docs/", config.srcDir))
