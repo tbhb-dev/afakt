@@ -26,9 +26,11 @@ Each rule also gets an automatic check (proposed), together with the code that i
 2. The [shared code](../architecture/fdir/reports.md#the-faults-package) does it. A lint rule refuses the ways around it.
 3. A shared test runs against every detector, handler, and activity. If one isn't in it, the build fails.
 
+Two of the checks exist already: the build refuses a name that isn't in the catalog, and `Retry` refuses to run inside another `Retry`. Neither sees code that doesn't use the shared code, so the rules still rely on a reviewer.
+
 | Rule | Automatic check | What only a reviewer sees |
 | --- | --- | --- |
-| 001 | Another name than those in the catalog doesn't compile. The build does this already, but it can't find a failure without a name. | If it's the right fault, and if one is missing |
+| 001 | Another name than those in the catalog doesn't compile. | If it's the right fault, and if one is missing |
 | 002 | A test fails if no code uses a fault that the catalog says afakt notices, and a lint rule refuses an error that's only logged. | An error that nobody treats as a fault |
 | 003, 004 | `Retry`, `Activity`, and the runner set the limits and the waiting time. Lint rules refuse other retry libraries, and loops that sleep. | A loop without a wait |
 | 005 | `Retry` refuses to run inside another one, or in an activity. | A library that tries again by itself |

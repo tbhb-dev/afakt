@@ -36,6 +36,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/outbound/releaselist",
+        "//internal/support/testkit",
         "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1:bundle",
         "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
         "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1:rekor",

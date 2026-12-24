@@ -33,7 +33,7 @@ x-afakt-rules:
     reason: Large numbers of callers don't all come back at once and add to an overload.
     verification:
       - method: inspection
-        shows: The pause before the third try is longer than the one before the second, and the code adds a random amount to each.
+        shows: The pause before the third try is longer than the one before the second, and each pause has a random part.
   fault-handling-005:
     level: must
     rule: Retry an operation at one level only.
