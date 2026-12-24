@@ -151,6 +151,12 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 	// arrived. Closing the body would discard that, and with it exit reports.
 	working.Wait()
 
+	// The calls that still wait hear of the end from done.
+	control.mu.Lock()
+	clear(control.pending)
+	clear(control.starts)
+	control.mu.Unlock()
+
 	control.why = s.reason()
 	close(control.done)
 }
@@ -240,11 +246,6 @@ func (c *Control) received(data []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// A start that the guest refused is followed by no exit.
-	if got.err != nil {
-		delete(c.starts, callID)
-	}
-
 	waiting, ok := c.pending[callID]
 	if !ok {
 		if !c.dropped.take(time.Now()) {
@@ -254,7 +255,9 @@ func (c *Control) received(data []byte) error {
 		return nil
 	}
 
-	if got.err == nil {
+	if got.err != nil {
+		delete(c.starts, callID) // no exit follows a start that the guest refused
+	} else {
 		err := waiting.method.check(c.checker, got.result)
 		if err != nil {
 			return err

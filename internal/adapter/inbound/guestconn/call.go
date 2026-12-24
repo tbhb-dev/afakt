@@ -41,12 +41,12 @@ var (
 	errParams = errors.New("not the params of container.create")
 )
 
-// GuestError is the guest's answer to a call that failed. Its Message is text
-// from the guest, which Error quotes.
+// GuestError is the guest's answer to a call that failed. Its Reason and Message
+// are text from the guest, which Error quotes.
 type GuestError guestv1.Error
 
 func (e *GuestError) Error() string {
-	return fmt.Sprintf("guest error %d %s: %q", e.Code, e.Data.Reason, e.Message)
+	return fmt.Sprintf("guest error %d %q: %q", e.Code, e.Data.Reason, e.Message)
 }
 
 // method is what the host knows about one method: its time limit, and how to
@@ -141,6 +141,8 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 
 		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
 	case <-c.done:
+		c.forget(callID)
+
 		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
 	}
 

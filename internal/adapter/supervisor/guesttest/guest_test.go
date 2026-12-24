@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -41,10 +42,12 @@ type testVM struct {
 
 	sequence string
 	calls    hostconn.Calls
-	flaky    bool                   // the guest loses its first connection
-	deaf     int                    // how many of the first requests it loses
-	session  chan *hostconn.Session // the guest's, once it has signed in
-	started  chan guestv1.RequestId // of each container.start
+	flaky    bool                      // the guest loses its first connection
+	until    atomic.Pointer[time.Time] // when the guest reads again
+	deaf     int                       // how many of the first requests it loses
+	session  chan *hostconn.Session    // the guest's, once it has signed in
+	started  chan guestv1.RequestId    // of each container.start
+	over     chan struct{}             // closes once the guest has lost its session
 }
 
 func answer[P, R any](result R) func(context.Context, P) (R, error) {
@@ -74,6 +77,7 @@ func newMachine(t *testing.T) *testVM {
 		conns: make(chan net.Conn), gone: make(chan struct{}), credentials: credentials,
 		sequence: filepath.Join(t.TempDir(), "sequence"),
 		session:  make(chan *hostconn.Session, 1), started: make(chan guestv1.RequestId, 1),
+		over: make(chan struct{}),
 	}
 	security := guestv1.Security{Exec: guestv1.TaskSecurity{Landlock: "none"}, Main: nil}
 	machine.calls = hostconn.Calls{ //nolint:exhaustruct_v5 // what Start calls
@@ -129,10 +133,27 @@ func (m *testVM) dial(context.Context) (net.Conn, error) {
 			_ = near.Close()
 		}
 
-		return near, nil
+		return pausing{near, m}, nil
 	case <-m.gone:
 		return nil, net.ErrClosed
 	}
+}
+
+// pausing is the guest's end of a connection, which reads nothing while the guest
+// is paused.
+type pausing struct {
+	net.Conn
+
+	machine *testVM
+}
+
+func (p pausing) Read(data []byte) (int, error) {
+	count, err := p.Conn.Read(data)
+	if until := p.machine.until.Load(); until != nil {
+		time.Sleep(time.Until(*until))
+	}
+
+	return count, err
 }
 
 // raw connects as the guest does, and then sends data and nothing else.
@@ -169,6 +190,8 @@ func (m *testVM) boot(ctx context.Context) {
 	m.session <- session
 
 	_ = session.Serve(ctx, m.calls)
+
+	close(m.over)
 }
 
 // connect boots the guest, and ends the context of Start after that.
@@ -357,7 +380,7 @@ func TestFailedContainer(t *testing.T) {
 	}{
 		"no clock": {
 			func(machine *testVM) { machine.calls.SyncClock = nil }, 0,
-			`the guest's clock isn't set: guest error -32601 unknown_method: "unknown method"`,
+			`the guest's clock isn't set: guest error -32601 "unknown_method": "unknown method"`,
 		},
 		"canceled clock": {
 			func(machine *testVM) {
@@ -367,12 +390,28 @@ func TestFailedContainer(t *testing.T) {
 			}, 4 * time.Second,
 			"the guest's clock isn't set: no answer from the guest: context canceled",
 		},
+		"clock that is late at once": {
+			func(machine *testVM) {
+				tries := 0
+				machine.calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
+					tries++
+
+					return struct{}{}, &hostconn.CallError{
+						Code: guestv1.ErrorCodeDeadlineExceeded, Reason: "late",
+						Err: fmt.Errorf("try %d", tries), //nolint:err113 // any error
+					}
+				}
+
+				time.AfterFunc(1050*time.Millisecond, machine.cancel)
+			}, time.Second,
+			`the guest's clock isn't set: context canceled, after guest error -32005 "late": "try 11"`,
+		},
 		"refused": {
 			func(machine *testVM) {
 				machine.create(func() error {
 					return errors.New("\x1b[2Jno\u009b disk") //nolint:err113 // any error
 				})
-			}, 0, notStarted + `guest error -32603 internal: "\x1b[2Jno\u009b disk"`,
+			}, 0, notStarted + `guest error -32603 "internal": "\x1b[2Jno\u009b disk"`,
 		},
 		"canceled create": {func(machine *testVM) {
 			machine.calls.ContainerCreate = hang
@@ -498,14 +537,17 @@ func TestSlowGuest(t *testing.T) {
 		<-times
 
 		newest, err := time.Parse(time.RFC3339Nano, <-times)
-		// 0.1 s until the next connection, 2 s for the host, and 1 s for the guest.
+		// 0.1 s until the next connection, 2 s for the host, 1 s for the guest, and
+		// 0.1 s after each of these two.
 		took := newest.Sub(began).Truncate(100 * time.Millisecond)
-		if err != nil || took != 3100*time.Millisecond {
+		if err != nil || took != 3300*time.Millisecond {
 			t.Errorf("the guest's clock after %v: %v", took, err)
 		}
 	})
 }
 
+// The session gets lost while the exit code is delivered. That counts as its end
+// only after the delivery.
 func TestMainProcess(t *testing.T) {
 	t.Parallel()
 
@@ -520,7 +562,11 @@ func TestMainProcess(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
-				machine := newMachine(t)
+				machine, closed := newMachine(t), make(chan struct{})
+				machine.config.Exited = func(code int) {
+					<-closed
+					machine.codes = append(machine.codes, code)
+				}
 				guest, session := machine.connect(t)
 
 				sent := session.Send([]byte(`{"jsonrpc":"2.0","method":"container.exited",` +
@@ -529,6 +575,8 @@ func TestMainProcess(t *testing.T) {
 				lost := isOver(guest)
 				_ = session.Close()
 
+				<-machine.over
+				close(closed)
 				<-guest.Ended()
 
 				if sent != nil || lost != (test.codes == nil) || guest.Err().Error() != test.want ||
