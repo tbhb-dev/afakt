@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -28,6 +29,7 @@ const (
 	named     = "claude-code:test"
 	pauseText = "after one minute"
 	lost      = "503|secret-store-unavailable"
+	rotate    = "403|secret-needs-rotation"
 )
 
 var errDatabase = errors.New("database is down")
@@ -164,7 +166,14 @@ func TestGatewayRefuses(t *testing.T) {
 
 	upload := strings.Repeat("x", 5<<20)
 	message := post(credential+beta+"Content-Length: "+strconv.Itoa(len(upload))+"\r\n", upload)
-	fails := func(err error) func(*backing) { return func(b *backing) { b.Fail(err) } }
+	store := func(err error) func(*backing) { return func(b *backing) { b.Fail(err) } }
+	// What reading the profile's record says, and then the secret's in the load.
+	first := func(state secret.State, err error) func(*backing) {
+		return func(b *backing) { b.atProfile, b.profileErr = state, err }
+	}
+	load := func(state secret.State, err error) func(*backing) {
+		return func(b *backing) { b.atSecret, b.secretErr = state, err }
+	}
 
 	for name, test := range map[string]struct {
 		profile string
@@ -172,39 +181,24 @@ func TestGatewayRefuses(t *testing.T) {
 		want    string // The status and the code.
 		paused  bool   // The load failed, and its error stays for the pause.
 	}{
-		"no name":          {"nonsense", nil, "403|profile-invalid", false},
-		"unknown provider": {"other:test", nil, "403|profile-invalid", false},
-		"other provider":   {"openai-api:test", nil, "403|provider-unsupported", false},
-		"unknown profile":  {"claude-code:other", nil, "403|profile-not-found", false},
-		"deleted": {named, func(b *backing) {
-			b.atProfile = secret.Deleted
-		}, "403|secret-not-found", false},
-		"deleted before the load": {named, func(b *backing) {
-			b.secretErr = secret.ErrNotFound
-		}, "403|secret-not-found", true},
-		"to rotate": {named, func(b *backing) {
-			b.atProfile = secret.NeedsRotation
-		}, "403|secret-needs-rotation", false},
-		"to rotate before the load": {named, func(b *backing) {
-			b.atSecret = secret.NeedsRotation
-		}, "403|secret-needs-rotation", true},
-		"missing": {named, func(b *backing) {
-			b.atProfile = secret.Missing
-		}, "403|secret-missing", false},
-		"no value":    {named, fails(port.ErrSecretNotFound), "403|secret-missing", true},
-		"locked":      {named, fails(port.ErrSecretStoreLocked), "503|secret-store-locked", true},
-		"denied":      {named, fails(port.ErrSecretStoreDenied), "503|secret-store-denied", true},
-		"unavailable": {named, fails(port.ErrSecretStoreUnavailable), lost, true},
-		"no audit": {named, func(b *backing) {
-			b.auditErr = errDatabase
-		}, "503|audit-unavailable", true},
-		// The same error, before the load and in it.
-		"no profile record": {named, func(b *backing) {
-			b.profileErr = errDatabase
-		}, lost, false},
-		"no secret record": {named, func(b *backing) {
-			b.secretErr = errDatabase
-		}, lost, true},
+		"no name":           {"nonsense", nil, "403|profile-invalid", false},
+		"unknown provider":  {"other:test", nil, "403|profile-invalid", false},
+		"other provider":    {"openai-api:test", nil, "403|provider-unsupported", false},
+		"unknown profile":   {"claude-code:other", nil, "403|profile-not-found", false},
+		"deleted":           {named, first(secret.Deleted, nil), "403|secret-not-found", false},
+		"deleted in load":   {named, load("", secret.ErrNotFound), "403|secret-not-found", true},
+		"to rotate":         {named, first(secret.NeedsRotation, nil), rotate, false},
+		"to rotate in load": {named, load(secret.NeedsRotation, nil), rotate, true},
+		"missing":           {named, first(secret.Missing, nil), "403|secret-missing", false},
+		"missing in load":   {named, store(port.ErrSecretNotFound), "403|secret-missing", true},
+		"locked":            {named, store(port.ErrSecretStoreLocked), "503|secret-store-locked", true},
+		"denied":            {named, store(port.ErrSecretStoreDenied), "503|secret-store-denied", true},
+		"unavailable":       {named, store(port.ErrSecretStoreUnavailable), lost, true},
+		"database":          {named, first(secret.Ready, errDatabase), lost, false},
+		"database in load":  {named, load(secret.Ready, errDatabase), lost, true},
+		"no audit": {
+			named, func(b *backing) { b.auditErr = errDatabase }, "503|audit-unavailable", true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -219,28 +213,15 @@ func TestGatewayRefuses(t *testing.T) {
 	}
 }
 
+// Only a 401 from the provider is replaced, and the log keeps its status.
 func TestGatewayAnswers(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct {
-		status             int
-		want, body, logged string
-	}{
-		{http.StatusOK, "200|||", token[:9], "status=200 reason=\"\" outcome=ok"},
-		{
-			http.StatusTooManyRequests, "429|||", token[:9],
-			"status=429 reason=\"\" outcome=upstream-error",
-		},
-		{
-			http.StatusUnauthorized, "403|secret-refused||false", named,
-			"status=401 reason=secret-refused outcome=refused",
-		},
+	for status, want := range map[int]string{
+		http.StatusOK:              "200|||",
+		http.StatusTooManyRequests: "429|||",
+		http.StatusUnauthorized:    "403|secret-refused||false",
 	} {
-		answer := token[:9]
-		if test.status == http.StatusUnauthorized {
-			answer = token
-		}
-
 		upstream := provider(func(
 			ctx context.Context, sent port.ModelRequest,
 		) (port.ModelResponse, error) {
@@ -249,23 +230,23 @@ func TestGatewayAnswers(t *testing.T) {
 			}
 
 			header := http.Header{"X-Limit": {"5h"}}
-			got, err := answers(header, strings.NewReader(answer))(ctx, sent)
-			got.Status = test.status
+			got, err := answers(header, strings.NewReader("theirs"))(ctx, sent)
+			got.Status = status
 
 			return got, err
 		})
+		header, body, line := newBacking(t).ask(t, upstream, named, harness(), want)
 
-		header, body, line := newBacking(t).ask(t, upstream, named, harness(), test.want)
-		replaced := test.status == http.StatusUnauthorized
-
-		if (header.Get("X-Limit") == "") != replaced || (body == answer) == replaced ||
-			!strings.Contains(body, test.body) {
-			t.Errorf("status %d: header %v, body %q", test.status, header, body)
+		reason, passed := `""`, header.Get("X-Limit") == "5h" && body == "theirs"
+		if status == http.StatusUnauthorized {
+			reason = "secret-refused"
+			passed = header.Get("X-Limit") == "" && strings.Contains(body, named)
 		}
 
-		if !strings.Contains(line, "profile=claude-code:test secret_id=secret secret_version=1 ") ||
-			!strings.Contains(line, test.logged) {
-			t.Errorf("status %d: log %q", test.status, line)
+		logged := fmt.Sprintf(" status=%d reason=%s ", status, reason)
+		if !passed || !strings.Contains(line, logged) ||
+			!strings.Contains(line, " profile="+named+" secret_id=secret secret_version=1 ") {
+			t.Errorf("status %d: header %v, body %q, log %q", status, header, body, line)
 		}
 	}
 }

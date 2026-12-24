@@ -83,7 +83,7 @@ func unresolved(ref llmprofile.Ref, err error) *RefusalError {
 	}
 
 	found := failure{
-		nil, http.StatusServiceUnavailable, "secret-store-unavailable",
+		nil, down, "secret-store-unavailable",
 		"afakt can't get its secret right now",
 	}
 
@@ -99,6 +99,8 @@ func unresolved(ref llmprofile.Ref, err error) *RefusalError {
 		"LLM profile "+ref.String()+": "+found.problem+". "+retry)
 }
 
+const forbidden, down = http.StatusForbidden, http.StatusServiceUnavailable
+
 type failure struct {
 	cause         error
 	status        int
@@ -106,24 +108,14 @@ type failure struct {
 }
 
 // failures are the errors of Resolve that have a refusal of their own.
-var failures = func() []failure { //nolint:gochecknoglobals // The table of refusals.
-	const (
-		refused, down = http.StatusForbidden, http.StatusServiceUnavailable
-		notFound      = "secret-not-found"
-		deleted       = "its secret was deleted"
-		rotation      = "secret-needs-rotation"
-		unusable      = "its secret needs a new version"
-	)
-
-	return []failure{
-		{llmprofile.ErrNotFound, refused, "profile-not-found", "it doesn't exist"},
-		{llmprofile.ErrSecretDeleted, refused, notFound, deleted},
-		{secret.ErrNotFound, refused, notFound, deleted},
-		{llmprofile.ErrSecretNeedsRotation, refused, rotation, unusable},
-		{secrets.ErrUnusable, refused, rotation, unusable},
-		{llmprofile.ErrSecretMissing, refused, "secret-missing", "its secret has no stored value"},
-		{secrets.ErrAuditUnavailable, down, "audit-unavailable", "afakt can't write its audit log"},
-		{port.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
-		{port.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
-	}
-}()
+var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
+	{llmprofile.ErrNotFound, forbidden, "profile-not-found", "it doesn't exist"},
+	{llmprofile.ErrSecretDeleted, forbidden, "secret-not-found", "its secret was deleted"},
+	{secret.ErrNotFound, forbidden, "secret-not-found", "its secret was deleted"},
+	{llmprofile.ErrSecretNeedsRotation, forbidden, "secret-needs-rotation", "its secret is broken"},
+	{secrets.ErrUnusable, forbidden, "secret-needs-rotation", "its secret is broken"},
+	{llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored value"},
+	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
+	{port.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
+	{port.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
+}

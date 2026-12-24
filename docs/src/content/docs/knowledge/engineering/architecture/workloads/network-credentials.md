@@ -237,7 +237,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `native-cli-unavailable` | A renewal needs the provider's program, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
-`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`, because Claude Code tries again after a `401`. These answers and the ones about the secret store and the audit log have `X-Should-Retry: false`.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Only a wrong placeholder gets a `401`. The answers about the LLM profile, its secret, the secret store, and the audit log have `X-Should-Retry: false`.
 
 When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it. Only a `401` becomes `secret-refused`, and the log keeps the provider's status.
 
