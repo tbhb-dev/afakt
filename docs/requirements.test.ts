@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url"
 import { resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
 import { matches, read, write } from "./src/records/filter.ts"
+import { inline, inlineMarkdown } from "./src/records/inline.ts"
 import { sentence } from "./src/records/sentence.ts"
 import { target } from "./src/records/target.ts"
 
@@ -55,3 +56,15 @@ for (const [from, want] of [
   ["https://www.rfc-editor.org/rfc/rfc8446/", { url: "https://www.rfc-editor.org/rfc/rfc8446/", name: "www.rfc-editor.org/rfc/rfc8446" }],
   ["../../../BUILD.bazel", undefined],
 ] as const) assert.deepEqual(target(file, from), want, from)
+
+assert.equal(link("../../../rules/engineering/shell.yaml#shell-005"), "/knowledge/engineering/rules/shell/#shell-005")
+assert.equal(link("../../../rules/engineering/go/layout.yaml?from=rules#go-layout-003"), "/knowledge/engineering/rules/go/layout/?from=rules#go-layout-003")
+const shell = "/knowledge/engineering/rules/shell/"
+const parts = inline("Follow [the `shell` rule](#shell-005).", "src/rules/engineering/shell.yaml", shell)
+assert.deepEqual(parts[1], {
+  kind: "link", href: shell + "#shell-005", label: [{ kind: "text", value: "the " }, { kind: "code", value: "shell" }, { kind: "text", value: " rule" }],
+})
+assert.equal(inlineMarkdown(parts), "Follow [the `shell` rule](https://docs.afakt.dev/knowledge/engineering/rules/shell/#shell-005).")
+for (const markup of ["**bold**", "*italic*", "![image](https://example.org)", "Some <i>HTML</i>"]) {
+  assert.throws(() => inline(markup, "shell.yaml", shell), /shell\.yaml: unsupported inline markup/)
+}

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Rules
+title: Rules that terminate one
+description: How to terminate two.
+x-afakt-id: terminate  # not prose
+x-afakt-scope: These rules terminate three.
+x-afakt-rules:
+  example-001:
+    level: must
+    rule: To terminate four.
+    reason: To terminate five.
+    verification:
+      - method: inspection
+        shows: The steps terminate six.
+      - method: test
+        program: "//:terminate"  # not prose
+        shows: The checks terminate seven.
+  example-002:
+    level: should
+    rule: To terminate eight.
+    reason: To terminate nine.
+    verification:
+      - method: inspection
+        shows: The steps terminate ten.
+x-afakt-exceptions:
+  - To terminate eleven.
