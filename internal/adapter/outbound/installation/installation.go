@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package installation keeps the installed versions of afakt side by side. Links
+// say which version runs, and versions that nothing uses go away.
+package installation
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/driver/programs"
+	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/support/program"
+)
+
+const (
+	// A program knows the names of these folders, too. See [program.Hold].
+	versions, staging = "versions", "staging"
+
+	pollLock = 200 * time.Millisecond
+)
+
+// Installation is the installed programs of one user. Hold its [Installation.Lock]
+// while you call a method that changes something.
+type Installation struct {
+	programs.Folders
+
+	driver programs.Driver
+}
+
+// New returns the installation in folders, which may be missing.
+func New(folders programs.Folders, driver programs.Driver) Installation {
+	return Installation{Folders: folders, driver: driver}
+}
+
+// Lock waits until no other afaktup changes the installation, or until ctx ends. It
+// calls waiting once if it has to wait. The function that it returns ends the lock.
+func (i Installation) Lock(ctx context.Context, waiting func()) (func(), error) {
+	path := filepath.Join(i.Root, "lock")
+
+	err := errors.Join(files.MakePrivate(i.Root), files.Create(path))
+	if err != nil {
+		return nil, fmt.Errorf("prepare %q: %w", i.Root, err)
+	}
+
+	for first := true; ; first = false {
+		lock, err := files.TryLock(path, files.Exclusive)
+		if err == nil {
+			return func() { _ = lock.Unlock() }, nil
+		}
+
+		if !errors.Is(err, files.ErrLocked) {
+			return nil, fmt.Errorf("lock %q: %w", i.Root, err)
+		}
+
+		if first {
+			waiting()
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("another afaktup is still running: %w", ctx.Err())
+		case <-time.After(pollLock):
+		}
+	}
+}
+
+// Staging returns an empty folder for files that aren't installed yet. It's on the
+// file system of the versions. Files that a stopped run left there are gone.
+func (i Installation) Staging() (string, error) {
+	folder := filepath.Join(i.Root, staging)
+
+	err := errors.Join(os.RemoveAll(folder), files.MakePrivate(folder))
+	if err != nil {
+		return "", fmt.Errorf("empty %q: %w", folder, err)
+	}
+
+	return folder, nil
+}
+
+// Folder returns the place of version, installed or not.
+func (i Installation) Folder(version string) string {
+	return filepath.Join(i.Root, versions, version)
+}
+
+// Has reports whether version is installed.
+func (i Installation) Has(version string) bool {
+	info, err := os.Lstat(i.Folder(version))
+
+	return err == nil && info != nil && info.IsDir() && version != ""
+}
+
+// Clean removes each version that no link leads to and no program runs from, apart
+// from next. A version without its lock file stays, because a program may run from
+// it all the same. The error then names its folder. An error concerns only the old
+// versions, so an update that came before is still complete.
+func (i Installation) Clean(next string) error {
+	current, currentErr := i.Linked(Current)
+	updater, updaterErr := i.Linked(Updater)
+
+	entries, err := os.ReadDir(filepath.Join(i.Root, versions))
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+
+	err = errors.Join(currentErr, updaterErr, err)
+	if err != nil {
+		return fmt.Errorf("find unused versions: %w", err)
+	}
+
+	used := []string{current, updater, next}
+
+	for _, entry := range entries {
+		if entry.IsDir() && !slices.Contains(used, entry.Name()) {
+			err = errors.Join(err, i.remove(entry.Name()))
+		}
+	}
+
+	return err
+}
+
+// remove deletes version unless a program runs from it. The folder first moves to
+// the name that [program.Hold] refuses. The lock lasts until the files are gone, so
+// no program can start from them.
+func (i Installation) remove(version string) error {
+	folder := i.Folder(version)
+
+	lock, err := files.TryLock(filepath.Join(folder, program.InUse), files.Exclusive)
+
+	switch {
+	case errors.Is(err, files.ErrLocked):
+		return nil
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("keep %q, run \"afaktup install\" to repair it: %w", folder, err)
+	case err != nil:
+		return fmt.Errorf("remove %q: %w", folder, err)
+	}
+
+	away := filepath.Join(i.Root, staging, program.Removed+version)
+
+	// A cleanup that stopped may have left the same version there.
+	err = errors.Join(files.MakePrivate(filepath.Dir(away)), os.RemoveAll(away))
+	if err == nil {
+		err = os.Rename(folder, away)
+	}
+
+	if err == nil {
+		err = os.RemoveAll(away)
+	}
+
+	err = errors.Join(err, lock.Unlock())
+	if err != nil {
+		return fmt.Errorf("remove %q: %w", folder, err)
+	}
+
+	return nil
+}

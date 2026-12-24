@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "watchdog",
+    srcs = ["watchdog.go"],
+    importpath = "go.tbhb.dev/afakt/internal/domain/watchdog",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "watchdog_test",
+    srcs = ["watchdog_test.go"],
+    visibility = ["//internal/domain:__pkg__"],
+    deps = [":watchdog"],
+)

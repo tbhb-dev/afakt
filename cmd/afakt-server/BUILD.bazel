@@ -22,6 +22,7 @@ go_binary(
     visibility = [
         "//:__pkg__",
         "//cmd/afakt:__pkg__",
+        "//test/e2e/bundle:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )

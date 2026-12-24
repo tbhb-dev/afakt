@@ -16,7 +16,8 @@ go_test(
     ],
     data = [
         "//:bundle",
-        "//cmd/afakt",  # keep: the test runs the three programs
+        "//cmd/afakt",  # keep: the test runs the programs
+        "//cmd/afakt-server",  # keep
         "//cmd/afakt-workload",  # keep
         "//cmd/afakt-workload:sign.sh",
         "//cmd/afaktup",  # keep
@@ -27,6 +28,7 @@ go_test(
         "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
         "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
         "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
+        "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
         "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
     },
     rundir = ".",
