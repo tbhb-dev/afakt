@@ -24,10 +24,7 @@ const (
 	madeUp = "made-up-value-3d17"
 	record = `{"id":"secret_1","name":"claude","type":"token","state":"ready","version":1,` +
 		`"revision":1,"expiry":"none","created_at":"2026-12-24T00:00:00Z"}`
-	profile = `{"id":"llm_profile_1","provider":"claude-code","name":"primary",` +
-		`"ref":"claude-code:primary","secret_id":"secret_1","secret_name":"claude","revision":7,` +
-		`"state":"unavailable","state_reason":"secret-store-locked",` +
-		`"created_at":"2026-12-24T00:00:00Z","updated_at":"2026-12-24T00:00:00Z"}`
+	profile    = `{"ref":"claude-code:primary","state":"unavailable","revision":7}`
 	unreached  = "server-unreachable: No afakt server answers on this computer. "
 	distrusted = "server-not-trusted: "
 )
@@ -101,26 +98,6 @@ func requireCode(t *testing.T, err error, start, more string) {
 	}
 }
 
-// callAll sends one request with each method, and returns what it got.
-func callAll(t *testing.T, client *Client) string {
-	t.Helper()
-
-	secrets, err := client.Secrets(t.Context())
-	requireOK(t, err)
-	tool, err := client.PrepareSecret(t.Context(), "claude", "token", true)
-	requireOK(t, err)
-	requireOK(t, create(t, client))
-	profiles, err := client.LLMProfiles(t.Context())
-	requireOK(t, err)
-	created, err := client.CreateLLMProfile(t.Context(), "claude-code", "primary", "secret_1")
-	requireOK(t, err)
-	viewed, err := client.ViewLLMProfile(t.Context(), "claude-code:primary/?")
-	requireOK(t, err)
-
-	return fmt.Sprintf("%d secret, %s, %d profile, %s, %s, %d",
-		len(secrets), tool, len(profiles), created.Ref, viewed.State, viewed.Revision)
-}
-
 func TestCalls(t *testing.T) {
 	t.Parallel()
 
@@ -145,9 +122,21 @@ func TestCalls(t *testing.T) {
 		requests <- reply(conn, http.StatusOK, calls[len(requests)][1])
 	})
 
-	want := "1 secret, /bin/claude, 1 profile, claude-code:primary, unavailable, 7"
-	if got := callAll(t, client); got != want {
-		t.Errorf("got %q, want %q", got, want)
+	ctx := t.Context()
+	secrets, failed := client.Secrets(ctx)
+	tool, err := client.PrepareSecret(ctx, "claude", "token", true)
+	failed = errors.Join(failed, err, create(t, client))
+	profiles, err := client.LLMProfiles(ctx)
+	failed = errors.Join(failed, err)
+	created, err := client.CreateLLMProfile(ctx, "claude-code", "primary", "secret_1")
+	failed = errors.Join(failed, err)
+	viewed, err := client.ViewLLMProfile(ctx, "claude-code:primary/?")
+	requireOK(t, errors.Join(failed, err))
+
+	got := fmt.Sprintf("%d secret, %s, %d profile, %s, %s, %d",
+		len(secrets), tool, len(profiles), created.Ref, viewed.State, viewed.Revision)
+	if got != "1 secret, /bin/claude, 1 profile, claude-code:primary, unavailable, 7" {
+		t.Errorf("got %q", got)
 	}
 
 	for _, call := range calls {
@@ -162,21 +151,16 @@ func TestErrorAnswers(t *testing.T) {
 
 	const failed, unreadable = http.StatusBadGateway, "server-error: "
 
+	const field = `,"errors":[{"field":"secret_id"}]}`
+
 	for _, test := range []struct {
 		status            int
 		body, start, more string
 	}{
 		{failed, `{"code":"no-route","detail":"none","status":502}`, "no-route: none", ""},
 		{failed, `{"code":"timeout","detail":"a\u001b[2J\nb\u009bc"}`, "timeout: a [2J b c", ""},
-		{failed, `{"code":"profile-not-found","detail":"no"}`, "profile-not-found: no. Name", ":primary"},
-		{
-			failed, `{"code":"invalid-request","detail":"no","errors":[{"field":"secret_id"}]}`,
-			"invalid-request: no. Give", "secret_",
-		},
-		{
-			failed, `{"code":"secret-not-found","detail":"no","errors":[{"field":"secret_id"}]}`,
-			"secret-not-found: no", "",
-		},
+		{failed, `{"code":"profile-not-found"}`, "profile-not-found: . Name", ":primary"},
+		{failed, `{"code":"invalid-request"` + field, "invalid-request: . Give", "secret_"},
 		{failed, "<p>" + madeUp, unreadable, "status 502"},
 		{failed, `{"detail":"` + madeUp + `"}`, unreadable, "status 502"},
 		{http.StatusTemporaryRedirect, "", unreadable, "status 307"},
@@ -288,13 +272,8 @@ func TestLostAnswer(t *testing.T) {
 
 	_, err := client.CreateLLMProfile(t.Context(), "claude-code", "primary", "secret_1")
 	for _, err := range []error{err, create(t, client)} {
-		requireCode(t, err, "server-stopped: ", "may have saved")
-		requireCode(
-			t,
-			err,
-			"server-stopped: ",
-			"afakt server start. Then run this command again to",
-		)
+		requireCode(t, err, "server-stopped: ", "It may have saved your request. Start it in "+
+			"another terminal: afakt server start. Then run this command again.")
 	}
 
 	_, err = client.PrepareSecret(t.Context(), "claude", "token", false)

@@ -49,7 +49,7 @@ func (c *Client) Watch(ctx context.Context) (context.Context, context.CancelFunc
 			}
 		}
 
-		cancel(stopped("", ""))
+		cancel(stopped("."))
 	}()
 
 	return ctx, func() { cancel(nil) }

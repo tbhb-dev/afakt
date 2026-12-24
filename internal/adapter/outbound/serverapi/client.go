@@ -59,15 +59,20 @@ type call struct {
 	saves        bool // Without an answer, nobody knows whether the server saved it.
 }
 
+// unsure is what an error says when nobody knows what the server did.
+func (c call) unsure() string {
+	if c.saves {
+		return " It may have saved your request."
+	}
+
+	return ""
+}
+
 // do sends a request and decodes its answer. No error quotes the request, or an
 // answer that the client can't read.
 func (c *Client) do(ctx context.Context, ask call, answer any) error {
-	late := "The afakt server took too long to answer. Its log can say why."
-	if ask.saves {
-		late += " It may have saved your request. Run this command again to find out."
-	}
-
-	ctx, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout", late))
+	ctx, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
+		"The afakt server took too long to answer. Its log can say why."+ask.unsure()))
 	defer cancel()
 
 	status, raw, err := c.send(ctx, ask)
@@ -115,12 +120,7 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 		}
 	}
 
-	if ask.saves {
-		return 0, nil, stopped(" before it answered, and it may have saved your request",
-			" to find out")
-	}
-
-	return 0, nil, stopped(" before it answered", "")
+	return 0, nil, stopped(" before it answered." + ask.unsure())
 }
 
 // connect opens a connection to a server that runs as the client's own user. A
@@ -216,12 +216,9 @@ func hint(code, field string) string {
 
 func coded(code, message string) error { return &errs.CodeError{Code: code, Message: message} }
 
-func stopped(how, why string) error {
-	return coded(
-		"server-stopped",
-		"The afakt server stopped"+how+". Start it in another terminal: "+
-			"afakt server start. Then run this command again"+why+".",
-	)
+func stopped(how string) error {
+	return coded("server-stopped", "The afakt server stopped"+how+
+		" Start it in another terminal: afakt server start. Then run this command again.")
 }
 
 func unreachable(more string) error {

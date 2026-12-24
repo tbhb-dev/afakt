@@ -23,12 +23,13 @@ import (
 //
 //	bazelisk test //internal/adapter/outbound/serverapi:serverapi_test --test_arg=-rapid.seed=SEED
 
+// What a server does with a probe. Everything but these two is what it sends before it
+// falls silent.
 const (
-	answers = "answers"
-	refuses = "refuses the connection"
-	hangsUp = "hangs up without an answer"
-	stalls  = "never answers"
-	halts   = "stops inside its answer"
+	refuses = "refuse the connection"
+	hangsUp = "hang up"
+	answers = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"
+	partial = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{"
 )
 
 // probe is what the server does with one probe, and how long it takes to do it.
@@ -37,96 +38,58 @@ type probe struct {
 	after time.Duration
 }
 
+// draw picks one of the ways, before a probe's limit of a second.
+func draw(run *rapid.T, does ...string) probe {
+	after := time.Duration(rapid.IntRange(0, 999).Draw(run, "ms")) * time.Millisecond
+
+	return probe{rapid.SampledFrom(does).Draw(run, "does"), after}
+}
+
 // result says how long the client waits for the probe, and whether it's a miss.
 func (p probe) result() (time.Duration, bool) {
-	switch p.does {
-	case answers, hangsUp:
-		return p.after, p.does == hangsUp
-	case refuses:
-		return 0, true
-	default:
+	if p.does == "" || p.does == partial {
 		return time.Second, true
 	}
+
+	return p.after, p.does != answers
 }
 
 func (p probe) serve(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 
 	request, err := http.ReadRequest(bufio.NewReader(conn))
-	if err != nil || request.URL.Path != "/healthz" {
-		return
-	}
 
 	<-time.After(p.after)
 
-	switch p.does {
-	case hangsUp:
-		return
-	case answers:
-		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
-	case halts:
-		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{")
-	}
-
-	_, _ = io.Copy(io.Discard, conn) // Until the client closes the connection.
-}
-
-// probes draws what a server does with one probe after another. After the last of them, it
-// does the same with every later one, which is never an answer.
-func probes() *rapid.Generator[[]probe] {
-	draw := func(kinds ...string) *rapid.Generator[probe] {
-		return rapid.Custom(func(run *rapid.T) probe {
-			after := time.Duration(rapid.IntRange(0, 999).Draw(run, "ms")) * time.Millisecond
-
-			return probe{rapid.SampledFrom(kinds).Draw(run, "does"), after}
-		})
-	}
-
-	return rapid.Custom(func(run *rapid.T) []probe {
-		// Half of these are answers, so that many cases have a single miss.
-		before := rapid.SliceOfN(
-			draw(answers, answers, answers, answers, refuses, hangsUp, stalls, halts), 0, 12,
-		).Draw(run, "before")
-
-		return append(before, draw(refuses, hangsUp, stalls, halts).Draw(run, "last"))
-	})
-}
-
-// report says when Watch has to report the server: at the second miss in a row, with a
-// probe each second. It also says how long the server was silent by then.
-func report(plan []probe) (time.Duration, time.Duration) {
-	var answered time.Duration
-
-	for number, missed := 1, 0; ; number++ {
-		took, miss := plan[min(number, len(plan))-1].result()
-		ended := time.Duration(number)*time.Second + took
-
-		switch {
-		case !miss:
-			answered, missed = ended, 0
-		case missed == 1:
-			return ended, ended - answered
-		default:
-			missed++
-		}
+	if err == nil && request.URL.Path == "/healthz" && p.does != hangsUp {
+		_, _ = io.WriteString(conn, p.does)
+		_, _ = io.Copy(io.Discard, conn) // Until the client closes the connection.
 	}
 }
 
-// server is a fake server in memory, and keeps the client's end of each connection.
-type server struct {
-	plan    []probe
-	conns   []net.Conn
-	overlap bool
+// watching is one use of Watch with a fake server in memory, and what came of it. The
+// server does the last of the plan with every later probe too.
+type watching struct {
+	plan   []probe
+	leaves time.Duration // When the caller ends the watch.
+	conns  []net.Conn    // The client's ends.
+	took   time.Duration
+	cause  error
+	extra  bool // A probe overlapped with another, or outlived the watch.
 }
 
-func (s *server) open(context.Context) (net.Conn, error) {
-	s.overlap = s.overlap || s.busy()
-	next := s.plan[min(len(s.conns), len(s.plan)-1)]
+func (w *watching) open(context.Context) (net.Conn, error) {
+	w.extra = w.extra || w.busy()
+	next := w.plan[min(len(w.conns), len(w.plan)-1)]
 	near, far := net.Pipe()
-	s.conns = append(s.conns, near)
+	w.conns = append(w.conns, near)
 
 	if next.does == refuses {
-		return nil, errors.Join(errStop, near.Close())
+		_ = near.Close()
+
+		<-time.After(next.after)
+
+		return nil, errStop
 	}
 
 	go next.serve(far)
@@ -135,45 +98,45 @@ func (s *server) open(context.Context) (net.Conn, error) {
 }
 
 // busy says whether the last connection is still open.
-func (s *server) busy() bool {
-	return len(s.conns) > 0 && s.conns[len(s.conns)-1].SetDeadline(time.Time{}) == nil
+func (w *watching) busy() bool {
+	return len(w.conns) > 0 && w.conns[len(w.conns)-1].SetDeadline(time.Time{}) == nil
 }
 
-// watching is one use of Watch, and what came of it.
-type watching struct {
-	server
+// due says when Watch has to report the server: at the second miss in a row, with a probe
+// each second. It also says how long the server was silent by then.
+func (w *watching) due() (time.Duration, time.Duration) {
+	var answered time.Duration
 
-	cancels bool          // The caller cancels the watch, and not its own context.
-	leaves  time.Duration // When the caller does so.
+	for number, missed := 1, false; ; number++ {
+		took, miss := w.plan[min(number, len(w.plan))-1].result()
+		ended := time.Duration(number)*time.Second + took
 
-	took  time.Duration
-	cause error
-	late  bool // A probe ran after the end.
-}
+		if miss && missed {
+			return ended, ended - answered
+		}
 
-func (w *watching) run(t *testing.T) {
-	t.Helper()
-
-	client := at("")
-	client.open = w.open
-
-	ctx, leave := context.WithCancelCause(t.Context())
-	defer leave(nil)
-
-	watched, cancel := client.Watch(ctx)
-	defer cancel()
-
-	start := time.Now()
-
-	select {
-	case <-watched.Done():
-	case <-time.After(w.leaves):
-		if w.cancels {
-			cancel()
-		} else {
-			leave(errStop)
+		missed = miss
+		if !miss {
+			answered = ended
 		}
 	}
+}
+
+// run ends the watch through its own function, or through the caller's context.
+func (w *watching) run(t *testing.T, cancels bool) {
+	t.Helper()
+
+	client, start := at(""), time.Now()
+	client.open = w.open
+	ctx, leave := context.WithCancelCause(t.Context())
+	watched, cancel := client.Watch(ctx)
+
+	end := cancel
+	if !cancels {
+		end = func() { leave(errStop) }
+	}
+
+	time.AfterFunc(w.leaves, end)
 
 	<-watched.Done()
 
@@ -183,23 +146,12 @@ func (w *watching) run(t *testing.T) {
 
 	probed, open := len(w.conns), w.busy()
 
-	<-time.After(5 * time.Second)
+	<-time.After(20 * time.Second) // Longer than any caller waits.
 
-	w.late = open || len(w.conns) > probed
-}
+	w.extra = w.extra || open || len(w.conns) > probed
 
-// wants says how the watch has to end, and when.
-func (w *watching) wants(due time.Duration) (bool, time.Duration) {
-	failure, reported := errors.AsType[*errs.CodeError](w.cause)
-
-	switch {
-	case w.leaves > due:
-		return reported && failure.Code == "server-stopped", due
-	case w.cancels:
-		return errors.Is(w.cause, context.Canceled), w.leaves
-	default:
-		return errors.Is(w.cause, errStop), w.leaves
-	}
+	cancel()
+	leave(nil)
 }
 
 // Watch reports a server at its second miss in a row and never earlier, unless the caller
@@ -209,26 +161,35 @@ func TestWatch(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		var use watching
+		// Many answers, so that a miss often has none beside it.
+		for range rapid.IntRange(0, 12).Draw(run, "before") {
+			use.plan = append(
+				use.plan,
+				draw(run, answers, answers, answers, refuses, hangsUp, "", partial),
+			)
+		}
 
-		use.plan = probes().Draw(run, "probes")
-		use.cancels = rapid.Bool().Draw(run, "cancels")
+		use.plan = append(use.plan, draw(run, refuses, hangsUp, "", partial))
 		// Half a millisecond keeps this apart from everything that the server does.
 		use.leaves = time.Duration(rapid.IntRange(0, 16_000).Draw(run, "leaves"))*time.Millisecond +
 			time.Millisecond/2
+		cancels := rapid.Bool().Draw(run, "cancels")
 
-		synctest.Test(t, use.run)
+		synctest.Test(t, func(t *testing.T) { use.run(t, cancels) })
 
-		due, silent := report(use.plan)
-		if silent > 3*time.Second {
-			run.Fatalf("the server was silent for %s", silent)
+		want, silent := use.due()
+		failure, reported := errors.AsType[*errs.CodeError](use.cause)
+		right := reported && failure.Code == "server-stopped" && silent <= 3*time.Second
+
+		if use.leaves < want {
+			want = use.leaves
+			right = errors.Is(use.cause, errStop) != cancels &&
+				errors.Is(use.cause, context.Canceled) == cancels
 		}
 
-		if use.overlap || use.late {
-			run.Fatalf("probes overlap: %t, or outlive the watch: %t", use.overlap, use.late)
-		}
-
-		if right, at := use.wants(due); !right || use.took != at {
-			run.Fatalf("got %v after %s, want the end after %s", use.cause, use.took, at)
+		if !right || use.took != want || use.extra {
+			run.Fatalf("got %v after %s, want the end after %s, without an extra probe: %t",
+				use.cause, use.took, want, !use.extra)
 		}
 	})
 }
