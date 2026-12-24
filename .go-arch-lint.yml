@@ -73,6 +73,8 @@ components:
   cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
   cmd_apigen: {in: cmd/apigen}
+  faultgen: {in: internal/cmd/faultgen/faultgen}
+  cmd_faultgen: {in: cmd/faultgen}
   api: {in: api/**}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
@@ -136,6 +138,7 @@ components:
   # support, one each
   s_cliprompt: {in: internal/support/cliprompt}
   s_errs: {in: internal/support/errs}
+  s_faults: {in: internal/support/faults/**}
   s_safego: {in: internal/support/safego}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
@@ -145,6 +148,7 @@ components:
   s_wirecheck: {in: internal/support/wirecheck}
   s_guestrules: {in: internal/support/wire/guestrules}
   s_process: {in: internal/support/process}
+  s_program: {in: internal/support/program}
   # guest
   guest: {in: internal/guest/**}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
@@ -257,6 +261,7 @@ deps:
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
+  bundle_e2e: {mayDependOn: [s_files, s_program]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, config], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
@@ -267,7 +272,7 @@ deps:
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
-  control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wirecheck]}
+  control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
@@ -338,6 +343,7 @@ deps:
 
   s_cliprompt: {mayDependOn: [s_cliprompt], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
+  s_faults: {mayDependOn: [s_errs, s_faults]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
@@ -347,6 +353,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
+  s_program: {mayDependOn: [s_files, s_program]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
@@ -355,17 +362,19 @@ deps:
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
 
   cmd_workload: {mayDependOn: [workload_entry]}
-  workload_entry: {mayDependOn: [boot_workload, workload_entry]}
+  workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}
   cmd_apigen: {mayDependOn: [apigen_command]}
+  faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
+  cmd_faultgen: {mayDependOn: [faultgen]}
   api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
-                        s_testkit]}
+                        cmdutil, s_program, s_testkit]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, config, cmdutil, cmdutiltest, service, domain]
+                  afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra]
   afakt_factory: {mayDependOn: [service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
@@ -396,7 +405,7 @@ deps:
   cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
-    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil]
+    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil, s_program]
   afaktup_root:
     mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
