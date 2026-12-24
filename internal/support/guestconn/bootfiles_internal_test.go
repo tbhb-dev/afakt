@@ -130,8 +130,7 @@ func TestBootFiles(t *testing.T) {
 	check(t, err)
 	gone(t, paths...)
 
-	atHost, atGuest := signIn(t, host, read)
-	check(t, errors.Join(atHost, atGuest))
+	check(t, errors.Join(signIn(t, host, read)))
 }
 
 func TestWriteInitrdFails(t *testing.T) {
@@ -153,8 +152,8 @@ func TestWriteInitrdFails(t *testing.T) {
 		t.Errorf("no source: %v", err)
 	}
 
-	err = guest.WriteInitrd(folder, target) // A folder opens, but doesn't read.
-	if err == nil {
+	// A folder opens, but doesn't read.
+	if guest.WriteInitrd(folder, target) == nil {
 		t.Error("the copy of a folder worked")
 	}
 
