@@ -164,6 +164,17 @@ pytest_test(
     coverage = ["test_renovate"],
 )
 
+sh_test(
+    name = "renovate_approval_test",
+    size = "small",
+    srcs = [".github/renovate-approval_test.sh"],
+    data = [
+        ".github/renovate-approval.jq",
+        ".github/renovate-approval.sh",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # Hosted Linux runners provide Docker. Keep the daemon access local.
 sh_test(
     name = "renovate_validator_test",
