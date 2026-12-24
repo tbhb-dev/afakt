@@ -5,8 +5,8 @@ description: The virtual machine hangs, stops or takes too long while it's start
 x-afakt-id: 01maff46vaefkrqhdjcg8nbaxt
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T15:03:32Z"
 x-afakt-fault-step: boot
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -16,6 +16,8 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestAcceptGuestTimeout"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestUnasked"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestPrepareGivesReason"
     shows: stand-in
@@ -31,9 +33,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [bootLimit]
+    names: [bootLimit, Serve]
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [launchLimit, removeFiles, guestReason]
+    names: [launchLimit, removeFiles, unasked, endReason]
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
     names: [refused]
   - file: internal/adapter/outbound/vmprovider/launch.go
@@ -62,7 +64,18 @@ None.
 
 ## Detection
 
-`create` fails and `run` returns 125. If the guest says why it can't start the container, the error of both has that reason, after `container did not start`. Both errors have the path of the supervisor's log, which has the supervisor's own reason, such as a missing right to start virtual machines. If the guest stops during boot without a reason, both also suggest two possible causes: the image, or the workspace disk.
+`create` fails and `run` returns 125. The error of both has the supervisor's reason, after `the workload ended`, and then the path of the supervisor's log:
+
+| Reason | What happened |
+| --- | --- |
+| `container did not start`, and the guest's own reason | The guest refused the container. The image may lack a folder |
+| `the VM ended by itself` | The guest switched the virtual machine off |
+| `the VM failed` | macOS reported an error, as it does when something kills the virtual machine's process |
+| `the guest didn't connect within 1m0s` | The guest hangs while it starts. A guest whose kernel panics looks the same, because its virtual machine keeps running |
+| `the guest closed its connection` | The guest connected, and closed the connection before the workload was ready |
+| Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
+
+If something kills the supervisor, nobody can write a reason. The error then says `stopped while booting` and suggests two possible causes: the image, or the workspace disk.
 
 ## Handling
 

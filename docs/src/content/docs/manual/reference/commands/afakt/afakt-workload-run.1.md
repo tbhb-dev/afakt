@@ -10,9 +10,9 @@ status: stable
 updated: "2026-12-24"
 generated:
   - role: generated
-    harness: codex
-    model: openai:gpt-6.2-sol
-    at: "2026-12-23T17:04:00Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-24T15:05:21Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -50,7 +50,7 @@ A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the
 
 If `run` ends before the command does, for example because you closed the terminal, the supervisor stops the command. It does the same when the connection to `run` drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
 
-A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 40 seconds after `run` ended, the supervisor sends the workload one more request to save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then. Every command in it ends, and `afakt` can't give you the exit status. You also lose writes that weren't on its disks yet. Its other files stay until you delete it.
+A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 40 seconds after `run` ended or its connection broke, the supervisor sends the workload one more request to save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then. Every command in it ends, and `afakt` can't give you the exit status. You also lose writes that weren't on its disks yet. Its other files stay until you delete it.
 
 ## Arguments
 
@@ -76,7 +76,7 @@ A workload that's busy with 16 commands refuses these signals. The supervisor se
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
 
 `125`
-: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the virtual machine said why it couldn't start the container, the error has that reason. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them. It's the status too when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `run` hasn't downloaded anything or printed an ID. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
+: `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong. If the workload didn't start or ended by itself, the error has the reason, unless something killed the workload's supervisor. The error of a failed start also has the path of [its log](afakt-workload.1.md#files). With `--rm`, it's also the status when some of the workload's files are still there afterward. The error then says which folder they're in, why, and which command deletes them. It's the status too when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `run` hasn't downloaded anything or printed an ID. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
 
 `126`
 : The command exists but can't run.

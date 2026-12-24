@@ -31,7 +31,7 @@ To tell, ask: could this still happen if afakt's code did what its authors meant
 | **A limit that afakt enforces and reports** | afakt refuses a command that's too long | The manual |
 | **A limit that afakt enforces and doesn't report** | `exec` fails at a limit without a reason | An issue |
 
-Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person hears about goes on the manual page of the command. One that nobody notices becomes an issue.
+Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person learns about goes on the manual page of the command. One that nobody notices becomes an issue.
 
 ## One page for each condition
 
@@ -42,6 +42,8 @@ If one condition can set off another, give each a page and link them with `can-c
 A step that fails because of such a condition isn't a condition of its own. One example is a status that afakt can't save because the disk is full. It belongs under Effect or Detection on the page about the full disk.
 
 The filename says what the condition is, such as `mac-disk-full`, and not what afakt gets wrong.
+
+**The filename is also a name in the code.** The build makes a Go name from each page that isn't retired, such as `faults.MacDiskFull`. After you rename or retire a page, Go code with the old name doesn't compile. Change that code in the same pull request. Bazel makes the names again by itself. For an editor or another Go tool, run `bazel run //internal/support/faults:generate`.
 
 ## Fields
 
