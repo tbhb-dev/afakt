@@ -50,7 +50,7 @@ None. `create` doesn't check how much space the disk has left.
 
 ## Detection
 
-None from afakt. macOS warns when space runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the status is saved, `list` and `view` still show the workload as `running`. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
+None from afakt. macOS warns when space runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
 
 ## Handling
 

@@ -77,7 +77,7 @@ A workload folder that can't be read, or that doesn't say which workload it belo
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. A `lost` one has it only if `afakt` knows it. A failure to list the workloads is also reported as JSON, on standard error.
+One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number, and so does a `lost` one whose status `afakt` knows. A failure to list the workloads is also reported as JSON, on standard error.
 
 ## Exit status
 
