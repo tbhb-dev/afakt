@@ -324,13 +324,15 @@ try {
         return {
           panel: getComputedStyle(content.closest(".content-panel")).padding,
           column: size(content)[0],
-          diagrams: [...content.querySelectorAll(":scope > p > .diagram, :scope > p > a[data-lightbox] img")].map(size),
+          diagrams: [...content.querySelectorAll(":scope > p > .diagram, :scope > p > a[data-lightbox] img")]
+            .map(node => [...size(node), Number(node.getAttribute("width") ?? 624)]),
         }
       })
       assert.equal(panel, padding, `Page margins of ${path} at ${width}px`)
       assert.ok(diagrams.length, `${path} has a diagram on its own line`)
-      for (const [actual, height] of diagrams) {
-        assert.ok(Math.abs(actual - column) <= 1, `A diagram of ${path} is ${actual} of ${column}px wide at ${width}px`)
+      for (const [actual, height, drawn] of diagrams) {
+        const expected = Math.min(column, drawn)
+        assert.ok(Math.abs(actual - expected) <= 1, `A diagram of ${path} is ${actual}, not ${expected}px wide at ${width}px`)
         ratios.push(actual / height)
       }
     }
@@ -340,7 +342,7 @@ try {
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const [frame, drawing] = await page.locator(".diagram").evaluate(node => [node.clientWidth, node.querySelector("svg").getBoundingClientRect().width])
-    assert.ok(Math.abs(drawing - Math.max(frame, 624)) <= 1, `The inline diagram is ${drawing}px wide in ${frame}px`)
+    assert.ok(Math.abs(drawing - 624) <= 1, `The inline diagram is ${drawing}px wide in ${frame}px`)
     assert.ok(await fits(), `Only the inline diagram scrolls sideways at ${width}px`)
   }
 

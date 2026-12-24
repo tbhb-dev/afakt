@@ -533,14 +533,10 @@ starlight-tabs .tab > [role="tab"] {
   max-width: var(--afakt-docs-content-prose);
 }
 
-/* A diagram on its own line isn't running text, so it fills the content width. */
-.sl-markdown-content > p:has(> :is(a[data-lightbox], .diagram):only-child) {
+/* A diagram on its own line isn't running text, so it may fill the content width. It's
+   never larger than it was drawn, which keeps its labels near the size of the text. */
+.sl-markdown-content > p:has(> a[data-lightbox]:only-child) {
   max-width: none;
-}
-
-.sl-markdown-content > p > a[data-lightbox]:only-child img {
-  width: 100%;
-  height: auto;
 }
 
 /* Starlight's padding centers the icon only in a button of its own size.

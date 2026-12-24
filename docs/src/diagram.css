@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Copyright Tony Burns */
 
-/* Classes for *.diagram.svg. Draw at 624 units wide. The diagram fills the content
-   width. Below 624 pixels it scrolls, so text never gets smaller than its token sizes. */
+/* Classes for *.diagram.svg. Draw at 624 units wide, the width of the text column, so
+   that text keeps its token sizes. A narrower page scrolls instead of shrinking it. */
 .diagram {
   display: block;
   overflow-x: auto;
 
-  svg { display: block; inline-size: 100%; min-inline-size: 39rem; max-inline-size: none; block-size: auto; }
+  svg { display: block; inline-size: 39rem; max-inline-size: none; block-size: auto; }
   text { fill: var(--afakt-color-fg-default); font: var(--afakt-text-label-small); }
   .place { font: var(--afakt-text-label-medium); }
   .name, .plain, .num { text-anchor: middle; dominant-baseline: central; }
