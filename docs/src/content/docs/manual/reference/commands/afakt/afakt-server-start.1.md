@@ -40,7 +40,11 @@ Starts the server and runs it in the foreground until you interrupt it or it get
 
 The server can also listen on a Unix socket, which only your user can open. On a Mac, it does so by default, at the path under [Files](#files). On Linux and Windows, it needs the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table).
 
-The routes for secrets answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does. `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
+The routes for secrets and for the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
+
+`GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
+
+`GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests and model requests that it's working on (`requests`). That number leaves out requests for the status itself, `/healthz`, and `/readyz`.
 
 `POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
 
@@ -105,6 +109,13 @@ Check that it's ready:
 
 ```sh
 curl --fail http://127.0.0.1:9090/readyz
+```
+
+On a Mac, show the version that runs, and whether it's busy:
+
+```sh
+curl --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
+  http://localhost/api/v1/server
 ```
 
 On a Mac, ask whether the server could create a secret:
