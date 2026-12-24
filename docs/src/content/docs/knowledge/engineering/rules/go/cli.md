@@ -6,7 +6,7 @@ title: Go command-line tool standard
 description: Build every Go binary's command tree from one constructor per command under a shared root.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -41,7 +41,7 @@ This standard covers each command in the tree of every Go binary in this reposit
 | `go-cli-007` | `must` | Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, using the command vocabulary defined by the noun and verb lists in `internal/cmdutil/cmdutiltest/tree.go`. | Callers can predict a command's path. | Pull request review |
 | `go-cli-008` | `must` | Return errors from the runner to the shared exit function in `internal/cmdutil`, and call `os.Exit` and `fmt.Print*` from no command. | One function maps each error to its exit class and writes each diagnostic once. | Pull request review |
 | `go-cli-009` | `must` | Exercise each changed command as a built binary through `testscript`, and compare each stream and the exit status. | A linked process shows the real arguments, streams, and status. | [Linked binary check](testing.md) |
-| `go-cli-010` | `must` | Put each binary's tree in `internal/cmd/<binary>/`, with its entry in `<binary>/`, its root in `root/`, its factory type in `factory/`, and one directory per command below them that mirrors the command path. Name each command directory with the command word as typed, and its package with that word without hyphens. | A reader finds a command's code from its path, and a check can match each package to its directory. | Pull request review |
+| `go-cli-010` | `must` | Put each binary's tree in `internal/cmd/<binary>/`, with its entry in `<binary>/`, its root in `root/`, its factory type in `factory/`, and one directory per command below them that mirrors the command path. Use the command word as typed for each command directory and remove the hyphens from that word for its package name. | A reader finds a command's code from its path, and a check can match each package to its directory. | Pull request review |
 
 ## How it's checked
 

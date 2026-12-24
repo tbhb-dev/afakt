@@ -6,7 +6,7 @@ x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T03:58:53Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
@@ -37,7 +37,7 @@ A workload's supervisor keeps one connection to its guest. A guest that has hung
 
 ## Effect
 
-Commands on the workload wait. A paused guest carries on when it recovers, and nothing is lost. A hung one stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
+Commands on the workload wait. When a paused guest recovers, it carries on without losing anything. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
 
 ## Cause
 
@@ -57,7 +57,7 @@ A command doesn't end, and doesn't print anything. `list` still shows the worklo
 
 ### What afakt does
 
-Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, or when the guest closes its connection. Silence alone doesn't. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
+Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, or when the guest closes its connection. When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
 
 The guest still checks on its supervisor, so a supervisor that alone pauses for about 10 seconds or more still loses its workload, because the guest closes its connection.
 

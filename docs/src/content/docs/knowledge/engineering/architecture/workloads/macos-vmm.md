@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -129,7 +129,7 @@ This profile has parameters:
 
 **Apple has deprecated `sandbox_init`,** and has never documented the language of the profiles. Chromium [relies on the same language](https://chromium.googlesource.com/chromium/src/+/HEAD/sandbox/mac/seatbelt_sandbox_design.md) for its own processes.
 
-Apple's documented alternative is the [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox). It's too weak for the proxy. In tests, a hostile program inside it started a shell, read the supervisor's arguments and environment, reached the system's security service, and read files of another workload. All programs with one App Sandbox identity share one folder there. App Sandbox and profile don't combine either, because `sandbox_init` fails within the App Sandbox.
+Apple's documented alternative is the [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox). It's too weak for the proxy. In tests, a hostile program inside it started a shell, read the supervisor's arguments and environment, reached the system's security service, and read files of another workload. All programs with one App Sandbox identity share one folder there. A profile also can't combine with the App Sandbox because `sandbox_init` fails within the App Sandbox.
 
 | If Apple | Then | What notices |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ The driver configures the framework with these parts:
 The guest always connects to the host. The supervisor listens on vsock port 29173 of the virtual machine's [socket device](https://developer.apple.com/documentation/virtualization/vzvirtiosocketdevice), and gets each connection from the framework as an object. Other processes of the host can't reach that port.
 
 - **The supervisor keeps the object** and copies the bytes to the proxy. The object owns the socket, and closes it when it goes away.
-- **At most 4 connections wait to authenticate at a time** (proposed). The supervisor accepts every connection at once and closes any above that limit, so the library never holds one that nobody takes. afakt uses the Go library [`Code-Hex/vz`](https://github.com/Code-Hex/vz). It leaks a socket for each connection that it accepts and nobody takes. A guest that dials in a loop could use up the supervisor's descriptors.
+- **At most 4 connections wait to authenticate at a time** (proposed). The supervisor accepts every connection at once and closes any above that limit. This way, the library never keeps a connection that nobody takes. afakt uses the Go library [`Code-Hex/vz`](https://github.com/Code-Hex/vz). It leaks a socket for each connection that it accepts and nobody takes. A guest that dials in a loop could use up the supervisor's descriptors.
 - **Use version 4 of that library,** never version 3. The old one closed a descriptor twice. The second close could hit the control socket, and the supervisor then stopped answering. In a test, 6 of 240 rounds hung that way, and none of 240 with version 4.
 
 ## Folders
@@ -179,7 +179,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Folder | Contents |
 | --- | --- |
 | `~/Library/Application Support/dev.afakt/` | Configuration, and the templates of the disks |
-| `state/ID/` in that folder | One local workload: its disks, its configuration, and the logs of its main processes |
+| `state/ID/` in that folder | Disks and configuration for one local workload, along with the logs of its main processes |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
 | `~/Library/Logs/dev.afakt/` | One log for each supervisor |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
@@ -248,7 +248,7 @@ The isolation level is `full`, because the system confines each virtual machine 
 [VM hardening](vm-hardening.md#tests) has the tests for all systems. On macOS, these come before anyone relies on a destroy or a quarantine:
 
 - **The guest connects and disconnects without a pause,** in 1,500 rounds, and each destroy and quarantine arrives. An earlier fault showed up in about 3 of 480 rounds. It also disappeared once without a fix, so this test only counts together with the known cause.
-- **The worker ends a supervisor that hangs** within its 1 second, in 20 of 20 tries. That destroys the virtual machine, and leaves nothing paused.
+- **The worker ends a supervisor that hangs** within its 1 second, in 20 of 20 tries. That destroys the virtual machine and doesn't leave anything paused.
 - **A new worker adopts the supervisor** after `launchd` has stopped the old one, in 10 of 10 tries.
 
 The hostile program's first run without a sandbox can't use `/usr/bin/open` and `launchctl submit`, because they fail without somebody who is signed in at the screen.
@@ -261,7 +261,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 - the guest's connection through pipes. The tests for the sandbox passed on the socket itself
 - a disk that joins while the supervisor is in its sandbox
 - an address of Internet Protocol version 6 (IPv6) against the [built-in deny list](network-egress.md#built-in-deny-list)
-- a proxy that outlives its supervisor and ignores its closed pipe
+- a proxy that keeps running after its supervisor stops and ignores its closed pipe
 - a system service as the parent, without any login
 - any version of macOS other than 27.2
 
@@ -281,4 +281,4 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 - **Which versions of macOS does afakt support?** Recommendation: the newest two major versions. macOS 15 is the oldest possible one, because it brought disks for running machines. Each one needs a Mac in CI that runs the hostile program.
 - **Does the supervisor keep running when `launchd` stops the worker?** A session of its own may not be enough. Recommendation: test that first. If it fails, each supervisor becomes a `launchd` job.
 - **Do all disks attach at boot?** Recommendation: yes. macOS then has no virtual machines that boot in advance, as [VM disks](vm-disks.md) explains.
-- **How does the guest connect again without a leak?** Recommendation: accept each connection at once, and close all above the limit. A test has to show that the library then leaks nothing. A fix in the library would be better, and wouldn't change the design.
+- **How does the guest connect again without a leak?** Recommendation: accept each connection at once, and close all above the limit. A test has to show that the library then doesn't leak anything. A fix in the library would be better, and wouldn't change the design.
