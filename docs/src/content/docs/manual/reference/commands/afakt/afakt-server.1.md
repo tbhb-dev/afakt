@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -43,7 +43,7 @@ afakt server start [OPTION...]
 
 ## Options
 
-`--port`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--nats-url`, `--no-user-config`
+`--port`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--postgres-direct-url`, `--nats-url`, `--no-user-config`
 : Described in [afakt-server-start(1)](afakt-server-start.1.md#options).
 
 ## See also

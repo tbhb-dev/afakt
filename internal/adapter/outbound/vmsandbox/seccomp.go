@@ -23,12 +23,6 @@ const (
 // x32Bit marks the second system call table of amd64, which the filter refuses whole.
 const x32Bit = 0x40000000
 
-// The link and symlink calls that only amd64 keeps.
-const (
-	amd64Link    = 86
-	amd64Symlink = 88
-)
-
 const (
 	bpfLoad   = unix.BPF_LD | unix.BPF_W | unix.BPF_ABS
 	bpfEqual  = unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K
@@ -78,29 +72,14 @@ func applySeccomp() error {
 // and glibc then make threads and processes with clone. tkill names a thread, not a process, so
 // Landlock's signal scope confines it instead; musl needs it for its threads.
 func seccompFilter(goarch string, pid int) ([]unix.SockFilter, error) {
-	denied := []uint32{
-		unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER,
-		unix.SYS_PTRACE, unix.SYS_PROCESS_VM_READV, unix.SYS_PROCESS_VM_WRITEV,
-		unix.SYS_PIDFD_GETFD, unix.SYS_KCMP, unix.SYS_PIDFD_SEND_SIGNAL,
-		unix.SYS_LINKAT, unix.SYS_SYMLINKAT, unix.SYS_UNSHARE,
-	}
-
-	var arch uint32
-
-	switch goarch {
-	case "amd64":
-		arch = unix.AUDIT_ARCH_X86_64
-
-		denied = append(denied, amd64Link, amd64Symlink)
-	case "arm64":
-		arch = unix.AUDIT_ARCH_AARCH64
-	default:
-		return nil, fmt.Errorf("seccomp: architecture %q: %w", goarch, unix.ENOTSUP)
+	calls, err := syscallsOf(goarch)
+	if err != nil {
+		return nil, err
 	}
 
 	filter := []unix.SockFilter{
 		statement(bpfLoad, seccompArch),
-		jump(bpfEqual, arch, 1, 0),
+		jump(bpfEqual, calls.arch, 1, 0),
 		statement(bpfReturn, unix.SECCOMP_RET_KILL_PROCESS),
 		statement(bpfLoad, seccompNumber),
 	}
@@ -109,21 +88,21 @@ func seccompFilter(goarch string, pid int) ([]unix.SockFilter, error) {
 		filter = append(filter, jump(bpfAtMost, x32Bit, 0, 1), statement(bpfReturn, denyEPERM))
 	}
 
-	for _, number := range denied {
+	for _, number := range calls.denied {
 		filter = append(filter, jump(bpfEqual, number, 0, 1), statement(bpfReturn, denyEPERM))
 	}
 
-	filter = append(filter, jump(bpfEqual, unix.SYS_CLONE3, 0, 1), statement(bpfReturn, denyENOSYS))
-	filter = append(filter, without(unix.SYS_CLONE, namespaceFlags)...)
+	filter = append(filter, jump(bpfEqual, calls.clone3, 0, 1), statement(bpfReturn, denyENOSYS))
+	filter = append(filter, without(calls.clone, namespaceFlags)...)
 
 	self := uint32(pid) //nolint:gosec // A process ID fits in 32 bits.
 
-	filter = append(filter, onlyWith(unix.SYS_SOCKET, unix.AF_UNIX)...)
-	filter = append(filter, onlyWith(unix.SYS_SOCKETPAIR, unix.AF_UNIX)...)
-	filter = append(filter, onlyWith(unix.SYS_KILL, self)...)
-	filter = append(filter, onlyWith(unix.SYS_TGKILL, self)...)
-	filter = append(filter, onlyWith(unix.SYS_RT_SIGQUEUEINFO, self)...)
-	filter = append(filter, onlyWith(unix.SYS_RT_TGSIGQUEUEINFO, self)...)
+	filter = append(filter, onlyWith(calls.socket, unix.AF_UNIX)...)
+	filter = append(filter, onlyWith(calls.socketpair, unix.AF_UNIX)...)
+	filter = append(filter, onlyWith(calls.kill, self)...)
+	filter = append(filter, onlyWith(calls.tgkill, self)...)
+	filter = append(filter, onlyWith(calls.rtSigqueueinfo, self)...)
+	filter = append(filter, onlyWith(calls.rtTgsigqueueinfo, self)...)
 
 	return append(filter, statement(bpfReturn, unix.SECCOMP_RET_ALLOW)), nil
 }
