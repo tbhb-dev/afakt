@@ -17,13 +17,19 @@ The [Go testing rules](../../../../../rules/engineering/go/testing.yaml) say wha
 
 ## Record a property
 
-Write the record before the code, and put it into the pull request. For each property, say:
+Write the record before the code, and put it into the table under `## Properties` in the [pull request template](../../../../../../../.github/PULL_REQUEST_TEMPLATE.md). For each property, say:
 
 - Its kind, such as an invariant or an expected result
 - The state it starts from, and the inputs or events that follow
 - What you observe if it holds, and what you observe if it doesn't
 - For progress: what makes the next step possible, and the time limit in the contract if there is one
 - The name of the test and its Bazel target, or the configuration of the model that covers it
+
+For example, `internal/domain/watchdog` has this property:
+
+| Property | Kind | State in which it could break | Test that fails without it |
+| --- | --- | --- | --- |
+| Missed answers from before a gap of over 45 seconds don't count toward a hang | Safety | The computer sleeps after the second miss, and the third one follows | `TestNext` in `//internal/domain/watchdog:watchdog_test` |
 
 Then break the property on purpose, and see the test fail.
 

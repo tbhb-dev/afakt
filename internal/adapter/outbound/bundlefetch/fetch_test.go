@@ -74,7 +74,7 @@ func run(t *testing.T, mode, want string) {
 
 	reg, release, _ := publish(t, signatureBody)
 	digest := release.Platforms[platform].Digest
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 
 	defer cancel()
 
@@ -93,8 +93,10 @@ func run(t *testing.T, mode, want string) {
 	}
 
 	dir := t.TempDir()
-	fetcher := bundlefetch.Fetcher{
-		Transport: faults.NewHTTPClient(reg.Transport(), 300*time.Millisecond).Transport,
+	fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
+
+	if mode == silentMode {
+		fetcher.Transport = faults.NewHTTPClient(reg.Transport(), 300*time.Millisecond).Transport
 	}
 
 	// No folder has the name before "..", so only the cleaned path leads to the file.
