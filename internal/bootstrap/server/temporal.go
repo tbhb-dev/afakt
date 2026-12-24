@@ -6,6 +6,8 @@ package server
 import (
 	"context"
 	"fmt"
+	"os"
+	"strings"
 
 	"go.temporal.io/sdk/client"
 
@@ -28,10 +30,15 @@ func startTemporal(
 		embedded := temporalserver.Start(version)
 		srv.conn = embedded.GetDefaultClient()
 		srv.address, srv.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
-		// embedded.Stop waits a second or more for open requests, and there's nothing
-		// to save: the store is in memory and ends with the process. Once Temporal
-		// keeps its data on disk, this has to be embedded.Stop.
+		// embedded.Stop waits a second or more for open requests. That's only worth it
+		// with tracing on, because the stop also exports spans that Temporal still
+		// holds. Everything else is in memory and ends with the process. Once Temporal keeps
+		// its data on disk, this has to be embedded.Stop in both cases.
 		srv.stop = srv.conn.Close
+		// Temporal reads this too, and accepts only "otlp" and "none".
+		if strings.Contains(os.Getenv("OTEL_TRACES_EXPORTER"), "otlp") {
+			srv.stop = embedded.Stop
+		}
 	} else {
 		var opts client.Options
 

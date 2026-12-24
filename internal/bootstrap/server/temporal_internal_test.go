@@ -4,35 +4,40 @@
 package server
 
 import (
+	"net"
 	"testing"
-
-	"go.temporal.io/sdk/client"
 
 	"go.tbhb.dev/afakt/internal/config"
 )
 
-// Shutting Temporal down takes a second or more. If it still answers after stop,
-// stop didn't wait for that.
-func TestStopLeavesTemporal(t *testing.T) {
-	t.Parallel()
+// Temporal exports the spans it still holds in the full stop, which also closes its
+// port. The short stop leaves the port open until the process ends.
+//
+//nolint:paralleltest // Temporal reads the setting from the environment.
+func TestStopTemporal(t *testing.T) {
+	for exporter, full := range map[string]bool{"": false, "none": false, "otlp": true} {
+		t.Run("exporter="+exporter, func(t *testing.T) {
+			if exporter != "" {
+				t.Setenv("OTEL_TRACES_EXPORTER", exporter)
+			}
 
-	var addresses config.Addresses
+			var addresses config.Addresses
 
-	srv, err := startTemporal(t.Context(), addresses, "test")
-	requireOK(t, err)
+			srv, err := startTemporal(t.Context(), addresses, "test")
+			requireOK(t, err)
 
-	srv.stop()
+			srv.stop()
 
-	var opts client.Options
+			var dialer net.Dialer
 
-	opts.HostPort, opts.Namespace = srv.address, srv.namespace
+			conn, err := dialer.DialContext(t.Context(), "tcp", srv.address)
+			if err == nil {
+				_ = conn.Close()
+			}
 
-	conn, err := client.DialContext(t.Context(), opts)
-	if err != nil {
-		t.Fatal(err)
-
-		return
+			if closed := err != nil; closed != full {
+				t.Fatalf("Temporal's port closed: %t, want %t (%v)", closed, full, err)
+			}
+		})
 	}
-
-	conn.Close()
 }
