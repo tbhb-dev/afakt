@@ -18,7 +18,6 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -148,7 +147,7 @@ func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte,
 	}
 
 	if err != nil {
-		return nil, p.unsigned(ctx, "list the signatures", err)
+		return nil, p.unanswered(ctx, err, fmt.Errorf("list the signatures: %w", classify(ctx, err)))
 	}
 
 	var bundles [][]byte
@@ -156,7 +155,7 @@ func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte,
 	for _, desc := range listed {
 		bundle, found, err := p.bundle(ctx, desc, image.Digest)
 		if err != nil {
-			return nil, p.unsigned(ctx, "read a signature", err)
+			return nil, p.unanswered(ctx, err, fmt.Errorf("read a signature: %w", classify(ctx, err)))
 		}
 
 		if found {
@@ -165,18 +164,6 @@ func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte,
 	}
 
 	return bundles, nil
-}
-
-// unsigned says what failed, and names the fault if the registry can't be reached.
-func (p *pull) unsigned(ctx context.Context, what string, err error) error {
-	failure := fmt.Errorf("%s: %w", what, classify(ctx, err))
-	if !registryhttp.Unreachable(ctx, err) {
-		return failure
-	}
-
-	return errors.Join(
-		faults.Wrap(faults.ImageRegistryUnreachable, p.repo.Reference.Registry, failure),
-	)
 }
 
 // bundle reads the Sigstore bundle of one listed signature. It finds none in a

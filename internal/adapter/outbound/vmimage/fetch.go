@@ -138,21 +138,29 @@ func (p *pull) ask(ctx context.Context, path string) (ocispec.Descriptor, error)
 		return desc, nil
 	}
 
-	if !registryhttp.Unreachable(ctx, err) {
-		return desc, fmt.Errorf("resolve: %w", classify(ctx, err))
-	}
-
-	err = classify(ctx, err)
+	failure := classify(ctx, err)
 	//nolint:gosec // A record in the private cache.
 	old, readErr := os.ReadFile(path)
-	if readErr == nil && validDigest.Match(old) {
-		err = fmt.Errorf("the registry can't be reached (%w). The reference was resolved "+
-			"to %s before, but afakt doesn't work offline yet", err, old)
+
+	switch {
+	case !registryhttp.Unreachable(ctx, err):
+		failure = fmt.Errorf("resolve: %w", failure)
+	case readErr == nil && validDigest.Match(old):
+		failure = fmt.Errorf("the registry can't be reached (%w). The reference was resolved "+
+			"to %s before, but afakt doesn't work offline yet", failure, old)
 	}
 
-	return desc, errors.Join(
-		faults.Wrap(faults.ImageRegistryUnreachable, p.repo.Reference.Registry, err),
-	)
+	return desc, p.unanswered(ctx, err, failure)
+}
+
+// unanswered names the fault in failure if no registry answered. Only raw, the
+// client's own error, shows that. A fault that failure already names stays.
+func (p *pull) unanswered(ctx context.Context, raw, failure error) error {
+	if registryhttp.Unreachable(ctx, raw) {
+		failure = faults.Wrap(faults.ImageRegistryUnreachable, p.repo.Reference.Registry, failure)
+	}
+
+	return errors.Join(failure)
 }
 
 // place puts the verified content of desc at dest, from the cache or else from
@@ -160,7 +168,7 @@ func (p *pull) ask(ctx context.Context, path string) (ocispec.Descriptor, error)
 func (p *pull) place(
 	ctx context.Context, desc ocispec.Descriptor, manifest bool, dest string,
 ) error {
-	before := p.done
+	before, registry := p.done, p.repo.Reference.Registry
 
 	var blob Blob
 
@@ -169,17 +177,17 @@ func (p *pull) place(
 	source := func(ctx context.Context, offset int64) (io.ReadCloser, int64, error) {
 		body, start, err := p.body(ctx, desc, manifest, offset)
 		if err != nil {
-			return nil, 0, p.unopened(ctx, err)
+			failure := classify(ctx, err)
+			if errors.Is(failure, faults.ErrSilent) {
+				failure = faults.Wrap(faults.ImageDownloadSlow, registry, failure)
+			}
+
+			return nil, 0, p.unanswered(ctx, err, failure)
 		}
 
 		p.move(before+start, false)
 
-		return &transfer{
-			ctx:      ctx,
-			body:     body,
-			registry: p.repo.Reference.Registry,
-			meter:    &p.meter,
-		}, start, nil
+		return &transfer{ctx, body, registry, &p.meter}, start, nil
 	}
 
 	cache := Cache{Dir: p.Cache}
@@ -234,20 +242,6 @@ func (p *pull) fetch(ctx context.Context, digest string, why error, download fun
 	p.Reporter.Report(ctx, report)
 
 	return err
-}
-
-// unopened names the fault if a download didn't start. Only the raw error shows it.
-func (p *pull) unopened(ctx context.Context, err error) error {
-	fault := faults.ImageRegistryUnreachable
-
-	switch {
-	case !registryhttp.Unreachable(ctx, err):
-		return classify(ctx, err)
-	case errors.Is(err, faults.ErrSilent):
-		fault = faults.ImageDownloadSlow
-	}
-
-	return errors.Join(faults.Wrap(fault, p.repo.Reference.Registry, classify(ctx, err)))
 }
 
 // body opens the content of desc, from offset when the registry can do that.

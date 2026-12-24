@@ -31,7 +31,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/fetch.go
-    names: [resolve, ask, unopened]
+    names: [resolve, ask, unanswered]
   - file: internal/adapter/outbound/registryhttp/registry.go
     names: [Unreachable]
   - file: internal/adapter/outbound/vmimage/image.go
