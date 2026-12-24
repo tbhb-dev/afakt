@@ -11,6 +11,7 @@ bazel-*
 
 /node_modules/
 /design/node_modules/
+/design/agent-use/node_modules/
 /design/packages/*/node_modules/
 /.github/previews/node_modules/
 /design/storybook-static/

@@ -1,0 +1,14 @@
+{
+  "name": "@afakt/agent-use",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@afakt/tokens": "workspace:*",
+    "@afakt/ui": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3"
+  }
+}

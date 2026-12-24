@@ -5,6 +5,7 @@
 // properties named for a CSS property (Expressive Code's styleOverrides, for one) and of
 // assignments to element.style. A number in an .mjs object is data, such as a measured layout,
 // so only strings count there, and template literals don't. HTML comments in Astro components are skipped.
+// The arguments name the folders to scan, relative to design/.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -338,8 +339,10 @@ postcss.parse(readFileSync('packages/tokens/tokens.css', 'utf8')).walkDecls(/^--
 assert(breakpoints.length > 0, 'packages/tokens/tokens.css has no --afakt-layout-breakpoint-* tokens')
 
 const files = []
-for (const dir of ['docs', 'packages', 'storybook']) walk(dir, files)
-assert(files.some(([path]) => path.endsWith('.astro')), 'no .astro file was scanned; check the site_files glob')
+const dirs = process.argv.slice(2)
+for (const dir of dirs.length ? dirs : ['docs', 'packages', 'storybook']) walk(dir, files)
+assert(files.length > 0, 'no file was scanned')
+assert(dirs.length || files.some(([path]) => path.endsWith('.astro')), 'no .astro file was scanned; check the site_files glob')
 const results = scan(files, breakpoints)
 const problems = [...results.values()].flatMap((file) => file.problems)
 const exemptions = [...results.values()].flatMap((file) => file.exemptions)
