@@ -4,7 +4,9 @@
 
 import type { InferGetStaticPropsType } from "astro"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Faults from "../../../../components/Faults.astro"
 import Systems from "../../../../components/Systems.astro"
+import { faultsIn } from "../../../../records/faults"
 import { capital, index, plain, systems } from "../../../../records/model"
 
 export async function getStaticPaths() {
@@ -18,10 +20,12 @@ export async function getStaticPaths() {
 const { system, whole } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
 const above = system.part.slice(0, -1)
 const count = (await index(system)).reduce((sum, { rows }) => sum + rows.length, 0)
+const faults = await faultsIn(system)
 const lead = plain(system.description)
 const headings = [
   ...(whole ? [{ depth: 2, slug: "contains", text: "Contains" }] : []),
   { depth: 2, slug: "requirements", text: "Requirements" },
+  { depth: 2, slug: "faults", text: "Faults" },
 ]
 ---
 <StarlightPage frontmatter={{ type: "System", title: capital(system.title), description: lead, header: { lead }, "x-afakt-system-status": system.state }} {headings}>
@@ -32,4 +36,6 @@ const headings = [
   {count === 0 ? <p>This system has no requirements yet.</p> : (
     <p><a href={system.href}>{count === 1 ? "1 requirement" : `${count} requirements`}</a>{whole && ", with those of the systems inside it"}</p>
   )}
+  <h2 id="faults">Faults</h2>
+  {faults.length === 0 ? <p>This system has no known faults yet.</p> : <Faults rows={faults} showSystem={whole} />}
 </StarlightPage>

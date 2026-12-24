@@ -7,6 +7,7 @@ package secret
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"time"
 
@@ -72,11 +73,23 @@ type Secret struct {
 
 // Errors from secret records.
 var (
-	ErrNotFound   = errors.New("secret not found")
-	ErrNameTaken  = errors.New("secret name already exists in the project")
-	ErrStale      = errors.New("the secret changed or was deleted")
-	ErrTransition = errors.New("invalid secret state transition")
+	ErrInvalidName = errors.New("invalid secret name")
+	ErrNotFound    = errors.New("secret not found")
+	ErrNameTaken   = errors.New("secret name already exists in the project")
+	ErrStale       = errors.New("the secret changed or was deleted")
+	ErrTransition  = errors.New("invalid secret state transition")
 )
+
+var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+// CheckName checks the name of a secret against the database's naming rule.
+func CheckName(name string) error {
+	if !namePattern.MatchString(name) {
+		return ErrInvalidName
+	}
+
+	return nil
+}
 
 // CheckTransition rejects a state change that the lifecycle doesn't have.
 func CheckTransition(from, next State) error {

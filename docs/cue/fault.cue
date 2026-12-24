@@ -13,7 +13,6 @@ import "list"
 	#Common...
 	type:                             "Fault"
 	"x-afakt-fault-status"~(status)!: #Approval
-	"x-afakt-fault-area"!:            "workloads" | "launches" | "llm-gateway" | "workers" | "server"
 	"x-afakt-fault-step"!:            #Slug
 
 	// The code is in place, but nothing in afakt starts it yet.
@@ -39,7 +38,11 @@ import "list"
 		file!:  =~"^[a-z][A-Za-z0-9_./-]*$"
 		names?: [_, ...] & list.UniqueItems() & [...=~"^[A-Za-z_][A-Za-z0-9_]*$"]
 	}]
-	"x-afakt-relations"?: #Relations & {#type: "Fault", #retired: status == "retired"} & {"can-cause"?: [...=~"^\(#PageFile)"]}
+	// The one system that handles it. //docs:faults_test checks that the system exists.
+	"x-afakt-relations"!: #Relations & {#type: "Fault", #retired: status == "retired"} & {
+		"handled-by"!: [=~"^(\\.\\./)+systems/[^/]+\\.yaml$"]
+		"can-cause"?: [...=~"^\(#PageFile)"]
+	}
 }
 
 pages: "Fault": {
