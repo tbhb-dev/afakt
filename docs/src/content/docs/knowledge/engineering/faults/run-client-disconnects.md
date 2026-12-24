@@ -45,11 +45,11 @@ The terminal closes, something kills the caller, or its output pipe closes durin
 
 ## Effect
 
-The supervisor stops a main process that has started. Someone loses running work, so severity is 4. With `--rm` the supervisor deletes the workload and its files. Without it, files normally stay, but the caller loses the remaining output and exit status.
+The supervisor stops a main process that has started. Someone loses running work, so severity is 4. With `--rm` the supervisor deletes the workload and its files. Without it, the supervisor keeps the files once the command has started, but the caller loses the remaining output and exit status.
 
 ## Cause
 
-A connection to the terminal ends unexpectedly or the caller crashes. A write to redirected output can also fail. Probability is 4 because people close terminals all the time, as with [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
+A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. Probability is 4 because people close terminals all the time, as with [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
 ## Prevention
 

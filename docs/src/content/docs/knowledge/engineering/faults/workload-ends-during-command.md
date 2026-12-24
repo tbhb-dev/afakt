@@ -72,7 +72,7 @@ No error says whether the command finished.
 
 ### What afakt does
 
-The supervisor writes the reason as the last line of its log. When a connection breaks, `exec` and `run` wait up to 1 second for the supervisor to end, and take the reason from the log. `exec` fails with status 1 and doesn't try again. `run` retries the stream from its next offset after an early end, then fails if it can't open the next call. It never starts a new workload in place of the old one.
+The supervisor writes the reason as the last line of its log. When a connection breaks, `exec` and `run` wait up to 1 second for the supervisor to end, and take the reason from the log. `exec` fails with status 1 and doesn't try again. `run` retries the stream from its next offset when it ends too soon, then fails if it can't open the next call. It never starts a new workload in place of the old one.
 
 ### What to do
 

@@ -246,7 +246,7 @@ function Destination({
               <div className="layer-menu">
                 {permitted.map(([area, items], i) => {
                   const open = !closed.includes(area),
-                    mark = area !== 'Factory' ? '' : lost ? '?' : active ? 'Now' : ''
+                    mark = area !== 'Factory' ? '' : lost ? <span role="img" aria-label="Alarms unknown">?</span> : active ? 'Now' : ''
                   return (
                     <React.Fragment key={area}>
                       {(area === 'Platform' || !i) && (
