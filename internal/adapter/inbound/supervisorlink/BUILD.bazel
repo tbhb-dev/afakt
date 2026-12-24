@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "supervisorlink",
+    srcs = ["serve.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "supervisorlink_test",
+    srcs = [
+        "export_test.go",
+        "serve_test.go",
+    ],
+    embed = [":supervisorlink"],
+    visibility = ["//:__pkg__"],
+)
