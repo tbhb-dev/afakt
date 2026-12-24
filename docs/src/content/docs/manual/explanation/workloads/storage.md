@@ -42,7 +42,7 @@ Commands run as user 1000. Only root can change the rest of the container, and `
 
 **A full `/tmp` breaks the workload.** The guest and containerd need room on the same disk to run any command. Without it, `exec` fails or hangs, even for the command that would delete the files. All you can do then is delete the workload. Put large files in `/workspace` instead.
 
-When a workload starts, the guest checks that its scratch disk is empty. If it finds any data there, it stops.
+When a workload starts, `afakt` checks that the scratch disk is empty before it copies it, and refuses to start if there's any data. The guest checks its copy again.
 
 ## Disk space
 

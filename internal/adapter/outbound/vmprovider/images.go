@@ -122,7 +122,7 @@ func prepareAssets(ctx context.Context, dir string, plan boot, from source) erro
 }
 
 // finished returns the plan that boots from the workload directory dir. It
-// refuses an assets folder that lacks a file.
+// refuses an assets folder that lacks a file, or whose scratch disk holds data.
 func (plan boot) finished(dir string) (boot, error) {
 	if !plan.offline() {
 		assets, err := filepath.Abs(filepath.Join(dir, bootDir))
@@ -151,7 +151,32 @@ func (plan boot) finished(dir string) (boot, error) {
 		}
 	}
 
+	err = checkScratch(filepath.Join(plan.Assets, scratchDisk))
+	if err != nil {
+		return plan, err
+	}
+
 	return plan, nil
+}
+
+// checkScratch refuses a disk with data on it, because every workload starts
+// with a copy of it. The error names a linked disk's real place.
+func checkScratch(path string) error {
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	empty, err := blankDisk(path)
+	if err == nil && !empty {
+		err = errUsed
+	}
+
+	if err != nil {
+		return fmt.Errorf("scratch disk %s: %w", path, err)
+	}
+
+	return nil
 }
 
 // workTemplate names the disk that the workspace disk is cloned from.

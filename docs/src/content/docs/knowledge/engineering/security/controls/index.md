@@ -60,4 +60,4 @@ These settings slow an attacker down. A guest's root can undo them, so no guaran
 
 - Commands run as an ordinary user, with user ID 1000.
 - The kernel refuses new modules after the boot, and each boot checks that it does.
-- The scratch disk has to be empty at each boot.
+- The scratch disk has to be empty at each boot. The host checks it too, before it copies the disk.

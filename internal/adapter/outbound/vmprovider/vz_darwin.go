@@ -61,7 +61,7 @@ func (plan boot) machine() (workload.Machine, error) {
 		return none, err
 	}
 
-	args, err := plan.firstBoot("panic=1" + diskArgs)
+	args, err := plan.firstBoot("panic=1"+diskArgs, workDisk)
 	if err != nil {
 		return none, err
 	}

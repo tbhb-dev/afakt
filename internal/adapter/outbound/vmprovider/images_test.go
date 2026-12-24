@@ -224,6 +224,18 @@ func TestHalfWrittenFolder(t *testing.T) {
 	}
 
 	checkMissingFiles(t, plan, workload)
+
+	// The end of the disk counts too.
+	err = os.WriteFile(filepath.Join(reg.assets, scratchDisk),
+		append(make([]byte, 3<<20), 'x'), privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = plan.finished(workload)
+	if !errors.Is(err, errUsed) || !strings.Contains(err.Error(), "assets/"+scratchDisk) {
+		t.Fatalf("used scratch disk accepted: %v", err)
+	}
 }
 
 // Neither registry question gets an answer until both have arrived.
