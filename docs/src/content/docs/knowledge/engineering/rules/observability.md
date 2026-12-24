@@ -25,7 +25,7 @@ Use this standard to make every service's logs, traces, and metrics reach the sa
 
 ## Scope
 
-This standard applies to every service, command, and agent run in this repository, in any language. The [Python](python/observability.md) and [TypeScript](typescript/observability.md) pages and rule `web-026` for browsers say how their code exports telemetry. For that, they win over rules 001 to 004, and over 014. Rule IDs use the prefix `observability`.
+This standard applies to every service, command, and agent run in this repository, in any language. The [Python](../../../../../rules/engineering/python/observability.yaml) and [TypeScript](typescript/observability.md) pages and rule `web-026` for browsers say how their code exports telemetry. For that, they win over rules 001 to 004, and over 014. Rule IDs use the prefix `observability`.
 
 ## Rules
 

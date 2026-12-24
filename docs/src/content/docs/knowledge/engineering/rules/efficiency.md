@@ -69,6 +69,6 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Python standard](python/index.md)
+- [Python standard](../../../../../rules/engineering/python.yaml)
 - [Go performance standard](../../../../../rules/engineering/go/performance.yaml)
 - [Go standard](../../../../../rules/engineering/go.yaml)
