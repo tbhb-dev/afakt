@@ -111,10 +111,9 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	var (
-		attached   *vmprovider.Attached
-		workloadID string
-	)
+	var attached *vmprovider.Attached
+
+	var workloadID string
 
 	// The same signals cancel ctx, and so does a closed terminal until the
 	// command has started. A canceled launch leaves no workload.
@@ -127,7 +126,7 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 
 			// The ID must be out before anything can take the terminal away.
 			if !remove {
-				_, err := fmt.Fprintln(stderr, workloadID)
+				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
 				if err != nil {
 					return errors.Join(err)
 				}

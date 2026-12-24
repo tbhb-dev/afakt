@@ -271,6 +271,11 @@ func TestDeleteReportsFilesLeft(t *testing.T) {
 	if err != nil || !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("delete again: %v, folder: %v", err, statErr)
 	}
+
+	log := handle.filesLeft(os.ErrPermission) // The log is outside the folder.
+	if !errors.Is(log, workload.ErrFilesLeft) || !errors.Is(log, os.ErrPermission) {
+		t.Fatalf("log left: %v", log)
+	}
 }
 
 // controlSocket listens where a supervisor does.
