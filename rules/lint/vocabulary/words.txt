@@ -11,7 +11,9 @@ GitHub
 gVisor
 initrd
 Kata
+ORAS
 pnpm
+pooler
 Renovate
 runc
 Testcontainers

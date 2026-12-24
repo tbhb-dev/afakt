@@ -16,6 +16,9 @@ common:ci --remote_download_outputs=minimal
 common:ci --noremote_upload_local_results
 test --test_output=errors
 test --test_timeout=60,180,300,900
+# `bazel run` refuses a sharded test, so it runs every shard in one process.
+# Only test targets reconfigure, and the analysis cache stays.
+run --test_sharding_strategy=disabled
 common --downloader_config=third_party/zig-downloader.cfg
 # Match the pure Go binaries so lint uses the non-cgo Prometheus collector.
 test:macos --@rules_go//go/config:pure

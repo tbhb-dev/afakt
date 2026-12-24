@@ -46,8 +46,6 @@ func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (stri
 		return "", "", err
 	}
 
-	defer puller.finish()
-
 	err = puller.archive(ctx, arch, dir)
 	if err != nil {
 		return "", "", fmt.Errorf("fetch %s: %w", reference, err)
@@ -93,7 +91,8 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 		return err
 	}
 
-	p.total, p.done = layer.Size, 0
+	p.begin(layer.Size)
+
 	archive := filepath.Join(dir, arch+".tar")
 
 	err = p.place(ctx, layer, false, archive)
