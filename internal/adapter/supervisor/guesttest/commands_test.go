@@ -369,7 +369,6 @@ func TestUnopenedInput(t *testing.T) {
 		box.runs["deaf"] <- "TERM"
 
 		frame, readErr := tunnel.ReadFrame()
-		_ = tunnel.Close()
 
 		box.expect(fmt.Sprint(time.Since(began), err, string(frame.Payload), readErr),
 			fmt.Sprint(time.Minute, guestconn.ErrNotOpened, "TERM", nil))

@@ -570,7 +570,8 @@ func TestMainProcess(t *testing.T) {
 				sent := session.Send([]byte(`{"jsonrpc":"2.0","method":"container.exited",` +
 					`"params":{"name":"main","finished_at_ms":1,"request_id":"` +
 					<-machine.started + `","reason":` + ending + `}}`))
-				lost := isOver(guest) // By now, the code is being delivered.
+				// By now, the code is being delivered.
+				lost := isOver(guest)
 				_ = session.Close()
 
 				close(closed)

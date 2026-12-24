@@ -84,24 +84,24 @@ func (t tunnel) ReadFrame() (shared.Frame, error) {
 
 // WriteFrame sends one frame of the input. It waits as long as the command
 // doesn't read, until Close.
+//
+//nolint:wrapcheck // The errors stay as they are.
 func (t tunnel) WriteFrame(frame shared.Frame) error {
-	var err error
-
 	switch frame.Channel { //nolint:exhaustive // The router refuses the output's channels.
 	case shared.Input:
-		_, err = t.exec.Write(frame.Payload)
+		_, err := t.exec.Write(frame.Payload)
+
+		return err
 	case shared.EndOfInput:
-		err = t.exec.CloseWrite()
+		return t.exec.CloseWrite()
 	default: // WindowSize
-		var size guestv1.TtySize
-
-		size, err = wire.Decode[guestv1.TtySize](frame.Payload)
-		if err == nil {
-			err = t.exec.Resize(size)
+		size, err := wire.Decode[guestv1.TtySize](frame.Payload)
+		if err != nil {
+			return err
 		}
-	}
 
-	return err //nolint:wrapcheck // as it is
+		return t.exec.Resize(size)
+	}
 }
 
 // Close gives up both streams. The command goes on.

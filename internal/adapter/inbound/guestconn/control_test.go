@@ -726,8 +726,8 @@ func TestManyCommands(t *testing.T) {
 			case 2:
 				cancel()
 				synctest.Wait()
-				machine.send(t, callID, refused) // late, so the exit may still come
-				machine.send(t, callID, exited)
+				machine.send(t, callID, refused) // late
+				machine.send(t, callID, exited)  // It may still come.
 				<-machine.exited
 			}
 
