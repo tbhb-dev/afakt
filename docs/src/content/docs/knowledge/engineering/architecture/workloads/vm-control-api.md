@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  at: "2026-12-24T06:45:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -1120,7 +1120,7 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 | Streams | [`github.com/hashicorp/yamux`](https://github.com/hashicorp/yamux) instead of HTTP/2, with one stream for each call |
 | Messages | Protocol Buffers with three fields, up to 65,536 bytes. No hello |
 | Calls | `Health`, `SyncClock`, `PrepareWorkspace`, `EnsureImage`, `RunContainer`, `Exec`, `Signal`, `DialPort`, `WatchPorts`, `ExtractChanges`, and `Shutdown` |
-| After a break | The guest dials again, but the host has closed its port. A guest that's silent for 5 seconds loses its connection, and the host then ends the virtual machine (tbhb-dev/afakt#627) |
+| After a break | The guest dials again, but the host has closed its port. The host then ends the virtual machine. Silence alone doesn't break the connection |
 | Concurrent calls | 16, and a running command counts (tbhb-dev/afakt#632). The next one fails without a reason |
 | Who reads the guest's messages | The supervisor itself. There's no proxy yet |
 
