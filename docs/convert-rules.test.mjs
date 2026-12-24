@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
-import { canonical, compare, destination, relink, target } from "./convert-rules.mjs"
+import { canonical, compare, destination, relink, split, target } from "./convert-rules.mjs"
 
 const folder = "docs/src/content/docs/knowledge/engineering/rules"
 const page = (...rows) => `---
@@ -84,3 +84,25 @@ const move = text => relink(text, `${folder}/shell.md`, "docs/src/rules/engineer
 assert.equal(move("[Time](time.md#rules), `[a](time.md)`"), "[Time](../../content/docs/knowledge/engineering/rules/time.md#rules), `[a](time.md)`")
 assert.equal(relink("[Shell](shell.md) [Time](time.md)", `${folder}/web.md`, `${folder}/web.md`, gone),
   "[Shell](../../../../../rules/engineering/shell.yaml) [Time](time.md)")
+
+// What a page says outside its table goes into a guide of its area, or the tool prints it.
+const full = (more, area = "engineering", path = `docs/src/content/docs/knowledge/${area}/rules/example.md`) => {
+  const text = page("| `example-001` | `must` | Name each file. | Names help. | Review |")
+    .replace("type: Standard", "type: Standard\ntitle: Example standard\ndescription: Name files.\nstatus: active")
+    .replace("## Rules", "<!-- cspell:words frobnicate -->\n\n## Purpose\n\nPURPOSE\n\n## Scope\n\nEach file.\n\n## Rules")
+  const { files, homeless } = split(`${more(text)}\n## Exceptions\n\nThis standard has no exceptions.\n`, path, new Set([path]))
+  return { files: [...files.keys()], guide: [...files.values()][1], homeless }
+}
+const list = text => `${text}\n## How it's checked\n\n- Read it.\n`
+const comment = "<!-- cspell:words frobnicate -->"
+const rulesFile = "docs/src/rules/engineering/example.yaml"
+assert.deepEqual(full(text => text.replace("PURPOSE", "Name the files.")), { files: [rulesFile], guide: undefined, homeless: [["a comment", comment]] })
+assert.deepEqual(full(text => list(text).replace("PURPOSE", "Name files, so that people find them.")).homeless, [["Purpose", "Name files, so that people find them."]])
+assert.match(full(list).guide, /^# Example\n\n<!-- cspell:words frobnicate -->\n\n## How it's checked\n\n- Read it\.$/m)
+assert.equal(full(list, "design").files[1], "docs/src/content/docs/knowledge/design/guides/example.md")
+assert.ok(full(list).files[1].startsWith("docs/src/content/docs/knowledge/engineering/guides/"))
+
+// "None." is about retired IDs only right after their heading.
+const none = heading => full(text => text.replace(/\*\*Retired IDs.*/, `${heading}\n\nNone.`).replace("PURPOSE", "Name files.")).homeless.slice(1)
+assert.deepEqual(none("### Retired IDs (never reused)"), [])
+assert.deepEqual(none("Open questions:"), [["Rules", "Open questions:\n\nNone."]])

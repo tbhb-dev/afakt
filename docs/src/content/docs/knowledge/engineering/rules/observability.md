@@ -86,6 +86,6 @@ This standard has no exceptions.
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Configuration standard](configuration.md)
-- [Go standard](go/index.md)
+- [Go standard](../../../../../rules/engineering/go.yaml)
 - [Observability architecture](../architecture/observability/index.md)
 - [Repository instructions](../../../../../../../AGENTS.md)

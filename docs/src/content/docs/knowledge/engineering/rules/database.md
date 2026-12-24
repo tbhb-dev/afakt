@@ -120,5 +120,5 @@ A `must` rule requires compliance unless an exception here allows a departure. A
 - [Naming standard](naming.md)
 - [Time standard](time.md)
 - [Security standard](security.md)
-- [Go service standard](go/service.md)
+- [Go service standard](../../../../../rules/engineering/go/service.yaml)
 - [Data formats standard](data-formats.md)
