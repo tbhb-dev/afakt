@@ -24,6 +24,8 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 
 ![Containers](diagrams/structurizr-containers.svg)
 
+The split into the programs `afakt-server` and `afakt-worker` is still a plan. Today, the one program `afakt` runs both the server and the worker, each with a command of its own, and the server doesn't start a worker.
+
 | Container | Responsibility |
 | --- | --- |
 | Command-line tool | `afakt`, the command that people use. Its client commands call the API over the local socket or through the ingress gateway. `afakt server start` and `afakt worker start` start the programs `afakt-server` and `afakt-worker` from the same folder. As a direction, `afakt workload` commands also take `--local`, which runs a workload on this machine without the server, a worker, or Temporal. |
@@ -42,7 +44,7 @@ Each kind of state has one source of truth. Fenced and queryable state goes in t
 
 ### Names of long-running programs
 
-Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. The split into these programs is still a plan. Today, `afakt` contains the server and the worker. In these names, `NAME` is `server` or `worker`:
+Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. The split into these programs is still a plan. Today, `afakt` contains the server and the worker. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
 
 | What | Name |
 | --- | --- |

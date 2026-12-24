@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = [
+        "deep_copy.go",
+        "id.go",
+        "references.go",
+        "sanitize.go",
+        "strings.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/cri/util",
+    importpath = "github.com/containerd/containerd/v2/internal/cri/util",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/constants",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/labels",
+        "//vendor/github.com/containerd/containerd/v2/pkg/labels",
+        "//vendor/github.com/containerd/containerd/v2/pkg/namespaces",
+        "//vendor/github.com/containerd/containerd/v2/pkg/timeout",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/github.com/distribution/reference",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/k8s.io/apimachinery/pkg/util/sets",
+        "//vendor/k8s.io/cri-api/pkg/apis/runtime/v1:runtime",
+    ],
+)

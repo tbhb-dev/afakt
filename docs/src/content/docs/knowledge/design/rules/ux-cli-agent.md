@@ -62,4 +62,4 @@ Reviewers use these cases to check the changed command against the rules.
 ## Related
 
 - [Command line](../cli/index.mdx)
-- [Standard for writing standards](../../engineering/rules/standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "gc",
+    srcs = [
+        "metrics.go",
+        "scheduler.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/gc",
+    importpath = "github.com/containerd/containerd/v2/plugins/gc",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/internal/tomlext",
+        "//vendor/github.com/containerd/containerd/v2/pkg/gc",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/docker/go-metrics",
+    ],
+)

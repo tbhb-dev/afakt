@@ -9,8 +9,11 @@ export function ContextMenu({
   children,
   disabled,
 }: {
+  /** What the menu is for. The button shows it after Right-click, and it heads the menu. */
   label: string
+  /** The items, built from `ContextMenu` in `radix-ui`. */
   children: React.ReactNode
+  /** Turns off the button and its menu. */
   disabled?: boolean
 }) {
   return (

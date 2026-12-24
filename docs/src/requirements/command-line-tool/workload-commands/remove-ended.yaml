@@ -17,7 +17,7 @@ x-afakt-verification:
   mixed:
     method: test
     level: whole
-    shows: There's a running workload, two `exited` ones, and a `lost` one. The command removes the `exited` ones. The first one goes on, and all files of the `lost` one are still there.
+    shows: There's a running workload, a `created` one, two `exited` ones, and a `lost` one. The command removes the `exited` ones. The first one goes on, the `created` one still starts, and all files of the `lost` one are still there.
   asks-first:
     method: test
     level: part

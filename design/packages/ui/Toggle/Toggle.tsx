@@ -7,7 +7,10 @@ import '../Controls/Controls.css'
 export function Toggle({
   children,
   ...props
-}: React.ComponentProps<typeof R.Root>) {
+}: React.ComponentProps<typeof R.Root> & {
+  /** The text on the button. */
+  children?: React.ReactNode
+}) {
   return (
     <span className="reticle">
       <R.Root className="rx-control rx-toggle" {...props}>

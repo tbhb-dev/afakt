@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,7 +126,7 @@ func TestCreateRefusesCommand(t *testing.T) {
 
 	// JSON would alter the first, and the second doesn't fit in a guest request.
 	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		_, err := (Workloads{}).Create(t.Context(), []string{"echo", arg})
+		_, err := (Workloads{}).Create(t.Context(), "", []string{"echo", arg})
 		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -136,7 +137,7 @@ func TestCreateRefusesOption(t *testing.T) {
 	t.Parallel()
 
 	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), []string{first, "make"})
+		_, err := (Workloads{}).Create(t.Context(), "", []string{first, "make"})
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
 			t.Fatalf("%q: unexpected error: %v", first, err)
 		}
@@ -146,6 +147,15 @@ func TestCreateRefusesOption(t *testing.T) {
 	err := checkCommand([]string{"printf", "-n", "--"})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCreateRefusesBadImage(t *testing.T) {
+	t.Parallel()
+
+	_, err := (Workloads{}).Create(t.Context(), "user:hunter2@example.invalid/repo:tag", nil)
+	if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -165,7 +175,7 @@ func TestLocalControlKey(t *testing.T) {
 
 	var workloads Workloads
 
-	workloadID, err := workloads.Create(ctx, nil)
+	workloadID, err := workloads.Create(ctx, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +338,7 @@ func TestHeldLock(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
-			dir := heldFolder(t, test.mode)
+			dir, _ := heldFolder(t, test.mode)
 
 			var workloads Workloads
 
@@ -352,8 +362,9 @@ func TestHeldLock(t *testing.T) {
 	}
 }
 
-// heldFolder makes the folder of the workload "held" and locks it in mode.
-func heldFolder(t *testing.T, mode int) string {
+// heldFolder makes the folder of the workload "held" and locks it in mode until
+// the returned function runs.
+func heldFolder(t *testing.T, mode int) (string, func()) {
 	t.Helper()
 
 	local, err := provider(t.Context())
@@ -386,7 +397,7 @@ func heldFolder(t *testing.T, mode int) string {
 		t.Fatal(err)
 	}
 
-	return dir
+	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
 }
 
 // The first signal reaches a main process, and the second stops the wait.
@@ -424,4 +435,70 @@ func TestWait(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
+}
+
+// A locked disk fails the deletion of a running workload. The error names the
+// command that deletes the rest, and that command then works.
+func TestDeleteLockedDisk(t *testing.T) {
+	// t.TempDir is too long for a socket address under Bazel.
+	assets, err := os.MkdirTemp("/tmp", "held") //nolint:usetesting // See above.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(assets) })
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+	dir, end := heldFolder(t, unix.LOCK_EX)
+	disk := filepath.Join(dir, "work")
+	err = errors.Join(os.WriteFile(disk, nil, 0o600), unix.Chflags(disk, unix.UF_IMMUTABLE))
+
+	t.Cleanup(func() { _ = unix.Chflags(disk, 0) })
+
+	var config net.ListenConfig
+
+	listener, listenErr := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
+	if errors.Join(err, listenErr) != nil || listener == nil {
+		t.Fatal(err, listenErr)
+
+		return
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	go acceptKill(listener, end)
+
+	var workloads Workloads
+
+	err = workloads.Delete(t.Context(), "held")
+	want := dir + " is still there: unlinkat " + disk + ": operation not permitted: " +
+		"fix that, and run 'afakt workload delete --local held'"
+
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("delete with a locked disk: %v", err)
+	}
+
+	old := time.Now().Add(-time.Minute) // As if someone had taken a moment.
+	err = errors.Join(unix.Chflags(disk, 0), os.Chtimes(dir, old, old),
+		workloads.Delete(t.Context(), "held"))
+	_, statErr := os.Stat(dir)
+
+	if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("delete again: %v, %v", err, statErr)
+	}
+}
+
+// acceptKill accepts one kill as a supervisor does, then ends.
+func acceptKill(listener net.Listener, end func()) {
+	conn, err := listener.Accept()
+	if err != nil {
+		return
+	}
+
+	request := make([]byte, 33) // The key and the operation.
+	_, _ = io.ReadFull(conn, request)
+	_, _ = conn.Write(request[32:])
+	_ = conn.Close()
+
+	end()
 }

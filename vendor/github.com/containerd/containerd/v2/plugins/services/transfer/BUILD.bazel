@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transfer",
+    srcs = ["service.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/services/transfer",
+    importpath = "github.com/containerd/containerd/v2/plugins/services/transfer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/transfer/v1:transfer",
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/containerd/api/types/transfer",
+        "//vendor/github.com/containerd/containerd/v2/core/streaming",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer/plugins",
+        "//vendor/github.com/containerd/containerd/v2/internal/netpolicy",
+        "//vendor/github.com/containerd/containerd/v2/pkg/oci",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+    ],
+)

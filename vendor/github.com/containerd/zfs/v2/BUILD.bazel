@@ -1,0 +1,33 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "zfs",
+    srcs = ["zfs.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/zfs/v2",
+    importpath = "github.com/containerd/zfs/v2",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/containerd/containerd/v2/core/mount",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots/storage",
+            "//vendor/github.com/containerd/log",
+            "//vendor/github.com/mistifyio/go-zfs/v3:go-zfs",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/github.com/containerd/containerd/v2/core/mount",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots/storage",
+            "//vendor/github.com/containerd/log",
+            "//vendor/github.com/mistifyio/go-zfs/v3:go-zfs",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/containerd/containerd/v2/core/mount",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots/storage",
+            "//vendor/github.com/containerd/log",
+            "//vendor/github.com/mistifyio/go-zfs/v3:go-zfs",
+        ],
+        "//conditions:default": [],
+    }),
+)

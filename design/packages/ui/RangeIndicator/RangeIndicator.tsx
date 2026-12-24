@@ -9,10 +9,15 @@ export function RangeIndicator({
   target,
   unit = 'min',
 }: {
+  /** When the last good value came in, in ISO 8601 format. It shows only while `value` is `null`. */
   lastGood: string
+  /** What the value measures. */
   name: string
+  /** The current value, or `null` when it's unknown. The scale runs from 0 to 60. */
   value: number | null
+  /** The unit of the value and the target. */
   unit?: 'min' | 'slots'
+  /** The normal range as two numbers, or one number: an idle limit for `min`, and the demand for `slots`. */
   target?: number | [number, number]
 }) {
   const x = (n: number) => 10 + Math.min(60, Math.max(0, n)) * 5

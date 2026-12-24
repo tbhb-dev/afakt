@@ -55,7 +55,7 @@ Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the 
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
 - [Configuration standard](../configuration.md)

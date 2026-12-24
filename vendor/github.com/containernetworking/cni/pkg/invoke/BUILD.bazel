@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "invoke",
+    srcs = [
+        "args.go",
+        "delegate.go",
+        "exec.go",
+        "find.go",
+        "os_unix.go",
+        "os_windows.go",
+        "raw_exec.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containernetworking/cni/pkg/invoke",
+    importpath = "github.com/containernetworking/cni/pkg/invoke",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containernetworking/cni/pkg/types",
+        "//vendor/github.com/containernetworking/cni/pkg/types/create",
+        "//vendor/github.com/containernetworking/cni/pkg/version",
+    ],
+)

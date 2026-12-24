@@ -6,7 +6,7 @@ x-afakt-id: 01mafn09x3e70rm56pkqh2yyt5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T04:03:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
@@ -22,8 +22,6 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/workflow/activities/create.go
     names: [CreateWorkload, boot]
-  - file: internal/bootstrap/server/workload_darwin.go
-    names: [configureWorkloads]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [reap, Running]
 ---
@@ -42,7 +40,7 @@ Anything that reads the record believes that the workload is ready. Severity is 
 
 ## Cause
 
-The supervisor [crashed](supervisor-crash.md), the guest closed its connection, or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
+The supervisor [crashed](supervisor-crash.md), the guest closed its connection, or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt program picks up such a job yet.
 
 ## Prevention
 
@@ -50,13 +48,13 @@ None.
 
 ## Detection
 
-None until the server next starts. It then logs `workload not adopted: its disks are kept`, with the folder but not the workload's ID.
+None.
 
 ## Handling
 
 ### What afakt does
 
-Nothing at first. At its next start, the server marks the folder so that it's never started again, and keeps the disks. It doesn't correct the record.
+Nothing. The disks stay, and so does the record.
 
 ### What to do
 

@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "images",
+    srcs = ["plugin.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/cri/images",
+    importpath = "github.com/containerd/containerd/v2/plugins/cri/images",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/client",
+        "//vendor/github.com/containerd/containerd/v2/core/metadata",
+        "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+        "//vendor/github.com/containerd/containerd/v2/core/transfer",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/config",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/constants",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/server/images",
+        "//vendor/github.com/containerd/containerd/v2/internal/netpolicy",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services/warning",
+        "//vendor/github.com/containerd/containerd/v2/version",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+    ],
+)

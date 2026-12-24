@@ -6,7 +6,7 @@ x-afakt-id: 01mahxmpxbfgxbdgc1dzh5tjd2
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -20,6 +20,10 @@ x-afakt-code:
     names: [prepare, provider, create]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [Launch, spawn]
+  - file: internal/adapter/outbound/vmprovider/socket.go
+    names: [bind]
+  - file: internal/support/files/files_unix.go
+    names: [OwnedDir]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [files-undeletable.md]
@@ -47,7 +51,7 @@ afakt checks the control socket path and makes its folders private before prepar
 
 ## Detection
 
-`run` reports the underlying file or folder error and returns status 125. When it has printed an ID already, the ID alone doesn't mean the workload started.
+`run` reports the underlying file or folder error and returns status 125. The folder for the control sockets is an exception. If that's the problem, the error says `stopped while booting: the image may lack a tool` and doesn't say which folder. That part comes from reading the code. When it has printed an ID already, the ID alone doesn't mean the workload started.
 
 ## Handling
 
@@ -57,7 +61,7 @@ It aborts the launch. A failure after afakt creates a workload folder can leave 
 
 ### What to do
 
-Check the selected local folders, their permissions, and available space. Correct the cause and try again. Use `list --local` to check whether a partial workload remains.
+Check the selected local folders, their permissions, and available space. Check also the folder `afakt` in the one that `getconf DARWIN_USER_TEMP_DIR` prints. It has to belong to you and have mode `0700`. Correct the cause and try again. Use `list --local` to check whether a partial workload remains.
 
 ### Not built yet
 

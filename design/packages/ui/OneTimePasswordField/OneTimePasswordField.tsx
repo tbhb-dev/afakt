@@ -6,7 +6,10 @@ import '../Controls/Controls.css'
 export function OneTimePasswordField({
   invalid,
   ...props
-}: React.ComponentProps<typeof R.Root> & { invalid?: boolean }) {
+}: Omit<React.ComponentProps<typeof R.Root>, 'children'> & {
+  /** Marks each of the six digits as invalid. */
+  invalid?: boolean
+}) {
   return (
     <R.Root className="rx-row rx-otp" validationType="numeric" {...props}>
       {Array.from({ length: 6 }, (_, i) => (

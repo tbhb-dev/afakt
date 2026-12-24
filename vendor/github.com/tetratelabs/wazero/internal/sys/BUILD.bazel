@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sys",
+    srcs = [
+        "fs.go",
+        "lazy.go",
+        "stdio.go",
+        "sys.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/sys",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/experimental/sys",
+        "//vendor/github.com/tetratelabs/wazero/internal/descriptor",
+        "//vendor/github.com/tetratelabs/wazero/internal/fsapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/platform",
+        "//vendor/github.com/tetratelabs/wazero/internal/sock",
+        "//vendor/github.com/tetratelabs/wazero/internal/sysfs",
+        "//vendor/github.com/tetratelabs/wazero/sys",
+    ],
+)

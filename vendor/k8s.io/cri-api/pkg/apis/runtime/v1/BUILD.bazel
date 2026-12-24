@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "runtime",
+    srcs = [
+        "api.pb.go",
+        "api_grpc.pb.go",
+        "api_json.go",
+        "constants.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/cri-api/pkg/apis/runtime/v1",
+    importpath = "k8s.io/cri-api/pkg/apis/runtime/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)
