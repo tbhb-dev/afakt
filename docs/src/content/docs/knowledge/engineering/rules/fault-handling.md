@@ -46,7 +46,7 @@ Every subsystem of afakt that runs in the server, in a worker, or in a workload 
 | `fault-handling-016` | `must` | Treat missing or old data as unknown, and never as healthy. | A broken check can't hide a fault. | Pull request review |
 | `fault-handling-017` | `must` | Give each process that runs work a detector one level above it that notices when it stops responding. | A dead process can't send its own report. | Pull request review |
 | `fault-handling-018` | `must` | Give each Temporal activity a limit on tries, a total time, and the fault that a timeout stands for. | Temporal tries forever by default, and a timeout doesn't say what's wrong. | Pull request review |
-| `fault-handling-019` | `must` | Give every call that leaves the process a deadline, and pass the caller's deadline on. | A call without an answer doesn't hold up the caller forever. | Pull request review |
+| `fault-handling-019` | `must` | Give every call that leaves the process a deadline, and pass the caller's deadline on. | A call without an answer doesn't hold up the caller forever. | Pull request review and `golangci_lint_test` (`forbidigo`) |
 | `fault-handling-020` | `must` | For a download or a stream, limit the silence, and make the deadline a wide upper limit. | A slow transfer that still moves goes on, and a dead one ends. | Pull request review |
 | `fault-handling-021` | `must` | Limit the number of calls to one dependency that run and wait at once. | A slow dependency can't use up the whole process. | Pull request review |
 | `fault-handling-022` | `must` | Add a [fallback](../architecture/fdir/resilience.md#fallbacks) only if a decision record allows it. | A second way that seldom runs hides the fault, and may not work. | Pull request review |
@@ -82,7 +82,7 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | 016 | A status that nobody set is unknown. The shared test takes the data away and expects unknown. | |
 | 017 | A test fails if a kind of process has no fault with `level-above`. | |
 | 018 | Only the shared code may run an activity, and it needs all three. | If the numbers fit |
-| 019 | A lint rule refuses calls without a context, and clients outside the shared code. | If the number fits |
+| 019 | A lint rule refuses calls without a context (proposed). `golangci_lint_test` refuses code outside the shared code that makes an HTTP client or opens a connection, and the shared HTTP client refuses a request without a deadline. | If the number fits, and calls through a library with a client of its own |
 | 020 | The shared code for transfers has the limit, and a lint rule refuses reading a body without it. | |
 | 021 | A call to a dependency without a limit in the shared code doesn't compile. | If the number fits |
 | 022 | | The whole rule. Code can't show that a second way is a fallback. |
@@ -98,7 +98,8 @@ The checks also have to find code that should use the shared code and doesn't. C
 | Refused | Use instead | Found by |
 | --- | --- | --- |
 | A loop that sleeps, or waits for a timer | `Retry`, `WaitFor`, or a detector | `ast-grep` |
-| A network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
+| An HTTP client or a dialer | `NewHTTPClient`, inside `Call` or `Retry` | `golangci_lint_test` (`forbidigo`), today |
+| Another network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
 | `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
 | `os.RemoveAll` | The code that deletes workloads | `ast-grep` |
 | An error that's only logged, or dropped | `Wrap`, and return it | `ast-grep` |
@@ -118,6 +119,6 @@ This standard has no exceptions.
 
 - [Fault detection, isolation, and recovery](../architecture/fdir/index.md)
 - [Fault management process](../../processes/fault-management/index.md)
-- [Errors and exit codes standard](errors-and-exit-codes.md)
+- [Errors and exit codes standard](../../../../../rules/engineering/errors-and-exit-codes.yaml)
 - [Go service standard](../../../../../rules/engineering/go/service.yaml)
-- [Observability standard](observability.md)
+- [Observability standard](../../../../../rules/engineering/observability.yaml)

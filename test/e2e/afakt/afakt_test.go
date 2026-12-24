@@ -9,7 +9,11 @@ import (
 	"cmp"
 	"context"
 	"embed"
+<<<<<<< HEAD
 	"errors"
+=======
+	"encoding/json"
+>>>>>>> origin/main
 	"io"
 	"net"
 	"os"
@@ -235,7 +239,7 @@ func (s *serviceProcess) start(
 
 	s.ended = ended
 
-	checkHealth(ctx, script, name, entry)
+	checkHealth(ctx, script, name, entry, cmd.Process.Pid)
 }
 
 func checkHealth(
@@ -243,6 +247,7 @@ func checkHealth(
 	script *testscript.TestScript,
 	service string,
 	entry testkit.ServiceLog,
+	pid int,
 ) {
 	if entry.Service != service || entry.Source != "--port" {
 		script.Fatalf("unexpected config %+v", entry)
@@ -258,5 +263,15 @@ func checkHealth(
 	_, err = testkit.Get(ctx, entry.Address, "/healthz")
 	if err != nil {
 		script.Fatalf("%s health: %v", service, err)
+	}
+
+	// The watchdog looks at the process that the answer names.
+	var answer struct {
+		PID int `json:"pid"`
+	}
+
+	err = json.NewDecoder(resp.Body).Decode(&answer)
+	if err != nil || answer.PID != pid {
+		script.Fatalf("%s health: process %d, want %d: %v", service, answer.PID, pid, err)
 	}
 }

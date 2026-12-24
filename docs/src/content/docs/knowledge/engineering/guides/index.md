@@ -15,3 +15,22 @@ The [rules](/knowledge/engineering/rules/) say what to do and how to verify it. 
 
 - [How to check Go code](go.md): which checks read which code, and how to lint only your changed packages.
 - [How to test Go code](go-testing.md): properties, real boundaries, time, and coverage.
+- [How to measure TypeScript bundles](typescript-performance.md): the byte budgets, and how to compare a change with them.
+- [How to avoid repeated work](efficiency.md): code that breaks the efficiency rules, and how to fix it.
+- [How to check telemetry](observability.md): the automatic checks that the observability rules get later.
+
+Dependencies and releases:
+
+- [Dependencies](dependencies.md): which rules apply to which dependency, and what counts as evidence.
+- [Releases and versioning](releases-and-versioning.md): reproducible builds, and the output of `version-check`.
+
+Pages, records, and commits:
+
+- [Commit identity](commit-identity.md): the trailers of an agent's commit, and the program that checks them.
+- [Content types](content-types.md): checks and an index for design documents.
+- [Decision records](decision-records.md): their place, sections, and frontmatter.
+- [Frontmatter reference](frontmatter.md): each field and its values.
+- [Markdown links](markdown-links.md): what the link checks look at.
+- [Page and record relations](relations.md): every relation and its direction.
+- [Required files](required-files.md): the baseline manifest and its checker.
+- [Review severity and finding ids](review-severity.md): how to rate and number a finding.

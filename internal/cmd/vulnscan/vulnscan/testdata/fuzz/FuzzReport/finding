@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"results\":[{\"source\":{\"path\":\"/tree/a\"},\"packages\":[{\"package\":{\"name\":\"stdlib\",\"version\":\"1.22.0\"},\"groups\":[{\"aliases\":[\"CVE-2026-1\",\"GO-2026-1\"]}]}]},{\"source\":{\"path\":\"/tree/b\"},\"packages\":[{\"package\":{\"name\":\"jinja2\",\"version\":\"3.1.6\"}}]}]}")

@@ -30,11 +30,13 @@ const (
 	primary     = "claude-code:primary"
 	location    = "[/api/v1/llm-profiles/" + primary + "]"
 	postProfile = "POST /api/v1/llm-profiles"
-	viewProfile = "GET /api/v1/llm-profiles/"
+	listProfile = "GET /api/v1/llm-profiles"
+	viewProfile = listProfile + "/"
 	created     = "create project_1 claude-code primary " + secretID
 	viewed      = "get project_1 "
 	viewedID    = viewed + profileID
 	notAllowed  = "not-allowed"
+	wrongSecret = `"field":"secret_id"`
 	internal    = `"code":"internal-error"`
 	good        = `{"provider":"claude-code","name":"primary","secret_id":"` + suffix + `"}`
 )
@@ -46,6 +48,16 @@ type fakeProfiles func(ctx context.Context, call string) (llmprofile.View, error
 
 func (f fakeProfiles) Create(ctx context.Context, a, b, c, d string) (llmprofile.View, error) {
 	return f(ctx, strings.Join([]string{"create", a, b, c, d}, " "))
+}
+
+// List has one profile, or none if the view has no state.
+func (f fakeProfiles) List(ctx context.Context, project, id string) ([]llmprofile.View, error) {
+	view, err := f(ctx, "list "+project+" "+id)
+	if view.State == "" {
+		return nil, err
+	}
+
+	return []llmprofile.View{view}, err
 }
 
 func (f fakeProfiles) Get(
@@ -105,12 +117,12 @@ func profileTests() []profileTest {
 		{postProfile, `{"provider":"codex"}`, nil, 400, invalid, ""},
 		{postProfile + "?dry_run=true", good, nil, 400, invalid, ""},
 		{postProfile + "?no-peer", good, nil, 403, notAllowed, ""},
-		{postProfile, strings.Replace(good, "01", "", 1), nil, 400, `"field":"secret_id"`, ""},
+		{postProfile, strings.Replace(good, "01", "", 1), nil, 400, wrongSecret, ""},
 		{postProfile, good, llmprofile.ErrInvalidName, 400, `"field":"name"`, created},
 		{postProfile, good, llmprofile.ErrUnknownProvider, 422, "unknown-provider", created},
 		{postProfile, good, llmprofile.ErrUnknownProvider, 422, `"field":"provider"`, created},
 		{postProfile, good, llmprofile.ErrSecretTypeMismatch, 422, "secret-type-mismatch", created},
-		{postProfile, good, llmprofile.ErrSecretTypeMismatch, 422, `"field":"secret_id"`, created},
+		{postProfile, good, llmprofile.ErrSecretTypeMismatch, 422, wrongSecret, created},
 		{postProfile, good, llmprofile.ErrExists, 409, "profile-exists", created},
 		{postProfile, good, secret.ErrNotFound, 404, "secret-not-found", created},
 		{postProfile, good, errStorage, 500, internal, created},
@@ -175,7 +187,7 @@ func TestLLMProfileAnswers(t *testing.T) {
 			t.Errorf("%+v: got %d %s %s after %q", test, status, got, body, calls)
 		}
 
-		trace := checkAnswer(t, checker, status, strings.TrimSuffix(body, "<nil>"))
+		trace := checkAnswer(t, checker, "LLMProfile", status, strings.TrimSuffix(body, "<nil>"))
 		traces[status] = append(traces[status], trace)
 	}
 
@@ -194,12 +206,75 @@ func TestLLMProfileAnswers(t *testing.T) {
 	}
 }
 
-// checkAnswer holds an answer against its schema, and returns the trace ID.
-func checkAnswer(t *testing.T, checker *wirecheck.Checker, status int, body string) string {
+func TestLLMProfileList(t *testing.T) {
+	t.Parallel()
+
+	const all, one = "list project_1 ", "list project_1 " + secretID
+
+	var (
+		none, view llmprofile.View
+		fails      error
+		calls      string
+	)
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	srv := startProfiles(t, "unix", os.Geteuid(),
+		func(_ context.Context, call string) (llmprofile.View, error) {
+			calls += call
+
+			return view, fails
+		})
+
+	for _, test := range []struct {
+		query  string
+		view   llmprofile.View
+		err    error
+		status int
+		want   string
+		calls  string
+	}{
+		{"", none, nil, 200, `{"profiles":[]}`, all},
+		{"", profileView("codex:not-loaded"), nil, 200, `"state":"not-loaded"`, all},
+		{"?secret_id=", profileView(""), nil, 200, `{"profiles":[{`, all},
+		{"?secret_id=" + secretID, profileView(""), nil, 200, profileID, one},
+		{"?secret_id=" + suffix, profileView(""), nil, 200, profileID, one},
+		{"?secret_id=" + profileID, profileView(""), nil, 400, wrongSecret, ""},
+		{"?secret_id=" + suffix + "&secret_id=" + suffix, profileView(""), nil, 400, invalid, ""},
+		{"?secret_id=&secret_id=", profileView(""), nil, 400, invalid, ""},
+		{"?secret_id=%zz", profileView(""), nil, 400, invalid, ""},
+		{"", none, errStorage, 500, internal, all},
+	} {
+		view, fails, calls = test.view, test.err, ""
+
+		status, _, body := send(srv.dial(t), listProfile+test.query, 0, "")
+		checkAnswer(t, checker, "LLMProfileList", status, strings.TrimSuffix(body, "<nil>"))
+
+		if status != test.status || calls != test.calls || !strings.Contains(body, test.want) {
+			t.Errorf("%+v: got %d %s after %q", test, status, body, calls)
+		}
+	}
+
+	requireOK(t, srv.stop())
+
+	logs := srv.logs.String()
+	if strings.Count(logs, "list LLM profiles") != 1 || strings.Contains(logs, madeUp) {
+		t.Errorf("want one failed list and no cause in the log: %s", logs)
+	}
+}
+
+// checkAnswer holds an answer against the definition of its schema, or against the one
+// for errors, and returns the trace ID.
+func checkAnswer(
+	t *testing.T, checker *wirecheck.Checker, definition string, status int, body string,
+) string {
 	t.Helper()
 
 	failed := status >= http.StatusBadRequest
-	definition := map[bool]string{false: "LLMProfile", true: "Error"}[failed]
+	if failed {
+		definition = "Error"
+	}
 
 	answer, err := wirecheck.Decode[map[string]any](checker, definition, []byte(body))
 	if err != nil || strings.Contains(body, madeUp) ||
@@ -217,7 +292,7 @@ func TestLLMProfilesRefuseOthers(t *testing.T) {
 	for _, srv := range []*server{
 		startProfiles(t, "tcp", os.Geteuid(), nil), startProfiles(t, "unix", os.Geteuid()+1, nil),
 	} {
-		for _, target := range []string{postProfile, viewProfile + primary} {
+		for _, target := range []string{postProfile, listProfile, viewProfile + primary} {
 			status, _, body := send(srv.dial(t), target, 0, "")
 			if status != http.StatusForbidden || !strings.Contains(body, notAllowed) {
 				t.Errorf("%s over %s: got %d %s", target, srv.network, status, body)

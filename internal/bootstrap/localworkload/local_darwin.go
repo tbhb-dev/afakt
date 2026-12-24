@@ -4,6 +4,7 @@
 package localworkload
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -33,6 +34,7 @@ import (
 
 const (
 	workloadLabel = "afakt.workload"
+	answerWait    = time.Minute // How long exec and shell wait for a silent workload.
 
 	// The supervisor stops a command that nothing waits for.
 	stoppedWaiting = "stopped waiting, so the workload stops its command"
@@ -42,7 +44,10 @@ const (
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
 
 // Workloads manages local workloads across command invocations.
-type Workloads struct{}
+type Workloads struct {
+	//exhaustruct:optional
+	answerWait time.Duration // Set only by tests.
+}
 
 // prepare makes the folders and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
@@ -292,11 +297,12 @@ func checkCommand(command []string) error {
 	return nil
 }
 
-// enter finds a live workload whose main process hasn't ended.
+// enter finds a live workload whose main process hasn't ended. It gives a silent
+// one until limit to answer, or until answerWait without a limit.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func enter(ctx context.Context, workloadID string) (port.Guest, error) {
-	guest, err := live(ctx, workloadID)
+func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
+	guest, err := live(ctx, workloadID, cmp.Or(limit, answerWait))
 	if err != nil {
 		return nil, err
 	}
@@ -356,10 +362,11 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	return guest, nil
 }
 
-// live finds a workload that can take a command.
+// live finds a workload that can take a command, and gives a silent one until
+// limit to answer.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func live(ctx context.Context, workloadID string) (port.Guest, error) {
+func live(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
 	guest, err := find(ctx, workloadID)
 	if err != nil {
 		return nil, err
@@ -372,6 +379,11 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 
 	if local.Booting(workloadID) {
 		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	err = vmprovider.Await(ctx, guest, limit)
+	if err != nil {
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	return guest, nil
@@ -434,7 +446,7 @@ func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
-func (Workloads) Exec(
+func (w Workloads) Exec(
 	ctx context.Context,
 	workloadID string,
 	args []string,
@@ -448,7 +460,9 @@ func (Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return enter(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) {
+		return enter(ctx, workloadID, w.answerWait)
+	}
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }

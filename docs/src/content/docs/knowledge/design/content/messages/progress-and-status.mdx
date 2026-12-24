@@ -4,7 +4,7 @@ title: Progress and status
 description: During a read, keep headings visible, mark the region busy and say “Loading approval requests”.
 tags: [design-system, content-engineering]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 Show the subject and field when a value could refer to either of two items. Keep issue phase, Status, Readiness, and PR stage separate. The Readiness value is separate from the refinement outcome `ready`. Capacity or another gate can still prevent launch. Show the blocking gate. This line reports two current fields:
@@ -29,4 +29,4 @@ Use “In progress” at build start. Reserve issue Status “In review” for t
 | Unknown | State the missing evidence and last good observation if available. Block choices that depend on it. |
 | Ended | State the actual outcome (canceled or failed). |
 
-During a read, keep headings visible, mark the region busy and say “Loading approval requests”. For an unfinished check, show “Check pending” with the responsible service and next check. Follow the loading pattern and state and priority.
+During a read, keep headings visible, mark the region busy and say “Loading approval requests”. For an unfinished check, show “Check pending” with the responsible service and next check. Follow [Loading](/knowledge/design/patterns/loading/) and [States and levels](/knowledge/design/patterns/states-and-levels/).

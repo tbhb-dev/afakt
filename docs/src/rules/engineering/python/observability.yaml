@@ -1,0 +1,78 @@
+---
+type: Rules
+title: Python observability
+description: Trace each Python command with allowlisted attributes and a bounded export that never changes the result.
+x-afakt-id: 01mamf04y1e298sytn6jft9ket
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers the traces and attributes of an afakt Python project. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
+x-afakt-rules:
+  python-observability-001:
+    level: must
+    rule: Start one span for each command run, and name it for the command.
+    reason: A trace shows one run as one unit.
+    verification:
+      - method: inspection
+        shows: One span covers the whole run of a command, the entry point starts it, and its name is the path of the command.
+  python-observability-002:
+    level: must
+    rule: Use the shared [attribute naming rules](../observability.yaml).
+    reason: Consistent names let a query span components.
+    verification:
+      - method: inspection
+        shows: Each attribute has its name from the OpenTelemetry semantic conventions, or a lowercase dotted one under `afakt.` where they don't have any, as `observability-007` says.
+  python-observability-003:
+    level: must
+    rule: Set only attributes from an allowlist, and never set a secret, a token, a file body, or an unbounded string.
+    reason: A trace never leaks what a command handles.
+    verification:
+      - method: inspection
+        shows: Attributes get onto a span through one function with a list of allowed names, and no name on the list stands for a secret, a token, the text of a file, or a string without a greatest length.
+  python-observability-004:
+    level: must
+    rule: Bound each exported value by length and each export by size and time.
+    reason: A slow or full collector can't stall the command.
+    verification:
+      - method: inspection
+        shows: The code that creates the exporter states the greatest length of a value, the greatest size of a batch, and how long an export can take.
+  python-observability-005:
+    level: must
+    rule: Keep an export failure from changing the output or the exit code of the command.
+    reason: Telemetry is best effort.
+    verification:
+      - method: inspection
+        shows: Tests run the command with a collector that refuses the connection and with one that never answers, and its output and exit code are the same as in a run that exports nothing.
+  python-observability-006:
+    level: must
+    rule: Load the telemetry code only when export is on.
+    reason: A command that doesn't export doesn't pay for the import.
+    verification:
+      - method: inspection
+        shows: A run without export doesn't load a telemetry module, because the imports are `lazy` or inside the function that turns export on.
+  python-observability-007:
+    level: must
+    rule: Record an error on the span with its exit code and type, and not its message.
+    reason: A message can include a secret.
+    verification:
+      - method: inspection
+        shows: When a run fails, its span gets the exit code and the class of the error, and no call hands it the exception or its text.
+  python-observability-008:
+    level: must
+    rule: Test the attributes a command sets with an in-memory exporter.
+    reason: A test confirms that the allowlist works.
+    verification:
+      - method: inspection
+        shows: A test runs the command with an in-memory exporter and compares every attribute of its span with the expected ones, so that an extra one fails it.
+  python-observability-009:
+    level: should
+    rule: Take the settings for export from the user configuration, and not from an environment variable that the command reads on its own.
+    reason: One place turns export on and off.
+    verification:
+      - method: inspection
+        shows: The settings for export arrive together with the user's other settings, and no telemetry code looks up an environment variable by itself.
+  python-observability-010:
+    level: must
+    rule: Follow the [observability standard](../observability.yaml) for names, units, and resource attributes.
+    reason: One standard sets the names for the Go and Python code.
+    verification:
+      - method: inspection
+        shows: The resource has a `service.name`, and each name and unit in the command's telemetry follows the rules of `observability` that apply to it, such as `observability-006` for the resource and `observability-007` for attributes.

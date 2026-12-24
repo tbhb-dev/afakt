@@ -65,7 +65,7 @@ You don't need this command for the usual refresh of a Codex or Antigravity sign
 
 ```console
 $ afakt secret rotate anthropic-ci --expires 2027-12-31
-Paste the new API key (it stays hidden):
+Paste the new API key (it stays hidden), then press Ctrl+D:
 Checking the key with one short request, which costs about 0.1 cents.
 Rotated anthropic-ci from version 1 to 2.
 It expires on 2027-12-31.
