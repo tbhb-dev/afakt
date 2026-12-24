@@ -5,8 +5,8 @@ description: The terminal closes or afakt is killed, and the command keeps runni
 x-afakt-id: 01mafncqg5ffavp5d88ppb62v8
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: cannot-stop
@@ -24,7 +24,9 @@ x-afakt-code:
   - file: internal/bootstrap/localworkload/exec.go
     names: [interrupt]
   - file: internal/guest/runtime/container_linux.go
-    names: [Execute, Signal]
+    names: [Run, Signal]
+  - file: internal/guest/runtime/exec_linux.go
+    names: [Exec]
 ---
 
 # A running command loses its connection
@@ -33,7 +35,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | None | 2 | 4 | 8, critical | Reproduced | No |
 
-A terminal closes, or something kills `afakt`, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it.
+A terminal closes, or something kills `afakt`, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
 
 ## Effect
 

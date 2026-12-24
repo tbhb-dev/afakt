@@ -195,13 +195,19 @@ cspell_test(
     srcs = ["testdata/vocabulary/bad.md"],
 )
 
-# Vale must report the misspelled base while allowing the check to pass.
+# Vale accepts a possessive, but not of a misspelled word.
 vale_test(
-    name = "vale_possessive_advisory_test",
+    name = "proof_vale_possessive",
     srcs = ["testdata/vocabulary/bad.md"] + glob(["testdata/vocabulary/styles/**"]),
     config = "testdata/vocabulary/vale.ini",
+    tags = PROOF_TAGS,
+)
+
+expect_failure_test(
+    name = "vale_possessive_fails_test",
     # cspell:disable-next-line
-    output_guard = "Renovatte.s.*Vale\\.Spelling",
+    pattern = "Vale.Spelling:.*Renovatte.s",
+    test = ":proof_vale_possessive",
 )
 
 cspell_test(

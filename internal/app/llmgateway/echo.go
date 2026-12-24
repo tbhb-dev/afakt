@@ -8,9 +8,7 @@ package llmgateway
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"io"
-	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -27,15 +25,15 @@ const (
 
 // EchoCheck keeps a credential out of the answers to model requests.
 type EchoCheck struct {
-	log     *slog.Logger
+	reason  string
 	secrets [][]byte
 	longest int
 }
 
 // NewEchoCheck returns a check for every form in which an answer could carry the
 // credential.
-func NewEchoCheck(log *slog.Logger, secrets ...string) *EchoCheck {
-	check := &EchoCheck{log: log, secrets: make([][]byte, 0, len(secrets)), longest: 0}
+func NewEchoCheck(secrets ...string) *EchoCheck {
+	check := &EchoCheck{reason: "", secrets: make([][]byte, 0, len(secrets)), longest: 0}
 	for _, secret := range secrets {
 		check.secrets = append(check.secrets, []byte(secret))
 		check.longest = max(check.longest, len(secret))
@@ -51,11 +49,11 @@ func NewEchoCheck(log *slog.Logger, secrets ...string) *EchoCheck {
 // An answer that's refused before its headers are sent becomes a 502. After
 // that, Relay cuts the answer by panicking with [http.ErrAbortHandler], so that
 // a part of it can't pass for the whole.
-func (c *EchoCheck) Relay(ctx context.Context, writer http.ResponseWriter, resp *http.Response) {
+func (c *EchoCheck) Relay(writer http.ResponseWriter, resp *http.Response) {
 	for _, values := range resp.Header {
 		for _, value := range values {
 			if c.found([]byte(value)) {
-				c.refuseEcho(ctx, writer, "header")
+				c.refuseEcho(writer)
 
 				return
 			}
@@ -67,18 +65,18 @@ func (c *EchoCheck) Relay(ctx context.Context, writer http.ResponseWriter, resp 
 
 	switch {
 	case encoding == "" || encoding == "identity":
-		c.stream(ctx, writer, resp)
+		c.stream(writer, resp)
 	case strings.EqualFold(strings.TrimSpace(mediaType), "text/event-stream"):
-		c.refuse(ctx, writer, "compressed-stream",
+		c.refuse(writer, "compressed-stream",
 			"a compressed stream can't be checked as it arrives: "+compressionOff)
 	default:
-		c.hold(ctx, writer, resp, encoding)
+		c.hold(writer, resp, encoding)
 	}
 }
 
 // stream sends an uncompressed body as it arrives. It holds back only an end
 // that could be the start of the credential, until the next read decides it.
-func (c *EchoCheck) stream(ctx context.Context, writer http.ResponseWriter, resp *http.Response) {
+func (c *EchoCheck) stream(writer http.ResponseWriter, resp *http.Response) {
 	out := http.NewResponseController(writer)
 	sendHead(writer, resp)
 	abortOn(out.Flush())
@@ -91,7 +89,8 @@ func (c *EchoCheck) stream(ctx context.Context, writer http.ResponseWriter, resp
 		data := buf[:held+n]
 
 		if c.found(data) {
-			c.warn(ctx, "credential-echo", "body")
+			c.reason = credentialEcho
+
 			panic(http.ErrAbortHandler)
 		}
 
@@ -119,14 +118,13 @@ func (c *EchoCheck) stream(ctx context.Context, writer http.ResponseWriter, resp
 // hold reads a compressed body whole, and sends it unchanged after what it
 // decodes to has been checked.
 func (c *EchoCheck) hold(
-	ctx context.Context,
 	writer http.ResponseWriter,
 	resp *http.Response,
 	encoding string,
 ) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, heldLimit+1))
 	if err != nil || len(body) > heldLimit || encoding != "gzip" {
-		c.refuseUnscannable(ctx, writer)
+		c.refuseUnscannable(writer)
 
 		return
 	}
@@ -140,9 +138,9 @@ func (c *EchoCheck) hold(
 
 	switch {
 	case found:
-		c.refuseEcho(ctx, writer, "body")
+		c.refuseEcho(writer)
 	case !whole:
-		c.refuseUnscannable(ctx, writer)
+		c.refuseUnscannable(writer)
 	default:
 		sendHead(writer, resp)
 		_, writeErr := writer.Write(body)
@@ -194,24 +192,21 @@ func (c *EchoCheck) partial(data []byte) int {
 	return longest
 }
 
-func (c *EchoCheck) warn(ctx context.Context, reason, place string) {
-	c.log.WarnContext(ctx, "model answer stopped", "reason", reason, "place", place)
+func (c *EchoCheck) refuseEcho(writer http.ResponseWriter) {
+	c.reason = credentialEcho
+	refusal(http.StatusBadGateway, credentialEcho, "the answer held the credential", nil).
+		Write(writer)
 }
 
-func (c *EchoCheck) refuseEcho(ctx context.Context, writer http.ResponseWriter, place string) {
-	c.warn(ctx, "credential-echo", place)
-	http.Error(writer, "credential-echo: the answer held the credential", http.StatusBadGateway)
-}
-
-func (c *EchoCheck) refuseUnscannable(ctx context.Context, writer http.ResponseWriter) {
+func (c *EchoCheck) refuseUnscannable(writer http.ResponseWriter) {
 	const message = "the provider's compressed answer couldn't be checked: " + compressionOff
 
-	c.refuse(ctx, writer, "response-unscannable", message)
+	c.refuse(writer, "response-unscannable", message)
 }
 
-func (c *EchoCheck) refuse(ctx context.Context, writer http.ResponseWriter, reason, text string) {
-	c.warn(ctx, reason, "body")
-	http.Error(writer, reason+": "+text, http.StatusBadGateway)
+func (c *EchoCheck) refuse(writer http.ResponseWriter, reason, text string) {
+	c.reason = reason
+	refusal(http.StatusBadGateway, reason, text, nil).Write(writer)
 }
 
 func sendHead(writer http.ResponseWriter, resp *http.Response) {

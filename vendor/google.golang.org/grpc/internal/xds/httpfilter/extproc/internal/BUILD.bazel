@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["internal.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/httpfilter/extproc/internal",
+    importpath = "google.golang.org/grpc/internal/xds/httpfilter/extproc/internal",
+    visibility = ["//vendor/google.golang.org/grpc/internal/xds/httpfilter/extproc:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/internal/xds/grpcservice",
+    ],
+)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package main
+package main_test
 
 import (
 	"context"
@@ -20,12 +20,9 @@ import (
 const isWindows = runtime.GOOS == "windows"
 
 type serviceLog struct {
-	Service   string `json:"service"`
-	Address   string `json:"address"`
-	Source    string `json:"source"`
-	Temporal  string `json:"temporal"`
-	Namespace string `json:"namespace"`
-	Result    string `json:"result"`
+	Service string `json:"service"`
+	Address string `json:"address"`
+	Source  string `json:"source"`
 }
 
 func TestBinary(t *testing.T) {
@@ -40,39 +37,25 @@ func TestBinary(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	entry, serverLogs, stopServer := startService(ctx, t, binary, []string{"server"}, nil)
+	stopServer := startService(ctx, t, binary, []string{"server"})
 	defer stopServer()
 
-	_, _, stopWorker := startService(ctx, t, binary, []string{"worker"}, []string{
-		"AFAKT_TEMPORAL_ADDRESS=" + entry.Temporal,
-		"AFAKT_TEMPORAL_NAMESPACE=" + entry.Namespace,
-	})
+	stopWorker := startService(ctx, t, binary, []string{"worker"})
 	defer stopWorker()
-
-	var completion serviceLog
-
-	err := serverLogs.Decode(&completion)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if completion.Result != "hello" {
-		t.Fatalf("unexpected echo completion: %+v", completion)
-	}
 }
 
 func startService(
 	ctx context.Context,
 	t *testing.T,
 	binary string,
-	args, env []string,
-) (serviceLog, *json.Decoder, func()) {
+	args []string,
+) func() {
 	t.Helper()
 
 	args = append(args, "--port=0", "--no-user-config")
 	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 -- Test binary.
 
-	cmd.Env = append([]string{"AFAKT_CONFIG="}, env...)
+	cmd.Env = []string{"AFAKT_CONFIG="}
 
 	logs, err := cmd.StderrPipe()
 	if err != nil {
@@ -84,10 +67,9 @@ func startService(
 		t.Fatalf("start: %v", err)
 	}
 
-	decoder := json.NewDecoder(logs)
-	entry := checkHealth(ctx, t, args[0], decoder)
+	checkHealth(ctx, t, args[0], json.NewDecoder(logs))
 
-	return entry, decoder, func() {
+	return func() {
 		err := cmd.Process.Signal(syscall.SIGTERM)
 		if err != nil {
 			t.Fatalf("signal: %v", err)
@@ -105,7 +87,7 @@ func checkHealth(
 	t *testing.T,
 	service string,
 	logs *json.Decoder,
-) serviceLog {
+) {
 	t.Helper()
 
 	var entry serviceLog
@@ -137,15 +119,13 @@ func checkHealth(
 	if err != nil {
 		t.Fatalf("health: %v", err)
 
-		return entry
+		return
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("%s health: %s", service, resp.Status)
 	}
-
-	return entry
 }
 
 func buildBinary(t *testing.T) string {

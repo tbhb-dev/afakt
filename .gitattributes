@@ -17,14 +17,14 @@ rules/**/workspace.json -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.svg -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.png binary linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/workspace.json -text linguist-generated
+internal/cmd/afaktup/afaktup/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/guest/rpc/testdata/*.bin binary
 vendor/** -text linguist-vendored
 
 # `af pr size` skips paths with -pr-size.
-docs/src/content/docs/knowledge/engineering/architecture/** -pr-size
-docs/src/content/docs/knowledge/rfcs/** -pr-size
+docs/src/** -pr-size
 third_party/** -pr-size
 **/testdata/** -pr-size
 **/fixtures/** -pr-size

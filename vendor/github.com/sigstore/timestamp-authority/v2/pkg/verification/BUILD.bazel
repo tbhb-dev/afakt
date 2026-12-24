@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "verification",
+    srcs = [
+        "verify.go",
+        "verify_request.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/timestamp-authority/v2/pkg/verification",
+    importpath = "github.com/sigstore/timestamp-authority/v2/pkg/verification",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/digitorus/pkcs7",
+        "//vendor/github.com/digitorus/timestamp",
+        "//vendor/github.com/pkg/errors",
+        "//vendor/github.com/sigstore/timestamp-authority/v2/pkg/x509",
+    ],
+)

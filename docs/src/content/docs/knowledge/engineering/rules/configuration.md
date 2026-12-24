@@ -6,7 +6,7 @@ title: Configuration standard
 description: Configuration layers, their permissions, and how the tool reports where a setting came from.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -100,7 +100,7 @@ For a key binding, uppercase the key, replace dots with underscores, and add the
 
 A key binding supplies a setting. A loader control guides file or path selection. A command override applies to a command without a file key. A run environment entry passes from afakt to a workload or build and never supplies process configuration.
 
-A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. The link key requires a file. The GitHub webhook accepts a file path or a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. The host selects the adapter. The first adapter uses the operating system's keychain.
+A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. The GitHub webhook accepts a file path or a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. The host selects the adapter. The first adapter uses the operating system's keychain.
 
 For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TOKEN` for the token. Each variable wins over the corresponding value in the selected context. The server uses the `AFAKT_SERVER_*` bindings for its own settings. Discovery ignores `GIT_COMMON_DIR`, `GIT_DIR`, and `GIT_WORK_TREE` under `configuration-012`.
 
@@ -113,25 +113,18 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `AFAKT_OUTPUT` | `AFAKT_OUTPUT` | Key binding | Client | `output` | No |
 | – | `AFAKT_PAGER` | Key binding | Client | `pager` | No |
 | – | `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` | No |
-| – | `AFAKT_SERVER_GATEWAY_ADDRESS` | Key binding | Server | `server.gateway_address` | No |
 | – | `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` | No |
 | `AFAKT_SERVER_PORT` | `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` | No |
-| – | `AFAKT_SERVER_PREVIEW_ADDRESS` | Key binding | Server | `server.preview_address` | No |
 | – | `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` | No |
 | – | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` | No |
 | `AFAKT_TEMPORAL_ADDRESS` | `AFAKT_TEMPORAL_ADDRESS` | Key binding | Server and worker | `temporal.address` | No |
 | `AFAKT_TEMPORAL_NAMESPACE` | `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` | No |
 | `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` | No |
 | `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` | No |
+| `AFAKT_POSTGRES_DIRECT_URL` | `AFAKT_POSTGRES_DIRECT_URL` | Key binding | Server | `postgres.direct_url` | No |
 | `AFAKT_NATS_CREDENTIALS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
 | `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |
 | `AFAKT_STORAGE_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
-| `AFAKT_LINK_STUB` | `AFAKT_LINK_STUB` | Key binding | Server | `link.stub` for development only | No |
-| – | `AFAKT_LINK_LISTEN` | Key binding | Server | `link.listen` | No |
-| `AFAKT_LINK_ADDRESS` | `AFAKT_LINK_ADDRESS` | Key binding | Worker | `link.address` | No |
-| `AFAKT_LINK_CA` | `AFAKT_LINK_CA` | Key binding | Server and worker | `link.ca` | No |
-| `AFAKT_LINK_CERT` | `AFAKT_LINK_CERTIFICATE` | Key binding | Server and worker | `link.certificate` | No |
-| `AFAKT_LINK_KEY` | `AFAKT_LINK_KEY_FILE` | Key binding | Server and worker | `link.key` | No |
 | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
 | `AFAKT_CONFIG` | `AFAKT_CONFIG` | Loader control | Loader | Replacement file | No |
 | `AFAKT_NO_USER_CONFIG` | `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files | No |

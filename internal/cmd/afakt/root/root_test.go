@@ -26,12 +26,21 @@ const (
 	noUserConfigEnv = "AFAKT_NO_USER_CONFIG"
 )
 
+func TestPages(t *testing.T) {
+	t.Parallel()
+
+	var deps factory.Factory
+
+	cmdutiltest.CheckPages(t, root.NewCmdRoot(deps),
+		"../../../../docs/src/content/docs/manual/reference/commands/afakt")
+}
+
 func TestDiagnostics(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "config.toml")
 
-	err := os.WriteFile(path, []byte("[server]\npreview_address='[::]:0'"), 0o600)
+	err := os.WriteFile(path, []byte("[server]\napi_address='::'"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}

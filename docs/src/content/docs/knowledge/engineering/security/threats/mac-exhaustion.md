@@ -6,7 +6,7 @@ sidebar:
 description: "Workloads use up the processors, memory or disk space of the Mac."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-24"
 x-afakt-id: 01mafc4gsnexyrw3m91cddywp7
 x-afakt-label: R6
 x-afakt-threat-severity: low
@@ -18,6 +18,10 @@ x-afakt-relations:
   carried-out-by:
     - ../actors/hostile-guest-code.md
     - ../actors/runaway-program.md
+x-afakt-values:
+  - text: 50 GB
+    file: internal/adapter/outbound/imagecache/cache.go
+    code: "Limit = 50_000_000_000"
 ---
 
 # Mac exhausted by workloads (R6)
@@ -32,12 +36,12 @@ A program in a guest runs all its processors and fills its memory and disks. Or 
 
 ## Controls
 
-Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md)).
+Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md)). When the image cache is over 50 GB, `create` and `run` delete what no workload used for the longest time.
 
 ## Residual
 
-afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down, even if its main process has ended. `list` shows each workload and its state.
+afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down, even if its main process has ended. `run --rm` deletes its own workload when the command ends. `list` shows each workload and its state.
 
-The image cache grows with each new image, because afakt doesn't delete old ones.
+The image cache can stay over 50 GB, because afakt keeps the images of each running or stopped workload. It also skips the cleanup while another `create` or `run` downloads.
 
-While a guest boots, the supervisor collects a list of its open ports. A hostile image can't grow that list without limit, because the boot fails after 128 port events, or if the ports don't settle within 5 seconds.
+While a guest boots, the supervisor collects a list of its open ports. A hostile image can't grow that list without limit, because the boot fails at a [limit on port events](../controls/guest-message-limits.md), or if the ports don't settle in time.

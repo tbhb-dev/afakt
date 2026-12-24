@@ -20,6 +20,16 @@ import pagefindGuard from "./src/pagefind-guard.mjs"
 import writeSearchIndex from "./src/pagefind-index.mjs"
 import scopeDesignCss from "./src/scope-design-css.mjs"
 
+const terms = {
+  name: "terms",
+  hooks: {
+    "config:setup"({ config, updateConfig, addRouteMiddleware }) {
+      updateConfig({ components: { ...config.components, MarkdownContent: "./src/components/TermContent.astro" } })
+      addRouteMiddleware({ entrypoint: "./src/terms/middleware.ts", order: "post" })
+    },
+  },
+}
+
 export default {
   // Keep Starlight’s shared stylesheet linked on every built page.
   vite: {
@@ -36,7 +46,7 @@ export default {
     pagination: false,
     routeMiddleware: "./src/design-tabs.ts",
     plugins: [
-      frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, sidebar,
+      frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, sidebar, terms,
       asMarkdown({ origin: ORIGIN, registry }),
     ],
   }))],

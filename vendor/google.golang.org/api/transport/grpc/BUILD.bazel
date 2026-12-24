@@ -18,6 +18,7 @@ vendored_library(
         "//vendor/cloud.google.com/go/compute/metadata",
         "//vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc",
         "//vendor/golang.org/x/oauth2",
+        "//vendor/golang.org/x/oauth2/google",
         "//vendor/golang.org/x/time/rate",
         "//vendor/google.golang.org/api/internal",
         "//vendor/google.golang.org/api/option",

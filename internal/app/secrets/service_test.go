@@ -65,9 +65,20 @@ func (d *database) HasSecretCreation(_ context.Context, id string) (bool, error)
 }
 
 // lock is the server's hold on the database.
-type lock struct{ err error }
+type lock struct {
+	err   error
+	after int // Fail once Held has been called this many times (when > 0).
+	calls int
+}
 
-func (l *lock) Held(context.Context) error { return l.err }
+func (l *lock) Held(context.Context) error {
+	l.calls++
+	if l.after > 0 && l.calls > l.after {
+		return port.ErrServerLockLost
+	}
+
+	return l.err
+}
 
 func (*lock) Release() error { return nil }
 
@@ -274,6 +285,9 @@ func TestLostLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The lock can go between Recover's list and its delete.
+	fix.lock.after = fix.lock.calls + 1
+	lateErr := fix.service.Recover(t.Context())
 	fix.lock.err = port.ErrServerLockLost
 
 	grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
@@ -284,7 +298,7 @@ func TestLostLock(t *testing.T) {
 	_, createErr := fix.add(t, secret.ClaudeCodeOAuthToken)
 	recoverErr := fix.service.Recover(t.Context())
 
-	for _, err := range []error{createErr, recoverErr} {
+	for _, err := range []error{lateErr, createErr, recoverErr} {
 		if !errors.Is(err, port.ErrServerLockLost) {
 			t.Error(err)
 		}
@@ -309,8 +323,13 @@ func TestCreateRefusesItsInput(t *testing.T) {
 	_, emptyErr := fix.service.Create(t.Context(), "user", record, nil)
 	_, typeErr := fix.add(t, "password")
 
-	if !errors.Is(emptyErr, secrets.ErrEmptyValue) || !errors.Is(typeErr, secrets.ErrUnknownType) {
-		t.Errorf("%v, %v", emptyErr, typeErr)
+	small := secretstoretest.NewFake(len(madeUpValue) - 1)
+	fix.service = secrets.New(fix.database, small, fix.database, fix.lock, slog.Default(), "d1")
+	_, sizeErr := fix.add(t, secret.ClaudeCodeOAuthToken)
+
+	if !errors.Is(emptyErr, secrets.ErrEmptyValue) || !errors.Is(typeErr, secrets.ErrUnknownType) ||
+		!errors.Is(sizeErr, port.ErrSecretTooLarge) {
+		t.Errorf("%v, %v, %v", emptyErr, typeErr, sizeErr)
 	}
 
 	if len(fix.database.entries) != 0 {

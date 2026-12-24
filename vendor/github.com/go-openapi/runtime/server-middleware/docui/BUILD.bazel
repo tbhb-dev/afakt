@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "docui",
+    srcs = [
+        "doc.go",
+        "options.go",
+        "rapidoc.go",
+        "redoc.go",
+        "render.go",
+        "spec.go",
+        "swaggerui.go",
+        "swaggerui_oauth2.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/server-middleware/docui",
+    importpath = "github.com/go-openapi/runtime/server-middleware/docui",
+    visibility = ["//visibility:public"],
+)

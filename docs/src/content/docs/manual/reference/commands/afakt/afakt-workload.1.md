@@ -120,7 +120,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : Supervisor logs.
 
 `~/Library/Caches/dev.afakt/`
-: Downloaded images, and under `images/` the read-only disk of each container image.
+: Downloaded images, and under `images/` the read-only disk of each container image. [`create`](afakt-workload-create.1.md) and `run` keep this folder under 50 GB.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.

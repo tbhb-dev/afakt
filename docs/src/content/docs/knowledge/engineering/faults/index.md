@@ -14,9 +14,9 @@ updated: "2026-12-23"
 
 A fault is a known failure condition, such as a full disk or a database that's down. It isn't necessarily a defect, and afakt may not handle it yet. Each fault has a page that says what harm it does, what afakt does about it today, and what to do when it happens.
 
-The response is [what afakt does today](../../processes/fault-management/fault-pages.md#responses). The criticality is [how severe the fault is times how probable it is](../../processes/fault-management/fault-pages.md#scores), from 1 to 16. Each list groups the faults by the worst outcome that they lead to, with the most critical first.
+The response is [what afakt does today](../../processes/fault-management/fault-pages.md#responses). The criticality is [severity times probability](../../processes/fault-management/fault-pages.md#scores), from 1 to 16. Each list groups the faults by the worst outcome that they lead to, with the most critical first.
 
-These pages describe afakt at commit `4b23707b`. They cover the server and the workloads on a Mac, including those that a worker creates. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../security/threat-model/index.md).
+The original analysis at `4b23707b` covers the server and the workloads on a Mac, including those that a worker creates. A later analysis covers `workload run` at `dbb7db75`. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../security/threat-model/index.md).
 
 Nobody has used most of afakt for real work yet, which makes most of the probabilities a guess.
 
@@ -24,6 +24,7 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 
 | Fault | Area | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
+| [The run command loses its connection](run-client-disconnects.md) | Workloads | Stop | 16, critical | Stand in |
 | [The Mac restarts while workloads are running](mac-restarts.md) | Workloads | Fail | 12, critical | Stand in |
 | [A workload's guest stops answering](guest-stops-answering.md) | Workloads | Stop | 8, critical | No |
 | [A workload's supervisor crashes](supervisor-crash.md) | Workloads | Fail | 8, critical | Stand in |
@@ -54,6 +55,7 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | [A workload fails to start](guest-boot-fails.md) | Workloads | Fail | 4 | Stand in |
 | [The image download is too slow](image-download-slow.md) | Workloads | Recover | 4 | Stand in |
 | [The image registry doesn't answer](image-registry-unreachable.md) | Workloads | Fail | 4 | Stand in |
+| [A workload's folders are unavailable](workload-folder-unwritable.md) | Workloads | Fail | 4 | No |
 | [Something damages the blank workspace disk](workspace-template-damaged.md) | Workloads | Fail | 2 | Stand in |
 | [Something damages the saved image](cached-image-damaged.md) | Workloads | Recover | 1 | Stand in |
 
@@ -66,6 +68,8 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | [A workload's container service stops](container-service-stops.md) | Workloads | Fail | 6, critical | No |
 | [A workload's supervisor stops answering](supervisor-hangs.md) | Workloads | None | 4 | Stand in |
 | [A workload's workspace fills up](workspace-full.md) | Workloads | None | 4 | No |
+| [The reader of a main process's output stalls](run-output-blocked.md) | Workloads | None | 4 | No |
+| [A main process's output stream ends early](main-output-stream-breaks.md) | Workloads | Retry | 2 | Stand in |
 
 ## afakt gives a wrong answer
 
@@ -79,7 +83,7 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 
 | Fault | Area | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [Someone leaves a workload running](workload-left-running.md) | Workloads | None | 2 | No |
+| [Someone leaves a workload running](workload-left-running.md) | Workloads | None | 4 | No |
 | [Something ends a create partway](create-interrupted.md) | Workloads | None | 2 | No |
 | [afakt can't delete a workload's files](files-undeletable.md) | Workloads | None | 1 | No |
 

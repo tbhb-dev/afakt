@@ -9,7 +9,10 @@ repo_files()
 go_library(
     name = "cmdutiltest",
     testonly = True,
-    srcs = ["tree.go"],
+    srcs = [
+        "pages.go",
+        "tree.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest",
     visibility = ["//:__subpackages__"],
     deps = ["//vendor/github.com/spf13/cobra"],

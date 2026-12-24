@@ -44,7 +44,7 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 // go-cli-007 allows one or two nouns followed by a verb. Keep the
 // vocabulary explicit so adding a word requires reviewing its role.
 const (
-	noun = "(config|pr|server|worker|workload)"
+	noun = "(config|kb|pr|server|worker|workload)"
 	verb = "(check|show|start|healthcheck|create|run|exec|delete|shell|list|view|size|coverage)"
 )
 
@@ -70,7 +70,7 @@ func checkShape(full string, runnable bool, report func(string, ...any)) {
 	// Roots handle help and flags. Both binaries expose build metadata
 	// through a standalone version command.
 	switch full {
-	case "af", "afakt", "af version", "afakt version":
+	case "af", "afakt", "afaktup", "af version", "afakt version", "afaktup version":
 		return
 	case "afakt server", "afakt worker":
 		// go-cli-007 exception: installed units and images use these start aliases.

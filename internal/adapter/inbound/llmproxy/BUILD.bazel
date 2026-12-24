@@ -12,7 +12,9 @@ go_library(
         "ca.go",
         "doc.go",
         "errors.go",
+        "proxy.go",
         "serve.go",
+        "tunnel.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy",
     visibility = ["//:__subpackages__"],
@@ -27,6 +29,7 @@ go_test(
     srcs = [
         "ca_test.go",
         "export_test.go",
+        "proxy_test.go",
         "serve_test.go",
     ],
     embed = [":llmproxy"],

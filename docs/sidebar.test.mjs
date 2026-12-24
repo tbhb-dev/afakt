@@ -5,9 +5,9 @@
 // sidebar. A section is a directory under src/content/docs that holds pages
 // of its own; a directory that only groups other sections is exempt.
 // Design components collapse into one sidebar link for all their tabs.
-// A program's manual pages open with the program's own page, such as afakt.1.md.
+// Manual pages can start with a program or subcommand page.
 
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { parse } from "yaml"
 import { SECTIONS, TABS } from "./src/design-tabs.ts"
@@ -27,8 +27,12 @@ function isComponent(dir, pages) {
 function check(dir) {
   const entries = readdirSync(dir, { withFileTypes: true })
   const pages = entries.filter(e => e.isFile() && page.test(e.name))
-  const manual = pages.some(e => e.name === `${basename(dir)}.1.md`)
-  if (dir !== root && pages.length > 0 && !manual && !isComponent(dir, pages)) {
+  const manual = pages.some(e => e.name === `${basename(dir)}.1.md` ||
+    (e.name.startsWith(`${basename(dir)}-`) && e.name.endsWith(".1.md")))
+  const config = join(dir, "_sidebar.yaml")
+  const custom = existsSync(config) && parse(readFileSync(config, "utf8"))?.link === true &&
+    existsSync(join(dir.replace("/content/docs", "/pages"), "index.astro"))
+  if (dir !== root && pages.length > 0 && !manual && !custom && !isComponent(dir, pages)) {
     const index = pages.find(e => /^index\.mdx?$/.test(e.name))
     if (!index) {
       // The two CLI rules form a group without a separate overview page.

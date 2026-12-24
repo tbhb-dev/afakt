@@ -134,9 +134,7 @@ func TestRawGuests(t *testing.T) {
 		send []byte
 		want string
 	}{
-		"rapid reset": {each(100, func(s uint32) []byte {
-			return append(request(endHeaders, s), frame(reset, 0, s, []byte{0, 0, 0, 8})...)
-		}), "64 RST_STREAM"},
+		"rapid reset":   {append(open, repeat(1100, cancel)...), "1056 RST_STREAM"},
 		"stream starts": {each(600, func(s uint32) []byte { return request(endHeaders|endStream, s) }), "512 HEADERS"},
 		"empty DATA":    {append(open, repeat(5000, frame(data, 0, 1, nil))...), counted},
 		"DATA of only padding": {

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "roles",
+    srcs = ["roles.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/theupdateframework/go-tuf/internal/roles",
+    importpath = "github.com/theupdateframework/go-tuf/internal/roles",
+    visibility = ["//vendor/github.com/theupdateframework/go-tuf:__subpackages__"],
+)

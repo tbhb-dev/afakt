@@ -104,8 +104,17 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 		kind = "request_too_large"
 	}
 
+	if r.Status >= http.StatusInternalServerError {
+		kind = "api_error"
+	}
+
 	writer.Header().Set("Content-Type", "application/json")
-	writer.Header().Set("Afakt-Gateway-Error", r.Code)
+	writer.Header().Set(gatewayError, r.Code)
+
+	if r.Code == credentialEcho {
+		writer.Header().Set("X-Should-Retry", "false")
+	}
+
 	writer.WriteHeader(r.Status)
 
 	// A failed write means the harness is gone, and nobody is left to tell.

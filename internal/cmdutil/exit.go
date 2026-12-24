@@ -74,6 +74,12 @@ type FindingsError struct{}
 
 func (*FindingsError) Error() string { return "the check found errors" }
 
+// UpdateAvailableError reports a completed check that found a newer release.
+// An update isn't a failure, so Exit writes nothing to standard error.
+type UpdateAvailableError struct{}
+
+func (*UpdateAvailableError) Error() string { return "update available" }
+
 // ExitError passes through a child's status only when command help documents it.
 type ExitError struct{ ExitCode int }
 
@@ -113,6 +119,10 @@ func hint(err error) string {
 func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	if err == nil {
 		return 0
+	}
+
+	if _, ok := errors.AsType[*UpdateAvailableError](err); ok {
+		return exitUpdate
 	}
 
 	if read, ok := errors.AsType[*ModeError](err); ok {
@@ -169,6 +179,7 @@ const (
 	exitRefused     = 3
 	exitCredentials = 4
 	exitChanged     = 75
+	exitUpdate      = 100
 	exitTool        = 125
 )
 

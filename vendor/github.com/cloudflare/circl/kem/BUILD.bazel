@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "kem",
+    srcs = ["kem.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/kem",
+    importpath = "github.com/cloudflare/circl/kem",
+    visibility = ["//visibility:public"],
+)

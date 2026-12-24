@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xml",
+    srcs = [
+        "element_name.go",
+        "error.go",
+        "extract.go",
+        "shape_deserializer.go",
+        "shape_serializer.go",
+        "writer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/transport/http/protocol/internal/xml",
+    importpath = "github.com/aws/smithy-go/transport/http/protocol/internal/xml",
+    visibility = ["//vendor/github.com/aws/smithy-go/transport/http/protocol:__subpackages__"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go",
+        "//vendor/github.com/aws/smithy-go/document",
+        "//vendor/github.com/aws/smithy-go/internal/serde",
+        "//vendor/github.com/aws/smithy-go/time",
+        "//vendor/github.com/aws/smithy-go/traits",
+    ],
+)

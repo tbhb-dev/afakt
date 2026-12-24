@@ -6,7 +6,7 @@ sidebar:
 description: What local workloads are for, who uses them, the data they handle, and the risks accepted.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 # Phase 1: Business context
@@ -44,7 +44,7 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 
 ## Assumptions
 
-The model rests on [seven assumptions](../assumptions/index.md).
+The model rests on [six assumptions](../assumptions/index.md).
 
 ---
 

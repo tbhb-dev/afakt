@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-minisign",
+    srcs = ["minisign.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jedisct1/go-minisign",
+    importpath = "github.com/jedisct1/go-minisign",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/crypto/blake2b",
+        "//vendor/golang.org/x/crypto/ed25519",
+    ],
+)
