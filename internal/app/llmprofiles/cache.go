@@ -5,6 +5,7 @@ package llmprofiles
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"sync"
@@ -21,6 +22,10 @@ const loadLimit = 2 * time.Minute
 // failurePause is how long a failed load answers for its secret. Without it, each
 // request of a guest could open another prompt and write another audit record.
 const failurePause = time.Minute
+
+// ErrLoadPaused marks the error of a failed load that answers until its pause is
+// over. A new version of the secret ends the pause at once.
+var ErrLoadPaused = errors.New("secret load paused")
 
 type loadKey struct {
 	secretID string
@@ -136,6 +141,7 @@ func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetch
 
 	if running.err != nil {
 		running.failed = time.Now()
+		running.err = fmt.Errorf("%w: %w", ErrLoadPaused, running.err)
 
 		return
 	}

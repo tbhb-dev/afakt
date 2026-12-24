@@ -4,6 +4,7 @@
 package llmgateway
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -49,6 +50,15 @@ type Binding struct {
 	Profile llmprofile.Ref
 }
 
+// profile is empty for a name that didn't parse.
+func (b Binding) profile() string {
+	if b.Profile.Provider == "" {
+		return ""
+	}
+
+	return b.Profile.String()
+}
+
 // Forward reads the harness's request from message, sends it with token in place
 // of the harness's credential, and answers writer. It refuses a profile of another
 // provider than Claude Code, because each request goes to Anthropic.
@@ -62,24 +72,36 @@ func (f *Forwarder) Forward(
 	token string, binding Binding,
 ) {
 	f.answer(ctx, writer, message, binding, func(out *callerWriter) *RefusalError {
-		if binding.Profile.Provider != llmprofile.ClaudeCode {
-			return finalRefusal(http.StatusForbidden, "provider-unsupported",
-				"the LLM gateway can't send requests for this profile's provider yet")
+		reply := checkProvider(binding.Profile)
+		if reply != nil {
+			return reply
 		}
 
-		return f.forward(ctx, out, message, token, binding.Scope)
+		return f.forward(ctx, out, message, token)
 	})
 }
 
+// checkProvider refuses a profile whose secret isn't for Anthropic.
+func checkProvider(profile llmprofile.Ref) *RefusalError {
+	if profile.Provider == llmprofile.ClaudeCode {
+		return nil
+	}
+
+	return finalRefusal(http.StatusForbidden, "provider-unsupported",
+		"the LLM gateway can't send requests for this profile's provider yet")
+}
+
 // answer runs handle, which answers the request or returns a refusal, and writes
-// the request's log line. Before it writes a refusal, it reads the rest of message,
-// because a client that still uploads would lose the answer.
+// the request's log line. Handle can complete the binding in out. Before answer
+// writes a refusal, it reads the rest of message, because a client that still
+// uploads would lose the answer.
 func (f *Forwarder) answer(
 	ctx context.Context, writer http.ResponseWriter, message io.Reader, binding Binding,
 	handle func(out *callerWriter) *RefusalError,
 ) {
 	out := &callerWriter{ //nolint:exhaustruct_v5 // Nothing is over or closed yet.
 		ResponseWriter: writer, control: http.NewResponseController(writer), started: time.Now(),
+		binding: binding,
 	}
 
 	stop := context.AfterFunc(ctx, out.cut)
@@ -89,7 +111,7 @@ func (f *Forwarder) answer(
 	defer func() {
 		stop()
 		out.close()
-		out.record(ctx, f.log, binding, complete)
+		out.record(ctx, f.log, complete)
 	}()
 
 	out.limit(out.control.SetReadDeadline, requestTimeout)
@@ -113,9 +135,9 @@ func (f *Forwarder) answer(
 // forward sends the request on and streams the answer, or returns a refusal. The
 // caller has set the read deadline.
 func (f *Forwarder) forward(
-	ctx context.Context, out *callerWriter, message io.Reader, token string, scope port.ModelScope,
+	ctx context.Context, out *callerWriter, message io.Reader, token string,
 ) *RefusalError {
-	reserve, release := f.memory.open(scope.WorkloadID)
+	reserve, release := f.memory.open(out.binding.Scope.WorkloadID)
 	defer release()
 
 	request, err := Rebuild(message, token, reserve)
@@ -132,7 +154,7 @@ func (f *Forwarder) forward(
 	out.requestBytes = len(request.Body)
 	out.route, _, _ = strings.Cut(request.Target, "?")
 
-	response, err := f.provider.Send(ctx, scope, request)
+	response, err := f.provider.Send(ctx, out.binding.Scope, request)
 	if err == nil {
 		defer func() { _ = response.Body.Close() }()
 	}
@@ -142,6 +164,13 @@ func (f *Forwarder) forward(
 	if err != nil {
 		// The error's text can quote the provider's bytes, so it goes nowhere.
 		return unreachable(err)
+	}
+
+	if response.Status == http.StatusUnauthorized {
+		out.upstream = response.Status
+
+		return finalRefusal(http.StatusForbidden, "secret-refused",
+			"the model provider refused the secret of LLM profile "+out.binding.Profile.String())
 	}
 
 	header := http.Header(response.Header)
@@ -194,6 +223,7 @@ type callerWriter struct {
 	http.ResponseWriter
 
 	control *http.ResponseController
+	binding Binding
 
 	mu           sync.Mutex
 	over, closed bool
@@ -201,6 +231,7 @@ type callerWriter struct {
 	started, firstByte                  time.Time
 	status, requestBytes, responseBytes int
 	route, reason                       string
+	upstream                            int // The status of an answer that a refusal replaced.
 	writeFailed                         bool
 }
 
@@ -235,9 +266,7 @@ func (w *callerWriter) FlushError() error {
 	return err //nolint:wrapcheck // A writer's errors pass unchanged.
 }
 
-func (w *callerWriter) record(
-	ctx context.Context, log *slog.Logger, binding Binding, complete bool,
-) {
+func (w *callerWriter) record(ctx context.Context, log *slog.Logger, complete bool) {
 	outcome := "ok"
 
 	switch {
@@ -265,10 +294,11 @@ func (w *callerWriter) record(
 		level = slog.LevelWarn
 	}
 
+	scope := w.binding.Scope
 	log.Log(ctx, level, "model request",
-		"workload_id", binding.Scope.WorkloadID, "profile", binding.Profile.String(),
-		"secret_id", binding.Scope.SecretID, "secret_version", binding.Scope.SecretVersion,
-		"route", w.route, "status", w.status, "reason", w.reason,
+		"workload_id", scope.WorkloadID, "profile", w.binding.profile(),
+		"secret_id", scope.SecretID, "secret_version", scope.SecretVersion,
+		"route", w.route, "status", cmp.Or(w.upstream, w.status), "reason", w.reason,
 		"outcome", outcome, "first_byte_ms", firstByte,
 		"duration_ms", time.Since(w.started).Milliseconds(),
 		"request_bytes", w.requestBytes, "response_bytes", w.responseBytes)
