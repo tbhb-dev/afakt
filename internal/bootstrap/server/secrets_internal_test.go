@@ -135,7 +135,8 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 
 	orphanKey := port.SecretKey(defaultDeployment, orphan, 1)
 	requireOK(t, values.Put(t.Context(), orphanKey, []byte(value)))
-	requireOK(t, startSecrets(t.Context(), log, store, &lock, values))
+	_, err = startSecrets(t.Context(), log, store, &lock, values)
+	requireOK(t, err)
 
 	keys, err := values.List(t.Context(), "")
 	requireOK(t, err)
@@ -145,13 +146,14 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 	}
 
 	values.Fail(port.ErrSecretStoreUnavailable)
-	requireOK(t, startSecrets(t.Context(), log, store, &lock, values))
+	_, err = startSecrets(t.Context(), log, store, &lock, values)
+	requireOK(t, err)
 
 	values.Fail(nil)
 
 	lock.err = port.ErrServerLockLost
 
-	err = startSecrets(t.Context(), log, store, &lock, values)
+	_, err = startSecrets(t.Context(), log, store, &lock, values)
 	if !errors.Is(err, port.ErrServerLockLost) {
 		t.Fatalf("startSecrets(lost) = %v, want ErrServerLockLost", err)
 	}

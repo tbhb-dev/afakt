@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-Agent launches require one. Today it works on macOS only, with Apple's [Virtualization framework](../engineering/architecture/workloads/macos-vmm.md). The code has drivers for `cloud-hypervisor` on [Linux](../engineering/architecture/workloads/linux-vmm.md) and for the Host Compute Service on [Windows](../engineering/architecture/workloads/windows-vmm.md), but no provider uses them yet.
+afakt plans to require one for every agent launch. Today it works on macOS only, with Apple's [Virtualization framework](../engineering/architecture/workloads/macos-vmm.md). The code has drivers for `cloud-hypervisor` on [Linux](../engineering/architecture/workloads/linux-vmm.md) and for the Host Compute Service on [Windows](../engineering/architecture/workloads/windows-vmm.md), but no provider uses them yet.

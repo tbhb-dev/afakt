@@ -102,6 +102,7 @@ components:
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_vendortool: {in: internal/adapter/outbound/vendortool}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -112,6 +113,8 @@ components:
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
+  out_registryhttp: {in: internal/adapter/outbound/registryhttp}
+  out_bundlefetch: {in: internal/adapter/outbound/bundlefetch}
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
@@ -242,7 +245,7 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control]}
-  in_httpapi: {mayDependOn: [s_errs, domain]}
+  in_httpapi: {mayDependOn: [s_errs, domain, app, api], canUse: [xsys]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
@@ -264,7 +267,12 @@ deps:
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
+  out_vendortool: {mayDependOn: [out_vendortool, s_process]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
+  out_bundlefetch:
+    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
+    canUse: [oci_registry]
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist]
     canUse: [sigstore_go, tuf, grpc]
@@ -274,7 +282,7 @@ deps:
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
   out_llmlink: {mayDependOn: [out_llmlink, domain]}
   out_vmimagetest: {canUse: [oci_registry]}
-  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
+  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow, out_registryhttp], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
