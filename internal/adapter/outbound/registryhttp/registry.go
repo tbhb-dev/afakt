@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"net/url"
 	"syscall"
-	"time"
 
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/errdef"
@@ -23,9 +22,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
-
-// ErrSilent marks a request that stopped receiving data.
-var ErrSilent = faults.ErrSilent
 
 var (
 	_ error = syscall.Errno(0)
@@ -43,8 +39,8 @@ func Classify(ctx context.Context, err error) error {
 	var answer *errcode.ErrorResponse
 
 	switch {
-	case errors.Is(err, ErrSilent):
-		return ErrSilent
+	case errors.Is(err, faults.ErrSilent):
+		return faults.ErrSilent
 	case errors.As(err, &answer):
 		return statusError(answer.StatusCode)
 	case errors.Is(err, errdef.ErrNotFound):
@@ -95,7 +91,8 @@ func statusError(status int) error {
 	return fmt.Errorf("the registry answered %d %s%s", status, http.StatusText(status), hint)
 }
 
-// Unreachable reports whether err means that no registry answered.
+// Unreachable reports whether err means that no registry answered, or that it
+// can't serve anyone right now.
 func Unreachable(ctx context.Context, err error) bool {
 	var (
 		answer   *errcode.ErrorResponse
@@ -106,67 +103,10 @@ func Unreachable(ctx context.Context, err error) bool {
 	case ctx.Err() != nil:
 		return false
 	case errors.As(err, &answer):
-		return answer.StatusCode >= http.StatusInternalServerError
+		return answer.StatusCode >= http.StatusInternalServerError ||
+			answer.StatusCode == http.StatusRequestTimeout ||
+			answer.StatusCode == http.StatusTooManyRequests
 	}
 
-	return errors.Is(err, ErrSilent) || errors.As(err, &requests)
-}
-
-// Transport fails a request when no byte of its answer arrives for limit. A slow
-// transfer goes on for as long as bytes keep coming.
-type Transport struct {
-	Base  http.RoundTripper
-	Limit time.Duration
-}
-
-// RoundTrip watches the response until the caller closes it.
-func (s *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
-	ctx, cancel := context.WithCancelCause(req.Context())
-	timer := time.AfterFunc(s.Limit, func() { cancel(ErrSilent) })
-
-	resp, err := s.Base.RoundTrip(req.Clone(ctx))
-	if err != nil {
-		timer.Stop()
-
-		if errors.Is(context.Cause(ctx), ErrSilent) {
-			err = ErrSilent
-		}
-
-		cancel(nil)
-
-		return nil, err
-	}
-
-	timer.Reset(s.Limit)
-	resp.Body = &watched{body: resp.Body, ctx: ctx, cancel: cancel, timer: timer, limit: s.Limit}
-
-	return resp, nil
-}
-
-type watched struct {
-	body   io.ReadCloser
-	ctx    context.Context //nolint:containedctx // It lives as long as the body.
-	cancel context.CancelCauseFunc
-	timer  *time.Timer
-	limit  time.Duration
-}
-
-func (w *watched) Read(data []byte) (int, error) {
-	count, err := w.body.Read(data)
-	if count > 0 {
-		w.timer.Reset(w.limit)
-	}
-
-	if err != nil && errors.Is(context.Cause(w.ctx), ErrSilent) {
-		err = ErrSilent
-	}
-
-	return count, err
-}
-
-func (w *watched) Close() error {
-	w.timer.Stop()
-	defer w.cancel(nil)
-
-	return errors.Join(w.body.Close())
+	return errors.Is(err, faults.ErrSilent) || errors.As(err, &requests)
 }

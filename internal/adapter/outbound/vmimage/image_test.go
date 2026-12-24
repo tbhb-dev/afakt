@@ -22,6 +22,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -188,7 +189,10 @@ func TestImageStoppedRegistry(t *testing.T) {
 	start := time.Now()
 
 	err := fix.image(t.Context(), t)
-	if err == nil || !strings.Contains(err.Error(), "no data arrived") ||
+
+	fault, _ := faults.Of(err)
+	if err == nil || fault != faults.ImageDownloadSlow ||
+		!strings.Contains(err.Error(), "no data arrived") ||
 		!strings.Contains(err.Error(), fix.reference) || time.Since(start) > 10*time.Second {
 		t.Fatalf("stalled fetch: %v", err)
 	}
