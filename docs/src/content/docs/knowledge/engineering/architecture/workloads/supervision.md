@@ -243,7 +243,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | Special case | Result |
 | --- | --- |
 | The boot ID is new | The guest rebooted. The workload is `lost` (proposed) |
-| The guest agent crashed | s6 starts it again after about a second. In the first version, it has no token for the guest connection then, so it can't come back, and the workload is `lost` after 30 seconds. [VM init](vm-init.md#when-the-guest-agent-crashes) has the details |
+| The guest agent crashed | s6 starts it again after about a second. In the first version, it has no token for the guest connection then, so it can't come back, and the workload is `lost` after 30 seconds. [VM init](vm-init.md#guest-agent-crashes) has the details |
 | The guest agent started three times in 10 minutes | The workload is `lost` (proposed). In the first version, the first crash already ends it |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
