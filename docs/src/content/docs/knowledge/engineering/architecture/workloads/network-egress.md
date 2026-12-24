@@ -216,12 +216,12 @@ Some IPv6 addresses contain an IPv4 address:
 | [NAT64](https://www.rfc-editor.org/rfc/rfc6052), `64:ff9b::/96` | Allowed if, and only if, the IPv4 address is. Networks with only IPv6 use these addresses for public sites that only have IPv4 |
 | Local NAT64 `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, and IPv4-translated `::ffff:0:0:0/96` | Refused, whatever the IPv4 address is |
 
-The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. So does each network that one of the host's interfaces is in, because devices at home often have public IPv6 addresses. A workload uses the afakt server only through internal names, so the server's addresses are there too. afakt reads these addresses again for each check, and if it can't list them, it refuses the connection.
+The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses. A workload uses the afakt server only through internal names, so the server's addresses are there too. afakt reads these addresses again for each check, and if it can't list them, it refuses the connection.
 
-The list has two limits:
+Some cases aren't covered:
 
-- **A router's own public address.** If a router forwards ports from that address to the host, a workload can use them, as anybody on the internet can. Some routers also show their settings there to devices inside.
-- **A network with its own NAT64 prefix.** afakt only recognizes the standard one. If the translator also passes on private IPv4 addresses, a workload could get to them.
+- **Public address of a router.** If a router forwards ports from that address to the host, a workload can use them, as anybody on the internet can. Some routers also show their settings there to devices inside.
+- **Networks with their own NAT64 prefix.** Only the standard one is on this list. If the translator passes on private IPv4 addresses, a workload can use them.
 
 Everything else is open by default.
 
