@@ -4,20 +4,49 @@
 
 """Delete development images 30 days after their last publication.
 
-An image that main ever pinned in an images.txt stays for good, because an
-installed afakt can still boot it.
+An image that main or a release ever pinned in an images.txt stays for good,
+because an installed afakt can still boot it. The platform manifests and the
+signatures of an image go and stay with it. --dry-run deletes nothing.
+
+cosign signs an index and each of its platform manifests. A signature is two
+versions: an untagged bundle, and an index that lists the bundle and has the
+signed digest as its tag, because ghcr.io can't list what refers to an image.
 """
 
 import argparse
 import json
+import os
 import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from prune import RELEASE, output
+from prune import PACKAGES, RELEASE, delete, output
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+IMAGES = (
+    "base-alpine",
+    "base-ubuntu",
+    "vm-base-arm64",
+    "vm-base-amd64",
+    "vm-base-hyperv-amd64",
+)
 PINS = ":(glob)**/images.txt"
+SIGNATURE = re.compile(r"sha256-([0-9a-f]{64})")
 MAX_AGE = timedelta(days=30)
+# The image of a younger signature may still be on its way.
+SIGNATURE_AGE = timedelta(days=1)
+# With the requests for the list, a run stays well below GitHub's 1,000 per hour.
+MAX_DELETIONS = 300
+
+type Version = dict[str, Any]
+type Versions = dict[str, Version]  # By digest.
+# A version to delete: what it is, the image that it belongs to, and itself.
+type Entry = tuple[str, str, Version]
 
 
 def pinned() -> set[str]:
@@ -35,42 +64,175 @@ def pinned() -> set[str]:
     return pins
 
 
-def expired(versions: list[dict[str, Any]], pins: set[str], now: datetime) -> list[int]:
-    stale = []
-    for version in versions:
-        tags = version["metadata"]["container"]["tags"]
-        # Publishing the same bytes again only moves updated_at.
-        updated = datetime.fromisoformat(version["updated_at"])
-        # Untagged platform manifests and indexes with other tags may still be in use.
-        if (
-            tags
-            and all(RELEASE.fullmatch(tag) for tag in tags)
-            and updated < now - MAX_AGE
-            and version["name"] not in pins
-        ):
-            stale.append(version["id"])
-    return stale
+def released() -> set[str]:
+    """Return every digest that a pin file of a release has."""
+    output("git", "fetch", "--quiet", "origin", "+refs/tags/v*:refs/tags/v*")
+    blobs = set()
+    for tag in output("git", "tag", "--list", "v*").split():
+        tree = output("git", "ls-tree", "-rz", "--format=%(objectname) %(path)", tag)
+        files = [entry.partition(" ") for entry in tree.split("\0")]
+        blobs |= {blob for blob, _, path in files if Path(path).name == "images.txt"}
+    # git grep would be shorter, but it skips a file that it can't read.
+    text = "\n".join(output("git", "cat-file", "blob", blob) for blob in blobs)
+    pins = set(re.findall(r"sha256:[0-9a-f]{64}", text))
+    if not pins:
+        msg = "No release tag has an images.txt with a pin. Deleting nothing."
+        raise SystemExit(msg)
+    return pins
+
+
+def tags_of(version: Version) -> list[str]:
+    return version["metadata"]["container"]["tags"]
+
+
+def updated(version: Version) -> datetime:
+    # Publishing the same bytes again only moves updated_at.
+    return datetime.fromisoformat(version["updated_at"])
+
+
+def list_versions(image: str) -> Versions:
+    """Return all versions of the package."""
+    path = f"{PACKAGES}/afakt-{image}"
+    count = int(output("gh", "api", path, "--jq", ".version_count"))
+    query = f"{path}/versions?per_page=100"
+    pages = json.loads(output("gh", "api", "--paginate", "--slurp", query))
+    # A push during the listing can repeat a version on the next page.
+    listed = {version["name"]: version for page in pages for version in page}
+    if len(listed) < count:
+        msg = f"GitHub listed {len(listed)} of {count} versions. Deleting nothing."
+        raise SystemExit(msg)
+    return listed
+
+
+def read_indexes(image: str, digests: Iterable[str]) -> dict[str, list[str]]:
+    """Return the digests that each manifest lists, none for a single image."""
+
+    def read(digest: str) -> list[str]:
+        ref = f"ghcr.io/tbhb-dev/afakt-{image}@{digest}"
+        manifest = json.loads(output("oras", "manifest", "fetch", ref))
+        return [entry["digest"] for entry in manifest.get("manifests", [])]
+
+    digests = list(digests)
+    with ThreadPoolExecutor(8) as pool:
+        return dict(zip(digests, pool.map(read, digests), strict=True))
+
+
+def find_stale(
+    listed: Versions, signed: Versions, pins: set[str], now: datetime
+) -> set[str]:
+    """Return the images and platform manifests that are old enough to go."""
+    return {
+        digest
+        for digest, version in listed.items()
+        if updated(version) < now - MAX_AGE
+        and digest not in pins
+        and all(RELEASE.fullmatch(tag) for tag in tags_of(version))
+        # Nothing but a signature shows what an untagged version is.
+        and (tags_of(version) or digest in signed)
+    }
+
+
+def make_plan(
+    image: str, listed: Versions, pins: set[str], now: datetime
+) -> tuple[list[Entry], int]:
+    """Return what goes, in order, and how many versions stay because of a pin."""
+    signed = {
+        f"sha256:{match[1]}": version
+        for version in listed.values()
+        if len(tags := tags_of(version)) == 1
+        and (match := SIGNATURE.fullmatch(tags[0]))
+    }
+    stale = find_stale(listed, signed, pins, now)
+    indexes = pins & listed.keys()
+    # An index that stays can share a platform manifest with one that goes.
+    if not all(tags_of(listed[digest]) for digest in stale):
+        indexes |= {
+            digest
+            for digest in listed.keys() - stale
+            if not all(SIGNATURE.fullmatch(tag) for tag in tags_of(listed[digest]))
+        }
+    platforms = read_indexes(image, indexes)
+    stale.difference_update(*platforms.values())
+    held = pins.union(*(platforms[digest] for digest in pins & platforms.keys()))
+    missing = signed.keys() - listed.keys() - held
+    orphans = {d for d in missing if updated(signed[d]) < now - SIGNATURE_AGE}
+    going = sorted(stale, key=lambda digest: (updated(listed[digest]), digest))
+    going += sorted(orphans, key=lambda digest: (updated(signed[digest]), digest))
+    bundles = read_indexes(
+        image, [signed[digest]["name"] for digest in {*going, *held} & signed.keys()]
+    )
+
+    def signature(digest: str) -> list[str]:
+        """Return the bundles and then the index, by which a later run finds them."""
+        if digest not in signed:
+            return []
+        index = signed[digest]["name"]
+        found = [name for name in bundles[index] if name in listed]
+        return [*(name for name in found if not tags_of(listed[name])), index]
+
+    entries: list[Entry] = []
+    for digest in going:
+        kind = "orphaned signature of"
+        if digest in listed:
+            kind = "signature of"
+            what = "image" if tags_of(listed[digest]) else "platform manifest"
+            entries.append((what, digest, listed[digest]))
+        entries += [(kind, digest, listed[name]) for name in signature(digest)]
+    kept = (held & listed.keys()).union(*(signature(digest) for digest in held))
+    return entries, len(kept)
+
+
+def summarize(image: str, entries: list[Entry], held: int, listed: int) -> str:
+    going = entries[:MAX_DELETIONS]
+    lines = [
+        f"## afakt-{image}: {len(going)} of {listed} versions to delete",
+        "",
+        "| What | Versions | Oldest | Newest |",
+        "| --- | --- | --- | --- |",
+    ]
+    for label, kinds in (
+        ("Images", ("image",)),
+        ("Platform manifests", ("platform manifest",)),
+        ("Signature entries", ("signature of", "orphaned signature of")),
+        ("Signature entries without an image", ("orphaned signature of",)),
+    ):
+        dates = [found["updated_at"] for kind, _, found in going if kind in kinds]
+        oldest, newest = min(dates, default="-"), max(dates, default="-")
+        lines.append(f"| {label} | {len(dates)} | {oldest} | {newest} |")
+    lines += [
+        "",
+        f"- Versions that stay because of a pin: {held}",
+        f"- Versions that wait for a later run: {len(entries) - len(going)}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def due(now: datetime) -> str:
+    """Return the image whose turn it is in this hour."""
+    return IMAGES[int(now.timestamp()) // 3600 % len(IMAGES)]
 
 
 def main() -> None:
+    now = datetime.now(UTC)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "image",
-        choices=(
-            "base-alpine",
-            "base-ubuntu",
-            "vm-base-arm64",
-            "vm-base-amd64",
-            "vm-base-hyperv-amd64",
-        ),
-    )
-    image = parser.parse_args().image
-    pins = pinned()
-    path = f"/orgs/tbhb-dev/packages/container/afakt-{image}/versions"
-    listing = output("gh", "api", "--paginate", "--slurp", f"{path}?per_page=100")
-    versions = [version for page in json.loads(listing) for version in page]
-    for identifier in expired(versions, pins, datetime.now(UTC)):
-        output("gh", "api", "-X", "DELETE", f"{path}/{identifier}")
+    parser.add_argument("image", nargs="?", choices=IMAGES, default=due(now))
+    parser.add_argument("--dry-run", action="store_true", help="delete nothing")
+    args = parser.parse_args()
+    pins = pinned() | released()
+    listed = list_versions(args.image)
+    entries, held = make_plan(args.image, listed, pins, now)
+    summary = summarize(args.image, entries, held, len(listed))
+    sys.stdout.write(f"{summary}\n")
+    if page := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(page).open("a", encoding="utf-8") as file:
+            file.write(summary)
+    for kind, subject, version in entries[:MAX_DELETIONS]:
+        path = f"{PACKAGES}/afakt-{args.image}/versions/{version['id']}"
+        note = " ".join([version["updated_at"], kind, subject, *tags_of(version)])
+        delete(path, note, dry_run=args.dry_run)
+        if not args.dry_run:
+            sys.stdout.write(f"deleted {path} {note}\n")
 
 
 if __name__ == "__main__":
