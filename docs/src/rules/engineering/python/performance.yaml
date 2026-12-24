@@ -1,0 +1,64 @@
+---
+type: Rules
+title: Python performance
+description: Load fewer Python imports at start-up, lower test cost, and make each speed change with a measurement.
+x-afakt-id: 01mamf04y5e0r8gz99n2pebvjq
+x-afakt-rules-status: approved
+x-afakt-scope: This standard covers start-up time, speed changes, and test cost in an afakt Python project. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
+x-afakt-rules:
+  python-performance-001:
+    level: must
+    rule: Import a heavy dependency, such as an HTTP client or a parser, inside the function that uses it when only some commands need it.
+    reason: A command that doesn't need it doesn't pay for it.
+    verification:
+      - method: inspection
+        shows: Where only some commands need a package that takes long to load, its import is inside the function that calls it, and not at the top of the file.
+  python-performance-002:
+    level: must
+    rule: Keep a command's start-up path free of file, network, process, and environment work that its first output doesn't need.
+    reason: Help and version answer at once.
+    verification:
+      - method: inspection
+        shows: The code that runs before the text of `--help` or `--version` appears uses a file, the network, a process, or an environment variable only if this text depends on it.
+  python-performance-003:
+    level: must
+    rule: State the measurement, such as a timing or a profile, in the pull request of a change made for speed.
+    reason: A reader can tell whether the change helped.
+    verification:
+      - method: inspection
+        shows: The text of a pull request for speed has a number from before the change and one from after it, and names the command or tool that they come from.
+  python-performance-004:
+    level: must
+    rule: Don't add a cache or a process pool without a measured gain and an owner for its invalidation or shutdown.
+    reason: Each adds a failure mode.
+    verification:
+      - method: inspection
+        shows: For each new cache or process pool, the pull request shows the time that it saves, and one named part of the code clears the cache or stops the pool.
+  python-performance-005:
+    level: must
+    rule: Follow the [efficiency standard](../efficiency.yaml) for loops and repeated reads.
+    reason: One standard sets the efficiency rules for the Go and Python code.
+    verification:
+      - method: inspection
+        shows: Loops and repeated reads in the change follow `efficiency-001` to `efficiency-005`, so that, for example, a list of items takes one request and not one for each item.
+  python-performance-006:
+    level: must
+    rule: Keep the count of test files that depend on a module at or below its recorded ceiling.
+    reason: A small change reruns a small share of the tests.
+    verification:
+      - method: inspection
+        shows: The test files whose imports lead to the module, directly or not, are no more than the ceiling that the repository records for it, and no change raises that ceiling.
+  python-performance-007:
+    level: must
+    rule: Don't sleep in a test. Inject the clock and the wait.
+    reason: A sleeping test is slow and flaky.
+    verification:
+      - method: inspection
+        shows: A test waits for an event or moves a fake clock and never sleeps, and it hands its own clock and wait function to code that needs them.
+  python-performance-008:
+    level: should
+    rule: Run the tests that a change affects first, and the rest in CI.
+    reason: Feedback comes in minutes.
+    verification:
+      - method: inspection
+        shows: The pull request lists the tests of the changed code that passed before the push, and the CI run on `main` covers every other test.

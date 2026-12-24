@@ -1,0 +1,18 @@
+---
+type: Rules
+title: Decision records
+description: A unique number for each decision record.
+x-afakt-id: 01mamewh8sf33tsz57sbp8r4ke
+x-afakt-rules-status: approved
+x-afakt-scope: Decisions recorded in an OKF bundle.
+x-afakt-rules:
+  decision-records-001:
+    level: must
+    rule: Assign each decision a unique four-digit number.
+    reason: Later decisions can cite a stable identifier.
+    verification:
+      - method: inspection
+        shows: The filename of each record starts with four digits that no other record has.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/decision-records.md

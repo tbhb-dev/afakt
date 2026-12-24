@@ -116,6 +116,8 @@ The routes start with `/api/v1` (proposed).
 | `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
 | `POST /secrets/{id}/reveal` | `reveal` |
 | `POST /image-tokens` | A private image, by its name |
+| `POST /llm-profiles`, `GET /llm-profiles` | [LLM profiles](#llm-profiles): creates one, or lists them with the newest first. With `?secret_id=`, only those with that secret |
+| `GET /llm-profiles/{ref}` | One of the LLM profiles, by its ID or a name such as `claude-code:primary`. This request loads the secret, so it can wait for a person. A list never does |
 
 With `?dry_run=true`, a request only checks the caller, the options, the vendor's tool, and the store. Only `POST /secrets` takes it today.
 
