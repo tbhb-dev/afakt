@@ -6,14 +6,19 @@ package program
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -25,9 +30,18 @@ const (
 	// Removed starts the name that a version's folder gets in "staging", where
 	// afaktup moves it before it deletes the files.
 	Removed = "removed-"
+
+	// onTrial is set for a program that Try runs.
+	onTrial = "AFAKTUP_TRIAL"
+
+	trialLimit = time.Minute
+	pipeDelay  = time.Second // For output that a process outside the group keeps open.
 )
 
-var errChanging = errors.New("afaktup is changing this version: run the command again")
+var (
+	errChanging = errors.New("afaktup is changing this version: run the command again")
+	errOnTrial  = errors.New("a program on trial can't try another one")
+)
 
 //nolint:gochecknoglobals // They belong to the process, as its executable does.
 var (
@@ -160,3 +174,41 @@ func checkSame(open interface{ Stat() (os.FileInfo, error) }, path string) error
 }
 
 func refuse(cause error) error { return fmt.Errorf("%w (%w)", errChanging, cause) }
+
+// Try runs the program at path for at most one minute, and returns its standard
+// output. The program gets only the variables in env, and one that keeps it from
+// trying another program in turn.
+func Try(ctx context.Context, env []string, path string, args ...string) (string, error) {
+	_, nested := os.LookupEnv(onTrial)
+	if nested {
+		return "", errOnTrial
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, trialLimit)
+	defer cancel()
+
+	var stdout, stderr strings.Builder
+
+	command := exec.CommandContext(ctx, path, args...) //nolint:gosec // The caller's program.
+
+	command.Env = append(slices.Clone(env), onTrial+"=1")
+	command.Stdout, command.Stderr = &stdout, &stderr
+	command.WaitDelay = pipeDelay
+	process.Group(command)
+
+	err := command.Run()
+	if err == nil {
+		return stdout.String(), nil
+	}
+
+	if ctx.Err() != nil {
+		err = fmt.Errorf("%w (%w)", ctx.Err(), err)
+	}
+
+	reason := strings.TrimSpace(stderr.String())
+	if reason != "" {
+		err = fmt.Errorf("%w: %s", err, reason)
+	}
+
+	return "", fmt.Errorf("try %s: %w", path, err)
+}
