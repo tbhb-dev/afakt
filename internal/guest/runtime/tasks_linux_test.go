@@ -26,6 +26,7 @@ import (
 const (
 	worked      = "<nil>" // what call returns without an error
 	startedOnce = "container_started"
+	onlyMain    = "1 0 1" // what left returns if only process 1 is there
 )
 
 // request is for an exec of a program with an ID.
@@ -150,7 +151,7 @@ func TestExecRefusals(t *testing.T) {
 
 	if got != "no_such_container,container_not_running,no_such_container,tunnel_required,task_exists,"+
 		"task_exists,start the command: "+io.ErrNoProgress.Error()+",container_not_running,shutting_down," ||
-		remains != "1 0 1" {
+		remains != onlyMain {
 		t.Error("got", got, "left", remains)
 	}
 }
@@ -237,17 +238,16 @@ func stopping(t *testing.T, subject *Workload) <-chan error {
 func TestStopFails(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct{ broken, signal string }{
-		"failed kill": {"kill", ""}, "lost end": {"wait", ""}, "signal": {"kill", "HUP"},
-	} {
+	for _, test := range []struct{ broken, signal string }{{"kill", ""}, {"wait", ""}, {"kill", "HUP"}} {
 		logs := t.TempDir()
 
 		synctest.Test(t, func(t *testing.T) {
 			subject, daemon, _ := started(t, logs)
-			daemon.fails.Store(test.broken, syscall.EIO)
+			defer daemon.exit(0)
 
 			var stopped <-chan error
 
+			daemon.fails.Store(test.broken, syscall.EIO)
 			daemon.starting = func() error {
 				stopped = stopping(t, subject)
 
@@ -257,46 +257,59 @@ func TestStopFails(t *testing.T) {
 			_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
 			canceled, again, remains := <-stopped, subject.Stop(t.Context()), left(subject, daemon)
 
+			if !errors.Is(canceled, errLingers) || !errors.Is(again, errLingers) ||
+				remains != "2 0 2" {
+				t.Error(test, "got", canceled, again, remains)
+			}
+
 			daemon.fails.Delete(test.broken)
 
 			if test.signal != "" {
-				_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
-
-				signal, _ := daemon.sent.Load("a")
-				if failed != worked || signal != syscall.SIGHUP.String() {
-					t.Error(name, "signaled", signal, failed)
-				}
+				signalCanceled(t, subject, daemon)
 			}
 
-			daemon.fails.Store("delete", syscall.EIO)
-
-			ended := subject.Stop(t.Context()) // The end is enough for a save.
-
-			synctest.Wait()
-
-			refused := left(subject, daemon)
-
-			if name == "signal" { // containerd has deleted it, but its answer got lost.
-				daemon.records.Delete(subject.tasks["a"].Process)
-			}
-
-			daemon.fails.Delete("delete")
-
-			last := subject.Stop(t.Context())
-
-			synctest.Wait()
-
-			if !errors.Is(canceled, errLingers) || !errors.Is(again, errLingers) || remains != "2 0 2" {
-				t.Error(name, "got", canceled, again, remains)
-			}
-
-			if deleted := left(subject, daemon); ended != nil || refused != "2 0 2" ||
-				last != nil || deleted != "1 0 1" {
-				t.Error(name, "then", ended, refused, last, deleted)
-			}
-
-			daemon.exit(0)
+			stopAgain(t, subject, daemon, test.signal != "")
 		})
+	}
+}
+
+func signalCanceled(t *testing.T, subject *Workload, daemon *first) {
+	t.Helper()
+
+	_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
+
+	signal, _ := daemon.sent.Load("a")
+	if failed != worked || signal != syscall.SIGHUP.String() {
+		t.Error("signaled", signal, failed)
+	}
+}
+
+// stopAgain stops the workload twice. The first time, containerd ends the process,
+// but doesn't delete it. With lost, it does, and only its answer gets lost.
+func stopAgain(t *testing.T, subject *Workload, daemon *first, lost bool) {
+	t.Helper()
+
+	daemon.fails.Store("delete", syscall.EIO)
+
+	ended := subject.Stop(t.Context()) // The end is enough for a save.
+
+	synctest.Wait()
+
+	refused := left(subject, daemon)
+
+	if command := subject.tasks["a"]; lost && command != nil {
+		daemon.records.Delete(command.Process)
+	}
+
+	daemon.fails.Delete("delete")
+
+	last := subject.Stop(t.Context())
+
+	synctest.Wait()
+
+	deleted := left(subject, daemon)
+	if ended != nil || refused != "2 0 2" || last != nil || deleted != onlyMain {
+		t.Error("then", ended, refused, last, deleted)
 	}
 }
 
@@ -334,7 +347,7 @@ func TestCanceledChild(t *testing.T) {
 	<-done // The command's output has ended, and so has the child.
 
 	remains := left(subject, daemon)
-	if stopped != nil || !strings.HasPrefix(held, "2 ") || remains != "1 0 1" {
+	if stopped != nil || !strings.HasPrefix(held, "2 ") || remains != onlyMain {
 		t.Error("got", stopped, "held", held, "left", remains)
 	}
 }
@@ -471,6 +484,7 @@ func TestSignalKeepsID(t *testing.T) {
 		synctest.Wait()
 
 		after := ask("exit 0")
+
 		<-served
 
 		if first != worked || signaled != worked || during != "task_exists" || after != worked {

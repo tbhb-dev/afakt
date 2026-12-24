@@ -47,10 +47,10 @@ type first struct {
 
 	starting  func() error       // how Start ends once the program runs
 	kill      context.CancelFunc // ends the program
-	env       []string       // of the program, or nil for the one of this process
-	described *specs.Process // what the last command was made with
-	records   *sync.Map      // the processes that aren't deleted, with their names
-	sent      *sync.Map      // the last signal for each name
+	env       []string           // of the program, or nil for the one of this process
+	described *specs.Process     // what the last command was made with
+	records   *sync.Map          // the processes that aren't deleted, with their names
+	sent      *sync.Map          // the last signal for each name
 	// fails has what containerd answers to "kill" and "delete". With "wait", it
 	// hasn't noticed the end of a process, and loses the exit status.
 	fails *sync.Map
@@ -122,24 +122,6 @@ func (f *first) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
 	}()
 
 	return statuses, nil
-}
-
-// fail is containerd's error for a call.
-func (f *first) fail(name string) error {
-	value, _ := f.fails.Load(name)
-	err, _ := value.(error)
-
-	return err
-}
-
-// over reports whether containerd knows that the process has ended.
-func (f *first) over() bool {
-	select {
-	case <-f.exited:
-		return f.fail("wait") == nil
-	default:
-		return false
-	}
 }
 
 //nolint:ireturn // The client's interface.
@@ -258,6 +240,24 @@ func (*first) Resize(ctx context.Context, _, _ uint32) error {
 	<-ctx.Done()
 
 	return ctx.Err() //nolint:wrapcheck // As containerd's client does.
+}
+
+// fail is containerd's error for a call.
+func (f *first) fail(name string) error {
+	value, _ := f.fails.Load(name)
+	err, _ := value.(error)
+
+	return err
+}
+
+// over reports whether containerd knows that the process has ended.
+func (f *first) over() bool {
+	select {
+	case <-f.exited:
+		return f.fail("wait") == nil
+	default:
+		return false
+	}
 }
 
 func (f *first) run(ctx context.Context, out, errs *os.File) {

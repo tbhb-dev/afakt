@@ -139,11 +139,8 @@ func (w *Workload) Signal(
 ) (guestv1.SignalResult, error) {
 	var result guestv1.SignalResult
 
-	switch {
-	case !params.Signal.Valid(): // The typed decode lets any name through.
+	if !params.Signal.Valid() { // The typed decode lets any name through.
 		return result, refused(guestv1.ErrorCodeInvalidParams, "bad_signal")
-	case params.Container == nil && value(params.TaskId) == "":
-		return result, refused(guestv1.ErrorCodeInvalidParams, "invalid_params")
 	}
 
 	task, missing := w.find(params)
@@ -195,6 +192,7 @@ func (w *Workload) release(task *running) {
 	defer w.mu.Unlock()
 
 	task.signals--
+
 	w.signaled.Broadcast()
 }
 
@@ -205,6 +203,8 @@ func (w *Workload) find(params guestv1.SignalParams) (*running, error) {
 	defer w.mu.Unlock()
 
 	switch {
+	case params.Container == nil && value(params.TaskId) == "":
+		return nil, refused(guestv1.ErrorCodeInvalidParams, "invalid_params")
 	case params.Container == nil:
 		return w.tasks[value(params.TaskId)], refused(guestv1.ErrorCodeNotFound, "no_such_task")
 	case w.container == nil || *params.Container != w.create.Name:

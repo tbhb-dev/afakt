@@ -234,6 +234,7 @@ func kill(ctx context.Context, process client.Process) error {
 	}
 
 	status := <-exited
+
 	if ended { // The wait finds nothing either if the process is deleted already.
 		return ctx.Err()
 	}

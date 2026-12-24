@@ -308,7 +308,8 @@ func TestExecDamagedLog(t *testing.T) {
 			_, err = exec.ReadFrame()
 		}
 
-		if failed := <-done; damaged != nil || failed == nil || !errors.Is(err, guestconn.ErrLost) {
+		failed := <-done
+		if damaged != nil || failed == nil || !errors.Is(err, guestconn.ErrLost) {
 			t.Error(name, "got", err, "the guest:", failed, damaged)
 		}
 
