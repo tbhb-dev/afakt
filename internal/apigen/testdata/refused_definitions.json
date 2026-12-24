@@ -55,6 +55,7 @@
   {"description": "d", "type": "object", "additionalProperties": false, "properties": []},
   {"description": "d", "type": "object", "additionalProperties": false, "properties": {}, "required": "a"},
   {"description": "d", "type": "object", "additionalProperties": false, "properties": {}, "required": [1]},
+  {"description": "d", "type": "object", "additionalProperties": false, "properties": {"b": {"description": "d", "type": "boolean"}}, "required": ["b", "b"]},
   {"description": "d", "type": "object", "additionalProperties": false, "properties": {}, "minProperties": 10001},
   {"description": "d", "type": "object", "additionalProperties": false, "properties": {}, "maxProperties": 10001},
   {"description": "d", "type": "object", "additionalProperties": false, "properties": {"A": {"description": "d", "type": "boolean"}}},

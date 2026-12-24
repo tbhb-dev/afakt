@@ -5,14 +5,16 @@ description: How the guest starts and restarts its programs, and saves its disks
 x-afakt-id: 01mag7azs8e41s7wcbgckwse6a
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-23T06:34:53Z"
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T02:47:06Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
-      model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      harness: claude-code:2.1.330
+      model: anthropic:claude-sonnet-5-6
+      effort: high
+      surface: sdk-cli
+      session: sha-256-64:62a5b28813a5f903
+      at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 7}
 ---
@@ -159,9 +161,9 @@ These settings differ from the defaults, which are for servers:
 
 ### Guest agent crashes
 
-**In the first version, a crash of the guest agent ends the workload.** The token for the guest connection was only in the memory of the old guest agent. s6 starts a new one, but it can't authenticate to the host. After 30 seconds, the workload is `lost`. The new guest agent saves the disks and powers off then, as after any 30 seconds without the host.
+**In the first version, a crash of the guest agent ends the workload.** The key for the guest connection was only in the memory of the old guest agent. s6 starts a new one, but it can't authenticate to the host. After 30 seconds, the workload is `lost`. The new guest agent saves the disks and powers off then, as after any 30 seconds without the host.
 
-**The rest of this section applies once a restarted guest agent has its token.** Whether and how it keeps the token is an [open question](#open-questions).
+**The rest of this section applies once a restarted guest agent has its key.** Whether and how it keeps the key is an [open question](#open-questions).
 
 For the host, such a crash is a broken session and not a lost guest, because the boot ID stays the same. Containers, containerd, and the pinned BPF programs survive. Output waits in the pipes, and a program with a full one waits too. The guest agent's memory doesn't:
 
@@ -173,7 +175,7 @@ For the host, such a crash is a broken session and not a lost guest, because the
 | Connections to the standard input of commands | The proxy opens them again |
 | The listeners from the table before | Connections fail for about a second |
 | Watches on ports | The proxy requests them again |
-| The token for the guest connection | The guest agent reads it again. See [Open questions](#open-questions) |
+| The key for the guest connection | The guest agent reads it again. See [Open questions](#open-questions) |
 
 The new guest agent takes these steps (proposed):
 
@@ -182,7 +184,7 @@ The new guest agent takes these steps (proposed):
 3. Open the pinned BPF programs and their maps. It never loads them itself. If they're missing, the captured connections fail.
 4. Listen again on the ports from the table before.
 5. Load the containers and tasks from containerd, open the pipes with their output again, and go on writing the logs.
-6. Read the token for the guest connection again, dial the host, and authenticate.
+6. Read the certificates and the key for the guest connection again, dial the host, and authenticate.
 7. Send the first message, with the boot ID from `/proc/sys/kernel/random/boot_id`, the number of starts, and the number of the session. The proxy accepts it. If the old session is still open, the proxy closes that one.
 8. Open the control stream. That stops the timer from step 1.
 
@@ -271,7 +273,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 
 - each service starts, and the guest agent answers,
 - a killed containerd comes back, and the container is still the same one. Its tasks and their streams go on,
-- after a crash of the guest agent, the workload is `lost` after 30 seconds, and its disks are clean. Once the guest agent can keep its token, the proxy instead has a session again with the same boot ID. The host ends the workload after the third start in 10 minutes,
+- after a crash of the guest agent, the workload is `lost` after 30 seconds, and its disks are clean. Once the guest agent can keep its key, the proxy instead has a session again with the same boot ID. The host ends the workload after the third start in 10 minutes,
 - a container writes without a pause while the host requests a `shutdown` and cuts the power at the answer. The disk is clean and has every line,
 - the same with a container that ignores `TERM`,
 - a held container without commands stops at once, and not after the grace period,
@@ -291,7 +293,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 
 ## Open questions
 
-- **Where does the token for the guest connection stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guestconn/`, a folder in memory that only root can open and that no container gets. Until there's an answer, a crash of the guest agent ends the workload.
+- **Where does the key for the guest connection stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guestconn/`, a folder in memory that only root can open and that no container gets. Until there's an answer, a crash of the guest agent ends the workload.
 - **What happens to captured connections while the guest agent is down, with `nftables` alone?** The rules stay and the port has no listener, so they should fail, but nobody has tested it. Recommendation: test it in CI before the guest agent becomes a service.
-- **Does a session continue after a crash of the guest agent?** The tests used stand-ins for the proxy and the guest agent, without a token, and without calls to repeat. Recommendation: run the crash test with the real programs before s6 becomes PID 1.
+- **Does a session continue after a crash of the guest agent?** The tests used stand-ins for the proxy and the guest agent, without authentication, and without calls to repeat. Recommendation: run the crash test with the real programs before s6 becomes PID 1.
 - **Does this design work on each hypervisor?** The current versions of s6 have only run on macOS, with an arm64 guest. Recommendation: the boot test covers Cloud Hypervisor and Hyper-V before an image for them comes out.
