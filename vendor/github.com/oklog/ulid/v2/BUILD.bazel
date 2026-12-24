@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ulid",
+    srcs = ["ulid.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/oklog/ulid/v2",
+    importpath = "github.com/oklog/ulid/v2",
+    visibility = ["//visibility:public"],
+)

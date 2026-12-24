@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "x509",
+    srcs = ["x509.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/timestamp-authority/v2/pkg/x509",
+    importpath = "github.com/sigstore/timestamp-authority/v2/pkg/x509",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/sigstore/sigstore/pkg/cryptoutils"],
+)

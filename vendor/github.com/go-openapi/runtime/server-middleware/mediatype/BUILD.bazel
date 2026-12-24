@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mediatype",
+    srcs = [
+        "doc.go",
+        "lookup.go",
+        "match.go",
+        "mediatype.go",
+        "set.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/runtime/server-middleware/mediatype",
+    importpath = "github.com/go-openapi/runtime/server-middleware/mediatype",
+    visibility = ["//visibility:public"],
+)

@@ -24,6 +24,7 @@ vendored_library(
         "//vendor/google.golang.org/grpc/internal/credentials/xds",
         "//vendor/google.golang.org/grpc/internal/envconfig",
         "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpcsync",
         "//vendor/google.golang.org/grpc/internal/pretty",
         "//vendor/google.golang.org/grpc/internal/serviceconfig",
         "//vendor/google.golang.org/grpc/internal/stats",

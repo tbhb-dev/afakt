@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "loads",
+    srcs = [
+        "doc.go",
+        "errors.go",
+        "loaders.go",
+        "options.go",
+        "restricted.go",
+        "spec.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/loads",
+    importpath = "github.com/go-openapi/loads",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/analysis",
+        "//vendor/github.com/go-openapi/spec",
+        "//vendor/github.com/go-openapi/swag/jsonutils",
+        "//vendor/github.com/go-openapi/swag/loading",
+        "//vendor/github.com/go-openapi/swag/yamlutils",
+    ],
+)

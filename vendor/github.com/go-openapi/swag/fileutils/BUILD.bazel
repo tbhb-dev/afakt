@@ -5,6 +5,10 @@ vendored_library(
     srcs = [
         "doc.go",
         "file.go",
+        "fs.go",
+        "mapfs.go",
+        "opaque.go",
+        "overlay.go",
         "path.go",
     ],
     importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/swag/fileutils",

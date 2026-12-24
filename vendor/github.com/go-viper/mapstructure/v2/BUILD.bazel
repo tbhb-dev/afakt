@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mapstructure",
+    srcs = [
+        "decode_hooks.go",
+        "errors.go",
+        "mapstructure.go",
+        "reflect_go1_19.go",
+        "reflect_go1_20.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-viper/mapstructure/v2",
+    importpath = "github.com/go-viper/mapstructure/v2",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/go-viper/mapstructure/v2/internal/errors"],
+)

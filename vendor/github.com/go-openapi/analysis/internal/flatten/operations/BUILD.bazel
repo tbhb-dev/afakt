@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "operations",
+    srcs = ["operations.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/analysis/internal/flatten/operations",
+    importpath = "github.com/go-openapi/analysis/internal/flatten/operations",
+    visibility = ["//vendor/github.com/go-openapi/analysis:__subpackages__"],
+    deps = [
+        "//vendor/github.com/go-openapi/jsonpointer",
+        "//vendor/github.com/go-openapi/spec",
+        "//vendor/github.com/go-openapi/swag/mangling",
+    ],
+)

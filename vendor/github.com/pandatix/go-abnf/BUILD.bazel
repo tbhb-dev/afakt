@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-abnf",
+    srcs = [
+        "abnf.go",
+        "ast.go",
+        "bsr.go",
+        "codegen.go",
+        "dag.go",
+        "errors.go",
+        "fuzz.go",
+        "generate.go",
+        "grammar.go",
+        "leftrec.go",
+        "lookahead.go",
+        "option.go",
+        "recognize.go",
+        "regex.go",
+        "rules.go",
+        "sppf.go",
+        "transition_graph.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pandatix/go-abnf",
+    importpath = "github.com/pandatix/go-abnf",
+    visibility = ["//visibility:public"],
+)

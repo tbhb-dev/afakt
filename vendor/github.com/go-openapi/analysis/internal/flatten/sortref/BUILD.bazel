@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sortref",
+    srcs = [
+        "keys.go",
+        "sort_ref.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/analysis/internal/flatten/sortref",
+    importpath = "github.com/go-openapi/analysis/internal/flatten/sortref",
+    visibility = ["//vendor/github.com/go-openapi/analysis:__subpackages__"],
+    deps = [
+        "//vendor/github.com/go-openapi/analysis/internal/flatten/normalize",
+        "//vendor/github.com/go-openapi/jsonpointer",
+        "//vendor/github.com/go-openapi/spec",
+    ],
+)

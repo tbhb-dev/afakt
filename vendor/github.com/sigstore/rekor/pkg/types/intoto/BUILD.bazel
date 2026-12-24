@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "intoto",
+    srcs = ["intoto.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/rekor/pkg/types/intoto",
+    importpath = "github.com/sigstore/rekor/pkg/types/intoto",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sigstore/rekor/pkg/generated/models",
+        "//vendor/github.com/sigstore/rekor/pkg/internal/log",
+        "//vendor/github.com/sigstore/rekor/pkg/types",
+    ],
+)
