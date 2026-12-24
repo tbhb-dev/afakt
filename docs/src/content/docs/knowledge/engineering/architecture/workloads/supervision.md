@@ -232,7 +232,9 @@ Where the code goes (proposed), below `internal/`:
 
 ## Unresponsive guest
 
-Every 5 seconds, the proxy sends the guest an HTTP/2 `PING`. After two missed answers, or as soon as the connection breaks, the session is over. The virtual machine keeps running.
+**Silence doesn't end a session on the same computer.** A laptop sleeps, or a busy machine pauses the guest or its supervisor, and a lost session can cost the work in the workload. So neither end sends an HTTP/2 `PING`. A call to a silent guest fails at its own time limit, and commands wait. A hostile guest would answer a `PING` anyway, so a limit wouldn't protect the host. A worker on another computer will need such a limit, together with a way to connect again and continue. That isn't built.
+
+The session is over when the connection breaks, a newer session takes its place, the guest breaks the protocol, or somebody stops the workload. After a break, the virtual machine keeps running:
 
 1. The proxy fails nothing yet. Open calls wait.
 2. Meanwhile, the guest agent dials again every 100 milliseconds, and programs in the containers run on.
