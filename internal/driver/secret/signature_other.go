@@ -3,7 +3,6 @@
 
 //go:build !darwin
 
-// Package secret selects the host facilities needed by secret providers.
 package secret
 
 import (

@@ -34,9 +34,9 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 
 `afakt` runs for one command at a time. The virtual machine and its supervisor run until you delete the workload. The container runs until its main process ends.
 
-## How the image gets into the virtual machine
+## The image in the virtual machine
 
-Before the boot, `afakt` unpacks the container image on your Mac into a read-only disk. It keeps that disk in the cache, so the next workload with the same image starts without this step. The guest lays its scratch disk over the image disk, and starts the container there. Your command and its changes never touch the image disk.
+Before the boot, `afakt` unpacks the container image on your Mac into a read-only disk. It keeps that disk in the cache, so the next workload with the same image starts without this step. The guest lays its scratch disk over the image disk, which your command and its changes don't alter, and starts the container there.
 
 ## What happens when you run a command
 

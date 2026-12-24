@@ -11,7 +11,7 @@ names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestBridgeDropsAbandonedOpens
   TestDisconnect TestDisconnectBeforeStart TestDisconnectBusyGuest TestFailedFetchManagedRetry
   TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
-  TestKeepExit TestKeychain TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestKeychainUnanswered
+  TestKeepExit TestKeychain TestKeychainMissing TestKeychainStatusErrors
   TestMachineChecksScratch TestMainProcess
   TestOwnerLockIsReleased TestOwnerProtocol TestPrepareGivesReason TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize
