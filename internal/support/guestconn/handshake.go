@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"time"
 )
@@ -19,8 +20,13 @@ const (
 	protocol = "h2"
 )
 
-// ErrNegotiation reports a connection without HTTP/2 or hybrid key exchange.
-var ErrNegotiation = errors.New("guest connection needs ALPN h2 and X25519MLKEM768")
+var (
+	// ErrNegotiation reports a connection without HTTP/2 or hybrid key exchange.
+	ErrNegotiation = errors.New("guest connection needs ALPN h2 and X25519MLKEM768")
+	// ErrRefused reports a handshake that failed because one end didn't take the
+	// other, and not only because the connection was lost or late.
+	ErrRefused = errors.New("sign-in refused")
+)
 
 // Accept authenticates a guest on a connection that the caller accepted: the
 // guest has to show the workload's client certificate. It blocks for up to 4 s,
@@ -86,10 +92,39 @@ func run(ctx context.Context, secured *tls.Conn) (*tls.Conn, error) {
 	if err != nil {
 		_ = secured.NetConn().Close()
 
+		if !lost(err) {
+			err = fmt.Errorf("%w: %w", ErrRefused, err)
+		}
+
 		return nil, fmt.Errorf("guest connection handshake: %w", err)
 	}
 
 	return secured, nil
+}
+
+// errortype has to know how the type is used.
+var _ error = (*net.OpError)(nil)
+
+// lost reports whether a handshake failed because the connection was lost or
+// late.
+func lost(err error) bool {
+	for _, target := range []error{
+		io.EOF, io.ErrUnexpectedEOF, net.ErrClosed, context.Canceled, context.DeadlineExceeded,
+	} {
+		if errors.Is(err, target) {
+			return true
+		}
+	}
+
+	// TLS reports the other end's alert as a "remote error".
+	operation, found := errors.AsType[*net.OpError](err)
+	if found {
+		return operation.Op != "remote error"
+	}
+
+	late, ok := errors.AsType[net.Error](err)
+
+	return ok && late.Timeout()
 }
 
 func handshake(ctx context.Context, conn *tls.Conn) error {

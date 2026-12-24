@@ -139,7 +139,7 @@ func TestHostRefusesSettings(t *testing.T) {
 			_ = tls.Client(client, config).HandshakeContext(t.Context())
 
 			err := <-done
-			if !refused(err, test.want) {
+			if !refused(err, test.want) || errors.Is(err, ErrRefused) != (test.want != nil) {
 				t.Fatalf("host: %v, want %v", err, test.want)
 			}
 		})
@@ -219,7 +219,7 @@ func TestHostTakesOnlyItsGuest(t *testing.T) {
 			secured := present(t, client, guest, test.certificate)
 
 			err := <-done
-			if !test.want(err) {
+			if !test.want(err) || errors.Is(err, ErrRefused) != (err != nil) {
 				t.Fatalf("host: %v", err)
 			}
 
@@ -266,10 +266,129 @@ func TestGuestRefusesHost(t *testing.T) {
 			go func() { _ = tls.Server(server, &config).HandshakeContext(t.Context()) }()
 
 			_, err := guest.Connect(t.Context(), client)
-			if !refused(err, test.want) {
+			if !refused(err, test.want) || errors.Is(err, ErrRefused) != (test.want != nil) {
 				t.Fatalf("guest: %v, want %v", err, test.want)
 			}
 		})
+	}
+}
+
+// signIn does both ends of a handshake and returns their errors.
+func signIn(t *testing.T, host *Host, guest Guest) (error, error) {
+	t.Helper()
+
+	client, server := pair(t)
+	done := accept(t.Context(), host, server)
+	_, err := guest.Connect(t.Context(), client)
+
+	return <-done, err
+}
+
+// TestAnotherBoot mixes the boot files of two boots.
+func TestAnotherBoot(t *testing.T) {
+	t.Parallel()
+
+	host, guest := credentials(t)
+	_, other := credentials(t)
+
+	certificate := guest
+	certificate.ClientCertificate, certificate.ClientKey = other.ClientCertificate, other.ClientKey
+
+	// TLS 1.3 lets this guest finish, so only the host has an error.
+	atHost, _ := signIn(t, host, certificate)
+	if !errors.Is(atHost, ErrRefused) {
+		t.Errorf("another boot's certificate: %v", atHost)
+	}
+
+	trust := guest
+	trust.HostCertificate = other.HostCertificate
+
+	atHost, atGuest := signIn(t, host, trust)
+	if !errors.Is(atHost, ErrRefused) || !errors.Is(atGuest, ErrRefused) {
+		t.Errorf("another host: host %v, guest %v", atHost, atGuest)
+	}
+}
+
+// TestRefusedOrLost has each end meet a peer that doesn't speak TLS, and one
+// that's gone.
+func TestRefusedOrLost(t *testing.T) {
+	t.Parallel()
+
+	host, guest := credentials(t)
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	garbage := func(peer net.Conn) { _, _ = peer.Write([]byte("GET / HTTP/1.1\r\n\r\n")) }
+	closed := func(peer net.Conn) { _ = peer.Close() }
+
+	for name, test := range map[string]struct {
+		ctx     context.Context //nolint:containedctx // One case's context.
+		peer    func(net.Conn)
+		refused bool
+	}{
+		"not TLS":  {t.Context(), garbage, true},
+		"closed":   {t.Context(), closed, false},
+		"canceled": {canceled, func(net.Conn) {}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client, server := pair(t)
+			test.peer(client)
+
+			_, err := host.Accept(test.ctx, server)
+			if err == nil || errors.Is(err, ErrRefused) != test.refused {
+				t.Errorf("host: %v", err)
+			}
+
+			client, server = pair(t)
+			test.peer(server)
+
+			_, err = guest.Connect(test.ctx, client)
+			if err == nil || errors.Is(err, ErrRefused) != test.refused {
+				t.Errorf("guest: %v", err)
+			}
+		})
+	}
+}
+
+// timeoutError is a timeout that's no other error.
+type timeoutError struct{}
+
+func (timeoutError) Error() string   { return "timed out" }
+func (timeoutError) Timeout() bool   { return true }
+func (timeoutError) Temporary() bool { return true }
+
+func TestLost(t *testing.T) {
+	t.Parallel()
+
+	operation := func(op string) error {
+		var failure net.OpError
+
+		failure.Op, failure.Err = op, io.ErrClosedPipe
+
+		return &failure
+	}
+
+	for name, test := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"end":           {io.EOF, true},
+		"cut":           {io.ErrUnexpectedEOF, true},
+		"closed":        {net.ErrClosed, true},
+		"canceled":      {context.Canceled, true},
+		"deadline":      {context.DeadlineExceeded, true},
+		"timeout":       {timeoutError{}, true},
+		"read":          {operation("read"), true},
+		"write":         {operation("write"), true},
+		"remote alert":  {operation("remote error"), false},
+		"negotiation":   {ErrNegotiation, false},
+		"anything else": {errTLS, false},
+	} {
+		if got := lost(fmt.Errorf("TLS: %w", test.err)); got != test.want {
+			t.Errorf("%s: lost is %v", name, got)
+		}
 	}
 }
 
@@ -301,7 +420,8 @@ func TestStalledPeer(t *testing.T) {
 
 		for _, done := range []<-chan error{silentDone, waitingDone} {
 			err, took := <-done, time.Since(start)
-			if took != 4*time.Second || !errors.Is(err, context.DeadlineExceeded) {
+			if took != 4*time.Second || !errors.Is(err, context.DeadlineExceeded) ||
+				errors.Is(err, ErrRefused) {
 				t.Errorf("stalled peer ended after %v: %v", took, err)
 			}
 		}
