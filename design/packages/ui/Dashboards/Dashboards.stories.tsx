@@ -163,7 +163,7 @@ function Overview() {
         ))}
       </div>
       <div className="row">
-        <AlarmBadge level={pool === 0 ? 'now' : 'today'} state="open" /> 1 release · {item.title} · {item.deadline - 60} min left
+        <AlarmBadge level="now" state="open" /> 1 release · {item.title} · {item.deadline - 60} min left
       </div>
       <div className="pair">
         <div>

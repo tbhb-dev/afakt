@@ -24,10 +24,11 @@ import (
 // macOS is the platform whose programs carry a code signature.
 const macOS = "darwin_arm64"
 
-// updater is the one program that starts no virtual machine.
-const updater = "afaktup"
+func programs() []string { return []string{"afakt", "afakt-server", "afakt-workload", "afaktup"} }
 
-func programs() []string { return []string{"afakt", "afakt-workload", updater} }
+// virtualizes tells whether the build gives program the entitlement for virtual
+// machines.
+func virtualizes(program string) bool { return program == "afakt" || program == "afakt-workload" }
 
 // A code signature and its entitlements live in the file, so packing must keep
 // every byte. Only macOS can sign one and ask.
@@ -68,8 +69,8 @@ func TestRoundTrip(t *testing.T) {
 
 // stage lays out one platform's binaries as the build jobs upload them, with no
 // mode bits, and returns what its bundle must hold. On macOS the macOS programs
-// are copies of this test, signed as the release's build signs them: afaktup has
-// the linker's signature alone.
+// are copies of this test, signed as the release's build signs them: a
+// program that starts no virtual machine has the linker's signature alone.
 func stage(t *testing.T, source, platform string) map[string]string {
 	t.Helper()
 
@@ -91,7 +92,7 @@ func stage(t *testing.T, source, platform string) map[string]string {
 		if runtime.GOOS == "darwin" && platform == macOS {
 			write(t, file, string(read(t, self)))
 
-			if program != updater {
+			if virtualizes(program) {
 				run(t, "sh", os.Getenv("BUNDLE_SIGNER"), file, "--sign-only")
 			}
 		} else {
@@ -114,11 +115,10 @@ func verifySignatures(t *testing.T, members map[string]string) {
 		write(t, file, strings.TrimPrefix(members[program], "755 "))
 		run(t, "codesign", "--verify", "--strict", file)
 
-		shown := run(t, "codesign", "--display", "--entitlements", "-", file)
-		entitled := strings.Contains(shown, "com.apple.security.virtualization")
+		shown := run(t, "codesign", "--display", "--entitlements", "-", "--xml", file)
 
-		// The build signs afakt with the entitlement too.
-		if entitled == (program == updater) {
+		entitled := strings.Contains(shown, "<key>com.apple.security.virtualization</key>")
+		if entitled != virtualizes(program) {
 			t.Errorf("entitlements of %s after unpacking: %s", program, shown)
 		}
 	}
