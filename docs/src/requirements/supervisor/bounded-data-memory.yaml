@@ -18,7 +18,7 @@ x-afakt-verification:
   endless-streams:
     method: test
     level: part
-    shows: With as many open streams as a workload can have, and none of them ending, all of them together stay under the limit.
+    shows: With the largest number of open streams, and none of them ending, the total stays under the limit.
   random-input:
     method: test
     level: part
