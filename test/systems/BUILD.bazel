@@ -12,5 +12,7 @@ go_test(
     srcs = ["systems_test.go"],
     # The test reads every Go file, so every file is its input.
     data = ["//:repo_files"],
+    embedsrcs = ["exceptions.yaml"],
     visibility = ["//:__pkg__"],
+    deps = ["//vendor/go.yaml.in/yaml/v3:yaml"],
 )
