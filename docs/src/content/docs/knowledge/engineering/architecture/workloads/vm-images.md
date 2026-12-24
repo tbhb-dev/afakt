@@ -137,7 +137,8 @@ Most kernel features are part of the kernel binary. What only some workloads use
 - **The `docker` pack isn't only for Docker.** Containers of a test suite need bridges too.
 - **The kernel or the pack has to have everything that `dockerd` loads.** In a test on another kernel, version 29.10 loaded these modules at its start: `bridge`, `llc`, `stp`, `nf_conntrack`, `nf_defrag_ipv4`, `nf_defrag_ipv6`, `nf_nat`, `nf_tables`, `nfnetlink`, `nft_chain_nat`, `nft_compat`, `x_tables`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_set`, `ip_set`, `xfrm_algo`, `xfrm_user`, and two for CRC32C checksums.
 - **The KVM modules load only if the virtual CPU offers the feature.** [VM hardening](vm-hardening.md) says why the host shouldn't offer it.
-- **Each boot loads all packs, and then sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that at each boot: it tries to load a module again, and continues only if the kernel refuses.
+- **Each boot loads the packs that the host names, and then sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that at each boot: it tries to load a module again, and continues only if the kernel refuses.
+- **The guest always needs `fuse`.** Only a workload with Docker gets `docker`. If the host names no packs, all of them load.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has one certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
 
 ## Base
@@ -179,6 +180,8 @@ The command line gives `/init` the following information in advance:
 | `console=NAME` | The console of the target |
 | `panic=1` | Restart one second after a kernel panic. The hypervisor turns a restart into an end |
 | `afakt.ID=BYTES` | The size of the disk with this ID |
+| `afakt.scratch.blank=1` | The host found no data on the scratch disk. Without this, the guest reads the whole disk before it formats it |
+| `afakt.packs=NAME,NAME` | The packs of kernel modules to load. Without this, all of them load |
 | `afakt.luns=ID,ID` | Hyper-V only: the IDs in the order of their positions |
 | `afakt.ID.template=UUID` | The disk is a fresh copy of this template (proposed) |
 | `afakt.ID.verity=HASH,SALT,BLOCKS` | How to check this disk while it runs (proposed). See [Integrity while it runs](#integrity-while-it-runs) |

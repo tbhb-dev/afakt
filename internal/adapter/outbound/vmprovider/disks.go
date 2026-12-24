@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
 )
 
@@ -26,6 +27,8 @@ const (
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
 	scanSize      = 1 << 20
 )
+
+var errScratch = errors.New("it holds data, and the guest would format it")
 
 var errDamaged = errors.New("it holds data but no ext4 superblock. " +
 	"afakt will not format it: move it aside to get an empty disk")
@@ -156,6 +159,38 @@ func checkDisk(path string) error {
 	}
 
 	return fmt.Errorf("workspace disk %s is damaged: %w", path, errDamaged)
+}
+
+// scratchArgument lets the guest format the scratch disk at path without reading
+// all of it first. It refuses a disk with data anywhere on it.
+func scratchArgument(path string) (string, error) {
+	file, err := os.Open(path) //nolint:gosec // The workload's own disk.
+	if err != nil {
+		return "", errors.Join(err)
+	}
+	defer func() { _ = file.Close() }()
+
+	empty, err := blank(file)
+	if err == nil && !empty {
+		err = fmt.Errorf("scratch disk %s: %w", path, errScratch)
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	return " afakt.scratch.blank=1", nil
+}
+
+// packArgument names the packs of kernel modules that the workload needs. The
+// guest loads no other pack, and none later. It needs fuse itself.
+func packArgument(resources workload.Resources) string {
+	argument := " afakt.packs=fuse"
+	if resources.Docker {
+		argument += ",docker"
+	}
+
+	return argument
 }
 
 // blank reports whether file reads as zeros. It skips the holes.

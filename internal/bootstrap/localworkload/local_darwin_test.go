@@ -206,9 +206,10 @@ func requireExec(ctx context.Context, t *testing.T, workloadID string) {
 
 	var stdout, stderr bytes.Buffer
 
-	code, err := (Workloads{}).Exec(
-		ctx, workloadID, []string{"echo", "found"}, nil, &stdout, &stderr,
-	)
+	// The guest gives the workspace to the user that runs commands.
+	command := []string{"sh", "-c", "touch /workspace/mine && echo found"}
+
+	code, err := (Workloads{}).Exec(ctx, workloadID, command, nil, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "found\n" {
 		t.Fatalf("exec: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}

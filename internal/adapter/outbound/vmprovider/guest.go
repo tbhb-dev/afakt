@@ -26,42 +26,11 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-var (
-	errGit            = errors.New("git diff failed")
-	errWorkspaceOwner = errors.New("workspace owner was not set")
-)
+var errGit = errors.New("git diff failed")
 
 const chunkSize = 32768
 
 func randomID() string { return rand.Text() }
-
-// ownWorkspace gives a local workload's workspace to the user that runs its
-// commands. A managed workload's owner is set by the worker. Each boot does it,
-// so it also covers a disk that was formatted earlier. Only the top folder
-// changes, never what's in it.
-func (b boot) ownWorkspace(session rpc.Session) error {
-	if b.Managed {
-		return nil
-	}
-
-	var req rpc.Request
-
-	req.ID, req.Root = "own-workspace", true
-	req.Command.Args = []string{"chown", "1000:1000", "/workspace"}
-
-	conn, err := session.Call("Exec", req, time.Minute)
-	if err != nil {
-		return errors.Join(err)
-	}
-	defer func() { _ = conn.Close() }()
-
-	exit, err := readOutput(conn, io.Discard, io.Discard)
-	if err == nil && exit.Code != 0 {
-		err = errWorkspaceOwner
-	}
-
-	return errors.Join(err)
-}
 
 type stream struct {
 	net.Conn
