@@ -5,7 +5,9 @@ package hosttest_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,6 +23,9 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
+
+// errortype has to know how the type is used.
+var _ error = (*tls.CertificateVerificationError)(nil)
 
 // memory is a listener for connections in memory.
 type memory struct {
@@ -119,6 +124,83 @@ func TestFirstDial(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// overTCP dials a guest over TCP, and gives the host's end to listener once
+// that accepts.
+func overTCP(ctx context.Context, tcp net.Listener, listener *memory) (net.Conn, error) {
+	guest, dialErr := new(net.Dialer).DialContext(ctx, "tcp", tcp.Addr().String())
+	if dialErr != nil {
+		return nil, fmt.Errorf("dial: %w", dialErr)
+	}
+
+	host, err := tcp.Accept()
+	if err != nil {
+		return nil, fmt.Errorf("accept: %w", err)
+	}
+
+	listener.conns <- host
+
+	return guest, nil
+}
+
+// A guest with another workload's certificate gets no session, and keeps
+// trying. On a pipe, the host's alert and the guest's first write would block
+// each other until the handshake's time limit.
+func TestRefusedGuestDialsAgain(t *testing.T) {
+	t.Parallel()
+
+	host, guest, hostErr := shared.New()
+	_, other, otherErr := shared.New()
+	tcp, listenErr := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+
+	err := errors.Join(hostErr, otherErr, listenErr)
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	defer func() { _ = tcp.Close() }()
+
+	// The right host, and another workload's certificate.
+	guest.ClientCertificate, guest.ClientKey = other.ClientCertificate, other.ClientKey
+	closed := make(chan struct{})
+	listener := &memory{make(chan net.Conn), closed, sync.OnceFunc(func() { close(closed) })}
+	ended, ready := make(chan error, 8), make(chan *guestconn.Control, 1)
+	served := make(chan error)
+	hostConfig := guestconn.Config{ //nolint:exhaustruct_v5 // no tunnel and no container
+		Ended: func(reason error) { ended <- reason },
+		Ready: func(control *guestconn.Control) { ready <- control },
+	}
+
+	go func() { served <- guestconn.Serve(t.Context(), listener, host, hostConfig) }()
+
+	var dials int
+
+	ctx, cancel := context.WithCancel(t.Context())
+	_, err = hostconn.Connect(ctx, hostconn.Config{
+		Guest: guest, SequenceFile: filepath.Join(t.TempDir(), "sequence"),
+		Dial: func(ctx context.Context) (net.Conn, error) {
+			dials++
+			if dials > 2 {
+				cancel() // after the second dial
+
+				return nil, net.ErrClosed
+			}
+
+			return overTCP(ctx, tcp, listener)
+		},
+	})
+
+	_ = listener.Close()
+
+	if !errors.Is(err, context.Canceled) || <-served != nil || len(ready) != 0 {
+		t.Fatalf("connect: %v, ready %d times", err, len(ready))
+	}
+
+	reason := <-ended
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](reason); !ok {
+		t.Errorf("ended: %v", reason)
+	}
 }
 
 func answer[P, R any](result R) func(context.Context, P) (R, error) {
