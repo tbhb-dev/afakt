@@ -95,9 +95,8 @@ func TestBootFiles(t *testing.T) {
 
 	check(t, guest.WriteInitrd(source, target))
 
-	info := must(os.Stat(target))
-	if info.Mode().Perm() != 0o600 {
-		t.Errorf("mode %v", info.Mode())
+	if mode := must(os.Stat(target)).Mode(); mode.Perm() != 0o600 {
+		t.Errorf("mode %v", mode)
 	}
 
 	written := must(os.ReadFile(filepath.Clean(target)))

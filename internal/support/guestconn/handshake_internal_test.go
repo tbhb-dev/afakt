@@ -292,8 +292,7 @@ func TestAnotherBoot(t *testing.T) {
 	host, guest := credentials(t)
 	_, other := credentials(t)
 
-	certificate := guest
-	certificate.ClientCertificate, certificate.ClientKey = other.ClientCertificate, other.ClientKey
+	certificate := Guest{guest.HostCertificate, other.ClientCertificate, other.ClientKey}
 
 	// TLS 1.3 lets this guest finish, so only the host has an error.
 	atHost, _ := signIn(t, host, certificate)
@@ -301,8 +300,7 @@ func TestAnotherBoot(t *testing.T) {
 		t.Errorf("another boot's certificate: %v", atHost)
 	}
 
-	trust := guest
-	trust.HostCertificate = other.HostCertificate
+	trust := Guest{other.HostCertificate, guest.ClientCertificate, guest.ClientKey}
 
 	atHost, atGuest := signIn(t, host, trust)
 	if !errors.Is(atHost, ErrRefused) || !errors.Is(atGuest, ErrRefused) {
@@ -343,11 +341,7 @@ func TestLost(t *testing.T) {
 	t.Parallel()
 
 	operation := func(op string) error {
-		var failure net.OpError
-
-		failure.Op, failure.Err = op, io.ErrClosedPipe
-
-		return &failure
+		return &net.OpError{Op: op, Net: "", Source: nil, Addr: nil, Err: io.ErrClosedPipe}
 	}
 
 	for _, err := range []error{

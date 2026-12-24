@@ -26,10 +26,11 @@ const (
 	keyFile    = "client.key"
 )
 
-// The modes in the archive, with the type of the file.
+// The modes in the archive, with the type of the file, and of the new file.
 const (
 	folderMode = 0o040700
 	fileMode   = 0o100600
+	private    = 0o600
 )
 
 // WriteInitrd copies the initramfs at source to a new file at target, which
@@ -42,8 +43,6 @@ func (g Guest) WriteInitrd(source, target string) (err error) {
 	}
 
 	defer func() { _ = original.Close() }()
-
-	const private = 0o600
 
 	file, err := os.OpenFile(filepath.Clean(target), os.O_WRONLY|os.O_CREATE|os.O_EXCL, private)
 	if err != nil {
@@ -131,14 +130,10 @@ func ReadGuest(folder string) (Guest, error) {
 }
 
 func readGuest(host, client, key string) (Guest, error) {
-	var (
-		guest                        Guest
-		errHost, errClient, errOfKey error
-	)
-
-	guest.HostCertificate, errHost = os.ReadFile(filepath.Clean(host))
-	guest.ClientCertificate, errClient = os.ReadFile(filepath.Clean(client))
-	guest.ClientKey, errOfKey = os.ReadFile(filepath.Clean(key))
+	hostData, errHost := os.ReadFile(filepath.Clean(host))
+	clientData, errClient := os.ReadFile(filepath.Clean(client))
+	keyData, errOfKey := os.ReadFile(filepath.Clean(key))
+	guest := Guest{hostData, clientData, keyData}
 
 	err := errors.Join(errHost, errClient, errOfKey)
 	if err != nil {

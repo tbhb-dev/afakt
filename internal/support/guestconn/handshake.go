@@ -117,8 +117,7 @@ func lost(err error) bool {
 	}
 
 	// TLS reports the other end's alert as a "remote error".
-	operation, found := errors.AsType[*net.OpError](err)
-	if found {
+	if operation, found := errors.AsType[*net.OpError](err); found {
 		return operation.Op != "remote error"
 	}
 
