@@ -51,6 +51,10 @@ func (f Fetcher) Signature(
 		return nil, err
 	}
 
+	if desc.Digest.String() == release.Platforms[platform].Digest {
+		return nil, fmt.Errorf("%w: the signature has the digest of the archive", errRelease)
+	}
+
 	if desc.Size <= 0 || desc.Size > documentLimit {
 		return nil, errRelease
 	}
@@ -179,7 +183,9 @@ func save(
 	}
 	defer func() { _ = body.Close() }()
 
-	file, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
+	path = filepath.Clean(path)
+
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
 	if err != nil {
 		return errors.Join(err)
 	}

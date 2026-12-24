@@ -30,12 +30,23 @@ const (
 	create    = "POST /api/v1/secrets"
 	invalid   = "invalid-request"
 	large     = "secret-too-large"
+	dryRun    = "?dry_run=true"
 )
 
 type fakeCreator func(context.Context, secrets.NewSecret) (secret.Secret, error)
 
 func (f fakeCreator) Create(ctx context.Context, asked secrets.NewSecret) (secret.Secret, error) {
 	return f(ctx, asked)
+}
+
+func (f fakeCreator) Prepare(
+	ctx context.Context, record secret.Secret, skipTool bool,
+) (string, error) {
+	_, err := f(ctx, secrets.NewSecret{
+		Record: record, Value: port.NewSecretValue(nil), SkipCheck: skipTool, Actor: "",
+	})
+
+	return fmt.Sprintf("/%s/%s/%t", record.ProjectID, record.Name, skipTool), err
 }
 
 type server struct {
@@ -157,7 +168,14 @@ func answerTests(good string) []answerTest {
 		{"", newSecret + `,"value":"` + encode(madeUp) + `!"}`, nil, 400, invalid},
 		{"", newSecret + `,"value":"` + madeUp, nil, 400, invalid},
 		{"", newSecret + `,"` + madeUp + `":"` + encode(madeUp) + `"}`, nil, 400, invalid},
-		{"?dry_run=true", good, nil, 400, invalid},
+		{dryRun, newSecret + "}", nil, 200, `{"tool":"/project/claude/false"}`},
+		{dryRun, newSecret + `,"skip_check":true}`, nil, 200, "/project/claude/true"},
+		{dryRun, newSecret + "}", failure(port.SecretToolMissing), 422, "detail of tool"},
+		{dryRun, newSecret + "}", secret.ErrNameTaken, 409, "secret-exists"},
+		{dryRun, good, nil, 400, invalid},
+		{"?dry_run=false", good, nil, 400, invalid},
+		{"?dry_run=false", newSecret + "}", nil, 400, invalid},
+		{dryRun + "&dry_run=false", newSecret + "}", nil, 400, invalid},
 		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
 		{"", good, port.ErrSecretTooLarge, 413, large},
 		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
@@ -174,7 +192,7 @@ func answerTests(good string) []answerTest {
 		{"", good, failure(port.SecretTimeout), 504, "timeout"},
 		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
 		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
-		{"", good, port.ErrSecretStoreUnavailable, 503, "secret-store-unavailable"},
+		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
 }
@@ -202,7 +220,7 @@ func TestNewSecretAnswers(t *testing.T) {
 		if status != test.status || !strings.Contains(body, test.want) ||
 			header.Get("Cache-Control") != "no-store" ||
 			(status == 201) != (header.Get("Location") == "/api/v1/secrets/secret_1") ||
-			(status == 201 || test.err != nil) != (created == 1) {
+			(status < 300 || test.err != nil) != (created == 1) {
 			t.Errorf("%+v: got %d %v %s", test, status, header, body)
 		}
 	}
