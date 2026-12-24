@@ -61,6 +61,7 @@ go_test(
         "store_internal_darwin_test.go",
         "store_internal_test.go",
         "temporal_internal_test.go",
+        "zz_harness_internal_test.go",
     ],
     embed = [":server"],
     tags = [

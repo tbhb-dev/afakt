@@ -40,6 +40,7 @@ go_test(
         "models_internal_test.go",
         "system_linux_test.go",
         "workload_test.go",
+        "zz_harness_internal_test.go",
     ],
     embed = [":workload"],
     visibility = ["//:__pkg__"],
