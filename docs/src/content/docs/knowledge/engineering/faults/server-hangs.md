@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
+  - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestScripts"
+    shows: stand-in
   - test: "internal/domain/watchdog/watchdog_test.go#TestNext"
     shows: stand-in
 x-afakt-relations:
@@ -45,7 +47,7 @@ No API and no model requests until someone restarts the server. A new server can
 
 ## Cause
 
-A bug such as two parts that wait for each other, a debugger, or a computer without free memory. Nobody has seen a server hang, so probability is 2, a guess. Reproduced at `00763aa28` by stopping a real server with `kill -STOP`, and with a stand-in that accepts connections and never answers.
+A bug such as two parts that wait for each other, a debugger, or a computer without free memory. Nobody has seen a server hang, so probability is 2, a guess. Reproduced at `857270600` by stopping a real server with `kill -STOP`, and with a stand-in that accepts connections and never answers.
 
 ## Prevention
 
@@ -55,11 +57,11 @@ Requests have time limits of about 5 seconds, so a slow client can't hold the se
 
 None from a running part of afakt. `afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`.
 
-The code has a check for this, and nothing starts it yet. It asks `/healthz`, and after the third miss in a row, it logs `server-hangs`. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape the check:
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hangs`. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
 
 - **A server that hangs before its first answer** counts as `down`.
 - **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
-- **A damaged record** ends each check with `read the record`, until a person deletes `watchdog.json`.
+- **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
 
 ## Handling
 

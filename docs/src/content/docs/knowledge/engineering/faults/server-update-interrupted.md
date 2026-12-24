@@ -28,7 +28,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Updater](../../../../../systems/updater.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | No |
 
-Two Python scripts update afakt today. One is for the server in Docker, and the other is for workers. Each has steps that belong together.
+Python scripts update afakt today, one for the server in Docker and another for workers. Each has steps that belong together.
 
 ## Effect
 
