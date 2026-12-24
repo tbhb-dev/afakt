@@ -75,3 +75,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The name has no word for an age or a stage, such as `new` or `final`, and no number of a version, so it still fits after the next change.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - ../design/ux-cli-human.yaml

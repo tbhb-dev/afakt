@@ -185,3 +185,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: "Beside each `pragma: no cover`, and above each pattern in `exclude_also`, a comment says what keeps a test from running that code."
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - language-choice.yaml

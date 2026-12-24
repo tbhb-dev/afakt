@@ -18,3 +18,5 @@ x-afakt-exceptions:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/required-files.md
+  see-also:
+    - standards.yaml
