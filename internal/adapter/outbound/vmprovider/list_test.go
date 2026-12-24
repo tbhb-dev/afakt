@@ -65,12 +65,6 @@ func TestList(t *testing.T) {
 		got := summarize(found)
 		checkView(t, provider, got)
 
-		// "older" ended without a saved status.
-		view, viewErr := provider.View("older")
-		if viewErr != nil || view.State != workload.LocalLost || view.ExitCode != nil {
-			t.Fatalf("view: %+v, %v", view, viewErr)
-		}
-
 		want := step.want + " ;older lost - alpine;"
 		if err != nil || got != want || len(skipped) != 1 || skipped[0].Dir != debris {
 			t.Fatalf("list: %q, %+v, %v", got, skipped, err)
@@ -79,12 +73,18 @@ func TestList(t *testing.T) {
 		step.next()
 	}
 
-	checkDamagedExit(t, provider)
+	checkOlder(t, provider)
 }
 
-// checkDamagedExit holds "older", and gives it an exit record that can't be read.
-func checkDamagedExit(t *testing.T, provider Provider) {
+// checkOlder views "older" without an exit record. Then it holds it, and gives it
+// a record that can't be read.
+func checkOlder(t *testing.T, provider Provider) {
 	t.Helper()
+
+	view, err := provider.View("older")
+	if err != nil || view.State != workload.LocalLost || view.ExitCode != nil {
+		t.Fatalf("view without a saved status: %+v, %v", view, err)
+	}
 
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
@@ -96,7 +96,7 @@ func checkDamagedExit(t *testing.T, provider Provider) {
 		defer func() { _ = lock.Close() }()
 	}
 
-	err := errors.Join(createErr, lockErr,
+	err = errors.Join(createErr, lockErr,
 		os.WriteFile(filepath.Join(dir, exitedRecord), []byte("?"), privateFile))
 	view, viewErr := provider.View("older")
 
