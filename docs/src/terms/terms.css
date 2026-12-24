@@ -3,6 +3,11 @@
 
 .term-filter fieldset { display: flex; flex-wrap: wrap; gap: var(--afakt-docs-content-title-gap); margin: 0; padding: 0; border: 0; font: var(--afakt-docs-text-body-small); }
 .term-filter fieldset label { display: inline-flex; align-items: center; gap: var(--afakt-docs-popover-gap); min-block-size: var(--afakt-docs-content-gap-y); }
+/* token-check: allow Matches Starlight's 50rem breakpoint. */
+@media (width < 50rem) {
+  /* One row that scrolls sideways keeps the first match on a phone's screen. */
+  .term-filter fieldset { flex-wrap: nowrap; min-inline-size: 0; overflow-x: auto; white-space: nowrap; }
+}
 .term-filter input[type="checkbox"] { accent-color: var(--afakt-docs-text-accent); }
 .term-filter legend { padding: 0; margin-block-end: var(--afakt-docs-popover-gap); font: var(--afakt-docs-text-h5); }
 .term-list a:focus-visible { outline: var(--afakt-docs-stroke-focus) solid var(--afakt-docs-text-accent); outline-offset: var(--afakt-docs-stroke-focus-offset); }
