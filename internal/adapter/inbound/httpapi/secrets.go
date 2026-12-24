@@ -129,7 +129,8 @@ var secretProblems = []struct {
 	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "the store refused access"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
-	{port.ErrSecretStoreUnavailable, unavailable, "secret-store-unavailable", "the store failed"},
+	{port.ErrSecretStoreUnavailable, unavailable, "secret-store-unavailable", "the store " +
+		"failed, see the server's log"},
 }
 
 // secretProblem answers an error in words that hold nothing of the error's text, except

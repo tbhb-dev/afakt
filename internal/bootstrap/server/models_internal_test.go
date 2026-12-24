@@ -34,27 +34,17 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-// slowStore keeps a save waiting. The first step says that it has started, and the
-// second one lets it go on.
-type slowStore struct {
-	*secretstoretest.Fake
+// waitGone waits until the socket is gone, and expects this many saved values then.
+func waitGone(t *testing.T, socket string, values port.SecretValueStore, count int) {
+	t.Helper()
 
-	steps chan struct{}
-}
-
-func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
-	s.steps <- struct{}{}
-
-	s.steps <- struct{}{}
-
-	return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
-}
-
-// waitGone waits until the file is gone. A server that keeps it until a save ends waits
-// longer for that save than the server's stop allows, and then ends with an error.
-func waitGone(path string) {
-	for _, err := os.Lstat(path); err == nil; _, err = os.Lstat(path) {
+	for _, err := os.Lstat(socket); err == nil; _, err = os.Lstat(socket) {
 		<-time.After(10 * time.Millisecond)
+	}
+
+	keys, err := values.List(t.Context(), "")
+	if err != nil || len(keys) != count {
+		t.Errorf("without the socket: values %v, %v, want %d", keys, err, count)
 	}
 }
 
@@ -184,38 +174,45 @@ func TestModelRequests(t *testing.T) {
 
 	finish(t, next, together[:]...)
 
-	cut, stopped := ask(http.StatusOK, "one "), make(chan struct{})
+	cut, stopped := ask(http.StatusOK, "one "), make(chan error, 1)
 
 	requireOK(t, os.Link(link, kept))
 
 	go send(createRoute, signIn())
 
-	<-values.steps
+	<-values.started
 
-	go func() { defer close(stopped); stop() }()
+	go func() { stopped <- stop() }()
 
 	// The answer breaks off and the socket goes away while the save still waits.
 	_, cutErr := io.ReadAll(cut)
 
-	waitGone(link)
+	waitGone(t, link, values, 1)
 
-	<-values.steps
-	<-stopped
+	<-stopped //nolint:errcheck // The save outlasts the time for requests, as in TestStopWaitsForSave.
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
 
-	send, stop = startSignIns(t, &logs, state, values, nil, dial, roots)
+	slow := slowStore{values.Fake, make(chan struct{})}
+	send, stop = startSignIns(t, &logs, state, slow, func(string) {}, dial, roots)
+
+	go send(createRoute, strings.Replace(signIn(), "claude", "other", 1))
+
+	<-slow.started
+	// Both use one secrets service, so the first load waits for the save.
 	finish(t, next, ask(http.StatusOK, "one "))
+
+	keys, _ := slow.List(t.Context(), "")
 
 	_, list := send("GET /api/v1/secrets", "")
 
-	stop()
+	requireOK(t, stop())
 
-	if cutErr == nil || !strings.Contains(list, `"name":"claude"`) ||
+	if cutErr == nil || len(keys) != 3 || !strings.Contains(list, `"name":"claude"`) ||
 		!strings.Contains(logs.String(), "outcome=cancelled") ||
 		strings.Contains(logs.String(), routeValue) {
-		t.Errorf("a cut answer ended with %v, then %s, log %s", cutErr, list, &logs)
+		t.Errorf("the cut: %v, then values %v, list %s, log %s", cutErr, keys, list, &logs)
 	}
 }
 
@@ -255,23 +252,21 @@ func TestFailureDuringSave(t *testing.T) {
 
 	go func() { _, err := creator.Create(ctx, request); saved <- err }()
 
-	<-values.steps
+	<-values.started
 
 	go func() { done <- runServer(ctx, log, cfg, store, nil, service, creator, gateway) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
 	requireOK(t, err)
-	waitGone(link)
-
-	early := len(done)
-
-	<-values.steps
+	waitGone(t, link, values, 0)
 
 	err = <-done
-	if early != 0 || err == nil || !strings.Contains(err.Error(), "a program answers") {
-		t.Errorf("the server ended before the save (%d), or with another error: %v", early, err)
+	if err == nil || !strings.Contains(err.Error(), "a program answers") {
+		t.Errorf("a taken socket: %v", err)
 	}
+
+	waitGone(t, link, values, 1)
 
 	requireOK(t, errors.Join(<-saved, store.Close()))
 }

@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person lists workloads
   system: list command
-  shall: show the ID, state, image, and age of each workload
+  shall: show the ID, state, image, and age of each workload that nobody has deleted, up to the limit for one list
 x-afakt-reason: A workload that nobody can find goes on using memory and disk.
 x-afakt-relations:
   derived-from:
@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: The list has two running workloads and one that crashed, each with its ID, state, image, and age.
+  more-than-the-limit:
+    method: test
+    level: part
+    shows: With 40 workloads and a limit of 30, a note says that the list has 30 of 40, and how to see the rest.
