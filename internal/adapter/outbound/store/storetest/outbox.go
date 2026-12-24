@@ -34,18 +34,7 @@ func Outbox(t *testing.T, store, writer OutboxStore, database *sql.DB, postgres 
 	t.Helper()
 
 	ctx, messages := t.Context(), writeOutbox(t, store)
-	age := func(shift string) { // As if that much database time had passed.
-		query := `UPDATE outbox_messages SET
-			created_at=strftime('%Y-%m-%dT%H:%M:%S', created_at, $1) || substr(created_at, 20),
-			updated_at=strftime('%Y-%m-%dT%H:%M:%S', updated_at, $1) || substr(updated_at, 20)`
-		if postgres {
-			query = `UPDATE outbox_messages SET
-				created_at=created_at+CAST($1 AS interval), updated_at=updated_at+CAST($1 AS interval)`
-		}
-
-		_, err := database.ExecContext(ctx, query, shift)
-		must(t, err)
-	}
+	age := func(shift string) { must(t, ageOutbox(ctx, database, postgres, shift)) }
 
 	if postgres {
 		transaction, err := database.BeginTx(ctx, nil)
@@ -71,7 +60,9 @@ func Outbox(t *testing.T, store, writer OutboxStore, database *sql.DB, postgres 
 	age("-30 seconds")
 	claimOutbox(t, writer, allClaims, 0)
 	age("-31 seconds")
+	must(t, renewToken(ctx, database, &old[0]))
 	checkClaimLost(t, store, old[0]) // It lapsed, though nobody has taken it yet.
+
 	live := claimOutbox(t, writer, allClaims, written)
 	checkClaimLost(t, store, old[0])
 
@@ -95,6 +86,29 @@ func Outbox(t *testing.T, store, writer OutboxStore, database *sql.DB, postgres 
 	if left[0].OutboxMessage != messages[0] {
 		t.Fatalf("left %+v", left)
 	}
+}
+
+// ageOutbox moves the times back, as if that much database time had passed.
+func ageOutbox(ctx context.Context, database *sql.DB, postgres bool, shift string) error {
+	query := `UPDATE outbox_messages SET
+		created_at=strftime('%Y-%m-%dT%H:%M:%S', created_at, $1) || substr(created_at, 20),
+		updated_at=strftime('%Y-%m-%dT%H:%M:%S', updated_at, $1) || substr(updated_at, 20)`
+	if postgres {
+		query = `UPDATE outbox_messages SET
+			created_at=created_at+CAST($1 AS interval), updated_at=updated_at+CAST($1 AS interval)`
+	}
+
+	_, err := database.ExecContext(ctx, query, shift)
+
+	return errors.Join(err)
+}
+
+// renewToken gives a claim the token that it would have after ageOutbox, which
+// moves the time that the token stands for.
+func renewToken(ctx context.Context, database *sql.DB, claim *port.OutboxClaim) error {
+	const query = "SELECT CAST(updated_at AS text) FROM outbox_messages WHERE subject=$1"
+
+	return errors.Join(database.QueryRowContext(ctx, query, claim.Subject).Scan(&claim.Token))
 }
 
 func raceForOutbox(t *testing.T, store, writer OutboxStore, age func(string)) {

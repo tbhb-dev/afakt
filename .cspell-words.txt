@@ -855,3 +855,4 @@ zizmor
 zqxw
 ziglang
 svid
+vulnscan
