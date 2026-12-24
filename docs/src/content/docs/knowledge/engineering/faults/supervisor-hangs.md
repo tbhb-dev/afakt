@@ -28,6 +28,8 @@ x-afakt-code:
     names: [end, Discard]
   - file: internal/guest/rpc/session.go
     names: [New]
+  - file: internal/guest/hostconn/exec.go
+    names: [openTimeout, serveOutput]
 ---
 
 # A workload's supervisor stops answering
@@ -58,7 +60,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What afakt does
 
-The guest waits for its supervisor without a limit, but a blocked write fails after an hour. After a shorter pause of the supervisor, commands and their output go on afterward. `exec` waits without a limit too. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
+The guest waits for its supervisor without a limit, but a blocked write fails after an hour. With the [new kind of connection](guest-connection-breaks.md), which no command uses yet, a write has no limit either. But a command that starts right before a pause of more than a minute loses its output, and runs on. That comes from reading the code. After a shorter pause of the supervisor, commands and their output go on afterward. `exec` waits without a limit too. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
 
 ### What to do
 

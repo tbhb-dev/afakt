@@ -4,12 +4,9 @@
 package config
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 )
 
 const allowRelativeAssets = false
@@ -17,10 +14,7 @@ const allowRelativeAssets = false
 const linuxFolders = true
 
 // Linux and Windows have no secret store yet, so they have no default socket.
-const (
-	defaultSocket = false
-	socketLimit   = 107
-)
+const defaultSocket = false
 
 func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	if f.Assets == "" {
@@ -54,45 +48,10 @@ func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 
 	f.Runtime = first("RUNTIME_DIRECTORY", f.Runtime)
 	if f.Runtime == "" && f.State != "" {
-		f.RuntimeFallback = true
 		f.Runtime = filepath.Join(f.State, "run")
 	}
 
 	return nil
-}
-
-var warnRuntime sync.Once //nolint:gochecknoglobals // Warn once per process, across all sockets.
-
-// SocketPath prepares the runtime directory when a workload needs a socket.
-func (f *Folders) SocketPath(name string) (string, error) {
-	if f.Runtime == "" || !filepath.IsLocal(name) {
-		return "", fmt.Errorf("socket directory or name: %w", os.ErrInvalid)
-	}
-
-	path := filepath.Join(f.Runtime, name)
-
-	err := CheckSocket(path)
-	if err != nil {
-		return "", err
-	}
-
-	if f.RuntimeFallback {
-		err = PrepareDirectory(f.State)
-		if err != nil {
-			return "", err
-		}
-
-		warnRuntime.Do(func() {
-			fmt.Fprintf(os.Stderr, "afakt: no XDG_RUNTIME_DIR, using %q\n", f.Runtime)
-		})
-	}
-
-	err = PrepareDirectory(f.Runtime)
-	if err != nil {
-		return "", err
-	}
-
-	return path, nil
 }
 
 func xdg(lookup func(string) (string, bool), name, fallback, child string) string {

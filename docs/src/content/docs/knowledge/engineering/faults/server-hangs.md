@@ -1,12 +1,12 @@
 ---
 type: Fault
-title: The server hangs
-description: The server's process is still there but doesn't answer, so commands and agents wait for it.
-x-afakt-id: 01mamyhpqzegx8sapkzyj1dkyn
+title: The server stops answering
+description: The server's process runs, but it doesn't answer any request.
+x-afakt-id: 01mamxr85dfvk9x91nmjp3apcj
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:20:00Z"
+  at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
@@ -17,66 +17,76 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
+  - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestScripts"
+    shows: stand-in
+  - test: "internal/domain/watchdog/watchdog_test.go#TestNext"
+    shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/server.yaml]
+  handled-by: [../../../../../systems/afakt.yaml]
+  can-cause: [server-port-taken.md, server-away-during-request.md]
 x-afakt-code:
+  - file: internal/adapter/inbound/httpapi/health.go
+    names: [ServeListener]
   - file: internal/bootstrap/watchdog/watchdog.go
-    names: [Run, look]
+    names: [Run, check, look]
+  - file: internal/domain/watchdog/watchdog.go
+    names: [Next]
   - file: internal/adapter/outbound/llmlink/client.go
     names: [New, Send]
   - file: internal/adapter/inbound/llmproxy/serve.go
     names: [forward]
 ---
 
-# The server hangs
+# The server stops answering
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
 
-The server's process runs, but it doesn't answer anymore. Unlike after a [crash](server-crash.md), its sockets still accept connections, so nothing fails right away.
+This isn't a [crash](server-crash.md), which ends the process. The process is still there, and the service manager doesn't notice anything.
 
 ## Effect
 
-The API doesn't answer. Once agents run, their model requests wait too, and an agent can lose an hour that way. Severity is 2, because work stops until a person restarts the server, without a loss.
+No API and no model requests until someone restarts the server. A new server can't start beside it, because the old one still has the database and the port. Severity is 2.
 
 ## Cause
 
-A bug that blocks the server, or someone who pauses its process with a signal or a debugger. Reproduced at `00763aa28` by pausing `afakt server start`. Nobody has seen a running server hang, so probability is a guess.
+A bug such as two parts that wait for each other, a debugger, or a computer without free memory. Nobody has seen a server hang, so probability is 2, a guess. Reproduced at `857270600` by stopping a real server with `kill -STOP`, and with a stand-in that accepts connections and never answers.
 
 ## Prevention
 
-None.
+Requests have time limits of about 5 seconds, so a slow client can't hold the server.
 
 ## Detection
 
-A request to `/healthz` doesn't end. A second `afakt server start` fails with `server-already-running`.
+None from a running part of afakt. `afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`.
+
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hangs`. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
+
+- **A server that hangs before its first answer** counts as `down`.
+- **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
+- **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
 
 Agents don't notice for a long time. A test paused the server's own code for 10 minutes, with Claude Code 2.1.330 on the other side:
 
 - **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
 - **An answer that had begun** ended after 5 minutes without a new piece.
 
-In both cases, the program's output says only that it's trying again.
+In both cases, the program's output says only that it's trying again. Once the server goes on, so do the agents that haven't given up.
 
 ## Handling
 
 ### What afakt does
 
-Nothing. The supervisor passes a request on and waits for the server without a limit. `afakt-watchdog` can tell that a server hangs, but nothing starts it yet.
-
-Once the server goes on, so do the agents that haven't given up.
+Nothing. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
 
 ### What to do
 
-End the process, and then start the server again. The answer of `/healthz` has its number while the server works, and `lsof` finds it afterward:
-
-```sh
-lsof -t -sTCP:LISTEN -i TCP:8080
-```
-
-Try `kill` with that number first. A paused process doesn't react to it, so use `kill -9` if the process is still there after 10 seconds. That ends the jobs in the built-in Temporal. Workloads keep running. The next server replaces the [old socket files](socket-left-behind.md).
+1. Find the server's process number with `lsof -t -sTCP:LISTEN -i TCP:8080`.
+2. Send the server `SIGQUIT`, with `kill -QUIT PID`. This ends it, along with its jobs. First, it writes what each part was doing to its log. Keep that for a bug report.
+3. If it's still there after 10 seconds, use `kill -9 PID`.
+4. Start the server again.
 
 ### Not built yet
 
-The plan is that `afakt-watchdog` checks the server every 15 seconds, and restarts it after three misses in a row. Nobody has decided how long the supervisor should wait for the server.
+The plan is that a [watchdog](../architecture/fdir/watchdog.md) has the service manager restart the server, at most once in an hour. Nobody has decided how long the supervisor should wait for the server.
