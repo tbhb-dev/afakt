@@ -9,17 +9,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
 func TestStoreFolder(t *testing.T) {
 	t.Parallel()
 
-	refuse := func(string) error { return os.ErrPermission }
-	folder := filepath.Join(t.TempDir(), "new", "state")
+	root := t.TempDir()
+	file, folder := filepath.Join(root, "file"), filepath.Join(root, "new", "state")
+	requireOK(t, os.WriteFile(file, nil, 0o600))
 
-	for state, want := range map[string]error{"relative": os.ErrInvalid, folder: os.ErrPermission} {
-		_, err := openPrepared(t.Context(), state, refuse)
+	for state, want := range map[string]error{"relative": os.ErrInvalid, file: syscall.ENOTDIR} {
+		_, err := openStore(t.Context(), state)
 		if !errors.Is(err, want) {
 			t.Errorf("open %q: %v, want %v", state, err, want)
 		}

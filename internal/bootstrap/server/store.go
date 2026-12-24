@@ -35,12 +35,6 @@ func prepareFolder(ctx context.Context, log *slog.Logger, use, path string) erro
 }
 
 func openStore(ctx context.Context, state string) (sqlite.Store, error) {
-	return openPrepared(ctx, state, config.PrepareDirectory)
-}
-
-func openPrepared(
-	ctx context.Context, state string, prepare func(string) error,
-) (sqlite.Store, error) {
 	path := ":memory:"
 
 	if state != "" {
@@ -48,7 +42,7 @@ func openPrepared(
 			return sqlite.Store{}, fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
 		}
 
-		err := prepare(state)
+		err := config.PrepareDirectory(state)
 		if err != nil {
 			return sqlite.Store{}, fmt.Errorf("create workload state: %w", err)
 		}
