@@ -35,9 +35,13 @@ afakt workload shell --local ID
 
 Opens a login shell in the workload's container and connects it to your terminal. The workload keeps running after you leave the shell. A workload whose main process has ended can't open one.
 
-`shell` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+`shell` needs a running workload. A lost workload can't run one, and the error gives the `delete` command that removes it. While the images download, `shell` fails with `still booting`, so try again later. While the virtual machine boots, `shell` waits for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` then waits until it answers, and the workload keeps running. Ctrl-C goes to the shell, so it doesn't end the wait. Close the terminal to stop waiting.
+
+If you close the terminal, the shell and what runs in it stay in the workload and count toward its [limit](afakt-workload.1.md#known-limits). To end the shell, type `exit` instead.
+
+The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 
@@ -55,7 +59,7 @@ The shell keeps the size that your terminal had when it opened, so resizing the 
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal. If an interrupt or `SIGTERM` arrives while `shell` is still sending its request to the workload, it returns 2.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal. If an interrupt or `SIGTERM` arrives while `shell` is still sending its request to the workload, it returns 2. If the main process ends while the shell is open, the status is 137.
 
 ## Examples
 

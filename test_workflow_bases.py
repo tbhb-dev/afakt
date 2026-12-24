@@ -223,7 +223,7 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "with-btf-tools.sh arm64 build //images/vm-base:arm64\n",
+            "with-btf-tools.sh arm64 build //images/vm-base:arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )

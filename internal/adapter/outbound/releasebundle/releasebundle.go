@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package releasebundle verifies the archive of a release's bundle.
+// Package releasebundle verifies the signature of a release's bundle.
 package releasebundle
 
 import (
@@ -10,9 +10,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"math"
 	"regexp"
+	"strings"
 
 	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -29,21 +28,21 @@ const (
 	identity = "https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main"
 )
 
-var errRelease = errors.New("archive does not fit the release")
+var errRelease = errors.New("release can't be verified")
 
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// Verify reads archive and checks that it is platform's in release: its size and
-// digest, and signature, which is the content of its .sigstore.json file and has
-// to be the release workflow's on main, at release.Commit. It ignores release.Identity. It
-// keeps Sigstore's trusted root in trustDir. It reads at most one byte more than
-// the listed size.
+// Verify checks that signature, the content of a .sigstore.json file, is the
+// release workflow's on main, at release.Commit, for the digest that release
+// lists for platform. It doesn't see the archive, so whoever downloads that
+// checks its bytes against the same digest. It ignores release.Identity, and
+// keeps Sigstore's trusted root in trustDir.
 func Verify(
 	ctx context.Context, release releaselist.Release, platform string,
-	archive io.Reader, signature []byte, trustDir string,
+	signature []byte, trustDir string,
 ) error {
 	//nolint:exhaustruct_v5 // The zero value checks everything.
-	return verifier{}.verify(ctx, release, platform, archive, signature, trustDir)
+	return verifier{}.verify(ctx, release, platform, signature, trustDir)
 }
 
 // verifier holds what tests replace. Without trusted, it takes Sigstore's.
@@ -64,7 +63,7 @@ func (v verifier) checks() []verify.VerifierOption {
 
 func (v verifier) verify(
 	ctx context.Context, release releaselist.Release, platform string,
-	archive io.Reader, signature []byte, trustDir string,
+	signature []byte, trustDir string,
 ) error {
 	listed, found := release.Platforms[platform]
 	if !found {
@@ -82,26 +81,17 @@ func (v verifier) verify(
 		trusted = loaded
 	}
 
-	if listed.Size <= 0 || listed.Size == math.MaxInt64 {
-		return errRelease
-	}
+	digest, prefixed := strings.CutPrefix(listed.Digest, "sha256:")
 
-	hash := sha256.New()
-
-	size, err := io.Copy(hash, io.LimitReader(archive, listed.Size+1))
-	if err != nil {
-		return fmt.Errorf("read archive: %w", err)
-	}
-
-	sum := hash.Sum(nil)
-	if size != listed.Size || "sha256:"+hex.EncodeToString(sum) != listed.Digest {
-		return fmt.Errorf("%w: another size or digest", errRelease)
+	sum, err := hex.DecodeString(digest)
+	if err != nil || !prefixed || len(sum) != sha256.Size {
+		return fmt.Errorf("%w: no SHA-256 digest for %s", errRelease, platform)
 	}
 
 	return v.verifySignature(trusted, release.Commit, sum, signature)
 }
 
-// verifySignature needs only an already checked archive digest.
+// verifySignature needs only the archive's digest.
 func (v verifier) verifySignature(
 	trusted root.TrustedMaterial,
 	commit string,
