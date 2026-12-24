@@ -494,7 +494,7 @@ deps:
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
 
-  boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
+  boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, out_kbcue, boot_kb]}
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
