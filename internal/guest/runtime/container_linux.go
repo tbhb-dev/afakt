@@ -19,6 +19,7 @@ import (
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
+	"github.com/containerd/errdefs"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"golang.org/x/sys/unix"
 
@@ -43,7 +44,8 @@ const (
 	ownFolder = "/usr/lib/afakt/container"
 )
 
-func connect() (*client.Client, error) {
+// Connect makes a client of the guest's containerd, for its one namespace.
+func Connect() (*client.Client, error) {
 	daemon, err := client.New(socket, client.WithDefaultNamespace(namespace))
 	if err != nil {
 		return nil, fmt.Errorf("connect to containerd: %w", err)
@@ -69,7 +71,7 @@ func Signal(req rpc.Request) error {
 		return fmt.Errorf("signal %q: %w", req.Signal, syscall.EINVAL)
 	}
 
-	daemon, err := connect()
+	daemon, err := Connect()
 	if err != nil {
 		return err
 	}
@@ -174,7 +176,8 @@ func startTask(
 }
 
 // begin starts a process that containerd has made. The channel gets its exit
-// status, also after ctx has ended. After an error, the process has ended.
+// status, also after ctx has ended. After an error, the process has ended, or
+// the error is errLingers too.
 //
 // The start itself runs to its end, and ctx only counts before and after it.
 // Cut off, it could still launch the process after the kill.
@@ -188,7 +191,10 @@ func begin(
 
 	defer func() {
 		if err != nil {
-			_ = client.WithProcessKill(lasting, process)
+			lingers := kill(waiting, process)
+			if lingers != nil {
+				err = fmt.Errorf("%w; %w: %w", err, errLingers, lingers)
+			}
 
 			stop() // A process that never ran has no end to wait for.
 		}
@@ -202,6 +208,31 @@ func begin(
 	}
 
 	return exited, err
+}
+
+// kill ends a process whose start failed, and waits for its end. After an error,
+// the process may still run. containerd's own WithProcessKill hides that the wait
+// failed.
+//
+//nolint:wrapcheck // begin says what failed.
+func kill(ctx context.Context, process client.Process) error {
+	if process.Pid() == 0 { // It never ran, and the signal would go to another process.
+		return nil
+	}
+
+	exited, err := process.Wait(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = process.Kill(ctx, syscall.SIGKILL, client.WithKillAll)
+	if err != nil && !errdefs.IsNotFound(err) { // It's not found once it has ended.
+		return err
+	}
+
+	status := <-exited
+
+	return status.Error()
 }
 
 // endInput tells containerd that the input has ended, because its shim holds the
@@ -227,7 +258,7 @@ func (input endInput) Read(data []byte) (int, error) {
 func runJob(
 	req rpc.Request, logbook *events, done chan<- struct{},
 ) (_ io.WriteCloser, err error) {
-	daemon, err := connect()
+	daemon, err := Connect()
 	if err != nil {
 		return nil, err
 	}
