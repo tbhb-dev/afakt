@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b39rfehbnqdhpwjfbttq
 x-afakt-rules-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T04:00:04Z"
+  at: "2026-12-24T05:35:24Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -31,7 +31,7 @@ To tell, ask: could this still happen if afakt's code did what its authors meant
 | **A limit that afakt enforces and reports** | afakt refuses a command that's too long | The manual |
 | **A limit that afakt enforces and doesn't report** | `exec` fails at a limit without a reason | An issue |
 
-Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't. That stays an issue even if it has serious effects.
+Running out of something that afakt doesn't limit, such as the Mac's memory, is a fault. Running out of something that afakt limits itself, such as the number of commands at once, isn't, even if it has serious effects. A limit that a person gets told about goes on the manual page of the command. One that nobody notices becomes an issue.
 
 ## One page for each condition
 
@@ -56,7 +56,7 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | `x-afakt-fault-response` | The [response](#responses), which is what afakt does about it today |
 | `x-afakt-fault-severity`, `x-afakt-fault-probability` | The [scores](#scores), from 1 to 4 |
 | `x-afakt-fault-criticality` | Severity times probability. The schema refuses another value. |
-| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. If the evidence comes from more than one test or commit, say which claim each one supports. |
+| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. `reproduced` counts only for the commit that the page records. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. If the evidence comes from more than one test or commit, say which claim each one supports. |
 | `x-afakt-tests` | Tests in the repository that cause the fault. `shows` says what the test used: `stand-in`, `real-guest`, `real-service`, or `manual`. An empty list is a gap. |
 | `x-afakt-code` | The files and functions where it happens |
 | `x-afakt-relations` | `handled-by` names the [system](#the-system) that handles the fault, by its file in `docs/src/systems/`. `can-cause` lists the faults that this one can set off, and it's optional. |
