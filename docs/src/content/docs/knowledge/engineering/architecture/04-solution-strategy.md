@@ -44,7 +44,7 @@ sidebar: {order: 4}
 | Workflow engine | Temporal |
 | Store | SQLite for embedded mode, PostgreSQL for hosted mode, with one schema |
 | Events, transcripts, and content | NATS JetStream, with an event stream fed by the outbox and one capped stream per session transcript. Key-value and object stores keep content |
-| Policy | Cedar, at the egress floor in `afakt-workload`, and at API admission |
+| Policy | The supervisor checks the built-in deny list before applying [Cedar](../../terms/cedar.md) to egress requests. The API also uses Cedar for admission in this design. |
 | Identity | afakt's own certificate authority issuing SPIFFE X.509 SVIDs |
 | Guest | s6 as Process Identifier (PID) 1, containerd, and the workload's containers |
 | Links | Transport Layer Security (TLS) 1.3 and HTTP/2 streams carrying JSON-RPC 2.0 control and one stream per tunnel |
