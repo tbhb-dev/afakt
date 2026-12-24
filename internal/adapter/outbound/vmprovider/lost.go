@@ -73,7 +73,7 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 }
 
 // Adopt returns the guest of a running unmanaged workload. It never boots one.
-// The folder stays if the supervisor ends without a stop from this handle.
+// The folder stays if the supervisor ends without a kill from this handle.
 //
 //nolint:ireturn // The provider returns the Guest port.
 func (p Provider) Adopt(workloadID string) (port.Guest, error) {
@@ -96,6 +96,7 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 
 	handle := new(guest)
 	handle.dir, handle.key, handle.done = dir, record.Key, make(chan struct{})
+	handle.keep.Store(true)
 
 	handle.logPath = p.supervisorLog(dir)
 	if record.Socket != "" {
@@ -122,14 +123,12 @@ func (p Provider) Booting(workloadID string) bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
-// watch waits for the supervisor to drop its lock. Only a stop that this handle
-// asked for removes the folder: after a crash, its disks may be the only copy.
+// watch waits for the supervisor to drop its lock. Only a kill that this handle
+// asked for removes the folder: otherwise, its disks may be the only copy.
 func (handle *guest) watch(dir string) {
 	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if err == nil {
-		if handle.stops.Load() > 0 {
-			handle.removeFiles(dir)
-		}
+		handle.removeFiles(dir)
 
 		// The lock goes first: whoever sees the guest done can read the folder's
 		// state. A close alone leaves it held while a fork still shares the file.

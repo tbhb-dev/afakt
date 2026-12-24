@@ -118,6 +118,8 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	var attached *vmprovider.Attached
 
+	var workloadID string
+
 	// The same signals cancel ctx, and so does a closed terminal until the
 	// command has started. A canceled launch leaves no workload.
 	launching, stop := hangup(ctx)
@@ -125,6 +127,8 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	_, err := create(launching, image, command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			workloadID = spec.Labels[workloadLabel]
+
 			// The ID must be out before anything can take the terminal away.
 			if !remove {
 				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
@@ -145,7 +149,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	if interrupted {
 		if attached != nil {
-			err = errors.Join(attached.Remove(context.WithoutCancel(ctx)))
+			err = deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
 		}
 
 		return 0, errors.Join(interruption(notStarted), err)
@@ -159,7 +163,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 
 	code, err := wait(attached, signals)
 	if remove && finished(err) {
-		err = errors.Join(err, attached.Remove(context.WithoutCancel(ctx)))
+		err = errors.Join(err, deletion(workloadID, attached.Remove(context.WithoutCancel(ctx))))
 	}
 
 	return code, err
@@ -443,12 +447,23 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	err = guest.Kill(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, workload.ErrFilesLeft) {
 		return fmt.Errorf("delete workload %q: its supervisor holds its lock and didn't stop, "+
 			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
 	}
 
-	return nil
+	return deletion(workloadID, err)
+}
+
+// deletion adds to the error of a deletion that left files how to finish it. A
+// `run --rm` hasn't shown the ID before.
+func deletion(workloadID string, err error) error {
+	if errors.Is(err, workload.ErrFilesLeft) {
+		return fmt.Errorf("delete workload %q: %w: fix that, and run "+
+			"'afakt workload delete --local %s'", workloadID, err, workloadID)
+	}
+
+	return errors.Join(err)
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second
