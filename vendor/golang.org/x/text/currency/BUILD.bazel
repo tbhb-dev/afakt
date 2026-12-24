@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "currency",
+    srcs = [
+        "common.go",
+        "currency.go",
+        "format.go",
+        "query.go",
+        "tables.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/currency",
+    importpath = "golang.org/x/text/currency",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/text/internal/format",
+        "//vendor/golang.org/x/text/internal/language/compact",
+        "//vendor/golang.org/x/text/internal/number",
+        "//vendor/golang.org/x/text/internal/tag",
+        "//vendor/golang.org/x/text/language",
+    ],
+)

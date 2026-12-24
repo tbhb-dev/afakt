@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "countries",
+    srcs = [
+        "countries.go",
+        "country.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/strfmt/internal/countries",
+    importpath = "github.com/go-openapi/strfmt/internal/countries",
+    visibility = ["//vendor/github.com/go-openapi/strfmt:__subpackages__"],
+)

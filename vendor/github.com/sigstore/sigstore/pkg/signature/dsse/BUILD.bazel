@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dsse",
+    srcs = [
+        "adapters.go",
+        "doc.go",
+        "dsse.go",
+        "multidsse.go",
+        "options.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore/pkg/signature/dsse",
+    importpath = "github.com/sigstore/sigstore/pkg/signature/dsse",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/dsse",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/options",
+    ],
+)

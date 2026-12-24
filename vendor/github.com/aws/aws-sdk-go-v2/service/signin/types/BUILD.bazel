@@ -3,6 +3,7 @@ load("//:vendor.bzl", "vendored_library")
 vendored_library(
     name = "types",
     srcs = [
+        "common_serde.go",
         "enums.go",
         "errors.go",
         "types.go",
@@ -11,6 +12,7 @@ vendored_library(
     importpath = "github.com/aws/aws-sdk-go-v2/service/signin/types",
     visibility = ["//visibility:public"],
     deps = [
+        "//vendor/github.com/aws/aws-sdk-go-v2/service/signin/schemas",
         "//vendor/github.com/aws/smithy-go",
         "//vendor/github.com/aws/smithy-go/document",
     ],
