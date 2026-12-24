@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package server
+package server //nolint:testpackage // The linter knows only names that end in _internal_test.go.
 
 import (
 	"errors"
