@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhvmfhfbj0406ca1bzdz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a launch can't start
+  system: server
+  shall: say whether the cause is the request, the model provider, or the worker
+x-afakt-reason: Somebody who changes the provider because a computer has too much to do changes the wrong thing.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  three-causes:
+    method: test
+    level: part
+    shows: A request with a missing branch, an account that the provider refuses, and a worker without memory each end a launch. Each time, the launch shows the right cause.

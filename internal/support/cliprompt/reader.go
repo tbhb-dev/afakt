@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/driver/terminal/host"
 )
 
 // ErrCanceled reports that the person pressed Ctrl+C.
@@ -28,11 +30,20 @@ type handler func(key) (bool, error)
 type reader struct {
 	fd int
 	// read waits for input at fd for a limited time and reads once. It returns 0
-	// bytes when none came or a signal arrived, and no bytes with an error. The
-	// caller supplies it, because each system waits for a terminal in its own way.
+	// bytes when none came or a signal arrived, and no bytes with an error.
 	read    func(fd int, wait time.Duration, buf []byte) (int, error)
 	decoder decoder
 	buf     [4096]byte
+}
+
+// newReader returns a reader for the terminal fd, or an error if this host can't
+// wait for its input. Call it before the prompt changes the terminal.
+func newReader(fd int) (reader, error) {
+	var terminal reader
+
+	terminal.fd, terminal.read = fd, host.Read
+
+	return terminal, host.Check(fd) //nolint:wrapcheck // It says what isn't possible.
 }
 
 // answer gives handle one key at a time until the prompt is done. Ctrl+C ends it
