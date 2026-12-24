@@ -86,15 +86,6 @@ func (*Provider) Create(
 	return result, nil
 }
 
-// Check is implemented in a follow-up change.
-func (*Provider) Check(
-	_ context.Context, _ string, _ port.SecretValue,
-) (port.SecretAccount, error) {
-	var none port.SecretAccount
-
-	return none, errCode(port.SecretCheckFailed, "Claude token check is not implemented")
-}
-
 func validateToken(raw []byte) error {
 	if bytes.HasPrefix(raw, []byte(tokenPrefix+"api")) {
 		return errCode(port.SecretValueInvalid, "that is an API key; use anthropic-api-key")

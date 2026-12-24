@@ -4,6 +4,7 @@ title: Secret providers
 description: The Go interface that creates, checks, and refreshes secrets, how the server runs the vendors' own tools, and what each provider does.
 x-afakt-id: 01magajv3afama3k7xnp04ze2k
 x-afakt-architecture-status: wip
+updated: "2026-12-24"
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T04:44:00Z"
@@ -78,7 +79,7 @@ type Person interface {
 
 | Provider | What it runs | What the person does | What it returns |
 | --- | --- | --- | --- |
-| `claude-code-oauth-token` | [`claude setup-token`](https://code.claude.com/docs/en/authentication), or nothing | [Approves in the browser, or pastes a token](#claude) | The token |
+| `claude-code-oauth-token` | Nothing | [Runs `claude setup-token` and pastes the token](#claude) | The token |
 | `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link on any computer, and types a one-time code there | `auth.json`, and the account that it names |
 | `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link on any computer, approves, pastes a code, and picks a plan | The token files, and the account's address |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
@@ -89,12 +90,9 @@ type Person interface {
 
 ### Claude
 
-**With a browser on the server's machine,** as on a Mac with `--local`, the provider runs `claude setup-token`. The tool opens the browser itself, and the provider reads the token from its output.
-
-**Without one, the person runs `claude setup-token` on their own computer,** and gives the token to `afakt secret create` at a hidden prompt. That also happens over SSH, and with `--no-browser` or `--stdin` (proposed).
+**A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--no-browser` or `--stdin` (proposed). No server opens a browser.
 
 - **Tested with a real account:** on a server without a browser, the command failed twice with a pasted code. The reason may be the test's helper, which had changed the address that the browser returns to. On a computer with a browser it worked, and the person pasted the printed token at a hidden prompt.
-- **Tested only with a made-up answer:** reading the token from the tool's output. If that fails, the prompt takes its place on a Mac too.
 
 ## Checks
 
@@ -114,7 +112,7 @@ type Person interface {
 - **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
 - **`--no-check` skips the check of a new value,** which helps while the vendor is down.
 
-For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table (proposed):
+For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table:
 
 | Answer | Result |
 | --- | --- |
