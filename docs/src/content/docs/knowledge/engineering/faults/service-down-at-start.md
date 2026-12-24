@@ -50,7 +50,7 @@ None. Services that aren't named in the settings run inside the server.
 
 ## Detection
 
-With a closed port, the command fails within a few seconds and names the service. It doesn't give the reason for PostgreSQL or NATS. Someone can't tell a wrong password from a closed port by reading it.
+With a closed port, the command fails within seconds and names the service. It doesn't give the reason for PostgreSQL or NATS. Someone can't tell a wrong password from a closed port by reading it.
 
 ## Handling
 

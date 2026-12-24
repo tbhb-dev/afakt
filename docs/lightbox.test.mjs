@@ -157,6 +157,41 @@ try {
     assert.ok(await focused(first))
     await page.close()
   }
+  // An enlarged tall diagram is never smaller than on the page. It opens at its top, and zooming out shows all of it.
+  for (const width of [390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" })
+    await page.goto(new URL("knowledge/engineering/architecture/workloads/network-egress/", server.resolvedUrls.local[0]).href)
+    const link = page.locator("a[data-lightbox]").first()
+    const inPage = await link.locator("img").boundingBox()
+    await link.click()
+    const stage = page.locator(".afakt-lightbox div")
+    const image = stage.locator("img")
+    await image.evaluate(node => node.decode())
+    const frame = await stage.boundingBox()
+    const large = await image.boundingBox()
+    assert.ok(large.width >= inPage.width - 4, `Enlarged from ${inPage.width} to ${large.width}px at ${width}px`)
+    assert.ok(large.y >= frame.y - 4, `The top of the diagram shows at ${width}px`)
+    for (let i = 0; i < 9; i++) await page.keyboard.press("-")
+    const whole = await image.boundingBox()
+    assert.ok(whole.x >= frame.x - 4 && whole.y >= frame.y - 4 &&
+      whole.x + whole.width <= frame.x + frame.width + 4 && whole.y + whole.height <= frame.y + frame.height + 4,
+    `Zooming out shows the whole diagram at ${width}px`)
+    await page.close()
+  }
+  // Paging from a wide diagram back to a tall one shows its top, too.
+  const paged = await browser.newPage({ viewport: { width: 1440, height: 844 }, reducedMotion: "reduce" })
+  await paged.goto(new URL("knowledge/engineering/architecture/workloads/vm-disks/", server.resolvedUrls.local[0]).href)
+  await paged.locator("a[data-lightbox]").first().click()
+  const picture = paged.locator(".afakt-lightbox img")
+  for (const key of ["PageDown", "PageUp"]) {
+    await picture.evaluate(node => node.decode())
+    await paged.keyboard.press(key)
+  }
+  await picture.evaluate(node => node.decode())
+  const [picked, view] = [await picture.boundingBox(), await paged.locator(".afakt-lightbox div").boundingBox()]
+  assert.ok(picked.height > view.height, "The first diagram is taller than the window")
+  assert.ok(Math.abs(picked.y - view.y) <= 4, "Paging back to a tall diagram shows its top")
+  await paged.close()
 } finally {
   await browser.close()
   await server.close()
