@@ -267,7 +267,9 @@ deps:
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}
-  out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
+  out_imagedisk:
+    mayDependOn: [out_imagedisk, api, s_files, s_guestrules, s_wirecheck]
+    canUse: [erofs, compress, oci_registry]
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files]
     canUse: [sqlite, migrate]

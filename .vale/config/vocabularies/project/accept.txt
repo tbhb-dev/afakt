@@ -1,4 +1,6 @@
+(?:bpf|BPF)
 (?:ci|CI)
+(?:ghcr|GHCR)
 (?i)build
 (?i)chore
 (?i)ci
@@ -42,6 +44,7 @@ gomutants
 govulncheck
 lego
 lightbox
+Multipath
 mutmut
 npm
 oxipng
@@ -71,6 +74,7 @@ tombi
 toolchains
 unfetched
 uv
+Virtualizer
 workerd
 worktrees?
 x_defs
