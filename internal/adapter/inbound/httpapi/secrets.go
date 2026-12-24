@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -188,7 +189,7 @@ func withCaller(ctx context.Context, conn net.Conn) context.Context {
 		unknown error
 	)
 
-	err = raw.Control(func(fd uintptr) { uid, unknown = peerUID(fd) })
+	err = raw.Control(func(fd uintptr) { uid, unknown = process.PeerUID(fd) })
 	if errors.Join(err, unknown) != nil {
 		return ctx
 	}

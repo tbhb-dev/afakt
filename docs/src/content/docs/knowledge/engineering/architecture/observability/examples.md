@@ -162,7 +162,7 @@ return supervisor.Wait(ctx)
 ```go
 s.log.InfoContext(ctx, "workload started", "afakt.workload.id", id)
 err := supervisor.Wait(ctx)
-s.log.InfoContext(ctx, "workload ended", "afakt.workload.id", id, "exit_code", exitCode(err))
+s.log.InfoContext(ctx, "workload ended", "afakt.workload.id", id, "process.exit.code", exitCode(err))
 ```
 
 **Check:** only a reviewer sees this.

@@ -3,7 +3,7 @@ type: Trust Boundary
 title: "afakt to the registry (TB5)"
 sidebar:
   order: 5
-description: "The VM image that afakt pins, the container image that latest names, and their parts."
+description: "The VM image that afakt pins, the container image, and their parts."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-24"
@@ -24,7 +24,7 @@ From [Z3](../zones/user-account.md) to [Z4](../zones/image-registry.md).
 
 ## What crosses
 
-The VM image that `afakt` pins, the container image that `latest` names, and their parts.
+The VM image that `afakt` pins, the container image, and their parts.
 
 ## What protects it
 

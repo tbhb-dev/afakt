@@ -3,7 +3,7 @@
 
 // CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, like //:hooks_test.
 // It fails when a pull request changes a docs page without moving its
-// `updated` date forward, or raises a number of Vale alerts.
+// date forward, or raises a number of Vale alerts.
 
 import { execFileSync } from "node:child_process"
 import { stale } from "./updated.mjs"

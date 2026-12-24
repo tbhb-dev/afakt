@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package process holds what differs by operating system about another process:
-// a start that outlives the caller, its identity, and a request to end.
+// a start that outlives the caller, its identity, a request to end, and the user
+// behind a Unix socket.
 //
 // Ending differs by system. On macOS and Linux, Terminate sends SIGTERM, which
 // the process may catch to clean up, or ignore. A nil error means that the

@@ -26,20 +26,23 @@ const (
 
 type localWorkloads struct {
 	id    string
+	image string
 	args  []string
 	input bool
 }
 
-func (local *localWorkloads) Create(_ context.Context, command []string) (string, error) {
-	local.id, local.args = exampleID, command
+func (local *localWorkloads) Create(
+	_ context.Context, image string, command []string,
+) (string, error) {
+	local.id, local.image, local.args = exampleID, image, command
 
 	return local.id, nil
 }
 
 func (local *localWorkloads) Run(
-	_ context.Context, command []string, _ bool, _, _ io.Writer,
+	_ context.Context, image string, command []string, _ bool, _, _ io.Writer,
 ) (int, error) {
-	local.id, local.args = exampleID, command
+	local.id, local.image, local.args = exampleID, image, command
 
 	return 0, nil
 }
@@ -87,6 +90,7 @@ func (local *localWorkloads) View(_ context.Context, id string) (workload.LocalV
 type localWorkloadCase struct {
 	args, command          []string
 	id, output, diagnostic string
+	image                  string //exhaustruct:optional
 	code                   int
 }
 
@@ -164,6 +168,23 @@ func TestCreateCommand(t *testing.T) {
 			code:       0,
 		},
 		{
+			args:       []string{createCommand, localFlag, "--image", "debian:stable", "--", "apt", "--version"},
+			command:    []string{"apt", "--version"},
+			id:         exampleID,
+			image:      "debian:stable",
+			output:     exampleID + "\n",
+			diagnostic: "",
+			code:       0,
+		},
+		{
+			args:       []string{createCommand, localFlag, "--image", "   "},
+			command:    nil,
+			id:         "",
+			output:     "",
+			diagnostic: "error: usage: --image needs a value\n",
+			code:       1,
+		},
+		{
 			args:       []string{createCommand, localFlag, "alpine"},
 			command:    nil,
 			id:         "",
@@ -206,8 +227,9 @@ func (test localWorkloadCase) check(t *testing.T) {
 		t.Fatalf("status %d, ID %q", code, local.id)
 	}
 
-	if !slices.Equal(local.args, test.command) || local.input != slices.Contains(test.args, "-i") {
-		t.Fatalf("args %v, input %t", local.args, local.input)
+	if !slices.Equal(local.args, test.command) || local.image != test.image ||
+		local.input != slices.Contains(test.args, "-i") {
+		t.Fatalf("args %v, image %q, input %t", local.args, local.image, local.input)
 	}
 
 	if stdout.String() != test.output || stderr.String() != test.diagnostic {

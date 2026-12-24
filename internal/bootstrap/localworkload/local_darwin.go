@@ -93,17 +93,22 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
-func (Workloads) Create(ctx context.Context, command []string) (string, error) {
-	return create(ctx, command, func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
-		_, err := local.Launch(ctx, spec)
+func (Workloads) Create(ctx context.Context, image string, command []string) (string, error) {
+	return create(
+		ctx,
+		image,
+		command,
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			_, err := local.Launch(ctx, spec)
 
-		return errors.Join(err)
-	})
+			return errors.Join(err)
+		},
+	)
 }
 
 // Run boots a workload with command as its main process and waits for it.
 // remove deletes the workload afterwards. Without it, the new ID goes to stderr.
-func (Workloads) Run(ctx context.Context, command []string, remove bool,
+func (Workloads) Run(ctx context.Context, image string, command []string, remove bool,
 	stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
@@ -118,7 +123,7 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 	launching, stop := hangup(ctx)
 	defer stop()
 
-	_, err := create(launching, command,
+	_, err := create(launching, image, command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			// The ID must be out before anything can take the terminal away.
 			if !remove {
@@ -178,7 +183,7 @@ func finished(err error) bool {
 }
 
 // create prepares a new workload that runs command, and launch boots it.
-func create(ctx context.Context, command []string,
+func create(ctx context.Context, image string, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
 	err := checkCommand(command)
@@ -196,21 +201,18 @@ func create(ctx context.Context, command []string,
 		return "", err
 	}
 
+	ref, err := resolveImage(image, local.Assets)
+	if err != nil {
+		return "", err
+	}
+
 	workloadID := rand.Text()
 
 	var spec workload.WorkloadSpec
 
 	spec.Labels = map[string]string{workloadLabel: workloadID}
-	spec.ImageRef = "alpine"
+	spec.ImageRef = ref
 	spec.Command = command
-
-	// A prepared offline fixture contains the digest of its Alpine image.
-	data, err := os.ReadFile(filepath.Join(local.Assets, "digest"))
-	if err == nil {
-		spec.ImageRef += "@" + strings.TrimSpace(string(data))
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", errors.Join(err)
-	}
 
 	err = launch(local, spec)
 	if errors.Is(err, workload.ErrStopped) {
@@ -224,6 +226,26 @@ func create(ctx context.Context, command []string,
 	}
 
 	return workloadID, nil
+}
+
+func resolveImage(image, assets string) (string, error) {
+	if image != "" {
+		ref, err := vmprovider.NormalizeImage(image)
+
+		return ref, errors.Join(err)
+	}
+
+	// A prepared offline fixture contains the digest of its Alpine image.
+	data, err := os.ReadFile(filepath.Join(assets, "digest")) //nolint:gosec // Operator assets dir.
+	if err == nil {
+		return "alpine@" + strings.TrimSpace(string(data)), nil
+	}
+
+	if errors.Is(err, os.ErrNotExist) {
+		return "alpine", nil
+	}
+
+	return "", errors.Join(err)
 }
 
 // checkCommand refuses a command that wouldn't reach the guest as written. The

@@ -52,7 +52,7 @@ It shows these fields:
 : The time of the workload's creation, in UTC, and how long ago that was.
 
 `Image`
-: The name of the container image, with its digest.
+: The container image reference that `create` recorded, with its digest. For `--image`, this is the normalized reference such as `docker.io/library/debian:stable@sha256:...`.
 
 `VM image`
 : The image of the virtual machine, with its digest. It's `unknown` for a workload whose images you prepared yourself.

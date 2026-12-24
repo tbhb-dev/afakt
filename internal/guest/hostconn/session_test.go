@@ -105,8 +105,8 @@ func dial(t *testing.T, fake http.HandlerFunc) (*hostconn.Session, net.Conn) {
 
 	cancel() // The session lasts longer.
 
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || session == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	t.Cleanup(func() { _ = session.Close() })

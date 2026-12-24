@@ -53,8 +53,15 @@ go_library(
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/oras.land/oras-go/v2/errdef",
     ] + select({
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/distribution/reference",
+        ],
         "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/distribution/reference",
             "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/distribution/reference",
         ],
         "//conditions:default": [],
     }) + select({
@@ -93,6 +100,7 @@ go_test(
         "@rules_go//go/platform:android": [
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
+            "//internal/adapter/outbound/imagedisk",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
@@ -103,6 +111,7 @@ go_test(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
+            "//internal/adapter/outbound/imagedisk",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
@@ -113,6 +122,7 @@ go_test(
         "@rules_go//go/platform:ios": [
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
+            "//internal/adapter/outbound/imagedisk",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
@@ -123,6 +133,7 @@ go_test(
         "@rules_go//go/platform:linux": [
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
+            "//internal/adapter/outbound/imagedisk",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",

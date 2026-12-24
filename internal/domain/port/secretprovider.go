@@ -24,6 +24,15 @@ type SecretProvider interface {
 	Check(ctx context.Context, home string, value SecretValue) (SecretAccount, error)
 }
 
+// SecretPreparer is a SecretProvider that needs a local tool. Call it only through
+// the secrets use case, like SecretProvider.
+type SecretPreparer interface {
+	// Prepare says whether Check can work here, before a person signs in. It
+	// returns the absolute path of the program for that sign-in. home is an empty
+	// folder for the vendor's tool.
+	Prepare(ctx context.Context, home string) (tool string, err error)
+}
+
 // SecretPerson is whoever runs the command that creates a secret.
 type SecretPerson interface {
 	Show(ctx context.Context, line string) error

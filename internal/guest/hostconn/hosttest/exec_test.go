@@ -66,7 +66,12 @@ func execSession(t *testing.T) (*hostconn.Session, *guestconn.Control) {
 	return session, <-ready
 }
 
-type process struct{ code *int }
+// process has exited already, and gets no input.
+type process struct {
+	hostconn.Process
+
+	code *int
+}
 
 func (p process) ExitCode(context.Context) (*int, error) { return p.code, nil }
 
@@ -89,11 +94,24 @@ func openExec(
 ) (*guestconn.Exec, <-chan error) {
 	t.Helper()
 
-	exec := control.OpenExec(task)
+	return openTask(t, session, control, task, offset, exited(log, code))
+}
+
+func exited(log *tasklog.Log, code *int) *hostconn.Task {
+	return &hostconn.Task{Process: process{nil, code}, Log: log}
+}
+
+func openTask(
+	t *testing.T, session *hostconn.Session, control *guestconn.Control,
+	name string, offset *int, task *hostconn.Task,
+) (*guestconn.Exec, <-chan error) {
+	t.Helper()
+
+	exec := control.OpenExec(name)
 	exec.Tunnel.Offset = offset
 	done := make(chan error, 1)
 
-	go func() { done <- session.ServeExec(t.Context(), task, exec.Tunnel, log, process{code}) }()
+	go func() { done <- session.ServeExec(t.Context(), name, exec.Tunnel, task) }()
 
 	t.Cleanup(func() { _ = exec.Close() })
 
@@ -347,7 +365,7 @@ func TestExecDetachIdle(t *testing.T) {
 	refused := control.OpenExec("idle")
 	_ = refused.Close()
 
-	err = session.ServeExec(t.Context(), "idle", refused.Tunnel, log, process{&code})
+	err = session.ServeExec(t.Context(), "idle", refused.Tunnel, exited(log, &code))
 	if err == nil {
 		t.Fatal("expired tunnel accepted")
 	}

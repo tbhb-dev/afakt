@@ -47,7 +47,7 @@ x-afakt-requirements:
 
 ## How it works
 
-Each `afakt` names its VM image by digest. For the container image, `afakt` resolves the `latest` tag once and fetches by digest from then on, so it doesn't matter if somebody moves the tag during a download. Before the boot, it checks each manifest, the VM archive, each file in that archive, and each part of the container image.
+Each `afakt` names its VM image by digest. For the container image, `afakt` resolves a tag once and fetches by digest from then on, so it doesn't matter if somebody moves the tag during a download. Before the boot, it checks each manifest, the VM archive, each file in that archive, and each part of the container image.
 
 It checks each cached part again on every use, and fetches a damaged one again. It removes a VM archive from the cache if its files fail their checks.
 

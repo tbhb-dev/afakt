@@ -24,8 +24,10 @@ import (
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -443,4 +445,98 @@ func TestFetchDeadline(t *testing.T) {
 	}
 
 	checkNoFolder(t, dir)
+}
+
+func TestNormalizeImage(t *testing.T) {
+	t.Parallel()
+
+	sum := "sha256:" + strings.Repeat("a", 64)
+	for raw, want := range map[string]string{
+		"debian":                         "docker.io/library/debian:latest",
+		"debian:stable":                  "docker.io/library/debian:stable",
+		"myorg/app":                      "docker.io/myorg/app:latest",
+		"docker.io/debian":               "docker.io/library/debian:latest",
+		"index.docker.io/library/ubuntu": "docker.io/library/ubuntu:latest",
+		"ghcr.io/tbhb-dev/app":           "ghcr.io/tbhb-dev/app:latest",
+		"localhost:5000/app":             "localhost:5000/app:latest",
+		"debian@" + sum:                  "docker.io/library/debian@" + sum,
+		"debian:stable@" + sum:           "docker.io/library/debian@" + sum,
+	} {
+		got, err := NormalizeImage(raw)
+		if err != nil || got != want {
+			t.Errorf("NormalizeImage(%q) = %q, %v (want %q)", raw, got, err, want)
+		}
+	}
+
+	for _, bad := range []string{
+		"", "debian:stable ", "http://example.com/app:latest",
+		"user:hunter2@example.com/app:latest", "docker.io/library/debian@sha256:bad",
+	} {
+		_, err := NormalizeImage(bad)
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("NormalizeImage(%q) = %v", bad, err)
+		}
+	}
+}
+
+func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	manifest, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
+	tagRef := reg.Host() + "/custom/debian:stable"
+	digestRef := reg.Host() + "/custom/debian@" + manifest.Digest.String()
+	reg.Tag("custom/debian", "stable", manifest)
+
+	for _, ref := range []string{tagRef, digestRef} {
+		plan := reg.plan()
+		plan.Managed, plan.Spec.ImageRef = false, ref
+		dir := t.TempDir()
+
+		err := prepareAssets(t.Context(), dir, plan, reg.from)
+		if plan.offline() || err != nil {
+			t.Fatalf("%s: offline=%t, %v", ref, plan.offline(), err)
+		}
+
+		ready, err := plan.finished(dir)
+
+		want := strings.Split(ref, "@")[0] + "@" + manifest.Digest.String()
+		if err != nil || ready.Spec.ImageRef != want {
+			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
+		}
+	}
+
+	var fixture boot
+
+	fixture.Spec.ImageRef = "alpine@sha256:" + strings.Repeat("0", 64)
+	if !fixture.offline() {
+		t.Fatal("alpine offline fixture not recognized")
+	}
+}
+
+func TestCheckImageConfig(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		entrypoint, cmd []string
+		user, want      string
+	}{
+		{nil, []string{"bash"}, "", ""},
+		{nil, nil, "1000", ""},
+		{nil, nil, "1000:1000", ""},
+		{[]string{"/app"}, nil, "", "ENTRYPOINT"},
+		{nil, nil, "65532", "USER"},
+	} {
+		var img imagedisk.Image
+
+		img.Entrypoint, img.Cmd, img.User = testCase.entrypoint, testCase.cmd, testCase.user
+
+		err := checkImageConfig(img)
+		if testCase.want == "" && err != nil {
+			t.Errorf("%+v: %v", testCase, err)
+		} else if testCase.want != "" && (err == nil || !errors.Is(err, workload.ErrUnsupported) ||
+			!strings.Contains(err.Error(), testCase.want)) {
+			t.Errorf("%s: %v", testCase.want, err)
+		}
+	}
 }
