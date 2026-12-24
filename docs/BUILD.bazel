@@ -46,7 +46,6 @@ genrule(
 
 SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
     "//docs/src/content/docs/knowledge/engineering/architecture:sidebar_configs",
-    "//docs/src/content/docs/knowledge/engineering/rules:sidebar_configs",
     "//docs/src/content/docs/knowledge/design:sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
 ]
@@ -61,7 +60,6 @@ SITE = glob(
     "tsconfig.json",
     ":schema",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
-    "//docs/src/content/docs/knowledge/engineering/rules:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
@@ -123,7 +121,6 @@ PAGES = glob(
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
-    "//docs/src/content/docs/knowledge/engineering/rules:pages",
 ]
 
 RECORDS = glob(

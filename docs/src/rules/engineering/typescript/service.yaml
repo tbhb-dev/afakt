@@ -58,7 +58,7 @@ x-afakt-rules:
   typescript-service-008:
     level: must
     rule: Authenticate each request that reads or writes protected data before the handler touches a binding, and answer a failed check with 401.
-    reason: An unauthenticated caller can't reach storage. See the [security standard](../../../content/docs/knowledge/engineering/rules/security.md).
+    reason: An unauthenticated caller can't reach storage. See the [security standard](../security.yaml).
     verification:
       - method: inspection
         shows: The credential check on each route to protected data comes before the first read or write through a binding, and a unit test with a missing or wrong credential gets 401.

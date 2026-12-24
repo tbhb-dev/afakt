@@ -58,7 +58,7 @@ x-afakt-rules:
   web-bff-008:
     level: must
     rule: Keep an app whose design restricts its audience reachable only from the network that design approves, as specified in the deployment policy.
-    reason: Restricted controls have a restricted audience. [Security standard](../../content/docs/knowledge/engineering/rules/security.md)
+    reason: Restricted controls have a restricted audience. [Security standard](security.yaml)
     verification:
       - method: inspection
         shows: The deployment of an app for a restricted audience accepts connections only from the network that its design and its deployment policy name.

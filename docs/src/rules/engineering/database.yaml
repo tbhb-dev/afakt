@@ -4,7 +4,7 @@ title: Database schema
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 x-afakt-id: 01mamhck8cedgtar4tzd94nc38
 x-afakt-rules-status: approved
-x-afakt-scope: Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.yaml) covers stored times in files and payloads, and the [security standard](../../content/docs/knowledge/engineering/rules/security.md) covers credentials in source and configuration. This page adds the database side of both.
+x-afakt-scope: Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.yaml) covers stored times in files and payloads, and the [security standard](security.yaml) covers credentials in source and configuration. This page adds the database side of both.
 x-afakt-rules:
   database-001:
     level: must
