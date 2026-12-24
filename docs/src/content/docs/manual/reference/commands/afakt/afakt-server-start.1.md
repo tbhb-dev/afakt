@@ -40,13 +40,15 @@ Starts the server and runs it in the foreground until you interrupt it or it get
 
 The server can also listen on a Unix socket, which only your user can open. On a Mac, it does so by default, at the path under [Files](#files). On Linux and Windows, it needs the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table).
 
-The routes for secrets and for the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
+The routes for secrets, LLM profiles, and the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
 
 `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests and model requests that it's working on (`requests`). That number leaves out requests for the status itself, `/healthz`, and `/readyz`.
 
 `POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
+
+An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. After that, model requests use the loaded secret without asking you.
 
 On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It adds the secret of the LLM profile that a request names, and sends the request to the model provider. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
@@ -56,7 +58,7 @@ A server that's killed leaves its socket file behind. On Linux and macOS, the ne
 
 You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
 
-The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
+The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable, also to LLM profiles: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
 
 With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start together, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 

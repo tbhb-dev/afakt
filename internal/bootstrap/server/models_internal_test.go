@@ -28,7 +28,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -261,7 +260,7 @@ func TestModelRequestsCount(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
-	gateway := newGateway(log, store, service, dial, roots)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots)
 	defer startModels(t.Context(), log, cfg, gateway, &requests)()
 
 	ask := supervisor(t, cfg.Folders.Link)
@@ -306,7 +305,7 @@ func TestFailureDuringSave(t *testing.T) {
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	creator := secrets.NewCreator(service, claude, signInHomes(ctx, log, cfg))
-	gateway := newGateway(log, store, service, dialPublic, nil)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), dialPublic, nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
@@ -317,7 +316,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	<-values.started
 
-	go func() { done <- runServer(ctx, log, cfg, store, nil, service, creator, gateway) }()
+	go func() { done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -357,7 +356,7 @@ func TestNoModels(t *testing.T) {
 		cfg.Folders.Link = test.link
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway := newGateway(log, sqlite.Store{}, nil, dialPublic, nil)
+		gateway := newGateway(log, nil, dialPublic, nil)
 		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests))
 
 		_, err := os.Lstat(test.link)

@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A workload's guest stops answering
-description: A workload's guest hangs or pauses, and its commands wait while the workload keeps running.
+description: A workload's guest hangs or pauses, and new commands fail after 60 seconds while the workload keeps running.
 x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
@@ -9,13 +9,17 @@ generated:
   at: "2026-12-24T06:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestSupervisePausedGuest"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestAwait"
+    shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -25,19 +29,23 @@ x-afakt-code:
     names: [New, hostLimit]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [supervise, watchSilence]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [Await]
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [live, answerWait]
 ---
 
 # A workload's guest stops answering
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 4 | 2 | 8, critical | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md).
 
 ## Effect
 
-Commands on the workload wait. When a paused guest recovers, it carries on without losing anything. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
+Commands that already run wait, and new ones fail after 60 seconds. When a paused guest recovers, it carries on without losing anything. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
 
 ## Cause
 
@@ -51,18 +59,20 @@ None.
 
 ## Detection
 
-A command doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers.
+A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the workload is running and doesn't answer. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers.
 
 ## Handling
 
 ### What afakt does
 
-Nothing. The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when the guest closes its connection, or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, the next one fails after 10 seconds.
+`exec` and `shell` ask the guest for an answer before they start anything. Without one after 60 seconds, they fail with status 1 and leave the workload running. `run` keeps trying for as long as the supervisor runs.
+
+The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when the guest closes its connection, or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, it drops the next one after 10 seconds, and that one asks again until its 60 seconds are over.
 
 ### What to do
 
-Wait, or press Ctrl-C to leave the command. If the guest doesn't recover, run `delete`. It removes the workload's files, so copy its folder first if you need them.
+Try again later, and press Ctrl-C if you want to leave a command that's still waiting. A guest that doesn't recover needs `delete`, which removes the workload's files, so copy its folder first if you need them.
 
 ### Not built yet
 
-The plan is that `exec` and `shell` wait for a limited time, then say that the workload is running and doesn't answer.
+A command that already runs when the guest stops answering waits without a limit and without a message. Nobody has decided what it should do.

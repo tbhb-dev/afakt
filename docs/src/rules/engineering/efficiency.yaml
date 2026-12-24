@@ -1,0 +1,46 @@
+---
+type: Rules
+title: Efficiency
+description: Five language-neutral rules that stop repeated external calls, sleeps in item loops, and one-use lists in Python and Go.
+x-afakt-id: 01mamhr4zvfpsrnagebwx756gb
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to Python and Go source, including tests, in this repository.
+x-afakt-rules:
+  efficiency-001:
+    level: must
+    rule: Don't spawn `gh` with a literal command at the call site. Make each distinct call once per advance, through the shared helper, and pass the result on.
+    reason: Each spawn costs a process start and a network round trip, and an identical call repeats that cost for the same answer.
+    verification:
+      - method: inspection
+        shows: Every `gh` process starts in one function that all callers share, and no two of its calls in a run have the same arguments.
+  efficiency-002:
+    level: must
+    rule: Fetch a set of items with one batched or list request, not one request per item.
+    reason: One request for N items costs one round trip, while a request per item costs N.
+    verification:
+      - method: inspection
+        shows: Where the service can list the items or take a group of them, the request is outside the loop over them.
+  efficiency-003:
+    level: must
+    rule: Don't sleep inside a loop over items. Wait on an event, or batch the work and wait once.
+    reason: A sleep per item makes the run time grow with the item count, even when nothing is pending.
+    verification:
+      - method: inspection
+        shows: No `sleep` or timer is in a loop that goes through a collection, which leaves out a loop that polls for one condition.
+  efficiency-004:
+    level: must
+    rule: Reuse the result of an identical read within a run instead of reading again. State the call count of a repeated flow in the pull request that changes it.
+    reason: A reviewer can see that a flow doesn't repeat a read.
+    verification:
+      - method: inspection
+        shows: Later steps get a value that the run has read as an argument or a field, and where a change touches a flow that repeats, the pull request gives its number of calls.
+  efficiency-005:
+    level: must
+    rule: Iterate a file or iterable directly. Don't call `readlines()`, and don't wrap an iterable in `list()` that one loop or one reducer consumes.
+    reason: The copy stores every item in memory before the loop starts.
+    verification:
+      - method: inspection
+        shows: The loop or a call such as `sum` gets the file or generator itself, and no `readlines()`, `list()`, or `os.ReadFile` collects everything first.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/efficiency.md
