@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
+	"syscall"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/programs"
@@ -21,6 +23,9 @@ const (
 
 	private = 0o600
 )
+
+// Tells the errortype analyzer that syscall.Errno is compared by value.
+var _ error = syscall.Errno(0)
 
 // Folders checks what a driver answers in the environment env.
 func Folders(
@@ -85,17 +90,27 @@ func neverAbsent(t *testing.T, driver programs.Driver, link string) {
 
 	moved := make(chan error, 1)
 
-	go func() {
+	// A failed test waits, too, so nothing moves the link while its folder goes.
+	var mover sync.WaitGroup
+	defer mover.Wait()
+
+	mover.Go(func() {
 		var err error
 		for range moves {
 			err = errors.Join(err, driver.Point(link, second), driver.Point(link, first))
 		}
 
 		moved <- err
-	}()
+	})
 
 	for len(moved) == 0 {
 		got, err := os.Readlink(link)
+		// CI's Mac has macOS 26, which afakt doesn't support. There, readlink can
+		// fail with EINVAL during a rename, so read the link again.
+		if errors.Is(err, syscall.EINVAL) {
+			continue
+		}
+
 		if err != nil || got != first && got != second {
 			t.Fatalf("while it moves, the link leads to %q: %v", got, err)
 		}
