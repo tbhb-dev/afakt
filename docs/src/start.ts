@@ -12,7 +12,7 @@ import { base as termsPage, description as termsDescription, title as termsTitle
 type Page = { title: string; href: string; description: string }
 
 export const title = "afakt documentation"
-export const description = "How to run workloads with afakt, what each command does, and how afakt is designed and built."
+export const description = "How to run workloads with afakt, and how its parts work."
 
 async function doc(id: string): Promise<Page> {
   const entry = await getEntry("docs", id)
