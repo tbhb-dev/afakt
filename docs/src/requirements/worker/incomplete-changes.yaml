@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A job without changes gives a complete result that's empty.
+  never-starts:
+    method: test
+    level: part
+    shows: A transfer that fails before its first byte gives an incomplete result too.

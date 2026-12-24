@@ -1,0 +1,35 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maka348meqx8a3gb4ahdfbra
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a program in a workload connects to a destination that the network policy permits
+  system: supervisor
+  shall: make the connection
+x-afakt-reason: Agents need their model, package indexes, and the pages that a task mentions.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  package-index:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With a package index allowed, a package manager in the workload downloads a package from it.
+  others:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With only that index allowed, a connection to any other destination fails.
+  forbidden:
+    method: test
+    level: part
+    shows: A connection to a permitted destination fails if there's a `forbid` row for it too, or if the built-in deny list has it.
