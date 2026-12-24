@@ -380,6 +380,7 @@ sh_test(
         ".github/release/verify_vm.py",
         ".github/release/version.sh",
         "//images/vm-base:program_packages",
+        "//images/vm-base:programs",  # So that CI selects the test when their packages change.
     ],
     target_compatible_with = ["@platforms//os:linux"],
 )
