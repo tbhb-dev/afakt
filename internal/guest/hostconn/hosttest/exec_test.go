@@ -365,11 +365,11 @@ func TestExecPausedReaderCanceled(t *testing.T) {
 			writeLog(t, log, tasklog.Stdout, make([]byte, size))
 			log.Close()
 
-			exec, code := control.OpenExec("less"), 0
+			exec, task := control.OpenExec("less"), newTask(log, process{nil, new(int)})
 			ctx, cancel := context.WithCancel(t.Context())
 			done := make(chan error, 1)
 
-			go func() { done <- session.ServeExec(ctx, "less", exec.Tunnel, exited(log, &code)) }()
+			go func() { done <- session.ServeExec(ctx, "less", exec.Tunnel, task) }()
 
 			time.Sleep(time.Hour)
 			cancel()
