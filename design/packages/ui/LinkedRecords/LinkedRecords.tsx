@@ -24,7 +24,7 @@ export function LinkedRecords({ items, alarm, stale, inspect }: {
       const more = position >= slots.length && slots.includes(kind)
       const rows = more ? links.slice(1) : slots.includes(kind) ? links.slice(0, 1) : links
       return <section key={more ? 'more-' + kind : kind}>
-        <div className="muted afakt-text-label-small">{more && 'More · '}{kind}</div>
+        <div className="muted linked-record-kind">{more && 'More · '}{kind}</div>
         {!rows.length && <span>No link</span>}
         {rows.map(item => {
           const index = items.indexOf(item)

@@ -520,6 +520,7 @@ js_test(
         ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/tokens",
         ":node_modules/@afakt/ui",
+        ":node_modules/colorjs.io",
         ":node_modules/react-docgen",
     ],
     entry_point = "markdown.test.mjs",
