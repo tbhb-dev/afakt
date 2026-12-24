@@ -209,10 +209,22 @@ func refused(err error) *RefusalError {
 	return refusal(http.StatusBadRequest, "invalid-request", "the request can't be read", nil)
 }
 
+// unreachable is the refusal for an error of Send. Its cause goes to the log.
 func unreachable(err error) *RefusalError {
+	// Each cause is the error with the fixed text, without what wraps it.
 	if errors.Is(err, port.ErrModelRedirect) {
 		return refusal(http.StatusBadGateway, upstreamRedirect,
-			"the model provider redirected the request", nil)
+			"the model provider redirected the request", port.ErrModelRedirect)
+	}
+
+	if errors.Is(err, port.ErrModelCertificate) {
+		return refusal(http.StatusBadGateway, upstreamFailed,
+			"afakt refused the model provider's certificate", port.ErrModelCertificate)
+	}
+
+	if address, ok := errors.AsType[*port.ModelAddressError](err); ok {
+		return refusal(http.StatusBadGateway, upstreamFailed,
+			"afakt refused the model provider's address", address)
 	}
 
 	// The text of any other error can quote the provider's bytes, so it goes nowhere.

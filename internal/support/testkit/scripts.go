@@ -24,10 +24,7 @@ type exitError interface {
 func CommandScripts(t *testing.T, name, path string, scripts embed.FS) (testscript.Params, string) {
 	t.Helper()
 
-	binary, err := filepath.Abs(Runfile(t, path))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := Binary(t, path)
 
 	fixtures, err := fs.Sub(scripts, "testdata")
 	if err != nil {
@@ -44,20 +41,37 @@ func CommandScripts(t *testing.T, name, path string, scripts embed.FS) (testscri
 	}
 
 	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
-		name: func(script *testscript.TestScript, neg bool, args []string) {
-			err := script.Exec(binary, args...)
-			if neg {
-				exit, ok := errors.AsType[exitError](err)
-				if !ok || exit.ExitCode() != 1 {
-					script.Fatalf("want exit 1, got %v", err)
-				}
-			} else if err != nil {
-				script.Fatalf("%s: %v", name, err)
-			}
-		},
+		name: Command(name, binary),
 	}
 
 	return params, binary
+}
+
+// Command returns the script command name, which runs the linked command binary.
+func Command(name, binary string) func(*testscript.TestScript, bool, []string) {
+	return func(script *testscript.TestScript, neg bool, args []string) {
+		err := script.Exec(binary, args...)
+		if neg {
+			exit, ok := errors.AsType[exitError](err)
+			if !ok || exit.ExitCode() != 1 {
+				script.Fatalf("want exit 1, got %v", err)
+			}
+		} else if err != nil {
+			script.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+// Binary returns the absolute path of the linked command that Bazel names path.
+func Binary(t *testing.T, path string) string {
+	t.Helper()
+
+	binary, err := filepath.Abs(Runfile(t, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return binary
 }
 
 // Runfile returns the path of a file that Bazel supplies to the test. Windows can

@@ -36,7 +36,7 @@ Creates a workload with `COMMAND` as its main process, as `create` does. Then it
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
-With `--rm`, `run` deletes the workload once the command has ended, no matter why.
+With `--rm`, `run` deletes the workload once the command has ended, for whatever reason.
 
 The command reads an empty input, and it has no terminal. `run` has no `-i` or `-t` yet.
 
@@ -50,7 +50,7 @@ A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the
 
 If `run` ends before the command does, for example because you closed the terminal, the supervisor stops the command. It does the same when the connection to `run` drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
 
-A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 40 seconds after `run` went away, the supervisor asks the workload once more to save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then: every command in it ends, writes that hadn't reached its disks are gone, and nobody knows the exit status. Its other files stay until you delete it.
+A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 40 seconds after `run` ended or its connection broke, the supervisor sends the workload one more request to save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then. Every command in it ends, and `afakt` can't give you the exit status. You also lose writes that weren't on its disks yet. Its other files stay until you delete it.
 
 ## Arguments
 

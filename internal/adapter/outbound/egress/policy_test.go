@@ -102,6 +102,41 @@ func TestRanges(t *testing.T) {
 	}
 }
 
+// The kind is a fixed text, so it never has the address.
+func TestKinds(t *testing.T) {
+	t.Parallel()
+
+	const unknown = "address that can't be compared with the host's networks"
+
+	broken := func() ([]netip.Prefix, error) { return nil, errList }
+
+	for _, test := range []struct {
+		own         func() ([]netip.Prefix, error)
+		addrs, kind string
+	}{
+		{fixed(), "0.0.0.0 ::", "unspecified address"},
+		{fixed(), "127.0.0.1 ::1 ::ffff:127.0.0.1", "loopback address"},
+		{fixed(), "10.0.0.1 172.16.0.1 192.168.0.1 fd00::1 64:ff9b::10.0.0.1", "private address"},
+		{fixed(), "169.254.169.254 fe80::1", "link-local address"},
+		{fixed(), "224.0.0.1 ff02::1", "multicast address"},
+		{fixed(), "100.64.0.1", "shared address"},
+		{fixed(), "0.0.0.1 198.18.0.1 255.255.255.255 2001:db8::1", "special-purpose address"},
+		{fixed(), "fe80::1%eth0", "invalid address"},
+		{fixed(publicV4 + "/24"), publicV4, "address in the host's own network"},
+		{broken, publicV4, unknown},
+		{func() ([]netip.Prefix, error) { return make([]netip.Prefix, 1), nil }, publicV4, unknown},
+	} {
+		for addr := range strings.FieldsSeq(test.addrs) {
+			err := egress.NewPolicy(test.own).Check(netip.MustParseAddr(addr))
+
+			denied, ok := errors.AsType[*egress.DeniedError](err)
+			if !ok || denied.Kind != test.kind {
+				t.Errorf("Check(%s) = %v, want the kind %q", addr, err, test.kind)
+			}
+		}
+	}
+}
+
 func TestInnerAddresses(t *testing.T) {
 	t.Parallel()
 

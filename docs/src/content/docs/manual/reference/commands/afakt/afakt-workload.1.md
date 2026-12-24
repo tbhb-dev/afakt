@@ -38,7 +38,7 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, which needs `/bin/sh` (and `sleep` when you run `create` without a command). Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. A command from `run` is stopped then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If the program that runs it ends before the main process does, the workload is `lost`: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, which needs `/bin/sh` (and `sleep` when you run `create` without a command). Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
 

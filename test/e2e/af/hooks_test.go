@@ -28,10 +28,7 @@ type hookGroup struct {
 // TestHookSettings runs the command from each harness's settings file, as after
 // an edit that broke a link.
 func TestHookSettings(t *testing.T) {
-	binary, err := filepath.Abs(testkit.Runfile(t, os.Getenv("AF_TEST_BINARY")))
-	if err != nil {
-		t.Fatal(err)
-	}
+	binary := testkit.Binary(t, os.Getenv("AF_TEST_BINARY"))
 
 	// The settings leave it to the PATH to find af.
 	t.Setenv("PATH", filepath.Dir(binary)+string(os.PathListSeparator)+os.Getenv("PATH"))

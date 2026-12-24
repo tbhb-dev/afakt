@@ -3,7 +3,7 @@
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
@@ -330,11 +330,14 @@ pytest_test(
 pytest_test(
     name = "release_bundle_test",
     srcs = [
+        ".github/release/build.sh",
         ".github/release/bundle.py",
+        ".github/release/macos-sign.sh",
         ".github/workflows/prune.yml",
         ".github/workflows/release.yml",
         "LICENSE",
         "test_release_bundles.py",
+        "//cmd/afakt-workload:sign.sh",
     ],
     args = ["test_release_bundles.py"],
     coverage = ["test_release_bundles"],
@@ -491,6 +494,15 @@ editorconfig_checker_test(
 gitleaks_history(
     name = "gitleaks_history",
     config = ".gitleaks.toml",
+)
+
+# CI passes the range of new commits. Without one the test fails, so `manual`
+# keeps it out of //... . The timeout leaves room for the whole history.
+gitleaks_history_test(
+    name = "gitleaks_history_test",
+    timeout = "long",
+    config = ".gitleaks.toml",
+    tags = ["manual"],
 )
 
 gitleaks_test(

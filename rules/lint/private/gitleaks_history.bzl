@@ -76,9 +76,11 @@ its own git invocation fails), and, under
 has, so CI should fetch the full history. It scans every ref unless given
 `--log-opts`: `bazel run <target> -- --log-opts=HEAD` scans only the
 checked-out branch. With `GITLEAKS_HISTORY_RANGE=BASE..HEAD` set it scans
-only those commits. The private config
-(`GITLEAKS_CONFIG_TOML`) changes out of band; its changes surface on the next
-full scan (push to main), the same accepted limit as a rules version bump.
+only those commits, and with a single commit every commit up to that one, both
+with what each merge itself adds. It reads files that `.gitattributes` marks
+`-diff` too. The private config (`GITLEAKS_CONFIG_TOML`) changes out of band,
+and nothing scans old history again by itself, so run a full scan after a change
+of the config or the gitleaks version.
 The working tree is `gitleaks_test`'s job.""",
     attrs = _ATTRS,
 )
@@ -90,6 +92,10 @@ _gitleaks_history_test = rule(
     doc = """Scans the commits of `GITLEAKS_HISTORY_RANGE` (`BASE..HEAD`, full commit IDs) with gitleaks.
 
 Pass the range with `bazel test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`.
+The base can also be `<commit>^1`, the first parent of a pull request's merge
+commit. If a full clone lacks the base, as after a push that names a base of
+zeros, the test scans every commit up to the head. It scans what each merge
+itself adds, and files that `.gitattributes` marks `-diff`.
 The range is the test's only input that changes between runs, so a rerun on the
 same range reuses the cached result, and a new range reruns the scan. Fails on
 any finding, without a range in that form, when the base is missing from a
