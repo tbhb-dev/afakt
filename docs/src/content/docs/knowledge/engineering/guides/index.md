@@ -15,3 +15,4 @@ The [rules](/knowledge/engineering/rules/) say what to do and how to verify it. 
 
 - [How to check Go code](go.md): which checks read which code, and how to lint only your changed packages.
 - [How to test Go code](go-testing.md): properties, real boundaries, time, and coverage.
+- [How to measure TypeScript bundles](typescript-performance.md): the byte budgets, and how to compare a change with them.
