@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package hosttest_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+	"testing"
+	"testing/fstest"
+	"testing/synctest"
+	"time"
+
+	"github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/pkg/cio"
+	"github.com/opencontainers/runtime-spec/specs-go"
+
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
+	"go.tbhb.dev/afakt/internal/guest/agent"
+	"go.tbhb.dev/afakt/internal/guest/runtime"
+	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+)
+
+// machine is a guest that has signed in, and its host. It's also a made-up
+// containerd with real processes, and the one container there.
+type machine struct {
+	*guestconn.Control
+	client.Container
+
+	workload *runtime.Workload
+	folder   string     // everything of the guest
+	script   string     // what the next process runs, in a shell
+	started  func()     // runs before containerd answers that a process has started
+	exits    chan int   // the exit code of process 1
+	ran      chan error // what Run returned
+	hangUp   func() error
+	dials    int    // The first two fail.
+	seen     string // the clock, and the grace period of the save
+	failure  error  // of the clock and of the save
+}
+
+// shell is one of its processes.
+type shell struct {
+	client.Task
+	*exec.Cmd
+
+	machine *machine
+	pipes   cio.IO
+	exited  chan client.ExitStatus // for each of its two waiters
+}
+
+//nolint:ireturn // The client's interface.
+func (m *machine) NewContainer(
+	context.Context, string, ...client.NewContainerOpts,
+) (client.Container, error) {
+	return m, nil
+}
+
+func (m *machine) Spec(context.Context) (*specs.Spec, error) {
+	//nolint:exhaustruct_v5 // What a command needs.
+	return &specs.Spec{Process: new(specs.Process), Root: &specs.Root{Path: m.folder}}, nil
+}
+
+//nolint:ireturn // The client's interface.
+func (m *machine) NewTask(
+	ctx context.Context, create cio.Creator, _ ...client.NewTaskOpts,
+) (client.Task, error) {
+	pipes, err := create("")
+	//nolint:gosec // The test's own script. Its arguments follow at the start.
+	child := exec.CommandContext(ctx, "/bin/sh", "-c", "exec >$0 2>$1 <${2:-/dev/null}; "+m.script)
+	child.Dir = m.folder
+
+	return &shell{nil, child, m, pipes, make(chan client.ExitStatus, 2)}, err
+}
+
+//nolint:ireturn // The client's interface.
+func (s *shell) Exec(
+	ctx context.Context, _ string, _ *specs.Process, create cio.Creator,
+) (client.Process, error) {
+	return s.machine.NewTask(ctx, create)
+}
+
+func (s *shell) Start(context.Context) error {
+	pipes := s.pipes.Config()
+	s.Args = append(s.Args, pipes.Stdout, pipes.Stderr, pipes.Stdin)
+	err := s.Cmd.Start()
+
+	go func() {
+		_ = s.Cmd.Wait()
+
+		for range cap(s.exited) { // The code is 255 after a signal.
+			s.exited <- *client.NewExitStatus(uint32(s.ProcessState.ExitCode()&255), time.Time{}, nil)
+		}
+	}()
+
+	s.machine.started()
+
+	return err //nolint:wrapcheck // As it is.
+}
+
+func (s *shell) Wait(context.Context) (<-chan client.ExitStatus, error) { return s.exited, nil }
+
+// Kill signals the process alone, so what it started runs on.
+func (s *shell) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillOpts) error {
+	return s.Process.Signal(signal) //nolint:wrapcheck // As it is.
+}
+
+// Delete waits for the output, as containerd's shim does for up to 10 seconds.
+func (s *shell) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
+	s.pipes.Wait()
+
+	return nil, s.pipes.Close() //nolint:wrapcheck // Nothing reads it.
+}
+
+func (*shell) CloseIO(context.Context, ...client.IOCloserOpts) error { return nil }
+
+//nolint:ireturn // The client's interface.
+func (s *shell) IO() cio.IO { return s.pipes }
+
+// Pid is only asked for once the process has started.
+func (*shell) Pid() uint32 { return 1 }
+
+// The files where the processes list themselves that a save ends.
+const members, others = "job/cgroup.procs", "others/cgroup.procs"
+
+// credentials are the host's, and a folder with the guest's boot files.
+//
+//nolint:exhaustruct_v5 // Only the data counts.
+func credentials(t *testing.T) (*shared.Host, string) {
+	t.Helper()
+
+	host, guest, err := shared.New()
+	folder := t.TempDir()
+
+	err = errors.Join(err, os.CopyFS(folder, fstest.MapFS{
+		"guestconn/host.der": {Data: guest.HostCertificate}, members: {}, others: {},
+		"guestconn/client.pem": {Data: guest.ClientCertificate},
+		"guestconn/client.key": {Data: guest.ClientKey},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return host, folder
+}
+
+//nolint:exhaustruct_v5 // The rest starts at zero, or Run sets it.
+func signIn(t *testing.T) *machine {
+	t.Helper()
+
+	host, folder := credentials(t)
+	listener, ready := loopback(t), make(chan *guestconn.Control, 1)
+	made := &machine{
+		folder: folder, started: func() {}, exits: make(chan int, 1),
+		ran: make(chan error, 1), hangUp: listener.Close,
+	}
+	made.workload = &runtime.Workload{
+		Daemon: made, Prepare: func(string) error { return nil }, Logs: folder,
+	}
+	config := agent.Config{
+		Folder: folder, Workload: made.workload,
+		Dial: func(ctx context.Context) (net.Conn, error) {
+			made.dials++
+			if made.dials < 3 {
+				return nil, net.ErrClosed
+			}
+
+			return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
+		},
+		SetClock: func(now time.Time) error {
+			made.seen += now.Format(time.RFC3339Nano)
+
+			return made.failure
+		},
+		Save: func(grace time.Duration) error {
+			made.seen += fmt.Sprint(" ", grace)
+
+			runtime.StopContainers(folder, grace)
+
+			return made.failure
+		},
+	}
+
+	go func() { made.ran <- agent.Run(t.Context(), config) }()
+	go func() {
+		_ = guestconn.Serve(t.Context(), listener, host, guestconn.Config{
+			Ready:  func(control *guestconn.Control) { ready <- control },
+			Exited: func(exit guestv1.ContainerExitedParams) { made.exits <- *exit.Code },
+			Ended:  func(error) {},
+		})
+	}()
+
+	made.Control = <-ready
+
+	return made
+}
+
+// ask makes a call, and returns its result and its error.
+func (m *machine) ask(t *testing.T, method string, params any) string {
+	t.Helper()
+
+	var result any
+
+	err := m.Call(t.Context(), method, params, &result)
+
+	return fmt.Sprint(result, err)
+}
+
+// main is the name of process 1. The others are commands.
+const main = "main"
+
+// start starts a process with a script, and returns its streams and the answer.
+//
+//nolint:exhaustruct_v5 // The required fields, and the streams.
+func (m *machine) start(t *testing.T, name, script string) (*guestconn.Exec, string) {
+	t.Helper()
+
+	m.script = script
+	streams, none := m.OpenExec(name), guestv1.TaskSecurity{Landlock: guestv1.LandlockRulesNone}
+
+	if name != main {
+		return streams, m.ask(t, "exec", guestv1.ExecParams{
+			Id: name, Command: guestv1.Command{Args: []string{"sh"}}, Tunnel: &streams.Tunnel,
+		})
+	}
+
+	_ = m.ask(t, "container.create", guestv1.ContainerCreateParams{
+		Name: name, Disk: "image", Digest: "sha256:" + strings.Repeat("0", 64), User: "1000",
+		Hold: true, Security: guestv1.Security{Exec: none},
+	})
+
+	return streams, m.ask(t, "container.start", guestv1.ContainerStartParams{
+		Name: name, TaskId: &name, Tunnel: &streams.Tunnel,
+	})
+}
+
+const loop = `trap "exit 7" TERM; printf ready; while :; do sleep 0.01; done`
+
+//nolint:exhaustruct_v5 // The required fields.
+func TestAgent(t *testing.T) {
+	t.Parallel()
+
+	guest, served := signIn(t), make(chan error)
+	left, _ := os.ReadDir(guest.folder + "/" + shared.BootFolder)
+	first, started := guest.start(t, main, loop)
+	command, ran := guest.start(t, "command", "cat; exit 3")
+	_, _ = command.Write([]byte("hello"))
+	_ = command.CloseWrite()
+
+	close(served) // Run doesn't say how that ended.
+	checkExec(t, command, served, []byte("hello"), nil, 0, new(3))
+
+	ready, _ := first.ReadFrame() // Process 1 now takes the signal.
+	health := guest.ask(t, "health", struct{}{})
+	got := strings.Join([]string{
+		started, ran, string(ready.Data), fmt.Sprint(left), health[:14],
+		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "2026-01-02T03:04:05.000000006Z"}),
+		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "soon"})[:41],
+		guest.ask(t, "signal", guestv1.SignalParams{Container: new(main), Signal: "TERM"}),
+	}, "|")
+
+	checkExec(t, first, served, nil, nil, 0, new(7))
+
+	got += guest.ask(t, "shutdown", guestv1.ShutdownParams{GraceMs: new(5)}) + guest.seen
+
+	if got != "map[started:true] <nil>|map[exec_id:command started:true] <nil>|"+
+		"ready|[]|map[uptime_ms:|map[] <nil>|<nil> guest error -32602 \"invalid_params\"|map[] <nil>"+
+		"map[saved:[workspace]] <nil>2026-01-02T03:04:05.000000006Z 5ms" ||
+		strings.Contains(health, ":0]") || <-guest.exits != 7 || <-guest.ran != nil {
+		t.Errorf("got %s, %v", got, health)
+	}
+}
+
+func TestAgentFailures(t *testing.T) {
+	t.Parallel()
+
+	guest, lost := signIn(t), signIn(t)
+	guest.failure = syscall.EIO
+	_ = lost.ask(t, "health", struct{}{}) // It knows that it has signed in then.
+	dials := lost.dials                   // More than three on a busy machine.
+	_ = lost.hangUp()
+	ended := <-lost.ran
+	got := guest.ask(t, "syncClock", map[string]string{"now": "2026-01-02T03:04:05Z"}) + "|" +
+		guest.ask(t, "shutdown", struct{}{}) + "|" + fmt.Sprint(<-guest.ran)
+
+	if got != `<nil> guest error -32603 "settimeofday_failed": "input/output error"|`+
+		`<nil> guest error -32603 "save_failed": "input/output error"|shutdown: input/output error` ||
+		ended == nil || lost.dials != dials {
+		t.Errorf("got %s, %v after %d dials", got, ended, lost.dials)
+	}
+}
+
+// What a canceled start leaves running holds its output open, and containerd
+// waits for that when it deletes the process. The save doesn't, and ends it. A
+// command that never reads its input doesn't hold up the save either.
+func TestAgentSave(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{main, "canceled"} {
+		guest, filled := signIn(t), error(nil)
+
+		if name != main {
+			_, _ = guest.start(t, main, loop)
+			unread, _ := guest.start(t, "unread", "echo $$ >"+others+"; exec sleep 60")
+			// More than the pipe and its copier take, but not more than the stream too.
+			_, filled = unread.Write(make([]byte, 160<<10))
+		}
+
+		guest.started = func() {
+			for data := []byte{}; len(data) == 0; { // The child lists itself.
+				data, _ = os.ReadFile(guest.folder + "/" + members)
+			}
+
+			go func() { _ = guest.ask(t, "shutdown", struct{}{}) }()
+
+			for refusal := ""; refusal != "shutting_down"; { // It has canceled the start then.
+				//nolint:exhaustruct_v5 // It's never valid.
+				_, err := guest.workload.Exec(t.Context(), guestv1.ExecParams{})
+				refusal = fmt.Sprint(err)
+			}
+		}
+
+		_, started := guest.start(t, name, "sleep 60 & echo $! >"+members+"; wait")
+
+		err := <-guest.ran // nil once the host has the answer
+		if err != nil || filled != nil || strings.Contains(started, "true") {
+			t.Error(name, "got", started, err, filled)
+		}
+	}
+}
+
+// Without a host, Run gives up after a minute. The boot files are gone then.
+func TestAgentWithoutHost(t *testing.T) {
+	t.Parallel()
+
+	_, folder := credentials(t)
+	//nolint:exhaustruct_v5 // It gets no further.
+	config := agent.Config{
+		Folder: folder, Dial: func(context.Context) (net.Conn, error) { return nil, net.ErrClosed },
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		begun := time.Now()
+		late, gone := agent.Run(t.Context(), config), agent.Run(t.Context(), config)
+
+		if time.Since(begun) != time.Minute || !errors.Is(late, net.ErrClosed) ||
+			!errors.Is(gone, os.ErrNotExist) || !strings.Contains(fmt.Sprint(gone), "client.key") {
+			t.Error("got", time.Since(begun), late, gone)
+		}
+	})
+}

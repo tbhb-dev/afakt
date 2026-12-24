@@ -60,7 +60,7 @@ When the main process ends, the workload is `exited`. Its virtual machine and fi
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
-The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, when the guest closes its connection, or when a command [outlives its `run`](afakt-workload-run.1.md#interrupts-and-disconnects). A guest that doesn't answer keeps running.
+The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, when the guest closes its connection, or when a command [still runs after its `run` has ended](afakt-workload-run.1.md#interrupts-and-disconnects). A guest that doesn't answer keeps running.
 
 ## Commands
 

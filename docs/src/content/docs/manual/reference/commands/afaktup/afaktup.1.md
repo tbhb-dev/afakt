@@ -3,7 +3,7 @@ type: CLI Reference
 title: afaktup(1)
 sidebar:
   label: afaktup
-  order: 1
+  order: 9
 description: Install and update afakt for the current user.
 tags: [afakt, cli, afaktup]
 status: stable

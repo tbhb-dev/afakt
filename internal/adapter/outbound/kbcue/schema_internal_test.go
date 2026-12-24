@@ -12,6 +12,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/kblint"
+	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
 const testJSON = "docs/frontmatter.schema.json"
@@ -60,13 +63,24 @@ func exampleSource(tb testing.TB) map[string][]byte {
 	return map[string][]byte{"docs/cue/example.cue": mustRead(tb, "testdata/example.cue")}
 }
 
+func ruleSet(tb testing.TB) *kblint.Set {
+	tb.Helper()
+
+	set, err := kblint.NewSet(rules.All()...)
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	return set
+}
+
 func compileRepo(tb testing.TB, extra map[string][]byte) *Schema {
 	tb.Helper()
 
 	files := repoSchemas(tb)
 	maps.Copy(files, extra)
 
-	schema, err := Compile(files, nil)
+	schema, err := Compile(files, ruleSet(tb))
 	if err != nil || schema == nil {
 		tb.Fatal(err)
 
@@ -103,7 +117,7 @@ func TestCompileErrors(t *testing.T) {
 				files[k] = []byte(v)
 			}
 
-			_, err := Compile(files, nil)
+			_, err := Compile(files, ruleSet(t))
 			if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), row.Want) {
 				t.Fatalf("err = %v, want ErrSchema containing %q", err, row.Want)
 			}
@@ -190,7 +204,7 @@ func TestCompileReportsFirstInvalidSource(t *testing.T) {
 
 func FuzzCompile(f *testing.F) {
 	f.Add(
-		[]byte("package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}\nrecords: {}"),
+		mustRead(f, "testdata/minimal.cue"),
 		[]byte(`{"properties":{"type":{"enum":["Guide"]}}}`),
 	)
 	f.Add([]byte("package docs\nbad {"), []byte("{"))

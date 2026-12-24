@@ -55,12 +55,15 @@ var _ error = (*metadata.ErrExpiredMetadata)(nil)
 type Reader struct {
 	stateDir, baseURL string
 	root              []byte
-	client            http.Client
+	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+	client http.Client
 }
 
 // New prepares a reader of the list at baseURL. root is the list's first root
 // file, or any later one, and stateDir keeps the metadata between runs. A nil
 // client is the default one.
+//
+//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 func New(stateDir, baseURL string, root []byte, client *http.Client) (*Reader, error) {
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Scheme != "https" {

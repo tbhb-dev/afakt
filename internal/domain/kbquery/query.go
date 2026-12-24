@@ -28,7 +28,7 @@ type Answer struct {
 	Results    []Result // In the order of their paths.
 	Read       int      // Without the unreadable files.
 	Unreadable []string // Paths of files that no filter can match.
-	Unmatched  []string // If there are no results: the filters that match no file even alone.
+	Unmatched  []string // If there are no results: the filters that match no file even alone, each once.
 }
 
 // UsageError reports a filter that can't be used.
@@ -154,7 +154,7 @@ func unmatched(filters []filter, found []bool) []string {
 	var texts []string
 
 	for i, filter := range filters {
-		if !found[i] {
+		if !found[i] && !slices.Contains(texts, filter.text) {
 			texts = append(texts, filter.text)
 		}
 	}

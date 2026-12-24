@@ -36,9 +36,9 @@ func TestQuery(t *testing.T) {
 		t.Fatalf("got %+v, %v; want %+v", got, err, want)
 	}
 
-	_, err = kb.Query(t.Context(), dir, "..", []string{"typ:Fruit"})
+	_, err = kb.Query(t.Context(), dir, "absent", []string{"typ:Fruit"})
 	if _, ok := errors.AsType[*kbquery.UsageError](err); !ok {
-		t.Errorf("unknown filter: got %v", err)
+		t.Errorf("unknown filter before an absent root: got %v", err)
 	}
 
 	_, err = kb.Query(t.Context(), dir, "absent", nil)
