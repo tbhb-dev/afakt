@@ -356,7 +356,7 @@ _others: [
 	], page: {Path: "docs/src/needs/a.yaml", Data: {type: "Need", "x-afakt-need": {who: "operator", "needs-to": "run it"}}}},
 	// The parser returns no data for these.
 	for label, source in {
-		"record with only a comment": '# SPDX-License-Identifier: Apache-2.0\n'
+		"record with only a comment": '# Nothing here yet.\n'
 		"record with a list":         '- type: Need\n'
 		"record with a scalar":       'Need\n'
 	} {name: label, want: [
