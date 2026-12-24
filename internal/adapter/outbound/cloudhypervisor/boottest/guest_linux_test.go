@@ -60,7 +60,9 @@ func connect(t *testing.T, listener net.Listener, images guestImages) guest {
 
 	// The guest asks its host for nothing.
 	go func() {
-		_ = session.Serve(func(net.Conn, string, rpc.Request) error { return workload.ErrUnsupported })
+		_ = session.Serve(func(net.Conn, string, rpc.Request) error {
+			return workload.ErrUnsupported
+		})
 	}()
 
 	var empty rpc.Request
