@@ -6,6 +6,7 @@
 package vmprovider
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -22,9 +23,19 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-var errWorkspaceOwner = errors.New("workspace owner was not set")
+var (
+	errWorkspaceOwner = errors.New("workspace owner was not set")
+	errUnanswered     = errors.New("it's running and doesn't answer, " +
+		"so no command was started: try again later")
+)
 
-const chunkSize = 32768
+const (
+	chunkSize = 32768
+	askAgain  = 100 * time.Millisecond // Between two questions to a silent guest.
+	// The guest closes a call that it has no room for within this. A supervisor
+	// drops one that the guest hasn't taken later than this.
+	refusalLimit = time.Second
+)
 
 func randomID() string { return rand.Text() }
 
@@ -126,6 +137,48 @@ func (g *guest) Health(ctx context.Context) error {
 	var req rpc.Request
 
 	return g.request(ctx, "Health", req, io.Discard)
+}
+
+// Await waits up to limit for the guest of a workload from [Provider.Adopt] to
+// answer, and never ends it. A question waits for as long as it can, so that a
+// silent guest has few of them left when it recovers.
+func Await(ctx context.Context, running port.Guest, limit time.Duration) error {
+	handle, ok := running.(*guest)
+	if !ok {
+		return workload.ErrUnsupported
+	}
+
+	return handle.answers(ctx, limit, func(wait context.Context) error {
+		var req rpc.Request
+
+		return handle.request(wait, "Health", req, io.Discard)
+	})
+}
+
+// answers asks until the guest answers. A refusal is an answer too: the guest
+// already runs all the calls that it can, and the next call says so.
+func (g *guest) answers(
+	ctx context.Context, limit time.Duration, ask func(context.Context) error,
+) error {
+	wait, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+
+	for {
+		asked := time.Now()
+		err := ask(wait)
+		refused := errors.Is(err, errCut) && time.Since(asked) < refusalLimit
+
+		switch {
+		case err == nil:
+			return nil
+		case g.exited(askAgain):
+			return g.explain(ctx, workload.ErrStopped)
+		case wait.Err() != nil:
+			return errors.Join(cmp.Or(ctx.Err(), errUnanswered))
+		case refused:
+			return nil
+		}
+	}
 }
 
 func (s *stream) Write(data []byte) (int, error) {

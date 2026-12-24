@@ -6,9 +6,9 @@ load("//design:project.bzl", "design_project")
 package(default_visibility = ["//design/packages/ui:__subpackages__"])
 
 design_project(
-    name = "StateAndPriority_tests",
+    name = "StatesAndLevels_tests",
     testonly = True,
-    srcs = ["StateAndPriority.stories.tsx"],
+    srcs = ["StatesAndLevels.stories.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
