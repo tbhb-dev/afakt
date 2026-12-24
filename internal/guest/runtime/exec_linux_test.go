@@ -193,6 +193,7 @@ func TestCommand(t *testing.T) {
 		<-side.inputEnded
 		_, _ = side.out.Write(data)
 		_, _ = side.errs.WriteString("oops")
+		_ = side.errs.Close() // Or its reader waits for the garbage collector.
 		side.exit(3)
 
 		<-later // A child of the command still holds its output.
