@@ -6,6 +6,7 @@ package faults
 import (
 	"context"
 	"errors"
+	"net"
 	"time"
 
 	"github.com/failsafe-go/failsafe-go"
@@ -113,14 +114,8 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 // ctx does, and has an error of its own.
 func outOfTime(ctx context.Context, err error) bool {
 	deadline, _ := ctx.Deadline()
-	if time.Now().Before(deadline) {
-		return false
-	}
+	failed, isNet := errors.AsType[net.Error](err)
+	timeout := errors.Is(err, context.DeadlineExceeded) || isNet && failed.Timeout()
 
-	timeout, says := errors.AsType[interface {
-		error
-		Timeout() bool
-	}](err)
-
-	return errors.Is(err, context.DeadlineExceeded) || says && timeout.Timeout()
+	return timeout && !time.Now().Before(deadline)
 }

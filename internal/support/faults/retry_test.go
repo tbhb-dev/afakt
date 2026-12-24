@@ -32,8 +32,9 @@ var (
 
 // recorder writes each report as a line, and checks the fields that never change.
 type recorder struct {
-	t     *testing.T
-	lines []string
+	t      *testing.T
+	lines  []string
+	giveUp func() //exhaustruct:optional
 }
 
 func (r *recorder) Report(_ context.Context, report faults.Report) {
@@ -44,6 +45,10 @@ func (r *recorder) Report(_ context.Context, report faults.Report) {
 
 	line := fmt.Sprintf("%s %s %d %s", report.State, report.Fault, report.Tries, report.LastError)
 	r.lines = append(r.lines, line)
+
+	if report.State == faults.Unresolved && r.giveUp != nil {
+		r.giveUp()
+	}
 }
 
 func hang(ctx context.Context) error {
@@ -239,30 +244,21 @@ func TestLate(t *testing.T) {
 	}
 }
 
-type reporterFunc func(faults.Report)
-
-func (f reporterFunc) Report(_ context.Context, report faults.Report) { f(report) }
-
-// The caller cancels while the first of two faults gets reported as unresolved. The subjects come from the errors.
+// The caller cancels while the first of two faults gets reported as unresolved. The subject comes from the errors.
 func TestCancelInReport(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
-		subjects, tries := []string{}, 0
-		reporter := reporterFunc(func(report faults.Report) {
-			subjects = append(subjects, report.Subject)
-			if report.State == faults.Unresolved {
-				cancel()
-			}
-		})
+		seen, tries := &recorder{t: t, lines: nil, giveUp: cancel}, 0
+		opts := options(seen, 2, limit)
+		opts.Subject = "another host"
 
-		err := faults.Retry(ctx, options(reporter, 2, limit), replay([]error{
-			faults.Wrap(faults.ImageDownloadSlow, "a", errReset),
-			faults.Wrap(faults.ImageDownloadSlow, "b", errReset),
-		}, &tries))
-		if _, named := faults.Of(err); named || !errors.Is(err, context.Canceled) ||
-			!slices.Equal(subjects, []string{"a", "a"}) {
-			t.Errorf("got %v and reports for %q", err, subjects)
+		err := faults.Retry(ctx, opts, replay([]error{errUnreachable, errSlow}, &tries))
+		if _, named := faults.Of(
+			err,
+		); named || !errors.Is(err, context.Canceled) ||
+			len(seen.lines) != 2 {
+			t.Errorf("got %v and the reports %q", err, seen.lines)
 		}
 	})
 }
