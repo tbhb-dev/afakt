@@ -54,7 +54,7 @@ A request to `/healthz` doesn't end. A second `afakt server start` fails with `s
 
 Agents don't notice for a long time. A test paused the server's own code for 10 minutes, with Claude Code 2.1.330 on the other side:
 
-- **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. The program then sent the request again. With [a provider that doesn't answer](provider-unreachable.md), it was still trying after an hour.
+- **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
 - **An answer that had begun** ended after 5 minutes without a new piece.
 
 In both cases, the program's output says only that it's trying again.
