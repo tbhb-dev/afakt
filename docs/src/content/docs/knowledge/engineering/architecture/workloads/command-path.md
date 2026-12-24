@@ -63,6 +63,8 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 
 After the second check, `Adopt` checks the lock again. It reads the key from `spec` and makes the handle that the rest of the command uses.
 
+Before the last check, `Await` sends the guest a `Health` request, and gives it 60 seconds to answer. It asks again if the supervisor doesn't listen or drops the request, for as long as the supervisor lives. A guest that closes the request at once is busy, which counts as an answer.
+
 `exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` and `run` call `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of one without a supervisor with `DiscardLost`.
 
 ## Connect to the supervisor
@@ -125,6 +127,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
+| Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `localworkload` |
 | Opening a stream to the guest, with the wait for a free place when 16 others are opening | 10 seconds | `openLimit` in `vmprovider` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
@@ -140,7 +143,8 @@ After an hour, the call can't read input anymore, and it ends as soon as output 
 | --- | --- |
 | No workload has that ID | `no such local workload` |
 | The supervisor ended before the main process | `is lost: its supervisor is gone`, with the reason if its log has one, and the command that deletes the workload |
-| The workload hasn't finished its boot | `still booting`, or no message: once the socket exists, `exec` waits |
+| The workload hasn't finished its boot | `still booting`, or no message: once the socket exists, `exec` waits up to 60 seconds |
+| The guest or its supervisor doesn't answer for 60 seconds | `it's running and doesn't answer, so no command was started` |
 | The main process has ended | `its main process has ended with status`, and the status |
 | The workload ends by itself while the command runs | `the workload ended`, with the reason. `exec` waits up to 1 second for it |
 | Someone deletes the workload, or kills its supervisor, while the command runs | `read length: EOF` |

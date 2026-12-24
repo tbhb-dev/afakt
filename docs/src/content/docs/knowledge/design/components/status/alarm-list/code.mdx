@@ -29,8 +29,8 @@ The type `Alarm` has what the list shows. It isn't the [record of an alarm](/kno
 | `shelved_until` | When the shelving ends. Only a shelved alarm has it, and always needs it. |
 | `consequence` | What happens if nobody acts, in one sentence. The [procedure](/knowledge/engineering/architecture/alarms/definitions/#the-procedure) of an alarm says this. |
 | `responders` | Who has the alarm now: `agent`, `operator`, both, or nobody |
-| `agent_until` | When the agent's time is up. The list shows it only if an agent has the alarm. |
+| `agent_until` | When the agent's time is up. The list shows it only if an agent has the alarm. Without a deadline, leave it out, because a blank one shows “Unknown time”. |
 | `tried` | What somebody has tried so far, oldest first |
 | `raised_at` | When the alarm began. It only affects the order. |
 
-Pass each time with its offset from UTC, such as `2026-12-21T07:30:00Z`. If the list can't read a time, it shows “Unknown time”. An alarm without a readable `raised_at` counts as the oldest.
+Pass each time with its offset from UTC, such as `2026-12-21T07:30:00Z`. If the list can't read a time, it shows “Unknown time”. The list never shows `raised_at`, so if that one is unreadable, the alarm comes first in its group without a warning. Each level has two groups: the alarms that wait for the operator, and the others.

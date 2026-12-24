@@ -130,8 +130,9 @@ try {
   assert.doesNotMatch(copy("go/"), /^## go-testing-/m)
   for (const text of [copy(""), copy("shell/")]) {
     assert.match(text, /Program `\/\/:shellcheck_test` — The `shellcheck` run/)
-    assert.ok(!text.includes("mktemp_test"))
   }
+  // The other half of the old shell-005, which temporary-files-001 has now.
+  assert.ok(!copy("shell/").includes("mktemp_test"))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

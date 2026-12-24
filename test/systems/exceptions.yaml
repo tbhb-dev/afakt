@@ -25,7 +25,6 @@ internal/adapter/outbound/hcs/console.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/document.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/driver.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/hcs_test.go: the hypervisor for Windows hosts
-internal/adapter/outbound/imagedisk/boot_linux_test.go: mounts a disk with our kernel, on Linux hosts
 internal/adapter/outbound/secretstore/keychain_darwin.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_darwin_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, or its stand-in
