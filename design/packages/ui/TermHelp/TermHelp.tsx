@@ -7,7 +7,9 @@ export function TermHelp({
   term,
   definition,
 }: {
+  /** The term, for the button's spoken name. The button shows only a mark, so write the term beside it. */
   term: string
+  /** The definition to show. */
   definition: string
 }) {
   const [open, set] = React.useState(false)

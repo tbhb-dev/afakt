@@ -10,9 +10,13 @@ export function Toast({
   defaultOpen = false,
   disabled,
 }: {
+  /** The notice's title. */
   title: string
+  /** The notice's text. */
   children: React.ReactNode
+  /** Starts with the notice open. */
   defaultOpen?: boolean
+  /** Turns off the Show run update button. */
   disabled?: boolean
 }) {
   const [open, setOpen] = React.useState(defaultOpen)

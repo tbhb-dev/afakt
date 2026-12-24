@@ -9,10 +9,15 @@ export function EvidenceCard({
   revision,
   source,
 }: {
+  /** When the attempt ran, in ISO 8601 format. */
   attempt: string
+  /** The result, for the heading. */
   state: string
+  /** What the check found. */
   observed: string
+  /** The revision that the check ran on. */
   revision: string
+  /** The address of the full record. */
   source: string
 }) {
   return (

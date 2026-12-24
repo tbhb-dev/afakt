@@ -7,11 +7,17 @@ export function Composer({
   busy = false,
   label = 'Message',
 }: {
+  /** The draft, for a caller that keeps it. Pass `onDraft` with it. */
   value?: string
+  /** Runs with the new draft on each edit, and with an empty one after sending. */
   onDraft?: (text: string) => void
+  /** Keeps the draft readable but stops editing and sending. */
   readOnly?: boolean
+  /** Runs with the draft when a reader sends it. An empty draft isn't sent. */
   send: (text: string) => void
+  /** Stops sending, for example while an answer is on its way. */
   busy?: boolean
+  /** The visible label above the field. */
   label?: string
 }) {
   const [local, update] = useState('')
@@ -60,16 +66,27 @@ export function Composer({
   )
 }
 
-export function Message({ speaker, children }: React.PropsWithChildren<{ speaker: string }>) {
+export function Message({ speaker, children }: {
+  /** Who wrote the message. */
+  speaker: string
+  /** The message's text. */
+  children?: React.ReactNode
+}) {
   return <p><strong>{speaker}</strong> · {React.Children.map(children, child => <RecordText>{child}</RecordText>)}</p>
 }
 
-export function ContactCard({ kind, id, title, children, inspect }: React.PropsWithChildren<{
+export function ContactCard({ kind, id, title, children, inspect }: {
+  /** The kind of record, such as `Run`. */
   kind: string
+  /** The record's ID. */
   id: string
+  /** The record's title. */
   title: string
+  /** Details or actions to show before the Inspect evidence button. */
+  children?: React.ReactNode
+  /** Runs when a reader selects Inspect evidence, with the button, so that focus can return to it. */
   inspect: (source: HTMLElement) => void
-}>) {
+}) {
   return <article className="cell">
     <span className="signal">{kind} · <RecordText>{id}</RecordText></span>
     <strong><RecordText>{title}</RecordText></strong>
