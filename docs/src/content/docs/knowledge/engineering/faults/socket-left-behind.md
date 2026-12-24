@@ -50,7 +50,7 @@ None. A killed process can't clean up.
 
 ## Detection
 
-If the server keeps the file, the start fails after a few seconds. The error has the file's path and says that nothing answers on the socket. A server that replaces the file doesn't log it.
+If the server keeps the file, the start fails after some seconds. The error has the file's path and says that nothing answers on the socket. A server that replaces the file doesn't log it.
 
 ## Handling
 

@@ -36,7 +36,7 @@ Creates a workload with `COMMAND` as its main process, as `create` does. Then it
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
-With `--rm`, `run` deletes the workload once the command has ended, no matter why.
+With `--rm`, `run` deletes the workload once the command has ended, for whatever reason.
 
 The command reads an empty input, and it has no terminal. `run` has no `-i` or `-t` yet.
 

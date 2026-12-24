@@ -32,7 +32,7 @@ afakt workload list --local [-q] [--limit N] [--json | --plain | --format FORMAT
 
 ## Description
 
-Lists the local workloads, newest first. It changes nothing, starts and stops nothing, and doesn't wait for a workload to boot.
+Lists the local workloads, newest first. It doesn't change, start, or stop a workload, and doesn't wait for a workload to boot.
 
 The table has these columns:
 
@@ -40,7 +40,7 @@ The table has these columns:
 : The ID that `afakt workload create` or `run` printed.
 
 `STATE`
-: `running`, `exited`, or `lost`. `running` includes a workload that's still booting. A workload is `exited` when its main process, the command that you gave [`create`](afakt-workload-create.1.md) or [`run`](afakt-workload-run.1.md), has ended. It's `lost` when the program that runs its virtual machine is gone, even if its command had ended before. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+: `running`, `exited`, or `lost`. `running` includes a workload that's still booting. A workload is `exited` when its main process, the command that you gave [`create`](afakt-workload-create.1.md) or [`run`](afakt-workload-run.1.md), has ended. It's `lost` when the program that runs its virtual machine has ended, even if its command had ended before. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 `EXIT`
 : The exit status of the main process of an `exited` or `lost` workload. It's `unknown` for a `lost` workload whose virtual machine ended before `afakt` could save the status. A `running` workload shows `-`.
@@ -49,7 +49,7 @@ The table has these columns:
 : The name of the container image, without its digest. In a narrow terminal, `list` cuts a long name short.
 
 `AGE`
-: The time since the workload's creation, in whole seconds (`s`), minutes (`m`), hours (`h`), or days (`d`).
+: The time since the workload's creation, as a whole number with its unit: `s` for seconds, `m` for minutes, `h` for hours, or `d` for days.
 
 Characters that a terminal wouldn't print appear as escapes, such as `\x1b`. When there are no workloads, `list` prints a note on standard error instead of the table.
 

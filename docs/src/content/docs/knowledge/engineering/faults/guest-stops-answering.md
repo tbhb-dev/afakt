@@ -43,7 +43,7 @@ Commands on the workload wait. When a paused guest recovers, it carries on witho
 
 A bug in the guest's kernel can hang it until the next boot. A Mac that's short of memory could pause it for a while. Nobody has measured either, so probability is a guess.
 
-Reproduced on a real virtual machine during work on tbhb-dev/afakt#564. A command sent while the virtual machine's process was frozen for 30 seconds waited, then succeeded.
+Reproduced on a real virtual machine during work on tbhb-dev/afakt#564. The test froze the virtual machine's process for 30 seconds. A command sent in that time waited, then succeeded.
 
 ## Prevention
 

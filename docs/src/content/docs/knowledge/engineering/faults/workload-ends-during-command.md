@@ -58,7 +58,7 @@ None.
 
 ### What afakt does
 
-`exec` fails with status 1 and doesn't try again. `run` retries the stream from its next offset after an early end, then fails if it can't open the next call. It never starts a new workload in place of the old one.
+`exec` fails with status 1 and doesn't try again. `run` retries the stream from its next offset when it ends too soon, then fails if it can't open the next call. It never starts a new workload in place of the old one.
 
 ### What to do
 

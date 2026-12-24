@@ -51,7 +51,7 @@ Use something else in these cases:
 
 ### Check what you found
 
-6. Trigger each fault that takes a few minutes to trigger. Always trigger one that can lose work or expose data. Use the real program with temporary folders if you can, and a small test with a stand-in otherwise. A stand-in behaves the way its author expected, so it can hide a fault.
+6. Trigger each fault that takes only minutes to trigger. Always trigger one that can lose work or expose data. Use the real program with temporary folders if you can, and a small test with a stand-in otherwise. A stand-in behaves the way its author expected, so it can hide a fault.
 7. Use the feature the way a person would, with the real program. Interrupt it with Ctrl-C, close its terminal, and run it twice at once. If you can't run it, say in the pull request that nobody has tried this.
 8. Write down which parts you triggered and which you only read in the code.
 9. Read the tests for each step. Note the ones that cause a fault, and whether they use a stand-in or the real thing.
