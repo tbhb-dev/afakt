@@ -73,7 +73,6 @@ def test_only_main_reaches_the_latest_workers() -> None:
             "CLOUDFLARE_ACCOUNT_ID",
             f"CLOUDFLARE_API_TOKEN_{site.upper()}_LATEST",
         ], site
-        assert "git ls-remote origin refs/heads/main" in deploy, site
     for path in WORKFLOWS:
         assert "latest" not in path.read_text().replace(":latest", ""), path
 
@@ -102,6 +101,64 @@ def test_build_runs_at_once_without_secrets() -> None:
     assert "pull_request.head.repo.full_name == github.repository" in text
     for name in ("build", "deploy", "closed", "cleanup"):
         assert not re.search(r"^  pull_request_target:", workflow(name), re.MULTILINE)
+
+
+def deployed(site: str, head: int, served: int | None) -> bool:
+    """Run a latest deploy of one of three commits while the site serves another."""
+    text = (ROOT / ".github" / "workflows" / f"{site}-latest.yml").read_text()
+    with tempfile.TemporaryDirectory(dir=os.environ["TEST_TMPDIR"]) as tmp:
+        origin, clone = pathlib.Path(tmp, "origin"), pathlib.Path(tmp, "clone")
+
+        def git(folder: pathlib.Path, *args: str) -> str:
+            who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+            command = ["git", *who, "-c", "commit.gpgsign=false", *args]
+            done = subprocess.run(
+                command, cwd=folder, check=True, capture_output=True, text=True
+            )
+            return done.stdout.strip()
+
+        for folder in (origin, clone):
+            folder.mkdir()
+            git(folder, "init", "-q", "-b", "main")
+        commits = []
+        for number in range(3):
+            git(origin, "commit", "-q", "--allow-empty", "-m", str(number))
+            commits.append(git(origin, "rev-parse", "HEAD"))
+        # actions/checkout leaves a clone like this one, with one commit.
+        git(clone, "fetch", "-q", "--depth=1", origin.as_uri(), commits[head])
+        git(clone, "checkout", "-q", "--detach", "FETCH_HEAD")
+        git(clone, "remote", "add", "origin", origin.as_uri())
+        sha, called = pathlib.Path(tmp, "sha"), pathlib.Path(tmp, "called")
+        sha.write_text("" if served is None else commits[served] + "\n")
+        programs = clone / "node_modules" / ".bin"
+        programs.mkdir(parents=True)
+        (clone / site).mkdir()
+        for name, script in {
+            "curl": f"cat '{sha}'",
+            "wrangler": f"touch '{called}'; echo \"$HEAD_SHA\" >'{sha}'",
+        }.items():
+            (programs / name).write_text(f"#!/usr/bin/env bash\n{script}\n")
+            (programs / name).chmod(0o755)
+        subprocess.run(
+            ["bash", "-e", "-c", step_script(text, "Deploy and check the address")],
+            cwd=clone / site,
+            check=True,
+            env={
+                **os.environ,
+                "HEAD_SHA": commits[head],
+                "PATH": f"{programs}:{os.environ['PATH']}",
+            },
+        )
+        return called.exists()
+
+
+def test_latest_deploys_unless_the_site_is_as_new() -> None:
+    for site in ("docs", "storybook"):
+        # main is at commit 2 throughout, so commit 1 finished after a newer merge.
+        assert deployed(site, head=1, served=0), site
+        assert deployed(site, head=1, served=None), site
+        assert not deployed(site, head=1, served=1), site
+        assert not deployed(site, head=1, served=2), site
 
 
 def affected(main_file: str, branch_file: str, event: str = "pull_request") -> str:
