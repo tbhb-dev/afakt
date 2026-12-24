@@ -52,7 +52,7 @@ go_test(
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [
-        "-rapid.checks=1000",
+        "-rapid.checks=3000",
         "-rapid.nofailfile",
     ],
     visibility = ["//:__pkg__"],
