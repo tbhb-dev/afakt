@@ -242,8 +242,8 @@ func TestDialPlaces(t *testing.T) {
 	})
 }
 
-// The container gets the one name, the certificate, and the variables in front of
-// the workload's own.
+// The container gets the one name, the certificate, and exactly these variables in
+// front of the workload's own. No other one may change how the harness runs.
 func TestAllowModel(t *testing.T) {
 	t.Parallel()
 
@@ -252,8 +252,7 @@ func TestAllowModel(t *testing.T) {
 	allowModel(&params, []byte("certificate"))
 
 	const want = "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
-		"CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION=1 CLAUDE_CODE_OAUTH_TOKEN=placeholder " +
-		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem"
+		"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem"
 
 	if strings.Join(*params.Env, " ") != want || *params.CaCertificate != "certificate" ||
 		!slices.Equal(*params.Names, []string{"llm.afakt.internal"}) {

@@ -114,7 +114,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 | Harness | Settings |
 | --- | --- |
-| Claude Code | `ANTHROPIC_BASE_URL=https://llm.afakt.internal`, and `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION=1`, because the gateway refuses a compressed stream. A placeholder in `CLAUDE_CODE_OAUTH_TOKEN`, or in `ANTHROPIC_API_KEY` for an API key |
+| Claude Code | `ANTHROPIC_BASE_URL=https://llm.afakt.internal`. A placeholder in `CLAUDE_CODE_OAUTH_TOKEN`, or in `ANTHROPIC_API_KEY` for an API key |
 | Codex with a sign-in | In `config.toml`: `openai_base_url` with the path `/backend-api/codex`, `chatgpt_base_url` with `/backend-api`, and `cli_auth_credentials_store = "file"`. An `auth.json` with placeholders, as described after this table |
 | Codex with an API key | `openai_base_url` with the path `/v1`, and the placeholder stored with `codex login --with-api-key` |
 | Gemini's command-line tool, which no image of afakt has yet | `GOOGLE_GEMINI_BASE_URL=https://llm.afakt.internal`, and a placeholder in `GEMINI_API_KEY` |

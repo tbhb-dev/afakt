@@ -155,9 +155,6 @@ func (w *window) pass(now time.Time) (int, bool) {
 func allowModel(params *guestv1.ContainerCreateParams, certificate []byte) {
 	env := []string{
 		"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
-		// The gateway refuses a compressed stream, so without this every request
-		// fails.
-		"CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION=1",
 		// Claude Code needs one to start. The gateway puts the real one there.
 		"CLAUDE_CODE_OAUTH_TOKEN=placeholder",
 		"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
