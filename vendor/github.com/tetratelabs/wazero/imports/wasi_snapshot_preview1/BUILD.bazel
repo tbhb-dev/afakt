@@ -20,7 +20,6 @@ vendored_library(
         "//vendor/github.com/tetratelabs/wazero",
         "//vendor/github.com/tetratelabs/wazero/api",
         "//vendor/github.com/tetratelabs/wazero/experimental/sys",
-        "//vendor/github.com/tetratelabs/wazero/internal/fsapi",
         "//vendor/github.com/tetratelabs/wazero/internal/sock",
         "//vendor/github.com/tetratelabs/wazero/internal/sys",
         "//vendor/github.com/tetratelabs/wazero/internal/sysfs",

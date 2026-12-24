@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "capture.go",
         "doc.go",
+        "limit.go",
         "setup_linux.go",
     ],
     embedsrcs = select({
@@ -37,7 +38,10 @@ go_library(
 
 go_test(
     name = "capture_test",
-    srcs = ["capture_test.go"],
+    srcs = [
+        "capture_test.go",
+        "limit_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [":capture"],
 )

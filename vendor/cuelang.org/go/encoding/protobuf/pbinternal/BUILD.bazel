@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pbinternal",
+    srcs = [
+        "attribute.go",
+        "symbol.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/encoding/protobuf/pbinternal",
+    importpath = "cuelang.org/go/encoding/protobuf/pbinternal",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/token",
+    ],
+)

@@ -61,7 +61,9 @@ func TestStopContainersTerminatesThenKills(t *testing.T) {
 	root, cmd := container(t, "echo ready; exec sleep 60")
 	start := time.Now()
 
-	StopContainers(root)
+	const grace = 200 * time.Millisecond
+
+	StopContainers(root, grace)
 
 	took := time.Since(start)
 	_ = cmd.Wait()
@@ -78,7 +80,7 @@ func TestStopContainersTerminatesThenKills(t *testing.T) {
 	}
 
 	// The wait is bounded even though the listing never empties.
-	if took < termGrace || took > termGrace+killWait+time.Second {
+	if took < grace || took > grace+killWait+time.Second {
 		t.Fatal("stop took", took)
 	}
 }
@@ -98,5 +100,5 @@ func TestStopContainersSparesRootCgroup(t *testing.T) {
 		t.Fatal("listed the root cgroup's processes", found)
 	}
 
-	StopContainers(root) // It would end this test if it signaled the root cgroup.
+	StopContainers(root, time.Second) // It would end this test if it signaled the root cgroup.
 }

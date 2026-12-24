@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "logger",
+    srcs = ["logger.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/protocolbuffers/txtpbfmt/logger",
+    importpath = "github.com/protocolbuffers/txtpbfmt/logger",
+    visibility = ["//visibility:public"],
+)
