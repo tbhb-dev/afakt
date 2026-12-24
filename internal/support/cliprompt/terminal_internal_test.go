@@ -40,7 +40,8 @@ func openPipe(t *testing.T) (reader, *os.File) {
 // TestPipe needs a real pipe and real time, because only the system can show that a
 // read ends without input, wakes up for input, and sees the end of it. The virtual
 // clock covers the exact times in the other tests. Here, each part of the input
-// comes after a read that found none, and the deadline ends a trial that hangs.
+// comes after a read that found none. The deadline ends a trial whose input never
+// comes, and Go's own ends a read that never returns.
 func TestPipe(t *testing.T) {
 	t.Parallel()
 
