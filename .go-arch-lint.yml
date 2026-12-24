@@ -73,6 +73,9 @@ components:
   afaktup_e2e: {in: test/e2e/afaktup}
   cmd_workload: {in: cmd/afakt-workload}
   workload_entry: {in: internal/cmd/afakt-workload/afakt-workload}
+  cmd_watchdog: {in: cmd/afakt-watchdog}
+  watchdog_entry: {in: internal/cmd/afakt-watchdog/afakt-watchdog}
+  watchdog_e2e: {in: test/e2e/afakt-watchdog}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
@@ -363,10 +366,10 @@ deps:
     mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
     canUse: [xsys]
   out_releaselist: {mayDependOn: [out_releaselist, s_testkit], canUse: [tuf]}
-  out_registryhttp: {mayDependOn: [out_registryhttp], canUse: [oci_registry]}
+  out_registryhttp: {mayDependOn: [out_registryhttp, s_faults], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress]}
   out_bundlefetch:
-    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest]
+    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest, s_faults]
     canUse: [oci_registry]
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
@@ -416,10 +419,13 @@ deps:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
-  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
+  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api], canUse: [containerd]}
 
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
+  cmd_watchdog: {mayDependOn: [watchdog_entry]}
+  watchdog_entry: {mayDependOn: [boot_watchdog, s_program, watchdog_entry]}
+  watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}

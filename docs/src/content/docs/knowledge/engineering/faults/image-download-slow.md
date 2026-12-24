@@ -17,7 +17,7 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageSlowRegistry"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmimage/failure_test.go#TestSilence"
+  - test: "internal/support/faults/http_test.go#TestSilence"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

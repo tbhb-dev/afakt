@@ -3,11 +3,11 @@ type: CLI Reference
 title: afakt-version(1)
 sidebar:
   label: afakt version
-  order: 7
+  order: 7.8
 description: Print the afakt version.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: claude-code:2.1.354

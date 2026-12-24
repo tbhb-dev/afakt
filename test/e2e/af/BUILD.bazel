@@ -10,9 +10,14 @@ repo_files()
 
 go_test(
     name = "af_test",
-    srcs = ["af_test.go"],
+    srcs = [
+        "af_test.go",
+        "hooks_test.go",
+    ],
     # keep: scripts are embedded
     data = [
+        "//:.agents/hooks.json",
+        "//:.claude/settings.json",
         "//:.pre-commit-config.yaml",
         "//cmd/af",
     ] + select({
