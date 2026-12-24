@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"reflect"
 	"strconv"
@@ -20,7 +21,6 @@ import (
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
-	"golang.org/x/sys/unix"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
@@ -47,6 +47,10 @@ type Workload struct {
 	Prepare func(disk string) error
 	// Exited is called once for each start, when process 1 has ended.
 	Exited func(guestv1.ContainerExitedParams)
+	// Logs is the folder for the output of running processes, on the scratch disk.
+	Logs string
+	// Serve serves a process's streams, and returns once both have ended.
+	Serve func(taskID string, tunnel guestv1.ExecTunnel, task *hostconn.Task) error
 
 	mu        sync.Mutex // one call at a time; guards everything below
 	prepared  bool
@@ -55,7 +59,6 @@ type Workload struct {
 	container client.Container
 	start     guestv1.ContainerStartParams // the request that started process
 	process   client.Task                  // process 1
-	done      chan struct{}                // closes once its end is reported
 }
 
 func refused(code guestv1.ErrorCode, reason string) error {
@@ -82,7 +85,7 @@ func (w *Workload) ContainerCreate(
 		return result, nil
 	case w.container != nil:
 		return result, refused(guestv1.ErrorCodeAlreadyExists, "container_exists")
-	// A task's streams don't reach the host yet.
+	// Process 1 takes no input yet.
 	case params.Tty || params.Stdin:
 		return result, refused(guestv1.ErrorCodeInvalidParams, "streams_unsupported")
 	}
@@ -171,7 +174,7 @@ func landlock(security *guestv1.TaskSecurity, home string) *launch.Landlock {
 }
 
 // ContainerStart starts process 1. A missing program is no error here: the
-// container exits with 127.
+// container exits with 127. With a tunnel, Serve gets its streams.
 //
 //nolint:cyclop // One case for each refusal.
 func (w *Workload) ContainerStart(
@@ -193,67 +196,85 @@ func (w *Workload) ContainerStart(
 		return result, nil
 	case w.process != nil:
 		return result, refused(guestv1.ErrorCodeFailedPrecondition, "container_started")
-	case params.Tunnel != nil || params.TtySize != nil:
+	case params.TtySize != nil:
 		return result, refused(guestv1.ErrorCodeInvalidParams, "streams_unsupported")
 	}
 
-	// The task's input and output go here, in place of NullIO.
-	process, exited, err := startTask(ctx, w.container, cio.NullIO)
+	//nolint:exhaustruct_v5 // The rest is set later.
+	main, creator := &running{ended: make(chan struct{})}, cio.Creator(cio.NullIO)
+
+	if params.Tunnel != nil {
+		var err error
+
+		creator, err = main.record(w.Logs, value(params.TaskId))
+		if err != nil {
+			return result, err
+		}
+	}
+
+	process, exited, err := startTask(ctx, w.container, creator)
 	if err != nil {
+		main.discard()
+
 		return result, fmt.Errorf("start process 1: %w", err)
 	}
 
-	w.start, w.process, w.done = params, process, make(chan struct{})
+	w.start, w.process, main.Process = params, process, process
 
-	end := guestv1.ContainerExitedParams{
+	go w.follow(main, exited, params, guestv1.ContainerExitedParams{
 		Name: params.Name, RequestId: hostconn.RequestID(ctx), Reason: guestv1.ExitReasonExited,
 		Code: nil, StartedAtMs: new(int(time.Now().UnixMilli())), FinishedAtMs: 0,
-	}
-
-	go func(done chan<- struct{}) {
-		defer close(done) // A shutdown waits for the report.
-
-		status := <-exited
-
-		process.IO().Wait() // The output precedes the status.
-
-		if status.Error() != nil {
-			end.Reason = guestv1.ExitReasonLost
-		} else {
-			end.Code = new(int(status.ExitCode()))
-		}
-
-		end.FinishedAtMs = int(time.Now().UnixMilli())
-		w.Exited(end)
-	}(w.done)
+	})
 
 	return guestv1.ContainerStartResult{Started: true}, nil
 }
 
-// Stop ends process 1 with TERM, and with KILL after grace, which takes all of
-// its container. No call creates or starts anything afterwards.
-func (w *Workload) Stop(ctx context.Context, grace time.Duration) {
+// Stop makes all later calls fail. It ends no process: StopContainers does.
+func (w *Workload) Stop(context.Context) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	w.stopped = true
 
-	if w.process == nil {
-		return
+	return nil
+}
+
+// follow serves the streams of process 1, and reports its end.
+func (w *Workload) follow(
+	main *running, exited <-chan client.ExitStatus,
+	params guestv1.ContainerStartParams, end guestv1.ContainerExitedParams,
+) {
+	var served sync.WaitGroup
+
+	if params.Tunnel != nil {
+		served.Go(func() {
+			task := &hostconn.Task{Process: main, Output: main.output}
+
+			err := w.Serve(*params.TaskId, *params.Tunnel, task)
+			if err != nil {
+				slog.Warn("the streams of process 1 ended early", "error", err)
+			}
+		})
 	}
 
-	_ = w.process.Kill(ctx, unix.SIGTERM) // It fails once the process has ended.
+	main.await(exited)
 
-	select {
-	case <-w.done:
-	case <-time.After(grace):
-		_ = w.process.Kill(ctx, unix.SIGKILL)
-
-		select {
-		case <-w.done:
-		case <-time.After(killWait):
-		}
+	end.Code = main.code
+	if end.Code == nil { // It may still run, and hold its output open.
+		end.Reason = guestv1.ExitReasonLost
+	} else {
+		main.IO().Wait() // The output precedes the report. It ends with the container.
 	}
+
+	end.FinishedAtMs = int(time.Now().UnixMilli())
+	w.Exited(end)
+
+	if main.log != nil {
+		main.log.Close() // The exit code in the stream follows the report.
+	}
+
+	served.Wait()
+	main.discard()
 }
 
 //nolint:ireturn // The field's own type.
