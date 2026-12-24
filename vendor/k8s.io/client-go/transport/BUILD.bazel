@@ -3,6 +3,7 @@ load("//:vendor.bzl", "vendored_library")
 vendored_library(
     name = "transport",
     srcs = [
+        "ca_rotation.go",
         "cache.go",
         "cache_go118.go",
         "cert_rotation.go",
@@ -20,9 +21,11 @@ vendored_library(
         "//vendor/k8s.io/apimachinery/pkg/util/net",
         "//vendor/k8s.io/apimachinery/pkg/util/runtime",
         "//vendor/k8s.io/apimachinery/pkg/util/wait",
+        "//vendor/k8s.io/client-go/features",
         "//vendor/k8s.io/client-go/tools/metrics",
         "//vendor/k8s.io/client-go/util/connrotation",
         "//vendor/k8s.io/client-go/util/workqueue",
         "//vendor/k8s.io/klog/v2:klog",
+        "//vendor/k8s.io/utils/clock",
     ],
 )

@@ -128,3 +128,22 @@ sh_test(
         "services.sh",
     ],
 )
+
+# The shim that this machine can run.
+SHIM = "//vendor/github.com/containerd/containerd/v2/cmd/containerd-shim-runc-v2:containerd-shim-runc-v2_"
+
+NATIVE_SHIM = select({
+    "@platforms//cpu:aarch64": [SHIM + "arm64"],
+    "//conditions:default": [SHIM + "amd64"],
+})
+
+sh_test(
+    name = "versions_test",
+    srcs = ["versions_test.sh"],
+    args = ["$(rootpath //:go.mod)"] + select({
+        "@platforms//cpu:aarch64": ["$(rootpath " + SHIM + "arm64)"],
+        "//conditions:default": ["$(rootpath " + SHIM + "amd64)"],
+    }),
+    data = ["//:go.mod"] + NATIVE_SHIM,
+    target_compatible_with = ["@platforms//os:linux"],
+)

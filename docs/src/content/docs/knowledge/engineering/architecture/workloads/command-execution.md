@@ -249,7 +249,7 @@ The log of a command is a file on the guest's [system disk](container-filesystem
 
 | Limit | Value | At the limit |
 | --- | --- | --- |
-| Output of one command | 16 MiB | One `truncated` entry. The command goes on, and afakt drops later output |
+| Output of one command | 16 MiB | One `truncated` entry. The command goes on, and afakt drops the oldest output |
 | All logs of a workload | 512 MiB (proposed) | The guest agent deletes the oldest logs of ended commands. It starts with those that the host has read to the end |
 | Time after the end | 10 minutes after the host has read the exit code | The guest agent deletes the log |
 

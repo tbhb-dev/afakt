@@ -1,0 +1,33 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "events",
+    srcs = [
+        "container.pb.go",
+        "container_fieldpath.pb.go",
+        "content.pb.go",
+        "content_fieldpath.pb.go",
+        "doc.go",
+        "image.pb.go",
+        "image_fieldpath.pb.go",
+        "namespace.pb.go",
+        "namespace_fieldpath.pb.go",
+        "sandbox.pb.go",
+        "sandbox_fieldpath.pb.go",
+        "snapshot.pb.go",
+        "snapshot_fieldpath.pb.go",
+        "task.pb.go",
+        "task_fieldpath.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/api/events",
+    importpath = "github.com/containerd/containerd/api/events",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)
