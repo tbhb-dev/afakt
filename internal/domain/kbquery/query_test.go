@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package kbquery_test
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/kb"
+	"go.tbhb.dev/afakt/internal/domain/kbquery"
+)
+
+const (
+	apple  = "a/apple.md"
+	pear   = "b/pear.md"
+	carrot = "c/carrot.yaml"
+	broken = "a/broken.md"
+
+	fruit  = "Fruit"
+	sweet  = "sweet"
+	fruits = "type:Fruit"
+	reds   = "tag:red"
+	oneID  = "id:apple"
+)
+
+//nolint:exhaustruct_v5 // The query reads only these fields.
+func file(name, kind, id, title, description string, tags ...any) *kb.Page {
+	return &kb.Page{Path: name, Data: map[string]any{
+		"type": kind, "x-afakt-id": id, "title": title, "description": description, "tags": tags,
+	}}
+}
+
+// corpus holds its files in another order than that of their paths.
+func corpus() *kb.Corpus {
+	unreadable := file(broken, fruit, "", "", "", sweet)
+	unreadable.Unreadable = "Page is empty."
+
+	return &kb.Corpus{SitePages: nil, Pages: []*kb.Page{
+		file(carrot, "Root", "", "", "", sweet),
+		file(pear, fruit, "ns:pear", "", "", "green", sweet),
+		unreadable,
+		file(apple, fruit, "apple", "Apple", "Red.", "red", sweet),
+	}}
+}
+
+func run(t *testing.T, filters ...string) kbquery.Answer {
+	t.Helper()
+
+	answer, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: filters})
+	if err != nil {
+		t.Fatalf("%q: %v", filters, err)
+	}
+
+	if answer.Read != 3 || !slices.Equal(answer.Unreadable, []string{broken}) {
+		t.Errorf("%q: read %d, unreadable %q", filters, answer.Read, answer.Unreadable)
+	}
+
+	return answer
+}
+
+func TestRun(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct{ filters, paths, unmatched []string }{
+		{nil, []string{apple, pear, carrot}, nil},
+		{[]string{fruits}, []string{apple, pear}, nil},
+		{[]string{fruits, "tag:green"}, []string{pear}, nil},
+		{[]string{"tag:sweet"}, []string{apple, pear, carrot}, nil},
+		{[]string{"tag:sweet", reds}, []string{apple}, nil},
+		{[]string{oneID}, []string{apple}, nil},
+		{[]string{"id:ns:pear"}, []string{pear}, nil},
+		{[]string{"type:fruit"}, nil, []string{"type:fruit"}},
+		{[]string{fruits, "tag:rde"}, nil, []string{"tag:rde"}},
+		{[]string{"type:Root", reds}, nil, nil},
+	} {
+		answer := run(t, row.filters...)
+
+		paths := make([]string, 0, len(answer.Results))
+		for _, result := range answer.Results {
+			paths = append(paths, result.Path)
+		}
+
+		if !slices.Equal(paths, row.paths) || !slices.Equal(answer.Unmatched, row.unmatched) {
+			t.Errorf("%q: got %q, unmatched %q", row.filters, paths, answer.Unmatched)
+		}
+	}
+}
+
+func TestResultFields(t *testing.T) {
+	t.Parallel()
+
+	want := []kbquery.Result{
+		{ID: "apple", Path: apple, Type: fruit, Title: "Apple", Description: "Red."},
+		{ID: "ns:pear", Path: pear, Type: fruit, Title: pear, Description: ""},
+	}
+	if got := run(t, fruits).Results; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	t.Parallel()
+
+	const once = " can be given only once, because a file has one"
+
+	for _, row := range []struct {
+		filters []string
+		want    string
+	}{
+		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: id, tag, type`},
+		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
+		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
+		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
+		{[]string{fruits, reds, "type:Root"}, "type" + once},
+		{[]string{oneID, oneID}, "id" + once},
+	} {
+		_, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: row.filters})
+
+		usage, ok := errors.AsType[*kbquery.UsageError](err)
+		if !ok || usage.Error() != row.want {
+			t.Errorf("%q: got %v, want %s", row.filters, err, row.want)
+		}
+	}
+}
