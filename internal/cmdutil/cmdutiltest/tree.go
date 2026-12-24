@@ -72,6 +72,9 @@ func checkShape(full string, runnable bool, report func(string, ...any)) {
 	switch full {
 	case "af", "afakt", "afakt-server", "afaktup", "af version", "afakt version", "afaktup version":
 		return
+	case "afaktup check":
+		// go-cli-007 exception: afaktup acts on one thing, the installation.
+		return
 	case "afakt server", "afakt worker":
 		// go-cli-007 exception: installed units and images use these start aliases.
 		return

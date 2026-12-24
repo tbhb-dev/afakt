@@ -153,6 +153,7 @@ components:
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_installation: {in: internal/adapter/outbound/installation}
+  out_releasetest: {in: internal/adapter/outbound/releasetest}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
@@ -175,6 +176,7 @@ components:
   # composition roots
   boot_kb: {in: internal/bootstrap/kb}
   boot_server: {in: internal/bootstrap/server}
+  boot_afaktup: {in: internal/bootstrap/afaktup}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
@@ -367,6 +369,7 @@ deps:
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_installation:
     mayDependOn: [out_installation, driver_programs, driver_programs_host, s_files, s_program]
+  out_releasetest: {mayDependOn: [out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
@@ -457,9 +460,10 @@ deps:
   afaktserver: {mayDependOn: [afaktserver, boot_server, cmdutil, s_program, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
-    mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil, s_program]
+    mayDependOn: [afaktup, afaktup_factory, afaktup_root, app, boot_afaktup, cmdutil, out_releasetest,
+                  s_program]
   afaktup_root:
-    mayDependOn: [afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
+    mayDependOn: [afaktup_check, afaktup_factory, afaktup_root, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
   afaktup_factory: {mayDependOn: [afaktup_factory, app]}
   afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, app, cmdutil], canUse: [cobra]}
@@ -475,6 +479,10 @@ deps:
                   out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
+  boot_afaktup:
+    mayDependOn: [app, driver_programs, driver_programs_host, out_bundlefetch, out_installation, out_releasebundle,
+                  out_releasefeed, out_releaselist, s_files]
+    canUse: [semver]
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, s_files, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, out_vmprovider, s_faults, s_files, s_program, boot_localworkload]

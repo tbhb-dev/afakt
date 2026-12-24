@@ -35,6 +35,7 @@ func TestCheck(t *testing.T) {
 		// An installed afaktup expects exactly this from a newer one.
 		{first, nil, inJSON, 100, `{"schema_version":"v1","current":"","updater":"",` +
 			`"newest":"v2","update":true}` + "\n", ""},
+		{latest, nil, nil, 0, "afakt    v2\nafaktup  v2\nnewest   v2\n", ""},
 		{latest, nil, inJSON, 0, `{"schema_version":"v1","current":"v2","updater":"v2",` +
 			`"newest":"v2","update":false}` + "\n", ""},
 		{first, io.EOF, nil, 1, "", "error: failure: EOF\n"},
