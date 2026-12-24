@@ -61,7 +61,7 @@ Later workloads reuse what's already downloaded, and download only what a new ve
 
 ## Detection
 
-A terminal shows the progress of each download. The `run` caller with redirected standard error doesn't see progress. This comes from reading the code. A download that stops three times fails with the error `image-download-slow`, with the registry and the reason.
+A terminal shows the progress of each download. The `run` caller with redirected standard error doesn't see progress. This comes from reading the code. A download that stops three times fails with the error `image-download-slow`. The message has the registry and the reason.
 
 ## Handling
 

@@ -66,7 +66,7 @@ A registry can also answer that it no longer has the VM image of an older afakt.
 
 ## Detection
 
-`create` fails with the error `image-registry-unreachable`, with the registry and the reason. `run` returns 125. If afakt resolved the image before, the error also says that `afakt` doesn't work offline yet.
+`create` fails with the error `image-registry-unreachable`. The message has the registry and the reason. `run` returns 125. If afakt resolved the image before, the error also says that `afakt` doesn't work offline yet.
 
 These count as this fault:
 
@@ -82,7 +82,7 @@ For a missing VM image, the error is `the registry no longer has the VM image th
 
 ### What afakt does
 
-`create` and `run` make at most three tries, with a short wait between them. If a registry accepts connections but sends no data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image.
+`create` and `run` make at most three tries, with a short wait between them. If a registry accepts connections but doesn't send any data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 

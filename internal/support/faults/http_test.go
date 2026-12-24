@@ -71,7 +71,7 @@ func TestSilence(t *testing.T) {
 			}
 		}, "xxxxxxxx", nil},
 		"before the answer": {limit, stay, "", faults.ErrSilent},
-		"after a redirect": {limit, leave, "", faults.ErrSilent},
+		"after a redirect":  {limit, leave, "", faults.ErrSilent},
 		"in the body": {limit, func(writer http.ResponseWriter, req *http.Request) {
 			send(writer, "x")
 			<-req.Context().Done()
