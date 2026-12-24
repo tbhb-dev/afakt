@@ -24,4 +24,4 @@ x-afakt-verification:
   temporal:
     method: test
     level: part
-    shows: The server runs through a 10-minute outage of a separate Temporal service. A `create` works a minute later.
+    shows: A separate Temporal service stops for 10 minutes. The same server process can do a `create` within a minute after its return.

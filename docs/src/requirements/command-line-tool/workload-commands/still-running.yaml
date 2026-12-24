@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqyt5f5ftj44q204xf82z
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload hasn't ended 15 seconds after a request to stop every workload
+  system: workload commands
+  shall: fail with an error that has the ID and the computer of the workload
+x-afakt-reason: After an emergency stop, a person has to know what still runs.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  unreachable-computer:
+    method: test
+    level: whole
+    shows: One of two computers isn't reachable. The command ends the workloads on the other one, and fails with the ID and computer of each one that it couldn't end.

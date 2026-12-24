@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: a workload ends without a request to delete the workload
   system: afakt
-  shall: keep the files of the workload
+  shall: keep the files of the workload until somebody deletes it or the worker has suspended its workspace
 x-afakt-reason: A crash or a restart of the computer can end a workload, and its disks can have the only copy of someone's work.
 x-afakt-relations:
   derived-from:
@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: After the supervisor gets the signal `SIGKILL`, the files are still there, and `exec` says that the workload has ended.
+  outside-the-workspace:
+    method: test
+    level: whole
+    shows: After a stop, a file in `/tmp` and an installed package are still there when the workload starts again.
