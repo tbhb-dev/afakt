@@ -6,14 +6,18 @@ package workload
 
 import "time"
 
+// MinFreeSpace is how many bytes the disk for workloads needs before one starts.
+// A worker will use the same limit: docs/src/requirements/space-for-the-computer.yaml.
+const MinFreeSpace = 10 << 30
+
 // LocalState says whether a local workload's supervisor and main process are there.
 type LocalState string
 
 // States of a local workload.
 const (
 	LocalRunning LocalState = "running"          // A process holds the workload, even while it boots.
-	LocalExited  LocalState = LocalState(Exited) // It's held, and its main process has ended.
-	LocalLost    LocalState = "lost"             // The supervisor is gone and the disks remain.
+	LocalExited  LocalState = LocalState(Exited) // Its main process has ended.
+	LocalLost    LocalState = "lost"             // The supervisor ended first. The disks remain.
 	LocalUnknown LocalState = "unknown"          // The records don't say.
 )
 

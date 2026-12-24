@@ -9,12 +9,14 @@ generated:
   at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-response: retry
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: assumed
 x-afakt-tests:
+  - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
@@ -22,6 +24,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
+  - file: internal/bootstrap/localworkload/space.go
+    names: [checkSpace]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, diskSize]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
@@ -34,7 +38,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | Retry | 4 | 2 | 8, critical | Assumed | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Assumed | Stand in |
 
 Each workload has two disks that can grow to 2 GiB each. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
 
@@ -48,17 +52,19 @@ Disks of old and running workloads, saved images, which take up to 50 GB, or any
 
 ## Prevention
 
-Little. `create` and `run` keep the saved images under 50 GB, but they don't check how much space the disk has left.
+`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB. Running workloads, and anything else on the Mac, can still fill the rest.
 
 ## Detection
 
-None from afakt. macOS warns when space runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. That doesn't apply to `run --rm`, which removes the workload. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
+`create` and `run` read the free space before they download anything. Below 10 GiB, their error is `mac-disk-full` and says how much is free. afakt counts only the space that's free right now, so Finder can show more. afakt doesn't watch the space while a workload runs. macOS warns when it runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. That doesn't apply to `run --rm`, which removes the workload. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
 
 ## Handling
 
 ### What afakt does
 
-The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. afakt does nothing about the full disk itself.
+`create` and `run` refuse to start another workload until the disk has 10 GiB free again, and running workloads go on. If afakt can't read the free space, it refuses too, with the reason and without the name of this fault.
+
+The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. afakt never frees space on a full disk itself.
 
 ### What to do
 
@@ -66,4 +72,4 @@ Free some space, or delete workloads that you don't need. `afakt workload list -
 
 ### Not built yet
 
-The plan has an alarm for low space on a worker's computer, before the disk is full. The plan has `prune` for local workloads, which removes old ones. Nobody has decided whether `create` should check for space.
+The plan has an alarm for low space on a worker's computer, before the disk is full. The plan has `prune` for local workloads, which removes old ones.

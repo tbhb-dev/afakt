@@ -50,7 +50,7 @@ When a workload starts, `afakt` checks that the scratch disk is empty before it 
 
 ## Disk space
 
-The scratch and work disks can each hold 2 GB, but your Mac stores only the parts that have data. A new workload takes about 110 MB, most of it for images. That number goes up as commands write files. It doesn't go down when they delete files, only when you delete the workload.
+The scratch and work disks can each hold 2 GB, but your Mac stores only the parts that have data. A new workload takes about 110 MB, most of it for images. That number goes up as commands write files. It doesn't go down when they delete files, only when you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
 
 Scratch and work begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data, so it's quick and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
 
@@ -68,7 +68,7 @@ Some files stay for the next workload:
 - **Downloaded images,** in `~/Library/Caches/dev.afakt/`, about 100 MB at first. For a new version, `afakt` downloads [only some parts again](../../reference/commands/afakt/afakt-workload-create.1.md#description).
 - **Image disks,** in the `images` folder there, one for each container image that you have used. Workloads share them. You can delete the folder yourself while no workload is starting. `afakt` downloads what it needs again.
 
-`afakt` keeps the downloads and image disks under 50 GB together. When `create` or `run` finds more, it deletes what it used longest ago. It keeps what your workloads use, except for lost ones.
+`afakt` keeps the downloads and image disks under 50 GB together. When `create` or `run` finds more, it deletes what it used longest ago. It keeps what your workloads use, except for lost ones, and for ended ones after a restart of the Mac.
 
 If [`AFAKT_STORAGE_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
 

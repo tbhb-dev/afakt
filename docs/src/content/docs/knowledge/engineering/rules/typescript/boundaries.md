@@ -51,4 +51,4 @@ This standard has no exceptions.
 - [TypeScript standard](index.md)
 - [TypeScript layout and build standard](layout.md)
 - [TypeScript testing standard](testing.md)
-- [Go boundaries standard](../go/boundaries.md)
+- [Go boundaries standard](../../../../../../rules/engineering/go/boundaries.yaml)

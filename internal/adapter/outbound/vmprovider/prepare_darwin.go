@@ -75,7 +75,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 	ended := make(chan struct{})
 
 	if b.Client != nil {
-		go attached.abandon(session, ended, disconnectGrace)
+		go attached.abandon(sender(session), ended)
 	}
 
 	go func() {

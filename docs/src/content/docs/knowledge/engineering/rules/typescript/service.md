@@ -19,7 +19,7 @@ Use this standard to make each TypeScript program that answers requests start, r
 
 ## Scope
 
-Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.md). This page has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app doesn't have server code of its own. The [web standard](../web.md) covers how a server sends its assets.
+Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../../../../../../rules/engineering/go/service.yaml). This page has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app doesn't have server code of its own. The [web standard](../web.md) covers how a server sends its assets.
 
 ## Rules
 
@@ -54,5 +54,5 @@ This standard has no exceptions.
 - [TypeScript security standard](security.md)
 - [TypeScript observability standard](observability.md)
 - [TypeScript testing standard](testing.md)
-- [Go service standard](../go/service.md)
+- [Go service standard](../../../../../../rules/engineering/go/service.yaml)
 - [Security standard](../security.md)
