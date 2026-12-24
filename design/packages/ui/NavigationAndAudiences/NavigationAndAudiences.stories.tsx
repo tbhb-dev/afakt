@@ -16,7 +16,7 @@ export const CollapsedRail = () => (
   <Workspace home="Factory / Overview" collapsed />
 )
 export const ClosedAreas = () => (
-  <Workspace home="Factory / Overview" areasClosed initialAlarm="Active" />
+  <Workspace home="Factory / Overview" areasClosed initialAlarm="open" />
 )
 export const Business = () => (
   <Workspace home="Insights / Dashboards" initialRole="Business" />
@@ -25,7 +25,7 @@ export const Visitor = () => (
   <Workspace home="Knowledge / Runbooks" initialRole="Visitor" />
 )
 export const OperatorAlarm = () => (
-  <Workspace home="Factory / Active alarms" initialAlarm="Active" />
+  <Workspace home="Factory / Alarms" initialAlarm="open" />
 )
 export const CoverageLost = () => (
   <Workspace home="Factory / Overview" unavailable />

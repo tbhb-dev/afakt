@@ -42,7 +42,7 @@ function Route({
   }, [detail])
   const outside = selected && !visible.some((r) => r[0] === selected)
   return (
-    <Screen title="Delivery route" counts={{ 'Active alarms': +fresh }}>
+    <Screen title="Delivery route" counts={{ now: 0, today: +fresh }}>
       <section className="cell">
         <div className="row">
           {Object.entries({
@@ -90,9 +90,7 @@ function Route({
         )}
       </div>
       {fresh && (
-        <div className="warn">
-          <AlarmBadge priority={2} cause="Lease renewal due" count="Signing" />
-        </div>
+        <div className="row"><AlarmBadge level="today" state="open" /> Signing · Lease renewal due</div>
       )}
       {visible.map(([name, s]) => (
         <div className="cell" key={name}>

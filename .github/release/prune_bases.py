@@ -185,7 +185,7 @@ def make_plan(
 def summarize(image: str, entries: list[Entry], held: int, listed: int) -> str:
     going = entries[:MAX_DELETIONS]
     lines = [
-        f"## afakt-{image}: {len(going)} of {listed} versions to delete",
+        f"## afakt-{image}: {len(going)} of {listed} versions are old",
         "",
         "| What | Versions | Oldest | Newest |",
         "| --- | --- | --- | --- |",

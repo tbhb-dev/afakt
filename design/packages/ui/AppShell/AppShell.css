@@ -171,31 +171,6 @@
     flex-wrap: wrap;
   }
 }
-/* Status strip counts: the label is muted text and the count a separate figure in a framed cell,
-   in mono with tabular figures, so the number reads apart from its label. Zero stays quiet, and a
-   nonzero count takes full text weight. */
-.strip .count-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--afakt-space-4);
-  color: var(--afakt-color-fg-muted);
-}
-.strip .count {
-  font-family: var(--afakt-font-family-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--afakt-font-weight-semibold);
-  min-width: var(--afakt-layout-width-counter);
-  padding: 0 var(--afakt-space-4);
-  text-align: center;
-  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
-  border-radius: var(--afakt-shape-control-corner);
-  background: var(--afakt-color-surface-level-1);
-  color: var(--afakt-color-fg-default);
-}
-.strip .count[data-zero='true'] {
-  color: var(--afakt-color-fg-muted);
-  font-weight: var(--afakt-font-weight-regular);
-}
 /* Global time-zone toggle: Local (the device zone) or UTC. Every rendered time follows it. */
 .zone-toggle {
   flex-shrink: 0;

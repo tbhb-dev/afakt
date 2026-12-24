@@ -52,11 +52,7 @@ export function QueueTrend({
       {mode === 'dashboard' && (
         <>
           <h3>Review · 5 min to reassign before the release slips</h3>
-          <AlarmBadge
-            priority={2}
-            count="1 PR"
-            cause="Review stalled · 55 min against a 60 min limit"
-          />
+          <div className="row"><AlarmBadge level="now" state="open" /> 1 PR · Review stalled · 55 min against a 60 min limit</div>
           <a href="#review">Open stalled review · SG-179</a>
           <Sparkline
             values={[3, 4, 5, 7, 6, 8, 9]}
@@ -74,11 +70,7 @@ export function QueueTrend({
       )}
       {events && (
         <>
-          <AlarmBadge
-            priority={2}
-            count="2 hosts"
-            cause="Reassign builds before delivery slips"
-          />
+          <div className="row"><AlarmBadge level="now" state="acknowledged" /> 2 hosts · Reassign builds before delivery slips</div>
           <a href="#deploy"><Time iso={sample.deploy} /> · Deployment r42</a>
         </>
       )}
@@ -126,7 +118,7 @@ export function QueueTrend({
           stale ? P.text(['Unknown'], { x: 5, y: 30 }) : null,
           events ? P.ruleX([2, 4], { stroke: neutral, strokeDasharray: '3 4' }) : null,
           events ? P.text(['Deploy'], { x: 2, y: 80 }) : null,
-          events ? P.text(['◆ P2'], { x: 4, y: 80, fill: 'var(--afakt-color-alarm-medium-fg)' }) : null,
+          events ? P.text(['Now'], { x: 4, y: 80, fill: 'var(--afakt-color-alarm-now-fg)' }) : null,
         ],
       })} />
       {events && (
@@ -134,7 +126,7 @@ export function QueueTrend({
           <p><Time iso={sample.deploy} /> · r42 rolled out to two runners. Cause unconfirmed.</p>
           <details>
             <summary><Time iso={sample.lastGood} /> · Capacity incident · 2 hosts</summary><Time iso={sample.acknowledged} />
-            · Ada Chen acknowledged. Still active.{' '}
+            · Ada Chen acknowledged. Not over yet.{' '}
             <a href="#guide">Reassign by <Time iso={sample.reassign} /></a>
             <p id="guide">Move waiting jobs to the standby pool.</p>
           </details>

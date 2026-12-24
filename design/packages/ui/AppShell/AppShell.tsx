@@ -1,4 +1,3 @@
-import { RecordText } from '../RecordText/RecordText'
 import React, { useEffect, useRef, useState } from 'react'
 import { Collapsible, Popover, ToggleGroup } from 'radix-ui'
 import {
@@ -21,6 +20,8 @@ import { Tooltip } from '../Tooltip/Tooltip'
 import { Button } from '../Button/Button'
 import { TimeZoneProvider, useTimeZone } from '../Time/Time'
 import { floatingGap } from '@afakt/tokens'
+import { AlarmCounts } from '../AlarmCounts/AlarmCounts'
+import type { AlarmLevel } from '../AlarmBadge/AlarmBadge'
 import { AccountControl, type Account } from '../AccountControl/AccountControl'
 import './AppShell.css'
 
@@ -56,7 +57,7 @@ const areas = [
     ['Inbox', BellIcon],
     ['Triage', RowsIcon],
   ]],
-  ['Factory', DashboardIcon, [['Pull requests', Component1Icon], ['Active alarms', BellIcon]]],
+  ['Factory', DashboardIcon, [['Pull requests', Component1Icon], ['Alarms', BellIcon]]],
   ['Knowledge', ReaderIcon, [
     ['Knowledge overview', RowsIcon],
     ['Search and browse', RowsIcon],
@@ -152,14 +153,6 @@ function Section({ area: [title, Icon, links], compact, current, active, select 
   )
 }
 
-const zeroCounts = {
-  'Active alarms': 0,
-  Shelved: 0,
-  'Suppressed by design': 0,
-  'Out of service': 0,
-  Disabled: 0,
-}
-
 function ZoneToggle() {
   const { zone, setZone } = useTimeZone()
   return (
@@ -187,8 +180,8 @@ type ShellProps = {
   defaultCurrent?: string
   /** Shows the current destination as the page's `h1`. */
   showHeading?: boolean
-  /** The counts in the strip below the header, by label. */
-  counts?: Record<string, number>
+  /** How many alarms that aren't closed each level has, for the strip below the header. Without them, the strip says that the alarms are unknown. */
+  counts?: Record<AlarmLevel, number>
 }
 
 export function AppShell({
@@ -196,7 +189,7 @@ export function AppShell({
   defaultCollapsed = false,
   defaultCurrent = 'Issues',
   showHeading = true,
-  counts = zeroCounts,
+  counts,
   children,
 }: ShellProps) {
   return (
@@ -286,12 +279,7 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
       </header>
       <div className="strip" role="region" aria-label="Alarm counts">
         <b>Factory</b>
-        {Object.entries(counts).map(([label, n]) => (
-          <span className="count-item" key={label}>
-            <RecordText>{label}</RecordText>
-            <b className="count" data-zero={n === 0}>{n}</b>
-          </span>
-        ))}
+        <AlarmCounts counts={counts} />
       </div>
       {phone ? (
         <dialog ref={drawer} className="workspace-drawer" aria-label="Workspaces">
