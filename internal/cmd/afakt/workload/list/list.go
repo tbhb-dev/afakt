@@ -47,8 +47,8 @@ func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "list", "List workloads"
 	cmd.Long = "List the local workloads, newest first. An exited workload is one whose main " +
-		"process has ended. A lost workload is one whose supervisor is gone. The disks of both " +
-		"remain until you delete them.\n\n" +
+		"process has ended. A lost workload is one whose supervisor ended first. The disks of " +
+		"both remain until you delete them.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure."
 	cmd.Example = "  afakt workload list --local\n  afakt workload list --local -q"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)

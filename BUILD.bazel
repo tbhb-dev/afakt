@@ -270,8 +270,6 @@ pytest_test(
         ".github/actions/affected-targets/action.yml",
         ".github/release/bundle.py",
         ".github/release/latest-build.sh",
-        ".github/release/prune.py",
-        ".github/release/prune_bases.py",
         ".github/release/push-built.sh",
         ".github/release/push-tag.sh",
         ".github/release/sign-image.sh",
@@ -383,6 +381,7 @@ sh_test(
         ".github/release/verify_vm.py",
         ".github/release/version.sh",
         "//images/vm-base:program_packages",
+        "//images/vm-base:programs",  # So that CI selects the test when their packages change.
     ],
     target_compatible_with = ["@platforms//os:linux"],
 )

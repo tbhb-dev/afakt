@@ -114,7 +114,6 @@ jobs:
           .github/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"
           if [[ -z $DIGEST ]]; then exit 0; fi
           .github/release/sign-image.sh "$repo" "$DIGEST" "$version"
-          python3 .github/release/prune_bases.py "$IMAGE"
 
   # vm-base's kernel embeds images/kernel/production.pem and refuses unsigned
   # modules. Linux builds the packs without the key, the signing runner signs
@@ -294,4 +293,3 @@ jobs:
               "$target.tar:application/vnd.afakt.vm.v1.tar"
           )
           .github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"
-          python3 .github/release/prune_bases.py "$IMAGE"

@@ -49,13 +49,13 @@ None.
 
 ## Detection
 
-A waiting `run` reports a failed call with status 125. That comes from reading the code. Other callers may not see it when it happens. The next command for that workload reports it as `lost`, and so does `list`.
+A waiting `run` reports a failed call with status 125. That comes from reading the code. Other callers may not see it when it happens. The next command for that workload reports it as `lost`, and so does `list`. If the supervisor saved the exit status before the crash, the workload stays `exited`, with that status.
 
 ## Handling
 
 ### What afakt does
 
-`exec` and `shell` refuse the workload and name the `delete` command. afakt keeps the files for ordinary workloads. With `run --rm`, the caller can also remove them when it reaps the crashed supervisor.
+`exec` and `shell` refuse the workload. The error has the `delete` command for a `lost` one, and the exit status for one that's `exited`. afakt keeps the files for ordinary workloads. With `run --rm`, the caller can also remove them when it reaps the crashed supervisor.
 
 ### What to do
 

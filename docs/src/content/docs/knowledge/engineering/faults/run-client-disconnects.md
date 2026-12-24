@@ -17,13 +17,15 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnect"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnectBusyGuest"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnectBeforeStart"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestWait"
     shows: stand-in
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/main_darwin.go
-    names: [attach, abandon, release]
+    names: [attach, abandon, insist, sender, release]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [Serve]
   - file: internal/bootstrap/localworkload/local_darwin.go
@@ -55,13 +57,17 @@ The lifetime pipe and atomic gate prevent a main process from starting when the 
 
 ## Detection
 
-The calling process is gone, so it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125. A second interrupt returns status 2. A kept workload can appear as exited in `list` or `view`.
+The calling process is gone, so it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125. A second interrupt returns status 2. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
 
 ## Handling
 
 ### What afakt does
 
-Before the gate opens, the supervisor discards the workload. After it opens, the supervisor sends `SIGTERM`, then `SIGKILL` after 10 seconds if the command hasn't ended. With `--rm`, it also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md).
+Before the gate opens, the supervisor discards the workload. After it opens, the supervisor sends `SIGTERM`, then `SIGKILL` after 10 seconds if the command hasn't ended. A guest that already runs 16 calls refuses both. The supervisor tries each one again every second until the guest takes it. If the command still runs 40 seconds after the caller has ended, the supervisor turns the virtual machine off. It asks the guest to save its disks first, but a guest with 16 open calls refuses that too.
+
+A workload without `--rm` then loses everything that runs in it, and what the guest hadn't written to its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
+
+With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md).
 
 ### What to do
 
