@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-A [fault](fault.md) is a failure condition, while a refusal means a guard worked as designed. [`workload list`](../../manual/reference/commands/afakt/afakt-workload-list.1.md) rejects a limit below one. The [fault manager design](../engineering/architecture/fdir/responses.md) also proposes refusing work when a known fault makes it unsafe to proceed.
+A [fault](fault.md) is a failure condition, while a refusal means a guard worked as designed. The [fault manager design](../engineering/architecture/fdir/responses.md) also proposes refusing work when a known fault makes it unsafe to proceed.

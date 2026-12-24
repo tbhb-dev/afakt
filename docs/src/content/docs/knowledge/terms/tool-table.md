@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-afakt plans for the [MCP gateway](mcp-gateway.md) to build the table at the launch's first tool request and store a digest of it. The table may narrow during the launch, and every call still has to pass the current policy. The [tool call design](../engineering/architecture/06-runtime-view.md#tool-call) describes those checks, which workloads can't use today.
+afakt plans for the [MCP gateway](mcp-gateway.md) to build the table at the launch's first tool request and store a digest of it. The table can narrow during the launch but never widen, and every call still has to pass the current policy. The [tool call design](../engineering/architecture/06-runtime-view.md#tool-call) describes those checks, which workloads can't use today.

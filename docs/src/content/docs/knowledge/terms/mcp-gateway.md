@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-In the [tool call design](../engineering/architecture/06-runtime-view.md#tool-call), the proxy receives calls at `mcp.afakt.internal` and passes them to the gateway on the server. The gateway uses the launch's [tool table](tool-table.md) to resolve each tool name. It records its decision before calling the tool with the upstream credential. A call that needs [tool approval](tool-approval.md) waits for it there. Workloads can't reach it today.
+In the [tool call design](../engineering/architecture/06-runtime-view.md#tool-call), the proxy receives calls at `mcp.afakt.internal` and passes them to the gateway on the server. The gateway uses the launch's [tool table](tool-table.md) to resolve each tool name. It records its decision before calling the tool with the upstream credential. A call that needs [tool approval](tool-approval.md) waits for it there. afakt has no MCP gateway yet.

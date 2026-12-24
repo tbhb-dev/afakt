@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The [containment design](../engineering/architecture/workloads/containment.md#quarantine) keeps the isolation in force across restarts and revokes the launch's authority. It calls for destroying the virtual machine if the pause fails, or saving evidence when possible so an operator can decide whether to destroy it or lift the quarantine. Today, afakt can stop the virtual machine and remove its files when the operator deletes a workload.
+The [containment design](../engineering/architecture/workloads/containment.md#quarantine) keeps the isolation in force across restarts and revokes the launch's authority. It destroys the virtual machine at once if the pause fails, and otherwise after it has saved evidence, unless an operator or a policy chose to keep the machine paused. Only then can an operator lift it. Today, afakt can stop the virtual machine and remove its files when the operator deletes a workload.

@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The [egress design](../engineering/architecture/workloads/network-egress.md#built-in-deny-list) covers loopback and private addresses, as well as ranges for shared provider addresses and link-local services such as cloud metadata. The design calls for the supervisor to refuse a resolved name if any of its addresses are on the list. Workloads have no network egress today.
+The [egress design](../engineering/architecture/workloads/network-egress.md#built-in-deny-list) covers loopback and private addresses, shared addresses of providers, link-local ones such as those of cloud metadata services, multicast, and every range in the registries of special addresses. The design calls for the supervisor to refuse a resolved name if any of its addresses are on the list. Workloads have no network egress today.
