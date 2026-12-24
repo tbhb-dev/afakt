@@ -21,7 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/containerd/containerd/v2/client"
+
 	"go.tbhb.dev/afakt/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/guest/runtime"
 )
 
 const (
@@ -186,11 +189,67 @@ func TestVersions(t *testing.T) {
 	for program, want := range map[string]string{
 		"/usr/bin/runc":                          "runc version " + os.Getenv("AFAKT_RUNC") + "\n",
 		"/usr/lib/afakt/container/bin/catatonit": "version " + os.Getenv("AFAKT_CATATONIT") + "_catatonit\n",
+		"/usr/bin/containerd":                    " " + os.Getenv("AFAKT_CONTAINERD") + " \n",
+		"/usr/bin/containerd-shim-runc-v2":       "Version:  " + os.Getenv("AFAKT_CONTAINERD") + "\n",
 	} {
 		//nolint:gosec // The image's programs.
 		output, err := exec.CommandContext(t.Context(), program, "--version").CombinedOutput()
 		if err != nil || !strings.Contains(string(output), want) {
 			t.Errorf("%s: %v and %q, want %q", program, err, output, want)
+		}
+	}
+}
+
+// The daemon has what it needs to run containers, and none of the plugins for
+// Kubernetes, for fetching images or for the Node Resource Interface.
+func TestPlugins(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+
+	err := runtime.Ready()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	daemon, err := client.New("/run/containerd/containerd.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = daemon.Close() }()
+
+	answer, err := daemon.IntrospectionService().Plugins(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	failures := make(map[string]string)
+	for _, plugin := range answer.GetPlugins() {
+		failures[plugin.GetType()+"."+plugin.GetID()] = plugin.GetInitErr().GetMessage()
+	}
+
+	for _, name := range []string{
+		"io.containerd.runtime.v2.task",
+		"io.containerd.grpc.v1.tasks",
+		"io.containerd.grpc.v1.containers",
+	} {
+		failure, found := failures[name]
+		if !found || failure != "" {
+			t.Errorf("%s: loaded %t, error %q", name, found, failure)
+		}
+	}
+
+	for _, name := range []string{
+		"io.containerd.grpc.v1.cri",
+		"io.containerd.cri.v1.images",
+		"io.containerd.cri.v1.runtime",
+		"io.containerd.grpc.v1.transfer",
+		"io.containerd.transfer.v1.local",
+		"io.containerd.nri.v1.nri",
+	} {
+		if _, found := failures[name]; found {
+			t.Errorf("the daemon has %s", name)
 		}
 	}
 }

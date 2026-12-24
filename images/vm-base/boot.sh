@@ -21,6 +21,7 @@ source=$(dirname "$4")
 runc=$(sed -n 's|.*/releases/download/v\([^/]*\)/runc\.arm64".*|\1|p' "$source/../../MODULE.bazel")
 catatonit=$(sed -n 's/.*catatonit=\([0-9.]*\)-r.*/\1/p' "$source/build.sh")
 [[ -n $runc && -n $catatonit ]]
+containerd=$(sh "$source/containerd-version.sh" "$source/../../go.mod")
 cp "$5" "$dir/afakt-limits"
 cp "$1" "$dir/worker"
 xcrun swiftc "$4" -o "$dir/boot"
@@ -54,7 +55,7 @@ mv afakt-limits limits/
 gzip -dc initrd | (cd limits && cpio -idm init)
 # The step makes the folders and brings up the loopback interface, as the guest
 # program does. It runs once /dev is in the new root, and powers off.
-step="cp /afakt-limits /new/sbin/ && chroot /new /bin/busybox sh -c 'mkdir -p /work/workspace /work/result && ip link set lo up && AFAKT_RUNC=$runc AFAKT_CATATONIT=$catatonit /sbin/afakt-limits -test.v; echo limits exit=\$?; /bin/busybox poweroff -f' >/new/dev/console 2>&1"
+step="cp /afakt-limits /new/sbin/ && chroot /new /bin/busybox sh -c 'mkdir -p /work/workspace /work/result && ip link set lo up && AFAKT_RUNC=$runc AFAKT_CATATONIT=$catatonit AFAKT_CONTAINERD=$containerd /sbin/afakt-limits -test.v; echo limits exit=\$?; /bin/busybox poweroff -f' >/new/dev/console 2>&1"
 STEP=$step awk '/^exec switch_root / { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
   limits/init >limits/new
 mv limits/new limits/init
@@ -62,4 +63,5 @@ chmod 755 limits/init limits/afakt-limits
 (cd limits && printf '%s\n' init afakt-limits | cpio -o -H newc | gzip -1) >>initrd
 LIMITS=1 ./boot 2>&1 | tee limits.log
 grep -q -- '--- PASS: TestLimits ' limits.log
+grep -q -- '--- PASS: TestPlugins ' limits.log
 grep -q 'limits exit=0' limits.log

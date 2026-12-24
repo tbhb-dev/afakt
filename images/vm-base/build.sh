@@ -4,13 +4,14 @@
 set -eu
 arch=$1
 runc_version=${2:-}
+containerd_version=${3:-}
 case "$arch" in
 amd64 | arm64) ;;
 *) exit 1 ;;
 esac
 busybox=1.37.0-r24
 set -- brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
-  c-ares=1.34.9-r0 ca-certificates-bundle=20261020-r0 containerd=2.1.5-r2 \
+  c-ares=1.34.9-r0 ca-certificates-bundle=20261020-r0 \
   e2fsprogs=1.47.2-r2 e2fsprogs-libs=1.47.2-r2 \
   git=2.49.1-r0 git-init-template=2.49.1-r0 gmp=6.3.0-r3 iproute2=6.15.0-r0 \
   iproute2-minimal=6.15.0-r0 iproute2-ss=6.15.0-r0 iproute2-tc=6.15.0-r0 \
@@ -51,9 +52,8 @@ fi
 apk add --no-cache erofs-utils cpio gzip
 mkdir -p root/etc/apk
 cp -R /etc/apk/keys /etc/apk/repositories root/etc/apk/
-# Alpine's runc is too old, so the project's own release takes its place. The
-# empty package stops apk from installing Alpine's as containerd's dependency.
-# Without a version, apk gives it the time of the build.
+# Alpine's runc is too old, so the image has the project's own release. The empty
+# package records it. Without a version, apk gives it the time of the build.
 apk --root /root --no-cache --initdb --force-non-repository add --virtual "runc=$runc_version"
 apk --root /root --no-cache --no-scripts add "$@"
 cp /input/runc root/usr/bin/runc
@@ -74,14 +74,50 @@ csum=Q1$(base64 /runc-csum)
 sed -i "/^C:/{N;s|^C:.*\nP:runc\$|C:$csum\nP:runc|;}" root/lib/apk/db/installed
 sed -i '/^P:runc$/,/^$/{s/^T:.*/T:runc, from its project release/;s/^L:.*/L:Apache-2.0 AND LGPL-2.1-or-later AND (MPL-2.0 OR LGPL-3.0-or-later)/;}' \
   root/lib/apk/db/installed
+# This repository builds containerd, from the module that the guest's client has.
+if grep '^P:containerd' root/lib/apk/db/installed; then
+  echo "Alpine's containerd is in the image" >&2
+  exit 1
+fi
+mkdir -p root/etc/containerd root/usr/share/afakt root/usr/share/licenses/containerd
+install -m 644 /input/containerd.toml root/etc/containerd/config.toml
+install -m 644 /input/LICENSE /input/NOTICE root/usr/share/licenses/containerd/
+for program in containerd containerd-shim-runc-v2; do
+  install -m 755 "/input/$program" "root/usr/bin/$program"
+  chroot root "/usr/bin/$program" --version >/version
+  if ! awk -v want="$containerd_version" '$NF == want {found = 1} END {exit !found}' /version; then
+    echo "$program isn't version $containerd_version, which go.mod requires:" >&2
+    cat /version >&2
+    exit 1
+  fi
+  sha256sum "root/usr/bin/$program" >/digest
+  read -r digest _ </digest
+  # The program, its version, its license and its SHA-256.
+  printf '%s\t%s\tApache-2.0\t%s\n' "$program" "$containerd_version" "$digest"
+done >root/usr/share/afakt/containerd.tsv
+chmod 644 root/usr/share/afakt/containerd.tsv
+cat root/usr/share/afakt/containerd.tsv
+# The daemon only warns about a key that it doesn't know.
+if ! chroot root /usr/bin/containerd config dump >/config 2>/warnings || [ -s /warnings ]; then
+  cat /warnings >&2
+  exit 1
+fi
+for setting in "version = 4" \
+  "disabled_plugins = ['io.containerd.grpc.v1.transfer', 'io.containerd.transfer.v1.local', 'io.containerd.nri.v1.nri']"; do
+  if ! grep -qxF "$setting" /config; then
+    echo "containerd's configuration lacks: $setting" >&2
+    exit 1
+  fi
+done
 mkdir -p root/dev root/sys root/proc root/run root/tmp root/work root/var/lib root/root
 ln -sf busybox root/bin/sh
 for tool in mkdir cat sleep ln rm env id chmod cp mv grep sed tr basename dirname; do ln -sf busybox "root/bin/$tool"; done
 ln -sfn /run root/var/run
 mkfs.erofs -T0 -zlz4 --all-root /out/base root
-if [ "$arch" = arm64 ]; then
-  bytes=$(stat -c%s /out/base)
-  test "$bytes" -lt 100000000
+bytes=$(stat -c%s /out/base)
+if [ "$bytes" -ge 100000000 ]; then
+  echo "the base has $bytes bytes, and has to stay below 100000000" >&2
+  exit 1
 fi
 cp /input/kernel /out/kernel
 mkdir -p ram/etc/apk ram/dev ram/proc ram/sys ram/new ram/base ram/scratch ram/run/service ram/packs
