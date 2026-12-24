@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -32,7 +33,9 @@ type ended struct {
 	err  error //exhaustruct:optional
 }
 
-func (e ended) Run(context.Context, string, []string, bool, io.Writer, io.Writer) (int, error) {
+func (e ended) Run(
+	context.Context, workload.LocalOptions, []string, bool, io.Writer, io.Writer,
+) (int, error) {
 	return e.code, e.err
 }
 
@@ -80,7 +83,7 @@ func TestFlags(t *testing.T) {
 
 			cmd := run.NewCmdRun(deps, func(
 				_ context.Context, _ factory.LocalWorkloads,
-				_ string, args []string, rm bool, _, _ io.Writer,
+				_ workload.LocalOptions, args []string, rm bool, _, _ io.Writer,
 			) error {
 				command, removed = args, rm
 
@@ -112,9 +115,10 @@ func TestImageFlag(t *testing.T) {
 	)
 
 	cmd := run.NewCmdRun(deps, func(
-		_ context.Context, _ factory.LocalWorkloads, img string, _ []string, _ bool, _, _ io.Writer,
+		_ context.Context, _ factory.LocalWorkloads,
+		opts workload.LocalOptions, _ []string, _ bool, _, _ io.Writer,
 	) error {
-		got = img
+		got = opts.Image
 
 		return nil
 	})
@@ -165,10 +169,11 @@ func TestExitStatus(t *testing.T) {
 			var (
 				errs strings.Builder
 				mode cmdutil.OutputMode
+				opts workload.LocalOptions
 			)
 
 			err := run.Run(
-				t.Context(), test.main, "", []string{"true"}, false, io.Discard, io.Discard,
+				t.Context(), test.main, opts, []string{"true"}, false, io.Discard, io.Discard,
 			)
 
 			code := cmdutil.Exit(err, &errs, mode)

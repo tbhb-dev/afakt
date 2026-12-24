@@ -61,7 +61,7 @@ func startProfileRoutes(t *testing.T, lock port.ServerLock) *profileRoutes {
 	})
 
 	// Only a server with a lock can create secrets.
-	locked := secrets.New(store, routes.values, store, &fakeLock{nil}, log, defaultDeployment)
+	locked := secrets.New(store, routes.values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	routes.ids = createSecrets(t, locked, "first", "second")
 
 	service, err := startSecrets(t.Context(), log, store, lock, routes.values)

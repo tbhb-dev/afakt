@@ -104,18 +104,24 @@ func brokenCheckout(t *testing.T) string {
 	root := t.TempDir()
 	runIn(t, root, "", "git", "init", "-q")
 
-	folder := filepath.Join(root, "docs", "src", "content", "docs")
+	for name, data := range map[string]string{
+		"docs/cue/schema.cue": "package docs\n\n#Common: {}\n#Record: {}\ngeneric: {}\n" +
+			"pages: {Index: {}, Standard: {}}\nrecords: {}\n",
+		"rules/docs/schemas/docs.cue":                "package docs\n",
+		"rules/docs/schemas/frontmatter.schema.json": `{"properties": {"type": {"enum": ["Guide"]}}}`,
+		"docs/src/content/docs/page.md":              "---\ntitle: Page\n---\n[broken](missing.md)\n",
+	} {
+		file := filepath.Join(root, filepath.FromSlash(name))
 
-	err := os.MkdirAll(folder, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
+		err := os.MkdirAll(filepath.Dir(file), 0o700)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	page := []byte("---\ntitle: Page\n---\n[broken](missing.md)\n")
-
-	err = os.WriteFile(filepath.Join(folder, "page.md"), page, 0o600)
-	if err != nil {
-		t.Fatal(err)
+		err = os.WriteFile(file, []byte(data), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	return root

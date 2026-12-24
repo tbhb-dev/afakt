@@ -29,6 +29,9 @@ func TestStore(t *testing.T) {
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
+
+	other := openStore(t, filepath.Join(t.TempDir(), "other.db"))
+	storetest.Deployment(t, store, openStore(t, path), other, database)
 }
 
 func TestProperties(t *testing.T) {

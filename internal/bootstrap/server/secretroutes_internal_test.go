@@ -99,7 +99,7 @@ func TestSecretRoutes(t *testing.T) {
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
 	values, lock := secretstoretest.NewFake(0), &fakeLock{nil}
-	service := secrets.New(store, values, store, lock, log, defaultDeployment)
+	service := secrets.New(store, values, store, lock, log, deploymentOf(t, store))
 
 	ids := createSecrets(t, service, "second", "gone", "first")
 	gone, err := store.ReadSecret(t.Context(), ids["gone"])

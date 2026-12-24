@@ -37,11 +37,11 @@ A secret can expire, or somebody can revoke it at the provider. Each model reque
 
 ## Effect
 
-The agent can't go on, and neither can any other agent whose LLM profile uses the same secret. Severity is 3, because a person has to sign in to the provider again and replace the secret.
+The agent ends its turn at once, even in the middle of its work, and so does any other agent whose LLM profile uses the same secret. Files and conversations stay. Severity is 3, because a person has to sign in to the provider again and replace the secret.
 
 ## Cause
 
-A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `8b067635d` with a stand-in for the provider. No afakt command starts the LLM gateway yet. It needs a server that answers model requests.
+A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider, which refused the second request of a turn. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
 
 ## Prevention
 
@@ -49,7 +49,7 @@ None. afakt estimates when a token expires, but doesn't warn anyone.
 
 ## Detection
 
-The agent's program shows `secret-refused: the model provider refused the secret of LLM profile claude-code:primary`, with the name of its own profile. In the server's log, the line `model request` has the status 401 and the reason `secret-refused`.
+The agent's program shows `secret-refused: the model provider refused the secret of LLM profile claude-code:primary`, with the name of its own profile. In the server's log, the line `model request` has the status 401 and the reason `secret-refused`. The LLM profile itself still has the state `ready`, so don't rely on that.
 
 ## Handling
 
