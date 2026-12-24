@@ -39,7 +39,7 @@ x-afakt-rules:
   shell-005:
     level: must
     rule: Remove scratch files on exit.
-    reason: Leftover scratch files fill the temporary directory and can leave stale data behind.
+    reason: Leftover scratch files fill the temporary directory and can leave stale data behind. For how to create them, see `temporary-files-001` in [Temporary files](../../content/docs/knowledge/engineering/rules/temporary-files.md).
     verification:
       - method: inspection
         shows: The script registers cleanup before it can exit with scratch files left behind.
@@ -56,18 +56,18 @@ x-afakt-rules:
     reason: An operator sees at once what a script needs, and a caller can tell a failed start from success.
     verification:
       - method: inspection
-        shows: The script takes required inputs from positional arguments and exits with a diagnostic and a nonzero status if an argument is missing or invalid, before it changes anything.
+        shows: An operator script takes its inputs as arguments and checks them with `${1:?message}` or a usage message, so that bad input ends it with a nonzero status.
   shell-008:
     level: should
     rule: Make an operator script that changes a host safe to run twice, and print each change it makes.
     reason: A rerun after a partial failure repairs the host, and the operator can see what changed.
     verification:
       - method: inspection
-        shows: The script skips each change whose result is already present and prints a line for every change it makes.
+        shows: An operator script that changes a host is safe to run twice and prints each change it makes.
   shell-009:
     level: must
     rule: Explain each `shellcheck disable` comment.
     reason: The next reader can tell a checked exception from a defect that someone silenced.
     verification:
       - method: inspection
-        shows: The comment beside each new `shellcheck disable` says why the finding doesn't apply at that line.
+        shows: Each `shellcheck disable` comment has an explanation.
