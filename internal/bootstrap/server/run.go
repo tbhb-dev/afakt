@@ -6,6 +6,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,15 +17,27 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	return run(ctx, log, cfg, secretstore.New(), dialPublic, nil)
+}
+
+// run is Run with the parts that a test replaces: the store of secret values, and
+// the way to the model provider. Without roots, it trusts the system's.
+func run(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+	values port.SecretValueStore, dial llmupstream.Dial, roots *x509.CertPool,
+) error {
 	err := cfg.Server.Validate()
 	if err != nil {
 		return fmt.Errorf("%w", err)
@@ -61,14 +74,14 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	defer func() { _ = store.Close() }()
 
-	service, err := startSecrets(ctx, log, store, lock, secretstore.New())
+	service, err := startSecrets(ctx, log, store, lock, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
 	// Without the lock there's no loss of it to watch.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service)
+		return runServer(ctx, log, cfg, store, secret, service, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -77,7 +90,9 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
 	defer stopWatch()
 
-	return errors.Join(runServer(serveCtx, log, cfg, store, secret, service), lockErr())
+	gateway := newGateway(log, store, service, dial, roots)
+
+	return errors.Join(runServer(serveCtx, log, cfg, store, secret, service, gateway), lockErr())
 }
 
 func readWebhookSecret(path string) ([]byte, error) {
@@ -98,6 +113,7 @@ func readWebhookSecret(path string) ([]byte, error) {
 	return bytes.TrimSuffix(secret, []byte("\n")), nil
 }
 
+// runServer takes no gateway from a server without a usable lock on its database.
 func runServer(
 	ctx context.Context,
 	log *slog.Logger,
@@ -105,6 +121,7 @@ func runServer(
 	sql postgres.Store,
 	secret []byte,
 	service *secrets.Service,
+	gateway *llmgateway.Gateway,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses)
 	if err != nil {
@@ -123,6 +140,8 @@ func runServer(
 	log = log.With("temporal", srv.address, "namespace", srv.namespace)
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
+
+	defer startModels(ctx, log, cfg, gateway)()
 
 	err = serve(ctx, log, cfg, checks, secret, service)
 	if err != nil {

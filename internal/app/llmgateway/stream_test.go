@@ -159,7 +159,7 @@ func TestForwardRefuses(t *testing.T) {
 			return port.ModelResponse{}, err
 		}
 	}
-	quoting := fmt.Errorf("%w: %s", errStatusLine, token)
+	quoting := fmt.Errorf("%w: %s: %w", errStatusLine, token, os.ErrDeadlineExceeded)
 
 	for name, test := range map[string]struct {
 		upstream      provider
@@ -178,6 +178,7 @@ func TestForwardRefuses(t *testing.T) {
 		if got.err != nil || got.status != test.status ||
 			got.header.Get("Afakt-Llm-Gateway-Error") != test.code ||
 			!strings.Contains(got.log, "reason="+test.code) ||
+			strings.Contains(got.log, `error="i/o timeout"`) != (name == "no answer") ||
 			!strings.HasPrefix(got.body, `{"type":"error",`) || strings.Contains(got.body, token) {
 			t.Errorf("%s: status %d, body %q, error %v", name, got.status, got.body, got.err)
 		}
