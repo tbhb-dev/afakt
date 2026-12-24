@@ -1,0 +1,85 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sys",
+    srcs = [
+        "doc.go",
+        "fd.go",
+        "fd_other.go",
+        "fd_windows.go",
+        "pinning_other.go",
+        "pinning_windows.go",
+        "ptr.go",
+        "ptr_32_be.go",
+        "ptr_32_le.go",
+        "ptr_64.go",
+        "signals.go",
+        "syscall.go",
+        "syscall_other.go",
+        "syscall_windows.go",
+        "token.go",
+        "types.go",
+        "types_string.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cilium/ebpf/internal/sys",
+    importpath = "github.com/cilium/ebpf/internal/sys",
+    visibility = ["//vendor/github.com/cilium/ebpf:__subpackages__"],
+    deps = [
+        "//vendor/github.com/cilium/ebpf/internal",
+        "//vendor/github.com/cilium/ebpf/internal/mountinfo",
+        "//vendor/github.com/cilium/ebpf/internal/platform",
+        "//vendor/github.com/cilium/ebpf/internal/testutils/testmain",
+        "//vendor/github.com/cilium/ebpf/internal/unix",
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:js": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/github.com/cilium/ebpf/internal/linux",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/cilium/ebpf/internal/efw",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

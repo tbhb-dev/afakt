@@ -8,6 +8,8 @@ vendored_library(
         "deepcopy.go",
         "doc.go",
         "duration.go",
+        "fieldsv1.go",
+        "fieldsv1_byte.go",
         "generated.pb.go",
         "group_version.go",
         "helpers.go",

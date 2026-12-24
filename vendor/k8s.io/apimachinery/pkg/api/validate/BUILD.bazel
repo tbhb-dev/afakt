@@ -4,6 +4,7 @@ vendored_library(
     name = "validate",
     srcs = [
         "common.go",
+        "discriminator.go",
         "doc.go",
         "each.go",
         "enum.go",
