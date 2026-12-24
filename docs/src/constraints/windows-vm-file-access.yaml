@@ -10,7 +10,7 @@ x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: Windows
   fact: requires a grant on each file that a virtual machine opens
-x-afakt-consequence: The grant changes the access list of the file itself, and stays there until somebody takes it back. Virtual machines with the same file could change it for each other.
+x-afakt-consequence: The grant changes the access list of the file itself, and stays there until somebody takes it back. Virtual machines that share a file each need a grant on it.
 x-afakt-platforms:
   - Windows
 x-afakt-look-again: A new release of Windows
