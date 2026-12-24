@@ -22,6 +22,22 @@ func schemaRules() []kblint.Rule {
 			"Pages of one type share their order.", "Correct the headings and blocks."),
 		schemaRule("section.missing", true, "A page lacks a section that its type needs.",
 			"Readers look for each section, even an empty one.", "Add the section."),
+		schemaRule(
+			"fault.wrong-criticality",
+			false,
+			"A fault's criticality doesn't fit its scores.",
+			"It decides which faults come first.",
+			"Correct it, or the severity or probability.",
+		),
+		schemaRule("threat.wrong-risk", false, "A threat's risk doesn't fit its other levels.",
+			"It decides which threats come first.", "Correct it, or the severity or likelihood."),
+		schemaRule(
+			"validation.wrong",
+			false,
+			"A validation doesn't fit the page's status or author.",
+			"The author of a page can overlook its mistakes.",
+			"Approve a page only with a validation by an agent that didn't write it.",
+		),
 	}
 }
 
