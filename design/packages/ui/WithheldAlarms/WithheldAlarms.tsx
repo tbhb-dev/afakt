@@ -3,7 +3,7 @@ import { AlarmPriority } from '../AlarmBadge/AlarmBadge'
 import { Time } from '../Time/Time'
 
 const groups = ['Shelved', 'Suppressed by design', 'Out of service'] as const
-type Withheld = {
+export type Withheld = {
   tag: string
   priority: 1 | 2 | 3
   actor: string
@@ -12,7 +12,9 @@ type Withheld = {
 } & ({ handling: 'Shelved'; until: string } | { handling: 'Suppressed by design' | 'Out of service' })
 
 export function WithheldAlarms({ alarms, onExpire }: {
+  /** The withheld alarms, with times in ISO 8601 format. A shelved alarm leaves the list at its `until` time. */
   alarms: Withheld[]
+  /** Runs once with an alarm's `tag` when its shelving ends. */
   onExpire: (tag: string) => void
 }) {
   const [sort, setSort] = React.useState('Time')

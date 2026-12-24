@@ -78,6 +78,9 @@ The report goes to standard output, and the output of Bazel goes to standard err
 `linters and formatting`
 : `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
 
+`front matter`
+: `//docs:cue_test`, if the branch changes a page or its rules in `docs/cue/`. It finds missing and unknown fields.
+
 `BUILD files`
 : `bazelisk run //:gazelle_go -- -mode=diff`.
 
@@ -92,7 +95,7 @@ CI runs more than this command does, including these checks.
 
 - Tests that depend on a changed file other than a Go file, such as test data or a `BUILD.bazel` file alone.
 - The tests with Postgres, on other operating systems, and in virtual machines.
-- The checks of commit messages, documentation, vendored sources, and images.
+- The checks of commit messages, vendored sources, and images, and the other checks of documentation.
 
 ## JSON output
 

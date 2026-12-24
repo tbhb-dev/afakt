@@ -83,10 +83,7 @@ func superviseGuest(t *testing.T, finish <-chan struct{}) *supervision {
 	var hostErr, guestErr error
 
 	s.host, hostErr = rpc.New(local, false)
-
-	// A paused VM runs no timers. The guest's end takes the host's settings,
-	// which run no keepalive, to get the same effect.
-	s.guest, guestErr = rpc.New(s.conn, false)
+	s.guest, guestErr = rpc.New(s.conn, true)
 
 	if hostErr != nil || guestErr != nil {
 		t.Fatal(hostErr, guestErr)
