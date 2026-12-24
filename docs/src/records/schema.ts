@@ -33,6 +33,11 @@ export const collections = {
     })).default({}),
   }),
   constraints: records("constraints", {
+    sources: z.array(z.object({ resource: z.string(), title: z.string() })),
+    "x-afakt-constraint-status": z.string(),
+    "x-afakt-consequence": z.string(),
+    "x-afakt-platforms": z.array(z.string()),
+    "x-afakt-look-again": z.string(),
     "x-afakt-constraint": z.object({ "imposed-by": z.string(), fact: z.string() }),
   }),
   needs: records("needs", {
@@ -43,6 +48,7 @@ export const collections = {
   systems: records("systems", {
     title: z.string(),
     description: z.string(),
+    "x-afakt-system-status": z.string(),
     "x-afakt-relations": z.object({ "part-of": paths }).optional(),
   }),
 }

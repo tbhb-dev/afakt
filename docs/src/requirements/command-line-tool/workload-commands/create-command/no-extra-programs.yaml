@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3yvfpn8twnt4f0rj249
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: create command
+  shall: work without programs from outside the afakt package and the operating system
+x-afakt-reason: Each extra program is one more thing to find, install and keep up to date before anything works.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  clean-computer:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: On a computer with only afakt installed, `create` succeeds.

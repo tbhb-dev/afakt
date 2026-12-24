@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zke0k998t3yq14prv3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: shell command
+  shall: pass control sequences to the terminal unchanged
+x-afakt-reason: Editors, pagers and prompts draw with them, so nobody could use a shell without them.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  editor:
+    method: demonstration
+    level: whole
+    shows: An editor draws its screen in `shell`.

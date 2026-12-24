@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z7f0zb0ye0a8jg2nc2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person leaves out `-i`
+  system: exec command
+  shall: give the command an empty input
+x-afakt-reason: A command that waits for input that never comes would hang without a word.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  cat-ends:
+    method: test
+    level: part
+    shows: "`cat` without `-i` ends at once."

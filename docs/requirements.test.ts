@@ -15,4 +15,5 @@ const link = (url: string) => resolveLink(url, new URL("file:///repo/docs/src/co
 assert.equal(link("../../../requirements/own-machine.yaml"), "/knowledge/engineering/requirements/own-machine/")
 assert.equal(link("../../../requirements/supervisor/own-machine.yaml"), "/knowledge/engineering/requirements/supervisor/own-machine/")
 assert.equal(link("../../../needs/easy-to-run.yaml"), "/knowledge/product/needs/#easy-to-run")
+assert.equal(link("../../../constraints/macos-unix-socket-path.yaml"), "/knowledge/engineering/constraints/#macos-unix-socket-path")
 assert.match(link("../../../systems/afakt.yaml")!, /^https:\/\/github\.com\//)
