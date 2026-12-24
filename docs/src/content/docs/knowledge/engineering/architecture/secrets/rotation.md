@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-24T03:57:50Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -71,16 +71,16 @@ A **lock** is a row in the database (proposed). It has the reserved version. Whi
 
 **The lock has no end time, because the first version runs one server.** A server has to hold its database's lock before it cleans up after a crash or hands out a value, and a second one fails with `server-already-running`:
 
-- **SQLite:** the server holds the system's lock on a file beside the database, named after it with `.lock` added. When the process ends, however it ends, the system releases it.
-- **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own, without a pooler. It refuses a pooler for that connection, which it knows by the process ID that the connection reports. A server whose only address leads through a pooler takes no lock and starts with secrets unavailable, until `AFAKT_POSTGRES_DIRECT_URL` gives it a direct address. It asks PostgreSQL to notice within about a minute that a holder's machine or network is gone.
+- **SQLite:** the server holds the system's lock on a file beside the database. Its name is the database's name plus `.lock`. When the process ends, however it ends, the system releases it.
+- **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own, without a pooler. It refuses a pooler for that connection, which it knows by the process ID that the connection reports. A server whose only address leads through a pooler takes no lock and starts with secrets unavailable, until `AFAKT_POSTGRES_DIRECT_URL` gives it a direct address. It asks PostgreSQL to notice within about a minute that a holder's machine or network has gone away.
 
-**A PostgreSQL server that loses the connection loses the lock for good.** Before it hands out a value or writes a record, the server asks the lock's session to answer. Without an answer it does neither, until it starts again.
+**A PostgreSQL server loses the lock permanently if it loses the connection.** Before it hands out a value or writes a record, the server asks the lock's session to answer. Without an answer it does neither, until it starts again.
 
 An open transaction as the lock lost, because a long one blocks the database's cleanup.
 
 ## After a crash
 
-At its start, the server looks at each item in the store that has no record. A `created` audit entry with the item's ID means an interrupted `create`, so the server deletes the item. An item without that entry stays, because an older backup of the database can lack its record.
+At its start, the server looks at each item in the store that has no record. A `created` audit entry with the item's ID means an interrupted `create`. The server then deletes the item. An item without that entry stays, because an older backup of the database can lack its record.
 
 The server also looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. For a refresh or a rotation, it looks for the new value in this order:
 

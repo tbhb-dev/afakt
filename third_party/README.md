@@ -16,6 +16,10 @@ after `go mod vendor` removes them. The root workspace needs those files to buil
 the `nogo` analyzers. The script removes upstream `AGENTS.md` and `CLAUDE.md`
 files so dependency updates do not introduce instructions for this workspace.
 
+It writes the version of containerd that `go.mod` requires to
+`vendor/containerd.bzl`. Containerd's programs report that version. Gazelle
+builds them with `vendored_binary` from `vendor.bzl`, for the guest only.
+
 The tools build tag in `analyzers.go` keeps the three `nogo` plugins in
 the root module when Go tidies and vendors it. The plugins use the same
 `x/tools` packages as the Bazel analyzer driver so Go sees identical types.

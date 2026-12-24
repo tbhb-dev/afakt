@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26qkf0jsgxvbetfzv8ce
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T03:58:53Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: retry
@@ -47,7 +47,7 @@ The NATS server that's built into afakt isn't affected.
 
 ## Detection
 
-`/readyz` shows `"nats":false`, and Docker marks the container unhealthy. The server doesn't log it.
+`/readyz` shows `"nats":false` and Docker marks the container unhealthy, but the server doesn't log it.
 
 ## Handling
 

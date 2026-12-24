@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mak76yadf4vvych0fdbxfz3y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a sign-in is too large for the computer's credential store
+  system: server
+  shall: say so before the sign-in starts
+x-afakt-reason: Nobody should sign in with a browser only to learn that the computer can't keep the result.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+    - "../../constraints/windows-credential-size.yaml"
+x-afakt-verification:
+  small-store:
+    method: test
+    level: part
+    shows: With a store that holds 2,560 bytes and a sign-in that needs more, the error comes before the browser opens.

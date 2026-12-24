@@ -6,7 +6,7 @@ title: Database schema standard
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 <!-- cspell:words fkey varchar xact bytea smallint uuidv pgvector pgvectorscale textsearch -->
@@ -79,12 +79,12 @@ Follow this standard when you create and migrate a Postgres schema in afakt. The
 | `database-052` | `must` | Change an extension's version in one change that bumps the image's pin and runs `ALTER EXTENSION <name> UPDATE TO '<version>'` in provisioning. | Postgres keeps the old catalog version after new files arrive, until `ALTER EXTENSION` runs. [`ALTER EXTENSION`](https://www.postgresql.org/docs/19/sql-alterextension.html) | Pull request review |
 | `database-053` | `must` | Use an extension on a pooled connection without `LOAD` or a session `SET`: the server preloads any library that needs it, and provisioning sets any `search_path` the extension needs on the role with `ALTER ROLE ... IN DATABASE ... SET`. | Transaction pooling drops session state between transactions. A role setting applies to each new server connection. [PgBouncer features](https://www.pgbouncer.org/features.html) | Pull request review |
 | `database-054` | `should` | Give each AGE graph a lowercase `snake_case` name. The schema and label tables that AGE creates for a graph fall outside `database-002` to `database-027`. | AGE names and shapes those tables itself, and a migration can't change them. | Pull request review |
-| `database-055` | `must` | Name each table for the resource each row represents. Match the noun in the API collection name, as in `agent_launches` for `/agent-launches`. Don't add `_records`, `_rows`, `_table`, `_data`, `_entries`, or `_items` just to say the table holds rows. | Every row is already a record. A generic suffix hides which resource the table holds. | Pull request review |
-| `database-056` | `should` | When a table belongs to another resource, prefix its name with that resource's singular name. For example, `agent_session_turns` belongs to `agent_sessions`. | The prefix tells a reader which resource owns the rows. | Pull request review |
+| `database-055` | `must` | Give each table the plural name of the resource that its rows represent. Match the noun in the API collection name, as in `agent_launches` for `/agent-launches`. Don't add `_records`, `_rows`, `_table`, `_data`, `_entries`, or `_items` merely to say the table holds rows. | Every row is already a record. A generic suffix hides which resource the table holds. | Pull request review |
+| `database-056` | `should` | When a table belongs to another resource, prefix its name with that resource's singular name, as in `agent_session_turns` for a table that belongs to `agent_sessions`. | The prefix tells a reader which resource the rows belong to. | Pull request review |
 | `database-057` | `must` | If the rest of a numeric column's name leaves the unit unclear, end the name with an accepted suffix from the unit suffixes table below. Put the smallest named part last, as in `cost_estimate_usd_micros`, `size_bytes`, and `timeout_ms`. Never use a disallowed suffix from that table. For money storage, see `database-018`. | A reader can tell which unit, currency, and scale a column uses without guessing between seconds and milliseconds, bits and bytes, or ratios and percentages. | Pull request review |
 | `database-058` | `must` | Store a duration as `bigint`, never `interval`. | A Postgres `interval` can include months, which vary in length. An integer count in a fixed unit makes elapsed time unambiguous. | Pull request review |
-| `database-059` | `should` | Use `_ms` by default for duration columns, and use `_seconds` or `_days` only for coarse settings such as TTLs and retention. | A single default unit avoids unnecessary conversions between duration columns while keeping coarse settings readable. | Pull request review |
-| `database-060` | `must` | Hold the server's lock on its database as a session advisory lock, over a direct connection that no connection pooler sits between. | The lock has to live exactly as long as one server's session. This is an exception for session state like the one for migrations in `database-040`, and `database-043` covers only pooled connections. | `//internal/adapter/outbound/store/postgres:postgres_test` with PostgreSQL and PgBouncer in CI, and pull request review |
+| `database-059` | `should` | Use `_ms` by default for duration columns, and use `_seconds` or `_days` only for coarse settings such as TTLs and retention. | Using one default unit avoids unnecessary conversions between duration columns, while keeping coarse settings readable. | Pull request review |
+| `database-060` | `must` | Hold the server's lock on its database as a session advisory lock, over a direct connection without a connection pooler. | The lock has to live exactly as long as one server's session. This is an exception for session state like the one for migrations in `database-040`, and `database-043` covers only pooled connections. | `//internal/adapter/outbound/store/postgres:postgres_test` with PostgreSQL and PgBouncer in CI, and pull request review |
 
 ### Unit suffixes
 
@@ -111,7 +111,7 @@ Postgres truncates a name past 63 bytes without an error, so no check sees it, a
 
 A `must` rule requires compliance unless an exception here allows a departure. A `should` rule allows a departure when the author explains the reason.
 
-- `database-020`: `secret_audit_events.secret_id` declares no foreign key, because an entry can precede its secret's record and outlives it.
+- `database-020`: `secret_audit_events.secret_id` doesn't declare a foreign key, because an entry can precede its secret's record and remains after that record is gone.
 - `database-012`: a singleton `schema_info` table stores exactly one row. It may use `id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)`, because the fixed key keeps it to one row.
 
 ## Related

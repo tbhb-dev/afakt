@@ -52,6 +52,7 @@ go_test(
     name = "runtime_test",
     srcs = [
         "exec_linux_test.go",
+        "groups_linux_test.go",
         "stop_linux_test.go",
         "workload_linux_test.go",
     ],
