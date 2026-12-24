@@ -24,7 +24,6 @@ const (
 	reqPrefix = `{"jsonrpc":"2.0","id":"c_01JFQ3K6Y8T2M4N6P8R0S2V4W6","method":"`
 	tunJ      = `"tunnel":{"id":"t_01JFQ3K7A1B2C3D4E5F6G7H8J9","input_id":"t_01JFQ3K7A1B2C3D4E5F6G7H8JA"}`
 	execReq   = `exec","params":{"id":"t1","command":{"args":["sh"]}`
-	attachReq = `attach","params":{"task_id":"t1",` + tunJ + `}}`
 	leavesOp  = "leaves"
 )
 
@@ -249,7 +248,7 @@ func checkLifecycle(t *testing.T, mode string) {
 
 	tun := newTun()
 	backend := fakeBackend{tunnel: tun} //nolint:exhaustruct_v5 // fixture
-	conn, _, done := serve(ctx, &backend, attachReq)
+	conn, _, done := serve(ctx, &backend, `attach","params":{"task_id":"t1",`+tunJ+`}}`)
 
 	defer func() { _ = conn.Close() }()
 

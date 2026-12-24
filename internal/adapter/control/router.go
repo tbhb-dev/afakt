@@ -121,15 +121,13 @@ func makeReply(reqID string, result any, err error) any {
 func (r *Router) dispatch(ctx context.Context, req guestv1.Request) (Tunnel, any, error) {
 	switch req.Method {
 	case "exec":
-		return runCall(ctx, r, "ExecParams", req.Params, guestrules.Exec, r.Backend.Exec)
+		return call(ctx, r, "ExecParams", req.Params, guestrules.Exec, r.Backend.Exec)
 	case "attach":
-		return runCall(ctx, r, "AttachParams", req.Params, guestrules.Attach, r.Backend.Attach)
+		return call(ctx, r, "AttachParams", req.Params, guestrules.Attach, r.Backend.Attach)
 	case "signal":
-		return runCall(
-			ctx, r, "SignalParams", req.Params, guestrules.Signal, noTunnel(r.Backend.Signal),
-		)
+		return call(ctx, r, "SignalParams", req.Params, guestrules.Signal, unary(r.Backend.Signal))
 	case "health":
-		return runCall(ctx, r, "HealthParams", req.Params, nil, noTunnel(r.Backend.Health))
+		return call(ctx, r, "HealthParams", req.Params, nil, unary(r.Backend.Health))
 	default:
 		return nil, nil, &Error{
 			Code:    guestv1.ErrorCodeMethodNotFound,
@@ -140,7 +138,7 @@ func (r *Router) dispatch(ctx context.Context, req guestv1.Request) (Tunnel, any
 }
 
 //nolint:ireturn // Tunnel is the caller's stream interface.
-func runCall[P, R any](
+func call[P, R any](
 	ctx context.Context, router *Router, def string, data []byte,
 	rule func(P) error, run func(context.Context, P) (R, Tunnel, error),
 ) (Tunnel, any, error) {
@@ -161,7 +159,7 @@ func runCall[P, R any](
 	return tun, res, err
 }
 
-func noTunnel[P, R any](
+func unary[P, R any](
 	run func(context.Context, P) (R, error),
 ) func(context.Context, P) (R, Tunnel, error) {
 	return func(ctx context.Context, params P) (R, Tunnel, error) {
