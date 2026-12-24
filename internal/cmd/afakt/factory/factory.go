@@ -112,6 +112,8 @@ func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Comman
 			return cmd.FlagErrorFunc()(cmd, err)
 		}
 
+		cfg.Version = deps.Version
+
 		return run(cmd.Context(), slog.New(slog.NewJSONHandler(deps.Stderr, nil)), cfg)
 	}
 

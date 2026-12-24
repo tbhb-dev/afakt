@@ -35,7 +35,7 @@ const (
 // Fetcher fetches images from public registries. It signs in to none.
 type Fetcher struct {
 	Cache     string            // The folder that every image shares.
-	Progress  io.Writer         // A terminal that shows progress, or else nil.
+	Progress  *Progress         // Shared by fetches at the same time. Nil shows none.
 	Transport http.RoundTripper // Nil uses the default one.
 	Silence   time.Duration     // How long no byte may arrive. Zero means 30 seconds.
 }
@@ -95,7 +95,10 @@ func (f Fetcher) open(reference string) (*pull, error) {
 
 	var progress meter
 
-	progress.out, progress.label = f.Progress, reference
+	progress.line = f.Progress
+	if progress.line == nil {
+		progress.line = new(Progress)
+	}
 
 	return &pull{Fetcher: f, name: reference, repo: repo, meter: progress}, nil
 }
@@ -147,7 +150,7 @@ func (p *pull) place(
 			return nil, 0, classify(ctx, err)
 		}
 
-		p.done = before + start
+		p.move(before+start, false)
 
 		return &transfer{ctx: ctx, body: body, meter: &p.meter}, start, nil
 	}
@@ -158,7 +161,7 @@ func (p *pull) place(
 	}
 
 	// A cached part counts too.
-	p.done = before + desc.Size
+	p.move(before+desc.Size, false)
 
 	return nil
 }
