@@ -204,7 +204,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Need | Reason | Set up by |
 | --- | --- | --- |
 | A Mac with Apple silicon | afakt's kernel for macOS is `arm64` only | Owner of the Mac |
-| A supported version of macOS | See [Open questions](#open-questions) | Owner of the Mac |
+| macOS 27.0 or later | It's the oldest version that afakt supports, and its programs are built for it | Owner of the Mac |
 | APFS | Clones | macOS, by default |
 
 An administrator has nothing to do. For CI, though, that Mac has to be a real one, because the framework doesn't work in virtual machines such as GitHub's own [macOS runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -278,7 +278,6 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 
 ## Open questions
 
-- **Which versions of macOS does afakt support?** Recommendation: the newest two major versions. macOS 15 is the oldest possible one, because it brought disks for running machines. Each one needs a Mac in CI that runs the hostile program.
 - **Does the supervisor keep running when `launchd` stops the worker?** A session of its own may not be enough. Recommendation: test that first. If it fails, each supervisor becomes a `launchd` job.
 - **Do all disks attach at boot?** Recommendation: yes. macOS then has no virtual machines that boot in advance, as [VM disks](vm-disks.md) explains.
 - **How does the guest connect again without a leak?** Recommendation: accept each connection at once, and close all above the limit. A test has to show that the library then doesn't leak anything. A fix in the library would be better, and wouldn't change the design.
