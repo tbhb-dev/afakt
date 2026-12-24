@@ -2,14 +2,14 @@
 description: The main choices behind afakt's design and the goals each one serves.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:a0ecb0699f263ff2
+    at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 tags: [afakt, architecture]
 title: Solution strategy
 type: Architecture Overview
@@ -30,7 +30,7 @@ sidebar: {order: 4}
 
 ## Structure
 
-- **One binary, three roles.** `afakt` runs as the client, `afakt server` or `afakt worker`. The server runs a worker in process by default, and that worker enrolls like any remote worker. `afakt-workload` is a separate binary, one process per workload, with its confined child `afakt-workload-proxy`.
+- **One program for each role.** `afakt` is the command that people use, `afakt-server` is the server, and `afakt-worker` is the worker. With everything in one program, each command started the server's code. That made `afakt` slow and large. The server never starts a worker. The split is still a plan. Today, `afakt` contains the server and the worker. `afakt-workload` runs as one process per workload, with its confined child `afakt-workload-proxy`.
 - **Control plane and data plane.** The server decides and orchestrates. Workers, guests and workload supervisors run the work and enforce the server's decisions.
 - **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part. The direction is to describe a deployment by the capabilities it enables instead of a named mode. That design is a draft. Until it settles, these pages keep the two terms.
 - **Hexagonal layers.** The domain defines ports, adapters provide them, and four composition roots wire the processes. Contract suites require every adapter of a port to behave the same way.

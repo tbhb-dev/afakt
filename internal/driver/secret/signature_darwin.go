@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package secret selects the host facilities needed by secret providers.
 package secret
 
 import (
