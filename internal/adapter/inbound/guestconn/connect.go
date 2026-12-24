@@ -97,29 +97,44 @@ func deadline(writer http.ResponseWriter, at time.Time) {
 // net/http can't end a response and go on reading the request. A failure on
 // either side resets the stream.
 func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
-	defer func() { _ = upstream.Close() }()
+	var closing sync.Once
+
+	closeUpstream := func(abort bool) {
+		closing.Do(func() {
+			if tcp, ok := upstream.(*net.TCPConn); abort && ok {
+				_ = tcp.SetLinger(0)
+			}
+
+			_ = upstream.Close()
+		})
+	}
 
 	// The context ends with the stream and with the session.
-	stop := context.AfterFunc(request.Context(), func() { _ = upstream.Close() })
+	stop := context.AfterFunc(request.Context(), func() { closeUpstream(true) })
 	defer stop()
 
-	var broken atomic.Bool
+	var broken, uploaded atomic.Bool
 
 	var uploading sync.WaitGroup
 
 	uploading.Go(func() {
 		_, err := io.CopyBuffer(timed{upstream}, plain{request.Body}, make([]byte, maxFrameBytes))
-		if err != nil {
+		if err != nil || request.Context().Err() != nil {
 			broken.Store(true) // before Close, which ends the download
 
-			_ = upstream.Close()
+			closeUpstream(true)
 
 			return
 		}
 
-		// If this fails, the other side is gone, and the download ends.
-		_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
-		_ = upstream.CloseWrite()
+		// All request bytes reached the destination connection.
+		uploaded.Store(true)
+
+		err = upstream.CloseWrite()
+		if err != nil {
+			broken.Store(true)
+			closeUpstream(true)
+		}
 	})
 
 	out := stream{writer}
@@ -132,7 +147,8 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 	failed := err != nil || broken.Load()
 
 	// Both unblock the upload.
-	_ = upstream.Close()
+	closeUpstream(failed || !uploaded.Load())
+
 	_ = request.Body.Close()
 
 	uploading.Wait()

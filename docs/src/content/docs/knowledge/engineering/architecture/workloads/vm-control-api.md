@@ -857,7 +857,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | New connections | 10 a second, and 4 at a time that haven't authenticated (proposed) | More have to wait. On macOS, the host closes them |
 | Frames without data | 4,096 a second | Session ends |
 | New streams | 512 a second | Session ends |
-| `RST_STREAM`, `SETTINGS`, `PING` | 64, 16, and 32 a second | Session ends |
+| `RST_STREAM`, `SETTINGS`, `PING` | 1,056, 16, and 32 a second | Session ends |
 | Requests from the guest | 10 a second, with bursts of 10 | Session ends |
 | Dropped messages | 100 a second, with bursts of 200 | Session ends |
 | `portChanged`, and `fs.changed` | 64 a second each | The guest drops the rest and catches up |

@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -30,14 +30,19 @@ afakt-server-start - start the afakt server
 ```text
 afakt server start [--port PORT] [--temporal-address ADDRESS]
                    [--temporal-namespace NAMESPACE] [--postgres-url URL]
-                   [--nats-url URL] [--no-user-config]
+                   [--postgres-direct-url URL] [--nats-url URL]
+                   [--no-user-config]
 ```
 
 ## Description
 
 Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on `127.0.0.1`, port 8080 unless you choose another.
 
+Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit, and then it shuts down as it does on an interrupt. If the secret store can't be reached during recovery, the server logs a warning and continues.
+
 You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`.
+
+The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable: it doesn't clean up after an interrupted write, and it doesn't keep a second server off the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual.
 
 With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It waits up to one minute for the database, or for another server that's updating it, and then exits. It also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 
@@ -60,6 +65,9 @@ The `afakt workload` commands don't use the server yet. They run workloads on th
 
 `--postgres-url URL`
 : Use this PostgreSQL database. `afakt` rejects a URL that contains a password.
+
+`--postgres-direct-url URL`
+: Take the server's lock over this address, which reaches the database of `--postgres-url` without a pooler. The server refuses to start if this address leads through a pooler. It has no effect without `--postgres-url`. `afakt` rejects a URL that contains a password.
 
 `--nats-url URL`
 : Use this NATS server. `afakt` rejects a URL that contains credentials.
@@ -102,8 +110,11 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `AFAKT_POSTGRES_URL`
 : The PostgreSQL database, like `--postgres-url`. Unlike the option, the variable accepts a URL that contains a password. Use `AFAKT_POSTGRES_PASSWORD_FILE` to keep the password out of the environment.
 
+`AFAKT_POSTGRES_DIRECT_URL`
+: The direct address of the database, like `--postgres-direct-url`. It accepts a URL that contains a password, as `AFAKT_POSTGRES_URL` does.
+
 `AFAKT_POSTGRES_PASSWORD_FILE`
-: A file that contains the PostgreSQL password. It replaces any password in the URL.
+: A file that contains the PostgreSQL password. It replaces any password in `AFAKT_POSTGRES_URL` and `AFAKT_POSTGRES_DIRECT_URL`.
 
 `AFAKT_NATS_URL`
 : The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDENTIALS_FILE` to keep them out of the environment.

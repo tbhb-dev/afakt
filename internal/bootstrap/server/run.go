@@ -6,6 +6,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -16,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -31,6 +33,13 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+
+	lock, err := lockServer(ctx, log, cfg)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
+	defer func() { _ = lock.Release() }()
 
 	var store postgres.Store
 
@@ -51,7 +60,24 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	defer func() { _ = store.Close() }()
 
-	return runServer(ctx, log, cfg, store, secret)
+	// Without the lock, an orphaned value looks like one that another server is
+	// creating, so this server leaves secrets alone.
+	if _, none := lock.(noLock); none {
+		return runServer(ctx, log, cfg, store, secret)
+	}
+
+	err = startSecrets(ctx, log, store, lock, secretstore.New())
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
+	serveCtx, cancelServe := context.WithCancel(ctx)
+	defer cancelServe()
+
+	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
+	defer stopWatch()
+
+	return errors.Join(runServer(serveCtx, log, cfg, store, secret), lockErr())
 }
 
 func readWebhookSecret(path string) ([]byte, error) {
