@@ -71,7 +71,7 @@ func run(t *testing.T, mode, want string) {
 
 	reg, release, _ := publish(t)
 	digest := release.Platforms[platform].Digest
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 
 	defer cancel()
 
@@ -90,11 +90,13 @@ func run(t *testing.T, mode, want string) {
 	}
 
 	dir := t.TempDir()
-	f := bundlefetch.Fetcher{
-		Transport: &registryhttp.Transport{Base: reg.Transport(), Limit: 300 * time.Millisecond},
+
+	transport := reg.Transport()
+	if mode == silentMode {
+		transport = &registryhttp.Transport{Base: transport, Limit: 300 * time.Millisecond}
 	}
 
-	err := f.Fetch(ctx, release, platform, dir)
+	err := bundlefetch.Fetcher{Transport: transport}.Fetch(ctx, release, platform, dir)
 	if want == "" {
 		checkFiles(t, dir, err)
 

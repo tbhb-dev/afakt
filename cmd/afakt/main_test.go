@@ -34,8 +34,15 @@ func TestBinary(t *testing.T) {
 
 	binary := buildBinary(t)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	ctx := t.Context()
+
+	// Only a hang takes this long. The last seconds are for the test to say so.
+	if deadline, ok := t.Deadline(); ok {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-5*time.Second))
+		defer cancel()
+	}
 
 	stopServer := startService(ctx, t, binary, []string{"server"})
 	defer stopServer()

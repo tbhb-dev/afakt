@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -127,101 +128,106 @@ func serve(
 func TestRouterAuthAndCalls(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	client, server := net.Pipe()
-	go control.Authenticate(server, make([]byte, control.KeySize), func(net.Conn, byte) {})
+		client, server := net.Pipe()
+		go control.Authenticate(server, make([]byte, control.KeySize), func(net.Conn, byte) {})
 
-	_, _ = client.Write(append(bytes.Repeat([]byte{1}, control.KeySize), control.CommandOp))
+		_, _ = client.Write(append(bytes.Repeat([]byte{1}, control.KeySize), control.CommandOp))
 
-	_, err := client.Read(make([]byte, 1))
-	if !errors.Is(err, io.EOF) {
-		t.Fatalf("wrong key not closed: %v", err)
-	}
-
-	_ = client.Close()
-
-	var backend fakeBackend
-
-	for _, row := range []struct {
-		body string
-		err  error
-		want string
-	}{
-		{`container.create","params":{}}`, nil, "container.create"},
-		{`shutdown","params":{}}`, nil, "shutdown"},
-		{`syncClock","params":{}}`, nil, "syncClock"},
-		{`$/cancelRequest","params":{}}`, nil, "$/cancelRequest"},
-		{`health","params":{}}`, nil, `"uptime_ms":42`},
-		{`signal","params":{"task_id":"t1","signal":"TERM"}}`, nil, `{}`},
-		{`signal","params":{"signal":"TERM"}}`, nil, "-32602"},
-		{execReq + `}}`, nil, `"started":true`},
-		{execReq + `}}`, context.DeadlineExceeded, "-32005"},
-		{execReq + `}}`, context.Canceled, "-32006"},
-		{execReq + `}}`, io.ErrUnexpectedEOF, "-32603"},
-	} {
-		backend.execErr = row.err
-		conn, reply, _ := serve(ctx, &backend, row.body)
-		_ = conn.Close()
-
-		if !strings.Contains(reply, row.want) {
-			t.Fatalf("%s(%v): %s want %s", row.body, row.err, reply, row.want)
+		_, err := client.Read(make([]byte, 1))
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("wrong key not closed: %v", err)
 		}
-	}
+
+		_ = client.Close()
+
+		var backend fakeBackend
+
+		for _, row := range []struct {
+			body string
+			err  error
+			want string
+		}{
+			{`container.create","params":{}}`, nil, "container.create"},
+			{`shutdown","params":{}}`, nil, "shutdown"},
+			{`syncClock","params":{}}`, nil, "syncClock"},
+			{`$/cancelRequest","params":{}}`, nil, "$/cancelRequest"},
+			{`health","params":{}}`, nil, `"uptime_ms":42`},
+			{`signal","params":{"task_id":"t1","signal":"TERM"}}`, nil, `{}`},
+			{`signal","params":{"signal":"TERM"}}`, nil, "-32602"},
+			{execReq + `}}`, nil, `"started":true`},
+			{execReq + `}}`, context.DeadlineExceeded, "-32005"},
+			{execReq + `}}`, context.Canceled, "-32006"},
+			{execReq + `}}`, io.ErrUnexpectedEOF, "-32603"},
+		} {
+			backend.execErr = row.err
+			conn, reply, _ := serve(ctx, &backend, row.body)
+			_ = conn.Close()
+
+			if !strings.Contains(reply, row.want) {
+				t.Fatalf("%s(%v): %s want %s", row.body, row.err, reply, row.want)
+			}
+		}
+	})
 }
 
 func TestRouterFramesUnchanged(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	tun := newTun()
-	//nolint:exhaustruct_v5 // fixture
-	conn, _, _ := serve(ctx, &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
+		tun := newTun()
+		//nolint:exhaustruct_v5 // fixture
+		conn, _, _ := serve(ctx, &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
 
-	defer func() { _ = conn.Close() }()
+		defer func() { _ = conn.Close() }()
 
-	_ = conn.SetDeadline(time.Time{})
+		_ = conn.SetDeadline(time.Time{})
 
-	for _, frame := range []shared.Frame{
-		{Channel: shared.Input, Payload: []byte("hi")},
-		{Channel: shared.WindowSize, Payload: []byte(`{"width":80,"height":24}`)},
-		{Channel: shared.EndOfInput, Payload: []byte{byte(shared.Input)}},
-	} {
-		_ = shared.WriteFrame(conn, frame)
+		for _, frame := range []shared.Frame{
+			{Channel: shared.Input, Payload: []byte("hi")},
+			{Channel: shared.WindowSize, Payload: []byte(`{"width":80,"height":24}`)},
+			{Channel: shared.EndOfInput, Payload: []byte{byte(shared.Input)}},
+		} {
+			_ = shared.WriteFrame(conn, frame)
 
-		got := <-tun.in
-		if got.Channel != frame.Channel || !bytes.Equal(got.Payload, frame.Payload) {
-			t.Fatalf("in: %+v != %+v", got, frame)
+			got := <-tun.in
+			if got.Channel != frame.Channel || !bytes.Equal(got.Payload, frame.Payload) {
+				t.Fatalf("in: %+v != %+v", got, frame)
+			}
 		}
-	}
 
-	outFrames := []shared.Frame{
-		{Channel: shared.Output, Payload: []byte("out")},
-		{Channel: shared.ErrorOutput, Payload: []byte("err")},
-		{Channel: shared.Status, Payload: []byte(`{"type":"exit","code":0}`)},
-	}
-	tun.out <- outFrames[0]
-
-	tun.out <- outFrames[1]
-
-	tun.out <- outFrames[2]
-
-	close(tun.out)
-
-	for _, want := range outFrames {
-		got, err := shared.ReadOutput(conn)
-		if err != nil || got.Channel != want.Channel || !bytes.Equal(got.Payload, want.Payload) {
-			t.Fatalf("out: %+v %v != %+v", got, err, want)
+		outFrames := []shared.Frame{
+			{Channel: shared.Output, Payload: []byte("out")},
+			{Channel: shared.ErrorOutput, Payload: []byte("err")},
+			{Channel: shared.Status, Payload: []byte(`{"type":"exit","code":0}`)},
 		}
-	}
+		tun.out <- outFrames[0]
 
-	_, err := shared.ReadOutput(conn)
-	if !errors.Is(err, io.EOF) {
-		t.Fatalf("want EOF, got %v", err)
-	}
+		tun.out <- outFrames[1]
+
+		tun.out <- outFrames[2]
+
+		close(tun.out)
+
+		for _, want := range outFrames {
+			got, err := shared.ReadOutput(conn)
+			if err != nil || got.Channel != want.Channel ||
+				!bytes.Equal(got.Payload, want.Payload) {
+				t.Fatalf("out: %+v %v != %+v", got, err, want)
+			}
+		}
+
+		_, err := shared.ReadOutput(conn)
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("want EOF, got %v", err)
+		}
+	})
 }
 
 func newTun() *fakeTunnel {
@@ -234,9 +240,12 @@ func newTun() *fakeTunnel {
 
 func TestRouterLifecycle(t *testing.T) {
 	t.Parallel()
-	checkLifecycle(t, leavesOp)
-	checkLifecycle(t, "stalls")
-	checkLifecycle(t, "ends")
+
+	synctest.Test(t, func(t *testing.T) {
+		checkLifecycle(t, leavesOp)
+		checkLifecycle(t, "stalls")
+		checkLifecycle(t, "ends")
+	})
 }
 
 //nolint:cyclop // three lifecycle triggers in one helper
