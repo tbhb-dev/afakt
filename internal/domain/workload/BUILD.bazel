@@ -17,6 +17,7 @@ go_library(
         "spec_document.go",
         "spec_resolve.go",
         "state.go",
+        "violations.go",
         "workload.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/workload",
@@ -31,6 +32,7 @@ go_test(
         "lease_test.go",
         "spec_document_test.go",
         "state_internal_test.go",
+        "violations_test.go",
     ],
     embed = [":workload"],
     visibility = [
