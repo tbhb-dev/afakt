@@ -41,11 +41,11 @@ type SecretCreator interface {
 	Create(ctx context.Context, request secrets.NewSecret) (secret.Secret, error)
 }
 
-// RegisterNewSecret adds the route that creates a secret, for the same callers as
-// RegisterSecrets. The end of ctx cancels the open requests. The records that the
-// creator gets have a name and a type, and no project.
+// RegisterNewSecret adds the route that creates a secret in the project, for the same
+// callers as RegisterSecrets. The end of ctx cancels the open requests.
 func RegisterNewSecret(
-	ctx context.Context, mux *http.ServeMux, log *slog.Logger, creator SecretCreator, uid int,
+	ctx context.Context, mux *http.ServeMux, log *slog.Logger, creator SecretCreator,
+	project string, uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	if err != nil {
@@ -60,7 +60,7 @@ func RegisterNewSecret(
 			return 0, nil, err
 		}
 
-		asked.Actor = "uid:" + strconv.Itoa(uid)
+		asked.Actor, asked.Record.ProjectID = "uid:"+strconv.Itoa(uid), project
 
 		// ServeListener's limit is for short requests. The one for reading ends with the body.
 		err = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(newSecretAnswer))
