@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A running command loses its connection
-description: The terminal closes or afakt is killed, and the command keeps running in the workload.
+description: The terminal closes, or afakt fails or is killed, and the command keeps running in the workload.
 x-afakt-id: 01mafncqg5ffavp5d88ppb62v8
 x-afakt-fault-status: draft
 generated:
@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
-  can-cause: [system-disk-full.md]
+  can-cause: [system-disk-full.md, command-input-cut.md]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [Exec]
@@ -25,6 +25,8 @@ x-afakt-code:
     names: [interrupt]
   - file: internal/guest/runtime/tasks_linux.go
     names: [Exec, Signal]
+  - file: internal/guest/rpc/session.go
+    names: [callLimit, operationTimeout, serveStream]
 ---
 
 # A running command loses its connection
@@ -33,7 +35,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 4 | 8, critical | Reproduced | No |
 
-A terminal closes, or something kills `afakt`, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
+A terminal closes, or `afakt` ends for another reason, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
 
 ## Effect
 
@@ -42,10 +44,11 @@ Whoever started the command can't see the rest of its output or its exit status.
 ## Cause
 
 - **The terminal closes, or something kills `afakt` outright.** `exec` passes on only Ctrl-C and `SIGTERM`. `shell` passes on neither from outside the terminal.
-- **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write.
+- **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write. The same happens when the Mac's disk is full, as in `exec ID -- COMMAND > file`.
 - **Ctrl-C on a command that started others.** The signal goes to the first process only.
+- **The command prints a lot after an hour.** The guest gives each call one hour. After that, the output goes on only for as long as `afakt` keeps up with it. Otherwise the guest closes the connection. `run` connects again, but `exec` and `shell` don't.
 
-Probability is 4 because people close terminals all the time. Reproduced with the real guest code. The Ctrl-C case comes from reading the code.
+Probability is 4 because people close terminals all the time. Reproduced with the real guest code, and at `00763aa28` with real workloads for `| head`, a full disk, and Ctrl-C. A command that printed a line every 10 seconds still gave its whole output and its status after 67 minutes. That a lot of output ends the connection comes from reading the code.
 
 ## Prevention
 
@@ -53,7 +56,7 @@ Probability is 4 because people close terminals all the time. Reproduced with th
 
 ## Detection
 
-None.
+Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. When the guest closes the connection, it returns 1 with `the output stream ended early`. Both errors leave out that the command still runs. After Ctrl-C, `exec` says so. If something killed `afakt`, there's no message.
 
 ## Handling
 
@@ -63,7 +66,13 @@ Nothing. The command keeps running.
 
 ### What to do
 
-Run `afakt workload exec --local ID -- ps` to find the process, then end it the same way with `kill`. For long work, write the output to a file in `/workspace`.
+Run `afakt workload exec --local ID -- ps` to find the process, then end it the same way with `kill`. For long work, write the output and the status to files in `/workspace`, and read them with another `exec`:
+
+```sh
+afakt workload exec --local "$id" -- sh -c 'make > /workspace/log 2>&1; echo $? > /workspace/status'
+```
+
+Before you start a command again, check with `ps` that the first one has ended.
 
 ### Not built yet
 
