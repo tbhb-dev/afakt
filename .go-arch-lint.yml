@@ -78,6 +78,9 @@ components:
   cmd_apigen: {in: cmd/apigen}
   faultgen: {in: internal/cmd/faultgen/faultgen}
   cmd_faultgen: {in: cmd/faultgen}
+  vulnscan: {in: internal/cmd/vulnscan/vulnscan}
+  cmd_vulnscan: {in: cmd/vulnscan}
+  vulnscan_e2e: {in: test/e2e/vulnscan}
   api: {in: api/**}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
@@ -419,6 +422,9 @@ deps:
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
+  vulnscan: {mayDependOn: [vulnscan]}
+  cmd_vulnscan: {mayDependOn: [vulnscan]}
+  vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
                         cmdutil, s_program, s_testkit]}

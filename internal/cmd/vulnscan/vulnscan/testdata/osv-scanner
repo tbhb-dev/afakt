@@ -1,0 +1,58 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Stands in for osv-scanner. FAULT says what goes wrong, and "finding" is a
+# vulnerability in the root pnpm-lock.yaml.
+set -eu
+
+wrong() {
+  echo "wrong $1"
+  exit 127
+}
+
+[ "$1 $2 $3" = "scan source --config" ] || wrong command
+[ "$(cat "$4")" = "ScanGoModVersion = true" ] || wrong configuration
+shift 4
+[ "$1 $2 $3 $4 $5 $6 $7" = "--no-call-analysis=all --all-packages --verbosity error --format json --output-file" ] ||
+  wrong options
+report=$8
+shift 8
+
+status=0
+case $FAULT in
+  hang)
+    : >started
+    exec sleep 600
+    ;;
+  finding | message-finding | unlisted) status=1 ;;
+  127 | 128) status=$FAULT ;;
+esac
+
+case $FAULT in
+  message* | 127 | 128) echo "a source failed" >&2 ;;
+esac
+
+group='{"aliases":["CVE-2026-145165","GHSA-42h4-gpjh-8xhf"]}'
+separator=
+{
+  printf '{"results":['
+  while [ $# -gt 0 ]; do
+    [ "$1" = --lockfile ] || wrong "lock files"
+    file=$2
+    shift 2
+    groups=
+    case $FAULT:$file in
+      missing:"$PWD/uv.lock") continue ;;
+      *finding:"$PWD/pnpm-lock.yaml") groups=$group ;;
+    esac
+    packages='{"package":{"name":"minimist","version":"1.2.8","ecosystem":"npm"}},{"package":{"name":"domutils","version":"3.2.2","ecosystem":"npm"},"groups":['$groups']}'
+    case $FAULT:$file in
+      empty:"$PWD/uv.lock") packages= ;;
+    esac
+    printf '%s{"source":{"path":"%s"},"packages":[%s]}' "$separator" "$file" "$packages"
+    separator=,
+  done
+  [ "$FAULT" = broken ] || printf ']}'
+} >"$report"
+exit "$status"
