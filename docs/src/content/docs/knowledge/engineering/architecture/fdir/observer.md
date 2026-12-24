@@ -38,7 +38,7 @@ A laptop that sleeps does the same. If it can't say how long it sleeps, someone 
 
 ## Its alarm
 
-The observer sends its alarm by itself, because it can't reach the server. How it's delivered belongs to alarm management, which has no design yet. An agent can do little for a computer that's off, so the first version of the observer doesn't start one.
+The observer sends its alarm by itself, because it can't reach the server. [Alarm delivery](../alarms/delivery.md) describes how. An agent can do little for a computer that's off, so the first version of the observer doesn't start one.
 
 ## Who watches the observer
 

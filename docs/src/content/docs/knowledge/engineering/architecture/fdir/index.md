@@ -32,7 +32,7 @@ These pages describe how afakt handles [faults](../../faults/index.md) while it 
 - **[Safe mode](responses.md#safe-mode) stops all new work.** afakt can start it by itself, but only a person can end it.
 - **The [watchdog](watchdog.md) watches the server itself.** It's a separate program, `afakt-watchdog`, that notices when the server hangs.
 - **The [observer](observer.md) watches the server's computer** from another one. It's a program too, `afakt-observer`.
-- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent first, and then to a person. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to alarm management, which has no design yet.
+- **When afakt can't fix the fault, an alarm calls for help.** It goes to an agent first, and then to a person. These pages say only when the fault manager raises one. What an alarm looks like, its urgency, and how it reaches someone belong to [alarm management](../alarms/index.md).
 
 ## An example
 
