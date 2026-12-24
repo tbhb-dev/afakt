@@ -57,6 +57,10 @@ jobs:
           .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64 \
             --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
+          # The supervisor tests boot the image that people boot.
+          pin=$(grep -- '-arm64@' internal/adapter/outbound/vmimage/images.txt)
+          layer=$(crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
+          crane blob "${pin%@*}@$layer" >"$RUNNER_TEMP/vz-inputs/pinned.tar"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
           PATH=$openssl:$PATH .github/release/sign-test-vm-base.sh sign \

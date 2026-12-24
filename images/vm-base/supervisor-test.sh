@@ -76,10 +76,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Fill a folder with all that a workload boots from.
+# Fill a folder with all that a workload boots from. The VM image is the pinned
+# one, which people boot too.
 prepare() {
   local digest
-  tar -C "$1" -xf "$inputs/arm64.tar"
+  tar -C "$1" -xf "$inputs/pinned.tar"
   (cd "$1" && shasum -a 256 -c SHA256SUMS)
   cp "$inputs/workspace.ext4" "$1/workspace.ext4"
   cp -R "$inputs/oci" "$1/oci"
