@@ -32,7 +32,7 @@ afakt workload view --local [--show-command] [--json | --plain | --format FORMAT
 
 ## Description
 
-Shows what this Mac knows about one workload, without asking the virtual machine. It doesn't change anything, doesn't start or stop anything, and doesn't wait for a workload to boot.
+Shows what this Mac knows about one workload, without asking the virtual machine. It changes nothing, starts and stops nothing, and doesn't wait for a workload to boot.
 
 It shows these fields:
 

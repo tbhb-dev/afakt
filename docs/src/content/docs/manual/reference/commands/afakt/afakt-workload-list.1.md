@@ -32,7 +32,7 @@ afakt workload list --local [-q] [--limit N] [--json | --plain | --format FORMAT
 
 ## Description
 
-Lists the local workloads, newest first. It doesn't change anything, doesn't start or stop anything, and doesn't wait for a workload to boot.
+Lists the local workloads, newest first. It changes nothing, starts and stops nothing, and doesn't wait for a workload to boot.
 
 The table has these columns:
 

@@ -32,7 +32,7 @@ afakt workload run --local [--rm] -- COMMAND [ARG...]
 
 ## Description
 
-Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, what the command prints on standard output and standard error goes separately to those of `run`.
+Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, with standard output and standard error separate.
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of each download there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them.
 
@@ -42,13 +42,13 @@ The command reads an empty input, and it has no terminal. `run` has no `-i` or `
 
 ### Interrupts and disconnects
 
-A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the [supervisor](afakt-workload.1.md#description) stops the command as after a disconnect. With `--rm`, the second signal deletes the workload at once.
+A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the [supervisor](afakt-workload.1.md#description) stops the command as after a disconnect. With `--rm`, the supervisor then deletes the workload.
 
 The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does.
 
 A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the virtual machine boots stops `run`, which then deletes the workload, with or without `--rm`. A `run` under `nohup` ignores `SIGHUP`.
 
-If `run` is gone before the command ends, the supervisor stops the command. That happens when you close the terminal, when `afakt` is killed, or when the connection to it drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
+If `run` is gone before the command ends, the supervisor stops the command. That happens when you close the terminal, when `afakt` is killed, or when the connection to it drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
 
 ## Arguments
 
@@ -74,7 +74,7 @@ If `run` is gone before the command ends, the supervisor stops the command. That
 : `afakt` failed, such as when the workload didn't start, someone deleted it, or the command line is wrong.
 
 `126`
-: The command can't run.
+: The command exists but can't run.
 
 `127`
 : The command isn't found.
