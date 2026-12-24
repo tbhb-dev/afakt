@@ -123,6 +123,31 @@ func unlock(locks ...*files.Lock) error {
 	return err
 }
 
+// A lock keeps describing its file after another one has taken its path.
+func TestLockStat(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "owner")
+	create(t, path)
+
+	lock := expect(t, path, files.Shared, nil)
+	if lock == nil {
+		return // Unreachable after expect.
+	}
+
+	err := os.Rename(path, path+".old")
+	create(t, path)
+
+	locked, statErr := lock.Stat()
+	old, oldErr := os.Stat(path + ".old")
+	current, currentErr := os.Stat(path)
+
+	err = errors.Join(err, statErr, oldErr, currentErr, unlock(lock))
+	if err != nil || !os.SameFile(locked, old) || os.SameFile(locked, current) {
+		t.Errorf("the lock describes %v: %v", locked, err)
+	}
+}
+
 func TestCreateReportsAFailure(t *testing.T) {
 	t.Parallel()
 
