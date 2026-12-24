@@ -8,7 +8,6 @@
 9 deploy/compose/server/README.md
 14 deploy/worker/README.md
 41 design/docs/research/data-table-engines.mdx
-3 docs/src/constraints/macos-unix-socket-path.yaml
 1 docs/src/content/docs/knowledge/design/rules/ux-cli-human.md
 2 docs/src/content/docs/knowledge/engineering/architecture/secrets/access.md
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/exposure.md
@@ -102,19 +101,4 @@
 1 docs/src/needs/asked-only-when-needed.yaml
 1 docs/src/needs/say-it-and-get-it-built.yaml
 2 docs/src/needs/unattended-without-risk.yaml
-4 docs/src/requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml
-1 docs/src/requirements/ended-workload-files.yaml
-1 docs/src/requirements/no-credentials.yaml
-5 docs/src/requirements/supervisor/bounded-data-memory.yaml
-1 docs/src/requirements/supervisor/command-limit.yaml
-1 docs/src/requirements/supervisor/confined-reader.yaml
-2 docs/src/requirements/supervisor/control-key.yaml
-4 docs/src/requirements/supervisor/control-socket-path.yaml
-2 docs/src/requirements/supervisor/create-keeps-running.yaml
-5 docs/src/requirements/supervisor/exec-disconnect.yaml
-1 docs/src/requirements/supervisor/no-computer-files.yaml
-1 docs/src/requirements/supervisor/own-machine.yaml
-1 docs/src/requirements/supervisor/paused-workload.yaml
-2 docs/src/requirements/supervisor/shutdown-writes.yaml
-1 docs/src/requirements/supervisor/workload-fixed-size.yaml
 2 third_party/README.md
