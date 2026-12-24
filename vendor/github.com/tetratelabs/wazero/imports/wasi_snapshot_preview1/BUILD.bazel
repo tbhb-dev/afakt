@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "wasi_snapshot_preview1",
+    srcs = [
+        "args.go",
+        "clock.go",
+        "environ.go",
+        "fs.go",
+        "poll.go",
+        "proc.go",
+        "random.go",
+        "sched.go",
+        "sock.go",
+        "wasi.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero",
+        "//vendor/github.com/tetratelabs/wazero/api",
+        "//vendor/github.com/tetratelabs/wazero/experimental/sys",
+        "//vendor/github.com/tetratelabs/wazero/internal/fsapi",
+        "//vendor/github.com/tetratelabs/wazero/internal/sock",
+        "//vendor/github.com/tetratelabs/wazero/internal/sys",
+        "//vendor/github.com/tetratelabs/wazero/internal/sysfs",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasip1",
+        "//vendor/github.com/tetratelabs/wazero/internal/wasm",
+        "//vendor/github.com/tetratelabs/wazero/sys",
+    ],
+)

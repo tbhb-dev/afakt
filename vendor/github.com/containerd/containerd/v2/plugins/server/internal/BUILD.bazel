@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "listen_unix.go",
+        "listen_windows.go",
+        "serve.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/server/internal",
+    importpath = "github.com/containerd/containerd/v2/plugins/server/internal",
+    visibility = ["//vendor/github.com/containerd/containerd/v2/plugins/server:__subpackages__"],
+    deps = [
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/ttrpc",
+    ],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "backend",
+    srcs = [
+        "abi.go",
+        "backend.go",
+        "compiler.go",
+        "compiler_lower.go",
+        "go_call.go",
+        "machine.go",
+        "vdef.go",
+    ],
+    importpath = "github.com/tetratelabs/wazero/internal/engine/wazevo/backend",
+    visibility = ["//vendor/github.com/tetratelabs/wazero:__subpackages__"],
+    deps = [
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/backend/regalloc",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/ssa",
+        "//vendor/github.com/tetratelabs/wazero/internal/engine/wazevo/wazevoapi",
+    ],
+)

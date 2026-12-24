@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "etwlogrus",
+    srcs = [
+        "hook.go",
+        "opts.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/go-winio/pkg/etwlogrus",
+    importpath = "github.com/Microsoft/go-winio/pkg/etwlogrus",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/etw",
+            "//vendor/github.com/sirupsen/logrus",
+        ],
+        "//conditions:default": [],
+    }),
+)

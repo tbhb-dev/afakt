@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/opencontainers/go-digest"
+
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
@@ -54,9 +56,12 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 		return "", errors.Join(err)
 	}
 
-	desc, err := p.resolve(ctx)
-	if err != nil {
-		return "", err
+	desc, ok := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
+	if !ok {
+		desc, err = p.resolve(ctx)
+		if err != nil {
+			return "", err
+		}
 	}
 
 	if desc.MediaType == ocispec.MediaTypeImageIndex || desc.MediaType == dockerList {
@@ -76,6 +81,56 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 	}
 
 	return desc.Digest.String(), writeIndex(layout, desc)
+}
+
+// cachedDescriptor returns the verified descriptor of a cached manifest or
+// index when ref names a sha256 digest, so a cached digest pull needs no network.
+func (p *pull) cachedDescriptor(ctx context.Context, ref string) (ocispec.Descriptor, bool) {
+	var desc ocispec.Descriptor
+
+	if !validDigest.MatchString(ref) {
+		return desc, false
+	}
+
+	entry := Cache{Dir: p.Cache}.entry(ref)
+
+	info, err := os.Stat(entry)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > manifestLimit ||
+		verify(ctx, entry, Blob{Digest: ref, Size: info.Size()}) != nil {
+		return desc, false
+	}
+
+	desc.Digest, desc.Size = digest.Digest(ref), info.Size()
+	desc.MediaType = cachedMediaType(entry, desc)
+
+	if desc.MediaType == "" {
+		return ocispec.Descriptor{}, false //nolint:exhaustruct_v5 // Zero means uncached.
+	}
+
+	return desc, true
+}
+
+func cachedMediaType(entry string, desc ocispec.Descriptor) string {
+	var doc struct {
+		MediaType string               `json:"mediaType"`
+		Manifests []ocispec.Descriptor `json:"manifests"`
+		Layers    []ocispec.Descriptor `json:"layers"`
+	}
+
+	if decode(entry, desc, &doc) != nil {
+		return ""
+	}
+
+	switch {
+	case doc.MediaType != "":
+		return doc.MediaType
+	case len(doc.Manifests) > 0:
+		return ocispec.MediaTypeImageIndex
+	case len(doc.Layers) > 0:
+		return ocispec.MediaTypeImageManifest
+	}
+
+	return ""
 }
 
 // writeIndex makes the folder at layout an OCI layout that holds one image.

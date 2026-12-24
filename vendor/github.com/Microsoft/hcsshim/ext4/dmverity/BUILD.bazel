@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dmverity",
+    srcs = ["dmverity.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/ext4/dmverity",
+    importpath = "github.com/Microsoft/hcsshim/ext4/dmverity",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/Microsoft/hcsshim/ext4/internal/compactext4",
+        "//vendor/github.com/Microsoft/hcsshim/internal/memory",
+        "//vendor/github.com/pkg/errors",
+    ],
+)

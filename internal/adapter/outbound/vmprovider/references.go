@@ -1,12 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider
+
+import (
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/distribution/reference"
+)
 
 // The rules that say which image a name stands for. They touch neither a
 // registry nor a VM.
 
 const publicImages = "ghcr.io/tbhb-dev/afakt"
+
+var errImageRef = errors.New("invalid image reference")
+
+// NormalizeImage turns a Docker-style image reference into a canonical registry
+// reference with a tag or digest. The error never repeats raw.
+func NormalizeImage(raw string) (string, error) {
+	ref, err := reference.ParseDockerRef(raw)
+	if err != nil {
+		return "", fmt.Errorf("%w; e.g. debian:stable: %w", errImageRef, os.ErrInvalid)
+	}
+
+	return ref.String(), nil
+}
 
 // vmReference names the newest published VM archive for arch.
 func vmReference(prefix, arch string) string { return prefix + "-vm-base-" + arch + ":latest" }

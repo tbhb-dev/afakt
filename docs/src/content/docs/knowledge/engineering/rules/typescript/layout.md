@@ -6,7 +6,7 @@ title: TypeScript layout and build standard
 description: Give each TypeScript project a clear boundary and repeatable builds under Bazel.
 status: active
 owner: tools
-updated: "2026-12-23"
+updated: "2026-12-24"
 generated:
   - role: generated
     harness: codex:0.171.0
@@ -54,7 +54,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](../standards.md)
+- [Standard for writing standards](../../../../../../rules/engineering/standards.yaml)
 - [TypeScript standard](index.md)
 - [Bazel standard](../bazel.md)
 - [Dependencies standard](../dependencies.md)

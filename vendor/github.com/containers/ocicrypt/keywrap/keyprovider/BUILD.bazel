@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "keyprovider",
+    srcs = ["keyprovider.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containers/ocicrypt/keywrap/keyprovider",
+    importpath = "github.com/containers/ocicrypt/keywrap/keyprovider",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containers/ocicrypt/config",
+        "//vendor/github.com/containers/ocicrypt/config/keyprovider-config",
+        "//vendor/github.com/containers/ocicrypt/keywrap",
+        "//vendor/github.com/containers/ocicrypt/utils",
+        "//vendor/github.com/containers/ocicrypt/utils/keyprovider",
+        "//vendor/github.com/sirupsen/logrus",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/credentials",
+    ],
+)

@@ -6,7 +6,7 @@ title: Review severity and finding ids
 description: Severity ratings, evidence requirements, and finding ids for review reports.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-24"
 ---
 
 # Review severity and finding ids
@@ -70,4 +70,4 @@ No other exceptions apply.
 
 ## Related
 
-[Repository standards](standards.md)
+[Repository standards](../../../../../rules/engineering/standards.yaml)

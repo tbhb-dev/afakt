@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "utils",
+    srcs = [
+        "losetup.go",
+        "test_util.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/go-dmverity/pkg/utils",
+    importpath = "github.com/containerd/go-dmverity/pkg/utils",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/golang.org/x/sys/unix",
+    ],
+)

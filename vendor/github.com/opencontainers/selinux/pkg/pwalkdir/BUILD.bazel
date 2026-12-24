@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pwalkdir",
+    srcs = ["pwalkdir.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/opencontainers/selinux/pkg/pwalkdir",
+    importpath = "github.com/opencontainers/selinux/pkg/pwalkdir",
+    visibility = ["//visibility:public"],
+)

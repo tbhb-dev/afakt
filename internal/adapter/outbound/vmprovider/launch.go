@@ -21,6 +21,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // provision readies dir for a new supervisor. The caller holds the owner lock.
@@ -99,6 +100,10 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	image, err := cache.Image(
 		ctx, filepath.Join(ready.Assets, "oci"), runtime.GOARCH, digest.Digest(sum),
 	)
+	if err == nil {
+		err = checkImageConfig(image)
+	}
+
 	if err != nil {
 		return fmt.Errorf("image %s: %w", ready.Spec.ImageRef, err)
 	}
@@ -113,6 +118,20 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	}
 
 	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
+}
+
+// checkImageConfig refuses image settings that the current guest can't apply,
+// so none is ignored silently.
+func checkImageConfig(image imagedisk.Image) error {
+	if len(image.Entrypoint) > 0 {
+		return fmt.Errorf("ENTRYPOINT unsupported; omit --image: %w", workload.ErrUnsupported)
+	}
+
+	if image.User != "" && image.User != "1000" && image.User != "1000:1000" {
+		return fmt.Errorf("USER %q unsupported; use 1000: %w", image.User, workload.ErrUnsupported)
+	}
+
+	return nil
 }
 
 // recordUses says what the workload in dir uses of the cache: the VM image that

@@ -54,6 +54,9 @@ try {
     assert.deepEqual(await ids(), want)
     assert.equal(await search.getByRole("status").textContent(), `${want.length} rules`)
   }
+  await topic.selectOption({ label: "Standards" })
+  assert.deepEqual(await ids(), [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `standards-00${n}`))
+  await topic.selectOption({ label: "Shell" })
   await level.selectOption("must")
   assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
   await level.selectOption("should")
@@ -82,7 +85,7 @@ try {
   await search.waitFor()
   assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
   // Same-document history changes also restore controls.
-  await page.evaluate(() => history.pushState(null, "", "?level=should"))
+  await page.evaluate(() => history.pushState(null, "", "?topic=shell&level=should"))
   await page.evaluate(() => history.pushState(null, "", "?level=must"))
   await page.goBack()
   assert.deepEqual(await ids(), shell(1, 8))

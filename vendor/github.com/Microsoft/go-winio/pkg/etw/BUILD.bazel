@@ -1,0 +1,48 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "etw",
+    srcs = [
+        "doc.go",
+        "eventdata.go",
+        "eventdatadescriptor.go",
+        "eventdescriptor.go",
+        "eventmetadata.go",
+        "eventopt.go",
+        "fieldopt.go",
+        "level_string.go",
+        "newprovider.go",
+        "newprovider_unsupported.go",
+        "opcode_string.go",
+        "provider.go",
+        "providerglobal.go",
+        "ptr64_32.go",
+        "ptr64_64.go",
+        "syscall.go",
+        "wrapper_32.go",
+        "wrapper_64.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/go-winio/pkg/etw",
+    importpath = "github.com/Microsoft/go-winio/pkg/etw",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows_386": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "@rules_go//go/platform:windows_amd64": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "@rules_go//go/platform:windows_arm": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "@rules_go//go/platform:windows_arm64": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

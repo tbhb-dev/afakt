@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+- name: allows such as
+  rule: ../OxfordComma.yml
+  input: The images contain programs under the GPL, such as bash and Git.
+  want: ''
+
+- name: allows the capitalized example opener
+  rule: ../OxfordComma.yml
+  input: The images contain programs under the GPL, Such as bash and Git.
+  want: ''
+
+- name: allows a qualification with two alternatives
+  rule: ../OxfordComma.yml
+  input: The test fails for a made-up key, alone or in place of a checksum.
+  want: ''
+
+- name: flags a fragment with a missing comma
+  rule: ../OxfordComma.yml
+  input: Apples, pears or bananas
+  contains: afakt.OxfordComma
+
+- name: flags a list with an auxiliary verb after it
+  rule: ../OxfordComma.yml
+  input: Cats, dogs or birds have owners.
+  contains: afakt.OxfordComma
+
+- name: flags a missing comma after a multiword item
+  rule: ../OxfordComma.yml
+  input: Bring tape, spare batteries and a flashlight.
+  contains: afakt.OxfordComma
+
+- name: flags a three-item list within an example
+  rule: ../OxfordComma.yml
+  input: The box contains fruit, such as apples, pears or bananas.
+  contains: afakt.OxfordComma

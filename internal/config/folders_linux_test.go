@@ -54,8 +54,10 @@ func TestLinuxFolders(t *testing.T) {
 		Cache: "/home/user/.cache/afakt", Store: "",
 		Runtime: "/home/user/.local/state/afakt/run", RuntimeFallback: true,
 	}
-	if got := loadLinux(t, env).Folders; got != want {
-		t.Errorf("relative paths: got %+v, want %+v", got, want)
+
+	cfg := loadLinux(t, env)
+	if cfg.Folders != want || cfg.Server.Socket != "" {
+		t.Errorf("relative paths: got %+v, want %+v without a socket", cfg, want)
 	}
 
 	env["XDG_DATA_HOME"], env["XDG_STATE_HOME"] = "/data", "/state"
