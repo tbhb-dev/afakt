@@ -6,15 +6,15 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  at: "2026-12-24T10:29:03Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
       model: anthropic:claude-sonnet-5-6
       effort: high
       surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      session: sha-256-64:07381561a393219c
+      at: "2026-12-24T10:29:03Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 ---
@@ -272,7 +272,9 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 | What | Limit |
 | --- | --- |
-| Open connections of a workload | 64 streams on the guest connection, of 144 in total (proposed) |
+| Open connections of a workload | 64 streams on the guest connection, of 144 in total. The guest resets any more at once |
+| New connections of a workload | 64 in any second, counted over the second before each one. Those that the host refuses or that fail count too. The guest resets any more at once |
+| TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
 | Data in flight for each stream | 64 KiB |
 | Connections to the LLM gateway | 16 of the 64 streams |
@@ -284,7 +286,9 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 **The limits for the whole guest connection apply here too.** [VM control API](vm-control-api.md#limits) has them, such as the number of frames per second. If a guest goes over one, the whole guest connection closes, and not only one stream.
 
-**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams are enough. When those are in use, new connections wait in the guest agent (proposed).
+**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams, or 64 new connections a second, are enough. A connection over either limit doesn't wait, because a program that hangs is worse than one that fails.
+
+**The limit on new connections protects the guest connection.** For each one that the guest passes on, the host counts a frame, and it ends the guest connection at 512 of them in a second. IPv4 and IPv6 share the limit.
 
 **A large download** ran at 575 MiB/s with `CONNECT` in a test on macOS. Without afakt's requests, the speed was 642 MiB/s. That was before the split into proxy and supervisor. [Supervision](supervision.md) has the cost of the split.
 
@@ -346,5 +350,4 @@ The first step (planned):
 
 - **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
-- **What happens after 64 open connections?** Recommendation: new ones wait for up to 10 seconds and then fail. Test the number with a browser and with package managers.
 - **Which resolver does the server get later?** Recommendation: run [Unbound](https://nlnetlabs.nl/projects/unbound/about/) beside the server, because it checks DNSSEC signatures. A small resolver inside the server would be simpler, but it would have to trust the one that it asks.
