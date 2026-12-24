@@ -353,7 +353,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
-  s_program: {mayDependOn: [s_files, s_program]}
+  s_program: {mayDependOn: [s_files, s_process, s_program]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
