@@ -10,7 +10,6 @@ go_library(
     name = "port",
     srcs = [
         "doc.go",
-        "images.go",
         "llmprofiles.go",
         "modellink.go",
         "modelprovider.go",
