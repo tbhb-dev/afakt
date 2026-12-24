@@ -16,6 +16,16 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/control/control.go
     names: [Accept, Authenticate]
+x-afakt-values:
+  - text: 32 random bytes
+    file: internal/adapter/control/control.go
+    code: "KeySize = 32"
+  - text: one second
+    file: internal/adapter/control/control.go
+    code: "conn.SetReadDeadline(time.Now().Add(time.Second))"
+  - text: 64 connections
+    file: internal/adapter/control/control.go
+    code: "pendingLimit = 64"
 x-afakt-requirements:
   - id: refuses-wrong-key
     text: The supervisor closes a connection that doesn't send the right key.

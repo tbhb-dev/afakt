@@ -16,6 +16,10 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [acceptGuest, bootLimit]
+x-afakt-values:
+  - text: one minute
+    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    code: "bootLimit = time.Minute"
 x-afakt-requirements:
   - id: closes-after-first
     text: The supervisor closes the guest port when it accepts the first connection.
@@ -45,7 +49,7 @@ x-afakt-requirements:
 
 ## How it works
 
-The guest connects to the supervisor once for each boot. The supervisor closes the port before it reads from that connection. It doesn't see later attempts. If no guest connects within a minute, the supervisor closes the port and the boot fails.
+The guest connects to the supervisor once for each boot. The supervisor closes the port before it reads from that connection. It doesn't see later attempts. If no guest connects within one minute, the supervisor closes the port and the boot fails.
 
 ## Requirements
 
