@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pathdriver",
+    srcs = ["path_driver.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/continuity/pathdriver",
+    importpath = "github.com/containerd/continuity/pathdriver",
+    visibility = ["//visibility:public"],
+)

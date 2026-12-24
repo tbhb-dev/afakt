@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "runtime",
+    srcs = ["plugin.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/cri/runtime",
+    importpath = "github.com/containerd/containerd/v2/plugins/cri/runtime",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/config",
+        "//vendor/github.com/containerd/containerd/v2/internal/cri/constants",
+        "//vendor/github.com/containerd/containerd/v2/pkg/oci",
+        "//vendor/github.com/containerd/containerd/v2/plugins",
+        "//vendor/github.com/containerd/containerd/v2/plugins/services/warning",
+        "//vendor/github.com/containerd/containerd/v2/version",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/platforms",
+        "//vendor/github.com/containerd/plugin",
+        "//vendor/github.com/containerd/plugin/registry",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/k8s.io/klog/v2:klog",
+    ],
+)

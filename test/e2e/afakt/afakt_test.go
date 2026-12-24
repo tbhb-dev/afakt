@@ -9,7 +9,6 @@ import (
 	"cmp"
 	"context"
 	"embed"
-	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -36,6 +35,19 @@ func TestScripts(t *testing.T) {
 	t.Parallel()
 
 	params, binary := testkit.CommandScripts(t, "afakt", os.Getenv("AFAKT_TEST_BINARY"), scripts)
+
+	if runtime.GOOS != "windows" {
+		// A socket's path has a limit, and Bazel's own folder is too long for it.
+		root, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { _ = os.RemoveAll(root) })
+
+		params.WorkdirRoot = root
+	}
+
 	params.Setup = func(env *testscript.Env) error {
 		env.Setenv("AFAKT_NO_USER_CONFIG", "true")
 
@@ -80,8 +92,8 @@ func scriptService(script *testscript.TestScript) *serviceProcess {
 type serviceProcess struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
-	logs   io.Reader
-	stderr bytes.Buffer
+	ended  <-chan error // Gets the result of reading the rest of the log.
+	stderr *bytes.Buffer
 }
 
 func (s *serviceProcess) kill() {
@@ -116,7 +128,7 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 	const shutdownTimeout = 12 * time.Second
 
 	timer := time.AfterFunc(shutdownTimeout, s.cancel)
-	_, readErr := io.Copy(io.Discard, s.logs)
+	readErr := <-s.ended
 	waitErr := s.cmd.Wait()
 	timedOut := !timer.Stop()
 
@@ -152,7 +164,7 @@ func (s *serviceProcess) start(
 	cmd.Dir = script.MkAbs(".")
 	cmd.Env = []string{
 		"AFAKT_CONFIG=" + script.Getenv("AFAKT_CONFIG"),
-		// On a Mac, the server keeps its database under HOME.
+		// On a Mac, the server keeps its database and socket under HOME.
 		"HOME=" + script.MkAbs("home"),
 	}
 
@@ -168,33 +180,24 @@ func (s *serviceProcess) start(
 		script.Fatalf("start: %v", err)
 	}
 
-	s.cmd, s.cancel = cmd, cancel
+	s.cmd, s.cancel, s.stderr = cmd, cancel, new(bytes.Buffer)
 
-	s.stderr.Reset()
-	s.logs = io.TeeReader(logs, &s.stderr)
-	checkHealth(ctx, script, args[0], s.logs)
+	entry, ended, err := testkit.AwaitTCP(io.TeeReader(logs, s.stderr))
+	if err != nil {
+		script.Fatalf("%s startup: %v", args[0], err)
+	}
+
+	s.ended = ended
+
+	checkHealth(ctx, script, args[0], entry)
 }
 
 func checkHealth(
 	ctx context.Context,
 	script *testscript.TestScript,
 	service string,
-	logs io.Reader,
+	entry testkit.ServiceLog,
 ) {
-	var entry struct {
-		Service string `json:"service"`
-		Source  string `json:"source"`
-		Address string `json:"address"`
-	}
-
-	decoder := json.NewDecoder(logs)
-	for entry.Address == "" {
-		err := decoder.Decode(&entry)
-		if err != nil {
-			script.Fatalf("%s startup: %v", service, err)
-		}
-	}
-
 	if entry.Service != service || entry.Source != "--port" {
 		script.Fatalf("unexpected config %+v", entry)
 	}

@@ -22,7 +22,7 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: The only network devices in the workload are `lo` and `dummy0`, which lead to no other computer.
+    shows: The only network devices in the workload are `lo` and one of the kernel's `dummy` type. Neither leads to another computer.
   no-way-out:
     method: test
     level: whole

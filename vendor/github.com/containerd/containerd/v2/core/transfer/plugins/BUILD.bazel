@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plugins",
+    srcs = ["plugins.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/transfer/plugins",
+    importpath = "github.com/containerd/containerd/v2/core/transfer/plugins",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+    ],
+)

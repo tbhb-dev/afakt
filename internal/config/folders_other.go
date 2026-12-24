@@ -6,5 +6,3 @@
 package config
 
 const linuxFolders = false
-
-func checkSocket(string) error { return nil }

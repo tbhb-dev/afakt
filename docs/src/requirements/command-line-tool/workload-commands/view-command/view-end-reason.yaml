@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: "`view` tells apart a stop on request, a guest that shut down, and a supervisor that crashed, and shows when each one ended."
+  memory-used-up:
+    method: test
+    level: whole
+    shows: After the main command has used up the memory, `view` gives that as the reason.

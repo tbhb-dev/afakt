@@ -1,0 +1,41 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "windows",
+    srcs = [
+        "block_cimfs.go",
+        "cimfs.go",
+        "common.go",
+        "windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/snapshots/windows",
+    importpath = "github.com/containerd/containerd/v2/plugins/snapshots/windows",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/fs",
+            "//vendor/github.com/Microsoft/go-winio/pkg/security",
+            "//vendor/github.com/Microsoft/go-winio/vhd",
+            "//vendor/github.com/Microsoft/hcsshim",
+            "//vendor/github.com/Microsoft/hcsshim/computestorage",
+            "//vendor/github.com/Microsoft/hcsshim/pkg/cimfs",
+            "//vendor/github.com/Microsoft/hcsshim/pkg/ociwclayer",
+            "//vendor/github.com/Microsoft/hcsshim/pkg/ociwclayer/cim",
+            "//vendor/github.com/containerd/containerd/v2/core/mount",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+            "//vendor/github.com/containerd/containerd/v2/core/snapshots/storage",
+            "//vendor/github.com/containerd/containerd/v2/internal/kmutex",
+            "//vendor/github.com/containerd/containerd/v2/plugins",
+            "//vendor/github.com/containerd/continuity/fs",
+            "//vendor/github.com/containerd/errdefs",
+            "//vendor/github.com/containerd/log",
+            "//vendor/github.com/containerd/platforms",
+            "//vendor/github.com/containerd/plugin",
+            "//vendor/github.com/containerd/plugin/registry",
+            "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

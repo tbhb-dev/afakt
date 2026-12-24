@@ -116,7 +116,7 @@ A `must` rule requires compliance unless an exception here allows a departure. A
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
 - [Naming standard](naming.md)
 - [Time standard](time.md)
 - [Security standard](security.md)

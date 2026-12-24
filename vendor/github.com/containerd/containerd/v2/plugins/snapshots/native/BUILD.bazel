@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "native",
+    srcs = [
+        "native.go",
+        "native_default.go",
+        "native_freebsd.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/plugins/snapshots/native",
+    importpath = "github.com/containerd/containerd/v2/plugins/snapshots/native",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/mount",
+        "//vendor/github.com/containerd/containerd/v2/core/snapshots",
+        "//vendor/github.com/containerd/containerd/v2/core/snapshots/storage",
+        "//vendor/github.com/containerd/continuity/fs",
+        "//vendor/github.com/containerd/log",
+    ],
+)
