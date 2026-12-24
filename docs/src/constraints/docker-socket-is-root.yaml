@@ -7,7 +7,7 @@ x-afakt-id: 01majv3faxf5jss1yccqemzb2d
 x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: Docker
-  fact: allows everyone with access to its socket to act as root
+  fact: allows everyone with access to its socket to act as root, unless it runs without root itself
 x-afakt-consequence: A program with access can change every file of the system that Docker runs on. In a test, one wrote to `/etc` there.
 x-afakt-platforms:
   - macOS

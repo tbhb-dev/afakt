@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,17 +25,17 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-const guestPort = 29173 // The port that the published guest dials.
+const guestPort = 29173 // The port that the guest dials.
 
 var errCall = errors.New("the guest refused")
 
 type guest struct {
 	session rpc.Session
-	layout  string // The OCI image layout that the guest pulls from.
+	images  guestImages
 }
 
 // connect waits for the guest to dial in and answer its first call.
-func connect(t *testing.T, listener net.Listener, images published) guest {
+func connect(t *testing.T, listener net.Listener, images guestImages) guest {
 	t.Helper()
 
 	unixListener, ok := listener.(*net.UnixListener)
@@ -61,7 +60,7 @@ func connect(t *testing.T, listener net.Listener, images published) guest {
 
 	t.Cleanup(func() { _ = session.Close() })
 
-	connected := guest{session: session, layout: images.layout()}
+	connected := guest{session: session, images: images}
 
 	go func() { _ = session.Serve(connected.mirror) }()
 
@@ -75,14 +74,14 @@ func connect(t *testing.T, listener net.Listener, images published) guest {
 	return connected
 }
 
-// run pulls the image, starts a container from it, and returns the output of
-// one command there.
-func (g guest) run(t *testing.T, image string, args ...string) string {
+// run has the guest take the image, starts a container from it, and returns the
+// output of one command there.
+func (g guest) run(t *testing.T, args ...string) string {
 	t.Helper()
 
 	var req rpc.Request
 
-	req.Image, req.Unix = image, time.Now().Unix()
+	req.Image, req.Unix = g.images.image, time.Now().Unix()
 	for _, operation := range []string{"SyncClock", "EnsureImage"} {
 		_, err := g.call(operation, req)
 		if err != nil {
@@ -90,34 +89,32 @@ func (g guest) run(t *testing.T, image string, args ...string) string {
 		}
 	}
 
-	req.Command.Args = []string{"sleep", "infinity"}
+	// The main process says who it is, which shows that the container runs.
+	req.Command.Args = []string{"sh", "-c", "id -u && exec sleep infinity"}
+	req.Command.Env, req.Command.Dir = g.images.disk.Env, g.images.disk.WorkingDir
 
 	job, err := g.session.Call("RunContainer", req, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	go func() { _, _ = io.Copy(io.Discard, job); _ = job.Close() }()
-
-	// The container starts after RunContainer returns, so retry.
-	for i, deadline := 0, time.Now().Add(endLimit); time.Now().Before(deadline); i++ {
-		var probe rpc.Request
-
-		probe.ID, probe.Command.Args = "run-"+strconv.Itoa(i), args
-
-		var output string
-
-		output, err = g.call("Exec", probe)
-		if err == nil {
-			return strings.TrimSpace(output)
-		}
-
-		time.Sleep(50 * time.Millisecond)
+	first, err := rpc.Read(job)
+	if err != nil || first.Kind != "stdout" || strings.TrimSpace(string(first.Data)) != "1000" {
+		t.Fatalf("RunContainer: %s %q, %v", first.Kind, first.Data, err)
 	}
 
-	t.Fatalf("the command didn't run: %v", err)
+	go func() { _, _ = io.Copy(io.Discard, job); _ = job.Close() }()
 
-	return ""
+	var probe rpc.Request
+
+	probe.ID, probe.Command.Args = "probe", args
+
+	output, err := g.call("Exec", probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return strings.TrimSpace(output)
 }
 
 // shutdown asks the guest to sync its disks and power itself off.
@@ -160,9 +157,10 @@ func (g guest) call(operation string, req rpc.Request) (string, error) {
 
 const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
 
-// mirror serves the image layout to the guest, as the supervisor does.
+// mirror serves the image layout to the published guest. The guest of a supplied
+// archive has the image as a disk, so asking for it here is an error.
 func (g guest) mirror(conn net.Conn, operation string, _ rpc.Request) error {
-	if operation != "Mirror" {
+	if operation != "Mirror" || g.images.disk.Disk != "" {
 		return workload.ErrUnsupported
 	}
 
@@ -190,7 +188,7 @@ func (g guest) sendBlob(conn net.Conn, req *http.Request) error {
 	name := strings.TrimPrefix(hash, "sha256:")
 
 	//nolint:gosec // The published guest asks for blobs of its own image.
-	blob, err := os.Open(filepath.Join(g.layout, "blobs/sha256", name))
+	blob, err := os.Open(filepath.Join(g.images.layout(), "blobs/sha256", name))
 	if err != nil {
 		return fmt.Errorf("open a blob: %w", err)
 	}
