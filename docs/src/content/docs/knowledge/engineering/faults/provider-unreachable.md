@@ -45,11 +45,11 @@ The LLM gateway sends each model request to the provider. The provider can be do
 
 ## Effect
 
-Agents wait or stop until the provider is back. Severity is 2, because their work stops without a loss.
+Agents wait, and then stop. When the provider is back, a person has to start them again. Severity is 2, because their work stops without a loss. A request that the agent sends again can cost money again, because the provider may have worked on the first one.
 
 ## Cause
 
-An outage at the provider, or a broken network between it and the server. Providers have outages from time to time, so probability is 3, a guess. Something on the way can also replace the provider. A name server that filters, or software for a private network, sometimes answers with an address that isn't public, and a program that decrypts traffic shows its own certificate. Reproduced at `8b067635d` with a stand-in for the provider and a simulated clock. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
+An outage at the provider, or a broken network between it and the server. Providers have outages from time to time, so probability is 3, a guess. Something on the way can also replace the provider. A name server that filters, or software for a private network, sometimes answers with an address that isn't public, and a program that decrypts traffic shows its own certificate. Reproduced at `8b067635d` with a stand-in for the provider and a simulated clock, and at `00763aa28` with Claude Code 2.1.330 in real time. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
 
 ## Prevention
 
@@ -57,9 +57,16 @@ None.
 
 ## Detection
 
-The agent's program shows `upstream-unreachable: the model provider gave no answer`. That can take up to 10 minutes if the provider accepts the request and doesn't send anything. An answer that stops for 5 minutes breaks off.
+The agent's program shows `upstream-unreachable: the model provider gave no answer`, but only when it gives up. Until then, it tries again without a word to the person. If the provider accepts the request and doesn't send anything, that error never shows, because Claude Code stops waiting before the gateway does.
 
-The server's log has a line `model request` for each request. Its outcome is `refused` without an answer, `cut-upstream` for one that broke off, and `upstream-error` for an error from the provider.
+| What the provider does | What Claude Code did |
+| --- | --- |
+| Isn't reachable, or answers with a 500 or a 529 | Sent the request 11 times in three minutes, and then ended its turn |
+| Breaks off each answer | Sent it 12 times in three minutes, and then ended its turn with `Connection to the API was lost` |
+| Accepts the request, but doesn't answer | Waited 6 minutes for each try, and was still trying after an hour |
+| Begins an answer, but doesn't finish it | Waited 5 minutes for each of 11 requests, and ended its turn after 57 minutes with `Request timed out` |
+
+The server's log has a line `model request` for each request. Its outcome is `refused` without an answer, `cut-upstream` for one that broke off, and `upstream-error` for an error from the provider. It's `cancelled`, with the status 0, if the agent's program stopped waiting first.
 
 If afakt refused the provider, the agent's program says so, and `error` in that line has the reason:
 
