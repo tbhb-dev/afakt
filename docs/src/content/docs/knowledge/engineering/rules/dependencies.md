@@ -75,7 +75,7 @@ A good library for one operating system is welcome. That system's driver uses it
 
 ## How it's checked
 
-Reviewers check each dependency change against this page. The author puts the evidence for each rule in the pull request, with the date of the look. `go_mod_tidy_test` fails when the Go lock file is stale, and `govulncheck_test` and `pip_audit_test` fail on a known vulnerability. `go_mod_scan_test` fails on a retracted, deprecated, or malicious module. Look each version up in [OSV](https://osv.dev/). The [known vulnerabilities standard](vulnerabilities.md) sets how fast to fix what a scan finds. The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. For `dependencies-022`, nothing watches a project between two updates. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
+Reviewers check each dependency change against this page. The author puts the evidence for each rule in the pull request, with the date of the look. `go_mod_tidy_test` fails when the Go lock file is stale, and `govulncheck_test` and `pip_audit_test` fail on a known vulnerability. `go_mod_scan_test` fails on a retracted, deprecated, or malicious module. Look each version up in [OSV](https://osv.dev/). The [known vulnerabilities standard](../../../../../rules/engineering/vulnerabilities.yaml) sets how fast to fix what a scan finds. The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. For `dependencies-022`, nothing watches a project between two updates. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
 
 ### What counts as evidence
 
@@ -100,8 +100,8 @@ These dependencies miss a rule, and stay for the reason given.
 ## Related
 
 - [Standard for writing standards](../../../../../rules/engineering/standards.yaml)
-- [Known vulnerabilities standard](vulnerabilities.md)
-- [Security standard](security.md)
+- [Known vulnerabilities standard](../../../../../rules/engineering/vulnerabilities.yaml)
+- [Security standard](../../../../../rules/engineering/security.yaml)
 - [Go standard](../../../../../rules/engineering/go.yaml)
 - [Go boundaries standard](../../../../../rules/engineering/go/boundaries.yaml)
 - [Go security standard](../../../../../rules/engineering/go/security.yaml)

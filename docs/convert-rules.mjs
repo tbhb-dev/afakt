@@ -119,6 +119,7 @@ const AUTHORIZED = [
   ["go-testing-027", "added", "", "Mark a package that runs only in a VM once, in `.gitattributes`, with `-pr-coverage` and the reason. Leave out code that only a child process can run with `//coverage:ignore REASON`, never under `internal/domain`.", "split from go-testing-025"],
   ["python-012", "reason", "Unit tests run quickly and give the same result each time.", "Unit tests are fast and give the same result each time.", "changed on main in cd438287a"],
   ["security-001", "rule", "Store a credential as a reference (a secret file path or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation.", "Store a credential as a reference (a path to a secret file or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation.", "changed on main in cd438287a"],
+  ["security-011", "check", "//:zizmor_test", "", "it runs offline and finds unsafe patterns, not known vulnerabilities"],
   ["shell-008", "rule", "Make an operator script that changes a host safe to run twice, and print each change it makes.", "Make an operator script that changes a host safe to run twice.", "split into shell-010"],
   ["shell-008", "reason", "A rerun after a partial failure repairs the host, and the operator can see what changed.", "A rerun after a partial failure repairs the host.", "split into shell-010"],
   ["shell-010", "added", "", "Print each change that an operator script makes to a host.", "split from shell-008"],

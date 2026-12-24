@@ -6,7 +6,7 @@ x-afakt-id: 01maja49axf5psa6nhyp26fm2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T20:40:19Z"
+  at: "2026-12-24T16:52:21Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Resilience patterns, order: 4}
 ---
@@ -48,7 +48,7 @@ The limits, the waiting time, and its random part come from the [catalog](respon
 
 A circuit breaker stops calls to something that's down. Without one, each caller finds out for itself, and they all wait for the timeout.
 
-afakt doesn't need a separate one. The [fault handling standard](../../rules/fault-handling.md) already describes it, and the state of the fault is the state of the breaker:
+afakt doesn't need a separate one. The [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml) already describes it, and the state of the fault is the state of the breaker:
 
 | Breaker | Fault | What a call gets |
 | --- | --- | --- |

@@ -1,0 +1,179 @@
+---
+type: Rules
+title: Fault handling
+description: How a subsystem of afakt handles a fault inside itself, when it gives up, and what it reports.
+x-afakt-id: 01mamffk70ety83mkxrtr07xjx
+x-afakt-rules-status: draft
+x-afakt-scope: Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. `afakt` with `--local` has to follow it too. A [fault](/knowledge/engineering/faults/) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed.
+x-afakt-rules:
+  fault-handling-001:
+    level: must
+    rule: Give each fault that the code handles a fault page, and use its name from the [fault catalog](../../content/docs/knowledge/engineering/architecture/fdir/responses.md#the-fault-catalog) in the code.
+    reason: Reports, tests, and people mean the same fault.
+    verification:
+      - method: inspection
+        shows: Where the change handles a failure, it uses a constant from `internal/support/faults` for it, and the page behind that constant describes this failure.
+  fault-handling-002:
+    level: must
+    rule: Report every fault through the [`Reporter` interface](../../content/docs/knowledge/engineering/architecture/fdir/reports.md), including one that the subsystem fixed.
+    reason: A fault that keeps coming back shows, and the fault manager sees what more than one of them have in common.
+    verification:
+      - method: inspection
+        shows: Following each handled failure through the code leads to a call of `Report`, even where a second try fixed it.
+  fault-handling-003:
+    level: must
+    rule: Limit the tries and the total time of every automatic retry.
+    reason: A subsystem can't hide a fault by trying forever.
+    verification:
+      - method: inspection
+        shows: For each automatic retry, the code has a number for the most tries and one for the most time, and once either runs out, only the slow checks of `fault-handling-008` go on.
+  fault-handling-004:
+    level: must
+    rule: Wait longer after each failed try, with a random part.
+    reason: Large numbers of callers don't all come back at once and add to an overload.
+    verification:
+      - method: inspection
+        shows: The pause before the third try is longer than the one before the second, and the code adds a random amount to each.
+  fault-handling-005:
+    level: must
+    rule: Retry an operation at one level only.
+    reason: Retries inside retries multiply.
+    verification:
+      - method: inspection
+        shows: Of all the code between the first caller and the failing call, libraries and Temporal included, only one place tries again.
+  fault-handling-006:
+    level: must
+    rule: Retry only an operation that has the same result when it runs twice.
+    reason: A second try can't do harm after a first one that worked without an answer.
+    verification:
+      - method: inspection
+        shows: For every effect inside a retry, such as a new row or a started process, the code shows what keeps a second run from adding another one.
+  fault-handling-007:
+    level: must
+    rule: Report `unresolved` at the limit, and refuse further work that needs what's broken, with an error that has the name of the fault.
+    reason: Callers get an answer at once and don't wait for something that can't work.
+    verification:
+      - method: inspection
+        shows: From the limit on, the report has the state `unresolved`, and a caller gets an error with the fault's name before the code tries the broken part.
+  fault-handling-008:
+    level: must
+    rule: After giving up, keep checking at a slow, fixed interval whether the condition has ended. For a cleanup that has to finish, each check is one try, with a time limit.
+    reason: The subsystem recovers without a restart.
+    verification:
+      - method: inspection
+        shows: A loop with one slow, constant interval keeps running once the code has given up, and in a cleanup that has to finish, each round is one attempt that ends by itself after a set time.
+  fault-handling-009:
+    level: must
+    rule: Report `ended` only after a check that the condition has ended.
+    reason: An action that ran isn't proof that it helped.
+    verification:
+      - method: inspection
+        shows: Each report of `ended` follows a fresh reading of the condition, such as a request that the service answered, and an action that returned no error doesn't count as one.
+  fault-handling-010:
+    level: must
+    rule: Respond only inside the subsystem, and leave the rest to the fault manager.
+    reason: This way, two subsystems can't work against each other.
+    verification:
+      - method: inspection
+        shows: Everything that the response stops, changes, or deletes belongs to the subsystem that the code is in.
+  fault-handling-011:
+    level: must
+    rule: Never delete files that may hold someone's work as an automatic response to a fault.
+    reason: Recovery can't cause the worst outcome itself.
+    verification:
+      - method: inspection
+        shows: Each delete call that runs without a person asking for it removes only what afakt can make or download again.
+  fault-handling-012:
+    level: must
+    rule: End running work as an automatic response only if the fault page gives the reason.
+    reason: Someone has compared the harm of ending it with the harm of going on.
+    verification:
+      - method: inspection
+        shows: If the code stops a process with work in it because of a fault, the page of that fault argues why going on would do more harm.
+  fault-handling-013:
+    level: must
+    rule: Ask the fault manager before starting new work, if the server is there.
+    reason: A restriction takes effect everywhere.
+    verification:
+      - method: inspection
+        shows: Before the first step of new work, such as a workload or an agent launch, the code gets a permit from the fault manager, unless it runs without a server.
+  fault-handling-014:
+    level: must
+    rule: Add a test that causes the fault, and checks the report and the state after the limit.
+    reason: Handling that nobody has run doesn't count.
+    verification:
+      - method: inspection
+        shows: The `x-afakt-tests` list on the fault's page has a test that brings the condition about, and its assertions look at the report and at what's left once the tries run out.
+  fault-handling-015:
+    level: must
+    rule: If code paths don't run into a fault, check for it with a [detector](../../content/docs/knowledge/engineering/architecture/fdir/detectors.md), and change nothing in its check.
+    reason: All detectors count, wait, and report in the same way.
+    verification:
+      - method: inspection
+        shows: For a fault that no ordinary call would run into, there's a `Detector`, and its `Check` method only reads.
+  fault-handling-016:
+    level: must
+    rule: Treat missing or old data as unknown, and never as healthy.
+    reason: A broken check can't hide a fault.
+    verification:
+      - method: inspection
+        shows: Where a value is absent, unreadable, or too old, the code returns unknown, and the zero value of its status type isn't healthy.
+  fault-handling-017:
+    level: must
+    rule: Give each process that runs work a detector one level above it that notices when it stops responding.
+    reason: A dead process can't send its own report.
+    verification:
+      - method: inspection
+        shows: Each kind of process that runs work has a detector in its parent, or in whatever else is above it, that also finds a process that still exists but doesn't answer.
+  fault-handling-018:
+    level: must
+    rule: Give each Temporal activity a limit on tries, a total time, and the fault that a timeout stands for.
+    reason: Temporal tries forever by default, and a timeout doesn't say what's wrong.
+    verification:
+      - method: inspection
+        shows: The options of each activity set `MaximumAttempts` above zero and a `ScheduleToCloseTimeout`, and the code says which fault it reports for a timeout.
+  fault-handling-019:
+    level: must
+    rule: Give every call that leaves the process a deadline, and pass the caller's deadline on.
+    reason: A call without an answer doesn't hold up the caller forever.
+    verification:
+      - method: inspection
+        shows: Each request, query, and started program gets a context whose time limit a reader can find in the code, and that context comes from the caller where there is one.
+  fault-handling-020:
+    level: must
+    rule: For a download or a stream, limit the silence, and make the deadline a wide upper limit.
+    reason: A slow transfer that still moves goes on, and a dead one ends.
+    verification:
+      - method: inspection
+        shows: A transfer ends when no byte has arrived for a set time, and its total limit is far above the longest normal transfer.
+  fault-handling-021:
+    level: must
+    rule: Limit the number of calls to one dependency that run and wait at once.
+    reason: A slow dependency can't use up the whole process.
+    verification:
+      - method: inspection
+        shows: The code has one number for the calls to a dependency that may run together and another for those that may queue, and it refuses a caller beyond them.
+  fault-handling-022:
+    level: must
+    rule: Add a [fallback](../../content/docs/knowledge/engineering/architecture/fdir/resilience.md#fallbacks) only if a decision record allows it.
+    reason: A second way that seldom runs hides the fault, and may not work.
+    verification:
+      - method: inspection
+        shows: If the change adds a second way to get a result for when the first one fails, it links the approved decision that permits this.
+  fault-handling-023:
+    level: must
+    rule: Give each fault a [recovery action](../../content/docs/knowledge/engineering/architecture/fdir/recovery.md), or a reason on its page why afakt can't fix it by itself.
+    reason: People get an alarm only for what afakt can't fix.
+    verification:
+      - method: inspection
+        shows: The Handling section on the fault's page describes the step with which afakt repairs the condition, or says why only a person can.
+  fault-handling-024:
+    level: must
+    rule: Give each wait a limit, and a short fixed text that says what it waits for.
+    reason: When [nothing moves](../../content/docs/knowledge/engineering/architecture/fdir/detectors.md#when-nothing-moves), people can see where each part is stuck.
+    verification:
+      - method: inspection
+        shows: Each channel receive, lock, and polling loop gives up after a set time, and a constant string beside it, such as `guest to answer`, says what's missing.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/fault-handling.md

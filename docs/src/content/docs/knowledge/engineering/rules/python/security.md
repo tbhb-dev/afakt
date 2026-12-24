@@ -24,7 +24,7 @@ Use this standard to stop Python code from running untrusted input and from leak
 
 ## Scope
 
-This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../security.md) sets the rules that apply to every language. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../../../../../../rules/engineering/security.yaml) sets the rules that apply to every language. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 
@@ -39,7 +39,7 @@ This standard covers child processes, untrusted input, secrets, files, and outbo
 | `python-security-007` | `must` | Join a path from untrusted input to a base directory, and refuse a result outside the base. | A crafted name can't leave the directory. | Pull request review |
 | `python-security-008` | `must` | Verify the certificate on each outbound call, and never pass `verify=False`. | An unverified connection accepts any peer. | Pull request review |
 | `python-security-009` | `must` | Give each outbound call a timeout. | A hung peer can't hang the tool. | Pull request review |
-| `python-security-010` | `must` | Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../vulnerabilities.md). | A lock file can get a finding without a code change. | Pull request review |
+| `python-security-010` | `must` | Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../../../../../../rules/engineering/vulnerabilities.yaml). | A lock file can get a finding without a code change. | Pull request review |
 
 ## How it's checked
 
@@ -52,5 +52,5 @@ This standard has no exceptions.
 ## Related
 
 - [Python standard](index.md)
-- [Security standard](../security.md)
+- [Security standard](../../../../../../rules/engineering/security.yaml)
 - [Go security standard](../../../../../../rules/engineering/go/security.yaml)

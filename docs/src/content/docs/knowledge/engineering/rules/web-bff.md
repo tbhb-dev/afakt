@@ -32,7 +32,7 @@ This standard applies to any web project in this repository that uses this patte
 | `web-bff-005` | `must` | Require origin and session-bound `CSRF` checks on unsafe `BFF` requests. | Cookie authentication needs a separate request-origin defense. [Web security guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Request_Forgery_Prevention_Cheat_Sheet.html) | Pull request review |
 | `web-bff-006` | `must` | Verify passkey presence at the `BFF` for each approval that the app's design requires, such as an operator approval. | The server verifies proof at the point that grants authority. [WebAuthn](https://www.w3.org/TR/webauthn-3/) | Pull request review |
 | `web-bff-007` | `must` | Clear protected UI data when the session ends. | The next session starts without data from the previous user. [Browser session guidance](https://www.ietf.org/ietf-ftp/rfc/rfc10017.html) | Pull request review |
-| `web-bff-008` | `must` | Keep an app whose design restricts its audience reachable only from the network that design approves, as specified in the deployment policy. | Restricted controls have a restricted audience. [Security standard](security.md) | Pull request review |
+| `web-bff-008` | `must` | Keep an app whose design restricts its audience reachable only from the network that design approves, as specified in the deployment policy. | Restricted controls have a restricted audience. [Security standard](../../../../../rules/engineering/security.yaml) | Pull request review |
 | `web-bff-009` | `must` | Serve the `BFF` on the app's origin under fixed path prefixes, such as `/auth/` and `/api/v1/`. | The session cookie can be host-only, and the browser doesn't need a cross-origin request policy. | Pull request review |
 | `web-bff-010` | `must` | In the client adapter, turn a 401 response into a sign-in prompt and a 403 into a denial message. Turn a 409 into a refresh of the stale view, and make a 429 wait as `Retry-After` says. | Every route shows the same next step for the same failure. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110#name-status-codes) | `vitest_test` and pull request review |
 | `web-bff-011` | `must` | Refetch the affected state before offering another try after a write whose outcome is unknown, such as a network failure after the request left the browser. | The user doesn't repeat a change that the `BFF` already applied. | Pull request review |
@@ -56,4 +56,4 @@ This standard has no exceptions.
 - [TypeScript boundaries standard](typescript/boundaries.md)
 - [TypeScript testing standard](typescript/testing.md)
 - [Go service standard](../../../../../rules/engineering/go/service.yaml)
-- [Security standard](security.md)
+- [Security standard](../../../../../rules/engineering/security.yaml)

@@ -4,7 +4,7 @@ title: Go service
 description: Lifecycle, readiness, shutdown, HTTP boundary, and settings rules for long-running Go services.
 x-afakt-id: 01makvv55zf7cvkxst8pp8h90d
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every Go binary in this repository that serves requests or runs background work until stopped. It doesn't apply to short-lived command-line tools. For logs, metrics, and traces, see the [observability standard](../../../content/docs/knowledge/engineering/rules/observability.md), for secrets and authentication the [security standard](../../../content/docs/knowledge/engineering/rules/security.md), and for payloads the [data formats standard](../../../content/docs/knowledge/engineering/rules/data-formats.md).
+x-afakt-scope: This standard applies to every Go binary in this repository that serves requests or runs background work until stopped. It doesn't apply to short-lived command-line tools. For logs, metrics, and traces, see the [observability standard](../../../content/docs/knowledge/engineering/rules/observability.md), for secrets and authentication the [security standard](../security.yaml), and for payloads the [data formats standard](../../../content/docs/knowledge/engineering/rules/data-formats.md).
 x-afakt-rules:
   go-service-001:
     level: must

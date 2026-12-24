@@ -17,7 +17,7 @@ Use this standard to protect secrets and inputs in TypeScript code and to bound 
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository. That includes Workers, browser code, and Node build tooling. It states TypeScript rules only. The language-neutral [security standard](../security.md) owns credential sources, redaction policy, and security debt. Browser rules, such as the content security policy and markup sanitizing, belong to the [web standard](../web.md). The [TypeScript layout and build standard](layout.md) states the lifecycle hook and lock audit rules.
+This standard applies to any TypeScript or web project in this repository. That includes Workers, browser code, and Node build tooling. It states TypeScript rules only. The language-neutral [security standard](../../../../../../rules/engineering/security.yaml) owns credential sources, redaction policy, and security debt. Browser rules, such as the content security policy and markup sanitizing, belong to the [web standard](../web.md). The [TypeScript layout and build standard](layout.md) states the lifecycle hook and lock audit rules.
 
 ## Rules
 
@@ -51,5 +51,5 @@ Otherwise this standard has no exceptions.
 - [TypeScript service standard](service.md)
 - [TypeScript layout and build standard](layout.md)
 - [Web standard](../web.md)
-- [Security standard](../security.md)
+- [Security standard](../../../../../../rules/engineering/security.yaml)
 - [Go security standard](../../../../../../rules/engineering/go/security.yaml)

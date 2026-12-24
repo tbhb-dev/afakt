@@ -46,7 +46,7 @@ This standard applies to the layout and build inputs of any TypeScript or web pr
 
 ## How it's checked
 
-Bazel provides checks for rules 005 to 010. The `tsc_test` target runs `tsc --noEmit`, the Vite target runs `vite build`, the toolchains pin Node, pnpm, and the compiler, `rules_js` translates the frozen pnpm lock, and `pnpm_audit_test` runs `pnpm audit`. Review the lock diff for source registry, integrity, license, lifecycle and advisory changes under the shared dependency standard. Build CI targets from declared inputs with the pinned toolchain. Run `pnpm_audit_test` explicitly in a network-enabled job. Verify ordinary lock refreshes use frozen installation for consumers and age policy during resolution. Follow the [known vulnerabilities standard](../vulnerabilities.md) for findings. Security updates skip the wait under [dependencies-004](../dependencies.md).
+Bazel provides checks for rules 005 to 010. The `tsc_test` target runs `tsc --noEmit`, the Vite target runs `vite build`, the toolchains pin Node, pnpm, and the compiler, `rules_js` translates the frozen pnpm lock, and `pnpm_audit_test` runs `pnpm audit`. Review the lock diff for source registry, integrity, license, lifecycle and advisory changes under the shared dependency standard. Build CI targets from declared inputs with the pinned toolchain. Run `pnpm_audit_test` explicitly in a network-enabled job. Verify ordinary lock refreshes use frozen installation for consumers and age policy during resolution. Follow the [known vulnerabilities standard](../../../../../../rules/engineering/vulnerabilities.yaml) for findings. Security updates skip the wait under [dependencies-004](../dependencies.md).
 
 ## Exceptions
 
@@ -58,5 +58,5 @@ This standard has no exceptions.
 - [TypeScript standard](index.md)
 - [Bazel standard](../bazel.md)
 - [Dependencies standard](../dependencies.md)
-- [Security standard](../security.md)
+- [Security standard](../../../../../../rules/engineering/security.yaml)
 - [Naming standard](../naming.md)
