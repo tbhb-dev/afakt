@@ -23,6 +23,8 @@ import (
 	"oras.land/oras-go/v2/registry/remote/retry"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 )
 
 const (
@@ -76,7 +78,7 @@ func (f Fetcher) open(reference string) (*pull, error) {
 
 	var web http.Client
 
-	web.Transport = retry.NewTransport(&silence{base: base, limit: limit})
+	web.Transport = retry.NewTransport(&registryhttp.Transport{Base: base, Limit: limit})
 	client.Client, client.Cache = &web, auth.NewCache()
 	client.Header = http.Header{"User-Agent": {"afakt"}}
 	repo.Client = &client
@@ -108,7 +110,7 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 		found := classify(ctx, err)
 		//nolint:gosec // A record in the private cache.
 		old, readErr := os.ReadFile(path)
-		if readErr == nil && validDigest.Match(old) && unreachable(ctx, err) {
+		if readErr == nil && validDigest.Match(old) && registryhttp.Unreachable(ctx, err) {
 			return desc, fmt.Errorf(
 				"the registry can't be reached (%w). The reference was resolved "+
 					"to %s before, but afakt doesn't work offline yet",

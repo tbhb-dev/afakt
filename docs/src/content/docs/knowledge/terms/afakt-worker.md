@@ -6,9 +6,9 @@ description: The process that takes a server's tasks from Temporal and carries t
 x-afakt-term-status: approved
 tags: [programs]
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T00:53:29Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T01:45:22Z"
 updated: "2026-12-24"
 ---
 
-Today [`afakt worker`](../../manual/reference/commands/afakt/afakt-worker-start.1.md) only answers health checks: it doesn't connect to Temporal or run workloads. afakt plans to have it run the steps of agent launches, prepare workspaces, start workload supervisors, adopt them after a restart, and keep a local cache of Open Container Initiative (OCI) artifacts. The [building block view](../engineering/architecture/05-building-block-view.md) has the details.
+Today [`afakt worker`](../../manual/reference/commands/afakt/afakt-worker-start.1.md) only answers health checks: it doesn't connect to Temporal or run workloads. afakt plans to have it run the steps of agent launches, prepare workspaces, start workload supervisors, adopt them after a restart, and keep a local cache of Open Container Initiative (OCI) artifacts. It's to become a program of its own, `afakt-worker`, also on the server's machine. The [building block view](../engineering/architecture/05-building-block-view.md) has the details.

@@ -25,6 +25,8 @@ import (
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote/errcode"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 )
 
 const quickLimit = 300 * time.Millisecond
@@ -32,6 +34,7 @@ const quickLimit = 300 * time.Millisecond
 var (
 	errRaw = errors.New("hunter2") // What the registry or the client said.
 
+	_ error = (*fs.PathError)(nil)
 	_ error = (*url.Error)(nil)
 	_ error = (*errcode.ErrorResponse)(nil)
 	_ error = (*net.DNSError)(nil)
@@ -61,7 +64,7 @@ func TestClassify(t *testing.T) {
 		want        string
 		unreachable bool
 	}{
-		{wrap(errSilent), errSilent.Error(), true},
+		{wrap(registryhttp.ErrSilent), registryhttp.ErrSilent.Error(), true},
 		{answer(http.StatusForbidden), "403 Forbidden: only public images work", false},
 		{answer(http.StatusBadGateway), "the registry answered 502 Bad Gateway", true},
 		{errdef.ErrNotFound, "not found", false},
@@ -80,7 +83,7 @@ func TestClassify(t *testing.T) {
 			t.Errorf("%v: %q, want %q", test.err, got, test.want)
 		}
 
-		if unreachable(t.Context(), test.err) != test.unreachable {
+		if registryhttp.Unreachable(t.Context(), test.err) != test.unreachable {
 			t.Errorf("%v: unreachable is not %t", test.err, test.unreachable)
 		}
 	}
@@ -88,9 +91,9 @@ func TestClassify(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := classify(ctx, wrap(errSilent))
+	err := classify(ctx, wrap(registryhttp.ErrSilent))
 	if !errors.Is(err, context.Canceled) ||
-		unreachable(ctx, wrap(errSilent)) {
+		registryhttp.Unreachable(ctx, wrap(registryhttp.ErrSilent)) {
 		t.Errorf("cancelled: %v", err)
 	}
 }
@@ -103,7 +106,7 @@ func fetch(ctx context.Context, t *testing.T, handler http.HandlerFunc) (string,
 	t.Cleanup(server.Close)
 
 	client := new(http.Client)
-	client.Transport = &silence{base: server.Client().Transport, limit: quickLimit}
+	client.Transport = &registryhttp.Transport{Base: server.Client().Transport, Limit: quickLimit}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
 	if err != nil {
@@ -149,7 +152,7 @@ func TestSilence(t *testing.T) {
 
 			<-req.Context().Done()
 		})
-		if !errors.Is(err, errSilent) {
+		if !errors.Is(err, registryhttp.ErrSilent) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
@@ -160,7 +163,7 @@ func TestSilence(t *testing.T) {
 	_, err = fetch(ctx, t, func(_ http.ResponseWriter, req *http.Request) {
 		<-req.Context().Done()
 	})
-	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errSilent) {
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, registryhttp.ErrSilent) {
 		t.Fatalf("cancelled: %v", err)
 	}
 }

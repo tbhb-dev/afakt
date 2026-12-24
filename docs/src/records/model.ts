@@ -4,6 +4,7 @@
 import { getCollection, getEntry, type CollectionEntry } from "astro:content"
 import { status } from "@afakt/starlight-theme/status.mjs"
 import { sentence } from "./sentence"
+import { target } from "./target"
 
 /** The index of the requirements for afakt. The other systems and the requirements are below it, in the folders of their files. */
 const REQUIREMENTS = "/knowledge/engineering/requirements/"
@@ -57,21 +58,22 @@ export async function index({ href, part }: System) {
     .map(system => ({ ...system, level: system.part.length - part.length + 1, rows: rows.filter(row => row.part.at(-1)!.href === system.href) }))
 }
 
-// An origin is another record, or a Markdown page such as a threat.
+// An origin is another record, a Markdown page such as a threat or an RFC, or a web page.
 async function origin(from: Requirement, link: string): Promise<Origin> {
-  const path = new URL(link, `file:///${from.filePath}`).pathname
-  const [, folder, id] = /^\/src\/(\w+)\/(.+)\.(?:yaml|mdx?)$/.exec(path) ?? []
-  if (folder === "needs") {
+  const to = target(from.filePath!, link)
+  if (to && "url" in to) return { kind: "Web page", label: to.name, text: to.name, href: to.url }
+  const { collection, id } = to ?? {}
+  if (collection === "needs") {
     const need = await getEntry("needs", id!)
     if (need) return { kind: "Need", label: need.data.title, text: needText(need), href: `${NEEDS}#${id}` }
-  } else if (folder === "constraints") {
+  } else if (collection === "constraints") {
     const constraint = await getEntry("constraints", id!)
     if (constraint) return { kind: "Constraint", label: constraintText(constraint), text: `${constraintText(constraint)}.`, href: `${CONSTRAINTS}#${id}` }
-  } else if (folder === "requirements") {
+  } else if (collection === "requirements") {
     const other = await getEntry("requirements", id!)
     if (other) return { kind: "Requirement", label: id!, text: sentence(other.data["x-afakt-ears"]), href: `${REQUIREMENTS}${id}/` }
-  } else if (folder === "content") {
-    const page = await getEntry("docs", id!.replace(/^docs\//, ""))
+  } else if (collection === "docs") {
+    const page = await getEntry("docs", id!)
     if (page) return { kind: page.data.type, label: page.data.title, text: page.data.title, href: `/${page.id}/` }
   }
   throw new Error(`${from.id} comes from ${link}, which doesn't exist`)
