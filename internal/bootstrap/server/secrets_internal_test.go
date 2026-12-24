@@ -19,7 +19,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -287,14 +286,9 @@ func TestServersShareStore(t *testing.T) {
 func TestNoDeploymentID(t *testing.T) {
 	t.Parallel()
 
-	folder := t.TempDir()
-	store, err := openStore(t.Context(), folder)
+	store, err := openStore(t.Context(), "")
 	requireOK(t, err)
-	t.Cleanup(func() { _ = store.Close() })
-
-	database := storetest.OpenSQL(t, "sqlite", filepath.Join(folder, "server.db"))
-	_, err = database.ExecContext(t.Context(), "DELETE FROM deployments")
-	requireOK(t, err)
+	requireOK(t, store.Close()) // So that the server can't read the ID.
 
 	var logs bytes.Buffer
 

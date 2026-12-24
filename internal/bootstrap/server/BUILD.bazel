@@ -77,7 +77,6 @@ go_test(
         "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/adapter/outbound/serverapi",
         "//internal/adapter/outbound/store/sqlite",
-        "//internal/adapter/outbound/store/storetest",
         "//internal/app/llmgateway",
         "//internal/app/llmprofiles",
         "//internal/app/secrets",
