@@ -9,8 +9,10 @@ repo_files()
 go_library(
     name = "installation",
     srcs = [
+        "hidden.go",
         "installation.go",
         "links.go",
+        "try.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/installation",
     visibility = ["//:__subpackages__"],
@@ -23,7 +25,11 @@ go_library(
 
 go_test(
     name = "installation_test",
-    srcs = ["installation_test.go"],
+    srcs = [
+        "hidden_test.go",
+        "installation_test.go",
+        "try_test.go",
+    ],
     deps = [
         ":installation",
         "//internal/driver/programs",
