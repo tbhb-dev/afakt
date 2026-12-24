@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -163,5 +164,33 @@ func TestKillGroupInvalidPID(t *testing.T) {
 		if !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("KillGroup(%d) = %v; want os.ErrInvalid", pid, err)
 		}
+	}
+}
+
+func TestCheckPeer(t *testing.T) {
+	t.Parallel()
+
+	const uid = 7
+
+	// Any open file will do for a lookup that doesn't look.
+	conn, err := os.Open(os.DevNull)
+	check(t, err)
+
+	expect := func(peer int, unknown, want error) {
+		t.Helper()
+
+		err := process.CheckPeer(conn, uid, func(uintptr) (int, error) { return peer, unknown })
+		if !errors.Is(err, want) {
+			t.Errorf("user %d, %v: got %v, want %v", peer, unknown, err, want)
+		}
+	}
+
+	expect(uid, nil, nil)
+	expect(uid+1, nil, os.ErrPermission)
+	expect(uid, io.ErrUnexpectedEOF, io.ErrUnexpectedEOF)
+	check(t, conn.Close())
+
+	if process.CheckPeer(new(net.UnixConn), 0, process.PeerUID) == nil {
+		t.Error("a missing connection has a user")
 	}
 }

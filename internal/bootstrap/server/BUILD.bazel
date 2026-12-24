@@ -51,6 +51,7 @@ go_library(
 go_test(
     name = "server_test",
     srcs = [
+        "handover_internal_test.go",
         "listeners_internal_test.go",
         "models_internal_test.go",
         "run_internal_test.go",
