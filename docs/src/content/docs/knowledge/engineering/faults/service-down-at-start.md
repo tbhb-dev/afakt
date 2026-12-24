@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26mgedxt70p6g6pys75d
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: connect-services
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -18,8 +18,8 @@ x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/store/postgres/store.go
-    names: [Connect]
+  - file: internal/adapter/outbound/store/postgres/lock.go
+    names: [LockServer]
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect]
   - file: internal/bootstrap/server/temporal.go

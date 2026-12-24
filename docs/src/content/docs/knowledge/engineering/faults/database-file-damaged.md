@@ -6,7 +6,7 @@ x-afakt-id: 01mafp2750edhvab9xs3zqt4a5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:58:53Z"
+  at: "2026-12-24T07:31:20Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -30,7 +30,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 1 | 2 | Reproduced | No |
 
-On a Mac, and on any system with `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
+On a Mac, and on any system with `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. On Linux, `storage.assets` does the same, and with `STATE_DIRECTORY` the file is `server.db` in that folder. A failing disk or another program can damage that file.
 
 ## Effect
 
@@ -38,7 +38,7 @@ The server doesn't start. None of the commands in afakt store anything in this d
 
 ## Cause
 
-A failing disk, or another program that writes to the file. Reproduced by filling the file with random bytes. Nobody has tried damage that leaves the start of the file intact. It may take longer to show. Probability is 1, a guess, because SQLite can recover from a crash or a power loss.
+A failing disk, or another program that writes to the file. Reproduced by filling the file with random bytes. Damage to everything after the first 8 KiB stopped the start too, with `database disk image is malformed`. Nobody has tried less damage. It may take longer to show. Probability is 1, a guess, because SQLite can recover from a crash or a power loss.
 
 ## Prevention
 
