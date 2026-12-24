@@ -123,7 +123,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 **Without its sandbox, nothing starts.** The proxy locks itself in before it reads the first byte from the guest. If that fails, there's no virtual machine. No system or flag offers a weaker mode.
 
-**On macOS and Windows, it then tests the sandbox** (proposed). It tries to open a file or start a program, and to connect to the loopback address. On macOS, it also tries to list processes. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
+**On macOS and Windows, it then tests the sandbox** (proposed). It tries what must not work: both to open a file and to start a program, and also to connect to the loopback address. On macOS, it tries to list processes too. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
 
 **The supervisor copies bytes, and never passes on a socket.** [Supervision](supervision.md) has the reasons and the cost.
 

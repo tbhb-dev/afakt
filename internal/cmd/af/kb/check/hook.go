@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -26,6 +28,10 @@ const (
 	// No finding takes fewer bytes in the text.
 	findingSize = 10
 	namesLimit  = 10
+	rootLimit   = 1000
+	// Commands don't say what they changed, and only some harnesses send how
+	// long they ran.
+	recently = 5 * time.Second
 )
 
 var (
@@ -35,9 +41,12 @@ var (
 	)
 )
 
-// Changed returns the root of the checkout that has file, and whether a page
-// there is that file. An empty root means that there's nothing to check.
-type Changed func(ctx context.Context, file string) (root string, touched func(page string) bool)
+// Changed returns the root of the checkout where file changed, and whether a
+// page there is part of the change. Without file, that's what changed after
+// since in the checkout of dir. An empty root means that there's nothing to check.
+type Changed func(ctx context.Context, dir, file string, since time.Time) (
+	root string, touched func(page string) bool,
+)
 
 type hook struct {
 	load    Load
@@ -46,12 +55,52 @@ type hook struct {
 	out     io.Writer
 }
 
-//nolint:tagliatelle // Claude Code chose these names.
+// hookCall has the fields of all harnesses. Claude Code and Codex share theirs.
+//
+//nolint:tagliatelle // The harnesses chose these names.
 type hookCall struct {
-	Event string `json:"hook_event_name"`
-	Input struct {
+	Dir          string  `json:"cwd"`
+	Milliseconds float64 `json:"duration_ms"`
+	Event        string  `json:"hook_event_name"`
+	Input        struct {
 		File string `json:"file_path"`
 	} `json:"tool_input"`
+
+	// Only Antigravity sends these.
+	Tool *struct {
+		Args struct {
+			File string `json:"Path"`
+		} `json:"args"`
+	} `json:"toolCall"`
+	ToolEvent string  `json:"hookEventName"`
+	Result    *string `json:"result"`
+	Error     string  `json:"error"`
+}
+
+func readCall(input io.Reader) (hookCall, error) {
+	var call hookCall
+
+	if file, ok := input.(*os.File); ok {
+		info, err := file.Stat()
+		if err != nil || info.Mode()&os.ModeCharDevice != 0 {
+			return call, errHookInput // Reading would wait for somebody to type.
+		}
+	}
+
+	data, err := io.ReadAll(input)
+	if err != nil || json.Unmarshal(data, &call) != nil {
+		return call, errHookInput
+	}
+
+	if call.Tool != nil {
+		call.Event, call.Input.File = call.ToolEvent, call.Tool.Args.File
+	}
+
+	if call.Event != hookEvent {
+		return call, errHookInput
+	}
+
+	return call, nil
 }
 
 // withHook answers a harness for --format hook, and otherwise calls run.
@@ -71,28 +120,32 @@ func withHook(
 			return cmdutil.FlagErrorFunc(command, errHookArgs)
 		}
 
-		var call hookCall
-
-		data, err := io.ReadAll(command.InOrStdin())
-		if err != nil || json.Unmarshal(data, &call) != nil || call.Event != hookEvent {
-			return cmdutil.FlagErrorFunc(command, errHookInput)
+		call, err := readCall(command.InOrStdin())
+		if err != nil {
+			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		return answerer.answer(command.Context(), call.Input.File)
+		return answerer.answer(command.Context(), call)
 	}
 }
 
 // answer succeeds even if the check fails, because a harness gives exit
 // status 2 a meaning of its own.
-func (h hook) answer(ctx context.Context, file string) error {
-	answer := map[string]map[string]string{}
+func (h hook) answer(ctx context.Context, call hookCall) error {
+	answer := map[string]any{}
 
-	root, touched := h.changed(ctx, file)
-	if root != "" {
+	text := h.check(ctx, call)
+	switch {
+	case text == "":
+	case call.Tool == nil:
 		answer["hookSpecificOutput"] = map[string]string{
-			"additionalContext": h.text(ctx, root, touched),
+			"additionalContext": text,
 			"hookEventName":     hookEvent,
 		}
+	case *call.Result == "":
+		answer["overwriteResult"] = text
+	default:
+		answer["overwriteResult"] = *call.Result + "\n\n" + text
 	}
 
 	err := cmdutil.WriteJSON(h.out, answer)
@@ -101,6 +154,23 @@ func (h hook) answer(ctx context.Context, file string) error {
 	}
 
 	return nil
+}
+
+// check returns no text if there's nothing to say, or no way to say it.
+func (h hook) check(ctx context.Context, call hookCall) string {
+	// Antigravity's answer replaces the tool's output, so it has to repeat it.
+	if call.Tool != nil && (call.Result == nil || call.Error != "") {
+		return ""
+	}
+
+	ran := time.Duration(call.Milliseconds * float64(time.Millisecond))
+
+	root, touched := h.changed(ctx, call.Dir, call.Input.File, time.Now().Add(-recently-ran))
+	if root == "" {
+		return ""
+	}
+
+	return h.text(ctx, root, touched)
 }
 
 func (h hook) text(ctx context.Context, root string, touched func(string) bool) string {
@@ -126,16 +196,23 @@ func (h hook) text(ctx context.Context, root string, touched func(string) bool) 
 }
 
 // fit lists the first findings, at most shown, that keep the text under the
-// limit. It counts the others.
+// limit. It counts the others, and names fewer of their pages if one finding
+// doesn't fit otherwise.
 func (s summary) fit(shown int, root string) string {
-	all := s.Findings
+	all, names := s.Findings, namesLimit
 
-	for shown = min(shown, hookLimit/findingSize); ; shown-- {
+	for shown = min(shown, hookLimit/findingSize); ; {
 		s.Findings = all[:shown]
 
-		text := "af kb check: " + string(s.text()) + notShown(all[shown:], root)
-		if len(text) <= hookLimit || shown == 0 {
+		text := "af kb check: " + string(s.text()) + notShown(all[shown:], names, root)
+
+		switch {
+		case len(text) <= hookLimit || shown+names == 0:
 			return text
+		case shown > 1 || names == 0:
+			shown--
+		default:
+			names--
 		}
 	}
 }
@@ -164,7 +241,7 @@ func arrange(findings []kblint.Finding, touched func(string) bool) ([]kblint.Fin
 	return slices.Concat(mistakes, advice, others), len(mistakes) + len(advice)
 }
 
-func notShown(findings []finding, root string) string {
+func notShown(findings []finding, limit int, root string) string {
 	if len(findings) == 0 {
 		return ""
 	}
@@ -176,7 +253,7 @@ func notShown(findings []finding, root string) string {
 			continue
 		}
 
-		if len(names) == namesLimit {
+		if len(names) == limit {
 			names = append(names, "and others")
 
 			break
@@ -185,10 +262,19 @@ func notShown(findings []finding, root string) string {
 		names = append(names, item.Page)
 	}
 
-	return fmt.Sprintf("Not shown here: %d %s on %s.\n"+
+	pages := ""
+	if limit > 0 {
+		pages = " on " + strings.Join(names, ", ")
+	}
+
+	root = cmdutil.Escape(root)
+	if len(root) > rootLimit {
+		root = "the checkout of the change"
+	}
+
+	return fmt.Sprintf("Not shown here: %d %s%s.\n"+
 		"The check can't tell whether your last change caused them. "+
 		"If the total is higher than in the answer before, something since then did.\n"+
 		"`af kb check --base \"\" --plain --all` in %s shows them.\n",
-		len(findings), plural(len(findings), "finding"), strings.Join(names, ", "),
-		cmdutil.Escape(root))
+		len(findings), plural(len(findings), "finding"), pages, root)
 }

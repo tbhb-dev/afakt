@@ -730,7 +730,7 @@ Bytes don't fit into 64 KiB messages. A slow command shouldn't hold up a `shutdo
 | Port | `/v1/ports/{tunnel_id}` | `afakt.tunnel.bytes.v1` | `openPort` | Within 1 s after its answer |
 | Transfer | `/v1/transfers/{tunnel_id}` | `afakt.tunnel.transfer.v1` | All others with a `tunnel` | As soon as the call arrives, before there are any bytes. The answer comes after the tunnel |
 
-The time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command loses its output. Without the input stream, the command runs without input. A transfer's tunnel can come as long as its call is open.
+The time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command loses its output. That also ends the input. Without the input stream, the command runs without input. A transfer's tunnel can come as long as its call is open.
 
 | Status | Meaning |
 | --- | --- |
@@ -743,7 +743,7 @@ These don't count as violations, and the session goes on.
 - **The host only lists the IDs that the guest may still open.** For each one, it records the kind, the path, and the deadline. An ID leaves the list when its tunnel opens, its time runs out, or the host closes the tunnel, which keeps the list from growing with each command.
 - **A slow guest can be late without bad intentions,** so the host only refuses that. It can't tell a late ID from one that it never issued, because that would need a list of all old ones.
 - **Each of a task's two streams has a deadline of its own,** and an open output stream doesn't stop the time for the input stream.
-- **A tunnel that never arrives ends nothing else.** For a task, the host sends `attach`.
+- **A tunnel that never arrives ends nothing else.** For a task, the host sends `attach` (proposed). On main, the host doesn't start an `attach` by itself.
 - **The host and the guest don't send a `PING`,** neither for a tunnel nor for the session.
 
 ### Frames
@@ -1134,14 +1134,14 @@ On the main branch, these parts of the new protocol are still unused: [the frame
 
 At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. Both ends are still unused, so no virtual machine gets the certificates in its boot files yet. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
-- **A task's output has its own stream.** The guest sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, the stream ends without an exit code. A reader that pauses holds up its stream, without a time limit, and gets the whole output.
-- **A task's input has a second stream.** On it, the guest takes the command's input up to its end, and terminal sizes.
+- **A task's output has its own stream.** The guest sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, it sends what its log still has. The stream then ends without an exit code, which the host takes for an error and never for a success. A reader that pauses holds up its stream, without a time limit, and gets the whole output.
+- **A task's input has a second stream.** On it, the guest takes the command's input, the signal that the input has ended, and terminal sizes.
 - **Opening the streams:** a task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.start` takes a `tunnel` too, but no terminal size. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream. Without the output stream, it gives up on both.
 - **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it, so such a call runs on and keeps its place.
 - **Commands:** the guest can start process 1 and commands beside it, but nothing calls that yet. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, its streams are open, or something that it left running holds its output. After that, the ID is free again.
 - **Starts during a shutdown:** the guest can refuse new starts and cancel the ones in progress. It ends each process that starts after that. A start that hangs is an error, so that a save can fail in time.
 - **Checks:** the host drops an answer without a waiting call, up to the rate for dropped messages. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
-- **The session that opens its control stream first is the only one.** When it ends, the supervisor gets the exit reports that had arrived before it learns of the end. Whoever reads a command's output still gets everything that had arrived, with the exit code.
+- **The session that opens its control stream first is the only one.** When it ends, the supervisor first gets the exit reports that had arrived, and then learns of the end. Whoever reads a command's output still gets everything that had arrived, with the exit code.
 
 Other methods and notifications are still to come.
 

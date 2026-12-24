@@ -6,12 +6,16 @@ package check_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,16 +29,20 @@ import (
 const (
 	checkout = "/repo"
 	edited   = "a.md"
-	editCall = `{"hook_event_name":"PostToolUse","tool_input":{"file_path":"/repo/a.md"},` +
-		`"tool_response":["ignored"]}`
-	hint = "The check can't tell whether your last change caused them. " +
+	editCall = `{"hook_event_name":"PostToolUse","cwd":"/work","duration_ms":3595000.5,` +
+		`"tool_input":{"file_path":"/repo/a.md"},"tool_response":["ignored"]}`
+	replaceCall = `{"hookEventName":"PostToolUse","cwd":"/work","duration_ms":3595000,` +
+		`"toolCall":{"args":{"Path":"/repo/a.md"}},"result":"done"}`
+	clean  = "af kb check: no mistakes on any of 5 pages.\n"
+	silent = "{}\n"
+	hint   = "The check can't tell whether your last change caused them. " +
 		"If the total is higher than in the answer before, something since then did.\n" +
 		"`af kb check --base \"\" --plain --all` in /repo shows them.\n"
 )
 
 //nolint:exhaustruct_v5 // Tests supply only the fields used by the command.
 func runHook(
-	t *testing.T, input string, load check.Load, changed check.Changed, args ...string,
+	t *testing.T, input io.Reader, load check.Load, changed check.Changed, args ...string,
 ) (string, string, int) {
 	t.Helper()
 
@@ -51,21 +59,23 @@ func runHook(
 	root.AddCommand(check.NewCmdCheck(
 		factory.Factory{Stdout: &out, Stderr: &stderr}, mode, load, changed, ruleSet(t),
 	))
-	root.SetIn(strings.NewReader(input))
+	root.SetIn(input)
 	root.SetArgs(append([]string{"check", "--format", "hook"}, args...))
 	status := cmdutil.Exit(root.ExecuteContext(t.Context()), &stderr, cmdutil.OutputMode{})
 
 	return out.String(), stderr.String(), status
 }
 
-// answerEdit runs the hook after an edit of a.md in a checkout at root.
-func answerEdit(t *testing.T, root string, failure error, findings ...kblint.Finding) string {
+// answerCall runs the hook after a call that edited a.md in a checkout at root.
+func answerCall(
+	t *testing.T, call, root string, failure error, findings ...kblint.Finding,
+) string {
 	t.Helper()
 
 	load := func(_ context.Context, dir, tree, base string, staged bool, pages []string) (
 		kblint.Report, *kb.Corpus, *kb.Corpus, error,
 	) {
-		if dir != checkout || tree+base != "" || staged || len(pages) != 0 {
+		if dir != root || tree+base != "" || staged || len(pages) != 0 {
 			t.Errorf("unexpected load inputs: %s %s %s %v %v", dir, tree, base, staged, pages)
 		}
 
@@ -73,15 +83,19 @@ func answerEdit(t *testing.T, root string, failure error, findings ...kblint.Fin
 			Pages: 5, Findings: findings, Skipped: []kblint.Scope{kblint.BaseScope},
 		}, nil, nil, failure
 	}
-	changed := func(_ context.Context, file string) (string, func(string) bool) {
-		if file != "/repo/a.md" {
-			t.Errorf("unexpected file: %q", file)
+	changed := func(_ context.Context, dir, file string, since time.Time) (
+		string, func(string) bool,
+	) {
+		// The hook adds five seconds to the call's duration, which makes an hour.
+		ago := time.Since(since).Truncate(time.Minute)
+		if dir != "/work" || file != "/repo/a.md" || ago != time.Hour {
+			t.Errorf("unexpected change: %q %q %v", dir, file, since)
 		}
 
 		return root, func(page string) bool { return page == edited }
 	}
 
-	out, stderr, status := runHook(t, editCall, load, changed)
+	out, stderr, status := runHook(t, strings.NewReader(call), load, changed)
 	if status != 0 || stderr != "" {
 		t.Errorf("status %d: %s", status, stderr)
 	}
@@ -110,11 +124,11 @@ func TestHookAnswers(t *testing.T) {
 		{name: "nothing changed"},
 		{
 			name: "no findings", root: checkout,
-			text: "af kb check: no mistakes on any of 5 pages.\n",
+			text: clean,
 		},
 		{
 			name: "advice elsewhere", root: checkout, findings: []kblint.Finding{advice},
-			text: "af kb check: no mistakes on any of 5 pages.\n",
+			text: clean,
 		},
 		{
 			name: "interrupted", root: checkout,
@@ -138,13 +152,13 @@ func TestHookAnswers(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			want := "{}\n"
+			want := silent
 			if row.text != "" {
 				want = `{"hookSpecificOutput":{"additionalContext":` + strconv.Quote(row.text) +
 					`,"hookEventName":"PostToolUse"}}` + "\n"
 			}
 
-			got := answerEdit(t, row.root, row.failure, row.findings...)
+			got := answerCall(t, editCall, row.root, row.failure, row.findings...)
 			if got != want {
 				t.Errorf("got  %s\nwant %s", got, want)
 			}
@@ -152,27 +166,80 @@ func TestHookAnswers(t *testing.T) {
 	}
 }
 
+func TestHookAntigravity(t *testing.T) {
+	t.Parallel()
+
+	replace := func(text string) string {
+		return `{"overwriteResult":` + strconv.Quote(text) + "}\n"
+	}
+
+	for _, row := range []struct{ old, new, root, want string }{
+		{"", "", checkout, replace("done\n\n" + clean)},
+		{`"done"`, `""`, checkout, replace(clean)},
+		{`,"result":"done"`, "", checkout, silent},
+		{`"done"`, `"done","error":"failed"`, checkout, silent},
+		{"", "", "", silent},
+	} {
+		call := strings.Replace(replaceCall, row.old, row.new, 1)
+
+		got := answerCall(t, call, row.root, nil)
+		if got != row.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", call, got, row.want)
+		}
+	}
+}
+
 func TestHookLimit(t *testing.T) {
 	t.Parallel()
 
-	const pages = 100
+	const (
+		pages = 100
+		long  = 1100
+	)
 
-	findings := make([]kblint.Finding, 0, 2*pages)
-	for index := range pages {
-		findings = append(findings, mistake(kblint.Error, edited),
-			mistake(kblint.Error, fmt.Sprintf("other-%d.md", index)))
+	wide := strings.Repeat("€", 190) // Three bytes each.
+
+	for _, row := range []struct {
+		name, root, suffix string
+		want               []string
+	}{
+		{"many findings", checkout, "", []string{
+			" on a.md, other-0.md,", "other-8.md, and others.", " in /repo shows",
+		}},
+		{"long names", checkout, wide, []string{
+			"\\na.md\\n", " on a.md, other-0.md", ", and others.", " in /repo shows",
+		}},
+		{"long root", "/" + strings.Repeat("r", long), "", []string{
+			"other-8.md, and others.", " in the checkout of the change shows",
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			findings := make([]kblint.Finding, 0, 2*pages)
+			for index := range pages {
+				findings = append(findings, mistake(kblint.Error, edited),
+					mistake(kblint.Error, fmt.Sprintf("other-%d.md%s", index, row.suffix)))
+			}
+
+			out := answerCall(t, replaceCall, row.root, nil, findings...)
+			expect(t, out, row.want...)
+			shown := strings.Count(out, "error page.check")
+			expect(t, out, "check: 200 errors and 0 advice on 101 pages.",
+				fmt.Sprintf("Not shown here: %d findings", 200-shown))
+
+			var answer struct {
+				Text string `json:"overwriteResult"`
+			}
+
+			err := json.Unmarshal([]byte(out), &answer)
+
+			size := len(strings.TrimPrefix(answer.Text, "done\n\n"))
+			if err != nil || size < 3400 || size > 4000 {
+				t.Errorf("%d bytes, %v: %s", size, err, out)
+			}
+		})
 	}
-
-	out := answerEdit(t, checkout, nil, findings...)
-	expect(t, out, "check: 200 errors and 0 advice on 101 pages.", " on a.md, other-0.md,",
-		"other-8.md, and others.")
-
-	if len(out) < 3900 || len(out) >= 4200 {
-		t.Errorf("%d bytes: %s", len(out), out)
-	}
-
-	shown := strings.Count(out, "error page.check")
-	expect(t, out, fmt.Sprintf("Not shown here: %d findings", 200-shown))
 }
 
 func TestHookUsage(t *testing.T) {
@@ -192,13 +259,54 @@ func TestHookUsage(t *testing.T) {
 		{"{}", badInput, nil},
 		{editCall + editCall, badInput, nil},
 		{strings.Replace(editCall, "Post", "Pre", 1), badInput, nil},
+		{strings.Replace(replaceCall, "Post", "Pre", 1), badInput, nil},
+		{strings.Replace(replaceCall, "hookEventName", "hook_event_name", 1), badInput, nil},
 		{editCall, badArgs, []string{"--json"}},
 		{editCall, badArgs, []string{"--all"}},
 		{editCall, badArgs, []string{edited}},
 	} {
-		out, stderr, status := runHook(t, row.input, nil, nil, row.args...)
+		out, stderr, status := runHook(t, strings.NewReader(row.input), nil, nil, row.args...)
 		if status != 1 || out != "" || !strings.Contains(stderr, row.want) {
 			t.Errorf("%q %v: status %d, %q, %q", row.input, row.args, status, out, stderr)
 		}
 	}
+
+	device, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = device.Close() }()
+
+	out, stderr, status := runHook(t, device, nil, nil)
+	if status != 1 || out != "" || !strings.Contains(stderr, badInput) {
+		t.Errorf("device: status %d, %q, %q", status, out, stderr)
+	}
+}
+
+// FuzzHook checks that every input gives one JSON object or the usage error.
+//
+//nolint:exhaustruct_v5 // The hook uses only these fields.
+func FuzzHook(f *testing.F) {
+	load := func(context.Context, string, string, string, bool, []string) (
+		kblint.Report, *kb.Corpus, *kb.Corpus, error,
+	) {
+		return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
+	}
+	changed := func(context.Context, string, string, time.Time) (string, func(string) bool) {
+		return checkout, nil
+	}
+
+	f.Fuzz(func(t *testing.T, input string) {
+		out, stderr, status := runHook(t, strings.NewReader(input), load, changed)
+
+		var answer map[string]any
+
+		switch {
+		case status == 0 && stderr == "" && json.Unmarshal([]byte(out), &answer) == nil &&
+			answer != nil:
+		case status == 1 && out == "" && strings.Contains(stderr, "needs the JSON"):
+		default:
+			t.Errorf("%q: status %d, %q, %q", input, status, out, stderr)
+		}
+	})
 }

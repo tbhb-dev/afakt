@@ -73,6 +73,8 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func noEnv(string) string { return "" }
+
 type runner struct {
 	rules  *kblint.Set
 	format string
@@ -161,7 +163,7 @@ func (r runner) execute(
 
 		return report, &kb.Corpus{Pages: nil, SitePages: nil}, base, nil
 	}
-	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: nil, Version: "test"}
+	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv, Version: "test"}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(deps, chooseMode, load, nil, r.rules)
 	args := []string{baseFlag, "main", "--staged", oldPage}
@@ -212,7 +214,7 @@ func TestDirectoryOptions(t *testing.T) {
 
 			return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
 		}
-		cmd := check.NewCmdCheck(factory.Factory{Stdout: &out, Stderr: &stderr},
+		cmd := check.NewCmdCheck(factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv},
 			func() (cmdutil.OutputMode, error) { return mode, nil }, load, nil, new(kblint.Set))
 		cmd.SetArgs(row.args)
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
