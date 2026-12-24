@@ -50,7 +50,7 @@ func TestWindowsFolders(t *testing.T) {
 		State:        filepath.Join(local, "state"),
 		Cache:        filepath.Join(local, "cache"),
 		Logs:         filepath.Join(local, "logs"),
-		Runtime:      "", Store: "", RuntimeFallback: false,
+		Runtime:      "", Store: "",
 	}
 	if err != nil || got != want {
 		t.Errorf("folders: got %+v, %v, want %+v", got, err, want)
@@ -103,7 +103,8 @@ func TestKnownFolderFailure(t *testing.T) {
 				}
 				return t.TempDir(), nil
 			}, true)
-			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) || paths.SystemConfig != "" {
+			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) ||
+				paths.SystemConfig != "" {
 				t.Fatalf("failed lookup: folders %+v, error %v", paths, err)
 			}
 		})
@@ -120,7 +121,8 @@ func TestLockedServiceDirectory(t *testing.T) {
 	acl := func(args ...string) {
 		t.Helper()
 
-		if out, err := exec.CommandContext(t.Context(), "icacls.exe", args...).CombinedOutput(); err != nil {
+		if out, err := exec.CommandContext(t.Context(), "icacls.exe", args...).
+			CombinedOutput(); err != nil {
 			t.Fatalf("icacls: %v: %s", err, out)
 		}
 	}
@@ -137,7 +139,7 @@ func TestLockedServiceDirectory(t *testing.T) {
 	paths := Folders{
 		SystemConfig: file, UserConfig: filepath.Join(t.TempDir(), "config.toml"),
 		ServiceState: "", ServiceLogs: "", Assets: "", State: "", Logs: "", Cache: "",
-		Runtime: "", Store: "", RuntimeFallback: false,
+		Runtime: "", Store: "",
 	}
 	if err := cfg.readHost(paths); err != nil || cfg.Port != 41 {
 		t.Fatalf("system file: port %d, error %v", cfg.Port, err)

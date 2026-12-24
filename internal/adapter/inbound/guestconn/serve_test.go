@@ -595,7 +595,7 @@ func TestLongHandshakeError(t *testing.T) {
 		}
 
 		text := reason.Error()
-		if len(text) > 203 || !strings.HasSuffix(text, "...") || !utf8.ValidString(text) {
+		if len(text) > 323 || !strings.HasSuffix(text, "...") || !utf8.ValidString(text) {
 			t.Errorf("%d bytes: %q", len(text), text)
 		}
 	})

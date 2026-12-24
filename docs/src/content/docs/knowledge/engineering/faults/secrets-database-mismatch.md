@@ -82,7 +82,7 @@ To find out whether you can delete one:
 2. Ask each for its list of secrets, with `GET /api/v1/secrets` over its socket.
 3. Compare the IDs. An ID starts with `secret_`, and it's part of the value's name in the Keychain Access app.
 
-If every server answered, and you're sure that these are all your databases, you can delete a value whose ID is in none of the lists. Otherwise keep it.
+If every server answered with status 200 and a list, and you're sure that these are all your databases, you can delete a value whose ID is in none of the lists. Otherwise keep it.
 
 ### Not built yet
 

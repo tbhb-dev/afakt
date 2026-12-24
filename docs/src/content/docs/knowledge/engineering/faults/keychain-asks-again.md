@@ -53,7 +53,9 @@ Releases have the signature of one developer and a fixed identifier for each pro
 
 ## Detection
 
-The Mac shows a window about `afakt` and an item whose name starts with `afakt/default/`. If nobody answers within 30 seconds, the error is `secret-store-locked`, with `the store is locked`, although the keychain is open. The server's log then has `secret store locked: nobody answered`. If someone refuses, or macOS can't show the window, it's `secret-store-denied`.
+The Mac shows a window about `afakt` and an item whose name starts with `afakt/default/`. If nobody answers within 30 seconds, a model request fails with status 503 and `secret-store-locked`, although the keychain is open. The server's log then has `secret store locked: nobody answered`. If someone refuses, or macOS can't show the window, it's `secret-store-denied`.
+
+A request for the LLM profile succeeds in both cases. Its answer has the same code as the `state_reason`.
 
 ## Handling
 

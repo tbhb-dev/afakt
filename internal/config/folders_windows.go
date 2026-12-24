@@ -5,7 +5,6 @@ package config
 
 import (
 	"fmt"
-	"math"
 	"path/filepath"
 	"syscall"
 
@@ -15,15 +14,10 @@ import (
 const allowRelativeAssets = true
 
 // Linux and Windows have no secret store yet, so they have no default socket.
-const (
-	defaultSocket = false
-	socketLimit   = math.MaxInt
-)
+const defaultSocket = false
 
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)
-
-func checkDirectory(string) error { return nil }
 
 func (f *Folders) platform(lookup func(string) (string, bool), includeLocal bool) error {
 	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override == "" {

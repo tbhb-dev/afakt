@@ -22,7 +22,7 @@ The architecture defines the [levels](/knowledge/engineering/architecture/alarms
 ### Level and state
 
 - The level has the symbol, the word, and the hue. The state has the fill, the outline, and a second word. Neither changes the other.
-- If there isn’t enough room for both, leave out the state and keep the level.
+- The [alarm badge](/knowledge/design/components/status/alarm-badge/) always shows both, on one line. If there isn’t enough room, let the title wrap.
 
 ### The list
 
@@ -31,13 +31,24 @@ The architecture defines the [levels](/knowledge/engineering/architecture/alarms
 - Keep a shelved alarm in the list, at its level, with the time when the shelving ends.
 - Show missing data as unknown, never as zero.
 
+### Procedure and evidence
+
+Link each alarm to its [procedure](/knowledge/engineering/architecture/alarms/definitions/#the-procedure) and to the [fault reports](/knowledge/engineering/architecture/fdir/reports/) behind it. If other faults have the same cause, [the alarm lists them too](/knowledge/engineering/architecture/alarms/#from-a-fault-to-an-alarm). The alarm list has no place for these links yet.
+
+### After an answer
+
+- **Acknowledged:** the alarm keeps its level and its place in the list. It [doesn’t notify the operator again](/knowledge/engineering/architecture/alarms/#the-life-of-an-alarm) unless it gets worse. Only a check can end it.
+- **The shelving is over:** the badge no longer says “Shelved”, and the end time disappears. An alarm that’s still open can notify the operator again. If the situation gets worse, [the shelving ends ahead of time](/knowledge/engineering/architecture/alarms/delivery/#shelving).
+
 ### Summary and history
 
 Nobody has to act on a summary entry. Put these entries in a [Timeline](/knowledge/design/components/records/timeline/) under their own heading. They have no badge, and their text has the normal color. The history of an alarm is a Timeline too.
 
 ### Speech and motion
 
-A new alarm of the level `now` interrupts speech once. Announce everything else at polite priority. An alarm never takes the focus, and nothing blinks.
+A new alarm of the level `now` interrupts speech once, but a shelved alarm never does. Announce everything else at polite priority. An alarm never takes the focus, and nothing blinks.
+
+No component interrupts yet. [Alarm counts](/knowledge/design/components/status/alarm-counts/) announces every change at polite priority, because a count doesn’t say which alarm is new or shelved.
 
 ## Examples
 

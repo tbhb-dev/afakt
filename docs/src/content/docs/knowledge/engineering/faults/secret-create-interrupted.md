@@ -68,7 +68,13 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 
 ## Detection
 
-Without a server, afakt's client reports `server-stopped`. It says to run the command again, and doesn't mention that the secret may exist. If afakt couldn't even connect, the error is `server-unreachable`, and the secret doesn't exist. After Ctrl+C, it says only that something interrupted it. The server logs nothing about a request whose client left.
+The error depends on how far the client got:
+
+- **`server-unreachable`:** it never connected, so the secret doesn't exist.
+- **`server-stopped`:** the client had connected, and then the server stopped. The message says to run the command again, and doesn't mention that the secret may exist.
+- **After Ctrl+C:** the client says only that something interrupted it.
+
+The server logs nothing about a request whose client left.
 
 ## Handling
 
