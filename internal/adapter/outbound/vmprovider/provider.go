@@ -467,7 +467,8 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 	// On success, the waiter keeps the lock until it removes the boot assets.
 	if err != nil {
-		_ = lock.Close()
+		// A concurrent fork can retain the file after Close. Unlock before a retry can adopt it.
+		_ = lock.Unlock()
 	}
 
 	return errors.Join(err)
