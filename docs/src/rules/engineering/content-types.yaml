@@ -1,0 +1,18 @@
+---
+type: Rules
+title: Content types
+description: An index of the designs that matches them.
+x-afakt-id: 01mamewh8kep2sf5gdzfpy2z5w
+x-afakt-rules-status: approved
+x-afakt-scope: Design documents and their indexes.
+x-afakt-rules:
+  content-types-001:
+    level: must
+    rule: Keep the directory index in sync with the design pages.
+    reason: Readers can find each design.
+    verification:
+      - method: inspection
+        shows: The table in the `README.md` above the design folders has a row for each folder, with the same title, status, owner, and date as the `README.md` inside.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/content-types.md

@@ -1,0 +1,2 @@
+go test fuzz v1
+string("one\x0d\x0atwo\x0a")

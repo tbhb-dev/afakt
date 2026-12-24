@@ -4,7 +4,7 @@ title: Log viewer
 description: Read build output and agent activity, find a failure, and share the exact line.
 tags: [design-system, components, code-and-logs]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
@@ -48,7 +48,7 @@ New output must not make earlier lines unreadable.
 
 ### Color and errors
 
-Map standard and bright American National Standards Institute (ANSI) foreground colors to readable text colors in both modes. Keep red, amber, and plum out of ANSI output. Keep the error label visible without color. A colored message alone never determines which line **First error** selects.
+Map standard and bright American National Standards Institute (ANSI) foreground colors to readable text colors in both modes. Keep red and amber out of ANSI output. Keep the error label visible without color. A colored message alone never determines which line **First error** selects.
 
 ### Availability
 

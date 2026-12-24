@@ -15,7 +15,7 @@ export type Alarm = {
   consequence: string
   /** Who has the alarm now. */
   responders: ('agent' | 'operator')[]
-  /** When the agent's time is up. */
+  /** When the agent's time is up. Leave it out if there's no deadline. */
   agent_until?: string
   /** What somebody has tried so far, oldest first. */
   tried: string[]
@@ -84,7 +84,7 @@ export function AlarmList({ alarms, readAt }: {
                   <dt>Who has it</dt>
                   <dd>
                     {responder(alarm.responders)}
-                    {alarm.responders.includes('agent') && alarm.agent_until && <AgentTime until={alarm.agent_until} readAt={readAt} />}
+                    {alarm.responders.includes('agent') && alarm.agent_until != null && <AgentTime until={alarm.agent_until} readAt={readAt} />}
                   </dd>
                 </div>
                 <div>
