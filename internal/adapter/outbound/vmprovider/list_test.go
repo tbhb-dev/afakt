@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider //nolint:testpackage // Write the private folder records.
 
 import (
@@ -13,9 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 func TestList(t *testing.T) {
@@ -81,18 +82,29 @@ func checkDamagedExit(t *testing.T, provider Provider) {
 
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
-	//nolint:gosec // The owner lock is inside the test directory.
-	lock, openErr := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
+	path := filepath.Join(dir, ownerLock)
+	createErr := files.Create(path)
 
-	defer func() { _ = lock.Close() }()
+	lock, lockErr := files.TryLock(path, files.Exclusive)
+	if lockErr == nil {
+		defer func() { _ = lock.Close() }()
+	}
 
-	err := errors.Join(openErr, unix.Flock(int(lock.Fd()), unix.LOCK_EX),
+	err := errors.Join(createErr, lockErr,
 		os.WriteFile(filepath.Join(dir, exitedRecord), []byte("?"), privateFile))
 	view, viewErr := provider.View("older")
 
 	err = errors.Join(err, viewErr)
 	if err != nil || view.State != workload.LocalExited || len(view.Damaged) != 1 {
 		t.Fatalf("damaged exit record: %+v, %v", view, err)
+	}
+
+	// A lock that can't be opened, here a link to itself, leaves the state unknown.
+	err = errors.Join(os.Remove(path), os.Symlink(path, path))
+
+	view, viewErr = provider.View("older")
+	if errors.Join(err, viewErr) != nil || view.State != workload.LocalUnknown {
+		t.Fatalf("damaged owner lock: %+v, %v, %v", view, err, viewErr)
 	}
 }
 

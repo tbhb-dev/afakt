@@ -6,7 +6,7 @@ title: Human command-line experience
 description: Help, flags, errors, and accessible terminal output for command-line users.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-24"
 ---
 
 # Human command-line experience
@@ -61,4 +61,5 @@ This standard has no exceptions.
 
 ## Related
 
+- [Command line](../cli/index.mdx)
 - [Standard for writing standards](../../engineering/rules/standards.md)
