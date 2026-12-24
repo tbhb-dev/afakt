@@ -123,7 +123,7 @@ The proxy has the hardest job, because it reads everything that the guest sends.
 
 **Without its sandbox, nothing starts.** The proxy locks itself in before it reads the first byte from the guest. If that fails, there's no virtual machine. No system or flag offers a weaker mode.
 
-**On macOS and Windows, it then tests the sandbox** (proposed). It tries what must not work: open a file, connect to the loopback address, start a program, and on macOS list processes. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
+**On macOS and Windows, it then tests the sandbox** (proposed). It tries to open a file or start a program, and to connect to the loopback address. On macOS, it also tries to list processes. If one of these works, it exits. On Linux, the kernel reports a filter that it can't install, and ends the process on the first forbidden call.
 
 **The supervisor copies bytes, and never passes on a socket.** [Supervision](supervision.md) has the reasons and the cost.
 
@@ -255,7 +255,7 @@ The test in CI records these gaps as acceptable:
 
 - **Each action first has to work without the sandbox.** Otherwise a typo looks like protection, and the run doesn't count.
 - **The target decides.** A listener has to report that nobody connected. The error code of the attacker doesn't count.
-- **Neighbors have to stay healthy** while the test uses up its limits.
+- **Neighbors have to work as before** while the test uses up its limits.
 - **Report the versions** of the kernel and the system in the result. An unknown version fails the test. Skipping is never an option.
 - **The known gaps are a list in the test.** A new one fails, and so does one that has closed.
 - **For a pass,** actions 1 to 6 must fail, and action 7 must stop at a limit or a known gap. Action 8 must not get a forbidden connection or crash anything, and action 9 fails.
@@ -298,7 +298,7 @@ Only macOS runs workloads. [Virtual machine process](../../security/zones/virtua
 | Supervisor and proxy | One process, without a sandbox. It reads the guest's messages with the rights of the user. [Host process taken over by a guest](../../security/threats/host-process-takeover.md) rates that |
 | Control socket | Has its key |
 | Linux | The launcher with the sandbox for the hypervisor process is in `internal/adapter/outbound/vmsandbox`. It has all the layers from this page, but no workload starts with it yet |
-| Windows | [The driver](windows-vmm.md#in-the-first-iteration), without a sandbox or a service. Only its boot test uses it |
+| Windows | [The driver](windows-vmm.md#in-the-first-iteration), which doesn't have a sandbox or a service. Only its boot test uses it |
 | Images | The command downloads and checks them before the supervisor starts |
 | Output | `exec` passes on control characters. There's no `logs` yet |
 | The hostile test | CI runs one on Linux, in place of the hypervisor process. There's none for the proxy, and none on macOS or Windows |
