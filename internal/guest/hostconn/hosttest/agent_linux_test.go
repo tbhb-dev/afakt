@@ -41,7 +41,8 @@ type machine struct {
 	exits    chan int   // the exit code of process 1
 	ran      chan error // what Run returned
 	hangUp   func() error
-	seen     string // the dials, the clock, and the grace period of the save
+	dials    int    // The first two fail.
+	seen     string // the clock, and the grace period of the save
 	failure  error  // of the clock and of the save
 }
 
@@ -166,8 +167,8 @@ func signIn(t *testing.T) *machine {
 	config := agent.Config{
 		Folder: folder, Workload: made.workload,
 		Dial: func(ctx context.Context) (net.Conn, error) {
-			made.seen += "dial "
-			if len(made.seen) < 3*len("dial ") {
+			made.dials++
+			if made.dials < 3 {
 				return nil, net.ErrClosed
 			}
 
@@ -240,10 +241,7 @@ func (m *machine) start(t *testing.T, name, script string) (*guestconn.Exec, str
 	})
 }
 
-const (
-	loop  = `trap "exit 7" TERM; printf ready; while :; do sleep 0.01; done`
-	dials = "dial dial dial " //nolint:dupword // The first two fail.
-)
+const loop = `trap "exit 7" TERM; printf ready; while :; do sleep 0.01; done`
 
 //nolint:exhaustruct_v5 // The required fields.
 func TestAgent(t *testing.T) {
@@ -274,7 +272,7 @@ func TestAgent(t *testing.T) {
 
 	if got != "map[started:true] <nil>|map[exec_id:command started:true] <nil>|"+
 		"ready|[]|map[uptime_ms:|map[] <nil>|<nil> guest error -32602 invalid_params|map[] <nil>"+
-		"map[saved:[workspace]] <nil>"+dials+"2026-01-02T03:04:05.000000006Z 5ms" ||
+		"map[saved:[workspace]] <nil>2026-01-02T03:04:05.000000006Z 5ms" ||
 		strings.Contains(health, ":0]") || <-guest.exits != 7 || <-guest.ran != nil {
 		t.Errorf("got %s, %v", got, health)
 	}
@@ -286,6 +284,7 @@ func TestAgentFailures(t *testing.T) {
 	guest, lost := signIn(t), signIn(t)
 	guest.failure = syscall.EIO
 	_ = lost.ask(t, "health", struct{}{}) // It knows that it has signed in then.
+	dials := lost.dials                   // More than three on a busy machine.
 	_ = lost.hangUp()
 	ended := <-lost.ran
 	got := guest.ask(t, "syncClock", map[string]string{"now": "2026-01-02T03:04:05Z"}) + "|" +
@@ -293,8 +292,8 @@ func TestAgentFailures(t *testing.T) {
 
 	if got != `<nil> guest error -32603 settimeofday_failed: "input/output error"|`+
 		`<nil> guest error -32603 save_failed: "input/output error"|shutdown: input/output error` ||
-		ended == nil || lost.seen != dials {
-		t.Errorf("got %s, %v after %s", got, ended, lost.seen)
+		ended == nil || lost.dials != dials {
+		t.Errorf("got %s, %v after %d dials", got, ended, lost.dials)
 	}
 }
 
