@@ -3,7 +3,8 @@
 # Copyright Tony Burns
 
 set -euo pipefail
-export LC_ALL=en_US.UTF-8
+# Bash warns if the machine lacks this locale, ahead of the messages below.
+{ export LC_ALL=en_US.UTF-8; } 2>/dev/null
 
 error() {
   echo "structurizr_workspace: error: $*" >&2
