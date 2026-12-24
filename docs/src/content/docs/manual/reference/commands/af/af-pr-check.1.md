@@ -1,0 +1,136 @@
+---
+type: CLI Reference
+title: af-pr-check(1)
+sidebar:
+  label: af pr check
+description: Check a pull request before pushing.
+tags: [af, cli, docs]
+status: stable
+updated: "2026-12-24"
+generated:
+  - role: generated
+    harness: claude-code:2.1.346
+    model: anthropic:claude-sonnet-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:f5a58a94b466ffb8
+    at: "2026-12-24T03:10:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# af-pr-check(1)
+
+## Name
+
+af-pr-check - check a pull request before pushing
+
+## Synopsis
+
+```text
+af pr check [--base REF] [--hook] [--json | --plain | --format FORMAT]
+```
+
+## Description
+
+Runs checks that CI also runs, on the change since the branch diverged from a base. A failed check doesn't stop the ones after it. Install `git`, `bash`, and `bazelisk`, and keep them on `PATH`.
+
+Run it at the root of the repository. From any other folder of the repository, use `bazelisk run //cmd/af -- pr check`.
+
+Only commits count toward the size. Other checks read the files on disk, and they find changed Go files only among the files that Git tracks. Before you rely on the result, add new files to Git and commit your work.
+
+For a stacked pull request, pass the branch below yours with `AFAKT_PR_BASE` or `--base`. Otherwise the lower branches count as part of the change.
+
+The report goes to standard output, and the output of Bazel goes to standard error.
+
+## Options
+
+`--base REF`
+: Compare against the commit where the branch diverged from `REF`. The default is the value of `AFAKT_PR_BASE`, or `origin/main` when that's empty.
+
+`--hook`
+: Leave out `//:golangci_lint_test` and `//:go_fix_test`, which are slow.
+
+`--json`
+: Write JSON, the same as `--format json`.
+
+`--plain`
+: Write plain text.
+
+`--format FORMAT`
+: Write `human`, `plain`, or `json`. Without one of these options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, and `plain` otherwise.
+
+## Checks
+
+`size`
+: The same limits as `af pr size`, from the base to `HEAD`.
+
+`tests`
+: The Bazel tests that depend on the Bazel packages of the changed Go files, without manual tests. It also runs the domain tests that depend on those packages. It leaves out Go files under `vendor/` and `rules/`.
+
+`coverage`
+: The same rule as `af pr coverage`, with the coverage that those tests wrote. CI decides the coverage of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server`, because it also tests them with Postgres. A change in either package never fails this check.
+
+`linters and formatting`
+: `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
+
+`BUILD files`
+: `bazelisk run //:gazelle_go -- -mode=diff`.
+
+`JS BUILD files`
+: `bazelisk run //:gazelle.check`.
+
+A change without Go files in a Bazel package has no `tests` or `coverage` check.
+
+## Not checked locally
+
+CI runs more than this command does, including these checks.
+
+- Tests that depend on a changed file other than a Go file, such as test data or a `BUILD.bazel` file alone.
+- The tests with Postgres, on other operating systems, and in virtual machines.
+- The checks of commit messages, documentation, vendored sources, and images.
+
+## JSON output
+
+One object with `schema_version` (`v1`), `base`, `passed`, and `checks`. The `base` is the commit where the branch diverged. Each check has a `name`, `passed`, and `output`. The `output` of `size` and `coverage` holds their report, and a failed check's `output` holds its error.
+
+## Exit status
+
+`0`
+: The checks that ran passed.
+
+`1`
+: A check failed, or the checks couldn't run, such as with a base that doesn't exist. Read the report or the diagnostic to see what to fix.
+
+`2`
+: Something interrupted the checks, such as Ctrl+C.
+
+## Examples
+
+Check a branch before opening a pull request.
+
+```sh
+bazelisk run //cmd/af -- pr check
+```
+
+A change that's within every limit reports each check, with the reports of the size and coverage checks.
+
+```text
+PASS size
+code 120 of 400 lines
+raw  160 of 1500 lines
+PASS tests
+PASS coverage
+coverage 40 of 44 lines (90%)
+uncovered internal/prsize/prsize.go:40-43
+PASS linters and formatting
+PASS BUILD files
+PASS JS BUILD files
+```
+
+Check a branch that's stacked on another one, without the slow linters.
+
+```sh
+bazelisk run //cmd/af -- pr check --base agent/lower-branch --hook
+```
