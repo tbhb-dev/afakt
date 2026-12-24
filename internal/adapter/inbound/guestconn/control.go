@@ -95,10 +95,12 @@ func (a *allowance) take(now time.Time) bool {
 	return a.full.Sub(now) <= droppedBurst*time.Second/droppedPerSecond
 }
 
-// Done is closed once this session is over. No other connection closes it.
+// Done returns a channel that closes when the session of this control stream has
+// ended. The end of another connection doesn't close it.
 func (c *Control) Done() <-chan struct{} { return c.done }
 
-// Err is why the session is over. Call it once Done is closed.
+// Err returns the reason for the end of the session. It's only set once the
+// channel of Done has closed.
 func (c *Control) Err() error { return c.why }
 
 // call is a request that the guest hasn't answered.

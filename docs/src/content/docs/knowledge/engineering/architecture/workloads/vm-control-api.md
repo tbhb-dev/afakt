@@ -136,7 +136,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 - **The guest never cancels anything,** because the host doesn't run calls for it. A `$/cancelRequest` from the guest counts as a dropped message.
 - **The guest ends a call after `timeout_ms` or the method's default,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
 - **The host waits 1 second longer** and then sends `$/cancelRequest`. A guest that never answers can't keep a caller waiting.
-- **`container.create`, `container.start`, `exec`, `attach`, and `signal` have no default** on either end, so that a paused guest loses no command. They wait until the caller leaves or the session ends.
+- **`container.create`, `container.start`, `exec`, `attach`, and `signal` have no default** on either end. A guest that's paused for a long time can still finish them. The host stops waiting when the caller cancels, or when the session is over.
 - **A value above the ceiling** of the method fails with `-32602`.
 
 ### Errors

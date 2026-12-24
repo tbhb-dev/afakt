@@ -650,7 +650,7 @@ func TestRefusedGuest(t *testing.T) {
 }
 
 // Once a control stream has opened, no other connection takes over.
-func TestOneSession(t *testing.T) {
+func TestChosenSession(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
