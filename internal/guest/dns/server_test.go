@@ -8,7 +8,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -262,28 +261,16 @@ func exchange(t *testing.T, table *dns.Table, conn net.Conn, data, sentinel []by
 	}
 }
 
-// ask sends a query on a TCP connection and reads its answer.
+// ask sends a query on a TCP connection and waits for its answer.
 func ask(conn net.Conn, message []byte) error {
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 
 	_, err := conn.Write(message)
-	if err != nil {
-		return fmt.Errorf("write: %w", err)
+	if err == nil {
+		_, err = conn.Read(make([]byte, 512)) // the server writes it at once
 	}
 
-	length := make([]byte, wire.MsgPrefixSize)
-
-	_, err = io.ReadFull(conn, length)
-	if err != nil {
-		return fmt.Errorf("read: %w", err)
-	}
-
-	_, err = io.CopyN(io.Discard, conn, int64(binary.BigEndian.Uint16(length)))
-	if err != nil {
-		return fmt.Errorf("read: %w", err)
-	}
-
-	return nil
+	return err //nolint:wrapcheck // the test looks at what it wraps
 }
 
 func dialTCP(t *testing.T, address string) net.Conn {

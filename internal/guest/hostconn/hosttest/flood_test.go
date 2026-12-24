@@ -8,8 +8,6 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,55 +26,21 @@ type oneName struct{}
 
 func (oneName) Name(netip.Addr) (string, bool) { return "llm.afakt.internal", true }
 
-// greeter greets each connection and closes it, which ends its tunnel.
-func greeter(t *testing.T) string {
-	t.Helper()
-
-	listener := loopback(t)
-
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-
-			_, _ = io.WriteString(conn, greeting)
-			_ = conn.Close()
+// greet greets each connection and closes it, which ends its tunnel.
+func greet(listener net.Listener) {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
 		}
-	}()
 
-	return listener.Addr().String()
-}
-
-// captured serves the capture on a loopback address, with the session's tunnels
-// behind it, and returns the address.
-func captured(t *testing.T, dial capture.DialFunc) string {
-	t.Helper()
-
-	listener := loopback(t)
-	done := make(chan struct{})
-	ctx, cancel := context.WithCancel(t.Context())
-
-	go func() {
-		defer close(done)
-
-		capture.Serve(ctx, listener, oneName{}, dial)
-	}()
-
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
-
-	return listener.Addr().String()
+		_, _ = io.WriteString(conn, greeting)
+		_ = conn.Close()
+	}
 }
 
 // greeted reports whether a connection to address gets the greeting.
 func greeted(ctx context.Context, address string) bool {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
 	conn, err := new(net.Dialer).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return false
@@ -85,7 +49,6 @@ func greeted(ctx context.Context, address string) bool {
 	defer func() { _ = conn.Close() }()
 
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
-
 	got, err := io.ReadAll(conn)
 
 	return err == nil && string(got) == greeting
@@ -93,68 +56,52 @@ func greeted(ctx context.Context, address string) bool {
 
 // flood opens total connections to address at once. It sends how many of them
 // got the greeting, once all have ended.
-func flood(t *testing.T, address string, total int) <-chan int {
-	t.Helper()
-
-	var (
-		group  sync.WaitGroup
-		served atomic.Int64
-	)
+func flood(ctx context.Context, address string) <-chan int {
+	results, count := make(chan bool), make(chan int, 1)
 
 	for range total {
-		group.Go(func() {
-			if greeted(t.Context(), address) {
-				served.Add(1)
-			}
-		})
+		go func() { results <- greeted(ctx, address) }()
 	}
-
-	done := make(chan int, 1)
 
 	go func() {
-		group.Wait()
+		served := 0
 
-		done <- int(served.Load())
-	}()
-
-	return done
-}
-
-// awaitGreeting connects until a connection gets the greeting.
-func awaitGreeting(t *testing.T, address string) {
-	t.Helper()
-
-	deadline := time.Now().Add(10 * time.Second)
-	for !greeted(t.Context(), address) {
-		if time.Now().After(deadline) {
-			t.Fatal("no connection after the flood")
+		for range total {
+			if <-results {
+				served++
+			}
 		}
 
-		<-time.After(100 * time.Millisecond)
-	}
+		count <- served
+	}()
+
+	return count
 }
 
 // A program that opens connections as fast as it can doesn't end the session,
 // and the host's calls still get their answers.
+//
+//nolint:paralleltest // the load would hold up the timing of other tests
 func TestFlood(t *testing.T) {
-	t.Parallel()
-
-	destination := greeter(t)
 	ready, ended := make(chan *guestconn.Control, 1), make(chan error, 8)
-	session := connected(t, guestconn.Config{ //nolint:exhaustruct_v5 // no container
-		Ready: func(control *guestconn.Control) { ready <- control },
-		Ended: func(reason error) { ended <- reason },
-		Dial: func(ctx context.Context, _ string, _ uint16) (guestconn.Conn, error) {
-			var dialer net.Dialer
-
-			conn, err := dialer.DialContext(ctx, "tcp", destination)
-			tcp, _ := conn.(*net.TCPConn)
-
-			return tcp, err //nolint:wrapcheck // test dialer
-		},
+	session, destination := tunnelSession(t, func(config *guestconn.Config) {
+		config.Ready = func(control *guestconn.Control) { ready <- control }
+		config.Ended = func(reason error) { ended <- reason }
 	})
+	listener := loopback(t) // stands for the capture's own
 
+	go greet(destination)
 	go func() { _ = session.Serve(t.Context(), calls()) }()
+	go capture.Serve(t.Context(), listener, oneName{}, capture.Limit(
+		func(ctx context.Context, name string, port uint16) (capture.Conn, error) {
+			tunnel, err := session.Dial(ctx, name, port)
+			if err != nil {
+				return nil, err //nolint:wrapcheck // test dialer
+			}
+
+			return tunnel, nil
+		},
+	))
 
 	control := <-ready
 	healthy := func() {
@@ -168,17 +115,8 @@ func TestFlood(t *testing.T) {
 			t.Fatalf("health: %v", err)
 		}
 	}
-	address := captured(t, capture.Limit(
-		func(ctx context.Context, name string, port uint16) (capture.Conn, error) {
-			tunnel, err := session.Dial(ctx, name, port)
-			if err != nil {
-				return nil, err //nolint:wrapcheck // test dialer
-			}
-
-			return tunnel, nil
-		},
-	))
-	flooded := flood(t, address, total)
+	address := listener.Addr().String()
+	flooded := flood(t.Context(), address)
 
 	for running := true; running; {
 		healthy()
@@ -194,8 +132,12 @@ func TestFlood(t *testing.T) {
 		}
 	}
 
-	// The limit lets a new one through within a second.
-	awaitGreeting(t, address)
+	<-time.After(time.Second) // the limit counts the dials of the last second
+
+	if !greeted(t.Context(), address) {
+		t.Error("no connection after the flood")
+	}
+
 	healthy()
 
 	if len(ended) != 0 {
