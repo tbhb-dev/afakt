@@ -247,7 +247,7 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control]}
-  in_httpapi: {mayDependOn: [s_errs, domain]}
+  in_httpapi: {mayDependOn: [s_errs, domain, app, api], canUse: [xsys]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}

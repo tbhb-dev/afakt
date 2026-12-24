@@ -1,0 +1,14 @@
+---
+type: Term
+title: launch binding
+x-afakt-id: 01majw4zxvf2r93jjqek776kjq
+description: The server's association of a new stream from the guest with the workload's current launch, or the workload itself when none is active.
+x-afakt-term-status: approved
+tags: [connections, agents]
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-24T01:55:16Z"
+updated: "2026-12-24"
+---
+
+Requests from a supervisor have an identity of their own. A workload on its own may only read its record and report its ports and telemetry. afakt plans for the server to look the binding up in its own records each time a stream opens, out of the guest's reach. When an [agent launch](agent-launch.md) ends, its streams are to end too, but the server doesn't do any of this yet. [Workload identity](../engineering/architecture/workloads/identity.md) describes the design.

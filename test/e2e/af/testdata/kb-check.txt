@@ -1,6 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+af kb check --root . --plain
+stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages. Skipped base checks.$'
+! stderr .
+
+! af kb check --root . --base '' --plain
+stderr 'usage'
+! stdout .
+
+cp record-link.txt docs/src/content/docs/page.md
+! af kb check --root . --plain
+stdout '^docs/src/content/docs/page.md$'
+stdout '4:7 error link.broken: Missing document docs/src/requirements/team/lost.yaml. Point the link to an existing page.'
+stderr 'findings'
+! af kb check --root . --json
+stdout '"line":4,"column":7,"page":"docs/src/content/docs/page.md"'
+stdout '"rule":"link.broken".*"fix":"Point the link to an existing page."'
+
+cp invalid.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain docs/src/requirements/team/item.yaml
+stdout '^docs/src/requirements/team/item.yaml$'
+stdout '1:1 error page.unreadable: .*\. Make the page readable and correct its format\.'
+stderr 'findings'
+! af kb check --root . --json docs/src/requirements/team/item.yaml
+stdout '"line":1,"column":1,"page":"docs/src/requirements/team/item.yaml","rule":"page.unreadable"'
+stdout '"fix":"Make the page readable and correct its format."'
+stderr 'findings'
+cp valid.txt docs/src/requirements/team/item.yaml
+cp clean.txt docs/src/content/docs/page.md
+af kb check --root . --plain
+stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages. Skipped base checks.$'
+! stderr .
+rm docs/src/requirements/team/item.yaml
+
 exec git init -q
 exec git config user.name test
 exec git config user.email test@example.invalid
@@ -38,3 +71,19 @@ title: Test
 <h1>Generated</h1>
 -- docs/src/pages/static.astro --
 <h1>Static</h1>
+-- docs/src/requirements/team/item.yaml --
+type: Requirement
+-- record-link.txt --
+---
+title: Test
+---
+[req](../../requirements/team/lost.yaml)
+-- invalid.txt --
+type: [
+-- valid.txt --
+type: Requirement
+-- clean.txt --
+---
+title: Test
+---
+[Home](/) [generated](/generated/123) [static](/static)

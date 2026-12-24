@@ -104,7 +104,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket. On Linux the path can take at most 107 bytes.
+: An absolute path to a Unix socket that serves the same API, and the [routes for secrets](afakt-server-start.1.md#description). Without this key, there's no socket. On Linux the path can take at most 107 bytes.
 
 `unauthenticated_binds`
 : The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Whatever the list says, the server refuses a public address.

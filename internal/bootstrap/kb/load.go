@@ -22,16 +22,17 @@ import (
 )
 
 var (
+	errEmptyTree         = errors.New("no knowledge base pages or records in root")
 	errMissingPage       = errors.New("no knowledge base page in either view")
 	errOutsideRepository = errors.New("page outside the repository")
 )
 
 // Load checks the current repository view against the merge base, if supplied.
 // Selected paths may be absolute or relative to dir.
-func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
+func Load(ctx context.Context, dir, tree, base string, staged bool, pages []string) (
 	kblint.Report, *kb.Corpus, *kb.Corpus, error,
 ) {
-	root, err := gitsnapshot.Root(ctx, dir)
+	root, err := sourceRoot(ctx, dir, tree)
 	if err != nil {
 		return kblint.Report{}, nil, nil, fmt.Errorf("load repository: %w", err)
 	}
@@ -41,23 +42,13 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 		return kblint.Report{}, nil, nil, err
 	}
 
-	open := gitsnapshot.OpenWorktree
-	if staged {
-		open = gitsnapshot.OpenIndex
-	}
-
-	snapshot, err := open(ctx, root)
-	if err != nil {
-		return kblint.Report{}, nil, nil, fmt.Errorf("open current view: %w", err)
-	}
-
-	now, err := corpus(ctx, snapshot)
+	snapshot, now, err := currentCorpus(ctx, root, tree, staged)
 	if err != nil {
 		return kblint.Report{}, nil, nil, err
 	}
 
 	var before *kb.Corpus
-	if base != "" {
+	if tree == "" && base != "" {
 		before, err = baseCorpus(ctx, root, base)
 		if err != nil {
 			return kblint.Report{}, nil, nil, err
@@ -86,6 +77,60 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 
 	// Evaluating the rules takes no context, so report a cancellation during it here.
 	return report, now, before, errors.Join(err, ctx.Err())
+}
+
+func sourceRoot(ctx context.Context, dir, tree string) (string, error) {
+	if tree == "" {
+		root, err := gitsnapshot.Root(ctx, dir)
+
+		return root, errors.Join(err)
+	}
+
+	if !filepath.IsAbs(tree) {
+		tree = filepath.Join(dir, tree)
+	}
+
+	absolute, err := filepath.Abs(tree)
+	if err != nil {
+		return "", fmt.Errorf("resolve root %q: %w", tree, err)
+	}
+
+	root, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", fmt.Errorf("resolve root %q: %w", tree, err)
+	}
+
+	return root, nil
+}
+
+func currentCorpus(
+	ctx context.Context,
+	root, tree string,
+	staged bool,
+) (*gitsnapshot.Snapshot, *kb.Corpus, error) {
+	open := gitsnapshot.OpenWorktree
+
+	if tree != "" {
+		open = gitsnapshot.OpenDir
+	} else if staged {
+		open = gitsnapshot.OpenIndex
+	}
+
+	snapshot, err := open(ctx, root)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open current view: %w", err)
+	}
+
+	now, err := corpus(ctx, snapshot)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if tree != "" && len(now.Pages) == 0 {
+		return nil, nil, fmt.Errorf("%w: %q", errEmptyTree, root)
+	}
+
+	return snapshot, now, nil
 }
 
 func relativePages(root, dir string, pages []string) ([]string, error) {
@@ -166,6 +211,10 @@ type files func(string) bool
 func (f files) Has(name string) bool { return f(name) }
 
 func candidate(name string) bool {
+	if kb.IsRecord(name) {
+		return true
+	}
+
 	if strings.HasPrefix(path.Base(name), "_") {
 		return false
 	}
@@ -173,8 +222,6 @@ func candidate(name string) bool {
 	switch path.Ext(name) {
 	case ".md", ".mdx":
 		return strings.HasPrefix(name, "docs/src/content/docs/")
-	case ".yaml":
-		return path.Dir(path.Dir(name)) == "docs/src"
 	}
 
 	return false
@@ -207,9 +254,7 @@ func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, er
 			data, err = snapshot.ReadAll(ctx, []string{name})
 		}
 
-		if page := readPage(name, data[name], err); page != nil {
-			result.Pages = append(result.Pages, page)
-		}
+		result.Pages = append(result.Pages, readPage(name, data[name], err))
 	}
 
 	return result, errors.Join(ctx.Err())
@@ -226,15 +271,12 @@ func readPage(name string, data []byte, err error) *kb.Page {
 		page.Unreadable = err.Error()
 	case data == nil:
 		page.Unreadable = "Page contents unavailable."
+	case len(data) == 0:
+		page.Unreadable = "Page is empty."
 	case len(data) > maxPageSize:
 		page.Unreadable = "Page exceeds 1 MiB."
 	default:
 		page = kbmarkdown.Parse(name, data)
-
-		_, typed := page.Data["type"]
-		if path.Ext(name) == ".yaml" && !typed && page.Unreadable == "" {
-			return nil
-		}
 	}
 
 	return page

@@ -192,9 +192,13 @@ pytest_test(
     srcs = [
         ".github/workflows/ci.yml",
         ".github/workflows/renovate.yml",
+        "MODULE.bazel",
+        "mise.lock",
+        "mise.toml",
         "renovate.json5",
         "renovate_validator_test.sh",
         "test_renovate.py",
+        ":rule_files",
     ],
     args = ["test_renovate.py"],
     coverage = ["test_renovate"],

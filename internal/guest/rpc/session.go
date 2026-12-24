@@ -51,16 +51,20 @@ type Session struct{ *yamux.Session }
 func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	cfg := yamux.DefaultConfig()
 	cfg.AcceptBacklog = slotsPerPeer
-	cfg.EnableKeepAlive = true
 	cfg.KeepAliveInterval = pingPeriod
 	cfg.ConnectionWriteTimeout = pingPeriod
-	// A late stream acknowledgement closes the session, so the host waits longer.
-	cfg.StreamOpenTimeout = pingPeriod
 	cfg.LogOutput = io.Discard
+
+	// A keepalive or a late stream acknowledgement that times out closes the
+	// whole session, and a guest connects only once, so the host runs neither.
+	// Each host call has its own deadline, and opening a stream waits while
+	// AcceptBacklog opens are unanswered.
+	cfg.EnableKeepAlive, cfg.StreamOpenTimeout = false, 0
 
 	start := yamux.Server
 	if guest {
-		start, cfg.StreamOpenTimeout = yamux.Client, time.Second
+		start = yamux.Client
+		cfg.EnableKeepAlive, cfg.StreamOpenTimeout = true, time.Second
 	}
 
 	s, err := start(conn, cfg)
