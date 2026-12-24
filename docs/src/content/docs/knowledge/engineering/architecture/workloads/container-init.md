@@ -87,7 +87,7 @@ The launcher is small, and stays so. Every main process and every command starts
 4. **Change to the working folder.** This happens with the user and the limits of the command. For `runc`, the guest agent always names `/`, so a path from a request never gets there.
 5. **Become the program,** with `execve`. No process of afakt is left, so signals and the exit code belong to the command.
 
-The launcher gets its request as an argument (proposed), containing the Landlock rules plus the working folder and the command. The guest agent checks the version of Landlock itself, before it starts anything. Below version 6, the start fails with `landlock_unavailable`. afakt's own kernel has version 10 or later, which supports all the limits. Only the kernel for GPUs on Windows is between the two, and [Container hardening](container-hardening.md#kernel-versions) lists what's missing there.
+The launcher gets its request as an argument (proposed), containing the Landlock rules plus the working folder and the command. The guest agent checks the version of Landlock itself, before it starts anything. Below version 6, the start fails with `landlock_unavailable`. afakt's own kernel has version 10 or later, which supports these limits. Only the kernel for GPUs on Windows is between the two, and [Container hardening](container-hardening.md#kernel-versions) lists what's missing there.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -184,7 +184,7 @@ The shim keeps open the ends of a task's pipes, or its terminal. It copies the o
 
 - **The log belongs to one task.** The guest agent creates it with `O_EXCL`, and next to it stores a hash of the request. The same request a second time finds the existing task, while a different request with the same ID fails.
 - **No container can see the logs.** They're in the guest's own `/var/lib/afakt/tasks` (proposed), and no container mounts that folder.
-- **The pipes preserve all output while the guest agent is down.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing. In the first version, the workload [ends after such a crash](vm-init.md#guest-agent-crashes) all the same.
+- **The pipes keep the output while the guest agent is down.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing. In the first version, the workload [ends after such a crash](vm-init.md#guest-agent-crashes) all the same.
 - **The input remains open meanwhile,** because the shim keeps it open. The end of the input is a call to containerd, and never a side effect of a crash.
 
 **The exit code comes last.** For a main process, all other processes in the container have ended by then, so the log is complete. A command from `exec` can leave children behind with its output pipes still open. After its first process has ended, the guest agent reads what's left for up to 1 second, and then writes the exit code (proposed). Nobody reads what such children print later.
