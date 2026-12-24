@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -158,7 +159,10 @@ func skipUserConfig(changed map[string]string, lookup func(string) (string, bool
 	return skip, nil
 }
 
-var errInvalidFlag = errors.New("invalid flag or value")
+var (
+	errInvalidFlag = errors.New("invalid flag or value")
+	imageDigest    = regexp.MustCompile(`@sha256:[0-9a-f]{64}\b`)
+)
 
 // SafeFlagError keeps credential hints without the values quoted by flag parsers.
 func SafeFlagError(err error) error {
@@ -168,7 +172,7 @@ func SafeFlagError(err error) error {
 		}
 	}
 
-	if strings.ContainsAny(err.Error(), "@?#") {
+	if strings.ContainsAny(imageDigest.ReplaceAllString(err.Error(), ""), "@?#") {
 		return errInvalidFlag
 	}
 

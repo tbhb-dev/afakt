@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -16,5 +16,16 @@ go_library(
         "//internal/cmdutil",
         "//internal/domain/workload",
         "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "view_test",
+    srcs = ["view_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":view",
+        "//internal/cmd/afakt/factory",
+        "//internal/domain/workload",
     ],
 )

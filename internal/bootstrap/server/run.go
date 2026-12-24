@@ -106,22 +106,11 @@ func runServer(
 	secret []byte,
 	service *secrets.Service,
 ) error {
-	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
-	if err != nil {
-		return err
-	}
-
 	srv, err := startTemporal(ctx, cfg.Addresses)
 	if err != nil {
 		return err
 	}
 	defer srv.stop()
-
-	stopAgents, err := registerAgents(srv.conn, sql, provider)
-	if err != nil {
-		return err
-	}
-	defer stopAgents()
 
 	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
 	if err != nil {

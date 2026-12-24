@@ -38,8 +38,9 @@ var errUnfit = errors.New("the guest can't take it")
 
 // Image is a workload image as a disk, with what its configuration says to run.
 type Image struct {
-	Disk       string   `json:"disk"` // the disk's file
-	Args       []string `json:"args"` // the entrypoint followed by the command
+	Disk       string   `json:"disk"`       // the disk's file
+	Entrypoint []string `json:"entrypoint"` // the image's entrypoint
+	Cmd        []string `json:"cmd"`        // the image's default command
 	Env        []string `json:"env"`
 	User       string   `json:"user"`       // Empty when the image names none.
 	WorkingDir string   `json:"workingDir"` // Empty when the image names none.
@@ -234,7 +235,7 @@ func runs(config ocispec.ImageConfig) (Image, error) {
 		return Image{}, fmt.Errorf("%w: its configuration: %w", errRefused, err)
 	}
 
-	return Image{"", args, config.Env, config.User, config.WorkingDir}, nil
+	return Image{"", config.Entrypoint, config.Cmd, config.Env, config.User, config.WorkingDir}, nil
 }
 
 // blobFile is the file of a digest in the layout. The digest is checked before it names a path.
