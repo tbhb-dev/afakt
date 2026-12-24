@@ -23,7 +23,10 @@ go_library(
 
 go_test(
     name = "kb_test",
-    srcs = ["load_test.go"],
+    srcs = [
+        "bench_test.go",
+        "load_test.go",
+    ],
     deps = [
         ":kb",
         "//internal/domain/kb",

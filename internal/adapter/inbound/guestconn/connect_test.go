@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -29,6 +30,9 @@ type upstream struct {
 	in, out net.Conn // the far end
 	name    string
 	port    uint16
+
+	gone     chan struct{}             // closed once the host closes this side
+	deadline atomic.Pointer[time.Time] // the last write deadline
 }
 
 //nolint:wrapcheck // a fake
@@ -38,9 +42,15 @@ func (u *upstream) Write(p []byte) (int, error) { return u.send.Write(p) }
 func (u *upstream) CloseWrite() error { return u.send.Close() }
 
 //nolint:wrapcheck // a fake
-func (u *upstream) SetWriteDeadline(t time.Time) error { return u.send.SetWriteDeadline(t) }
+func (u *upstream) SetWriteDeadline(t time.Time) error {
+	u.deadline.Store(&t)
+
+	return u.send.SetWriteDeadline(t)
+}
 
 func (u *upstream) Close() error {
+	defer close(u.gone)
+
 	_ = u.send.Close()
 
 	return u.Conn.Close() //nolint:wrapcheck // fake
@@ -55,11 +65,28 @@ func (w *workload) connectTo(_ context.Context, name string, port uint16) (guest
 	read, out := net.Pipe()
 	send, in := net.Pipe()
 
-	other := &upstream{Conn: read, send: send, in: in, out: out, name: name, port: port}
+	other := &upstream{ //nolint:exhaustruct_v5 // no deadline yet
+		Conn: read, send: send, in: in, out: out, name: name, port: port, gone: make(chan struct{}),
+	}
 	w.upstream <- other
+
+	if own, ok := strings.CutSuffix(name, ".limit"); ok {
+		limit, err := time.ParseDuration(own)
+
+		return limited{other, limit}, err //nolint:wrapcheck // a fake
+	}
 
 	return other, nil
 }
+
+// limited is another side with its own limit of a write.
+type limited struct {
+	*upstream
+
+	limit time.Duration
+}
+
+func (l limited) WriteTimeout() time.Duration { return l.limit }
 
 // tunnel is the guest's end of one CONNECT.
 type tunnel struct {
@@ -137,38 +164,165 @@ func TestConnectMovesBytes(t *testing.T) {
 	})(t)
 }
 
-//nolint:paralleltest,thelper // bubble runs the test in parallel
+// gone reports whether the host has closed the other side, without moving the
+// time.
+func gone(other *upstream) bool {
+	synctest.Wait()
+
+	select {
+	case <-other.gone:
+		return true
+	default:
+		return false
+	}
+}
+
+// exchange sends a few bytes each way.
+func exchange(t *testing.T, tunnel tunnel, other *upstream) {
+	t.Helper()
+
+	go func() { _, _ = other.out.Write([]byte("on")) }()
+	go func() { _, _ = tunnel.up.Write([]byte("up")) }()
+
+	_, down := io.ReadFull(tunnel.down, make([]byte, 2))
+	_, up := io.ReadFull(other.in, make([]byte, 2))
+
+	if down != nil || up != nil {
+		t.Errorf("the tunnel broke: %v, %v", down, up)
+	}
+}
+
+// full checks that exactly 64 tunnels can be opened.
+func full(t *testing.T, conn *http.ClientConn) {
+	t.Helper()
+
+	for range 64 {
+		if got := open(t.Context(), t, conn, "a:1").status; got != http.StatusOK {
+			t.Fatalf("a slot isn't free: %d", got)
+		}
+	}
+
+	if got := open(t.Context(), t, conn, "a:1").status; got != http.StatusServiceUnavailable {
+		t.Errorf("65th tunnel: %d", got)
+	}
+}
+
+// atLimit lets two tunnels with this limit stop, beside one that goes on.
+//
+//nolint:cyclop,thelper // the test itself, with one branch for each claim
+func atLimit(t *testing.T, authority string, limit time.Duration) {
+	machine := start(t)
+	conn := machine.session(t, "1")
+	// The guest never reads the first, and the other side of the second never
+	// reads.
+	unread, first := open(t.Context(), t, conn, authority), <-machine.upstream
+	blocked, second := open(t.Context(), t, conn, authority), <-machine.upstream
+	fine, third := open(t.Context(), t, conn, authority), <-machine.upstream
+	began := time.Now()
+
+	go func() { _, _ = first.out.Write(make([]byte, 1<<20)) }()
+	go func() { _, _ = blocked.up.Write(make([]byte, 1<<20)) }()
+
+	time.Sleep(limit - time.Nanosecond)
+
+	if gone(first) || gone(second) {
+		t.Error("reset before the limit")
+	}
+
+	exchange(t, fine, third)
+
+	if hello(t, conn, `{}`) != http.StatusConflict || time.Since(began) != limit-time.Nanosecond {
+		t.Error("another stream was held up")
+	}
+
+	time.Sleep(time.Nanosecond)
+
+	if !gone(first) || !gone(second) || gone(third) || conn.Err() != nil {
+		t.Error("want the two stalled tunnels closed at the limit, and only them")
+	}
+
+	_, one := io.Copy(io.Discard, unread.down)
+	_, two := io.Copy(io.Discard, blocked.down)
+
+	if one == nil || two == nil {
+		t.Error("a stalled tunnel ended without a reset")
+	}
+
+	time.Sleep(time.Hour) // a finished write leaves no deadline behind
+
+	exchange(t, fine, third)
+	synctest.Wait()
+
+	if at := third.deadline.Load(); at == nil || !at.IsZero() {
+		t.Errorf("the other side kept the deadline %v", at)
+	}
+
+	_ = third.out.Close()
+
+	synctest.Wait()
+	full(t, conn)
+}
+
+// A write that never finishes resets its tunnel at the limit, and not before.
+//
+//nolint:paralleltest // bubble runs each in parallel
 func TestStalledTunnels(t *testing.T) {
+	t.Parallel()
+
+	for authority, limit := range map[string]time.Duration{
+		"a.test:1": 2 * time.Minute, "3s.limit:1": 3 * time.Second, "0s.limit:1": 2 * time.Minute,
+		"-1s.limit:1": 2 * time.Minute, "1h.limit:1": 5 * time.Minute,
+	} {
+		t.Run(authority, bubble(func(t *testing.T) { //nolint:thelper // the test itself
+			atLimit(t, authority, limit)
+		}))
+	}
+}
+
+// A reader that pauses for ten seconds loses nothing, in either direction.
+//
+//nolint:paralleltest,thelper // bubble runs the test in parallel
+func TestPausedTransfers(t *testing.T) {
 	bubble(func(t *testing.T) {
 		machine := start(t)
 		conn := machine.session(t, "1")
-		// The guest never reads the first, and the other side of the second
-		// never reads.
-		unread, first := machine.tunnel(t, conn)
-		blocked, second := machine.tunnel(t, conn)
-		fine, third := machine.tunnel(t, conn)
-		began := time.Now()
+		data, got := make([]byte, 1<<20), make([]byte, 1<<18)
+		_, _ = rand.NewChaCha8([32]byte{}).Read(data)
 
-		go func() { _, _ = first.out.Write(make([]byte, 1<<20)) }()
-		go func() { _, _ = blocked.up.Write(make([]byte, 1<<20)) }()
-		go func() { _, _ = third.out.Write([]byte("on")) }()
+		for _, upload := range []bool{false, true} {
+			tunnel, other := machine.tunnel(t, conn)
 
-		_, err := io.ReadFull(fine.down, make([]byte, 2))
-		if err != nil || hello(t, conn, `{}`) != http.StatusConflict || time.Since(began) != 0 {
-			t.Errorf("another stream was held up: %v after %v", err, time.Since(began))
-		}
+			var (
+				source io.WriteCloser = other.out
+				sink   io.Reader      = tunnel.down
+			)
 
-		time.Sleep(time.Hour) // an idle tunnel outlasts the deadline of a write
+			if upload {
+				source, sink = tunnel.up, other.in
+			}
 
-		if !closed(first) || !closed(second) || closed(third) || conn.Err() != nil {
-			t.Error("want the two stalled tunnels closed, and only them")
-		}
+			written := make(chan error, 1)
 
-		_, one := io.Copy(io.Discard, unread.down)
-		_, two := io.Copy(io.Discard, blocked.down)
+			go func() {
+				_, err := source.Write(data)
+				written <- errors.Join(err, source.Close())
+			}()
 
-		if one == nil || two == nil {
-			t.Error("a stalled tunnel ended without a reset")
+			_, first := io.ReadFull(sink, got)
+
+			time.Sleep(10 * time.Second)
+			synctest.Wait()
+
+			if len(written) != 0 {
+				t.Errorf("upload %t: the writer wasn't blocked", upload)
+			}
+
+			rest, err := io.ReadAll(sink)
+
+			err = errors.Join(first, err, <-written)
+			if err != nil || !bytes.Equal(append(bytes.Clone(got), rest...), data) {
+				t.Errorf("upload %t: %d bytes: %v", upload, len(got)+len(rest), err)
+			}
 		}
 	})(t)
 }
