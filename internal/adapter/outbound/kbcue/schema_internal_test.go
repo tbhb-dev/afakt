@@ -139,6 +139,49 @@ func TestCompileAndRecordFolders(t *testing.T) {
 	}
 }
 
+func TestCompileOrderIndependent(t *testing.T) {
+	t.Parallel()
+
+	src := repoSchemas(t)
+	src["docs/cue/example.cue"] = mustRead(t, "testdata/example.cue")
+	names := slices.Sorted(maps.Keys(src))
+
+	asc := make(map[string][]byte, len(src))
+	for _, k := range names {
+		asc[k] = src[k]
+	}
+
+	slices.Reverse(names)
+
+	desc := make(map[string][]byte, len(src))
+	for _, k := range names {
+		desc[k] = src[k]
+	}
+
+	first, err := Compile(asc, nil)
+	if err != nil || first == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	second, err := Compile(desc, nil)
+	if err != nil || second == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	gotPages, wantPages := slices.Sorted(maps.Keys(second.pages)), slices.Sorted(maps.Keys(first.pages))
+	if !slices.Equal(gotPages, wantPages) || !maps.Equal(second.declared, first.declared) {
+		t.Fatalf("pages differ: got %v, want %v", gotPages, wantPages)
+	}
+
+	if got, want := second.RecordFolders(), first.RecordFolders(); !slices.Equal(got, want) {
+		t.Fatalf("RecordFolders differ: got %v, want %v", got, want)
+	}
+}
+
 func FuzzCompile(f *testing.F) {
 	f.Add(
 		[]byte("package docs\ngeneric: {}\npages: {Index: {}, Standard: {}}\nrecords: {}"),
