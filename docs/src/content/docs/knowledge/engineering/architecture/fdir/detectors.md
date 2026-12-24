@@ -76,7 +76,7 @@ It runs as close to the fault as possible. The subsystem that handles the fault 
 | --- | --- | --- |
 | The subsystem that handles the fault | What it can see itself | A supervisor sees that the workload's disk is filling up |
 | One level above | Silence, because a dead process can't send its own report | The worker notices that a supervisor doesn't answer |
-| The server, using what's in logs and metrics | A trend, or a pattern across more than one subsystem | Sign-ins to one provider fail on every computer |
+| The server, using what's in [logs and metrics](../observability/index.md) | A trend, or a pattern across more than one subsystem | Sign-ins to one provider fail on every computer |
 | Outside the server | That the server hangs or doesn't run anymore | The [watchdog](watchdog.md) calls `/healthz` |
 
 **The [watchdog](watchdog.md) is the exception to the contract.** Because the fault manager is down too, the watchdog raises its alarm itself.
