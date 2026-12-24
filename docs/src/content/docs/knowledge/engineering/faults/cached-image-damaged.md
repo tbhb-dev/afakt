@@ -15,7 +15,7 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmimage/tries_test.go#TestSavedDamage"
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestSavedDamage"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/cache_test.go#TestDamaged"
     shows: stand-in

@@ -15,9 +15,9 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmimage/tries_test.go#TestDownloadGoesOn"
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestDownloadGoesOn"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmimage/tries_test.go#TestDownloadAnySequence"
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestDownloadAnySequence"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageStoppedRegistry"
     shows: stand-in
@@ -61,7 +61,7 @@ Later workloads reuse what's already downloaded, and download only what a new ve
 
 ## Detection
 
-A terminal shows the progress of each download. The `run` caller with redirected standard error doesn't see progress. This comes from reading the code. A download that stops three times fails with the error `image-download-slow`, which names the registry and says why.
+A terminal shows the progress of each download. The `run` caller with redirected standard error doesn't see progress. This comes from reading the code. A download that stops three times fails with the error `image-download-slow`, with the registry and the reason.
 
 ## Handling
 
