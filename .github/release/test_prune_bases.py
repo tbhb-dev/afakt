@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Show that an old afakt's image stays, without registry access."""
+"""Show which images and signatures go, without registry access."""
 
 import json
 import os
@@ -10,18 +10,19 @@ import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
+from itertools import combinations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import prune
 import prune_bases
 import pytest
-from prune_bases import expired, pinned
+from prune_bases import IMAGES, due, pinned, released
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-NOW = datetime(2026, 12, 24, tzinfo=UTC)
-PATH = "/orgs/tbhb-dev/packages/container/afakt-vm-base-arm64/versions"
+PATH = "/orgs/tbhb-dev/packages/container/afakt-base-alpine"
 OUTBOUND = "internal/adapter/outbound"
 SHALLOW = ("git", "rev-parse", "--is-shallow-repository")
 FETCH = ("git", "fetch", "--quiet", "origin", "main")
@@ -29,81 +30,244 @@ LOG = (
     *("git", "log", "--first-parent", "--format=", "--patch", "FETCH_HEAD"),
     *("--", ":(glob)**/images.txt"),
 )
-LIST = ("gh", "api", "--paginate", "--slurp", f"{PATH}?per_page=100")
+FETCH_TAGS = ("git", "fetch", "--quiet", "origin", "+refs/tags/v*:refs/tags/v*")
+TAGS = ("git", "tag", "--list", "v*")
+TREE = ("git", "ls-tree", "-rz", "--format=%(objectname) %(path)")
+PIN_FILE = ("git", "cat-file", "blob", "b2")
+COUNT = ("gh", "api", PATH, "--jq", ".version_count")
+LIST = ("gh", "api", "--paginate", "--slurp", f"{PATH}/versions?per_page=100")
+FETCH_MANIFEST = ("oras", "manifest", "fetch")
 
 
 def digest(count: int) -> str:
     return f"sha256:{count:064x}"
 
 
-def version(
-    count: int, days: float, tags: list[str] | None = None, now: datetime = NOW
-) -> dict:
-    if tags is None:
-        tags = [f"v0.1.0-dev.{count}_abcdef0"]
-    return {
-        "id": count,
-        "name": digest(count),
-        "updated_at": f"{now - timedelta(days=days):%Y-%m-%dT%H:%M:%SZ}",
-        "metadata": {"container": {"tags": tags}},
-    }
+class Registry:
+    """Answers for git, gh and oras about one package, and records deletions.
 
-
-class Commands:
-    """Answers for git and gh, and records each call."""
+    The number of a version is its ID and its digest.
+    """
 
     def __init__(self) -> None:
-        now = datetime.now(UTC)
-        pages = [[version(1, 31, now=now), version(2, 31, now=now)]]
-        pages += [[version(3, 29, now=now), version(4, 31, now=now)]]
-        self.calls: list[tuple[str, ...]] = []
-        self.answers = {
+        self.versions: dict[int, dict] = {}
+        self.indexes: dict[str, list[dict]] = {}
+        self.deleted: list[int] = []
+        self.stop_after = 1000
+        self.answers: dict[tuple[str, ...], str | None] = {
             SHALLOW: "false\n",
             FETCH: "",
-            LOG: f"-ghcr.io/tbhb-dev/afakt-vm-base-arm64@{digest(2)}\n",
-            LIST: json.dumps(pages),
+            LOG: f"-ghcr.io/tbhb-dev/afakt-base-alpine@{digest(900)}\n",
+            FETCH_TAGS: "",
+            TAGS: "v1\nv2\n",
+            (*TREE, "v1"): "b1 README.md\0",
+            (*TREE, "v2"): "b1 README.md\0b2 moved/images.txt\0",
+            PIN_FILE: f"{digest(901)}\n",
         }
 
     def __call__(self, *args: str) -> str:
-        self.calls.append(args)
-        if "DELETE" in args:
-            return ""
-        if args not in self.answers:
+        answer = self.answers.get(args, self.answer(args))
+        if answer is None:
             raise subprocess.CalledProcessError(1, args)
-        return self.answers[args]
+        return answer
+
+    def answer(self, args: tuple[str, ...]) -> str | None:
+        if args == COUNT:
+            return f"{len(self.versions)}\n"
+        if args == LIST:
+            versions = list(self.versions.values())
+            # The last version of a page is on the next one, too.
+            return json.dumps([versions[:2], versions[1:]])
+        if args[:3] == FETCH_MANIFEST and FETCH_MANIFEST not in self.answers:
+            name = args[3].removeprefix("ghcr.io/tbhb-dev/afakt-base-alpine@")
+            # An image that isn't an index has no manifests.
+            index = self.indexes.get(name)
+            return json.dumps({"manifests": index} if index else {"layers": []})
+        if "DELETE" in args and len(self.deleted) < self.stop_after:
+            self.deleted.append(int(args[-1].removeprefix(f"{PATH}/versions/")))
+            del self.versions[self.deleted[-1]]
+            return ""
+        return None
+
+    def add(self, count: int, days: float, *tags: str) -> None:
+        updated = datetime.now(UTC) - timedelta(days=days)
+        self.versions[count] = {
+            "id": count,
+            "name": digest(count),
+            "updated_at": f"{updated:%Y-%m-%dT%H:%M:%SZ}",
+            "metadata": {"container": {"tags": list(tags)}},
+        }
+
+    def sign(self, count: int, days: float) -> list[int]:
+        """Add the bundle and the signature index of a version."""
+        self.add(count + 1, days)
+        self.add(count + 2, days, digest(count).replace(":", "-"))
+        self.indexes[digest(count + 2)] = [{"digest": digest(count + 1)}]
+        return [count + 1, count + 2]
+
+    def publish(self, count: int, days: float, *tags: str) -> list[int]:
+        """Add a signed base image, and return its versions in the order they go."""
+        self.add(count, days, *(tags or (f"v0.1.0-dev.{count}_abcdef0",)))
+        self.sign(count, days)
+        self.indexes[digest(count)] = []
+        for platform in (count + 3, count + 6):
+            self.add(platform, days)
+            self.sign(platform, days)
+            self.indexes[digest(count)].append({"digest": digest(platform)})
+        return list(range(count, count + 9))
+
+    def prune(self, *args: str) -> list[int]:
+        """Run the script and return what it deleted."""
+        sys.argv = ["prune_bases.py", "base-alpine", *args]
+        self.deleted = []
+        prune_bases.main()
+        return self.deleted
 
 
 @pytest.fixture
-def commands() -> Iterator[Commands]:
-    fake = Commands()
-    real_output, real_argv = prune_bases.output, sys.argv
-    prune_bases.output, sys.argv = fake, ["prune_bases.py", "vm-base-arm64"]
+def registry() -> Iterator[Registry]:
+    fake = Registry()
+    real_output, real_argv = prune.output, sys.argv
+    prune.output = prune_bases.output = fake
     yield fake
-    prune_bases.output, sys.argv = real_output, real_argv
+    prune.output = prune_bases.output = real_output
+    sys.argv = real_argv
 
 
-def test_only_age_expires_an_image() -> None:
-    young = [version(count, 29.9) for count in range(1, 200)]
-    assert not expired(young, set(), NOW)
-    assert expired([*young, version(200, 30.1)], set(), NOW) == [200]
+def test_an_old_image_goes_with_all_that_belongs_to_it(registry: Registry) -> None:
+    old = registry.publish(10, 30.1)
+    kept = registry.publish(20, 29.9)
+    registry.add(30, 400)  # Without a signature, nothing shows what this is.
+    assert registry.prune() == old
+    assert set(registry.versions) == {*kept, 30}
 
 
 @pytest.mark.parametrize(
-    "tags",
+    ("days", "pin", "goes"), [(1.1, 900, True), (0.9, 900, False), (400, 10, False)]
+)
+def test_a_signature_without_its_image_goes_after_a_day_unless_pinned(
+    registry: Registry, days: float, pin: int, *, goes: bool
+) -> None:
+    signature = registry.sign(10, days)
+    registry.answers[LOG] = digest(pin)
+    assert registry.prune() == (signature if goes else [])
+
+
+# A pinned index keeps all of its image, and a pinned platform outlasts its index.
+@pytest.mark.parametrize(("pinned", "kept"), [(10, 9), (13, 3)])
+@pytest.mark.parametrize("source", [LOG, PIN_FILE])
+def test_a_pin_of_main_or_a_release_keeps_what_belongs_to_it(
+    registry: Registry, source: tuple[str, ...], pinned: int, kept: int
+) -> None:
+    old = registry.publish(10, 400)
+    registry.answers[source] = digest(pinned)
+    assert registry.prune() == [n for n in old if n not in range(pinned, pinned + kept)]
+
+
+def test_a_platform_that_a_kept_index_lists_stays(registry: Registry) -> None:
+    old = registry.publish(10, 400)
+    registry.publish(20, 1)
+    registry.indexes[digest(20)].append({"digest": digest(13)})
+    assert registry.prune() == old[:3] + old[6:]
+
+
+@pytest.mark.parametrize("tag", ["latest", "stable"])
+def test_another_tag_keeps_all_of_an_image(registry: Registry, tag: str) -> None:
+    registry.publish(10, 400, "v0.1.0-dev.1_abcdef0", tag)
+    assert not registry.prune()
+
+
+def test_a_running_publication_loses_nothing(registry: Registry) -> None:
+    registry.publish(10, 0.1)
+    versions = registry.versions
+    for size in range(10):
+        for subset in combinations(versions, size):
+            registry.versions = {count: versions[count] for count in subset}
+            assert not registry.prune()
+
+
+@pytest.mark.parametrize("stop", range(9))
+def test_a_later_run_finishes_an_interrupted_one(registry: Registry, stop: int) -> None:
+    old = registry.publish(10, 31)
+    kept = registry.publish(20, 1)
+    registry.stop_after = stop
+    with pytest.raises(subprocess.CalledProcessError):
+        registry.prune()
+    assert registry.deleted == old[:stop]
+    registry.stop_after = 1000
+    assert sorted(registry.prune()) == old[stop:]
+    assert set(registry.versions) == set(kept)
+
+
+def test_a_run_deletes_300_versions_at_most(
+    registry: Registry, capsys: pytest.CaptureFixture[str]
+) -> None:
+    registry.sign(1000, 400)
+    for count in range(1, 302):
+        registry.add(count, 400 - count / 10, f"v0.1.0-dev.{count}_abcdef0")
+    assert registry.prune() == list(range(1, 301))
+    assert "wait for a later run: 3\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("command", "answer"),
     [
-        ["v0.1.0-dev.1_abcdef0", "latest"],
-        ["v0.1.0-dev.1_abcdef0", "stable"],
-        ["sha256-" + "0" * 64],
-        [],
+        (SHALLOW, "true\n"),
+        (LOG, ""),
+        (TAGS, ""),
+        (PIN_FILE, ""),
+        (COUNT, "10\n"),
+        *((command, None) for command in (SHALLOW, FETCH, LOG, FETCH_TAGS, TAGS)),
+        *((command, None) for command in ((*TREE, "v1"), PIN_FILE)),
+        *((command, None) for command in (COUNT, LIST, FETCH_MANIFEST)),
     ],
 )
-def test_other_tags_keep_an_old_image(tags: list[str]) -> None:
-    assert not expired([version(1, 400, tags)], set(), NOW)
+def test_an_unclear_answer_deletes_nothing(
+    registry: Registry, command: tuple[str, ...], answer: str | None
+) -> None:
+    registry.publish(10, 400)
+    registry.answers[command] = answer
+    with pytest.raises((SystemExit, subprocess.CalledProcessError)):
+        registry.prune()
+    assert not registry.deleted
 
 
-def test_a_pin_keeps_an_old_image() -> None:
-    versions = [version(1, 400), version(2, 400)]
-    assert expired(versions, {digest(1)}, NOW) == [2]
+def test_a_dry_run_only_reports(
+    registry: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    page = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(page))
+    registry.publish(10, 400)
+    registry.sign(20, 2)
+    registry.sign(30, 3)
+    registry.publish(40, 400)
+    registry.answers[PIN_FILE] = digest(40)
+    dates = {count: found["updated_at"] for count, found in registry.versions.items()}
+    assert not registry.prune("--dry-run")
+    summary, _, listing = capsys.readouterr().out.partition("\n\nwould delete ")
+    assert page.read_text() == f"{summary}\n"
+    title, _, _, _, *lines = summary.splitlines()
+    assert title == "## afakt-base-alpine: 13 of 22 versions are old"
+    assert lines == [
+        f"| Images | 1 | {dates[10]} | {dates[10]} |",
+        f"| Platform manifests | 2 | {dates[13]} | {dates[13]} |",
+        f"| Signature entries | 10 | {dates[11]} | {dates[21]} |",
+        f"| Signature entries without an image | 4 | {dates[31]} | {dates[21]} |",
+        "",
+        "- Versions that stay because of a pin: 9",
+        "- Versions that wait for a later run: 0",
+    ]
+    assert len(listing.splitlines()) == 13
+    image = f"{dates[10]} image {digest(10)} v0.1.0-dev.10_abcdef0"
+    assert listing.startswith(f"{PATH}/versions/10 {image}\n")
+
+
+def test_each_package_has_its_turn() -> None:
+    now = datetime.now(UTC)
+    assert {due(now + timedelta(hours=hour)) for hour in range(5)} == set(IMAGES)
 
 
 def git(repo: Path, *args: str) -> None:
@@ -158,6 +322,37 @@ def test_every_pin_of_main_counts(main: Path, monkeypatch: pytest.MonkeyPatch) -
     assert pinned() == {digest(count) for count in (1, 2, 3, 4)}
 
 
+def test_every_pin_of_a_release_counts(
+    main: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pin(main, 1)
+    git(main, "tag", "v1")
+    git(main, "switch", "--quiet", "--create", "release")
+    pin(main, 2, "moved/images.txt")
+    git(main, "tag", "v2")
+    git(main, "switch", "--quiet", "main")
+    checkout(main, monkeypatch, "--single-branch", "--no-tags")
+    assert pinned() == {digest(1)}
+    assert released() == {digest(1), digest(2)}
+
+
+def test_a_release_with_an_unreadable_pin_file_is_refused(
+    main: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pin(main, 1)
+    git(main, "tag", "v1")
+    pin(main, 2)
+    git(main, "tag", "v2")
+    git(main, "remote", "add", "origin", str(main))
+    monkeypatch.chdir(main)
+    assert released() == {digest(1), digest(2)}
+    blob = prune.output("git", "rev-parse", "v1:images.txt").strip()
+    (main / ".git/objects" / blob[:2] / blob[2:]).unlink()
+    with pytest.raises(subprocess.CalledProcessError) as caught:
+        released()
+    assert caught.value.cmd == ("git", "cat-file", "blob", blob)
+
+
 def test_a_shallow_clone_is_refused(
     main: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -182,36 +377,19 @@ def test_each_pin_file_counts(
     assert len(pinned()) == count
 
 
-def test_main_deletes_only_stale_images(commands: Commands) -> None:
-    prune_bases.main()
-    deleted = [("gh", "api", "-X", "DELETE", f"{PATH}/{i}") for i in (1, 4)]
-    assert commands.calls == [SHALLOW, FETCH, LOG, LIST, *deleted]
-
-
-@pytest.mark.parametrize(
-    ("command", "answer"),
-    [(SHALLOW, "true\n"), (LOG, ""), (SHALLOW, None), (FETCH, None), (LOG, None)],
-)
-def test_unclear_pins_delete_nothing(
-    commands: Commands, command: tuple[str, ...], answer: str | None
-) -> None:
-    if answer is None:
-        del commands.answers[command]
-    else:
-        commands.answers[command] = answer
-    with pytest.raises((SystemExit, subprocess.CalledProcessError)):
-        prune_bases.main()
-    assert commands.calls[-1] == command
-
-
 def test_the_script_runs_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    git_answer = f"case $1 in rev-parse) echo false ;; log) echo {digest(1)} ;; esac"
-    for name, answer in (("gh", "echo '[]'"), ("git", git_answer)):
+    git_answer = (
+        "case $1 in rev-parse) echo false ;; tag) echo v1 ;; "
+        "ls-tree) echo 'b1 images.txt' | tr '\\n' '\\0' ;; "
+        f"log | cat-file) echo {digest(1)} ;; esac"
+    )
+    gh_answer = "case $3 in --jq) echo 0 ;; *) echo '[]' ;; esac"
+    for name, answer in (("gh", gh_answer), ("git", git_answer)):
         tool = tmp_path / name
         tool.write_text(f"#!/bin/sh\n{answer}\n")
         tool.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
-    real_argv, sys.argv = sys.argv, ["prune_bases.py", "base-alpine"]
+    real_argv, sys.argv = sys.argv, ["prune_bases.py"]
     try:
         runpy.run_path(prune_bases.__file__, run_name="__main__")
     finally:

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhvqf5ar2zmqkkvdaef5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a model provider reports that an account has reached its usage limit
+  system: server
+  shall: keep the launches that need this account in the queue until the limit resets
+x-afakt-reason: Otherwise each launch starts and fails within a minute, and a person has to send it again.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  reset:
+    method: test
+    level: part
+    shows: The provider refuses an account until 10:50. A launch that needs it waits, and starts after 10:50 without a new request.
+  another-account:
+    method: test
+    level: part
+    shows: A launch whose profile permits a second account starts with that one in the meantime.

@@ -40,10 +40,10 @@ The table has these columns:
 : The ID that `afakt workload create` or `run` printed.
 
 `STATE`
-: `running`, `exited`, or `lost`. `running` includes a workload that's still booting. A workload is `exited` when its main process, the command that you gave [`create`](afakt-workload-create.1.md) or [`run`](afakt-workload-run.1.md), has ended. It's `lost` when the program that runs its virtual machine is gone, even if its command had ended before. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+: `running`, `exited`, or `lost`. `running` includes a workload that's still booting. A workload is `exited` when its main process, the command that you gave [`create`](afakt-workload-create.1.md) or [`run`](afakt-workload-run.1.md), has ended. It stays `exited` when the program that runs its virtual machine ends too, such as after a restart of the Mac. It's `lost` when that program ended first, or before it could save the exit status. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 `EXIT`
-: The exit status of the main process of an `exited` or `lost` workload. It's `unknown` for a `lost` workload whose virtual machine ended before `afakt` could save the status. A `running` workload shows `-`.
+: The exit status of the main process of an `exited` workload. It's `unknown` for a `lost` one. A `running` workload shows `-`.
 
 `IMAGE`
 : The name of the container image, without its digest. In a narrow terminal, `list` cuts a long name short.
@@ -77,7 +77,7 @@ Characters that a terminal wouldn't print appear as escapes, such as `\x1b`. Whe
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number, and so does a `lost` one whose status `afakt` knows. `list` also reports a failure to list the workloads as JSON, on standard error. A usage error is plain text.
+One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. `list` also reports a failure to list the workloads as JSON, on standard error. A usage error is plain text.
 
 ## Exit status
 
