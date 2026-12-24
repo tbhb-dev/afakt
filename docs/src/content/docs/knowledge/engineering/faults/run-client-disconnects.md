@@ -63,7 +63,7 @@ The calling process is gone, so it can't give the command's exit status. If copy
 
 ### What afakt does
 
-Before the gate opens, the supervisor discards the workload. After it opens, the supervisor sends `SIGTERM`, then `SIGKILL` after 10 seconds if the command hasn't ended. A guest that already runs 16 calls refuses both. The supervisor tries each one again every second until the guest takes it. If the command still runs 40 seconds after the caller went away, the supervisor turns the virtual machine off. It asks the guest to save its disks first, but a guest with 16 open calls refuses that too.
+Before the gate opens, the supervisor discards the workload. After it opens, the supervisor sends `SIGTERM`, then `SIGKILL` after 10 seconds if the command hasn't ended. A guest that already runs 16 calls refuses both. The supervisor tries each one again every second until the guest takes it. If the command still runs 40 seconds after the caller has ended, the supervisor turns the virtual machine off. It asks the guest to save its disks first, but a guest with 16 open calls refuses that too.
 
 A workload without `--rm` then loses everything that runs in it, and what the guest hadn't written to its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
 
