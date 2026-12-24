@@ -29,4 +29,4 @@ After a successful update, the updater keeps the previous server image for rollb
 
 ## Verify
 
-From the repository root run `uv run --isolated --group test python -B -m pytest -p no:cacheprovider deploy/compose/server/test_update.py`. On a test server compare `docker compose ps` with the published image within ten minutes of a tag push. Pin that version through two more releases, remove the pin and check that the server catches up. Try an invalid pin to confirm that Loki shows the error and the server still passes its health check.
+From the repository root run `bazel test //deploy:server_update_test`. On a test server compare `docker compose ps` with the published image within ten minutes of a tag push. Pin that version through two more releases, remove the pin and check that the server catches up. Try an invalid pin to confirm that Loki shows the error and the server still passes its health check.
