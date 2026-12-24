@@ -233,34 +233,70 @@ func stopping(t *testing.T, subject *Workload) <-chan error {
 }
 
 // A save must not begin while the process of a canceled start may run. A signal
-// can still end that.
+// can still end that, and so does a later Stop, once containerd works again.
 func TestStopFails(t *testing.T) {
 	t.Parallel()
 
-	for _, broken := range []string{"kill", "wait"} {
-		subject, daemon, _ := started(t, t.TempDir())
-		daemon.fails = map[string]error{broken: syscall.EIO}
+	for name, test := range map[string]struct{ broken, signal string }{
+		"failed kill": {"kill", ""}, "lost end": {"wait", ""}, "signal": {"kill", "HUP"},
+	} {
+		logs := t.TempDir()
 
-		var stopped <-chan error
+		synctest.Test(t, func(t *testing.T) {
+			subject, daemon, _ := started(t, logs)
+			daemon.fails.Store(test.broken, syscall.EIO)
 
-		daemon.starting = func() error {
-			stopped = stopping(t, subject)
+			var stopped <-chan error
 
-			return nil
-		}
+			daemon.starting = func() error {
+				stopped = stopping(t, subject)
 
-		_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
-		canceled, again, remains := <-stopped, subject.Stop(t.Context()), left(subject, daemon)
+				return nil
+			}
 
-		delete(daemon.fails, broken)
+			_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+			canceled, again, remains := <-stopped, subject.Stop(t.Context()), left(subject, daemon)
 
-		_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
+			daemon.fails.Delete(test.broken)
 
-		signal, _ := daemon.sent.Load("a")
-		if !errors.Is(canceled, errLingers) || !errors.Is(again, errLingers) ||
-			remains != "2 0 2" || failed != worked || signal != syscall.SIGHUP.String() {
-			t.Error(broken, "got", canceled, again, remains, failed, signal)
-		}
+			if test.signal != "" {
+				_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
+
+				signal, _ := daemon.sent.Load("a")
+				if failed != worked || signal != syscall.SIGHUP.String() {
+					t.Error(name, "signaled", signal, failed)
+				}
+			}
+
+			daemon.fails.Store("delete", syscall.EIO)
+
+			ended := subject.Stop(t.Context()) // The end is enough for a save.
+
+			synctest.Wait()
+
+			refused := left(subject, daemon)
+
+			if name == "signal" { // containerd has deleted it, but its answer got lost.
+				daemon.records.Delete(subject.tasks["a"].Process)
+			}
+
+			daemon.fails.Delete("delete")
+
+			last := subject.Stop(t.Context())
+
+			synctest.Wait()
+
+			if !errors.Is(canceled, errLingers) || !errors.Is(again, errLingers) || remains != "2 0 2" {
+				t.Error(name, "got", canceled, again, remains)
+			}
+
+			if deleted := left(subject, daemon); ended != nil || refused != "2 0 2" ||
+				last != nil || deleted != "1 0 1" {
+				t.Error(name, "then", ended, refused, last, deleted)
+			}
+
+			daemon.exit(0)
+		})
 	}
 }
 
@@ -320,7 +356,7 @@ func TestRefusedDelete(t *testing.T) {
 			start + "EOF task_exists":      {io.EOF, syscall.EIO},
 			start + "EOF " + start + "EOF": {io.EOF, errGone},
 		} {
-			daemon.fails = map[string]error{"delete": test.answer}
+			daemon.fails.Store("delete", test.answer)
 			daemon.starting = func() error { return test.start }
 
 			var got [2]string
@@ -348,7 +384,7 @@ func TestRefusedDelete(t *testing.T) {
 
 		subject, daemon, _ = workload(t)
 		daemon.begin = func() error { return io.EOF }
-		daemon.fails = map[string]error{"delete": syscall.EIO}
+		daemon.fails.Store("delete", syscall.EIO)
 
 		_, _ = call(t, subject.ContainerCreate, held)
 		_, _ = call(t, subject.ContainerStart, `{"name":"main"}`)
@@ -376,6 +412,9 @@ func TestSignal(t *testing.T) {
 	ask(fresh, container, "TERM")
 	_, _ = call(t, fresh.ContainerCreate, held)
 	ask(fresh, container, "TERM")
+	_, _ = call(t, fresh.ContainerStart, `{"name":"main"}`)
+	ask(fresh, `"task_id":null`, "TERM") // Its process 1 has no ID either.
+	ask(fresh, `"task_id":""`, "TERM")
 	ask(subject, `"container":"other"`, "TERM")
 	ask(subject, task, "TERM")
 	ask(subject, container, "STOP")
@@ -389,18 +428,57 @@ func TestSignal(t *testing.T) {
 
 	first, _ := daemon.sent.Load("main")
 	command, _ := daemon.sent.Load("a")
-	daemon.fails = map[string]error{"kill": syscall.EIO}
+	daemon.fails.Store("kill", syscall.EIO)
 
 	ask(subject, container, "INT")
 	daemon.exit(0)
 	<-served
 	ask(subject, container, "INT") // It has just ended.
 
-	if got != "no_such_container,container_not_running,no_such_container,no_such_task,bad_signal,"+
+	if got != "no_such_container,container_not_running,invalid_params,invalid_params,"+
+		"no_such_container,no_such_task,bad_signal,"+
 		"<nil>,<nil>,<nil>,signal the process: input/output error,<nil>," ||
 		first != syscall.SIGWINCH.String() || command != syscall.SIGKILL.String() {
 		t.Error("got", got, first, command)
 	}
+}
+
+// The process ends while its signal is on the way. The ID stays in use until
+// that has arrived, so that it can't reach the next process with the ID.
+func TestSignalKeepsID(t *testing.T) {
+	t.Parallel()
+
+	logs := t.TempDir()
+
+	synctest.Test(t, func(t *testing.T) {
+		subject, daemon, served := started(t, logs)
+		during := ""
+		ask := func(program string) string {
+			_, answer := call(t, subject.Exec, fmt.Sprintf(request, "a", program))
+
+			return answer
+		}
+		daemon.killed = func() {
+			<-served
+			synctest.Wait() // Nothing more happens to the process.
+
+			during = ask("exit 0")
+		}
+
+		first := ask("exec sleep 60")
+		_, signaled := call(t, subject.Signal, `{"task_id":"a","signal":"KILL"}`)
+
+		synctest.Wait()
+
+		after := ask("exit 0")
+		<-served
+
+		if first != worked || signaled != worked || during != "task_exists" || after != worked {
+			t.Error("got", first, signaled, during, after)
+		}
+
+		daemon.exit(0)
+	})
 }
 
 // Signal and a repeated container.start wait for the start that runs.

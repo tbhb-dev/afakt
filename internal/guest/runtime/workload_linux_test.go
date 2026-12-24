@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -38,7 +37,8 @@ type first struct {
 	client.Task
 
 	spec    string
-	exited  chan client.ExitStatus
+	exited  chan struct{} // closes once the process has ended, and code is set
+	code    uint32
 	pipes   cio.IO
 	input   *os.File     // for the program
 	held    *os.File     // the same pipe, which containerd holds open until CloseIO
@@ -47,14 +47,15 @@ type first struct {
 
 	starting  func() error       // how Start ends once the program runs
 	kill      context.CancelFunc // ends the program
-	ended     atomic.Bool
 	env       []string       // of the program, or nil for the one of this process
 	described *specs.Process // what the last command was made with
 	records   *sync.Map      // the processes that aren't deleted, with their names
 	sent      *sync.Map      // the last signal for each name
 	// fails has what containerd answers to "kill" and "delete". With "wait", it
-	// loses each exit status.
-	fails map[string]error
+	// hasn't noticed the end of a process, and loses the exit status.
+	fails *sync.Map
+	// killed is what else happens before containerd has answered a Kill.
+	killed func()
 }
 
 // errGone is containerd's answer for a process that has ended.
@@ -100,11 +101,45 @@ func (b box) NewTask(
 	return b.process, err
 }
 
-// Wait loses the exit code once ctx has ended, as containerd's client does.
+// Wait loses the exit code once ctx has ended, as containerd's client does. It's
+// lost for a deleted process too.
 func (f *first) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
-	context.AfterFunc(ctx, func() { f.exit(client.UnknownExitStatus) })
+	statuses := make(chan client.ExitStatus, 1)
 
-	return f.exited, nil
+	go func() {
+		status := client.NewExitStatus(client.UnknownExitStatus, time.Time{}, io.ErrUnexpectedEOF)
+
+		select {
+		case <-ctx.Done():
+		case <-f.exited:
+			_, known := f.records.Load(f)
+			if known && f.over() && f.code != client.UnknownExitStatus {
+				status = client.NewExitStatus(f.code, time.Time{}, nil)
+			}
+		}
+
+		statuses <- *status
+	}()
+
+	return statuses, nil
+}
+
+// fail is containerd's error for a call.
+func (f *first) fail(name string) error {
+	value, _ := f.fails.Load(name)
+	err, _ := value.(error)
+
+	return err
+}
+
+// over reports whether containerd knows that the process has ended.
+func (f *first) over() bool {
+	select {
+	case <-f.exited:
+		return f.fail("wait") == nil
+	default:
+		return false
+	}
 }
 
 //nolint:ireturn // The client's interface.
@@ -117,7 +152,7 @@ func (f *first) Exec(
 	err = errors.Join(err, json.Unmarshal([]byte(described.Args[1]), &request))
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	command := &first{
-		exited: make(chan client.ExitStatus, waits), pipes: pipes, records: f.records,
+		exited: make(chan struct{}), pipes: pipes, records: f.records, killed: f.killed,
 		program: "cd " + request.Dir + "; " + request.Command[0], env: described.Env,
 		starting: f.starting, sent: f.sent, fails: f.fails,
 	}
@@ -147,7 +182,11 @@ func (f *first) Start(ctx context.Context) error {
 		lasting, kill := context.WithCancel(context.WithoutCancel(ctx))
 		f.kill = kill
 
-		go f.run(lasting)
+		// As containerd's shim, it has the pipes before the program starts.
+		out, _ := os.OpenFile(f.pipes.Config().Stdout, os.O_WRONLY, 0)
+		errs, _ := os.OpenFile(f.pipes.Config().Stderr, os.O_WRONLY, 0)
+
+		go f.run(lasting, out, errs)
 	}
 
 	if f.starting != nil {
@@ -171,27 +210,33 @@ func (f *first) Pid() uint32 {
 // Kill ends the program, whatever the signal.
 func (f *first) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillOpts) error {
 	name, known := f.records.Load(f)
-	if !known || f.ended.Load() {
+	if !known || f.over() {
 		return errGone
 	}
 
 	f.sent.Store(name, signal.String())
 
-	if f.fails["kill"] == nil && f.kill != nil {
+	err := f.fail("kill")
+	if err == nil && f.kill != nil {
 		f.kill()
 	}
 
-	return f.fails["kill"]
+	if f.killed != nil {
+		f.killed()
+	}
+
+	return err
 }
 
 // Delete refuses a process that hasn't ended.
 func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
-	if f.kill != nil && !f.ended.Load() {
+	if f.kill != nil && !f.over() {
 		return nil, io.ErrNoProgress
 	}
 
-	if f.fails["delete"] != nil {
-		return nil, f.fails["delete"]
+	err := f.fail("delete")
+	if err != nil {
+		return nil, err
 	}
 
 	if f.kill != nil {
@@ -215,9 +260,7 @@ func (*first) Resize(ctx context.Context, _, _ uint32) error {
 	return ctx.Err() //nolint:wrapcheck // As containerd's client does.
 }
 
-func (f *first) run(ctx context.Context) {
-	out, _ := os.OpenFile(f.pipes.Config().Stdout, os.O_WRONLY, 0)
-	errs, _ := os.OpenFile(f.pipes.Config().Stderr, os.O_WRONLY, 0)
+func (f *first) run(ctx context.Context, out, errs *os.File) {
 	child := exec.CommandContext(ctx, "/bin/sh", "-c", f.program) //nolint:gosec // The test's own.
 	child.Stdout, child.Stderr = out, errs
 	child.Env = f.env
@@ -234,14 +277,8 @@ func (f *first) run(ctx context.Context) {
 }
 
 func (f *first) exit(code uint32) {
-	var err error
-	if code == client.UnknownExitStatus || f.fails["wait"] != nil {
-		err = io.ErrUnexpectedEOF
-	} else {
-		f.ended.Store(true)
-	}
-
-	f.exited <- *client.NewExitStatus(code, time.Time{}, err)
+	f.code = code
+	close(f.exited)
 }
 
 const (
@@ -258,7 +295,8 @@ func workload(t *testing.T) (*Workload, *first, chan guestv1.ContainerExitedPara
 
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	daemon := &first{
-		exited: make(chan client.ExitStatus, waits), records: new(sync.Map), sent: new(sync.Map),
+		exited: make(chan struct{}), records: new(sync.Map), sent: new(sync.Map),
+		fails: new(sync.Map),
 	}
 	ended := make(chan guestv1.ContainerExitedParams, 1)
 
