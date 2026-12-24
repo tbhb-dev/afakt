@@ -42,7 +42,7 @@ type Source struct {
 func Published(root []byte) Source {
 	return Source{
 		List: "https://releases.tbhb.dev/afakt", Root: root,
-		Transport: http.DefaultTransport, Verify: releasebundle.Verify,
+		Transport: nil, Verify: releasebundle.Verify, // Nil is the default transport.
 	}
 }
 
@@ -71,6 +71,7 @@ type list struct {
 func (l list) Newest(ctx context.Context) (update.Release, error) {
 	dir := filepath.Join(l.inst.State(), "releases")
 
+	//nolint:forbidigo // releasefeed limits each request. See tbhb-dev/afakt#918.
 	var client http.Client
 
 	client.Transport = l.source.Transport

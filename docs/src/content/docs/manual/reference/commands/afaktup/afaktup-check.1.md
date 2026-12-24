@@ -47,7 +47,7 @@ The output has three lines:
 
 There's an update when `afakt` or `afaktup` is missing or older than the newest release. `check` then also downloads the release's signature and verifies it, but not the release itself. If the signature is wrong, `check` fails.
 
-`check` needs a network connection. It keeps what it learned about the list and its signers in the folder `state`, and refuses a list that's older than the one it saw before. On a Mac, that folder is in `~/Library/Application Support/dev.afaktup`.
+`check` needs a network connection. It keeps what it learned about the list and its signers in the folder `state`, and refuses a list that's older than the one it saw before. On a Mac, that folder is in `~/Library/Application Support/dev.afaktup`. On Linux, it's `$XDG_DATA_HOME/afaktup/state`, or `~/.local/share/afaktup/state` without that variable.
 
 ## Options
 
