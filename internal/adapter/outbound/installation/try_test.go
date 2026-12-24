@@ -34,6 +34,7 @@ func try(t *testing.T, scripts map[string]script) string {
 
 	inst := install(t)
 	folder := inst.Folder("v1")
+	check(t, os.MkdirAll(filepath.Join(folder, "a folder"), folderMode))
 
 	for name, script := range scripts {
 		if script.mode != 0 {
@@ -85,7 +86,7 @@ func TestTryPrograms(t *testing.T) {
 			"afakt-workload of v1: it's missing or can't run",
 		},
 	} {
-		// Starting one of the last two would fail each case.
+		// Starting afaktup or the README, or the folder beside them, fails each case.
 		scripts := map[string]script{
 			afakt: works, workload: works,
 			"afaktup": {"exit 1", programMode}, "README": {"exit 1", fileMode},
