@@ -125,13 +125,14 @@ func TestImageSecondFetchDownloadsNothing(t *testing.T) {
 
 	var progress bytes.Buffer
 
-	fix.fetcher.Progress = &progress
-
 	for attempt := range 2 {
 		progress.Reset()
 
+		fix.fetcher.Progress = new(vmimage.Progress)
+		fix.fetcher.Progress.Out = &progress
+
 		err := fix.image(t.Context(), t)
-		drawn := strings.Contains(progress.String(), "Fetching "+fix.reference)
+		drawn := strings.Contains(progress.String(), "Fetching images")
 
 		if err != nil || drawn != (attempt == 0) {
 			t.Fatalf("attempt %d: %q, %v", attempt, progress.String(), err)

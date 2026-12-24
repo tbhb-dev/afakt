@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 )
 
@@ -18,41 +19,73 @@ const (
 	redrawAfter = 200 * time.Millisecond
 )
 
-// meter tells a person how much of one image has arrived. It writes nothing
-// when every part is cached. It has no lock, so one goroutine at a time uses it.
-// It redraws one line, so out is a terminal, or else nil.
-type meter struct {
-	out         io.Writer
-	label       string
+// Progress is one line that tells a person how much has arrived. Images that are
+// fetched at the same time share it, so its total grows as their sizes become
+// known. It writes nothing when every part is cached.
+type Progress struct {
+	Out io.Writer // A terminal, because the line is redrawn, or else nil.
+
+	mu          sync.Mutex
 	total, done int64
 	drawn       time.Time
 }
 
-// add counts bytes as they arrive.
-func (m *meter) add(count int64) {
-	m.done += count
-
-	// Manifests arrive before the size of the image is known.
-	if m.total > 0 && time.Since(m.drawn) >= redrawAfter {
-		m.draw()
-	}
-}
-
-func (m *meter) draw() {
-	if m.out == nil {
+// Finish ends the line, if there is one. Call it once every fetch has ended.
+func (p *Progress) Finish() {
+	if p == nil {
 		return
 	}
 
-	m.drawn = time.Now()
-	_, _ = fmt.Fprintf(m.out, "\rFetching %s: %.1f of %.1f MB",
-		m.label, float64(min(m.done, m.total))/megabyte, float64(m.total)/megabyte)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.drawn.IsZero() {
+		p.draw()
+		_, _ = fmt.Fprintln(p.Out)
+	}
 }
 
-// finish ends the progress line, if there is one.
-func (m *meter) finish() {
-	if !m.drawn.IsZero() {
-		m.draw()
-		_, _ = fmt.Fprintln(m.out)
+// count moves the line. Only bytes that arrive redraw it.
+func (p *Progress) count(total, done int64, arrived bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.total += total
+	p.done += done
+
+	if arrived && time.Since(p.drawn) >= redrawAfter {
+		p.draw()
+	}
+}
+
+func (p *Progress) draw() {
+	if p.Out == nil {
+		return
+	}
+
+	p.drawn = time.Now()
+	_, _ = fmt.Fprintf(p.Out, "\rFetching images: %.1f of %.1f MB",
+		float64(min(p.done, p.total))/megabyte, float64(p.total)/megabyte)
+}
+
+// meter counts one image's part of the line. One goroutine at a time uses it.
+type meter struct {
+	line        *Progress
+	total, done int64
+}
+
+// begin sets the size of the image. Manifests arrive before it's known, and
+// don't count.
+func (m *meter) begin(total int64) {
+	m.line.count(total-m.total, -m.done, false)
+	m.total, m.done = total, 0
+}
+
+// move says how much of the image is there, whether it arrived or was cached.
+func (m *meter) move(done int64, arrived bool) {
+	if m.total > 0 {
+		m.line.count(0, done-m.done, arrived)
+		m.done = done
 	}
 }
 
@@ -66,7 +99,7 @@ type transfer struct {
 
 func (t *transfer) Read(data []byte) (int, error) {
 	count, err := t.body.Read(data)
-	t.meter.add(int64(count))
+	t.meter.move(t.meter.done+int64(count), true)
 
 	switch {
 	case err == nil:
