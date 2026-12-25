@@ -92,7 +92,7 @@ func (u Updater) wanted(release Release, repair bool) (bool, error) {
 
 	current, updater, err := u.linked()
 
-	return current == release.Version() || newer(release, current) || newer(release, updater), err
+	return current == release.Version() || moves(release, current, updater), err
 }
 
 // move makes a link lead to release if it's missing or leads to an older version.

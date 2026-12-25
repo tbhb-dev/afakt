@@ -28,6 +28,9 @@ const (
 	useUpdater = "use updater"
 )
 
+// Words that more than one test uses.
+const download, fail, broken = "download", "fail", "broken"
+
 var errFake = errors.New("fake")
 
 // host is a computer with a list of one release. Its call named failAt fails.
@@ -36,7 +39,7 @@ type host struct {
 	current, updater string
 	calls            []string
 	failAt           string
-	failLate         bool // The call named failAt fails after its work.
+	failLate         bool   // The call named failAt fails after its work.
 	stop             func() // What else happens at failAt: an interrupt or a kill.
 	saved            update.Record
 	now              time.Time
@@ -80,7 +83,7 @@ func (h *host) Lock(context.Context) (func(), error) {
 }
 
 func (h *host) Install(context.Context) error {
-	return h.do("download", h.verified, func() { h.installed = true })
+	return h.do(download, h.verified, func() { h.installed = true })
 }
 
 func (h *host) UseCurrent(_ context.Context, version string) error {

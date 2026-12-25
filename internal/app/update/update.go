@@ -35,6 +35,7 @@ type Record struct {
 const (
 	firstWait = 10 * time.Minute
 	lastWait  = time.Hour
+	doublings = 3 // Enough to get from one to the other.
 )
 
 var (
@@ -74,15 +75,25 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 	}
 
 	switch {
-	case !newer(release, current) && !newer(release, updater):
+	case !moves(release, current, updater):
 		// The version before stays until the next release, as a way back by hand.
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	case before.Release == release.Version() && u.waits(before):
-		return "", fmt.Errorf(`update: %w until %s ("afaktup install" tries now): %s`, ErrWaiting,
-			before.RetryAt.Local().Format(time.TimeOnly), before.Error) //nolint:gosmopolitan // Read.
+		return "", fmt.Errorf(
+			`update: %w until %s ("afaktup install" tries now): %s`,
+			ErrWaiting,
+			before.RetryAt.Local().
+				Format(time.TimeOnly),
+			before.Error,
+		) //nolint:gosmopolitan // Read.
 	default:
 		return u.try(ctx, release, before)
 	}
+}
+
+// moves reports whether a link is missing or older than release.
+func moves(release Release, current, updater string) bool {
+	return newer(release, current) || newer(release, updater)
 }
 
 // linked returns the versions whose afakt and afaktup run.
@@ -123,7 +134,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 		failed.Failures = before.Failures
 	}
 
-	wait := min(firstWait<<min(failed.Failures, 3), lastWait)
+	wait := min(firstWait<<min(failed.Failures, doublings), lastWait)
 	failed.Failures++
 	failed.RetryAt = u.Now().UTC().Add(wait)
 
@@ -157,9 +168,8 @@ func (u Updater) forgive() error {
 		return nil
 	}
 
-	var none Record
-
-	return u.State.Save(none) //nolint:wrapcheck // The caller names the release.
+	//nolint:exhaustruct_v5,wrapcheck // An empty one, and the caller names the release.
+	return u.State.Save(Record{})
 }
 
 // save remembers how a run ended.

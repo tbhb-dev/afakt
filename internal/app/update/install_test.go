@@ -24,7 +24,7 @@ func TestInstallAfterStops(t *testing.T) {
 	t.Parallel()
 
 	steps := rapid.SampledFrom([]string{
-		"lock", list, clean, verify, "download", current, updater, useCurrent, useUpdater, "link",
+		"lock", list, clean, verify, download, current, updater, useCurrent, useUpdater, "link",
 	})
 	version := rapid.SampledFrom([]string{"", "v1", newest, "v3"})
 
@@ -42,7 +42,8 @@ func TestInstallAfterStops(t *testing.T) {
 		host.failAt, host.installed = "", false
 		install(run, host)
 
-		if host.installed != wanted || !host.ready || host.current < newest || host.updater < newest {
+		if host.installed != wanted || !host.ready || host.current < newest ||
+			host.updater < newest {
 			run.Fatalf("the run that nothing stopped left %+v", host)
 		}
 	})

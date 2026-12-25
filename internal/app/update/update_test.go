@@ -28,7 +28,7 @@ func succeeded(now time.Time) update.Record {
 func TestUpdateRuns(t *testing.T) {
 	t.Parallel()
 
-	steps := rapid.SampledFrom([]string{"", list, verify, "download", useCurrent, useUpdater})
+	steps := rapid.SampledFrom([]string{"", list, verify, download, useCurrent, useUpdater})
 	links := rapid.SampledFrom([]string{"v1", newest, "v3"})
 	jumps := rapid.SampledFrom([]time.Duration{
 		0, time.Second, 10 * time.Minute, time.Hour, -2 * time.Hour, -time.Minute,
@@ -46,7 +46,7 @@ func TestUpdateRuns(t *testing.T) {
 			}
 
 			host.failAt = steps.Draw(run, "step")
-			how := rapid.SampledFrom([]string{"fail", "interrupt", "kill"}).Draw(run, "how")
+			how := rapid.SampledFrom([]string{fail, "interrupt", "kill"}).Draw(run, "how")
 			want = step(run, host, want, how)
 		}
 
@@ -65,12 +65,14 @@ func TestUpdateRuns(t *testing.T) {
 }
 
 // step makes one run, checks what holds for it, and returns what waits afterwards.
+//
+//nolint:gocognit // One case for each way that a run can end.
 func step(run *rapid.T, host *host, want update.Record, how string) update.Record {
 	ctx, cancel := context.WithCancel(run.Context())
 	defer cancel()
 
 	host.stop = map[string]func(){
-		"fail": func() {}, "interrupt": cancel, "kill": func() { panic(how) },
+		fail: func() {}, "interrupt": cancel, "kill": func() { panic(how) },
 	}[how]
 	before := *host
 	host.calls = nil
@@ -93,7 +95,7 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
 		len(host.wrong) > 0 ||
-		before.Has(host.listed) && slices.Contains(host.calls, "download"):
+		before.Has(host.listed) && slices.Contains(host.calls, download):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == "interrupt":
 		if host.saved != before.saved ||
@@ -101,7 +103,7 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 			run.Fatalf("waiting %t: %v, %q, saved %+v", waiting, err, host.calls, host.saved)
 		}
 	case hit && host.failAt == list:
-		if how == "fail" && due {
+		if how == fail && due {
 			want.RetryAt = time.Time{}
 		}
 	case worked != moves || !hit && (err != nil || host.saved != succeeded(host.now)):
@@ -113,7 +115,9 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 			want.Release, want.Failures = host.listed, 0
 		}
 
-		want.RetryAt = host.now.Add([]time.Duration{10, 20, 40, 60}[min(want.Failures, 3)] * time.Minute)
+		want.RetryAt = host.now.Add([]time.Duration{
+			10 * time.Minute, 20 * time.Minute, 40 * time.Minute, time.Hour,
+		}[min(want.Failures, 3)])
 		want.Failures++
 
 		got := host.saved
@@ -131,7 +135,7 @@ func TestUpdateWaitsLongerEachTime(t *testing.T) {
 	t.Parallel()
 
 	host := newHost("v1", "v1")
-	host.failAt = "download"
+	host.failAt = download
 
 	for _, minutes := range []int{10, 20, 40, 60, 60} {
 		_, failed := on(host).Update(t.Context())
@@ -154,7 +158,7 @@ func TestNewerReleaseDoesNotWait(t *testing.T) {
 
 	host := newHost("v1", "v1")
 	host.saved = update.Record{
-		LastRun: host.now, Error: "broken", Release: newest, Failures: 7,
+		LastRun: host.now, Error: broken, Release: newest, Failures: 7,
 		RetryAt: host.now.Add(time.Hour),
 	}
 	host.listed, host.failAt = "v3", useUpdater
@@ -178,7 +182,7 @@ func TestInstallEndsTheWait(t *testing.T) {
 	t.Parallel()
 
 	host := newHost("v1", "v1")
-	host.failAt = "download"
+	host.failAt = download
 	_, _ = on(host).Update(t.Context())
 	host.failAt = ""
 
@@ -207,7 +211,7 @@ func TestUpdateRemembers(t *testing.T) {
 		wait    bool // Now it waits.
 	}{
 		"no network":             {list, false, false, "fake", false},
-		"no network in a wait":   {list, false, true, "broken", true},
+		"no network in a wait":   {list, false, true, broken, true},
 		"interrupted at first":   {list, true, false, "", false},
 		"interrupted in a trial": {useUpdater, true, false, "", false},
 		"a broken afaktup":       {useUpdater, false, false, "update to v2: fake", true},
@@ -221,7 +225,7 @@ func TestUpdateRemembers(t *testing.T) {
 		}
 
 		if test.waiting {
-			host.saved.Error, host.saved.Release = "broken", newest
+			host.saved.Error, host.saved.Release = broken, newest
 			host.saved.RetryAt = host.now.Add(time.Minute)
 		}
 
@@ -265,8 +269,9 @@ func TestUpdateAfterAStop(t *testing.T) {
 func TestUpdateMovesEachLink(t *testing.T) {
 	t.Parallel()
 
-	if _, err := on(newHost("", "")).Update(t.Context()); !errors.Is(err, update.ErrNotInstalled) {
-		t.Errorf("before an install: %v", err)
+	_, early := on(newHost("", "")).Update(t.Context())
+	if !errors.Is(early, update.ErrNotInstalled) {
+		t.Errorf("before an install: %v", early)
 	}
 
 	for _, test := range [][4]string{
