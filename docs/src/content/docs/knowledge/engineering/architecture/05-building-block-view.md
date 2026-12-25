@@ -24,7 +24,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-The program `afakt-worker` only answers health checks today. `afakt worker start` still runs the worker inside `afakt`, and the server doesn't start one.
+The program `afakt-worker` only answers health checks today. `afakt worker start` still runs the worker inside `afakt`, and the server doesn't start one. For the planned first remote Claude run, where `afakt worker` hands off to `afakt-worker` and one named Temporal task queue connects each worker Mac to the server's built-in Temporal and LLM gateway, see [Agent execution on other hosts](workloads/remote-agents.md).
 
 The local watchdog detects server hangs, and the remote observer notices when the server’s computer is down.
 

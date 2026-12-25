@@ -26,6 +26,8 @@ One machine runs one `afakt-server`, which embeds SQLite, Temporal, and NATS. Th
 
 If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). A workload with `--local` doesn't need a worker.
 
+Before worker enrollment exists, the planned first remote run in [Agent execution on other hosts](workloads/remote-agents.md) connects the server Mac to Apple Silicon worker Macs over two OpenSSH reverse forwards per worker: one for the built-in Temporal frontend on loopback, and one for the server's private `link.sock`. None of the remote execution or forwarding pieces exist on `main` yet.
+
 ## Hosted mode
 
 ![Clients connect to the servers through the ingress gateway. Workers and workload supervisors connect to the servers through a TCP passthrough link balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)

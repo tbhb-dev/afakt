@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+server_host: Server Mac {
+  caller: curl (same user)
+  server: afakt-server {
+    api: Unix API socket
+    temporal: Built-in Temporal\n(loopback, in-memory)
+    gateway: LLM gateway\n(link.sock)
+    profiles: Profile database
+  }
+  keychain: macOS keychain\n(provider sign-in)
+  ssh: ssh -N -R client\n(server user)
+
+  caller -> server.api: same-user Unix socket
+  server.gateway -> keychain: read credential
+  server.api -> server.profiles: verify profile ready
+  server.api -> server.temporal: ExecuteWorkflow / GetWorkflow
+}
+
+alpha: Worker Mac (alpha) {
+  sshd_a: OpenSSH daemon\n(worker user)
+  tf_a: 127.0.0.1:17233
+  link_a: Private link.sock\n(mode 0700 folder)
+  worker_a: afakt-worker\n(--name alpha)
+  sup_a: afakt-workload\n+ vz VM (claude)
+  cache_a: Verified blob cache
+
+  sshd_a -> tf_a: reverse TCP forward
+  sshd_a -> link_a: reverse Unix forward
+  worker_a -> tf_a: poll agents/alpha
+  worker_a -> sup_a: start, follow, remove
+  worker_a -> cache_a: read image digest
+  sup_a -> link_a: HTTP/2 model request
+}
+
+beta: Worker Mac (beta) {
+  sshd_b: OpenSSH daemon\n(worker user)
+  tf_b: 127.0.0.1:17233
+  link_b: Private link.sock\n(mode 0700 folder)
+  worker_b: afakt-worker\n(--name beta)
+  sup_b: afakt-workload\n+ vz VM (claude)
+  cache_b: Verified blob cache
+
+  sshd_b -> tf_b: reverse TCP forward
+  sshd_b -> link_b: reverse Unix forward
+  worker_b -> tf_b: poll agents/beta
+  worker_b -> sup_b: start, follow, remove
+  worker_b -> cache_b: read image digest
+  sup_b -> link_b: HTTP/2 model request
+}
+
+provider: Model provider {
+  api: HTTPS API
+}
+
+server_host.ssh -> alpha.sshd_a: authenticated SSH session
+server_host.ssh -> beta.sshd_b: authenticated SSH session
+server_host.server.temporal <- server_host.ssh: forwarded frontend
+server_host.server.gateway <- server_host.ssh: forwarded link.sock
+server_host.server.gateway -> provider.api: HTTPS with real credential

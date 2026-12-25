@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+caller: Caller (curl on server host)
+server: afakt-server
+temporal: Built-in Temporal
+worker: afakt-worker (alpha)
+supervisor: afakt-workload
+guest: Workload guest (claude)
+provider: Model provider
+
+caller -> server: POST /api/v1/agent-launch-requests
+server -> server: check peer UID, validate body,\nverify claude-code profile is ready
+server -> temporal: ExecuteWorkflow AgentLauncher\non queue agents/alpha
+server -> caller: 202 launch_id and Location header
+
+worker -> temporal: poll queue agents/alpha
+temporal -> worker: start AgentLauncher,\nschedule RunHarness once
+worker -> supervisor: run attached workload\nwith image digest and prompt
+supervisor -> guest: boot VM and run\nclaude -p PROMPT
+
+guest -> supervisor: model request with placeholder\nover guest connection
+supervisor -> server: HTTP/2 message/http\nover forwarded link.sock
+server -> server: check peer UID, look up profile,\nswap in real credential
+server -> provider: HTTPS request with credential
+provider -> server: streamed response
+server -> supervisor: response unchanged
+supervisor -> guest: response unchanged
+
+guest -> supervisor: stdout, stderr, exit status
+supervisor -> worker: bounded output, status,\nand confirm VM removal
+worker -> temporal: RunHarness result -> workflow result
+
+caller -> server: "GET /api/v1/agent-launches/{id}/result"
+server -> temporal: wait up to 2 s for workflow result
+temporal -> server: AgentResult (or still running)
+server -> caller: 202 running, or 200 final JSON

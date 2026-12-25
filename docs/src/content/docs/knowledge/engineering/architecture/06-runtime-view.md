@@ -32,6 +32,10 @@ sidebar: {order: 6}
 
 A launch's state changes commit in one transaction with an agent launch event and an outbox row. A guarded update refuses a change from a state the launch has left.
 
+### First remote Claude run (draft)
+
+None of the steps above exist on `main` yet. The planned first milestone in [Agent execution on other hosts](workloads/remote-agents.md) takes a shorter path without the dispatcher, database launch tables, object store, warm pool, `PrepareWorkspace`, or `Collect`: `afakt-server` checks the request and profile, starts `AgentLauncher` directly on `agents/<worker>` in built-in Temporal, the target worker Mac runs `RunHarness` once in an attached `afakt-workload` VM with automatic removal, and the caller reads the bounded answer and exit status back with `GET /api/v1/agent-launches/{id}/result`.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)
