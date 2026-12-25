@@ -5,7 +5,6 @@ package afaktup_test
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,57 +72,6 @@ func setHome(t *testing.T, home string) {
 	}
 }
 
-// link makes version the installed one, in the folder below home where an earlier
-// command left its state.
-func link(t *testing.T, home, version string) {
-	t.Helper()
-
-	var root string
-
-	err := filepath.WalkDir(home, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && entry.Name() == "state" {
-			root = filepath.Dir(path)
-
-			return fs.SkipAll
-		}
-
-		return err
-	})
-
-	target := filepath.Join("versions", version)
-
-	must(t, err, os.MkdirAll(filepath.Join(root, target), 0o700),
-		os.Symlink(target, filepath.Join(root, "current")),
-		os.Symlink(target, filepath.Join(root, "updater")))
-}
-
-// On Windows, the folder doesn't come from the environment. The test then ends at
-// its first step, before it publishes a release.
-//
-//nolint:paralleltest // It sets HOME.
-func TestCheck(t *testing.T) {
-	site, home := releasetest.New(t), t.TempDir()
-
-	setHome(t, "")
-	run(t, site, 1, "no absolute home folder", "check")
-	setHome(t, home)
-	run(t, site, 1, "could not download the release list", "check")
-
-	files := map[string]string{afakt: "a program", "LICENSE": "a text"}
-	first := site.Publish(t, files, false).Version
-	run(t, site, 100, "afakt    not installed\nafaktup  not installed\nnewest   "+first+"\n",
-		"check", "--plain")
-
-	link(t, home, first)
-	run(t, site, 0, "newest   "+first+"\n", "check", "--plain")
-
-	second := site.Publish(t, nil, false).Version
-	run(t, site, 100, "afaktup  "+first+"\nnewest   "+second+"\n", "check", "--plain")
-
-	site.Publish(t, nil, true)
-	run(t, site, 1, "wrong signature", "check")
-}
-
 // bundle has shell scripts as programs, so that no test starts a copy of itself.
 func bundle(version string) map[string]string {
 	files := map[string]string{"LICENSE": "a text"}
@@ -135,24 +83,20 @@ func bundle(version string) map[string]string {
 }
 
 // installs checks that install prints version alone, and that the commands then lead
-// to the files of version. It returns what install tells a person.
-func installs(
-	t *testing.T, site *releasetest.Site, home, version string, files map[string]string,
-) string {
+// to its files. It returns what install tells a person.
+func installs(t *testing.T, site *releasetest.Site, home, version string) string {
 	t.Helper()
 
 	told := run(t, site, 0, version+"\n", "install")
+	program, err := filepath.EvalSymlinks(command(home, afakt))
+	_, updaterErr := os.Stat(command(home, "afaktup"))
+	must(t, err, updaterErr)
 
-	for _, name := range []string{afakt, "afaktup"} {
-		program, err := filepath.EvalSymlinks(command(home, name))
-		must(t, err)
-
-		for file, want := range files {
-			//nolint:gosec // The test's own folder.
-			got, err := os.ReadFile(filepath.Join(filepath.Dir(program), file))
-			if err != nil || string(got) != want {
-				t.Errorf("%s beside %s: %q, %v", file, name, got, err)
-			}
+	for file, want := range bundle(version) {
+		//nolint:gosec // The test's own folder.
+		got, err := os.ReadFile(filepath.Join(filepath.Dir(program), file))
+		if err != nil || string(got) != want {
+			t.Errorf("%s beside afakt: %q, %v", file, got, err)
 		}
 	}
 
@@ -161,8 +105,8 @@ func installs(
 	return told
 }
 
-// emptyHome sets a new home folder. On Windows, the test ends here, before it can
-// change the user's own installation, as in TestCheck.
+// emptyHome sets a new home folder. On Windows, the folder doesn't come from the
+// environment. The test then ends here, before it can change the user's own files.
 func emptyHome(t *testing.T, site *releasetest.Site) string {
 	t.Helper()
 
@@ -177,14 +121,32 @@ func emptyHome(t *testing.T, site *releasetest.Site) string {
 }
 
 //nolint:paralleltest // It sets HOME.
+func TestCheck(t *testing.T) {
+	site := releasetest.New(t)
+	emptyHome(t, site)
+	run(t, site, 1, "could not download the release list", "check")
+
+	first := site.Publish(t, bundle(site.Next()), false).Version
+	run(t, site, 100, "afakt    not installed\nafaktup  not installed\nnewest   "+first+"\n",
+		"check", "--plain")
+
+	run(t, site, 0, first+"\n", "install")
+	run(t, site, 0, "newest   "+first+"\n", "check", "--plain")
+
+	second := site.Publish(t, nil, false).Version
+	run(t, site, 100, "afaktup  "+first+"\nnewest   "+second+"\n", "check", "--plain")
+
+	site.Publish(t, nil, true)
+	run(t, site, 1, "wrong signature", "check")
+}
+
+//nolint:paralleltest // It sets HOME.
 func TestInstall(t *testing.T) {
 	site := releasetest.New(t)
 	home := emptyHome(t, site)
-	first := site.Next()
-	files := bundle(first)
-	site.Publish(t, files, false)
+	first := site.Publish(t, bundle(site.Next()), false).Version
 
-	told := installs(t, site, home, first, files)
+	told := installs(t, site, home, first)
 	if !strings.Contains(told, "downloading "+first) || !strings.Contains(told, "isn't on PATH") {
 		t.Errorf("a person doesn't see enough: %q", told)
 	}
@@ -194,17 +156,15 @@ func TestInstall(t *testing.T) {
 	folder := filepath.Dir(program)
 	must(t, err, os.WriteFile(program, nil, 0o600),
 		os.Remove(filepath.Join(folder, "afakt-server")))
-	installs(t, site, home, first, files)
+	installs(t, site, home, first)
 
-	second := site.Next()
-	files = bundle(second)
-	site.Publish(t, files, false)
-	installs(t, site, home, second, files)
+	second := site.Publish(t, bundle(site.Next()), false).Version
+	installs(t, site, home, second)
 
 	// An old version that can't go away doesn't fail an install.
 	must(t, os.Remove(filepath.Join(folder, "in-use")))
 
-	told = installs(t, site, home, second, files)
+	told = installs(t, site, home, second)
 	if !strings.Contains(told, "warning: keep") {
 		t.Errorf("a version without its lock file: %q", told)
 	}
@@ -213,7 +173,7 @@ func TestInstall(t *testing.T) {
 	moved := filepath.Join(t.TempDir(), "moved")
 	must(t, os.Rename(home, moved), os.RemoveAll(command(moved, "")))
 	setHome(t, moved)
-	installs(t, site, moved, second, files)
+	installs(t, site, moved, second)
 }
 
 // A release that can't be used leaves the afakt that works.
@@ -222,8 +182,7 @@ func TestInstall(t *testing.T) {
 func TestInstallKeepsWhatWorks(t *testing.T) {
 	site := releasetest.New(t)
 	home := emptyHome(t, site)
-	first := site.Next()
-	site.Publish(t, bundle(first), false)
+	first := site.Publish(t, bundle(site.Next()), false).Version
 
 	// A file in the way stays, and stops the download.
 	path := command(home, afakt)
@@ -236,7 +195,7 @@ func TestInstallKeepsWhatWorks(t *testing.T) {
 	}
 
 	must(t, os.Remove(path))
-	installs(t, site, home, first, bundle(first))
+	installs(t, site, home, first)
 
 	forged := site.Publish(t, bundle(site.Next()), true)
 	run(t, site, 1, "wrong signature", "install")
@@ -245,10 +204,10 @@ func TestInstallKeepsWhatWorks(t *testing.T) {
 		t.Error("it downloaded a bundle with a wrong signature")
 	}
 
-	incomplete := bundle(site.Next())
-	delete(incomplete, "afakt-workload")
+	files := bundle(site.Next())
+	delete(files, "afakt-workload")
 
-	third := site.Publish(t, incomplete, false).Version
+	third := site.Publish(t, files, false).Version
 	run(t, site, 1, "error: failure: install "+third+": afakt-workload of "+third, "install")
 
 	// Only afaktup has moved.

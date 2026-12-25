@@ -143,11 +143,11 @@ func (r release) Install(ctx context.Context) error {
 	}
 
 	archive, err := os.Open(path) //nolint:gosec // In the installation's own folder.
-	if err != nil {
-		return errors.Join(err)
+	if err == nil {
+		err = errors.Join(r.from.inst.Add(r.listed.Version, archive), archive.Close())
 	}
 
-	return errors.Join(r.from.inst.Add(r.listed.Version, archive), archive.Close())
+	return errors.Join(err)
 }
 
 type installed struct {
@@ -185,16 +185,13 @@ func (i installed) UseUpdater(_ context.Context, version string) error {
 
 func (i installed) LinkCommands() error {
 	err := i.Installation.LinkCommands()
-	if err != nil {
-		return errors.Join(err)
-	}
 
 	hidden := i.Hidden(os.Getenv("PATH"))
-	if hidden != "" {
+	if err == nil && hidden != "" {
 		i.notice("warning: " + hidden)
 	}
 
-	return nil
+	return errors.Join(err)
 }
 
 func (i installed) Current() (string, error) { return i.linked(installation.Current) }
@@ -205,16 +202,12 @@ func (i installed) Updater() (string, error) { return i.linked(installation.Upda
 // after a move of the home folder. The next install then repairs the link.
 func (i installed) linked(link string) (string, error) {
 	version, err := i.Linked(link)
-	if err != nil || version == "" {
-		return "", errors.Join(err)
-	}
-
 	// Without one of the two folders, they aren't the same.
 	target, _ := os.Stat(filepath.Join(i.Root, link))
 	folder, _ := os.Stat(i.Folder(version))
 
-	if !os.SameFile(target, folder) {
-		return "", nil
+	if err != nil || !os.SameFile(target, folder) {
+		return "", errors.Join(err)
 	}
 
 	return version, nil

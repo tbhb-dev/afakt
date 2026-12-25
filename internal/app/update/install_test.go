@@ -24,7 +24,7 @@ func TestInstallAfterStops(t *testing.T) {
 	t.Parallel()
 
 	steps := rapid.SampledFrom([]string{
-		lock, list, clean, verify, download, current, updater, useCurrent, useUpdater, link,
+		"lock", list, clean, verify, "download", current, updater, useCurrent, useUpdater, "link",
 	})
 	version := rapid.SampledFrom([]string{"", "v1", newest, "v3"})
 
@@ -55,16 +55,10 @@ func install(run *rapid.T, host *host) {
 	// What a cleanup leaves is no failure.
 	stopped := host.failAt != clean && slices.Contains(host.calls, host.failAt)
 
-	if (err != nil) != stopped || err == nil && version != host.current {
-		run.Fatalf("stopped: %t, but it returned %q, %v: %+v", stopped, version, err, host)
-	}
-
-	if host.busy || len(host.wrong) > 0 {
-		run.Fatalf("still locked: %t, not allowed: %q", host.busy, host.wrong)
-	}
-
-	if wrongMove(before.current, host.current) || wrongMove(before.updater, host.updater) {
-		run.Fatalf("from %+v to %+v", before, host)
+	if (err != nil) != stopped || err == nil && version != host.current ||
+		host.busy || len(host.wrong) > 0 ||
+		wrongMove(before.current, host.current) || wrongMove(before.updater, host.updater) {
+		run.Fatalf("stopped: %t, but %q, %v: from %+v to %+v", stopped, version, err, before, host)
 	}
 }
 

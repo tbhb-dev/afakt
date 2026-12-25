@@ -22,12 +22,9 @@ const (
 	list    = "list"
 	verify  = "verify"
 
-	lock       = "lock"
 	clean      = "clean"
-	download   = "download"
 	useCurrent = "use current"
 	useUpdater = "use updater"
-	link       = "link"
 )
 
 var errFake = errors.New("fake")
@@ -48,44 +45,44 @@ type host struct {
 func (h *host) Newest(context.Context) (update.Release, error) { return h, h.call(list) }
 func (h *host) Version() string                                { return newest }
 func (h *host) Foreign() []string                              { return h.foreign }
+func (h *host) Clean(string)                                   { _ = h.do(clean, true, func() {}) }
 func (h *host) Current() (string, error)                       { return h.current, h.call(current) }
 func (h *host) Updater() (string, error)                       { return h.updater, h.call(updater) }
 
 // Newer is false without a version, so only Check itself can find that one is missing.
 func (h *host) Newer(version string) bool { return version != "" && newest > version }
 
-func (h *host) Verify(context.Context) error {
-	return h.do(verify, true, func() { h.verified = true })
-}
 
 func (h *host) Lock(context.Context) (func(), error) {
-	err := h.call(lock)
+	err := h.call("lock")
 	h.busy, h.verified = err == nil, false
 
 	return func() { h.busy = false }, err
 }
 
-func (h *host) Clean(string) { _ = h.do(clean, h.busy, func() {}) }
-
 func (h *host) Install(context.Context) error {
-	return h.do(download, h.busy && h.verified, func() { h.installed = true })
+	return h.do("download", h.verified, func() { h.installed = true })
 }
 
 func (h *host) UseCurrent(_ context.Context, version string) error {
-	return h.do(useCurrent, h.busy && h.installed, func() { h.current = version })
+	return h.do(useCurrent, h.installed, func() { h.current = version })
 }
 
 func (h *host) UseUpdater(_ context.Context, version string) error {
-	return h.do(useUpdater, h.busy && h.installed, func() { h.updater = version })
+	return h.do(useUpdater, h.installed, func() { h.updater = version })
 }
 
 func (h *host) LinkCommands() error {
-	return h.do(link, h.busy && h.current != "" && h.updater != "", func() { h.ready = true })
+	return h.do("link", h.current != "" && h.updater != "", func() { h.ready = true })
 }
 
-// do makes a change that a caller may only make when it's allowed.
+func (h *host) Verify(context.Context) error {
+	return h.do(verify, true, func() { h.verified = true })
+}
+
+// do makes a change that needs the lock, and that only an earlier one may allow.
 func (h *host) do(name string, allowed bool, change func()) error {
-	if !allowed {
+	if !allowed || !h.busy {
 		h.wrong = append(h.wrong, name)
 	}
 
