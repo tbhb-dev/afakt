@@ -80,8 +80,6 @@ try {
   assert.equal(await sidebar.locator('a[href="/knowledge/terms/"]').count(), 1)
   const otherNav = await sidebar.locator("a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
   assert.equal(otherNav[otherNav.indexOf("/knowledge/terms/") + 1], "/knowledge/terms/drafts/")
-  await page.goto(base + "link-generation/")
-  assert.ok(await page.locator(".page-status-badge", { hasText: "Draft" }).first().isVisible())
 
   // Draft terms page: exact terms from disk in title order, full text, matching links, unique IDs, sidebar, accessibility.
   const norm = text => text.replaceAll("’", "'").replaceAll("‘", "'").replaceAll("“", '"').replaceAll("”", '"').replace(/\s+/g, " ").trim()
@@ -90,7 +88,6 @@ try {
     .map(file => ({ file, ...read(file.replaceAll("\\", "/"), readFileSync(file, "utf8")) }))
     .filter(({ data }) => data["x-afakt-term-status"] === "draft")
     .sort((a, b) => compareTitles(a.data.title, b.data.title))
-  assert.ok(draftFiles.length > 0)
   await page.goto(base)
   await page.getByRole("main").getByRole("link", { name: "Term drafts" }).click()
   await page.waitForURL(base + "drafts/")
@@ -113,19 +110,31 @@ try {
   await page.evaluate(axe.source)
   assert.deepEqual((await page.evaluate(() => axe.run())).violations.map(({ id, nodes }) => [id, nodes[0].html]), [], "drafts/")
   const draftsMd = readFileSync("dist/knowledge/terms/drafts/index.md", "utf8")
-  for (const { file, data, text } of draftFiles) {
+  if (draftFiles.length === 0) {
+    assert.equal(norm(await page.locator(".term-drafts").textContent()), "Every term is approved.")
+    assert.match(draftsMd, /\n---\n\nEvery term is approved\.\n$/)
+  }
+  // The author's text and links in a body, without the link that Starlight adds to each heading.
+  const authored = body => body.evaluate(node => {
+    const copy = node.cloneNode(true)
+    for (const added of copy.querySelectorAll(".sl-anchor-link")) added.remove()
+    return { text: copy.textContent.replace(/\s+/g, " ").trim(), links: [...copy.querySelectorAll("a")].map(link => link.getAttribute("href")) }
+  })
+  for (const { file, data } of draftFiles) {
     const slug = file.split("/").at(-1).replace(/\.md$/, "")
     const article = page.locator(`[data-term-draft="${slug}"]`)
     assert.equal(await article.locator("> h2 a").getAttribute("href"), `/knowledge/terms/${slug}/`)
     assert.ok(norm(await article.locator(".term-definition").textContent()).includes(norm(data.description)), slug)
-    const bodyText = norm(await article.locator(".term-body").textContent())
-    assert.equal(bodyText, norm(text), `${slug} body text`)
-    const draftLinks = await article.locator(".term-body a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+    const draft = await authored(article.locator(".term-body"))
     await page.goto(base + slug + "/")
-    const ownLinks = await page.locator(".sl-markdown-content a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
-    assert.deepEqual(draftLinks, ownLinks, `${slug} body links`)
+    assert.ok(await page.locator(".page-status-badge", { hasText: "Draft" }).first().isVisible(), slug)
+    const own = await authored(page.locator(".sl-markdown-content"))
+    // The drafts page puts the term's slug before each link to a heading of the same body.
+    const prefixed = url => url.replace(/^#/, `#${slug}--`)
+    assert.equal(draft.text, own.text, `${slug} body text`)
+    assert.deepEqual(draft.links, own.links.map(prefixed), `${slug} body links`)
     const ownMdLinks = [...readFileSync(`dist/knowledge/terms/${slug}/index.md`, "utf8").matchAll(/\]\(([^)]+)\)/g)].map(([, url]) => url)
-    for (const url of ownMdLinks) assert.ok(draftsMd.includes(`](${url})`), `${slug} markdown link ${url}`)
+    for (const url of ownMdLinks) assert.ok(draftsMd.includes(`](${prefixed(url)})`), `${slug} markdown link ${url}`)
     await page.goto(base + "drafts/")
   }
   await page.setViewportSize({ width: 375, height: 812 })

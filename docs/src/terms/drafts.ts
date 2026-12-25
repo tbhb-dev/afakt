@@ -10,13 +10,11 @@ import { parse } from "yaml"
 import { link, page } from "../records/markdown"
 import type { Term } from "./model"
 
-const counted = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
-
 export const draftsPath = "/knowledge/terms/drafts/"
 export const draftsTitle = "Term drafts"
 export const draftsDescription = "The maintainer hasn't approved these terms yet."
 export const allApproved = "Every term is approved."
-export const draftsNote = (count: number) => counted(count, "draft term", "draft terms")
+export const draftsNote = (count: number) => `${count} draft ${count === 1 ? "term" : "terms"}`
 export const draftsSentence = (count: number) =>
   ` lists ${draftsNote(count)} that ${count === 1 ? "waits" : "wait"} for approval.`
 

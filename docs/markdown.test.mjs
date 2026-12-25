@@ -124,10 +124,15 @@ const termDrafts = copies.get("/knowledge/terms/drafts/index.md")
 assert.ok(termDrafts, "/knowledge/terms/drafts/index.md")
 const draftsContainer = nodes(termDrafts.html).find(hasClass("term-drafts"))
 assert.ok(draftsContainer, "term-drafts container")
+// Starlight adds a link to each heading and a header to each code frame. The copy has a code block's title on its fence.
+const added = node => hasClass("sl-anchor-link")(node) || (node.tagName === "figcaption" && hasClass("header")(node))
+for (const node of nodes(draftsContainer)) node.childNodes &&= node.childNodes.filter(child => !added(child))
 const draftsHtmlLinks = nodes(draftsContainer).filter(({ tagName }) => tagName === "a").map(node => copyLink(attribute(node, "href")))
 const draftsMdLinks = nodes(termDrafts.tree).filter(({ type }) => type === "link").map(({ url }) => url)
 assert.deepEqual(draftsMdLinks, draftsHtmlLinks, "/knowledge/terms/drafts/index.md links")
-assert.ok(letters(toString(termDrafts.tree)).endsWith(letters(content(draftsContainer))), "/knowledge/terms/drafts/index.md text")
+// The copy puts an empty anchor before each heading of a body. It isn't text.
+const draftsMdText = toString(termDrafts.tree).replace(/<a id="[^"]+"><\/a>/g, "")
+assert.ok(letters(draftsMdText).endsWith(letters(content(draftsContainer))), "/knowledge/terms/drafts/index.md text")
 assert.match(page("knowledge/terms/workspace-suspension"), /\n---\n\n- Also called: suspend: As a verb\.\n- Don't use: park\n\nafakt plans /)
 
 const around = html => marked(parse(html))
