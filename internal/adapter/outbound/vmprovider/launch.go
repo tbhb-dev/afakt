@@ -11,9 +11,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -29,7 +31,16 @@ import (
 const (
 	failedLogs = 5 // How many logs of failed starts stay.
 	failedEnd  = ".failed.log"
+
+	modelLogEnd = ".model.log"
+	// modelLogLimit is the most bytes that the logs of deleted workloads keep.
+	modelLogLimit = 1_000_000_000
+	// blockSize is the least that a file counts, so that empty ones reach the limit too.
+	blockSize = 4 << 10
 )
+
+// modelLogName has the name of a workload's folder before modelLogEnd.
+var modelLogName = regexp.MustCompile(`^[0-9a-f]{24}\.model\.log$`)
 
 // provision readies dir for a new supervisor. The caller holds the owner lock.
 func provision(ctx context.Context, dir string, plan boot, from source) error {
@@ -56,6 +67,16 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 		err = imagecache.Clean(plan.Cache, imagecache.Limit)
 		if err != nil {
 			slog.WarnContext(ctx, "image cache not cleaned", "folder", plan.Cache, "reason", err)
+		}
+	}
+
+	// The next launch with a profile tries again.
+	if plan.Model != nil {
+		logs := filepath.Dir(plan.Model.Log)
+
+		err = cleanModelLogs(logs, filepath.Dir(dir), modelLogLimit)
+		if err != nil {
+			slog.WarnContext(ctx, "connection logs not cleaned", "folder", logs, "reason", err)
 		}
 	}
 
@@ -183,9 +204,94 @@ func (p Provider) failedLog(dir string) string {
 }
 
 // modelLog is where the log of a guest's connections goes. As with failedLog, listings
-// and deletions leave it alone.
+// and deletions leave it alone. Only cleanModelLogs removes it.
 func (p Provider) modelLog(dir string) string {
-	return filepath.Join(cmp.Or(p.Logs, p.State), filepath.Base(dir)+".model.log")
+	return filepath.Join(cmp.Or(p.Logs, p.State), filepath.Base(dir)+modelLogEnd)
+}
+
+// cleanModelLogs removes the oldest logs of connections that deleted workloads left in
+// the folder logs, until those logs count at most limit bytes. The folders in state say
+// which workloads exist.
+func cleanModelLogs(logs, state string, limit int64) error {
+	folder, err := os.OpenRoot(logs)
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = folder.Close() }()
+
+	// Without the state folder, every workload would look deleted.
+	workloads, err := os.OpenRoot(state)
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = workloads.Close() }()
+
+	old, err := oldModelLogs(folder, workloads, limit)
+	if err != nil {
+		return err
+	}
+
+	var failed []error
+
+	// The log directory is private. Other afakt commands can remove selected
+	// names, but no new launch reuses them.
+	for _, log := range old {
+		err = folder.Remove(log.Name())
+		if err != nil && !errors.Is(err, fs.ErrNotExist) { // Another command can be faster.
+			failed = append(failed, err)
+		}
+	}
+
+	return errors.Join(failed...)
+}
+
+// oldModelLogs returns the logs that cleanModelLogs has to remove, oldest first.
+func oldModelLogs(folder, workloads *os.Root, limit int64) ([]fs.FileInfo, error) {
+	// List the logs before looking for any workload's folder, never the other way
+	// around. A launch makes the folder before the supervisor makes the log, and a
+	// deletion removes the folder last. IDs are random, so a folder that's gone never
+	// comes back. That's why no lock is needed.
+	entries, err := fs.ReadDir(folder.FS(), ".")
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	deleted := make([]fs.FileInfo, 0, len(entries))
+
+	for _, entry := range entries {
+		if !modelLogName.MatchString(entry.Name()) {
+			continue
+		}
+
+		info, err := folder.Lstat(entry.Name())
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+
+		// Ask for each folder by itself. A listing of the state folder can miss entries
+		// while another command deletes some, and a missed one would cost an existing
+		// workload its log.
+		_, err = workloads.Lstat(strings.TrimSuffix(entry.Name(), modelLogEnd))
+		if errors.Is(err, fs.ErrNotExist) {
+			deleted = append(deleted, info)
+		} else if err != nil {
+			return nil, fmt.Errorf("check workload for %s: %w", entry.Name(), err)
+		}
+	}
+
+	slices.SortFunc(deleted, func(a, b fs.FileInfo) int {
+		return cmp.Or(a.ModTime().Compare(b.ModTime()), cmp.Compare(a.Name(), b.Name()))
+	})
+
+	// The newest ones stay, as far as the limit goes.
+	for index, info := range slices.Backward(deleted) {
+		limit -= max(info.Size(), blockSize)
+		if limit < 0 {
+			return deleted[:index+1], nil
+		}
+	}
+
+	return nil, nil
 }
 
 // failed adds to why a start failed where the log is and which files stayed.
