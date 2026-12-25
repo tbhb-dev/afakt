@@ -56,8 +56,8 @@ func Run(ctx context.Context, local factory.LocalWorkloads, id, terminalType str
 	stdin *os.File, stdout, stderr io.Writer,
 ) error {
 	code, err := local.Shell(ctx, id, terminalType, stdin, stdout, stderr)
-	if err == nil && code != 0 {
-		return &cmdutil.SilentError{Err: &cmdutil.ExitError{ExitCode: code}}
+	if code != 0 {
+		return errors.Join(cmdutil.ChildExit(code, err))
 	}
 
 	return errors.Join(err)

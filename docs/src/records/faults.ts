@@ -42,14 +42,23 @@ type Block = ReturnType<typeof parser.parse>["children"][number]
 const words = (block: Block): string =>
   "children" in block && !["paragraph", "heading", "tableCell"].includes(block.type) ? block.children.map(child => words(child as Block)).join(" ") : toString(block, { includeHtml: false })
 
-/** What people see of a fault: the sections "Effect" and "Detection" of its page, as plain text. */
+// A message has a space, a colon, or a hyphen, or is one of two words. Names of tools, and commands with an option, aren't messages.
+const message = (code: string) => (/[ :-]/.test(code) || ["Killed", "timeout"].includes(code)) && !/^(?:afakt-|(?:\w+ )*-)/.test(code)
+const quoted = (node: Block): string[] => node.type === "inlineCode" ? [node.value.trim()] : "children" in node ? node.children.flatMap(child => quoted(child as Block)) : []
+
+/** What people see of a fault: the sections "Effect" and "Detection" of its page, as plain text, and the messages under "Detection". */
 function seen(body: string) {
-  let inside = false
-  return parser.parse(body).children.filter(block => {
-    if (block.type !== "heading" || block.depth > 2) return inside
-    inside = ["Effect", "Detection"].includes(toString(block))
-    return false
-  }).map(words).join(" ")
+  let section = ""
+  const text: string[] = []
+  const messages: string[] = []
+  for (const block of parser.parse(body).children) {
+    if (block.type === "heading" && block.depth <= 2) section = toString(block)
+    else if (["Effect", "Detection"].includes(section)) {
+      text.push(words(block))
+      if (section === "Detection") messages.push(...quoted(block).filter(message))
+    }
+  }
+  return { seen: text.join(" "), messages: [...new Set(messages)] }
 }
 
 type System = Awaited<ReturnType<typeof systems>>[number]
@@ -66,7 +75,7 @@ export async function faults() {
     return [{
       title: data.title,
       description: data.description,
-      seen: seen(body!),
+      ...seen(body!),
       href: `/${id}/`,
       system,
       dormant: data["x-afakt-fault-dormant"],
