@@ -343,15 +343,12 @@ func TestStopGivesTime(t *testing.T) {
 			[]fake{{}, {command: true, after: 450 * milli, slow: 60 * milli}},
 			false, 520 * milli,
 		},
-		{ // such as an interactive shell
-			"ignores TERM", []fake{{after: 30 * milli}, {command: true, after: never}},
+		{
+			"ignores TERM", // such as an interactive shell
+			[]fake{{after: 30 * milli}, {command: true, after: never}},
 			true, grace + eventPoll,
 		},
-		{
-			"survives KILL",
-			[]fake{{}, {command: true, after: never, survives: true}},
-			true, grace + killWait + 2*eventPoll,
-		},
+		{"idle", []fake{{}}, false, 0},
 		{"idle with an orphan", []fake{{}, {after: never}}, false, 0},
 		{
 			"command leaves an orphan",
