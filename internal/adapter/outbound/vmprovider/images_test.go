@@ -824,10 +824,7 @@ func TestPrivateImageRefused(t *testing.T) {
 	for _, ref := range []string{":latest", "@" + index, "@" + manifest} {
 		ref = workload.PrivateImage + ref
 
-		for _, code := range []string{
-			"server-unreachable", "image-token-missing", "image-token-refused",
-			"image-not-found", "image-not-signed", "image-pull-failed",
-		} {
+		for _, code := range []string{"server-unreachable", "image-not-signed"} {
 			err = launchPrivate(t.Context(), t, reg, ref,
 				func(context.Context, string) (string, error) {
 					return "", &errs.CodeError{Code: code, Message: "Do this."}

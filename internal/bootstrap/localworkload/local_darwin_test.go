@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,7 +40,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/support/errs"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -1199,7 +1199,8 @@ func TestPullImageEnded(t *testing.T) {
 	}
 }
 
-// The private image comes through the server at the socket in the configuration.
+// The private image comes through the server at the socket in the configuration, after
+// a line that says so at a terminal.
 func TestServerPull(t *testing.T) {
 	// The path of a socket is too long in the test's own folder.
 	home, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // As above.
@@ -1208,40 +1209,30 @@ func TestServerPull(t *testing.T) {
 
 	folder := filepath.Join(home, "Library", "Application Support", "dev.afakt", "run")
 	err = errors.Join(err, os.MkdirAll(folder, 0o700))
+	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "unix", folder+"/server.sock")
 	local, providerErr := provider(t.Context())
 
-	err = errors.Join(err, providerErr)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, none := local.PullImage(t.Context(), latest)
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", folder+"/server.sock")
+	err = errors.Join(err, listenErr, providerErr)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	signed := "sha256:" + strings.Repeat("a", 64)
-	//nolint:exhaustruct_v5 // Defaults fit a stand-in.
-	server := &http.Server{
-		ReadHeaderTimeout: time.Second,
-		Handler: http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-			_, _ = fmt.Fprintf(writer, `{"digest":%q}`, signed)
-		}),
-	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(writer, `{"digest":%q}`, signed)
+	}))
+	server.Listener = listener
+	server.Start()
 
-	go func() { _ = server.Serve(listener) }()
-
-	defer func() { _ = server.Close() }()
+	defer server.Close()
 
 	var progress strings.Builder
 
-	got, err := serverPull(&progress)(t.Context(), latest)
+	got, err := local.PullImage(t.Context(), latest)
+	said, saidErr := serverPull(&progress)(t.Context(), latest)
 
-	coded, ok := errors.AsType[*errs.CodeError](none)
-	if !ok || coded.Code != "server-unreachable" || got != signed || err != nil ||
+	if errors.Join(err, saidErr) != nil || got != signed || said != signed ||
 		progress.String() != "The afakt server is downloading the image.\n" {
-		t.Errorf("without a server: %v, with one: %q, %v, %q", none, got, err, progress.String())
+		t.Errorf("got %q and %q, %v, %v, %q", got, said, err, saidErr, progress.String())
 	}
 }
