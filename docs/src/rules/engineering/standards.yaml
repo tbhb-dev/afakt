@@ -23,7 +23,7 @@ x-afakt-rules:
         program: //docs:records_test
         shows: No rule in a rules file has an ID from an `x-afakt-retired-rules` list.
       - method: inspection
-        shows: Each ID that a change keeps answers the same question as before, such as where a file goes, the pull request lists each demand that changed, and each ID that it removes is in the file's list of retired IDs.
+        shows: Each ID that a change keeps is still about the same question, such as where a log goes, the pull request lists each demand that changed, and each ID that it removes is in the file's list of retired IDs.
   standards-004:
     level: must
     rule: Write each rule as one checkable statement.
