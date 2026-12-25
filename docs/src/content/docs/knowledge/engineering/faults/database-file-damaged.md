@@ -43,7 +43,7 @@ A failing disk, or another program that writes to the file. Reproduced by fillin
 
 ## Prevention
 
-SQLite's own protection against half-finished writes. The server also waits at each commit until the disk has it, so that a power loss doesn't undo what's saved. afakt doesn't copy the file.
+SQLite's own protection against half-finished writes. The server also waits at each commit until the disk has it, so that a power loss doesn't undo what's saved. afakt copies the file only for [`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version).
 
 ## Detection
 
@@ -57,7 +57,7 @@ The server exits with the error, and leaves the file alone.
 
 ### What to do
 
-Move the file away and start the server. It makes an empty one, which [doesn't know your secrets](secrets-database-mismatch.md).
+Move the file away. If there's a `server.db.previous` beside it, rename that copy to `server.db`. It has the data from before the last `--try`. Then start the server. If there's no database, it makes an empty one, which [doesn't know your secrets](secrets-database-mismatch.md).
 
 ### Not built yet
 

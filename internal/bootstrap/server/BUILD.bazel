@@ -20,6 +20,7 @@ go_library(
         "socket_windows.go",
         "store.go",
         "temporal.go",
+        "try.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
@@ -33,6 +34,7 @@ go_library(
         "//internal/adapter/outbound/secretprovider/claudecode",
         "//internal/adapter/outbound/secretprovider/githubpackages",
         "//internal/adapter/outbound/secretstore",
+        "//internal/adapter/outbound/serverapi",
         "//internal/adapter/outbound/stackdump",
         "//internal/adapter/outbound/store/postgres",
         "//internal/adapter/outbound/store/sqlite",
@@ -67,10 +69,13 @@ go_test(
         "socket_unix_internal_test.go",
         "store_internal_test.go",
         "temporal_internal_test.go",
+        "try_internal_test.go",
     ],
     # A failure then prints its seed, and no file.
     args = ["-rapid.nofailfile"],
-    data = glob(["testdata/**"]),
+    data = glob(["testdata/**"]) + [
+        "//internal/adapter/outbound/store/sqlite:migrations",
+    ],
     embed = [":server"],
     tags = [
         "no-remote-cache-upload",
@@ -88,6 +93,7 @@ go_test(
         "//internal/adapter/outbound/serverapi",
         "//internal/adapter/outbound/stackdump",
         "//internal/adapter/outbound/store/sqlite",
+        "//internal/adapter/outbound/store/storetest",
         "//internal/app/llmgateway",
         "//internal/app/llmprofiles",
         "//internal/app/secrets",

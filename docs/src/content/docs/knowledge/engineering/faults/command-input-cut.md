@@ -45,7 +45,7 @@ A good file can end up replaced by a part of the new one. In a real workload, `c
 ## Cause
 
 - **The program before `exec` fails by itself,** as `make-data` could in `make-data | afakt workload exec -i ID -- …`. The end of its output looks like any other, so `exec` passes it on. At `85c54be88`, with a process on the host in the workload's place, `(printf part; exit 1) | exec …` replaced a good file, and `exec` returned 0.
-- **Ctrl-C while a program in the background reads the input,** if a script started it with `&` or `setsid`, and it writes its whole output to a file. It goes on after the interrupt. Once the command itself has ended, the guest closes the input, and the program can take that for a normal end. With the VM image that afakt boots so far, only the first process gets signals, so this can happen to any program that the command started. Nobody has triggered this cause: it comes from reading the code.
+- **Ctrl-C while a program in the background reads the input,** if a script started it with `&` or `setsid`, and it writes its whole output to a file. It goes on after the interrupt. Once the command itself has ended, the guest closes the input, and the program can take that for a normal end. Nobody has triggered this cause: it comes from reading the code.
 
 Probability is 2, a guess, because the program has to fail halfway.
 

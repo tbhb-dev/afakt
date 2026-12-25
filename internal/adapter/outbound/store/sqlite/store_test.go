@@ -128,6 +128,31 @@ func openStore(t *testing.T, path string) sqlite.Store {
 	return store
 }
 
+func TestCopy(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	from, target := filepath.Join(folder, "with #1, 100%20"), filepath.Join(folder, "it's new")
+
+	err := sqlite.Copy(t.Context(), from, target)
+
+	files, _ := os.ReadDir(folder)
+	if err == nil || strings.Contains(err.Error(), "mode=") || len(files) != 0 {
+		t.Errorf("without a database: %v, and it made %v", err, files)
+	}
+
+	_, created := storetest.OpenSQL(t, "sqlite", from).
+		ExecContext(t.Context(), "CREATE TABLE kept (id integer)")
+	copied := sqlite.Copy(t.Context(), from, target)
+	_, used := storetest.OpenSQL(t, "sqlite", target).
+		ExecContext(t.Context(), "INSERT INTO kept VALUES (1)")
+
+	err = errors.Join(created, copied, used)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // openerEnv makes TestOpener open the databases that its input names.
 const openerEnv = "AFAKT_TEST_OPENER"
 
