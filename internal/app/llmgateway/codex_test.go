@@ -144,3 +144,15 @@ func TestGatewayCodexRefusesTheFile(t *testing.T) {
 		}
 	}
 }
+
+// FuzzCodexAuthFile checks that no file gives half a credential.
+func FuzzCodexAuthFile(f *testing.F) {
+	codex := llmprofile.Ref{Provider: llmprofile.Codex, Name: "test"}
+
+	f.Fuzz(func(t *testing.T, authFile string) {
+		got, err := llmgateway.CredentialOf(codex, authFile)
+		if (err == nil) != (got.Token != "" && got.AccountID != "") {
+			t.Fatalf("%q gave %+v, %v", authFile, got, err)
+		}
+	})
+}

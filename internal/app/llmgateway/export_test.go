@@ -10,3 +10,6 @@ func (f *Forwarder) Held() (int64, int) {
 
 	return f.memory.server, len(f.memory.workloads)
 }
+
+// CredentialOf reads a profile's secret value.
+var CredentialOf = credentialOf

@@ -45,6 +45,7 @@ go_test(
         "-rapid.checks=1000",
         "-rapid.nofailfile",
     ],
+    data = glob(["testdata/**"]),
     embed = [":llmgateway"],
     visibility = ["//:__pkg__"],
     deps = [
