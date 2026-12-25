@@ -85,8 +85,8 @@ func TestCheckCommand(t *testing.T) {
 	t.Parallel()
 
 	const (
-		secret, room = "hunter2", 40 << 10
-		good         = "<nil>"
+		secret, good = "hunter2", "<nil>"
+		room         = 64<<10 - 400 // The rest is for the request around the word.
 	)
 
 	word := func(size int) []string { return []string{strings.Repeat("a", size)} }
@@ -99,7 +99,7 @@ func TestCheckCommand(t *testing.T) {
 		"a dash":     {[]string{"-x"}, 0, good},
 		"4096 words": {slices.Repeat(word(1), 4096), 0, good},
 		"room":       {word(room), 0, good},
-		"no room":    {word(room), 30 << 10, "size limit"},
+		"no room":    {word(room), 100, "size limit"},
 		"zero":       {[]string{secret + "\x00"}, 0, "a NUL in"},
 		"not UTF-8":  {[]string{secret + "\xff"}, 0, "UTF-8"},
 	} {

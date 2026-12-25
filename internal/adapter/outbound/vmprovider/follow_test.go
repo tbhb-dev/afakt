@@ -484,8 +484,8 @@ func TestTasksTogether(t *testing.T) {
 	}
 }
 
-// The main process has both outputs and an exit code, and its signals go to the
-// container.
+// The main process has both outputs and an exit code, which stays if ctx ends as it
+// arrives. Its signals go to the container.
 func TestTaskAttach(t *testing.T) {
 	t.Parallel()
 
@@ -497,6 +497,12 @@ func TestTaskAttach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	<-proc.done
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	proc.end(gone, 3, nil)
 
 	exit, err := proc.Wait()
 	if err != nil || exit.Code != 3 || out.String() != "out" || stderr.String() != "err" {
@@ -539,8 +545,8 @@ func TestTaskTerminal(t *testing.T) {
 	}
 }
 
-// An exit code that has arrived stays. A command without one never looks like one
-// that ended well, and nothing waits for a silent guest.
+// A command without an exit code never looks like one that ended well, and nothing
+// waits for a silent guest.
 func TestTaskFails(t *testing.T) {
 	t.Parallel()
 
@@ -562,10 +568,6 @@ func TestTaskFails(t *testing.T) {
 			// This is more than the sockets hold, so only the cancellation ends it.
 			_, _ = proc.Stdin().Write(make([]byte, 8<<20))
 		}, 0, context.Canceled},
-		"canceled after its end": {"print 7", func(_ *guest, proc *task, _, cancel func()) {
-			<-proc.done
-			cancel()
-		}, 7, nil},
 		"stopped here": {stalls, func(handle *guest, _ *task, _, cancel func()) {
 			handle.stops.Add(1)
 			cancel()
@@ -581,7 +583,7 @@ func TestTaskFails(t *testing.T) {
 
 			var command workload.Command
 
-			command.Args = strings.Fields(test.does)
+			command.Args = []string{test.does}
 
 			proc, err := handle.exec(ctx, command, io.Discard, io.Discard)
 			if err != nil {
