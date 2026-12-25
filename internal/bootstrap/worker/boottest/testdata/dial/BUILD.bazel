@@ -14,8 +14,13 @@ go_library(
     deps = ["//vendor/github.com/mdlayher/vsock"],
 )
 
+# It runs in a guest on a Mac.
 go_binary(
     name = "dial",
     embed = [":dial_lib"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    static = "on",
     visibility = ["//:__subpackages__"],
 )

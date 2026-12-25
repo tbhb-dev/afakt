@@ -104,8 +104,7 @@ func (g *guest) Start(
 	}
 
 	if cmd.Size != nil {
-		params.TtySize = new(guestv1.TtySize)
-		params.TtySize.Height, params.TtySize.Width = int(cmd.Size.Rows), int(cmd.Size.Columns)
+		params.TtySize = new(ttySize(*cmd.Size))
 	}
 
 	proc := g.newTask()
@@ -246,6 +245,19 @@ func (t *task) signal(ctx context.Context, sig workload.Signal) error {
 	}
 
 	return errors.Join(conn.Close())
+}
+
+// Resize goes between the parts of a long write to the task's input.
+func (t *task) Resize(size workload.TerminalSize) error {
+	if !t.tty {
+		return workload.ErrUnsupported
+	}
+
+	return errors.Join(t.stream.Resize(ttySize(size)))
+}
+
+func ttySize(size workload.TerminalSize) guestv1.TtySize {
+	return guestv1.TtySize{Height: int(size.Rows), Width: int(size.Columns)}
 }
 
 // open sends the request that opens the task's streams, and copies the output

@@ -291,7 +291,9 @@ func TestLaunchLog(t *testing.T) {
 	const fault = `.*"fault":"image-registry-unreachable".*`
 
 	for failures, want := range map[int32]string{
-		1: "^" + fault + `"handling".*\n` + fault + `"ended".*\nsupervisor\n$`, 99: "^$",
+		// A busy machine can add records of further retries.
+		1:  "^" + fault + `"handling".*\n(` + fault + `\n)*` + fault + `"ended".*\nsupervisor\n$`,
+		99: "^$",
 	} {
 		var asked atomic.Int32 // The two images arrive at the same time.
 
@@ -360,6 +362,8 @@ func TestSupervisorEnvironment(t *testing.T) {
 	provider := standInProvider(t, newFixtureRegistry(t), "/usr/bin/env >'"+seen+"'")
 
 	t.Setenv("GITHUB_TOKEN", "registry-secret")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://person:made-up-password@127.0.0.1:1")
+	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "authorization=made-up-token")
 	t.Setenv("HOME", dir)
 
 	var spec workload.WorkloadSpec
@@ -374,7 +378,7 @@ func TestSupervisorEnvironment(t *testing.T) {
 	//nolint:gosec // Inside the test directory.
 	env, err := os.ReadFile(seen)
 	if err != nil || !strings.Contains(string(env), "HOME="+dir+"\n") ||
-		strings.Contains(string(env), "registry-secret") {
+		strings.Contains(string(env), "registry-secret") || strings.Contains(string(env), "OTEL_") {
 		t.Fatalf("supervisor environment: %v\n%s", err, env)
 	}
 }

@@ -28,6 +28,12 @@ go_test(
         "check_internal_test.go",
         "check_test.go",
         "claudecode_test.go",
+        "paste_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
     ],
     data = ["testdata/claude.sh"],
     embed = [":claudecode"],
@@ -35,6 +41,7 @@ go_test(
     deps = [
         "//internal/domain/port",
         "//internal/support/safego",
+        "//vendor/pgregory.net/rapid",
     ],
 )
 

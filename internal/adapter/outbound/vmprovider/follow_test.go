@@ -204,7 +204,8 @@ func play(conn net.Conn, command string) {
 		send(shared.ErrorOutput, []byte("err"))
 	case "copy":
 		frame, err := shared.ReadInput(conn)
-		for ; err == nil && frame.Channel == shared.Input; frame, err = shared.ReadInput(conn) {
+		// A new size is printed as it arrives.
+		for ; err == nil && frame.Channel != shared.EndOfInput; frame, err = shared.ReadInput(conn) {
 			send(shared.Output, frame.Payload)
 		}
 	case stalls:
@@ -314,6 +315,16 @@ func (g *guest) begin(ctx context.Context, command workload.Command, out io.Writ
 	return proc
 }
 
+// exits waits for the main process, which has to end with this code.
+func exits(t *testing.T, proc *Attached, code int) {
+	t.Helper()
+
+	exit, err := proc.Wait()
+	if err != nil || exit.Code != code {
+		t.Fatalf("status %d, not %d: %v", exit.Code, code, err)
+	}
+}
+
 // Each of 20 commands at once gets its own input, output, and exit code.
 func TestTasksTogether(t *testing.T) {
 	t.Parallel()
@@ -356,18 +367,21 @@ func TestTaskAttach(t *testing.T) {
 	proc := handle.attach(nil)
 	proc.Follow(t.Context(), &out, &stderr)
 
-	exit, err := proc.Wait()
-	if err != nil || exit.Code != 3 {
-		t.Fatalf("status %d: %v", exit.Code, err)
-	}
+	exits(t, proc, 3)
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
 	proc.end(gone, 4, nil)
 
-	exit, err = proc.Wait()
-	if err != nil || exit.Code != 4 || out.String() != "out" || stderr.String() != "err" {
-		t.Fatalf("%q, %q, status %d: %v", &out, &stderr, exit.Code, err)
+	exits(t, proc, 4)
+
+	if out.String() != "out" || stderr.String() != "err" {
+		t.Fatalf("%q, %q", &out, &stderr)
+	}
+
+	err := proc.Resize(workload.TerminalSize{Rows: 1, Columns: 1})
+	if !errors.Is(err, workload.ErrUnsupported) {
+		t.Errorf("resize without a terminal: %v", err)
 	}
 
 	err = proc.Signal(workload.Kill)
@@ -377,7 +391,7 @@ func TestTaskAttach(t *testing.T) {
 }
 
 // The end of its input doesn't end a command with a terminal. Its signals go to it
-// alone.
+// alone, and so does a new size.
 func TestTaskTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -387,14 +401,27 @@ func TestTaskTerminal(t *testing.T) {
 		Size: &workload.TerminalSize{Rows: 24, Columns: 80},
 	}
 
-	proc := handle.begin(t.Context(), command, io.Discard)
-	err := errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate))
+	const resized = `{"height":40,"width":120}`
+
+	printed, out := io.Pipe()
+	size := make([]byte, len(resized))
+
+	time.AfterFunc(stopLimit, func() { _ = out.Close() }) // A size that never comes.
+
+	proc := handle.begin(t.Context(), command, out)
+	err := errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate),
+		proc.Resize(workload.TerminalSize{Rows: 40, Columns: 120}))
 	got := <-played.signals
 
 	select {
 	case <-proc.done:
 		t.Fatal("the command ended with its input")
 	case <-time.After(askAgain):
+	}
+
+	_, _ = io.ReadFull(printed, size)
+	if string(size) != resized {
+		t.Errorf("the new size is %q", size)
 	}
 
 	if err != nil || got.Signal != "TERM" || *got.TaskId != *proc.target.TaskId {

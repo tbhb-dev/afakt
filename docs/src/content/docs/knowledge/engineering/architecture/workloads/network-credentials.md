@@ -45,13 +45,13 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
 | Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
 
-- **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. LLM profiles and grants refer to a secret by its ID, and settings by its [name](../secrets/types.md#names-and-references). None of them says which store has it.
+- **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. LLM profiles and grants refer to a secret by its ID, and settings by its [name](../secrets/types.md#names-and-references). They don't say which store has it.
 - **No process on the host of a workload has a provider's secret.** That includes the supervisor and the proxy.
 - **Secrets are never in a log, an error message, or an audit record.**
 
 ### Types of secrets
 
-Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each type has a [secret provider](../secrets/providers.md), which is Go code in `afakt server` and not a program of its own. [Secrets architecture](../secrets/index.md) covers how people create, list, rotate, and delete secrets.
+Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each type has a [secret provider](../secrets/providers.md), whose Go code runs in `afakt server`, and not in a program of its own. [Secrets architecture](../secrets/index.md) covers how people create, list, rotate, and delete secrets.
 
 ## A model request
 
@@ -194,7 +194,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 400 `invalid-request`, `ambiguous-authority` | The head has a mistake, or the names don't match |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
 | 403 `launch-not-running` | The workload doesn't have a running launch |
-| 403 `profile-invalid`, `profile-not-found` | The LLM profile's name is malformed, or no profile has it |
+| 403 `profile-invalid`, `profile-not-found` | The LLM profile's name has a wrong format, or no profile has it |
 | 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
 | 403 `secret-missing` | The secret store doesn't have the secret's value |
@@ -207,13 +207,13 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | A person has to open the secret store, it refused access, or afakt can't get the secret for another reason |
+| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | In this order: a person has to open the secret store, or didn't answer its prompt. The store refused access. afakt can't get the secret for another reason |
 | 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
-`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Each `401` comes from the provider. The answers about the LLM profile and its secret have `X-Should-Retry: false`, which ends the agent's turn. The ones about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Each `401` comes from the provider. The answers about the LLM profile and its secret have `X-Should-Retry: false`, which ends the agent's turn. Answers about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
 
 When an error comes from the provider, the gateway passes it on unchanged. That includes a `401`. If the request had the secret, the log has the reason `secret-refused` for it.
 
@@ -298,7 +298,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
-| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, which says so, without another prompt or audit record. A new version of the secret ends this pause at once. After a failure of the database or the audit log, the next request tries again without a pause |
+| A secret doesn't load for a request | For one minute, requests that need the secret get the same error, which says so. They don't cause another prompt or audit record. A new version of the secret ends this pause at once. After a failure of the database or the audit log, the next request tries again without a pause |
 | The provider is down | Its error goes to the harness |
 | afakt refuses the provider's address or certificate | Requests get `502`. The server's log has [the reason](../../faults/provider-unreachable.md#detection). For an address, that's the name and the kind, such as `private address` |
 | Somebody deletes the secret | Requests that the gateway has already sent finish, and new ones fail. See [Deletion](../secrets/rotation.md#deletion) |

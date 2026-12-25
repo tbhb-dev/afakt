@@ -6,7 +6,7 @@ x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:45:00Z"
+  at: "2026-12-25T08:31:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -50,11 +50,11 @@ If containerd only hangs, the workload goes on. Nobody can start a command in it
 
 ## Cause
 
-A crash, or the guest running out of memory and ending containerd to free some. Nobody has seen either one, so probability is a guess. At `34fcbfc18`, two tests filled the memory of a real guest. The guest ended other programs, and containerd still started commands afterward. In two more tests, the guest [stopped answering](guest-stops-answering.md), so nobody knows what happened to containerd. From reading the code, afakt doesn't restart containerd. One test with a stand-in for containerd breaks the wait for the main process, and another one checks what the supervisor does with a lost process.
+A crash, or the guest running out of memory and ending containerd to free some. Nobody has seen either one, so probability is a guess. The [memory limit of the container](guest-stops-answering.md#prevention) makes the second one unlikely, because the kernel then ends programs in the container. At `34fcbfc18`, before that limit, two tests filled the memory of a real guest. The guest ended other programs, and containerd still started commands afterward. In two more tests, the guest [stopped answering](guest-stops-answering.md), so nobody knows what happened to containerd. From reading the code, afakt doesn't restart containerd. One test with a stand-in for containerd breaks the wait for the main process, and another one checks what the supervisor does with a lost process.
 
 ## Prevention
 
-None.
+The memory limit of the container keeps some memory free for containerd. A crash can still happen.
 
 ## Detection
 
@@ -76,6 +76,6 @@ Copy the workload's folder if you need its files, then run `delete`.
 
 ### Not built yet
 
-Nobody has decided whether the guest should restart containerd, or whether the health check should cover it.
+In the plan, the guest [starts containerd again](../architecture/workloads/vm-init.md#restarts) after a crash, and the containers run on meanwhile. Whether containerd is ready is then part of the [health check](../architecture/workloads/vm-control-api.md#clock-and-health). A hang is different: containerd doesn't restart. By default, the guest's methods `container.create`, `container.start`, `exec`, `attach`, and `signal` have no time limit, in the plan and in today's code. If one of them needs containerd, it waits until its caller gives up. When a workload starts, that's the supervisor, after 20 seconds.
 
 In a test with a real virtual machine at `a637f8b83`, something killed containerd's helper process for the container, and not containerd itself. The running command got an error, the guest refused the next one with `container_not_running`, and the supervisor reported the main process as lost. The guest could still save the workspace, but the supervisor doesn't ask for that after such an end.
