@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
 
 // Exec starts a command beside process 1, and Serve gets its streams. A missing
@@ -32,6 +33,8 @@ func (w *Workload) Exec(
 	result, name := guestv1.ExecResult{ExecId: params.Id, Started: false}, w.create.Name
 
 	switch {
+	case ctx.Err() != nil: // After this, Cancel finds the command.
+		return result, fmt.Errorf("start the command: %w", ctx.Err())
 	case w.stopped:
 		return result, refused(guestv1.ErrorCodeUnavailable, "shutting_down")
 	case w.container == nil || *cmp.Or(params.Container, &name) != name:
@@ -46,6 +49,7 @@ func (w *Workload) Exec(
 
 	//nolint:exhaustruct_v5 // The rest is set later.
 	command := &running{id: params.Id, tunnel: params.Tunnel, terminal: value(params.Tty)}
+	command.request = hostconn.RequestID(ctx)
 	main := w.process
 
 	err := w.launch(ctx, command, func(ctx context.Context) error {
@@ -58,6 +62,37 @@ func (w *Workload) Exec(
 	go w.follow(context.WithoutCancel(ctx), command, command.drain)
 
 	return guestv1.ExecResult{ExecId: params.Id, Started: true}, nil
+}
+
+// Cancel ends the command of a canceled exec, and what that started, unless it
+// left the command's process group. The context of that exec has ended already, so
+// a command that isn't here yet never starts. Cancel returns at once.
+func (w *Workload) Cancel(request guestv1.RequestId) {
+	go func() {
+		w.mu.Lock()
+
+		var command *running
+
+		for _, task := range w.tasks {
+			if request != "" && task.request == request {
+				command = task
+			}
+		}
+
+		w.mu.Unlock()
+
+		if command == nil {
+			return
+		}
+
+		command.cancel()
+		<-command.settled
+
+		err := command.signal(unix.SIGKILL, unix.PIDFD_SIGNAL_PROCESS_GROUP)
+		if err != nil {
+			slog.Warn("a canceled command may still run", "task", command.id, "error", err)
+		}
+	}()
 }
 
 // launch reserves the task's ID and runs start, which Stop cancels and waits for.

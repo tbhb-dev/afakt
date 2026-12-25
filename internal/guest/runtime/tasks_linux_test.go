@@ -262,6 +262,8 @@ func TestStopFails(t *testing.T) {
 
 			var stopped <-chan error
 
+			// The process still gets the guest's own KILL, but containerd doesn't notice.
+			daemon.fails.Store("wait", syscall.EIO)
 			daemon.fails.Store(test.broken, syscall.EIO)
 			daemon.starting = func() error {
 				stopped = stopping(t, subject)
@@ -277,7 +279,7 @@ func TestStopFails(t *testing.T) {
 				t.Error(test, "got", canceled, again, remains)
 			}
 
-			daemon.fails.Delete(test.broken)
+			daemon.fails.Clear()
 
 			if test.signal != "" {
 				signalCanceled(t, subject)
@@ -395,7 +397,8 @@ func TestCanceledChild(t *testing.T) {
 		return nil
 	}
 
-	program := "sleep 60 & echo $! >" + group + "/cgroup.procs; exec sleep 60"
+	// With a session of its own, it doesn't get the KILL for the command.
+	program := "setsid sh -c 'echo $$ >" + group + "/cgroup.procs; exec sleep 60' & exec sleep 60"
 
 	go func() {
 		defer close(done)

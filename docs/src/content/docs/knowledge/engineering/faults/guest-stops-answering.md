@@ -29,6 +29,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/exec_test.go#TestExecNotOpened"
     shows: stand-in
+  - test: "internal/guest/hostconn/hosttest/cancel_linux_test.go#TestCancelExec"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md]
@@ -47,6 +49,8 @@ x-afakt-code:
     names: [guestMemory, memoryLimit]
   - file: internal/adapter/inbound/guestconn/exec.go
     names: [openTimeout, expire]
+  - file: internal/guest/runtime/tasks_linux.go
+    names: [Cancel]
 ---
 
 # A workload's guest stops answering
@@ -108,6 +112,8 @@ A guest with the limit answers when memory runs out, and a program ends with sta
 
 The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when [the guest's connection breaks](guest-connection-breaks.md), or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. At most 64 commands can wait at once. One more fails right away and says so.
 
+If someone stops waiting before the guest has answered, the supervisor tells the guest to cancel the command. A guest that recovers then doesn't start it, or kills it.
+
 If the guest pauses right after it has started a command, it has a minute to open the command's streams. After that, `exec` fails with `the connection to the guest was lost, and the command may still be running`, and nobody gets the output.
 
 ### What to do
@@ -122,4 +128,4 @@ If memory was the reason, start fewer programs at once in the next workload, suc
 
 A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. Nobody has decided what it should do.
 
-The VM image that afakt boots today is from before the limit. The next one has it.
+The VM image that afakt boots today is from before the limit, and its guest ignores a cancel. The next one has both.
