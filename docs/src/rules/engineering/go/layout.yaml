@@ -36,14 +36,14 @@ x-afakt-rules:
         shows: "`main.go` has the comment `// Command <name>` and a `main` that makes a context which a signal ends, calls `Main` in `internal/cmd/<name>/<name>` with the arguments, streams, and environment, and exits with the result."
   go-layout-006:
     level: must
-    rule: Put every package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml). The exceptions are programs in `cmd/`, API and message types in `api/`, binary integration tests in `test/e2e`, the test of the driver layer in `test/systems`, and code in `images/` that tests an image.
+    rule: Put every package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml). The exceptions are programs in `cmd/`, API and message types in `api/`, binary integration tests in `test/e2e`, the test of the driver layer in `test/systems`, code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
     reason: "`internal/` stops other modules from importing a package that has no stable API."
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: Each Go file outside `images/` is in a folder that `.go-arch-lint.yml` gives to a component.
+        shows: Each Go file outside `images/` and `third_party/` is in a folder that `.go-arch-lint.yml` gives to a component.
       - method: inspection
-        shows: A new package has its own folder under `internal/`, in the folder of its layer, unless it's one of the kinds that the rule allows in `cmd/`, `api/`, `test/`, or `images/`.
+        shows: A new package has its own folder under `internal/`, in the folder of its layer, unless it's one of the kinds that the rule allows in `cmd/`, `api/`, `test/`, `images/`, or `third_party/`.
   go-layout-007:
     level: must
     rule: Give each package a doc comment that states what it does.

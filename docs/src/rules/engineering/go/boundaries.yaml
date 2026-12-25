@@ -13,7 +13,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: Each Go package outside `images/` belongs to a component of `.go-arch-lint.yml`, and an import from one component to another is on the first one's `mayDependOn` list.
+        shows: Each Go package outside `images/` and `third_party/` belongs to a component of `.go-arch-lint.yml`, and an import from one component to another is on the first one's `mayDependOn` list.
       - method: inspection
         shows: In `rules/go`, which has no architecture check, the code that a change adds to a program is in the folder of its layer.
   go-boundaries-002:
