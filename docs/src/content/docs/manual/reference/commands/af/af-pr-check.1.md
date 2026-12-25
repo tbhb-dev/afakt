@@ -78,8 +78,8 @@ The report goes to standard output, and the output of Bazel goes to standard err
 `linters and formatting`
 : `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
 
-`front matter`
-: `//docs:cue_test`, if the branch changes a page or its rules in `docs/cue/`. It finds missing and unknown fields.
+`knowledge base`
+: `//docs:kb_check_test`, if the branch changes a page or its rules in `docs/cue/`. It runs [`af kb check`](af-kb-check.1.md) on every page and record.
 
 `BUILD files`
 : `bazelisk run //:gazelle_go -- -mode=diff`.

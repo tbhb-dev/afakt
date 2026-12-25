@@ -11,7 +11,7 @@ generated:
 
 # Frontmatter reference
 
-According to the [rule on frontmatter](../../../../../rules/engineering/frontmatter.yaml), metadata has to fit the schema. This page describes the fields. On the docs site, `//docs:check_test` applies the JSON Schema below, and `//docs:cue_test` applies `docs/cue/` to the types with a CUE schema.
+According to the [rule on frontmatter](../../../../../rules/engineering/frontmatter.yaml), metadata has to fit the schema. This page describes the fields. On the docs site, `//docs:check_test` applies the JSON Schema below, and `//docs:kb_check_test` applies `docs/cue/` to the types with a CUE schema.
 
 In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. [frontmatter.schema.json](../../../../../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
 
@@ -42,7 +42,7 @@ Allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Ar
 
 For typed links, the [guide on relations](relations.md) defines `x-afakt-relations`.
 
-Pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:cue_test` checks them.
+Pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:kb_check_test` checks them.
 
 A design's main document uses `Design Draft`. Supporting documents use `Design Appendix` and reference the main document in `parent`.
 

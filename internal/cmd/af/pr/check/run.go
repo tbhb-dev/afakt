@@ -172,13 +172,13 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
 }
 
-// checkDocs checks the front matter if the branch changes a page or its schema.
+// checkDocs checks the knowledge base if the branch changes a page or its schema.
 func (c *checker) checkDocs(ctx context.Context, base string) {
 	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
 
 	pages, err := c.read(ctx, "git", docs...)
 	if err != nil || pages != "" {
-		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
+		c.report.add("knowledge base", "", errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test")))
 	}
 }
 

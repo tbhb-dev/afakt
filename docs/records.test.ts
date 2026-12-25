@@ -4,7 +4,7 @@
 // Checks the YAML records under docs/src: each file against its type, then the links between them.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { basename, dirname, join, normalize } from "node:path"
 import { parse } from "yaml"
 import { malformedException } from "./src/records/exceptions.ts"
@@ -134,9 +134,19 @@ for (const [folder, type] of Object.entries(folders)) {
   vet(type, files)
 }
 assert.ok(records.size, "No records under docs/src")
+const typeIn = (source: string) => parse(source.split(/^---$/m)[1]!).type
 const pageType = (file: string) =>
-  /\.mdx?$/.test(file) && existsSync(file) ? parse(readFileSync(file, "utf8").split(/^---$/m)[1]!).type : undefined
+  /\.mdx?$/.test(file) && existsSync(file) ? typeIn(readFileSync(file, "utf8")) : undefined
 assert.deepEqual(problems(records, pageType), [])
+
+// Guides show code too, so their inline exceptions have the same form.
+const badGuide = (source: string) => typeIn(source) === "Guide" && malformedException(source)
+const site = globSync("docs/src/content/docs/**/*.{md,mdx}")
+assert.ok(site.length, "No pages under docs/src/content/docs")
+assert.deepEqual(site.filter(file => badGuide(readFileSync(file, "utf8"))), [], "inline exception needs a rule ID and a reason")
+for (const [type, text, want] of [["Guide", "", true], ["Guide", " -- why", false], ["Process", "", false]] as const) {
+  assert.equal(badGuide(`---\ntype: ${type}\n---\n\`ast-grep-ignore: sample-001${text}\``), want)
+}
 
 // The architecture model has each part that names one.
 const model = readFileSync("docs/src/content/docs/knowledge/engineering/architecture/workspace.dsl", "utf8")

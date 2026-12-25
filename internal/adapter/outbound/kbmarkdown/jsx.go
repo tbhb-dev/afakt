@@ -12,17 +12,17 @@ import (
 	"github.com/yuin/goldmark/v2/text"
 )
 
-// maskAttributes replaces attributes, including their internal line breaks, with
-// spaces. Collapsing those breaks prevents the block parser from interpreting
-// attribute contents as headings or paragraph boundaries. All byte offsets stay
-// relative to the original source.
+// maskAttributes replaces attributes and the text of comments, including their
+// internal line breaks, with spaces. Collapsing those breaks prevents the block
+// parser from interpreting their contents as headings or paragraph boundaries.
+// All byte offsets stay relative to the original source.
 func maskAttributes(body []byte, root ast.Node) []byte {
 	var masked []byte
 
 	code := codeRanges(root)
 
 	for pos := 0; pos < len(body); {
-		next := bytes.IndexByte(body[pos:], '<')
+		next := bytes.IndexAny(body[pos:], "<{")
 		if next < 0 {
 			break
 		}
@@ -42,7 +42,11 @@ func maskAttributes(body []byte, root ast.Node) []byte {
 			continue
 		}
 
-		start, end, ok := tagAttributes(body, pos+1)
+		start, end, ok := commentText(body, pos)
+		if body[pos] == '<' {
+			start, end, ok = tagAttributes(body, pos+1)
+		}
+
 		// Even on failure, do not rescan the contents of an ambiguous
 		// candidate. They remain unchanged for Markdown to interpret.
 		pos = max(pos+1, end)
@@ -114,6 +118,23 @@ func codeRanges(root ast.Node) []text.Index {
 	slices.SortFunc(ranges, func(a, b text.Index) int { return a.Start - b.Start })
 
 	return ranges
+}
+
+// commentText finds the text of a comment that an expression starts with.
+func commentText(src []byte, pos int) (int, int, bool) {
+	text, found := bytes.CutPrefix(src[pos:], []byte("{/*"))
+	if !found {
+		return pos, pos, false
+	}
+
+	start := len(src) - len(text)
+
+	end := bytes.Index(text, []byte("*/"))
+	if end < 0 {
+		return start, len(src), false
+	}
+
+	return start, start + end, true
 }
 
 // tagAttributes accepts opening JSX tags with whitespace-separated attributes.

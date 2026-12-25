@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"cuelang.org/go/cue"
+
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
@@ -158,6 +160,22 @@ func TestCompileAndRecordFolders(t *testing.T) {
 
 	if !slices.Equal(schema.RecordFolders(), before) {
 		t.Fatal("RecordFolders exposed internal slice")
+	}
+}
+
+// Check skips a list of sections that it can't read, so nobody would see a mistake in one.
+func TestSectionListsAreText(t *testing.T) {
+	t.Parallel()
+
+	for name, entry := range compileRepo(t, nil).pages {
+		for _, part := range []string{"sections", "handling"} {
+			var titles []string
+
+			list := entry.LookupPath(cue.ParsePath("outline." + part))
+			if list.Exists() && list.Decode(&titles) != nil {
+				t.Errorf("%s: outline.%s isn't a list of text: %v", name, part, list)
+			}
+		}
 	}
 }
 
