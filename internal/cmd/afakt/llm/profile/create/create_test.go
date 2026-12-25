@@ -287,8 +287,9 @@ func TestSignIn(t *testing.T) {
 	})
 }
 
-// agyRequests is what the server has to get for a second agy profile.
-func agyRequests(named bool, step, value string) (sent, skips string) {
+// agyRequests is what the server has to get for a second agy profile: the secret, and
+// whether each request skips the check.
+func agyRequests(named bool, step, value string) (string, string) {
 	switch {
 	case named:
 		return "", ""
