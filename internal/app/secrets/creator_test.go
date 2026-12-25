@@ -369,9 +369,13 @@ func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err = fix.cr.Prepare(ctx, rec, true)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled over refusal = %v, want %v", err, context.Canceled)
+	// A select between a free turn and an ended context picks one at random, so one try
+	// could pass by luck.
+	for range 100 {
+		_, err = fix.cr.Prepare(ctx, rec, true)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled over refusal = %v, want %v", err, context.Canceled)
+		}
 	}
 }
 
