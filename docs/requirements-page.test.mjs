@@ -196,16 +196,16 @@ try {
   }), groups)
   const faultsPage = new URL("/knowledge/engineering/faults/", list).href
   await page.goto(faultsPage)
-  // Each heading has the rows of the table that follows it, if there's one before the next heading.
+  // Each heading has the rows of the table or the list that follows it, if there's one before the next heading.
   const shown = () => page.locator(".sl-markdown-content").evaluate(content => {
     const found = []
-    for (const node of content.querySelectorAll("h2, h3, h4, h5, h6, table")) {
-      if (node.tagName !== "TABLE") {
+    for (const node of content.querySelectorAll("h2, h3, h4, h5, h6, table, .catalog ul")) {
+      if (/^H\d$/.test(node.tagName)) {
         const link = node.querySelector("a:not([href^='#'])")
         found.push({ level: Number(node.tagName[1]), title: node.textContent.trim(), system: link?.getAttribute("href") ?? null, faults: [] })
       } else {
-        found.at(-1).faults = [...node.querySelectorAll("tbody td:first-child")]
-          .map(cell => cell.querySelector("a").getAttribute("href") + cell.textContent.slice(cell.querySelector("a").textContent.length))
+        found.at(-1).faults = [...node.querySelectorAll("tbody td:first-child, li")].map(row => row.querySelector("a"))
+          .map(link => link.getAttribute("href") + (link.nextSibling?.nodeType === Node.TEXT_NODE ? link.nextSibling.data.trimEnd() : ""))
       }
     }
     return found

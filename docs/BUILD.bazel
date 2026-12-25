@@ -285,6 +285,7 @@ js_test(
         "src/records/*",
         "src/systems/*",
     ]) + [
+        "src/terms/filter.ts",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/remark-parse",
         ":node_modules/unified",
@@ -312,6 +313,30 @@ js_test(
         "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "requirements-page.test.mjs",
+    env = {
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    },
+    patch_node_fs = False,
+)
+
+js_test(
+    name = "faults_page_test",
+    size = "large",
+    chdir = "docs",
+    data = glob([
+        "src/content/docs/knowledge/engineering/faults/*.md",
+        "src/systems/*.yaml",
+    ]) + [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
+    ],
+    entry_point = "faults-page.test.mjs",
     env = {
         "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
         "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
