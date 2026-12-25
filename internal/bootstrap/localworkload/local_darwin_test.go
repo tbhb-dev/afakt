@@ -745,11 +745,7 @@ func acceptKill(listener net.Listener, end func()) {
 	end()
 }
 
-const (
-	privateHost = "ghcr.io"
-	privateRepo = "tbhb-dev/afakt-workload-agents"
-	latest      = "latest"
-)
+const privateHost, privateRepo, latest = "ghcr.io", "tbhb-dev/afakt-workload-agents", "latest"
 
 // privateSite stands for GitHub's registry, with the private image for this computer.
 // In the end, only the registry itself may have seen credentials.
@@ -876,12 +872,9 @@ func TestPullImageUnsigned(t *testing.T) {
 func TestPullImageFailure(t *testing.T) {
 	t.Parallel()
 
-	const (
-		unsigned = "image-not-signed"
-		pull     = "image-pull-failed: "
-		damaged  = pull + "the transfer was interrupted or damaged"
-		other    = pull + "the registry or the download failed"
-	)
+	const unsigned, pull = "image-not-signed", "image-pull-failed: "
+	const damaged = pull + "the transfer was interrupted or damaged"
+	const other = pull + "the registry or the download failed"
 
 	site := privateSite(t)
 	home := site.Realm
@@ -938,10 +931,9 @@ func TestPullImageEnded(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	token := port.NewSecretValue([]byte("hunter2"))
-	puller := imagePull{transport: privateSite(t), verify: nil}
-
-	_, err := puller.pull(ctx, token, t.TempDir(), latest)
+	_, err := imagePull{transport: privateSite(t), verify: nil}.pull(
+		ctx, port.NewSecretValue([]byte("hunter2")), t.TempDir(), latest,
+	)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("ended: %v", err)
 	}

@@ -652,23 +652,20 @@ func TestImageSignIn(t *testing.T) {
 func TestSignInGuards(t *testing.T) {
 	t.Parallel()
 
-	fix := newImageFixture(t)
-	tokenAsked := false
+	fix, tokenAsked := newImageFixture(t), false
 	site := &vmimagetest.Private{
 		Registry: fix.registry, Host: publicHost, SignIn: ":hunter2",
 		Realm: "https://" + publicHost + "/token",
-		Fail: func(req *http.Request) int {
-			if req.URL.Path == "/token" {
-				tokenAsked = true
-			}
+		Fail: func(r *http.Request) int {
+			tokenAsked = tokenAsked || r.URL.Path == "/token"
 
 			return 0
 		},
 	}
 
-	var cred auth.Credential
+	var cred, refresh, access auth.Credential
 
-	cred.Password = "hunter2"
+	cred.Password, refresh.RefreshToken, access.AccessToken = "hunter2", "secret-r", "secret-a"
 	fix.reference, fix.fetcher.Transport = publicHost+"/"+imageRepo+":latest", site
 	fix.fetcher.Credential = auth.StaticCredential(publicHost, cred)
 
@@ -679,28 +676,23 @@ func TestSignInGuards(t *testing.T) {
 
 	fix.checked(nil)
 
-	var refresh, access auth.Credential
-
-	refresh.RefreshToken, access.AccessToken = "secret-refresh", "secret-access"
-
-	for name, bad := range map[string]auth.Credential{
-		"refresh token": refresh, "access token": access,
+	for _, test := range []struct {
+		name string
+		cred auth.Credential
+		want error
+	}{
+		{"refresh token", refresh, vmimage.ErrCredential},
+		{"access token", access, vmimage.ErrCredential},
+		{"token as password", cred, nil},
 	} {
 		tokenAsked = false
-		fix.fetcher.Credential = auth.StaticCredential(publicHost, bad)
-		err = fix.image(t.Context(), t)
+		fix.fetcher.Credential = auth.StaticCredential(publicHost, test.cred)
+		err := fix.image(t.Context(), t)
 
-		if !errors.Is(err, vmimage.ErrCredential) || tokenAsked ||
+		if !errors.Is(err, test.want) || (test.want != nil && tokenAsked) ||
 			strings.Contains(fmt.Sprint(err), "secret-") {
-			t.Errorf("%s: %v, tokenAsked %t", name, err, tokenAsked)
+			t.Errorf("%s: %v, tokenAsked %t", test.name, err, tokenAsked)
 		}
-	}
-
-	fix.fetcher.Credential = auth.StaticCredential(publicHost, cred)
-
-	err = fix.image(t.Context(), t)
-	if err != nil {
-		t.Errorf("token as password: %v", err)
 	}
 }
 
