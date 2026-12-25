@@ -92,7 +92,7 @@ x-afakt-rules:
         shows: If the code stops a process with work in it because of a fault, the page of that fault argues why going on would do more harm.
   fault-handling-013:
     level: must
-    rule: Once the server has a fault manager (tbhb-dev/afakt#1081), ask it before starting new work, unless the code runs without a server.
+    rule: Once the server has a fault manager (tbhb-dev/afakt#1081), get a permit from it before starting new work, unless the code runs without a server.
     reason: A restriction takes effect everywhere.
     verification:
       - method: inspection

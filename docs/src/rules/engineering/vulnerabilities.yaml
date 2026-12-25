@@ -64,11 +64,11 @@ x-afakt-rules:
         shows: For a flaw in the catalog of exploited ones that afakt ran, a comment in the issue lists the logs and files that someone searched, and it's older than the replacement.
   vulnerabilities-009:
     level: must
-    rule: Quiet a scan only through an entry for that one finding. Give it a reason and an end date.
+    rule: Quiet a scan only through an entry for that one finding, which is one vulnerability in one component. Give it a reason and an end date.
     reason: Code that nothing calls today can get a caller.
     verification:
       - method: inspection
-        shows: An entry that turns off an alert covers one advisory in one component, and beside it are the reason and the date on which it ends.
+        shows: An entry that turns off an alert covers one vulnerability in one component, and beside it are the reason and the date on which it ends.
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/vulnerabilities.md

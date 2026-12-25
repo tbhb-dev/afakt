@@ -19,7 +19,7 @@ x-afakt-rules:
     reason: Every reader parses one unambiguous form.
     verification:
       - method: inspection
-        shows: Each time in a file, record, or message is text that ends in `Z`, or where the protocol has a number field, a whole number of seconds or of the unit at the end of the field's name.
+        shows: Each time in a file, record, or message is text that ends in `Z`, or where the protocol has a number field, a whole number that counts from the Unix epoch, in seconds or in the unit at the end of the field's name.
   time-003:
     level: must
     rule: Create a stored timestamp through the one shared timestamp helper of the language, and don't format a clock reading in place.
@@ -53,7 +53,7 @@ x-afakt-rules:
         shows: Files, records, and JSON output have the time in Coordinated Universal Time (UTC), and the code that prints text for a person converts it.
   time-007:
     level: must
-    rule: Show a time to a person in the operator's zone, or in the host zone when the operator sets none. Print the zone offset or name beside the time.
+    rule: Show a time to a person in the operator's zone, or in the host zone when the operator sets none. Print the zone offset or name beside the time. In Go, give the line that needs `time.Local` a `nolint:gosmopolitan` comment with the reason.
     reason: A reader can tell which instant a displayed time means.
     verification:
       - method: inspection

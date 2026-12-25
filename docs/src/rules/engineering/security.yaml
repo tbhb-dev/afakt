@@ -87,7 +87,9 @@ x-afakt-rules:
       - method: inspection
         shows: On macOS and Linux, the call that makes the file or folder already gives it `0600` or `0700`, without a moment in which a looser mode applies.
       - method: inspection
-        shows: On Windows, a new folder never has a looser access list than the one that `files.MakePrivate` sets, and a new file goes only into a folder that already has or inherits that list.
+        shows: On Windows, the access list in effect on each new file lets in only its owner, `SYSTEM`, and administrators, whether the file inherits that list or gets its own.
+      - method: inspection
+        shows: On Windows, a new folder has that access list too, apart from the moment after its creation that the entry in `x-afakt-exceptions` describes.
   security-011:
     level: must
     rule: Scan dependencies and workflows for known vulnerabilities under the [known vulnerabilities standard](vulnerabilities.yaml).
