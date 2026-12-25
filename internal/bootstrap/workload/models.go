@@ -43,7 +43,7 @@ func newModelProxy(
 	return newServerSocket(log, path).proxy(workloadID, profile)
 }
 
-// ConnectModel is a [vmprovider.Connect]. It starts the workload's model proxy, and
+// ConnectModel starts the workload's model proxy, and
 // gives the container the proxy's name, its certificate and the variables.
 func ConnectModel(
 	workloadID string, model vmprovider.Model, config *supervisor.Config,
@@ -59,7 +59,8 @@ func ConnectModel(
 	}
 
 	allowModel(&config.Create, model.Profile, certificate)
-	config.Dial = newModelDialer(log, proxy).Dial
+	dialer := newModelDialer(log, proxy)
+	dialer.outside, config.Dial = config.Dial, dialer.Dial
 
 	ctx, cancel := context.WithCancel(context.Background())
 

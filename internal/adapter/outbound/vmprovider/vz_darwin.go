@@ -329,13 +329,11 @@ func (plan *boot) run(
 		config.OnAttach = attached.start
 	}
 
-	if plan.Model != nil {
-		end, err := connect(plan.Spec.Labels[idLabel], *plan.Model, &config)
-		if err != nil {
-			return err
-		}
-		defer end() // After the guest's session, and before the VM is destroyed.
+	end, err := plan.connect(connect, &config)
+	if err != nil {
+		return err
 	}
+	defer end() // After the guest's session, and before the VM is destroyed.
 
 	guest, err := supervisor.Start(ctx, vm.Guest(), config)
 	if err != nil {

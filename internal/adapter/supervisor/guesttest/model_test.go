@@ -4,6 +4,7 @@
 package guesttest_test
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -12,11 +13,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/bootstrap/workload"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
@@ -55,7 +60,7 @@ func modelServer(t *testing.T, ended chan struct{}) string {
 	return path
 }
 
-// refuses wants the host to refuse each target but the model's.
+// refuses checks that each target gets a status without the host's reason.
 func refuses(t *testing.T, session *hostconn.Session) {
 	t.Helper()
 
@@ -80,7 +85,7 @@ func refuses(t *testing.T, session *hostconn.Session) {
 		{"64:ff9b::a00:1", 443},
 	} {
 		_, err := session.Dial(t.Context(), target.name, target.port)
-		if _, refused := errors.AsType[*hostconn.TunnelError](err); !refused {
+		if err == nil || err.Error() != "CONNECT refused: 502" {
 			t.Errorf("%v: %v", target, err)
 		}
 	}
@@ -116,13 +121,37 @@ func ask(t *testing.T, session *hostconn.Session, certificate string) error {
 	return errors.Join(err)
 }
 
-// From the guest's end to link.sock, only the model's name and port get through. The
-// guest can't choose another workload or profile, and the end leaves no request open.
+type missingResolver struct{}
+
+var _ error = (*net.DNSError)(nil)
+
+func (missingResolver) LookupNetIP(_ context.Context, _, name string) ([]netip.Addr, error) {
+	return nil, &net.DNSError{Name: name, IsNotFound: true, Err: "test resolver: no such host"}
+}
+
+// TestModelOnly checks that the model route stays bound to the workload and
+// profile while a public tunnel can also carry traffic.
 func TestModelOnly(t *testing.T) {
 	t.Parallel()
 
 	machine, ended := newMachine(t), make(chan struct{})
 	log := filepath.Join(t.TempDir(), "model.log")
+	near, far := net.Pipe()
+	t.Cleanup(func() { _, _ = near.Close(), far.Close() })
+	go func() { _, _ = io.Copy(far, far) }()
+	missing := egress.New(egress.Config{Resolver: missingResolver{}})
+	machine.config.Dial = func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
+		switch {
+		case name == "public.example" && port == 8443:
+			return upstream{near}, nil
+		case name == "missing.example":
+			_, err := missing.Dial(ctx, name, port)
+
+			return nil, err //nolint:wrapcheck // This pretends to be the public dialer.
+		default:
+			return nil, net.ErrClosed
+		}
+	}
 
 	model := vmprovider.Model{
 		Profile: "claude-code:try", Socket: modelServer(t, ended), Log: log,
@@ -136,6 +165,23 @@ func TestModelOnly(t *testing.T) {
 	_, session := machine.connect(t)
 
 	refuses(t, session)
+	_, err = session.Dial(t.Context(), "missing.example", 443)
+	if err == nil || err.Error() != "CONNECT refused: 502" {
+		t.Errorf("missing name: %v", err)
+	}
+
+	public, err := session.Dial(t.Context(), "public.example", 8443)
+	if err != nil || public == nil {
+		panic(err)
+	}
+	_ = public.SetDeadline(time.Now().Add(5 * time.Second))
+	_, sent := io.WriteString(public, "ok")
+	data := make([]byte, 2)
+	_, received := io.ReadFull(public, data)
+	if sent != nil || received != nil || string(data) != "ok" {
+		t.Errorf("public echo %q: %v, %v", data, sent, received)
+	}
+	_ = public.Close()
 
 	err = ask(t, session, *machine.config.Create.CaCertificate)
 
@@ -152,7 +198,7 @@ func TestModelOnly(t *testing.T) {
 	lines, readErr := os.ReadFile(log) //nolint:gosec // The test's own file.
 
 	if err != nil || readErr != nil || late != nil || !errors.Is(taken, os.ErrExist) ||
-		strings.Count(string(lines), "refused") != 15 {
+		strings.Count(string(lines), "refused") != 16 || !strings.Contains(string(lines), "name=public.example") {
 		t.Errorf("%v, %v, a connection after the end: %v, a second log: %v, and the log:\n%s",
 			err, readErr, late, taken, lines)
 	}

@@ -24,11 +24,13 @@ import (
 	"time"
 
 	"oras.land/oras-go/v2/errdef"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -37,6 +39,50 @@ const (
 	ubuntuImage  = "ubuntu"
 	vmRepository = "test/vm"
 )
+
+func TestBootConnect(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		var plan boot
+		var config supervisor.Config
+		plan.Managed = rapid.Bool().Draw(run, "managed")
+		plan.Spec.Egress = rapid.SampledFrom([]workload.EgressMode{
+			"", workload.EgressDenied, workload.EgressOpen, workload.EgressPolicy,
+		}).Draw(run, "egress")
+		profile := rapid.Bool().Draw(run, "profile")
+		broken := profile && rapid.Bool().Draw(run, "broken model")
+		want := ""
+		if !plan.Managed && plan.Spec.Egress == "" {
+			want = "local "
+		}
+		if profile {
+			plan.Model = new(Model)
+			want += "model "
+		}
+		calls := ""
+		end, err := plan.connect(Connect{
+			Local: func(*supervisor.Config) { calls += "local " },
+			Model: func(string, Model, *supervisor.Config) (func(), error) {
+				calls += "model "
+				if broken {
+					return nil, os.ErrNotExist
+				}
+
+				return func() { calls += "ended" }, nil
+			},
+		}, &config)
+		if end != nil {
+			end()
+		}
+		if profile && !broken {
+			want += "ended"
+		}
+		if calls != want || (end == nil) != broken || errors.Is(err, os.ErrNotExist) != broken {
+			run.Fatalf("callbacks %q, want %q, error %v", calls, want, err)
+		}
+	})
+}
 
 // checkUses wants the VM image's manifest and layer named, for the cache's cleanup.
 func checkUses(t *testing.T, cache, assets string) {

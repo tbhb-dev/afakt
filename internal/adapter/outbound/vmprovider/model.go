@@ -13,6 +13,9 @@ type Model struct {
 	Log     string // The file for the guest's connections. A deletion keeps it.
 }
 
-// Connect lets the guest that config describes use its model, and nothing else. The
-// function that it returns ends that, and waits until nothing of it runs anymore.
-type Connect func(workloadID string, model Model, config *supervisor.Config) (func(), error)
+// Connect configures public TCP for local workloads and access to their model.
+type Connect struct {
+	Local func(*supervisor.Config)
+	// Model returns a function that shuts down the workload's model proxy.
+	Model func(string, Model, *supervisor.Config) (func(), error)
+}
