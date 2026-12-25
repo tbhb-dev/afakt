@@ -66,6 +66,7 @@ func await(ctx context.Context, database *sql.DB, latest int, wait time.Duration
 
 	var last error
 
+	// ast-grep-ignore: fault-handling-003 -- Waits for the server to migrate the database, up to the caller's limit.
 	for {
 		err := checkVersion(bounded, database, latest)
 		if err == nil || final(err) {

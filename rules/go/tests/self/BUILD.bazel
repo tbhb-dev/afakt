@@ -47,7 +47,12 @@ root_lint_test(
     srcs = ["//:go_targets"],
     expect_linted = ["//:repo_files"],
     expect_linted_exclude = ["tests/*"],
-    packages = ["private/report"],
+    packages = [
+        "private/gobco",
+        "private/govulncheck",
+        "private/report",
+        "private/scratch",
+    ],
 )
 
 go_arch_lint_test(

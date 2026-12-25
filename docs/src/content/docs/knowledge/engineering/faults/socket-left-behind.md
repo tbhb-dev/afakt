@@ -50,7 +50,7 @@ None. A killed process can't clean up.
 
 ## Detection
 
-If the server keeps the file, the start fails within seconds. The error has the file's path and says that nothing answers on the socket. A server that replaces the file doesn't log it.
+If the server keeps the file, the start fails within seconds. The error has the file's path and `nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it`. If the check itself failed, the error has `check for a running server` and the reason. A server that replaces the file doesn't log it.
 
 ## Handling
 

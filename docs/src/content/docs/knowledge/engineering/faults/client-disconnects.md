@@ -61,7 +61,7 @@ Probability is 4 because people close terminals all the time. Reproduced with th
 
 ## Detection
 
-Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. That error leaves out that the command still runs. After Ctrl-C, `exec` says so. If something killed `afakt`, there's no message.
+Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. That error leaves out that the command still runs. After Ctrl-C, `exec` says so, with `the command may still be running in the workload`. If something killed `afakt`, there's no message.
 
 ## Handling
 

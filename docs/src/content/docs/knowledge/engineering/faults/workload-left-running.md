@@ -45,7 +45,7 @@ The manual page says to keep the ID. `run` prints the ID before launch unless th
 
 ## Detection
 
-`list` shows each workload with its state and age, but only when someone runs it.
+None. `list` shows each workload with its state and age, but only when someone runs it.
 
 ## Handling
 

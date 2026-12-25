@@ -40,7 +40,7 @@ type Block = ReturnType<typeof parser.parse>["children"][number]
 
 // A space between the blocks and cells keeps their words apart.
 const words = (block: Block): string =>
-  "children" in block && !["paragraph", "heading", "tableCell"].includes(block.type) ? block.children.map(child => words(child as Block)).join(" ") : toString(block)
+  "children" in block && !["paragraph", "heading", "tableCell"].includes(block.type) ? block.children.map(child => words(child as Block)).join(" ") : toString(block, { includeHtml: false })
 
 /** What people see of a fault: the sections "Effect" and "Detection" of its page, as plain text. */
 function seen(body: string) {
