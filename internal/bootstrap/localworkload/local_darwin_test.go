@@ -574,6 +574,11 @@ func TestLostWorkload(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	why := explainKilled(t.Context(), "gone", killedStatus, errMemory)
+	if !strings.Contains(fmt.Sprint(why), "status 5") {
+		t.Fatal(why)
+	}
+
 	var workloads Workloads
 
 	for _, want := range []string{
@@ -673,6 +678,33 @@ func heldFolder(t *testing.T, mode int) (string, func()) {
 	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
 }
 
+func TestRunCleanupAfterKilled(t *testing.T) {
+	t.Parallel()
+
+	for _, removeErr := range []error{nil, workload.ErrFilesLeft, os.ErrPermission} {
+		called := false
+		code, err := finishRun(137, nil, true, false, func() error {
+			called = true
+
+			return deletion("demo", removeErr)
+		})
+
+		wantCode, wantErr := 137, errMemory
+		if removeErr != nil {
+			wantCode, wantErr = 0, removeErr
+		}
+
+		if !called || code != wantCode || !errors.Is(err, wantErr) {
+			t.Errorf("cleanup %v: called %t, status %d, err %v", removeErr, called, code, err)
+		}
+	}
+
+	code, err := finishRun(137, nil, false, true, nil)
+	if code != 137 || err != nil {
+		t.Errorf("killed after SIGTERM: status %d, error %v", code, err)
+	}
+}
+
 // The first signal reaches a main process, and the second stops the wait.
 func TestWait(t *testing.T) {
 	t.Parallel()
@@ -704,9 +736,28 @@ func TestWait(t *testing.T) {
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	_, err = wait(proc, signals)
+	_, _, err = wait(proc, signals, termGrace)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+
+	guest, _ = newExecGuest(t)
+	reader, writer = io.Pipe()
+	command.Args = shellArgs(`trap "" TERM; echo; exec sleep 60`)
+
+	proc, err = guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	termSignals := make(chan os.Signal, 1)
+
+	go func() { _, _ = bufio.NewReader(reader).ReadString('\n'); termSignals <- syscall.SIGTERM }()
+
+	code, killed, err := wait(proc, termSignals, 100*time.Millisecond)
+	if err != nil || !killed || code != -1 || <-guest.sent != workload.Terminate ||
+		<-guest.sent != workload.Kill {
+		t.Fatalf("status %d, killed %t, error %v", code, killed, err)
 	}
 }
 
@@ -794,7 +845,7 @@ func TestSilentWorkload(t *testing.T) {
 	go func() { operations = append(operations, <-asked); cancel() }()
 
 	_, err := (Workloads{}).Shell(ctx, "held", "", nil, io.Discard, io.Discard)
-	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
+	if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
 		t.Fatal(err)
 	}
 

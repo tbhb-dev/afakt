@@ -66,8 +66,8 @@ func Run(
 	stdout, stderr io.Writer,
 ) error {
 	code, err := local.Exec(ctx, id, args, stdin, stdout, stderr)
-	if err == nil && code != 0 {
-		return &cmdutil.SilentError{Err: &cmdutil.ExitError{ExitCode: code}}
+	if code != 0 {
+		return errors.Join(cmdutil.ChildExit(code, err))
 	}
 
 	return errors.Join(err)

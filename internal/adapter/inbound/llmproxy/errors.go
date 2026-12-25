@@ -37,6 +37,11 @@ func (c *connection) refuseSend(method string, err error, badBody bool) {
 		c.refuse(method, http.StatusServiceUnavailable, "server-unavailable",
 			"the afakt server can't be reached. If it isn't running, start it with "+
 				"`afakt server start`. If it's running, restart it")
+	case errors.Is(err, port.ErrModelServerHung):
+		const message = "the afakt server isn't answering model requests. " +
+			"Check whether it is paused or needs a restart"
+
+		c.refuse(method, http.StatusGatewayTimeout, "server-hung", message)
 	case badBody:
 		c.refuse(method, http.StatusBadRequest, "invalid-request", "the body can't be read")
 	}

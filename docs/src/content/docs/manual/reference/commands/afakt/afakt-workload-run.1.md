@@ -87,6 +87,9 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 `127`
 : The command isn't found.
 
+`137`
+: The main process ended with status 137. Standard error warns that the workload may have run out of memory. If `--rm` fails, `run` reports the cleanup error and returns 125.
+
 A command can itself exit with 125, 126, or 127, and `run` passes that status on. The status alone doesn't tell it apart from the same one from `run`. When `afakt` fails, it also prints an `error:` line on standard error.
 
 ## Known limits

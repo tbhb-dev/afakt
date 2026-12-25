@@ -88,7 +88,7 @@ func run(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	creator := secrets.NewCreator(service, providers, signInHomes(ctx, log, cfg))
+	creator := newCreator(ctx, log, cfg, service, providers)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 

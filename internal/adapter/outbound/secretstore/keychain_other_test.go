@@ -28,8 +28,9 @@ func TestUnsupported(t *testing.T) {
 		"List":   list,
 		"Status": status,
 	} {
-		if !errors.Is(err, port.ErrSecretStoreUnavailable) {
-			t.Errorf("%s = %v, want unavailable", name, err)
+		if !errors.Is(err, port.ErrNoSecretStore) ||
+			!errors.Is(err, port.ErrSecretStoreUnavailable) {
+			t.Errorf("%s = %v, want no secret store", name, err)
 		}
 	}
 }

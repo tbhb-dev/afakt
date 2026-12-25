@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
@@ -35,7 +36,7 @@ func trustedPath(path string) (string, error) {
 
 		owner, known := host.Owner(info)
 		if !known || replaceable(owner, info.Mode()) {
-			return "", fmt.Errorf("%q isn't safe from other users: %w", next, os.ErrPermission)
+			return "", fmt.Errorf("%q isn't safe from other users: %w", next, secrets.ErrOpenFolder)
 		}
 
 		if info.Mode().Type() != fs.ModeSymlink {
