@@ -12,6 +12,7 @@ go_test(
     name = "afakt_test",
     srcs = [
         "afakt_test.go",
+        "files_test.go",
         "killed_test.go",
         "port_test.go",
     ],
