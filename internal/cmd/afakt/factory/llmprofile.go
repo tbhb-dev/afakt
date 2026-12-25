@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -15,40 +16,67 @@ import (
 )
 
 var errLLMProfile = errors.New("--llm-profile needs the name of a Claude Code profile, " +
-	"such as primary, with only lowercase letters, digits, and hyphens")
+	"such as primary, or agy:NAME, with only lowercase letters, digits, and hyphens")
+
+func parseLLMProfile(value string) (llmprofile.Ref, error) {
+	if strings.Contains(value, ":") {
+		ref, err := llmprofile.ParseRef(value)
+		if err != nil || ref.Provider != llmprofile.Agy {
+			return llmprofile.Ref{}, errLLMProfile
+		}
+
+		return ref, nil
+	}
+
+	if llmprofile.CheckName(value) != nil {
+		return llmprofile.Ref{}, errLLMProfile
+	}
+
+	return llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: value}, nil
+}
 
 // AddLLMProfile registers the flag for a workload's LLM profile, and refuses a value
-// that can't be a profile's name. Call it after [RequireLocal], whose check comes first.
+// that isn't a supported profile reference. Call it after [RequireLocal], whose check
+// comes first.
 func AddLLMProfile(cmd *cobra.Command) *string {
-	name := cmd.Flags().String("llm-profile", "", "Claude Code profile for model requests")
+	value := cmd.Flags().String("llm-profile", "",
+		"LLM profile for model requests (NAME for Claude Code, or agy:NAME)")
 	before := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := before(command, args)
-		if err == nil && command.Flags().Changed("llm-profile") &&
-			llmprofile.CheckName(*name) != nil {
-			return cmdutil.FlagErrorFunc(command, errLLMProfile)
+		if err == nil && command.Flags().Changed("llm-profile") {
+			_, parseErr := parseLLMProfile(*value)
+			if parseErr != nil {
+				return cmdutil.FlagErrorFunc(command, parseErr)
+			}
 		}
 
 		return err
 	}
 
-	return name
+	return value
 }
 
-// ReadyLLMProfile returns the reference of the Claude Code profile with this name after
-// the server has loaded its secret, which can wait for a person. A profile that isn't
-// ready is an error. Without a name, there's no profile, and no request.
-func ReadyLLMProfile(ctx context.Context, server ServerLLMProfiles, name string) (string, error) {
-	if name == "" {
+// ReadyLLMProfile returns the reference of the profile after the server has loaded its
+// secret, which can wait for a person. A bare name selects a Claude Code profile;
+// agy:NAME selects an agy profile. A profile that isn't ready is an error. Without a
+// value, there's no profile, and no request.
+func ReadyLLMProfile(ctx context.Context, server ServerLLMProfiles, value string) (string, error) {
+	if value == "" {
 		return "", nil
 	}
 
-	ref := llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: name}.String()
+	parsed, err := parseLLMProfile(value)
+	if err != nil {
+		return "", err
+	}
+
+	ref := parsed.String()
 	profile, err := server.ViewLLMProfile(ctx, ref)
 
 	if code, _ := cmdutil.ErrorCode(err); code == "profile-not-found" {
 		err = cmdutil.NewCodeError(code, "The afakt server has no LLM profile "+ref+". "+
-			"Create it: afakt llm profile create "+string(llmprofile.ClaudeCode)+" "+name)
+			"Create it: afakt llm profile create "+string(parsed.Provider)+" "+parsed.Name)
 	}
 
 	if err != nil {

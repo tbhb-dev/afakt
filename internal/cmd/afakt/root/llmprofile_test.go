@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -24,6 +25,8 @@ import (
 // Run a failed case again with the seed from its output:
 //
 //	bazelisk test //internal/cmd/afakt/root:root_test --test_arg=-rapid.seed=SEED
+
+const readyProfile = `{"state":"ready"}`
 
 // launchers are the commands that start a workload, and their status when afakt fails.
 func launchers() map[string]int { return map[string]int{"create --local": 1, "run --local": 125} }
@@ -130,30 +133,91 @@ func TestLLMProfileStates(t *testing.T) {
 	}
 }
 
-// Whatever a person types, the server and the workload get claude-code:NAME with a
-// valid name, or neither gets anything.
+// Both create and run pass agy:primary to the server and the workload, and suggest
+// creating the agy profile when it's missing.
+func TestLLMProfileAgy(t *testing.T) {
+	t.Parallel()
+
+	const agyPrimary = "agy:primary"
+
+	invalid := &profiles{profile: readyProfile}
+
+	ref, err := factory.ReadyLLMProfile(t.Context(), invalid, "codex:primary")
+	if ref != "" || err == nil || len(invalid.asked) != 0 {
+		t.Errorf("direct ReadyLLMProfile(codex:primary): got %q, %v, asked %q",
+			ref, err, invalid.asked)
+	}
+
+	wantMissing := "error: profile-not-found: The afakt server has no LLM profile " +
+		agyPrimary + ". Create it: afakt llm profile create agy primary\n"
+
+	for verb, status := range launchers() {
+		checkAgyLaunch(t, verb, agyPrimary, &profiles{profile: readyProfile},
+			agyPrimary, 0, "")
+		checkAgyLaunch(t, verb, agyPrimary,
+			&profiles{err: cmdutil.NewCodeError("profile-not-found", "none")},
+			"", status, wantMissing)
+	}
+}
+
+func checkAgyLaunch(
+	t *testing.T, verb, arg string, server *profiles,
+	wantStart string, wantCode int, wantErr string,
+) {
+	t.Helper()
+
+	started, code, diagnostic := launch(t.Context(), verb, arg, server)
+	if started != wantStart || !slices.Equal(server.asked, []string{arg}) ||
+		code != wantCode || diagnostic != wantErr {
+		t.Errorf("%s: started %q, asked %q, status %d, %q",
+			verb, started, server.asked, code, diagnostic)
+	}
+}
+
+// Whatever a person types, the server and the workload get claude-code:NAME for a valid
+// bare name or agy:NAME for a valid agy reference, or neither gets anything.
 func TestLLMProfileNames(t *testing.T) {
 	t.Parallel()
 
 	names := rapid.OneOf(
-		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`), rapid.StringMatching(`[a-z0-9:-]{0,65}`),
-		rapid.SampledFrom([]string{"", " ", ":primary", "primary\n", "../a"}), rapid.String(),
+		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`),
+		rapid.StringMatching(`agy:[a-z][a-z0-9-]{0,62}`),
+		rapid.StringMatching(
+			`(claude-code|codex|anthropic-api|openai-api|gemini-api):[a-z][a-z0-9-]{0,62}`,
+		),
+		rapid.StringMatching(`[a-z0-9:-]{0,65}`),
+		rapid.SampledFrom([]string{
+			"", " ", ":primary", "agy:", "agy:Primary", "agy:a:b", "primary\n", "../a",
+		}),
+		rapid.String(),
 	)
 
 	rapid.Check(t, func(run *rapid.T) {
-		name := names.Draw(run, "name")
+		value := names.Draw(run, "name")
+
+		var wantRef string
+
+		switch {
+		case strings.Contains(value, ":"):
+			ref, err := llmprofile.ParseRef(value)
+			if err == nil && ref.Provider == llmprofile.Agy {
+				wantRef = ref.String()
+			}
+		case llmprofile.CheckName(value) == nil:
+			wantRef = llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: value}.String()
+		}
 
 		for verb, status := range launchers() {
-			server := &profiles{profile: `{"state":"ready"}`}
-			started, code, _ := launch(t.Context(), verb, name, server)
+			server := &profiles{profile: readyProfile}
+			started, code, _ := launch(t.Context(), verb, value, server)
 
-			want := fmt.Sprintf("%q, %q, 0", "claude-code:"+name, []string{"claude-code:" + name})
-			if llmprofile.CheckName(name) != nil {
+			want := fmt.Sprintf("%q, %q, 0", wantRef, []string{wantRef})
+			if wantRef == "" {
 				want = fmt.Sprintf(`"", [], %d`, status)
 			}
 
 			if got := fmt.Sprintf("%q, %q, %d", started, server.asked, code); got != want {
-				run.Fatalf("%s: got %s, want %s", verb, got, want)
+				run.Fatalf("%s (%q): got %s, want %s", verb, value, got, want)
 			}
 		}
 	})

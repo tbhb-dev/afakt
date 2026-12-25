@@ -14,6 +14,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -153,13 +154,28 @@ func (w *window) pass(now time.Time) (int, bool) {
 // allowModel lets the programs of a new container use the model proxy that has
 // this CA certificate. The main process and each command of exec get the
 // variables. Those that params has already come later, so they win.
-func allowModel(params *guestv1.ContainerCreateParams, certificate []byte) {
-	env := []string{
-		"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
-		// Claude Code needs one to start. The gateway puts the real one there.
-		"CLAUDE_CODE_OAUTH_TOKEN=" + llmproxy.Placeholder,
-		"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
+func allowModel(
+	params *guestv1.ContainerCreateParams, provider llmprofile.Provider, certificate []byte,
+) {
+	var env []string
+
+	//nolint:exhaustive // Every provider other than agy keeps the Claude Code variables.
+	switch provider {
+	case llmprofile.Agy:
+		env = []string{
+			"CLOUD_CODE_URL=https://" + llmproxy.Name,
+			"USER_INFO_OVERRIDE_URL=https://" + llmproxy.Name + "/oauth2/v2/userinfo",
+			"AGY_CA_CERT=" + shared.CACertificatePath,
+		}
+	default:
+		env = []string{
+			"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
+			// Claude Code needs one to start. The gateway puts the real one there.
+			"CLAUDE_CODE_OAUTH_TOKEN=" + llmproxy.Placeholder,
+			"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
+		}
 	}
+
 	if params.Env != nil {
 		env = slices.Concat(env, *params.Env)
 	}
