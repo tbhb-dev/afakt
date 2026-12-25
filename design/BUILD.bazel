@@ -57,19 +57,13 @@ GENERATED = [
     "//design/packages/ui/line-overview:generate",
 ]
 
+# Not `storybook`: that output directory would hold //design/storybook's outputs.
 storybook_build(
     name = "storybook_dist",
     srcs = [":repo_files"] + GENERATED,
     config_dir = "storybook",
     framework = "react",
     node_modules = ":node_modules",
-)
-
-# Keeps //design:storybook working for previews-build.yml and storybook-latest.yml
-# without declaring an output directory that collides with the //design/storybook subpackage.
-alias(
-    name = "storybook",
-    actual = ":storybook_dist",
 )
 
 storybook_dev(
@@ -163,7 +157,7 @@ js_test(
     data = [
         ":node_modules/playwright",
         ":node_modules/vite",
-        ":storybook",
+        ":storybook_dist",
         "@afakt_rules_playwright//:browsers_path",
         "@afakt_rules_playwright//:chromium",
     ],
