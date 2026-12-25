@@ -42,7 +42,7 @@ If GitHub refuses your note at any step, put its text in the pull request and as
 3. Decide whether it's a failure. Refusing a bad request isn't one, and neither is a missing feature. Explain that in the issue, correct its type, and stop.
 4. Ask whether it could still happen if the code did what its authors meant. Otherwise it's only a defect. Write that in the issue and stop.
 5. Look through the fault pages for the condition, such as a full disk. Don't search for what afakt got wrong.
-6. If a page matches, add what this failure shows that the page doesn't say yet. Update its evidence, and its probability if this shows that it happens more often. Correct the page if afakt or a person handled it in another way than it says. If an open pull request changes the same page, tell its author, and agree on who merges first.
+6. If a page matches, add what this failure shows that the page doesn't say yet. Update its evidence, and its probability if this shows that it happens more often. Correct the page if afakt or a person handled it in another way than the page says. If an open pull request changes the same page, tell its author, and agree on who merges first.
 7. If no page matches, write one.
 8. Link the page from the issue if afakt should have handled it better. Otherwise, say in the issue that the handling is good enough.
 9. For a new page, ask which question in Analyze a change would have found it. Then ask that question about the steps before and after it. If none would have, propose a new question.

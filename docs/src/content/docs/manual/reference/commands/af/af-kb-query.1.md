@@ -31,7 +31,7 @@ List the pages and records that match every filter, in any folder. Without a fil
 
 The command also reads the schemas of the knowledge base, like [`af kb check`](af-kb-check.1.md), and fails if they're missing or it can't compile them.
 
-With `bazelisk run //cmd/af -- kb query`, the command searches the checkout where you typed it, and a relative `--root` starts at that folder.
+With `bazelisk run //cmd/af -- kb query`, the command searches the checkout where you typed it. A relative `--root` or path in a filter starts at that folder.
 
 A result starts with the title. Below it are the type and permanent ID, the path, and any description. Results are in the order of their paths.
 
@@ -60,6 +60,26 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 
 `tag:VALUE`
 : Files with this tag. With more than one `tag` filter, a file needs all the tags.
+
+`folder:PATH`
+: Files in this folder, at any depth. With more than one `folder` filter, a file has to be in each one.
+
+`RELATION:TARGET`
+: Files that name this target in a relation, such as `part-of` or `explained-by`. Every relation that a file uses is a filter, unless it has the name of another filter here. With more than one, a file needs each one.
+
+`without:KEY`
+: Files where this top-level field is missing or empty. With more than one `without` filter, all the fields have to be. A field that no file has is an error, because it's often a typing mistake. If every file has a value for it, the output says only that there are no results.
+
+A `PATH` is absolute or relative to the current folder, and has to be inside the repository or the `--root` folder. A `TARGET` is one of these, and the first that fits counts:
+
+1. An address that starts with `https://`, written as in the file.
+2. A permanent ID. If two files share it, the filter finds the files that name either one.
+3. The path of a page or record.
+4. The path of a folder, which means the `index.md` in it.
+
+A `TARGET` that's neither an address nor an existing page or record is an error.
+
+`without` shows only that a field is missing. For example, `without:x-afakt-tests` finds files that don't list a test. It can't tell whether a test exists.
 
 ## Options
 
@@ -109,7 +129,7 @@ One object with these fields:
 : The search worked, even if it found nothing.
 
 `1`
-: A filter or an option is wrong, or `af` couldn't load the files. The diagnostic for an unknown filter lists the names that exist.
+: A filter or an option is wrong, or `af` couldn't load the files. The diagnostic for an unknown filter lists the names that exist, including the relations that files use.
 
 `2`
 : Something interrupted the search, such as Ctrl+C.
@@ -120,7 +140,7 @@ List every policy.
 
 ```console
 $ af kb query type:Policy
-1 result. Read 880 files.
+1 result. Read 921 files.
 Constitution of the factory
   Policy, no ID
   docs/src/content/docs/knowledge/policies/factory-constitution.md
@@ -131,8 +151,20 @@ Search for a type that no file has.
 
 ```console
 $ af kb query type:Polcy
-0 results. Read 880 files.
+0 results. Read 921 files.
 No file has type:Polcy.
+```
+
+List what belongs to the process for faults.
+
+```sh
+af kb query part-of:docs/src/content/docs/knowledge/processes/fault-management
+```
+
+List the faults that don't list a test.
+
+```sh
+af kb query type:Fault without:x-afakt-tests
 ```
 
 List the reference pages about `af` as JSON.

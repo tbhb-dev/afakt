@@ -6,7 +6,6 @@ package kbcue
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -15,12 +14,13 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/build"
 	"cuelang.org/go/cue/cuecontext"
+	"cuelang.org/go/cue/errors"
 	"cuelang.org/go/cue/parser"
 
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
-const typesFile = "docs/frontmatter.schema.json"
+const typesFile = "rules/docs/schemas/frontmatter.schema.json"
 
 // ErrSchema reports invalid or incomplete schema inputs.
 var ErrSchema = errors.New("invalid schema")
@@ -49,7 +49,7 @@ func Compile(files map[string][]byte, set *kblint.Set) (*Schema, error) {
 	for _, name := range cueNames {
 		file, parseErr := parser.ParseFile(name, files[name], parser.ParseComments)
 		if parseErr != nil {
-			return nil, fmt.Errorf("%w: parse %s: %w", ErrSchema, name, parseErr)
+			return nil, located(parseErr)
 		}
 
 		err = named.number(file)
@@ -59,7 +59,7 @@ func Compile(files map[string][]byte, set *kblint.Set) (*Schema, error) {
 
 		err = inst.AddSyntax(file)
 		if err != nil {
-			return nil, fmt.Errorf("%w: add %s: %w", ErrSchema, name, err)
+			return nil, located(err)
 		}
 	}
 
@@ -68,7 +68,7 @@ func Compile(files map[string][]byte, set *kblint.Set) (*Schema, error) {
 
 	err = root.Err()
 	if err != nil {
-		return nil, fmt.Errorf("%w: build schema: %w", ErrSchema, err)
+		return nil, located(err)
 	}
 
 	schema, err := buildSchema(ctx, root, declared)
@@ -79,6 +79,18 @@ func Compile(files map[string][]byte, set *kblint.Set) (*Schema, error) {
 	schema.rules, err = named.find(schema)
 
 	return schema, err
+}
+
+// located puts the first place in a file that CUE's error has before its
+// message, because the hook's answer leaves out the end of a long one.
+func located(err error) error {
+	for _, item := range errors.Errors(err) {
+		if places := errors.Positions(item); len(places) > 0 {
+			return fmt.Errorf("%w: %s: %w", ErrSchema, places[0], err)
+		}
+	}
+
+	return fmt.Errorf("%w: %w", ErrSchema, err)
 }
 
 func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
@@ -134,7 +146,7 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 
 	err := generic.Validate()
 	if err != nil {
-		return nil, fmt.Errorf("%w: generic: %w", ErrSchema, err)
+		return nil, located(err)
 	}
 
 	pages, err := extractMap(root, "pages")
@@ -169,7 +181,7 @@ func extractMap(root cue.Value, field string) (map[string]cue.Value, error) {
 
 	err := table.Err()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrSchema, field, err)
+		return nil, located(err)
 	}
 
 	if table.Kind() != cue.StructKind {
@@ -178,7 +190,7 @@ func extractMap(root cue.Value, field string) (map[string]cue.Value, error) {
 
 	iter, err := table.Fields()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s fields: %w", ErrSchema, field, err)
+		return nil, located(err)
 	}
 
 	entries := make(map[string]cue.Value)
@@ -188,7 +200,7 @@ func extractMap(root cue.Value, field string) (map[string]cue.Value, error) {
 
 		err = val.Validate()
 		if err != nil {
-			return nil, fmt.Errorf("%w: %s[%q]: %w", ErrSchema, field, name, err)
+			return nil, located(err)
 		}
 
 		entries[name] = val

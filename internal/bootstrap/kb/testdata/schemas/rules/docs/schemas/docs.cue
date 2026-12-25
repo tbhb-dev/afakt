@@ -3,5 +3,5 @@
 
 package docs
 
-#Common: {type?: string}
-#Record: {type?: string}
+#Common: {type!: string, order?: int, ...}
+#Record: {type!: string, ...}
