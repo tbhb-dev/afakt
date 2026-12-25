@@ -18,27 +18,42 @@ x-afakt-rules:
     rule: Report every fault through the [`Reporter` interface](../../content/docs/knowledge/engineering/architecture/fdir/reports.md), including one that the subsystem fixed.
     reason: A fault that keeps coming back shows, and the fault manager sees what more than one of them have in common.
     verification:
+      - method: test
+        program: //:fault_handling_test
+        shows: "`ast-grep` refuses common `if` branches in Go code that only log their error, except in tests, in the guest, and below a comment with the reason."
       - method: inspection
-        shows: Following each handled failure through the code leads to a call of `Report`, even where a second try fixed it.
+        shows: Following each handled failure through the code, also through a `switch`, a helper, or a failed cleanup, leads to a call of `Report`, even where a second try fixed it.
   fault-handling-003:
     level: must
     rule: Limit the tries and the total time of every automatic retry.
     reason: A subsystem can't hide a fault by trying forever.
     verification:
+      - method: test
+        program: //:fault_handling_test
+        shows: "`ast-grep` refuses common loops in Go code that wait and try again after an error in place of `faults.Retry`, except in tests, in the guest, and below a comment with the reason."
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "`faults.Retry` doesn't start a try after its time limit, or more tries than allowed."
       - method: inspection
-        shows: For each automatic retry, the code has a number for the most tries and one for the most time, and once either runs out, only the slow checks of `fault-handling-008` go on.
+        shows: For each automatic retry outside `faults.Retry`, also one in a library or in a loop that waits in another function, the code has a number for the most tries and one for the most time, and once either runs out, only the slow checks of `fault-handling-008` go on.
   fault-handling-004:
     level: must
     rule: Wait longer after each failed try, with a random part.
     reason: Large numbers of callers don't all come back at once and add to an overload.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "The second wait of `faults.Retry` is double the first, and each is up to a quarter shorter or longer."
       - method: inspection
-        shows: The pause before the third try is longer than the one before the second, and each pause has a random part.
+        shows: In each automatic retry outside `faults.Retry`, the pause before the third try is longer than the one before the second, and each pause has a random part.
   fault-handling-005:
     level: must
     rule: Retry an operation at one level only.
     reason: Retries inside retries multiply.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "A `faults.Call` or `faults.Retry` inside another one returns `faults.ErrNested` and doesn't run its try."
       - method: inspection
         shows: Of all the code between the first caller and the failing call, libraries and Temporal included, only one place tries again.
   fault-handling-006:
