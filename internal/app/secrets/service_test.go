@@ -15,6 +15,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -32,12 +34,13 @@ var errDown = errors.New("database down")
 type database struct {
 	port.SecretStore
 
-	records           map[string]secret.Secret
-	entries           []secret.AuditEntry
-	insertErr, logErr error
-	readErr, listErr  error
-	writes            bool // The insert happens even though it fails.
-	working           int  // How many more calls work before the errors count.
+	records            map[string]secret.Secret
+	entries            []secret.AuditEntry
+	insertErr, logErr  error
+	readErr, listErr   error
+	moveErr, afterMove error
+	writes             bool // The insert happens even though it fails.
+	working            int  // How many more calls work before the errors count.
 }
 
 func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
@@ -48,6 +51,19 @@ func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
 	}
 
 	return err
+}
+
+func (d *database) MoveSecretVersion(
+	_ context.Context,
+	secretID string,
+	_ uint64,
+	value secret.Value,
+) error {
+	record := d.records[secretID]
+	record.Version = value.Version
+	d.records[secretID], d.readErr = record, d.afterMove
+
+	return d.moveErr
 }
 
 func (d *database) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
@@ -692,4 +708,98 @@ func TestInsertFailsAfterItWrote(t *testing.T) {
 	}
 
 	fix.check(t, 1, err)
+}
+
+const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r","expiry":"2000-01-01T00:00:00Z"}}`
+
+const removedRecord = "tombstone"
+
+func TestRenewalRecovery(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		mode := rapid.SampledFrom([]string{"ack", "unreadable", "saved", removedRecord}).
+			Draw(draw, "fault")
+
+		synctest.Test(t, func(t *testing.T) { checkRenewal(t, mode) })
+	})
+}
+
+func checkRenewal(t *testing.T, mode string) {
+	t.Helper()
+
+	ctx, fix, homes := t.Context(), newFixture(), new(fakeHomes)
+	seedRenewal(ctx, fix, mode)
+
+	var calls int
+
+	vendor := provider(func(context.Context) error {
+		calls++
+		time.Sleep(time.Second)
+
+		return nil
+	})
+	providers := oneProv(vendor)
+	providers[secret.AgyLogin] = vendor
+
+	creator := secrets.NewCreator(fix.service, providers, homes, nil)
+
+	leaving, cancel := context.WithTimeout(ctx, time.Nanosecond)
+	defer cancel()
+
+	_ = creator.Refresh(leaving, "agy", 1)
+
+	err := creator.Refresh(ctx, "agy", 1)
+	if mode == "unreadable" {
+		if !errors.Is(err, errDown) || homes.active.Load() != 1 {
+			t.Fatal("uncertain move lost its result or home")
+		}
+
+		fix.database.readErr = nil
+	}
+
+	next := secrets.NewCreator(fix.service, providers, homes, nil)
+
+	wantVersion, wantItems, wantErr := uint64(2), 1, error(nil)
+	if mode == removedRecord {
+		wantVersion, wantItems, wantErr = 1, 2, secret.ErrNotFound
+	}
+
+	err = errors.Join(creator.Shutdown(ctx), next.Refresh(ctx, "agy", 1))
+	got := fix.database.records["agy"]
+
+	if !errors.Is(err, wantErr) || got.Version != wantVersion ||
+		(got.State == secret.Deleted) != (mode == removedRecord) {
+		t.Fatalf("version=%d, state=%s, error=%v", got.Version, got.State, err)
+	}
+
+	if calls > 1 || homes.active.Load() != 0 {
+		t.Fatalf("renewals=%d, homes=%d", calls, homes.active.Load())
+	}
+
+	fix.check(t, wantItems)
+}
+
+func seedRenewal(ctx context.Context, fix fixture, mode string) {
+	first, second := port.SecretKey("d1", "agy", 1), port.SecretKey("d1", "agy", 2)
+
+	var record secret.Secret
+
+	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, secret.Ready, 1
+
+	switch mode {
+	case "unreadable":
+		fix.database.afterMove, fix.database.moveErr = errDown, errDown
+	case "ack":
+		fix.database.moveErr = errDown
+	case removedRecord:
+		record.State = secret.Deleted
+
+		fallthrough
+	case "saved":
+		_ = fix.values.Put(ctx, second, []byte(madeUp))
+	}
+
+	fix.database.records[record.ID] = record
+	_ = fix.values.Put(ctx, first, []byte(oldSignIn))
 }

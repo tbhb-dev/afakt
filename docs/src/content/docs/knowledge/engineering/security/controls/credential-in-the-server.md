@@ -42,17 +42,17 @@ x-afakt-requirements:
       - test: internal/bootstrap/server/codex_internal_test.go#TestCodexReachesChatGPT
         shows: stand-in
   - id: provider-certificate
-    text: The server refuses a provider without a valid certificate for its name.
+    text: The gateway refuses a model provider without a valid certificate for its name.
     evidence:
       - test: internal/bootstrap/server/models_internal_test.go#TestHostileProvider
         shows: stand-in
   - id: public-address
-    text: The server refuses a provider at a private address.
+    text: The gateway refuses a model provider at a private address.
     evidence:
       - test: internal/bootstrap/server/models_internal_test.go#TestRefusedAddress
         shows: stand-in
   - id: no-redirect
-    text: The server doesn't follow a redirect.
+    text: The gateway doesn't follow a redirect.
     evidence:
       - test: internal/bootstrap/server/harness_internal_test.go#TestHarnessUnaltered
         shows: stand-in
@@ -80,7 +80,9 @@ x-afakt-requirements:
 
 Programs in a workload with an LLM profile have the word `placeholder` as their credential. Where a request has `Authorization: Bearer placeholder`, the server puts the credential there. For Codex, such a request gets the ID of the ChatGPT account too. Otherwise, it only changes the host name and the lines about the program's own connection.
 
-Each request goes to the one host of the profile's provider, whatever it says: `api.anthropic.com` for Claude Code, and `chatgpt.com` for Codex. Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
+Model requests go to a fixed host for the profile's provider. `agy` requests go to `daily-cloudcode-pa.googleapis.com`, with `www.googleapis.com` for the exact user info path. Before sending a request, the gateway checks the provider's certificate and refuses private addresses.
+
+When a sign-in needs renewal, the server runs the installed `agy` in a private temporary home. `agy` sets up its Google connections. On a Mac, the server requires Google's signature on the tool. One renewal per secret can run under the database lock. After saving the replacement, the server removes the temporary home. Workloads get only the placeholder.
 
 ## Requirements
 
@@ -88,9 +90,9 @@ Each request goes to the one host of the profile's provider, whatever it says: `
 | --- | --- |
 | The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change. | `TestRebuildKeepsTheHarnessLines`, `TestHarnessUnaltered` |
 | A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote. | `TestRebuildAccount`, `TestCodexReachesChatGPT` |
-| The server refuses a provider without a valid certificate for its name. | `TestHostileProvider` |
-| The server refuses a provider at a private address. | `TestRefusedAddress` |
-| The server doesn't follow a redirect. | `TestHarnessUnaltered` |
+| The gateway refuses a model provider without a valid certificate for its name. | `TestHostileProvider` |
+| The gateway refuses a model provider at a private address. | `TestRefusedAddress` |
+| The gateway doesn't follow a redirect. | `TestHarnessUnaltered` |
 | The credential isn't in the server's own errors or its log. | `TestHostileProvider`, `TestModelRequests` |
 | A connection to the provider never serves more than one workload. | `TestConnectionReuse` |
 

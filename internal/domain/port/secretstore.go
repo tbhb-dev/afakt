@@ -46,6 +46,7 @@ type SecretValueStoreCapabilities struct {
 // gets a new key. A locked or unavailable store never reports an item as missing.
 type SecretValueStore interface {
 	// Put writes a new item. It fails with ErrSecretExists if the key has one.
+	// If the call can still write after returning, it returns a *SecretPutPendingError.
 	Put(ctx context.Context, key string, value []byte) error
 	// Get returns the value.
 	Get(ctx context.Context, key string) ([]byte, error)
@@ -58,6 +59,16 @@ type SecretValueStore interface {
 	// work right now.
 	Status(ctx context.Context) (SecretValueStoreCapabilities, error)
 }
+
+// SecretPutPendingError reports a failed wait for a write that may still finish.
+// Done closes once that attempt can no longer change the store.
+type SecretPutPendingError struct {
+	Done <-chan struct{}
+	Err  error
+}
+
+func (e *SecretPutPendingError) Error() string { return e.Err.Error() }
+func (e *SecretPutPendingError) Unwrap() error { return e.Err }
 
 // SecretKey is the key of one version of a secret. The deployment ID keeps two
 // servers on one machine apart.

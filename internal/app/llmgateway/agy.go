@@ -4,11 +4,13 @@
 package llmgateway
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -49,9 +51,45 @@ func checkExpiry(profile llmprofile.Ref, expiresAt time.Time) *RefusalError {
 		return nil
 	}
 
-	return finalRefusal(http.StatusForbidden, "sign-in-expired",
-		"LLM profile "+profile.String()+": its sign-in expired, and afakt can't renew it yet. "+
-			"Create a new profile with a new sign-in")
+	return signInNotRenewed(profile)
+}
+
+func signInNotRenewed(profile llmprofile.Ref) *RefusalError {
+	return finalRefusal(http.StatusForbidden, "sign-in-not-renewed",
+		"LLM profile "+profile.String()+": afakt couldn't renew its sign-in. "+
+			"Check the network and agy on the server's computer. agy must be 1.6.4 or newer. "+
+			"If renewal still fails, sign in again and update the profile")
+}
+
+func (g *Gateway) renewAgy(
+	ctx context.Context, out *callerWriter, resolved llmprofiles.Resolved,
+) (llmprofiles.Resolved, error) {
+	signIn, err := secret.ParseAgySignIn(resolved.Value())
+	if err != nil || !signIn.Due(time.Now()) {
+		return resolved, nil // Credential parsing reports an unreadable sign-in.
+	}
+
+	ref, started := out.binding.Profile, time.Now()
+	defer func() { out.renewalTime = time.Since(started) }()
+
+	selection, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+
+	err = g.renewer.Refresh(selection, resolved.SecretID, resolved.SecretVersion)
+	if err != nil {
+		return resolved, nil // The original token must still pass the expiry check.
+	}
+
+	next, err := g.profiles.Resolve(selection, g.projectID, ref)
+	if selection.Err() != nil {
+		return next, signInNotRenewed(ref)
+	}
+
+	if err != nil {
+		return next, unresolved(ref, err)
+	}
+
+	return next, nil
 }
 
 func checkDispatch(profile llmprofile.Ref, expiresAt time.Time, left time.Duration) *RefusalError {

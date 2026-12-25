@@ -115,7 +115,7 @@ func runLocked(
 	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
 	defer stopWatch()
 
-	gateway := newGateway(log, profiles, dial, roots)
+	gateway := newGateway(log, profiles, dial, roots, creator)
 	err = runServer(
 		serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files, pull,
 	)
@@ -236,11 +236,8 @@ func runServer(
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
 
-	// A save can outlast its request. The caller closes the database after this.
-	saves, cancel := context.WithTimeout(context.WithoutCancel(ctx), secrets.SaveLimit)
-	defer cancel()
-
-	err = errors.Join(err, creator.Shutdown(saves))
+	// The database and its lock stay available until admitted renewals have saved.
+	err = errors.Join(err, creator.Shutdown(context.WithoutCancel(ctx)))
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}

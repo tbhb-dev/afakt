@@ -150,6 +150,17 @@ func TestGatewayAgyRefusals(t *testing.T) {
 	}
 }
 
+func (b *backing) Refresh(context.Context, string, uint64) error {
+	if !b.stallOnRenewal {
+		return errDatabase
+	}
+
+	time.Sleep(45 * time.Second)
+	b.stallProfile = true
+
+	return nil
+}
+
 func TestGatewayAgyExpiry(t *testing.T) {
 	t.Parallel()
 
@@ -177,8 +188,9 @@ func TestGatewayAgyExpiry(t *testing.T) {
 				return full(ctx, req)
 			})
 			log := slog.New(slog.NewTextHandler(&logs, nil))
+			back.stallOnRenewal = item.offset < 0
 			gateway := llmgateway.NewGateway(back.profiles,
-				llmgateway.NewForwarder(upstream, log, ignoreTimeout), project)
+				llmgateway.NewForwarder(upstream, log, ignoreTimeout), project, back)
 			reader, writer := io.Pipe()
 
 			go func() {
@@ -193,10 +205,14 @@ func TestGatewayAgyExpiry(t *testing.T) {
 			}()
 
 			rec := httptest.NewRecorder()
+			start := time.Now()
+
 			gateway.Serve(t.Context(), rec, reader, "workload", agyName)
-			bad := item.code == 403 &&
-				(rec.Header().Get("Afakt-Llm-Gateway-Error") != "sign-in-expired" ||
-					rec.Header().Get("X-Should-Retry") != "false")
+
+			bad := item.offset < 0 && time.Since(start) != time.Minute ||
+				item.code == 403 &&
+					(rec.Header().Get("Afakt-Llm-Gateway-Error") != "sign-in-not-renewed" ||
+						rec.Header().Get("X-Should-Retry") != "false")
 
 			if rec.Code != item.code || calls != item.calls || bad ||
 				strings.Contains(rec.Body.String()+logs.String(), agyRefresh) {

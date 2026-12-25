@@ -20,7 +20,7 @@ x-afakt-relations:
 
 # Model credential (AF8)
 
-The user's credential for a model provider, which an LLM profile names. For Claude Code, it's a token. For Codex, it's the whole file `auth.json` of a ChatGPT sign-in, which also has a refresh token.
+The user's credential for a model provider, which an LLM profile names. For Claude Code, it's a token. For Codex, it's the whole file `auth.json` of a ChatGPT sign-in. For `agy`, it's the file `antigravity-oauth-token`. Both sign-in files contain refresh tokens.
 
 | Class | Crosses |
 | --- | --- |
@@ -28,12 +28,12 @@ The user's credential for a model provider, which an LLM profile names. For Clau
 
 ## Location
 
-The user's keychain, and the server's memory from the first use on. How a credential gets into the keychain isn't part of this model yet.
+The user's keychain, and the server's memory from the first use on. During renewal, the server also gives `agy` a copy in a private temporary home.
 
 ## When it's destroyed
 
-The copy in memory goes away when the server stops. afakt has no command that deletes the one in the keychain. Only the provider can [make it worthless](../../../../manual/guides/workloads/stop-model-use.md#2-make-the-token-worthless).
+The copy in memory goes away when the server stops. After renewal, the server deletes the old keychain item and removes the temporary home after saving the replacement. Only the provider can [make it worthless](../../../../manual/guides/workloads/stop-model-use.md#2-make-the-token-worthless).
 
 ## Controls
 
-The server gives it only to the provider ([C12](../controls/credential-in-the-server.md)). From a Codex sign-in, it sends the access token and the account ID, and never the refresh token. Only the user's own programs can use it through the server ([C13](../controls/private-model-socket.md)).
+The gateway sends the access token with every model request that uses an `agy` or Codex profile's placeholder ([C12](../controls/credential-in-the-server.md)). Codex requests also get the account ID. During renewal, `agy` uses the refresh token to contact Google. Only the user's own programs can use the credential through the server ([C13](../controls/private-model-socket.md)).

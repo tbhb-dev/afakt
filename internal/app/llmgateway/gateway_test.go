@@ -6,6 +6,7 @@ package llmgateway_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -57,6 +58,7 @@ type backing struct {
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
 	grants                          int // The audit entries.
+	stallProfile, stallOnRenewal    bool
 }
 
 func newBacking(t *testing.T) *backing {
@@ -79,9 +81,15 @@ func newBacking(t *testing.T) *backing {
 }
 
 func (b *backing) ReadLLMProfile(
-	_ context.Context, projectID string, key llmprofile.Lookup,
+	ctx context.Context, projectID string, key llmprofile.Lookup,
 ) (llmprofile.Record, error) {
 	var record llmprofile.Record
+
+	if b.stallProfile {
+		<-ctx.Done()
+
+		return record, errors.Join(ctx.Err())
+	}
 
 	if projectID != project || key.Ref.Name != profileName ||
 		key.Ref.Provider.SecretType() != b.kind {
@@ -126,7 +134,7 @@ func (b *backing) ask(
 
 	log := slog.New(slog.NewTextHandler(&logged, nil))
 	forwarder := llmgateway.NewForwarder(upstream, log, ignoreTimeout)
-	gateway := llmgateway.NewGateway(b.profiles, forwarder, project)
+	gateway := llmgateway.NewGateway(b.profiles, forwarder, project, nil)
 
 	got, header, body := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		gateway.Serve(r.Context(), w, r.Body, "workload", profile)

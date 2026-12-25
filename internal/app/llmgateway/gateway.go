@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -17,7 +18,7 @@ import (
 )
 
 // ProfileResolver finds the secret that an LLM profile names. A call can wait for a
-// person at a prompt.
+// person at a prompt, within the caller's context.
 type ProfileResolver interface {
 	Resolve(
 		ctx context.Context, projectID string, ref llmprofile.Ref,
@@ -27,17 +28,25 @@ type ProfileResolver interface {
 	NoteAnswer(secretID string, version uint64, refused bool)
 }
 
+// Renewer refreshes a sign-in only if the given version is still current and due.
+type Renewer interface {
+	Refresh(ctx context.Context, secretID string, version uint64) error
+}
+
 // Gateway answers the model requests of workloads through the LLM profiles of one
 // project.
 type Gateway struct {
 	profiles  ProfileResolver
 	forwarder *Forwarder
 	projectID string
+	renewer   Renewer
 }
 
 // NewGateway returns a gateway for the project's profiles.
-func NewGateway(profiles ProfileResolver, forwarder *Forwarder, projectID string) *Gateway {
-	return &Gateway{profiles, forwarder, projectID}
+func NewGateway(
+	profiles ProfileResolver, forwarder *Forwarder, projectID string, renewer Renewer,
+) *Gateway {
+	return &Gateway{profiles, forwarder, projectID, renewer}
 }
 
 // Serve reads the harness's request from message, and answers writer as
@@ -65,10 +74,17 @@ func (g *Gateway) Serve(
 			return reply
 		}
 
-		return g.forwarder.forward(ctx, out, message, func() (string, error) {
+		credential := sync.OnceValues(func() (string, error) {
 			resolved, err := g.profiles.Resolve(ctx, g.projectID, ref)
 			if err != nil {
 				return "", unresolved(ref, err)
+			}
+
+			if ref.Provider == llmprofile.Agy && g.renewer != nil {
+				resolved, err = g.renewAgy(ctx, out, resolved)
+				if err != nil {
+					return "", err
+				}
 			}
 
 			out.binding.Scope.SecretID = resolved.SecretID
@@ -79,6 +95,8 @@ func (g *Gateway) Serve(
 
 			return string(resolved.Value()), nil
 		})
+
+		return g.forwarder.forward(ctx, out, message, credential)
 	})
 }
 
