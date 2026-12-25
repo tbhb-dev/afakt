@@ -27,7 +27,7 @@ import (
 // The reasons not to use the server's socket. They go to the log, so none has
 // the path.
 var (
-	errNoSocket = errors.New("there's no link.sock, so no server runs here")
+	errNoSocket = errors.New("link.sock or its folder is missing")
 	errFolder   = errors.New("the folder of link.sock isn't this user's own with mode 0700")
 	errSocket   = errors.New("link.sock isn't a socket of this user")
 	errNoAnswer = errors.New("nothing answers on link.sock")

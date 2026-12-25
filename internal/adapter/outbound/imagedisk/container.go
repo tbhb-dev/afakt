@@ -56,7 +56,13 @@ func (i Image) Container(command []string) guestv1.ContainerCreateParams {
 // CheckCommand refuses a command that the guest can't take as the main process of
 // the image's container. The error doesn't repeat it.
 func (i Image) CheckCommand(command []string) error {
-	data, err := json.Marshal(i.Container(command))
+	return CheckCreate(i.Container(command))
+}
+
+// CheckCreate refuses a container.create request that doesn't fit the guest
+// schema and rules. The error doesn't repeat secret command arguments.
+func CheckCreate(params guestv1.ContainerCreateParams) error {
+	data, err := json.Marshal(params)
 	if err == nil {
 		err = checkContainer(data)
 	}

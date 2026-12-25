@@ -19,7 +19,7 @@ import (
 )
 
 // The names of the checks in /readyz.
-const databaseCheck, socketCheck = "database", "socket"
+const databaseCheck, socketCheck, modelCheck = "database", "socket", "model_socket"
 
 // Tells the errortype analyzer that this error is a pointer.
 var _ error = (*fs.PathError)(nil)
@@ -155,8 +155,13 @@ func (o *ownFiles) note(ctx context.Context, file *ownFile, err error) {
 		return
 	}
 
+	fault := faults.ServerFolderDeleted
+	if file.check == modelCheck {
+		fault = faults.ModelSocketMissing
+	}
+
 	faults.LogReporter{Log: o.log}.Report(ctx, faults.Report{
-		Fault: faults.ServerFolderDeleted, Subject: name, State: state,
+		Fault: fault, Subject: name, State: state,
 		Since: file.since, Tries: 0, LastError: trouble, Source: file.check,
 	})
 }

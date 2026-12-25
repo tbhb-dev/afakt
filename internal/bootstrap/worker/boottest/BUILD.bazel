@@ -31,6 +31,7 @@ go_test(
         "//internal/app/workload",
         "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/support/faults",
         "//internal/workflow",
         "//internal/workflow/activities",
         "//vendor/go.temporal.io/api/enums/v1:enums",
