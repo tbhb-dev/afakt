@@ -36,11 +36,13 @@ func TestInstallAfterStops(t *testing.T) {
 			install(run, host)
 		}
 
-		// Even a release that's there gets downloaded, for a repair.
+		// A repair downloads even a release that's there, but none that no link
+		// would lead to.
+		wanted := host.current <= newest || host.updater < newest
 		host.failAt, host.installed = "", false
 		install(run, host)
 
-		if !host.installed || !host.ready || host.current < newest || host.updater < newest {
+		if host.installed != wanted || !host.ready || host.current < newest || host.updater < newest {
 			run.Fatalf("the run that nothing stopped left %+v", host)
 		}
 	})
