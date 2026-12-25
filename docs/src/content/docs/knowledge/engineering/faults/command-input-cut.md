@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/runtime/input_linux_test.go#TestInputCleanup"
     shows: stand-in
+  - test: "internal/cmd/afakt/root/recipe_test.go#TestReplaceFileRecipe"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -81,17 +83,9 @@ After Ctrl-C, a lost connection, or a failure to read the input, `exec` reports 
 
 ### What to do
 
-Send a file in two commands, so that the second one runs only if the first one got everything:
+Follow the [file replacement recipe](../../../manual/reference/commands/afakt/afakt-workload-exec.1.md#replace-a-file) for each upload. If you doubt the upload finished, compare the size of the file in the workload with the original.
 
-```sh
-set -o pipefail
-make-data | afakt workload exec -i --local "$id" -- sh -c 'cat > /workspace/data.new' &&
-  afakt workload exec --local "$id" -- mv /workspace/data.new /workspace/data
-```
-
-Run this in `bash` or `zsh`, because a plain `sh` may refuse `set -o pipefail`. After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. If you aren't sure that everything arrived, compare the size of the file in the workload with the original.
-
-Before a second try, look for the old `cat` with `afakt workload exec --local "$id" -- ps`. If something killed `afakt`, it's still there and keeps `data.new` open. End it with `kill`, or use another name.
+If something killed `afakt`, check for the `cat` process with `afakt workload exec --local "$id" -- ps`. If it still runs, end it with `kill`. Then delete its `data.XXXXXX` file.
 
 ### Not built yet
 
