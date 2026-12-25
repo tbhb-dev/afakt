@@ -6,12 +6,12 @@ x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 5}
 ---
@@ -120,7 +120,7 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 6. **Save memory and disks** for the investigation. The guest has no part in it.
 7. **Destroy** the virtual machine, or keep it paused. After a destroy, the workload is `lost`, with the reason `quarantined`.
 
-- **The server disables all published ports of the workload** as soon as it has the quarantine in its record. It closes their connections and ends the preview sessions, without waiting for the host. See [Network ingress](network-ingress.md#quarantine).
+- **The server disables all published ports of the workload** as soon as it knows about the quarantine, even if it can't save that yet. It closes their connections and ends the preview sessions, without waiting for the host. See [Network ingress](network-ingress.md#quarantine).
 - **It never waits for a record.** The [audit record](../audit/events.md#life-of-a-workload) comes once the workload is cut off, and says which steps worked. If the disk is full, the steps still happen.
 - **A full disk never delays the pause,** even when the supervisor can't write the flag.
 - **It never uses `shutdown`,** because that asks the guest.

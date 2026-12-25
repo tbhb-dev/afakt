@@ -6,12 +6,12 @@ x-afakt-id: 01manga4zjf6d9apprpbxkhzaz
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Integrity, order: 4}
 ---
@@ -49,36 +49,28 @@ An audit log that somebody can change without a trace answers no question. This 
 For the server's chain, this happens once a minute, if there's something new:
 
 1. The server takes its latest number and hash. It adds the hash of each record since the last checkpoint that the observer has confirmed.
-2. With its next heartbeat, the [watchdog](../fdir/watchdog.md) sends that, for at most 1,000 records at a time.
+2. With its next heartbeat, the [watchdog](../fdir/watchdog.md) sends that. One message has at most 1,000 records, and the rest follows right after.
 3. The observer starts from its own last checkpoint, and calculates the new hash from the list. If the result fits, the new records continue the old ones. Otherwise, it raises an alarm by itself.
 4. Then it signs the new checkpoint with the time, and sends it back. After a day, it keeps only the last one of each day.
 
 **The observer sees numbers and hashes, and never a record.** It knows that the chain only grows. It can't know whether the records in the database still have these hashes. `afakt audit verify` finds that out, because it calculates them again from the records.
-
-The [witnesses](https://github.com/C2SP/C2SP/blob/036496465e60816d209d67dbf550e5f3d7c79d81/tlog-witness.md) of public logs work in the same way: they sign only what continues the last checkpoint that they saw.
 
 ## Signs of a change
 
 | What happened | How it shows |
 | --- | --- |
 | Somebody deleted, changed, or swapped records | `verify` gets another hash than the one in the next checkpoint |
-| Somebody cut off the end of the server's chain | The observer has a higher number. If it hasn't seen the missing records, nothing shows |
+| Somebody cut off the end of the server's chain | The observer has a higher number. If it hadn't seen the missing records yet, nothing shows |
 | Somebody cut off the end of a supervisor's chain | There's no `audit.close`. Each answer then calls its end `pending` or `unknown` |
-| Somebody deleted a supervisor's whole chain | `certificates.issue` in the server's chain names it |
+| Somebody deleted a supervisor's whole chain | `certificates.issue` in the server's chain names it, and no [`audit.expire`](storage.md#expiry) does |
 | Somebody made the server's chain again, with new hashes | `verify` gets other hashes than the observer's checkpoints have. If the server goes on from the new hash, the observer raises an alarm by itself |
-| No one ever wrote the record | The chain can't show that. [Cross-checks](#cross-checks) find some of it |
+| No one ever wrote the record | It doesn't. The [tests](adding-an-event.md#tests) have to prevent that |
 
-**A checkpoint says nothing about the records after it.** With everything working, those are from about a minute. If the observer is away for a day, they're from a day. `verify` shows the real age.
-
-### Cross-checks
-
-`afakt audit verify` also compares the log with the rest of the database. Each launch, secret version, version of the rules, command, and published port needs the record that began it. Each model request needs its grant. Commits that afakt has signed need a `forge.push`. This finds a part of afakt that forgets its record, or somebody's way around it.
-
-The check skips whatever is older than the log. For example, a secret can live for years, but the record of its creation [expires](storage.md#expiry) after one.
+**A checkpoint says nothing about the records after it.** Somebody can change those unnoticed. With everything working, they're from about a minute. If the observer is away for a day, they're from a day. `verify` shows the real age.
 
 ### When afakt checks
 
-- **At its start, and then once a day,** the server checks its own log. That finds faults, such as a bug, a damaged disk, or a restore. In a test, it read and checked 360,000 records in 1.6 seconds. The [whole log](storage.md#growth) would need about 10.
+- **At its start, and then once a day,** the server checks its own log. That finds faults, such as a bug, a damaged disk, or a restore. In a test, it read and checked 360,000 records in half a second. The [whole log](storage.md#growth) has 2.2 million.
 - **Against somebody who controls the server, that doesn't help,** because it would say that all is well. What helps is [`verify` for an export](reading.md#export) on another computer, with the observer's key. An operator does that when something looks wrong, and from time to time without a reason.
 
 ## Against whom this helps
@@ -101,7 +93,7 @@ The check skips whatever is older than the log. For example, a secret can live f
 
 ## With one computer only
 
-Then there's no observer, and `verify` says `chain-only`. That finds a damaged disk or a careless change, and nobody who knows what they're doing. A second computer helps against that. A bucket on the internet with a lock against deletion would do the same, and [waits](index.md#left-for-later) until somebody needs it.
+Then there's no observer, and `verify` says `unconfirmed`. That finds a damaged disk or a careless change, and nobody who knows what they're doing. A second computer helps against that. A bucket on the internet with a lock against deletion would do the same, and [waits](index.md#left-for-later) until somebody needs it.
 
 ## What lost
 
@@ -111,25 +103,25 @@ Then there's no observer, and `verify` says `chain-only`. That finds a damaged d
 
 ## After a restore
 
-An older backup has a lower number than the observer. At its start, the server gets the last checkpoint from the observer through the watchdog. If its own chain is behind, it does this:
+An older backup has a lower number than the observer. At its start, the server gets the last checkpoint from the observer through the watchdog. If its own chain is behind, or has another hash there, it does this:
 
 1. It ends the old chain at that point, and begins a new one. The first record is an `audit.gap` with the number and the hash that the observer knew.
 2. The observer raises its alarm. An operator confirms that there was a restore, and the observer accepts the new chain.
 
-A running supervisor may have deleted records after a receipt that the restored server doesn't know. It shows that receipt. The server takes the chain from there on, and writes an `audit.gap` for the part between, because the lost records don't come back. This time is then `unknown` in each answer.
+If the observer doesn't answer, the server starts anyway, and can't know that the backup is old. It does all this once the checkpoint arrives. Until that time, `verify` says `unconfirmed`.
+
+A running supervisor may have deleted records after a receipt that the restored server doesn't know. It shows that receipt. The server takes the chain from there on, and writes an `audit.gap` for the part between. This time stays `unknown`, because the lost records don't come back.
 
 ## Tests that have to pass
 
-- Change, delete, and swap records, and cut off the end, in the server's chain and in a supervisor's. `verify` finds each one, and names the first record that's wrong.
+- Change, delete, and swap records in the server's chain and in a supervisor's. `verify` finds each one, and names the first record that's wrong.
+- Cut off the end of the server's chain, once before the observer's last checkpoint and once after it. `verify` finds the first cut. For the second one, it only confirms the log up to the checkpoint.
+- Cut off the end of a supervisor's chain. Its end is `pending`, and `unknown` later.
 - Make the whole chain again after a change. `verify` with the observer's checkpoints fails. If the server sends a hash of the new chain, the observer refuses it.
 - Change an old record, and leave the hashes for the observer as they were. The observer signs the next checkpoint, and `verify` still finds the record.
 - Send a checkpoint with a lower number, and one with another hash for the same number. Send one whose list leaves out a record, too. The observer raises an alarm each time.
 - The observer is away for an hour. `verify` shows that age, and the first checkpoint afterward covers everything.
 - A proxy changes a record or leaves one out, and the server refuses the batch.
 - An old receipt arrives, and the supervisor doesn't delete anything because of it.
-- A supervisor crashes between two writes, and the worker delivers its file. The server takes every record in it.
-- Restore an old backup. The log continues with a gap, and not as if nothing had happened.
-
-## Open questions
-
-- **Does the latest hash leave afakt, and how often?** Recommendation: only to the observer, which runs on the operator's own second computer. Once a minute is enough, because afakt plans a heartbeat for that time anyway. The time between two checkpoints is what somebody can change unnoticed, so choose it by how much of that you accept.
+- A supervisor crashes between two writes, and the worker delivers its file. The server takes every record that a checkpoint covers. A line that's only half there doesn't count.
+- Restore an old backup. The log continues with a gap. If the observer was away, that gap comes once it's back.

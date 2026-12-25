@@ -6,12 +6,12 @@ x-afakt-id: 01mang7tb8e57v6177q1fcf43y
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: The record, order: 1}
 ---
@@ -81,7 +81,7 @@ When the connection closes, a second record follows:
 | `id` | The record's own ID |
 | `chain_id`, `sequence` | Its place in the [chain](integrity.md#the-chain) of its writer |
 | `occurred_at` | The time on the writer's clock. The database also has the time when the server got the record |
-| `event` | What it's about, from the [list of events](events.md) |
+| `event` | What it's about, from the [list of events](events.md). In a refusal, the missing permission |
 | `stage` | `complete`, or `intent` and `outcome`. See [Intent and outcome](#intent-and-outcome) |
 | `intent_id` | In an outcome: the record that it belongs to |
 | `actor` | [Who](#the-actor) |
@@ -94,6 +94,8 @@ When the connection closes, a second record follows:
 | `claims` | What a guest or a command [says about itself](#claims) |
 | `outcome` | In an outcome: the result, and more fields from the event |
 | `trace_id` | The [trace](../observability/index.md) of the request |
+
+Each record has the first five. An outcome only adds `intent_id` and `outcome`. Any other record has at least an actor, an object, and a decision.
 
 **An event has the name of the action that the policy decides about.** The permission for running a command is `workloads.exec`, and so is the event. That way, nobody has to learn two lists. The supervisor's actions in Cedar's namespace [`Net`](../workloads/network-policies.md#actions-and-resources) become `network.connect`, `network.resolve`, and so on.
 
@@ -114,7 +116,7 @@ When the connection closes, a second record follows:
 
 - **A person's record also has the session,** which is the sign-in in the dashboard, or the token. `via` says how they came: `command`, `web`, `api`, or `editor`.
 - **All programs in a workload count as one actor,** the launch. Agents that an agent starts inside its workload do too. [Workload identity](../workloads/identity.md#from-the-workload-to-the-server) has the reason.
-- **The launch's own first record has the authority behind it.** Its actor is whoever asked for the launch, such as a person or another launch. `afakt audit view` follows these records until it gets to a person.
+- **The launch's own first record has the authority behind it.** Its actor is whoever asked for the launch, such as a person or another launch. `afakt audit view` follows these records until it gets to a person, or to one that has [expired](storage.md#expiry).
 - **Something that the server does because of an earlier record has a `cause_id`.** The third violation of a workload is the cause of its quarantine, for example.
 
 **An agent outside a workload still looks like the person.** Both use the same user on the same computer, and the socket can only check the user. The `afakt` command says when it finds the variables that agents set, such as `CLAUDECODE`. That's a claim, because a program can remove them. To tell the two apart, afakt needs a sign-in with something that agents don't have.
@@ -129,7 +131,7 @@ When the connection closes, a second record follows:
 | `reason` | A code, if no rule decided. Examples are `built-in-deny-list`, `no-permit`, `rules-expired`, `circuit-breaker`, `quarantined`, `not-signed-in`, and `refused-by-person` |
 | `approved_by` | The record of a person's approval, if the action needed one |
 
-**The server keeps the text of each version of the rules** for as long as a record refers to it. An ID alone would soon mean nothing. It doesn't keep the data that a rule looked at, such as somebody's groups. The record has the actor, the object, and the claims, and `afakt audit view` says that the rest is gone.
+**The server keeps the text of each version of the rules** for as long as a record refers to it. An ID alone would soon mean nothing. It doesn't keep the data that a rule looked at, such as somebody's groups, and `afakt audit view` says so.
 
 ## Intent and outcome
 
@@ -140,7 +142,7 @@ When the connection closes, a second record follows:
 1. **The intent** comes before the effect. It says that afakt allowed this, and that it's about to happen.
 2. **The outcome** comes afterward, with the intent's ID. Its result is `succeeded`, `failed`, or `interrupted`.
 
-An intent alone never proves that something happened. Without an outcome, the action counts as `unknown` once its writer has ended. Nobody adds a record for that. [Record and effect](writing.md#one-rule-for-each-branch) has the rule for both, and says what happens [on a second try](writing.md#trying-again).
+An intent alone never proves that something happened. If the outcome never comes, the action [counts as `unknown`](reading.md#the-questions-as-commands). [Record and effect](writing.md#one-rule-for-each-branch) has the rule for both, and says what happens [on a second try](writing.md#trying-again).
 
 ## The grant of a credential
 
@@ -161,7 +163,7 @@ Here a launch sends its first request to a model:
 | Somebody deletes the secret | It ends at once. `secrets.delete` has the number of grants that ended |
 | A person looks at an LLM profile whose secret isn't loaded | A grant with the purpose `profile-load` and this person as its actor. No model request ever has its ID |
 
-**The log can list a launch that never got the value, but it never misses one that did.** After a leak, that's the safe side.
+**A grant only says that a launch could have the value.** The log can list one that never got it, but it never misses one that did. After a leak, that's the safe side.
 
 A refresh, a check, a report about usage, a token for an image, and access to a forge each have a grant with a purpose of their own. The use itself can have records too. A push is a `forge.push`, with the grant's ID in it.
 
@@ -189,6 +191,7 @@ A command's own version and the variables of agents are claims too. The bytes, t
 
 - **Each event has a Go type,** and code can't write a field that isn't in it.
 - **Each text has a limit on its length.** IDs have a fixed form, and a whole record has at most 8 KiB.
+- **Names of sites, paths, and rules can be private too.** The log needs them for its answers, so they're only in [its copies](index.md#copies-of-the-log). A fault report or an alarm has the ID of a record, and never its contents.
 
 **Arguments stay out because somebody can type a password there.** Replacing known token formats would miss some, and removing one later would come too late for backups and exports. The command's own row in the database has the arguments as long as the workload exists. The record has its ID.
 
@@ -202,14 +205,13 @@ afakt never rewrites a record, because the hash is over its exact bytes. If the 
 
 ## Comparison with a public format
 
-The [Open Cybersecurity Schema Framework](https://schema.ocsf.io/) (OCSF) is a public format for security events, and tools for security teams can read it. afakt could write its records in it.
+The [Open Cybersecurity Schema Framework](https://schema.ocsf.io/) (OCSF) is a public format for security events, and tools for security teams can read it. afakt could write its records in it:
 
 | | afakt's own format | OCSF |
 | --- | --- | --- |
 | Finding the answer to a [question](index.md#the-questions) | Each field is there for one | A reader needs the numbers of classes and activities, such as `600301` for creating something [through an API](https://schema.ocsf.io/1.8.0/classes/api_activity) |
-| Intent and outcome, grant, chain, claims | Built in | Not in the classes. They'd need an extension by afakt |
+| Actor, action, and result | Built in | Built in |
+| Link from an outcome to its intent, grant, chain, claims | Built in | They'd need an extension by afakt |
 | Tools that can read it | Only `afakt`, and anything that reads JSON | Most tools for collecting security events |
 
-## Open questions
-
-- **Does afakt use its own format?** Recommendation: yes. With OCSF, the most important fields would all be in the extension, and other tools wouldn't understand them either. An export to OCSF [can come later](index.md#left-for-later), once somebody has a tool that needs it.
+**Recommendation: afakt's own format.** With OCSF, the fields that connect records would all be in the extension, and other tools wouldn't understand them either. An export to OCSF [can come later](index.md#left-for-later).

@@ -6,12 +6,12 @@ x-afakt-id: 01mangbt68eg2rz8w4x0r4k343
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Storage, order: 5}
 ---
@@ -25,17 +25,16 @@ Records are in the server's own database, for the same time in both of its modes
 
 ## One database
 
-**The records are in the same database as the state.** Only that way can a change and its record be [one transaction](writing.md#one-rule-for-each-branch). A second SQLite file would be smaller to back up. But in SQLite's mode with a write-ahead log, a transaction over two files [isn't safe in a crash](https://www.sqlite.org/lang_attach.html): one file can have its part, and the other one not.
+**The records are in the same database as the state.** Only that way can a change and its record be [one transaction](writing.md#one-rule-for-each-branch). A second SQLite file would make each commit slower, and a backup would need both files from the same moment.
 
-**A commit has to be on the disk when it returns.** The databases need these settings for that, and the server checks them at its start:
+**A commit has to be on the disk when it returns.** The databases need these settings for that:
 
 | Database | Setting | Reason |
 | --- | --- | --- |
-| SQLite | `journal_mode=wal` and `synchronous=full` | `main` uses the default journal with `full`. On some file systems, that can [lose the last commit](https://www.sqlite.org/pragma.html#pragma_synchronous) after a power failure |
-| SQLite on a Mac | `fullfsync=on` as well | [It's off by default](https://www.sqlite.org/pragma.html#pragma_fullfsync), and only Macs have it |
-| PostgreSQL | `fsync=on` and `synchronous_commit=on` | These are its defaults. With either of them off, a crash [can lose commits](https://www.postgresql.org/docs/18/runtime-config-wal.html). The server refuses to start then |
+| SQLite | `synchronous=extra`, and `fullfsync=on` for a Mac | `main` has both. With less, a power failure can [undo the last commit](https://www.sqlite.org/pragma.html#pragma_synchronous) |
+| PostgreSQL | `fsync=on` and `synchronous_commit=on` | These are its defaults. With either of them off, a crash [can lose commits](https://www.postgresql.org/docs/18/runtime-config-wal.html). The server refuses to start then (proposed) |
 
-SQLite could also keep the default journal, with `synchronous=extra`. That's as safe, and lost because it's slower. A commit with one record took 1.8 ms that way in a test on Linux, and 0.5 ms with the write-ahead log (the median of 300 each). Nobody has cut the power to test either of them.
+With these settings, a commit with one record took 1.5 ms in a test on Linux (the median of 300). On a busy Mac, commits [took 21 ms](https://github.com/tbhb-dev/afakt/pull/1532) on average. SQLite's write-ahead log is faster, with 0.5 and 7 ms. `main` doesn't use it: after a crash, a copy of the database's one file would then lack the latest data.
 
 ## Tables
 
@@ -51,20 +50,18 @@ SQLite could also keep the default journal, with `synchronous=extra`. That's as 
 - **No table has a foreign key to a record,** and a record has none either. It stays after somebody deletes its object.
 - **Triggers refuse each change to a record,** as they do today in `secret_audit_events`. They let a row go only if its chain says that it has expired. In PostgreSQL, the server's role also has no right to change a record. Both stop mistakes, and not somebody with the database's own rights. [Integrity](integrity.md#against-whom-this-helps) covers that.
 
-These tables replace `secret_audit_events`. At its start, the server uses that table to [find an interrupted `create`](../secrets/rotation.md#after-a-crash). It then looks for the intent of `secrets.create` instead. This is the only place where afakt itself depends on the log.
+These tables replace `secret_audit_events`. After a crash, the server [finds an interrupted `create`](../secrets/rotation.md#after-a-crash) there. It then looks for the intent of `secrets.create` instead. This is the only place where afakt itself depends on the log.
 
 ## How long records stay
 
 | Records | Kept (proposed) | Reason |
 | --- | --- | --- |
-| Chains of supervisors: names, connections, and violations | 90 days | People ask what a workload sent when they hear about a problem. Nine of ten records are of this kind |
-| The server's chain: everything else | 365 days | Who had a credential, and who changed a rule, still matters after months. The amount is small |
+| Chains of supervisors: names, connections, and violations | 90 days after the workload's end | People ask what a workload sent when they hear about a problem. Nine of ten records are of this kind |
+| The server's chain: everything else | 365 days, and longer if a supervisor's chain still needs it | Who had a credential, and who changed a rule, still matters after months. The amount is small |
 | Checkpoints of the observer | As long as the records that they cover | |
 | Versions of the rules | As long as a record refers to them | |
 
 **Choose the time by how late you'd still look.** After it, the log can only say that it doesn't know anymore.
-
-**Each chain has one period, and never a mix.** Records then go from the start of a chain, and no hole appears in the middle. For the same reason, the server also records a quarantine [that a supervisor started](events.md#life-of-a-workload), and keeps that record for the year.
 
 A setting changes each period, and the shortest is 7 days. To keep records longer, [export](reading.md#export) them.
 
@@ -72,48 +69,47 @@ A setting changes each period, and the shortest is 7 days. To keep records longe
 
 Once a day, the server deletes what's too old:
 
-1. It writes `audit.expire`. That has the two dates before which records go. For each chain that loses only its start, it also has the first number that stays, and the hash before it.
-2. In the same transaction, it writes these numbers into `audit_chains`.
-3. It deletes the rows, at most 5,000 at a time.
+- **A supervisor's chain goes as a whole,** 90 days after its end. A supervisor that the server has [given up on](writing.md#a-worker-without-a-connection) counts as ended.
+- **The server's chain loses its oldest records,** but never those that a remaining supervisor's chain needs. That's the one with its key, and the one that says who asked for its launch.
 
-- **The time of the record counts, and not the end of its chain.** A workload that runs for months loses its oldest records like any other.
-- **`verify` starts at the hash that's in `audit.expire`,** so the rest of the chain still fits. If rows are missing beyond that, it's an error.
-- **The newest `audit.expire` always stays,** even if nothing else has happened for a year. It says where the log begins, and each answer uses it to call the time before that `expired`.
+The steps:
+
+1. The server writes `audit.expire`. That has the two dates, the supervisors' chains that go, the first number that stays in its own chain, and the hash before it. A long list of chains needs more than one record. In the same transaction, it marks what goes in `audit_chains`. Answers leave these records out from then on.
+2. It deletes the rows, at most 5,000 at a time. After a crash, the next run deletes the rest.
+
+- **`verify` starts at the hash that's in `audit.expire`.** If rows or chains are missing beyond what it names, it's an error.
+- **The newest `audit.expire` always stays.** Each answer uses it to call the time before that `expired`.
+- **An outcome can outlast its intent.** `view` then says that the intent has expired.
 - **Expired rows can still be in free pages of the file,** and in backups and exports. Keep backups for a shorter time than the records, or accept that.
-
-**PostgreSQL could drop a whole month at once,** with one [partition](https://www.postgresql.org/docs/18/ddl-partitioning.html) for each. That's faster. It lost, because SQLite can't do it, and 18,000 records a day don't need it.
 
 ## Growth
 
 [A normal day](events.md#a-normal-day) has 17,973 records, of which 15,800 are in the chains of supervisors.
 
-A test wrote 20 such days into SQLite 3.46, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, it took 640 bytes for a connection's intent, 380 for its outcome, 614 for a name lookup, and 582 for a grant. With the copies and the indexes, a record took **1.08 KB** in the database.
+A [test](https://github.com/tbhb-dev/afakt/pull/1521) wrote 20 such days into SQLite 3.46, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, it took 633 bytes for a connection's intent, 381 for its outcome, 602 for a name lookup, and 679 for a grant. With the copies and the indexes, a record took **1.1 KB** in the database.
 
 | | Calculation | Size |
 | --- | --- | --- |
-| One day | 17,973 × 1.08 KB | 19 MB |
-| Chains of supervisors, after 90 days | 15,800 × 90 × 1.08 KB | 1.5 GB |
-| The server's chain, after a year | 2,173 × 365 × 1.08 KB | 0.9 GB |
+| One day | 17,973 × 1.1 KB | 20 MB |
+| Chains of supervisors, after 90 days | 15,800 × 90 × 1.1 KB | 1.6 GB |
+| The server's chain, after a year | 2,173 × 365 × 1.1 KB | 0.9 GB |
 | **The whole log after a year, and from then on** | | **2.4 GB** |
 
 | Another choice | Size |
 | --- | --- |
 | 30 days for supervisors | 1.4 GB |
-| A year for everything | 7.1 GB |
-| 1,000 launches a day instead of 100 | 21 GB |
+| A year for everything | 7.2 GB |
+| 1,000 launches a day instead of 100 | 22 GB |
 
-- **SQLite's file doesn't shrink after an expiry.** It uses the free pages again, so it stays at its largest size. The write-ahead log beside it needs some megabytes more.
-- **Each full backup is another copy** of the same size.
+- **SQLite's file doesn't shrink after an expiry.** It uses the free pages again, so it stays at its largest size.
+- **Each full backup is another copy** of the same size. An export has only the records, with about half of it.
+- **These come on top:** up to 64 MiB for each running workload on its worker, and the [gateways' tables](events.md#what-gets-in-and-what-doesnt). The observer's checkpoints need less than 1 MB.
 - **Nobody has measured PostgreSQL,** or a real day.
 
 The server warns when the log is larger than a limit, by default 10 GB. It never deletes earlier because of that. Otherwise, a workload could push out old records by making new ones.
 
 ## Backup and restore
 
-- **A backup of the database has the log in it.** It has no secrets, but shows who did what. Whoever can read the backup can read the log, so protect both alike.
+- **A backup of the database has the log in it,** so protect both alike.
 - **After a restore, the log has a gap,** and says so. [Integrity](integrity.md#after-a-restore) has the steps.
 - **A new database starts a new log.** Export the old one first.
-
-## Open questions
-
-- **How long does afakt keep records?** Recommendation: 90 days for the chains of supervisors and 365 days for the server's. If you'd look into a connection only within a month, 30 days save 1 GB.

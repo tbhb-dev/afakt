@@ -42,7 +42,7 @@ Everything in this design has to help answer one of these. What helps with none 
 - **Whatever takes something away never waits.** A stop, a refusal, or a quarantine happens first, even with a full disk or a broken database, and its record follows once afakt can write again. [Record and effect](writing.md#one-rule-for-each-branch) has the rule.
 - **Each answer says what it covers.** The records of a workload can arrive late, and an empty answer mustn't hide that. [Reading the log](reading.md#coverage) explains it.
 - **A change to the past shows.** Each record's hash also covers the ones before it. Once a minute, the latest one goes to the [observer](../fdir/observer.md) on another computer, where a check can compare it. [Integrity](integrity.md) says against whom that helps, and against whom it doesn't.
-- **The records are in the server's database.** Connections stay for 90 days (proposed). Everything else stays for a year.
+- **The records are in the server's database.** What supervisors write stays for 90 days after the workload's end (proposed), such as connections and name lookups. Everything else stays for a year.
 
 | Page | Answers |
 | --- | --- |
@@ -51,7 +51,7 @@ Everything in this design has to help answer one of these. What helps with none 
 | [Record and effect](writing.md) | What comes first, what happens without a record, and how records get to the server |
 | [Integrity](integrity.md) | How somebody notices a missing or changed record |
 | [Storage](storage.md) | Tables, retention, growth, backup, and restore |
-| [Reading the log](reading.md) | What an answer covers, commands, API, and export |
+| [Reading the log](reading.md) | What an answer covers, commands, and export |
 | [Adding an event](adding-an-event.md) | What a new part of afakt has to do, and the tests for it |
 
 ## Definition of an audit record
@@ -62,7 +62,7 @@ Everything in this design has to help answer one of these. What helps with none 
 | --- | --- | --- |
 | [Logs, traces, and metrics](../observability/index.md) | What happened inside, and how long did it take? | They may lose data, and afakt keeps them for days. Anything in a workload can send them |
 | [Fault report](../fdir/reports.md) | What's broken now? | It describes a condition. No one did it on purpose |
-| History of a workflow in Temporal | Which step is it at? | It keeps a workflow going. Temporal [deletes it](https://docs.temporal.io/temporal-service/temporal-server#retention-period) some time after the workflow ends, and it doesn't know who asked |
+| History of a workflow in Temporal | Which step is it at? | It keeps a workflow going. Temporal [deletes it](https://docs.temporal.io/temporal-service/temporal-server#retention-period) some time after the workflow ends |
 | History of a state, such as a launch's | When did it change from one state to the next? | It has every change, also those that nobody decided. The audit log has the request |
 | Model requests and tool calls | What did one launch send to a model or a tool? | They have [tables of their own](events.md#what-gets-in-and-what-doesnt), with one row each. Each row has the ID of the [grant](record.md#the-grant-of-a-credential) that it used |
 | Session transcript | What did the agent say? | It's content. The audit log never has any |
@@ -84,12 +84,15 @@ Everything else is a proposal.
 
 | Decision | Recommendation | What it changes |
 | --- | --- | --- |
-| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 2.4 GB with 100 launches a day. A year for all is 7.1 GB. After its time, nobody can look a record up anymore |
-| [Does the latest hash leave afakt, and how often?](integrity.md#open-questions) | Only to the observer, on a second computer of the same operator, once a minute | Without it, a program with the server's user can rewrite the log unnoticed. With it, a check finds each change to what's older than the last checkpoint |
+| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 2.4 GB with 100 launches a day. A year for all is 7.2 GB. After its time, nobody can look a record up anymore |
+| [Does the latest hash leave afakt, and how often?](integrity.md#checkpoints) | Only to the observer, on a second computer of the same operator, once a minute | Without it, a program with the server's user can rewrite the log unnoticed. With it, a check finds each change to what's older than the last checkpoint |
 | [Which actions fail without a record, and what can wait?](writing.md#open-questions) | Whatever gives something fails. Ends, refusals, and outcomes go ahead. Their records wait, and over a limit afakt only counts them | A full disk stops new work, but never a stop |
-| [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | 0.4 to 6 ms for each connection on Linux |
+| [Does a workload lose its network if its records don't reach the server?](writing.md#open-questions) | Yes, after 5 minutes | A fault on the way of the records stops the workload. Otherwise, a guest could send data and hide it |
+| [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | 0.4 to 6 ms for each connection on Linux, and probably about 7 on a Mac |
 | [Does each permitted connection have a record?](events.md#open-questions) | Yes | Nearly nine of ten records are about the network |
-| [Which looks at private content have a record?](events.md#open-questions) | Files, transcripts, and output of commands | About 200 records a day. Without them, nobody knows who read a transcript |
+| [Is the first lookup of a name enough?](events.md#open-questions) | Yes | The log has every name that a launch asked for, with the first time. It doesn't say how often |
+| [Which looks at private content have a record?](events.md#what-gets-in-and-what-doesnt) | Files, transcripts, and output of commands | About 200 records a day. Without them, nobody knows who read a transcript |
+| [Does an export always have the whole log?](reading.md#export) | Yes | About 1.2 GB after a year. Nobody gets a proof for one evening only |
 | [What does telemetry get?](#copies-of-the-log) | Only the number of records for each event and result | Dashboards can't show a site or a name. The log can |
 | [Does afakt use its own format?](record.md#comparison-with-a-public-format) | Yes | Other tools need an export first |
 
@@ -99,7 +102,7 @@ The log has no secrets, but it shows who did what, and where a workload connects
 
 | Place | Gets | Who can read it |
 | --- | --- | --- |
-| The server's database | Everything | The server's user, and through the API the operator |
+| The server's database | Everything | The server's user, and through the commands the operator |
 | A worker's computer | The records of its own workloads, until the server has them | The worker's user |
 | Backups and exports | Everything from their time | Whoever has the file. afakt can't delete anything in it |
 | Observer | Numbers and hashes | Its user |
@@ -116,7 +119,9 @@ One operator doesn't need these yet. They can come later without a change to the
 | Reading by other people and by agents, with permissions | A second person, or an agent that answers alarms |
 | A page in the web UI | To look around more often than the commands make comfortable |
 | Export to a [public format](record.md#comparison-with-a-public-format) | A tool that reads it |
-| Proof for a filtered export | To give somebody a part of the log |
+| An API for other programs, and answers in pages | To read the log from another computer |
+| Proof for a part of the log | To give somebody only that part |
+| A comparison of the log with the rest of the database | To find a part of afakt that forgets its record, beyond what the [tests](adding-an-event.md#tests) find |
 | A place for checkpoints on the internet | A proof with one computer only |
 
 ## Today
@@ -130,6 +135,5 @@ One operator doesn't need these yet. They can come later without a change to the
 - **Nobody can read it yet,** except with a database tool. The code has a function for it that no command or route uses.
 - **The entries have no link to each other.** Somebody who can write to the database file can remove one, and nobody would know.
 - **No other part of afakt writes an audit entry.** The pages on workloads, network, and commands describe theirs as plans.
-- **After a power failure, the latest entry can be missing.** It depends on the file system, because of [the settings for SQLite](storage.md#one-database).
 
 The [tables in this design](storage.md#tables) replace `secret_audit_events`, without its old entries.

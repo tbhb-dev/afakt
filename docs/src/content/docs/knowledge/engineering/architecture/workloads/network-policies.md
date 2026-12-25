@@ -6,12 +6,12 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 20}
 ---
@@ -283,7 +283,7 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 
 | Record | When | If writing it fails |
 | --- | --- | --- |
-| The first lookup of a name in a launch | Before the query leaves the host | The lookup fails |
+| The first lookup of a name in a launch. [Later ones](../audit/events.md#network) have none | Before the query leaves the host | The lookup fails |
 | A permitted connection | Before connecting. The host's disk has it by then | The connection fails |
 | A refused lookup or connection | After the decision. The same one again [only counts](../audit/events.md#refusals) | It's refused anyway |
 | A connection that closes | At its end, with the number of bytes | It closes anyway |

@@ -4,7 +4,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-25T03:39:33Z"
+    at: "2026-12-25T04:30:10Z"
 status: draft
 updated: "2026-12-25"
 tags: [afakt, architecture]
@@ -42,7 +42,7 @@ A copy that disagrees with its owner is wrong.
 - **Events.** An event is a CloudEvents invalidation with the subject `afakt.events.<project>.<kind>.<resource>`. It states what changed and its revision, and a client reads the resource again for its state. Resources with no project use `_operator`.
 - **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
 - **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
-- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for a workload's connections, and a year for the rest. afakt trims published outbox rows older than the watch window, the span in which a watch client can resume from its cursor, and never trims unpublished rows. Cleanup runs as Temporal schedules.
+- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for what supervisors write, and a year for the rest. afakt trims published outbox rows older than the watch window, the span in which a watch client can resume from its cursor, and never trims unpublished rows. Cleanup runs as Temporal schedules.
 
 ## Audit
 

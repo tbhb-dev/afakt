@@ -1,17 +1,17 @@
 ---
 type: Architecture
 title: Reading the audit log
-description: The commands and API calls that answer the questions of an audit, and how each answer says what it covers. Also who may read the log, and how to export and check it.
+description: The commands that answer the questions of an audit, and how each answer says what it covers. Also who may read the log, and how to export and check it.
 x-afakt-id: 01mangbt6xegyawr37dv5nsb9t
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Reading the log, order: 6}
 ---
@@ -21,7 +21,7 @@ sidebar: {label: Reading the log, order: 6}
 
 # Reading the audit log
 
-This page has the ways to get answers out of the log. It's for operators, and for people and agents who build the commands or the API. The page is a proposal, because the log has no reader yet.
+This page has the ways to get answers out of the log. It's for operators, and for people and agents who build the commands. The page is a proposal, because the log has no reader yet.
 
 ## Coverage
 
@@ -31,8 +31,8 @@ For each writer, a time is in one of four states:
 
 | State | Meaning | Comes from |
 | --- | --- | --- |
-| `known` | The server has every record from this time. An empty result means that nothing happened | The writer's latest [checkpoint](integrity.md#checkpoints), or the end of its chain. For the server, it's the present |
-| `pending` | The writer may have records that the server doesn't have yet | The time after the latest checkpoint of a chain that hasn't ended |
+| `known` | The server has every record from this time. An empty result means that nothing happened | The writer's latest [checkpoint](integrity.md#checkpoints), or the end of its chain. For the server, it's the moment when it read its database |
+| `pending` | The writer may have records that aren't in the database yet | The time after the latest checkpoint of a chain that hasn't ended. Also what the server itself [couldn't save yet](writing.md#effect-first) |
 | `unknown` | Records are missing, and may never come | An [`audit.gap`](writing.md#gaps), or a time before the log existed |
 | `expired` | The records were there, and are too old now | The newest [`audit.expire`](storage.md#expiry) |
 
@@ -79,8 +79,6 @@ With `--json`, the answer is one object, so a script can't take the records with
 }
 ```
 
-`view`, `export`, and `verify` have the same object.
-
 ## The questions as commands
 
 | Question | Command |
@@ -90,19 +88,19 @@ With `--json`, the answer is one object, so a script can't take the records with
 | Which launches could use this secret since May, and which did? | `afakt audit list --object secret:codex-primary --event secrets.grant --since 2026-05-01` |
 | Why was this refused? | `afakt audit list --launch LAUNCH --refused`, then `afakt audit view RECORD` |
 | Which workloads connected to this site? | `afakt audit list --object endpoint:files.example.com` |
-| What left this workload last night? | `afakt audit list --workload WORKLOAD --event 'network.*' --since 20:00 --until 08:00 --sum` |
+| What left this workload last night? | `afakt audit list --workload WORKLOAD --event 'network.*' --since 2026-12-24T20:00 --until 2026-12-25T08:00 --sum` |
 | Who changed the rules last week? | `afakt audit list --event policies.update --since 7d` |
 | Which version of afakt ran then? | `afakt audit list --event afakt.start --until 2026-12-01` |
 | Is anything missing or changed? | `afakt audit verify` |
 
 - **`list` shows one line for each action,** with its outcome in the same line.
 - **`view` shows one action with everything around it.** That includes its outcome, the text of the rule, and the grant. It also has who asked for the launch, up to a person.
-- **An action without an outcome is `open`** while its writer runs, and `unknown` once the writer has ended without one.
-- **An action belongs to a time if any part of it does.** If a connection opens before midnight and closes after it, the answers for both days have it.
-- **`--sum` adds up connections and bytes for each destination.** The bytes of an open connection aren't known before it closes. The sum has a line with the number of those. It also lists UDP and the names that the workload looked up, because a lookup sends something too.
+- **An action without an outcome is `open`** while its writer runs. It's `unknown` once the writer has ended, or if a [gap](writing.md#gaps) covers the time.
+- **An action belongs to a time if any part of it does.** If a connection opens before midnight and closes after it, the answers for both days have it, each with all its bytes.
+- **A name counts from its first lookup until the launch ends.** The answer for one night then has every name that the workload may have asked for, with the time of the first lookup. Whether the program asked again that night [isn't in the log](events.md#network).
+- **`--sum` adds up connections and bytes for each destination.** It also lists UDP and the names. The bytes of an open connection aren't known before it closes, so a line has the number of those.
 - **A name can belong to more than one object over time,** such as a secret that somebody deleted and created again. The command then lists them with their IDs and dates, and asks for one.
-- **Each grant shows who could use a secret, and who did.** Beside the holder are the number of its requests and the time of the last one, from the [gateways' tables](events.md#what-gets-in-and-what-doesnt). Those keep a request for 30 days. For older grants, the line says so.
-- **`view` can't show everything that a rule looked at.** The log keeps the rule's text, and the fields of the request. It doesn't keep the groups and roles of that moment, and says so.
+- **A grant says who could use a secret.** What's known about its use stands beside it: the number of requests from the [gateways' tables](events.md#what-gets-in-and-what-doesnt), `none`, or `expired` if the grant is older than their 30 days. For a push or a fetch, the record itself has the grant.
 
 An example:
 
@@ -126,48 +124,41 @@ A guest chooses the names in its lookups, and the paths of its programs. Such te
 - **Claims have a label,** such as `gh (says the workload)`.
 - **In JSON and in an export,** the text is a JSON string and otherwise unchanged. Whatever shows it later has to do the same as the commands.
 
-## API
-
-| Request | For |
-| --- | --- |
-| `GET /api/v1/audit-records` | `list`. Filters: `event`, `actor`, `launch_id`, `workload_id`, `object`, `grant_id`, `refused`, `since`, and `until`. The newest come first, in pages |
-| `GET /api/v1/audit-records/{id}` | `view` |
-| `POST /api/v1/audit-exports` | `export`. The answer is a stream |
-| `POST /api/v1/audit-verifications` | `verify`, on the server |
-
-A request can only read. Records come from actions.
-
 ## Who may read
 
 **Only the operator reads the log.** To an attacker, it shows what an operator could notice, and which sites others can use. Other people and agents get a permission for it [once somebody needs that](index.md#left-for-later).
 
-Callers can't sign in yet. Until they can, the operator is whoever uses the server's socket as its own user, and that includes an agent that a person runs outside a workload.
+Callers can't sign in yet. Until they can, the operator is whoever uses the server's socket as its own user, and that includes an agent that a person runs outside a workload. The commands use that socket too. An API for other programs [comes later](index.md#left-for-later).
 
-**`list`, `view`, and `export` make one `audit.read` record for each call,** with the filter. It leaves out the number of results, because no question needs that. `verify` only gives counts and doesn't have a record.
+**`list`, `view`, and `export` make one `audit.read` record for each call,** with the filter. `verify` only gives counts and doesn't have a record.
 
-- **A further page of the same query doesn't make another record.** The server signs a cursor with the filter, the caller, and the ID of the first `audit.read`. It's valid for 15 minutes, and only for the same caller and filter. For each page, the server still checks whether the caller may read.
-- **Reading never waits for its record.** If the server can't write it, the answer says so, and a [gap](writing.md#gaps) follows. That's the same for `export`, because an operator may need a copy before repairing the database.
+- **`list` shows the newest 1,000 actions,** and says if there are more. `--until` gets the ones before. A sum always covers all.
+- **Reading never waits for its record.** If the server can't write it, the answer says so, and a gap follows. An operator may need an export before repairing the database.
 
 ## Export
 
-`afakt audit export --since DATE --until DATE FILE` writes an archive:
+`afakt audit export FILE` writes the whole log of that moment into an archive:
 
 | File | Contents |
 | --- | --- |
 | `records.jsonl` | The records, one in each line, with the stored bytes |
-| `chains.json` | The coverage, the version of afakt, and for each chain its writer, public key, and last checkpoint. Also the first number in the file, and the hash before it |
+| `chains.json` | The coverage, the version of afakt, and for each chain its writer and last checkpoint |
 | `checkpoints.jsonl` | The checkpoints with the observer's signatures |
 | `policies/` | Each version of the rules that a record refers to |
 
-**An export takes a time, and no other filter.** For each chain, it has every number between the first and the last one, so it can show that nothing between them is missing. A filtered one couldn't. For a part of the records, use `list --json`.
+**An export has no filter, not even a time.** The proof for a workload's records starts with its key in the server's chain, and ends with a checkpoint after them. A part of the log could lack either. After a year, an export has [about 1.2 GB](storage.md#growth). For only some records, without a proof, use `list --json`.
 
-**`afakt audit verify FILE` checks an export without a server,** on any computer. The observer prints its public key when somebody sets it up. Keep that key, and pass it with `--observer-key`. `verify` ignores a key from the file itself, because that wouldn't prove anything. For the records of a workload, the export has to go back to the workload's start, where the server's chain has the key of its supervisor.
+**`afakt audit verify FILE` checks an export without a server,** on any computer.
+
+- **It needs the observer's public key,** as `--observer-key`. The observer prints that when somebody sets it up, so keep it. A key from the file itself wouldn't prove anything.
+- **The output has the number and time of the latest checkpoint in the file.** The observer confirms the log up to there, and what came later only fits by itself. If that time is much older than the export, somebody may have cut off the end.
+- **It treats the file as hostile.** It never writes a part of it to the disk, and limits the size of each line.
 
 ## Results of verify
 
 ```text
 $ afakt audit verify
-Server     791,204 records fit. The observer confirmed 791,202 of them, 40 s ago
+Server     791,204 records fit. The observer confirmed them up to 791,202, 40 s ago
 Workloads  8,912 chains fit, with 1,408,096 records
 Pending    workload api-fix, since 02:14:03 UTC
 Unknown    nothing
@@ -177,9 +168,9 @@ Result     verified
 
 | Result | Meaning | Exit code |
 | --- | --- | --- |
-| `verified` | Everything fits, and a checkpoint of the observer covers the server's chain up to the time in the output. What came after it only fits by itself | 0 |
-| `chain-only` | Everything fits, and there's no checkpoint from outside | 0, with a warning |
+| `verified` | Everything fits, and the observer has confirmed the server's chain, except for records from the last 10 minutes | 0 |
+| `unconfirmed` | Everything fits, but older records wait for the observer too, or there's none | 0, with a warning |
 | `gaps` | What's there fits, but the log says that records are missing | 1 |
 | `changed` | Something doesn't fit. The output has the first record that's wrong | 1 |
 
-**A script that needs the observer's word passes `--max-unconfirmed 10m`.** The exit code is then 1 if there's no checkpoint, or if the last one is older. Every running workload is pending for some seconds, and that doesn't change the result.
+A quiet server is still `verified`, because it has no records that wait. Every running workload is pending for some seconds, and that doesn't change the result. A script finds the result and the last checkpoint with `--json`.

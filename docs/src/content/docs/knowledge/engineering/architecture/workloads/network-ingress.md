@@ -6,12 +6,12 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 19}
 ---
@@ -446,7 +446,7 @@ The calls count as the launch's. The server finds out which launch it's, and the
 3. The server checks the rule `open`, with B's launch as the one who asks, and `via` set to `service`.
 4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
 
-Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an audit record.
+Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/events.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
 
 ### MCP servers
 
@@ -483,7 +483,7 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 | A published port follows a restart | Before the port opens again | It becomes `disabled` |
 | A published port becomes `disabled`, or the server deletes it | At the time | It happens anyway |
 | A share starts | Before the change | It fails |
-| A share ends | At the time | It ends anyway |
+| A share ends, also by itself | At the time | It ends anyway |
 | A preview session starts | Before the server sets the cookie | It fails |
 | A preview session ends | At the time | It ends anyway |
 | A port forward connects | Before the first byte | It fails |

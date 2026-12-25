@@ -117,7 +117,7 @@ x-afakt-rules:
     reason: A collector outage doesn't hide a fault.
     verification:
       - method: inspection
-        shows: The code first hands a fault report, an audit record, or another record that afakt can't lose to the database or the fault manager, where it's complete without the collector.
+        shows: The code first hands a fault report, an audit record, or another record that afakt can't lose to the fault manager, or saves it in the database or a supervisor's own file, where it's complete without the collector.
   observability-017:
     level: must
     rule: Treat telemetry from a workload as untrusted. Set its owner and accept only known fields. Limit its size, rate, and number of series, and never start a recovery from it.
