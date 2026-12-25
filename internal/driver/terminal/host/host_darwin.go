@@ -5,6 +5,7 @@
 package host
 
 import (
+	"os"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/macos/terminal"
@@ -24,4 +25,12 @@ func Read(fd int, wait time.Duration, buf []byte) (int, error) {
 // KeepLines makes a line feed return to the left edge again after raw mode.
 func KeepLines(fd int) error {
 	return terminal.KeepLines(fd) //nolint:wrapcheck // The caller says what it's for.
+}
+
+// ChildSignal returns the signal for a child stop or exit, or nil when unsupported.
+func ChildSignal() os.Signal { return terminal.ChildSignal() }
+
+// CheckChild checks child without collecting an exit and continues it if stopped.
+func CheckChild(child *os.Process) (bool, error) {
+	return terminal.CheckChild(child) //nolint:wrapcheck // Driver gives context.
 }
