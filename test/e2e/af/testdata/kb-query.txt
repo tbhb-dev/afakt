@@ -10,9 +10,9 @@ cmp stdout policy.json
 
 # A second filter narrows the result, and a record is a result too.
 af kb query --root . --plain tag:docs
-stdout '^2 results\. Read 3 files\.$'
+stdout '^2 results\. Read 4 files\.$'
 af kb query --root . --plain tag:docs id:need-1
-stdout '^1 result\. Read 3 files\.$'
+stdout '^1 result\. Read 4 files\.$'
 stdout '^  Need, need-1$'
 stdout '^  docs/src/needs/need\.yaml$'
 stdout '^  The agent needs to get an answer\.$'
@@ -22,13 +22,48 @@ af kb query --root . --plain type:Polcy tag:nothing tag:nothing
 cmp stdout none.txt
 ! stderr .
 
-# A wrong filter fails before anything loads.
-! af kb query --root missing --plain typ:Policy
+# A path, a folder and an ID name the same target, from any folder.
+af kb query --root . --plain made-for:docs/src/content/docs/deep/index.md
+cmp stdout deep.txt
+af kb query --root . --plain made-for:docs/src/content/docs/deep
+cmp stdout deep.txt
+af kb query --root . --plain made-for:deep-1
+cmp stdout deep.txt
+cd docs/src/needs
+af kb query --root ../../.. --plain made-for:../content/docs/deep
+cmp stdout ../../../deep.txt
+! stderr .
+af kb query --root ../../.. --plain folder:.
+stdout '^1 result\. '
+stdout '^  docs/src/needs/need\.yaml$'
+cd ../../..
+
+# Only the need lacks the relation.
+af kb query --root . --plain tag:docs without:x-afakt-relations
+stdout '^1 result\. '
+stdout '^  docs/src/needs/need\.yaml$'
+
+# A wrong target or key isn't an empty answer.
+! af kb query --root . --plain made-for:docs/x
+! stdout .
+stderr '^error: usage: made-for: no page or record has the ID "docs/x" or the path docs/x$'
+! af kb query --root . --plain without:x-afakt-test
+! stdout .
+stderr '^error: usage: no file has the key "x-afakt-test"$'
+
+# A wrong filter fails before anything loads, unless only the files can tell.
+! af kb query --root missing --plain Policy
+! stdout .
+stderr '^error: usage: "Policy" isn''t a filter\. Write NAME:VALUE, such as tag:docs$'
+! af kb query --root . --plain folder:../x
+! stdout .
+stderr '^error: usage: folder: path outside the repository: "\.\./x"$'
+! af kb query --root . --plain typ:Policy
 ! stdout .
 cmp stderr unknown.txt
 ! af kb query --root . --json typ:Policy
 ! stdout .
-stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unknown filter \\"typ\\"\. Filters: id, tag, type"'
+stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unknown filter \\"typ\\"\. Filters: folder, id, made-for, tag, type, without"'
 
 ! af kb query --root missing --plain
 ! stdout .
@@ -63,19 +98,28 @@ af kb query --plain
 stdout '^1 result\. Read 1 file\.$'
 
 -- policy.txt --
-1 result. Read 3 files.
+1 result. Read 4 files.
 House rules
   Policy, no ID
   docs/src/content/docs/deep/policy.md
   What everybody has to do.
 -- policy.json --
-{"schema_version":"v1","files_read":3,"results_total":1,"results_shown":1,"unmatched_filters":[],"unreadable_total":0,"unreadable":[],"results":[{"id":"","path":"docs/src/content/docs/deep/policy.md","type":"Policy","title":"House rules","description":"What everybody has to do."}]}
+{"schema_version":"v1","files_read":4,"results_total":1,"results_shown":1,"unmatched_filters":[],"unreadable_total":0,"unreadable":[],"results":[{"id":"","path":"docs/src/content/docs/deep/policy.md","type":"Policy","title":"House rules","description":"What everybody has to do."}]}
 -- none.txt --
-0 results. Read 3 files.
+0 results. Read 4 files.
 No file has type:Polcy.
 No file has tag:nothing.
+-- deep.txt --
+2 results. Read 4 files.
+House rules
+  Policy, no ID
+  docs/src/content/docs/deep/policy.md
+  What everybody has to do.
+Guide
+  Guide, no ID
+  docs/src/content/docs/guide.md
 -- unknown.txt --
-error: usage: unknown filter "typ". Filters: id, tag, type
+error: usage: unknown filter "typ". Filters: folder, id, made-for, tag, type, without
 -- docs/cue/schema.cue --
 package docs
 
@@ -98,11 +142,21 @@ type: Policy
 title: House rules
 description: What everybody has to do.
 tags: [docs]
+x-afakt-relations:
+  made-for: [.]
+---
+-- docs/src/content/docs/deep/index.md --
+---
+type: Index
+x-afakt-id: deep-1
+title: Deep
 ---
 -- docs/src/content/docs/guide.md --
 ---
 type: Guide
 title: Guide
+x-afakt-relations:
+  made-for: [deep/index.md]
 ---
 -- docs/src/needs/need.yaml --
 type: Need
