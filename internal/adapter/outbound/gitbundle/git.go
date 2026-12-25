@@ -28,7 +28,7 @@ const (
 	outputBytes = 64 << 10
 	errorBytes  = 256
 
-	pipeDelay  = time.Second // For output that a child of Git keeps open.
+	pipeDelay = time.Second // For output that a child of Git keeps open.
 )
 
 var (

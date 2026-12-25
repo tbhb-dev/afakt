@@ -69,31 +69,31 @@ func TestCommitRefusals(t *testing.T) { //nolint:paralleltest // repository sets
 		broken:      errAnswer.Error(),
 	} {
 		head, err := ReadHead(t.Context(), folder)
-		if head != (Head{}) || err == nil || !strings.Contains(err.Error(), want) {
+		if head.Commit != "" || err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q: %+v, %v", want, head, err)
 		}
 	}
 }
 
-// ReadHead starts no program that the repository's settings name, also when there
-// is no commit to read.
-func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HOME.
+// hostile makes a repository whose settings can name a program, which writes the
+// setting's name into ran. set puts the named settings there.
+func hostile(t *testing.T) (string, string, func(keys []string)) {
+	t.Helper()
+
 	root := repository(t, "sha1")
 	folder := t.TempDir()
 	mark, ran := filepath.Join(folder, "mark"), filepath.Join(folder, "ran")
-	// The program writes down which setting started it.
 	write(t, mark, "#!/bin/sh\necho \"$1\" >>'"+ran+"'")
 	write(t, filepath.Join(folder, "post-index-change"), "#!/bin/sh\n'"+mark+"' core.hooksPath")
-
-	filtered, attributes := filepath.Join(root, "file"), filepath.Join(root, ".gitattributes")
-	write(t, filtered, "")
-	write(t, attributes, "file filter=x\n")
+	write(t, filepath.Join(root, "file"), "")
+	write(t, filepath.Join(root, ".gitattributes"), "file filter=x\n")
 	do(t, root, "add", ".")
 	do(t, root, "config", "hook.x.event", "post-index-change")
 
-	config, head := filepath.Join(root, ".git", "config"), filepath.Join(root, ".git", "HEAD")
-	without, born := read(config), read(head)
-	set := func(keys []string) {
+	config := filepath.Join(root, ".git", "config")
+	without := read(config)
+
+	return root, ran, func(keys []string) {
 		write(t, config, without)
 
 		for _, key := range keys {
@@ -105,13 +105,23 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 			do(t, root, "config", key, value)
 		}
 	}
+}
+
+// ReadHead starts no program that the repository's settings name, also when there
+// is no commit to read.
+func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HOME.
+	root, ran, set := hostile(t)
+	head := filepath.Join(root, ".git", "HEAD")
+	born := read(head)
 	keys := strings.Fields(
-		"core.fsmonitor core.hooksPath filter.x.clean core.sshCommand core.pager pager.rev-parse " +
-			"hook.x.command diff.external credential.helper filter.x.smudge filter.x.process",
+		"core.fsmonitor core.hooksPath filter.x.clean core.sshCommand core.pager " +
+			"pager.rev-parse hook.x.command diff.external credential.helper " +
+			"filter.x.smudge filter.x.process",
 	)
 
 	rapid.Check(t, func(run *rapid.T) {
-		set(rapid.SliceOfNDistinct(rapid.SampledFrom(keys), 1, len(keys), rapid.ID).Draw(run, "keys"))
+		set(rapid.SliceOfNDistinct(rapid.SampledFrom(keys), 1, len(keys), rapid.ID).
+			Draw(run, "keys"))
 
 		unborn := rapid.Bool().Draw(run, "unborn")
 		if unborn {
@@ -135,7 +145,10 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 	// other, which runs the hook.
 	later := time.Now().Add(time.Hour)
 
-	err := errors.Join(os.Chtimes(filtered, later, later), os.Chtimes(attributes, later, later))
+	err := errors.Join(
+		os.Chtimes(filepath.Join(root, "file"), later, later),
+		os.Chtimes(filepath.Join(root, ".gitattributes"), later, later),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

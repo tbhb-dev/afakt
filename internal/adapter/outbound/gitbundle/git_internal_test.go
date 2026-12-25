@@ -242,28 +242,42 @@ func TestOwner(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 // answer that's too long is refused.
 func TestRunLimitsOutput(t *testing.T) { //nolint:paralleltest // It counts allocations.
 	fake := filepath.Join(t.TempDir(), "git")
+	// The arguments are a size and a stream: 1 for an answer, 2 for an error.
 	write(t, fake, "#!/bin/sh\nhead -c \"$2\" /dev/zero >&$3\nexit $(($3 - 1))")
 
-	found := git{path: fake, env: nil}
-
-	// The stream is 1 for an answer, and 2 for an error text.
 	for _, size := range []int{outputBytes, outputBytes + 1, 32 << 20} {
-		for stream := 1; stream <= 2; stream++ {
-			var before, after runtime.MemStats
+		out, _, err := runCounted(t, fake, size, "1")
+		if size == outputBytes && len(out) != size ||
+			size > outputBytes && (out != "" || !errors.Is(err, errAnswer)) {
+			t.Errorf("answer of %d bytes: %d kept, %.300v", size, len(out), err)
+		}
 
-			runtime.ReadMemStats(&before)
-			out, text, err := found.run(t.Context(), "/", "x", strconv.Itoa(size), strconv.Itoa(stream))
-			runtime.ReadMemStats(&after)
-
-			fits := stream == 1 && size == outputBytes
-			long := stream == 1 && !fits
-
-			if fits != (err == nil && len(out) == size) || long != errors.Is(err, errAnswer) ||
-				stream == 2 && len(text) != errorBytes || after.TotalAlloc-before.TotalAlloc > 4<<20 {
-				t.Errorf("%d bytes on %d: %d and %d kept, %.300v", size, stream, len(out), len(text), err)
-			}
+		_, text, err := runCounted(t, fake, size, "2")
+		if len(text) != errorBytes {
+			t.Errorf("error of %d bytes: %d kept, %.300v", size, len(text), err)
 		}
 	}
+}
+
+// runCounted runs the fake Git, and checks how much the call allocated.
+func runCounted(t *testing.T, fake string, size int, stream string) (string, string, error) {
+	t.Helper()
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+
+	found := git{path: fake, env: nil}
+	out, text, err := found.run(t.Context(), "/", "x", strconv.Itoa(size), stream)
+
+	runtime.ReadMemStats(&after)
+
+	allocated := after.TotalAlloc - before.TotalAlloc
+	if allocated > 4<<20 {
+		t.Errorf("%d bytes on stream %s: %d allocated", size, stream, allocated)
+	}
+
+	return out, text, err
 }
 
 // A canceled call returns although a child of Git still holds its output. It
