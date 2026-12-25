@@ -23,6 +23,7 @@ go_test(
         "testdata/errors.txt",
         "testdata/healthcheck.txt",
         "testdata/help.txt",
+        "testdata/llm.txt",
         "testdata/server.txt",
         "testdata/services.txt",
         "testdata/version.txt",

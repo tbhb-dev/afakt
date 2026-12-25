@@ -35,7 +35,7 @@ On a Mac, and on any system with `AFAKT_STORAGE_ASSETS` set, the server keeps it
 
 ## Effect
 
-The server doesn't start. None of the commands in afakt store anything in this database yet, so the damage doesn't lose any work. Severity is 2.
+The server doesn't start. The database contains the records of secrets and the LLM profiles, but no work yet. After the repair, a person has to create both again. Severity is 2.
 
 ## Cause
 
