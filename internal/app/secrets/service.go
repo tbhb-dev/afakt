@@ -259,7 +259,7 @@ func (s *Service) Recover(ctx context.Context) error {
 
 // Replace keeps value as the version after from, and makes it the current one.
 func (s *Service) Replace(ctx context.Context, secretID string, from uint64, value []byte) error {
-	_, err := s.reconcileVersions(ctx, secretID, from, value)
+	_, err := s.reconcileVersions(context.WithoutCancel(ctx), secretID, from, value)
 
 	return err
 }
@@ -432,8 +432,6 @@ func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value [
 	if putErr != nil {
 		if pending, ok := errors.AsType[*port.SecretPutPendingError](putErr); ok {
 			<-pending.Done
-
-			ctx = context.WithoutCancel(ctx)
 		}
 
 		_, err := s.values.Get(ctx, key)

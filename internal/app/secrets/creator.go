@@ -336,16 +336,21 @@ func (p *givenPerson) Ask(context.Context, port.SecretQuestion) (port.SecretValu
 
 // report publishes the first result for callers. Only the renewal worker calls it.
 func (c *Creator) report(ctx context.Context, secretID string, run *renewal, err error) {
-	if run.err != nil {
-		return
-	}
+	if run.err == nil {
+		if err != nil {
+			c.service.log.WarnContext(
+				ctx,
+				"sign-in-not-renewed",
+				"secret_id",
+				secretID,
+				"error",
+				err,
+			)
+		}
 
-	if err != nil {
-		c.service.log.WarnContext(ctx, "sign-in-not-renewed", "secret_id", secretID, "error", err)
+		run.err = err
+		close(run.done)
 	}
-
-	run.err = err
-	close(run.done)
 }
 
 func (c *Creator) renew(ctx context.Context, secretID string, version uint64, run *renewal) error {

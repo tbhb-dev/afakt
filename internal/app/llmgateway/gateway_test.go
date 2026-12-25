@@ -6,7 +6,6 @@ package llmgateway_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -88,7 +87,7 @@ func (b *backing) ReadLLMProfile(
 	if b.stallProfile {
 		<-ctx.Done()
 
-		return record, errors.Join(ctx.Err())
+		return record, errDatabase
 	}
 
 	if projectID != project || key.Ref.Name != profileName ||
