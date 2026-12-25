@@ -41,7 +41,7 @@ func (p provider) Check(
 }
 
 func (p provider) Refresh(
-	ctx context.Context, home string, value port.SecretValue,
+	ctx context.Context, home string, _ port.SecretValue,
 ) (port.SecretResult, error) {
 	return p.Create(ctx, home, nil, port.SecretOptions{Browser: false})
 }

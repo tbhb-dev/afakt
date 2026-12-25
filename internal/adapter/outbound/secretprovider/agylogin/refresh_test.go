@@ -11,15 +11,17 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"pgregory.net/rapid"
 )
 
 const (
@@ -53,19 +55,19 @@ type after struct {
 	renewed time.Time
 }
 
-func draw(t *rapid.T) after {
-	access := rapid.SampledFrom([]string{oldToken, newToken}).Draw(t, "access")
+func draw(gen *rapid.T) after {
+	access := rapid.SampledFrom([]string{oldToken, newToken}).Draw(gen, "access")
 	later := rapid.SampledFrom([]time.Duration{
 		-time.Hour, -time.Nanosecond, 0, time.Nanosecond, time.Hour,
-	}).Draw(t, "later")
-	size := rapid.SampledFrom([]int{0, limit, limit + 1, 2 * limit}).Draw(t, "size")
+	}).Draw(gen, "later")
+	size := rapid.SampledFrom([]int{0, limit, limit + 1, 2 * limit}).Draw(gen, "size")
 	expiry := oldExpiry().Add(later)
 	out := after{
 		kind: rapid.SampledFrom([]string{
 			kindNew, kindKeep, kindRemove, kindCut, kindBytes,
-		}).Draw(t, "kind"),
+		}).Draw(gen, "kind"),
 		content: signIn(access, expiry, size),
-		status:  rapid.SampledFrom([]int{0, 1, 137}).Draw(t, "status"),
+		status:  rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "status"),
 		renewed: time.Time{},
 	}
 
@@ -75,9 +77,9 @@ func draw(t *rapid.T) after {
 			out.renewed = expiry
 		}
 	case kindCut:
-		out.content = out.content[:rapid.IntRange(0, len(out.content)-1).Draw(t, "cut")]
+		out.content = out.content[:rapid.IntRange(0, len(out.content)-1).Draw(gen, "cut")]
 	case kindBytes:
-		out.content = string(rapid.SliceOf(rapid.Byte()).Draw(t, "bytes"))
+		out.content = string(rapid.SliceOf(rapid.Byte()).Draw(gen, "bytes"))
 	}
 
 	return out
@@ -86,23 +88,19 @@ func draw(t *rapid.T) after {
 //nolint:paralleltest // Captures slog default logger.
 func TestRefresh(t *testing.T) {
 	provider, logs, root := fakeProvider(t), captureLogs(t), t.TempDir()
-	old := signIn(oldToken, oldExpiry(), 0)
+	old, runs := signIn(oldToken, oldExpiry(), 0), 0
 
-	rapid.Check(t, func(t *rapid.T) {
-		home, err := os.MkdirTemp(root, "home-*")
-		if err != nil {
-			t.Fatal(err)
-		}
+	rapid.Check(t, func(test *rapid.T) {
+		runs++
+		home, left := filepath.Join(root, strconv.Itoa(runs)), draw(test)
+		leave(test, home, left)
 
-		left := draw(t)
-		leave(t, home, left)
-
-		result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
-		verify(t, left, result, err)
-		noLeak(t, logs, err, result)
+		result, err := provider.Refresh(test.Context(), home, port.NewSecretValue([]byte(old)))
+		verify(test, left, result, err)
+		noLeak(test, logs, err, result)
 
 		if read(home, "seen") != old || read(home, "args") != "models\n" {
-			t.Fatalf("agy got %q and %q", read(home, "seen"), read(home, "args"))
+			test.Fatalf("agy got %q and %q", read(home, "seen"), read(home, "args"))
 		}
 	})
 
@@ -121,29 +119,29 @@ type fataler interface {
 	Fatalf(format string, args ...any)
 }
 
-func leave(t fataler, home string, left after) {
-	t.Helper()
-	write(t, home, "status", strconv.Itoa(left.status))
+func leave(test fataler, home string, left after) {
+	test.Helper()
+	write(test, home, "status", strconv.Itoa(left.status))
 
 	switch left.kind {
 	case kindKeep:
 	case kindRemove:
-		write(t, home, "remove", "1")
+		write(test, home, "remove", "1")
 	default:
-		write(t, home, "after", left.content)
+		write(test, home, "after", left.content)
 	}
 }
 
-func verify(t fataler, left after, result port.SecretResult, err error) {
-	t.Helper()
+func verify(test fataler, left after, result port.SecretResult, err error) {
+	test.Helper()
 
 	got := string(result.Value.Reveal())
 
 	if left.renewed.IsZero() {
-		requireCode(t, err, port.SecretToolFailed)
+		requireCode(test, err, port.SecretToolFailed)
 
 		if got != "" || !result.AccessExpires.IsZero() {
-			t.Fatalf("%s: returned a sign-in", left.kind)
+			test.Fatalf("%s: returned a sign-in", left.kind)
 		}
 
 		return
@@ -151,7 +149,7 @@ func verify(t fataler, left after, result port.SecretResult, err error) {
 
 	if err != nil || got != left.content || !result.AccessExpires.Equal(left.renewed) ||
 		!result.Expires.IsZero() {
-		t.Fatalf("lost the new sign-in: %v, ends %s", err, result.AccessExpires)
+		test.Fatalf("lost the new sign-in: %v, ends %s", err, result.AccessExpires)
 	}
 }
 
@@ -182,10 +180,9 @@ func TestRefreshRun(t *testing.T) {
 		t.Fatalf("environment: %q", env)
 	}
 
-	modes := slices.Collect(strings.Lines(read(home, "modes")))
-	if len(modes) != 3 || !strings.HasPrefix(modes[0], "drwx------") ||
-		!strings.HasPrefix(modes[1], "drwx------") || !strings.HasPrefix(modes[2], "-rw-------") {
-		t.Fatalf("modes: %q", modes)
+	modes := regexp.MustCompile(`^(drwx------.*\n){2}-rw-------.*\n$`)
+	if !modes.MatchString(read(home, "modes")) {
+		t.Fatalf("modes: %q", read(home, "modes"))
 	}
 }
 
@@ -304,15 +301,15 @@ func requireCode(t fataler, err error, code port.SecretCode) {
 	}
 }
 
-func write(t fataler, home, name, content string) {
-	t.Helper()
+func write(test fataler, home, name, content string) {
+	test.Helper()
 
 	path := filepath.Join(home, name)
 	err := os.MkdirAll(filepath.Dir(path), 0o700)
 
 	err = errors.Join(err, os.WriteFile(path, []byte(content), 0o600))
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 }
 

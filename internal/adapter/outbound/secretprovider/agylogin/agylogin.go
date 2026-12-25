@@ -93,7 +93,7 @@ func (p *Provider) Refresh(
 	}
 
 	// The second variable keeps the run from replacing the person's program.
-	_, _, _ = tool.Output(run, home, []string{
+	_, _, _ = tool.Output(run, home, []string{ //nolint:dogsled // Only the file says what happened.
 		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
 	}, "models")
 
