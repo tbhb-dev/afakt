@@ -6,6 +6,7 @@ package docs
 
 #Common: {}
 #Record: {}
-generic: {}
-pages:   {Index: {}}
-records: {}
+generic:   {}
+pages:     {Index: {}}
+records:   {}
+relations: {}
