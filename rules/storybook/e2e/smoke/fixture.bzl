@@ -11,7 +11,7 @@ NOT_WINDOWS = select({
     "//conditions:default": [],
 })
 
-def storybook_fixture(framework, heading, refusals = False, node_modules = "//:node_modules", empty_tree = False):
+def storybook_fixture(framework, heading, refusals = False, node_modules = "//:node_modules", empty_tree = False, stories = [], brand = ""):
     """This package's Storybook for `framework`, built, tested and served.
 
     Args:
@@ -20,12 +20,14 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
         refusals: Whether the dev test also proves the dev server's refusals.
         node_modules: The npm_link_all_packages target the renderer comes from.
         empty_tree: Whether that target links no package.
+        stories: Targets of subpackages with more stories to build and test.
+        brand: The title the manager config gives the sidebar, if there is one.
     """
     srcs = native.glob([".storybook/**", "src/**", "package.json"])
 
     storybook_build(
         name = "dist",
-        srcs = srcs,
+        srcs = srcs + stories,
         framework = framework,
         node_modules = node_modules,
     )
@@ -46,6 +48,7 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
             "/storybook/{}/".format(framework),
             "greeting--static",
             "'{}'".format(heading),
+            "'{}'".format(brand),
         ],
         data = [
             ":dist",
@@ -67,7 +70,7 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
 
     storybook_test(
         name = "storybook_test",
-        srcs = srcs,
+        srcs = srcs + stories,
         framework = framework,
         node_modules = node_modules,
     )
