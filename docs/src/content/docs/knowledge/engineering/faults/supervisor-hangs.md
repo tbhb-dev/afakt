@@ -6,7 +6,7 @@ x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:56:03Z"
+  at: "2026-12-25T01:18:00Z"
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -60,7 +60,7 @@ A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the wor
 
 ### What afakt does
 
-The guest waits for its supervisor without a limit, but a blocked write fails after an hour. With the [new kind of connection](guest-connection-breaks.md), which no command uses yet, a write has no limit either. But a command that starts right before a pause of more than a minute loses its output, and runs on. That comes from reading the code. After a shorter pause of the supervisor, commands and their output go on afterward. A new `exec` or `shell` fails after 60 seconds, and has started nothing. `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
+The guest waits for its supervisor without a limit, but a blocked write fails after an hour. With the [new kind of connection](guest-connection-breaks.md), which no command uses yet, a write has no limit either. But a command that starts right before a pause of more than a minute loses its output, and runs on. That comes from reading the code. After a shorter pause of the supervisor, commands and their output go on afterward. A new `exec` or `shell` fails after 60 seconds, and has started nothing, while `delete` works: after a short wait, it ends the supervisor by force. The cleanup of a worker's failed create doesn't use force, so it tries again without end.
 
 ### What to do
 
