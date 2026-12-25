@@ -300,12 +300,9 @@ func (guest guestScripts) start(t *testing.T, seconds, brief string) {
 func (guest guestScripts) run(t *testing.T, script string, args ...string) string {
 	t.Helper()
 
-	cmd := guest.command(
-		t,
-		guest.shell,
-		append([]string{"-c", script, "script", guest.runDir}, args...)...)
+	args = append([]string{"-c", script, "script", guest.runDir}, args...)
 
-	return commandOutput(t, cmd)
+	return commandOutput(t, guest.command(t, guest.shell, args...))
 }
 
 func (guest guestScripts) poll(t *testing.T, offset, limit int) string {
@@ -324,7 +321,8 @@ func (guest guestScripts) wait(t *testing.T, limit time.Duration, state string) 
 	defer ticks.Stop()
 
 	for {
-		out := guest.poll(t, 0, 48<<10)
+		// Read past the brief limit so the test can see an extra byte.
+		out := guest.poll(t, 0, (48<<10)+1)
 		got, part, _ := strings.Cut(out, "\n")
 
 		if got == state && (state == "ended" || part != "") && ctx.Err() == nil {

@@ -45,7 +45,7 @@ None.
 
 ## Detection
 
-The poll script prints `gone` when it finds neither a report nor the runner's process.
+None from an afakt command. The poll script prints `gone` when it finds neither a report nor the runner's process.
 
 ## Handling
 
