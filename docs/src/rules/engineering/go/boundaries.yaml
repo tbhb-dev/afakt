@@ -56,7 +56,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: Every Go file outside `images/` and `third_party/` belongs to a component, and each of its imports is on that component's `mayDependOn` or `canUse` list.
+        shows: Apart from the code in `images/` and a package in `third_party/` that only keeps tools in `vendor/`, every Go file belongs to a component whose `mayDependOn` or `canUse` list has each import of the file.
+      - method: inspection
+        shows: The code in `images/`, where the test doesn't look, only tests an image.
       - method: inspection
         shows: Each component in a `.go-arch-lint.yml` has the path of one package or vendor root, and the file of `rules/go` has one for each package, vendor root, and test helper there, with both lists.
   go-boundaries-007:
@@ -83,11 +85,11 @@ x-afakt-rules:
         shows: A new fake is in `<pkg>test` below its package, a new harness is in a shared test package, a test that starts a built program is in `test/e2e`, and the `go_library` of each helper has `testonly = True`.
   go-boundaries-010:
     level: must
-    rule: "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, and include all Go targets outside `images/` and `third_party/` in `go_arch_lint_test`'s `srcs`."
+    rule: "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, and include all Go targets in `go_arch_lint_test`'s `srcs`, apart from the code that `go-boundaries-006` leaves out."
     reason: Implicit vendor access, or a target that the test never sees, would bypass boundary enforcement.
     verification:
       - method: inspection
-        shows: Beside each `go.mod` that isn't a fixture is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out no folder with Go code apart from `images/` and `third_party/`.
+        shows: Beside each `go.mod` that isn't a fixture is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out only the code that `go-boundaries-006` leaves out.
 x-afakt-retired-rules:
   - go-boundaries-004
 x-afakt-exceptions:

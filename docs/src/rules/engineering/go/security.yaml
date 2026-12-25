@@ -32,7 +32,7 @@ x-afakt-rules:
     reason: A bounded, typed decode rejects input that's malformed or too large before any policy runs.
     verification:
       - method: inspection
-        shows: Before anything decodes the input, `io.LimitReader` or `http.MaxBytesReader` caps it, or the code refuses a length in front that's over a fixed limit.
+        shows: Before anything decodes the input, `io.LimitReader` or `http.MaxBytesReader` caps it, or the code refuses a length in front that's over a fixed limit, and then reads no more than the length it accepted.
       - method: inspection
         shows: The decoder fills a struct and, in a format that afakt defines, fails on a field that it doesn't know, and in any other format, the code checks each field that it uses.
   go-security-004:
