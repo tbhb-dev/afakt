@@ -5,6 +5,7 @@
 package secrets
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ var (
 	ErrNotAllowed = errors.New("not-allowed")
 	// ErrUnusable means that the secret's state rules out its value.
 	ErrUnusable = errors.New("secret-unusable")
+	// ErrNoImageToken means that no checked secret can read afakt's private image.
+	ErrNoImageToken = errors.New("image-token-missing")
 )
 
 // Service is the only part of the server that reaches secret values. It makes one
@@ -165,6 +168,47 @@ func (s *Service) GrantForProfile(ctx context.Context, secretID string) (Grant, 
 	return s.grantGateway(ctx, secretID, secret.ProfileLoad, "")
 }
 
+// GrantImagePull lets the server use the project's newest checked packages token for
+// one pull of afakt's private image.
+func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return Grant{}, err
+	}
+	defer done()
+
+	err = s.lock.Held(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	records, err := s.List(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	tokens := slices.DeleteFunc(records, func(record secret.Secret) bool {
+		return record.Type != secret.GitHubPackagesToken || record.ProjectID != projectID ||
+			record.State != secret.Ready
+	})
+	if len(tokens) == 0 {
+		return Grant{}, ErrNoImageToken
+	}
+
+	// SQLite's times have milliseconds, so two records can have the same one.
+	newest := slices.MaxFunc(tokens, func(a, b secret.Secret) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
+	})
+
+	grant, err := s.grantHeld(ctx, newest, secret.ImageRegistry, secret.ImagePull, "")
+	if errors.Is(err, port.ErrSecretNotFound) {
+		// An older token could be one that a person meant to replace.
+		return Grant{}, ErrNoImageToken
+	}
+
+	return grant, err
+}
+
 // Recover deletes the values that an interrupted Create left without a record.
 // A value that the audit log can't explain stays, because an older backup of the
 // database can lack its record.
@@ -221,13 +265,21 @@ func (s *Service) grantGateway(
 		return Grant{}, fmt.Errorf("%w: %s", ErrUnusable, record.State)
 	}
 
+	return s.grantHeld(ctx, record, secret.LLMGateway, purpose, launchID)
+}
+
+// grantHeld hands out the value of a record that the caller allowed for this use,
+// after the audit entry. The caller has the turn.
+func (s *Service) grantHeld(
+	ctx context.Context, record secret.Secret, part, purpose, launchID string,
+) (Grant, error) {
 	var entry secret.AuditEntry
 
 	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
 	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
-	entry.Part, entry.Purpose = secret.LLMGateway, purpose
+	entry.Part, entry.Purpose = part, purpose
 
-	err = s.record(ctx, entry)
+	err := s.record(ctx, entry)
 	if err != nil {
 		return Grant{}, err
 	}

@@ -60,6 +60,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | --- | --- | --- |
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
+| Image registry | One pull of afakt's private image (`image-pull`), once the server has a route for it | With the pull |
 | Secrets service | One refresh or one check | With the run |
 
 **Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
@@ -67,6 +68,8 @@ A **grant** allows one part of the server to use one secret for one purpose:
 ## Tokens for private images
 
 The server can [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) a classic GitHub token of type `github-packages-token`. It reads every package that its owner can read. afakt plans to use it to pull the private image.
+
+For one pull, the secrets service grants the project's newest token in the state `ready`. To replace a token, a person stores another one. If the newest has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
 
 ## Audit entries
 
