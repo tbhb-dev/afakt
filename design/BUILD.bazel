@@ -7,6 +7,7 @@ load("//design:project.bzl", "site_files")
 # gazelle:js_validate_import_statements error
 # gazelle:js_test_files {dirname}_tests **/*.{test,stories}.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
+# gazelle:exclude agent-use
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
@@ -138,6 +139,20 @@ js_test(
         "//design/packages/tokens:values.json",
     ],
     entry_point = "raw-values.mjs",
+)
+
+# The same check for //design/agent-use. rules_js refuses a plain file from
+# another package as an entry point.
+js_library(
+    name = "raw_values_check",
+    srcs = ["raw-values.mjs"],
+    visibility = ["//design/agent-use:__pkg__"],
+)
+
+js_library(
+    name = "raw_values_fixtures",
+    srcs = ["raw-values.fixtures.mjs"],
+    visibility = ["//design/agent-use:__pkg__"],
 )
 
 js_test(
