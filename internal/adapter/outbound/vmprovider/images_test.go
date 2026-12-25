@@ -700,15 +700,26 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 func TestCheckImageConfig(t *testing.T) {
 	t.Parallel()
 
+	const app, refused = "/app", "USER"
+
 	for _, testCase := range []struct {
 		entrypoint, cmd []string
 		user, want      string
 	}{
 		{nil, []string{"bash"}, "", ""},
 		{nil, nil, "1000", ""},
-		{nil, nil, "1000:1000", ""},
-		{[]string{"/app"}, nil, "", "ENTRYPOINT"},
-		{nil, nil, "65532", "USER"},
+		{nil, nil, runUser, ""},
+		{[]string{app}, nil, "", ""},
+		{[]string{app, "-v"}, []string{"x"}, "1000", ""},
+		{nil, nil, "root", ""},
+		{nil, nil, "0", ""},
+		{nil, nil, "root:root", ""},
+		{nil, nil, "0:0", ""},
+		{nil, nil, "65532", refused},
+		{nil, nil, "node", refused},
+		{[]string{app}, nil, "1000:0", refused},
+		{nil, nil, "0:1000", refused},
+		{nil, nil, "root:0", refused},
 	} {
 		var img imagedisk.Image
 

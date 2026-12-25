@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -578,6 +579,52 @@ func TestContainerRequest(t *testing.T) {
 	if err != nil || imagedisk.CheckCreate(withNul) == nil {
 		t.Fatalf("NUL TERM accepted: %v", err)
 	}
+}
+
+// runUser is the user and group of every request.
+const runUser = "1000:1000"
+
+// The main process is the image's entry point and then the person's words. Without
+// words, the container is held open. The user is 1000, whichever form of root the
+// image names.
+func TestContainerArguments(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		words := rapid.SliceOfN(rapid.SampledFrom([]string{"a", "-b", "", "c d"}), 0, 3)
+
+		var (
+			image imagedisk.Image
+			spec  workload.WorkloadSpec
+		)
+
+		image.Digest = "sha256:" + strings.Repeat("a", 64)
+		image.Entrypoint, image.Cmd = words.Draw(run, "entrypoint"), words.Draw(run, "cmd")
+		image.User = rapid.SampledFrom([]string{
+			"", "1000", runUser, "root", "0", "root:root", "0:0",
+		}).Draw(run, "user")
+		spec.Command = words.Draw(run, "words")
+
+		params, err := containerCreate(image, spec)
+
+		err = errors.Join(err, checkImageConfig(image))
+		if err != nil {
+			run.Fatal(err)
+		}
+
+		if params.User != runUser || params.Hold != (len(spec.Command) == 0) {
+			run.Fatalf("user %q, hold %t", params.User, params.Hold)
+		}
+
+		if params.Hold && params.Args != nil {
+			run.Fatalf("a held container starts %q", *params.Args)
+		}
+
+		want := append(append([]string{}, image.Entrypoint...), spec.Command...)
+		if !params.Hold && (params.Args == nil || !slices.Equal(*params.Args, want)) {
+			run.Fatalf("args %v, want %q", params.Args, want)
+		}
+	})
 }
 
 // The end of its input doesn't end a command with a terminal. Its signals go to it
