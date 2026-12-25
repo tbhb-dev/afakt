@@ -19,7 +19,7 @@ gateway -> gateway: bind to the running launch, write the record, route
 gateway -> gateway: check account, spend and model, then swap in the credential
 gateway -> provider: forward the request unchanged apart from credentials
 provider -> gateway: streamed response
-gateway -> supervisor: filtered response, echo-checked before each flush
+gateway -> supervisor: the same bytes, flushed as they arrive
 supervisor -> endpoint: response over the local pipe
 endpoint -> harness: response
 gateway -> gateway: bill usage, complete the record

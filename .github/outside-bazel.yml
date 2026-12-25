@@ -39,7 +39,6 @@ ci.yml:
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
   Check workload supervisor cache keys: Reads Bazel action keys and environment, then builds with a second server.
-  Test the provider and the keychain with cgo: Runs bazel test, then fails on a skipped or missing test.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.
   Boot the kernel: Runs bazel test through with-btf-tools.sh, which fetches the BTF tools.
