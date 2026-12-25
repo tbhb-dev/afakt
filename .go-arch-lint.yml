@@ -357,7 +357,7 @@ deps:
   driver_secret: {mayDependOn: [drv_macos, driver_secret]}
   drv_folders: {mayDependOn: [drv_folders]}
   drv_folders_host: {mayDependOn: [drv_folders, drv_linux, drv_macos, drv_windows]}
-  drv_linux: {mayDependOn: [drv_folders, drv_linux], canUse: [xsys]}
+  drv_linux: {mayDependOn: [drv_folders, drv_linux], canUse: [rapid, xsys]}  # Only a test can use rapid.
   drv_macos: {mayDependOn: [drv_folders, drv_macos], canUse: [xsys]}
   drv_windows: {mayDependOn: [drv_folders, drv_windows], canUse: [xsys]}
   driver_programs: {mayDependOn: [driver_programs]}
