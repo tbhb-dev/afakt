@@ -170,16 +170,14 @@ func (m *secretModel) read(run *rapid.T) {
 	expectSame(run, "read", sameSecret(got, want), got, want)
 }
 
-// The order isn't compared: PostgreSQL sorts names by the database's collation, so
-// en_US.utf8 has a0 before a-b, and SQLite has them the other way around.
+// The names come in the order of their bytes, whatever the database's collation:
+// en_US.UTF-8 has a0 before a-b.
 func (m *secretModel) list(run *rapid.T) {
 	want := m.live()
 	got, err := m.store(run).ListSecrets(run.Context())
 	expect(run, "list", err, nil)
 
-	byName := func(a, b secret.Secret) int { return strings.Compare(a.Name, b.Name) }
-	slices.SortFunc(got, byName)
-	slices.SortFunc(want, byName)
+	slices.SortFunc(want, func(a, b secret.Secret) int { return strings.Compare(a.Name, b.Name) })
 	expectSame(run, "list", slices.EqualFunc(got, want, sameSecret), got, want)
 }
 

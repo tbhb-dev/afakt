@@ -74,6 +74,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
+        "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/inbound/webhook",
         "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/llmlink",
