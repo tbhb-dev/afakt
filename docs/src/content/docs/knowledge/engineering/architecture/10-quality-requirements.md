@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:47:31Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Quality requirements
 type: Architecture Overview
