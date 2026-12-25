@@ -146,21 +146,6 @@ func (plan boot) firstBoot(args, disk string) (string, error) {
 	return args + ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, nil
 }
 
-// growDisk enlarges a sparse disk file to size bytes if it is smaller. It
-// never shrinks a disk.
-func growDisk(path string, size int64) error {
-	info, err := os.Stat(path)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	if info.Size() >= size {
-		return nil
-	}
-
-	return errors.Join(os.Truncate(path, size))
-}
-
 // statMark looks for the mark beside a linked disk's real place.
 func statMark(path string) error {
 	target, err := filepath.EvalSymlinks(path)
