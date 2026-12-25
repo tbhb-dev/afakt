@@ -19,6 +19,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
+const otherAnswer = "the other program"
+
 func TestPortTaken(t *testing.T) {
 	t.Parallel()
 
@@ -26,21 +28,7 @@ func TestPortTaken(t *testing.T) {
 	program := install(t, release, testkit.Binary(t, os.Getenv("AFAKT_TEST_BINARY")), "afakt")
 	install(t, release, testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY")), serverProgram)
 
-	const answer = "the other program"
-
-	other := httptest.NewUnstartedServer(
-		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, answer)
-		}),
-	)
-	_ = other.Listener.Close()
-
-	var port string
-
-	other.Listener, port = takePort(t)
-	other.Start()
-	t.Cleanup(other.Close)
-
+	other, port := otherProgram(t)
 	address := other.Listener.Addr().String()
 	folder := shortFolder(t)
 
@@ -64,7 +52,7 @@ func TestPortTaken(t *testing.T) {
 	}
 
 	got, err := testkit.Get(t.Context(), address, "/")
-	if err != nil || got != answer {
+	if err != nil || got != otherAnswer {
 		t.Errorf("the other program answers %q, %v", got, err)
 	}
 
@@ -87,6 +75,26 @@ func TestPortTaken(t *testing.T) {
 	if err != nil {
 		t.Error(err)
 	}
+}
+
+// otherProgram answers on a port of 127.0.0.1 until the test closes it.
+func otherProgram(t *testing.T) (*httptest.Server, string) {
+	t.Helper()
+
+	other := httptest.NewUnstartedServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, otherAnswer)
+		}),
+	)
+	_ = other.Listener.Close()
+
+	var port string
+
+	other.Listener, port = takePort(t)
+	other.Start()
+	t.Cleanup(other.Close)
+
+	return other, port
 }
 
 // takePort listens on a free port of 127.0.0.1 below those that systems give to
