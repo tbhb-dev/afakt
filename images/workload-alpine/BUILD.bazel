@@ -122,6 +122,19 @@ oci_image_index(
     tags = PRIVATE,
 )
 
+sh_test(
+    name = "codex_auth_test",
+    srcs = ["codex_auth_test.sh"],
+    args = [
+        "$(rootpath @jq_toolchains//:resolved_toolchain)",
+        "$(rootpath :codex-auth.json)",
+    ],
+    data = [
+        "codex-auth.json",
+        "@jq_toolchains//:resolved_toolchain",
+    ],
+)
+
 [
     sh_test(
         name = "version_%s_test" % arch,
@@ -131,9 +144,11 @@ oci_image_index(
             "$(rootpath @jq_toolchains//:resolved_toolchain)",
             "$(rootpath :%s)" % arch,
             arch,
+            "$(rootpath :codex_auth_test.sh)",
         ],
         data = [
             ":" + arch,
+            "codex_auth_test.sh",
             "@jq_toolchains//:resolved_toolchain",
         ],
         tags = PRIVATE + ["local"],

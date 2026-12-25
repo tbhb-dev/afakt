@@ -4,7 +4,7 @@
 # Ask each agent for its version as the run user. Check the home folder, the
 # settings for each agent's first start, that Codex's background server starts
 # and doesn't update itself, and that the image names no source repository:
-# version_test.sh JQ IMAGE ARCH.
+# version_test.sh JQ IMAGE ARCH CODEX_AUTH_TEST.
 set -euo pipefail
 jq=$1 image=$2 arch=${3%_v8}
 
@@ -29,7 +29,7 @@ run cat /home/agent/.claude.json >"$TEST_TMPDIR/claude.json"
 run cat /etc/codex/config.toml >"$TEST_TMPDIR/codex.toml"
 grep -A1 -Fx '[projects."/workspace"]' "$TEST_TMPDIR/codex.toml" | grep -Fx 'trust_level = "trusted"'
 run cat /home/agent/.codex/auth.json >"$TEST_TMPDIR/codex-auth.json"
-"$jq" -e '.auth_mode == "chatgpt" and .tokens.access_token == "placeholder" and .tokens.refresh_token == "placeholder" and .last_refresh == "2099-01-01T00:00:00Z"' "$TEST_TMPDIR/codex-auth.json"
+bash "$4" "$jq" "$TEST_TMPDIR/codex-auth.json"
 run bash -c 'set -e; pwd; cd; stat -c "%n %u:%g %a" "$PWD" .claude.json .codex .codex/auth.json; touch new .codex/new' >"$TEST_TMPDIR/home"
 diff - "$TEST_TMPDIR/home" <<'EOF'
 /workspace

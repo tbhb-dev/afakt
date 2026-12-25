@@ -120,7 +120,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 | Gemini's command-line tool, which no image of afakt has yet | `GOOGLE_GEMINI_BASE_URL=https://llm.afakt.internal`, and a placeholder in `GEMINI_API_KEY` |
 
 - **For a sign-in, the placeholder is a constant.** It says nothing about the account.
-- **Codex would try to renew an old sign-in.** The `auth.json` prevents that. It has `auth_mode: "chatgpt"`, a `last_refresh` in the year 2099, and an access token that looks valid for longer than the launch may run. The other tokens and the account ID are placeholders too.
+- **Codex gets an inert sign-in file.** Its `auth.json` has `auth_mode: "chatgpt"`, a `last_refresh` in the year 2099, and placeholder tokens. It omits `tokens.account_id` so Codex can start a turn without choosing an account from the workspace list. The gateway adds the account header from the server's sign-in.
 - **For an API key, each launch gets its own.** The gateway puts the key in place of that one only. It passes any other value on unchanged, and the provider refuses it.
 
 **The harness has to trust the certificate** of the model endpoint. [Certificates for the proxy](#certificates-for-the-proxy) describes that.
@@ -348,7 +348,6 @@ An agent in a workload uses these parts:
 - **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
 - **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only. Without this, agy can't run in a workload.
 - **What does agy need to work with a placeholder sign-in, if Google's answers pass unchanged?** It asks Google for a new token itself, and has only a placeholder for that. It also reports usage, and asks for remote configuration and updates. There's no recommendation yet.
-- **What does Codex need to work with a placeholder sign-in, if its answers pass unchanged?** The answer of `wham/accounts/check` contains the real account ID, and could send Codex to another host. In the guest, the account ID and the tokens are placeholders. There's no recommendation yet.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and leave its settings alone. Later, add built-in rules that refuse a provider's sign-in hosts.
 - **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.
