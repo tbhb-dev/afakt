@@ -54,10 +54,6 @@ mac-cache.yml:
   Check the age of the last build: Chooses whether to build.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Build the Go packages and tests: Fills the remote cache and checks nothing.
-measure-repo-cache.yml:
-  Select without a cache: Temporary; times the selection.
-  Delete the local copy: Temporary; prepares the next timing.
-  Select with the cache: Temporary; times the selection.
 previews-build.yml:
   Decide whether the change reaches ${{ matrix.site }}: Chooses what to deploy.
   Build ${{ matrix.site }}: Deploying; copies the site out of Bazel.
