@@ -87,7 +87,7 @@ Once a day, the server deletes what's too old:
 
 [A normal day](events.md#a-normal-day) has 17,973 records, of which 15,800 are in the chains of supervisors.
 
-A test wrote 20 such days into SQLite 3.46, with made-up values, the tables of this page, and an index for each copied field. The averages were 640 bytes for a connection's intent, 380 for its outcome, 614 for a name lookup, and 582 for a grant. With the copies and the indexes, a record took **1.08 KB** in the database.
+A test wrote 20 such days into SQLite 3.46, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, it took 640 bytes for a connection's intent, 380 for its outcome, 614 for a name lookup, and 582 for a grant. With the copies and the indexes, a record took **1.08 KB** in the database.
 
 | | Calculation | Size |
 | --- | --- | --- |
