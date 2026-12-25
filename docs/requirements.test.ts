@@ -3,19 +3,20 @@
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { syncBuiltinESMExports } from "node:module"
+import path, { basename, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { copyLink, resolveLink } from "@afakt/starlight-links"
+import { copyLink, relativePath, resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
 import { filterStatus, listNote } from "./src/records/count.ts"
 import { matches, read, write } from "./src/records/filter.ts"
 import { inline, inlineMarkdown } from "./src/records/inline.ts"
-import { sentence } from "./src/records/sentence.ts"
 import { target } from "./src/records/target.ts"
+import { text } from "./src/records/text.ts"
 
 const examples = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)
-for (const { parts, sentence: want } of examples) assert.equal(sentence(parts), want)
+for (const { parts, sentence } of examples) assert.equal(text("Requirement", { "x-afakt-ears": parts }), sentence)
 
 const row = { text: "When a café closes, the delete command shall stop.", from: ["Need", "Threat"], status: "draft" }
 const all = { q: "", from: [], status: [] }
@@ -35,10 +36,9 @@ assert.deepEqual(read(write(filter)), filter)
 assert.equal(write({ ...all, q: "  " }), "")
 
 for (const [counts, want] of [
-  [[18, 2, 51], "18 rules in 2 topics, and 51 topics with a page of their own"],
-  [[1, 1, 1], "1 rule in 1 topic, and 1 topic with a page of its own"],
-  [[18, 2, 0], "18 rules in 2 topics"],
-  [[0, 0, 2], "0 rules in 0 topics, and 2 topics with a page of their own"],
+  [[18, 2], "18 rules in 2 topics"],
+  [[1, 1], "1 rule in 1 topic"],
+  [[0, 0], "0 rules in 0 topics"],
 ] as const) assert.equal(listNote(...counts), want)
 for (const [counts, want] of [
   [[18, 18], "18 rules in this list"],
@@ -60,6 +60,22 @@ assert.equal(link("../../../constraints/macos-unix-socket-path.yaml"), "/knowled
 assert.equal(link("../../../systems/afakt.yaml"), "/knowledge/engineering/systems/")
 assert.equal(link("../../../systems/run-command.yaml"), "/knowledge/engineering/systems/command-line-tool/workload-commands/run-command/")
 assert.match(link("../../../records/sentences.yaml")!, /^https:\/\/github\.com\//)
+
+// Windows separates folders with a backslash, and an address needs slashes.
+assert.equal(relativePath("C:\\docs", "C:\\docs\\a\\b.md", path.win32), "a/b.md")
+assert.equal(relativePath("C:\\docs", "C:\\rules\\go.yaml", path.win32), "../rules/go.yaml")
+const { relative, sep } = path
+try {
+  Object.assign(path, { relative: path.win32.relative, sep: path.win32.sep })
+  syncBuiltinESMExports()
+  assert.equal(link("../../../rules/engineering/go/layout.yaml"), "/knowledge/engineering/rules/go/layout/")
+  // The site builds in a folder of the repository. The test runs at the top, so the address has that folder's name, too.
+  assert.equal(link("../../../records/sentences.yaml"),
+    `https://github.com/tbhb-dev/afakt/blob/main/${basename(process.cwd())}/docs/src/records/sentences.yaml`)
+} finally {
+  Object.assign(path, { relative, sep })
+  syncBuiltinESMExports()
+}
 
 for (const [href, want] of [
   ["/", "/index.md"],

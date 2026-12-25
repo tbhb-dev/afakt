@@ -27,25 +27,22 @@ import (
 
 const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
 
-// With the variable set, a copy of this test only names its supervisor. It never
-// runs the tests again.
+// With the variable set, a copy of this test only looks for its supervisor. It
+// never runs the tests again.
 func TestMain(m *testing.M) {
 	if _, ok := os.LookupEnv(askSupervisor); !ok {
 		os.Exit(m.Run())
 	}
 
-	local, err := provider(context.Background())
+	_, err := create(context.Background(), workload.LocalOptions{Image: ""}, nil, nil)
 	if err != nil {
-		_, _ = os.Stderr.WriteString(err.Error())
-
-		os.Exit(1)
+		_, _ = os.Stdout.WriteString(err.Error())
 	}
-
-	_, _ = os.Stdout.WriteString(local.Binary)
 }
 
-// The command is a link through another one, and no supervisor is beside it.
-func TestSupervisorOfInstalledVersion(t *testing.T) {
+// The command is a link through another one, and no supervisor is beside it. So
+// create fails before it makes a folder.
+func TestMissingSupervisorOfInstalledVersion(t *testing.T) {
 	t.Parallel()
 
 	root, rootErr := filepath.EvalSymlinks(t.TempDir())
@@ -68,8 +65,11 @@ func TestSupervisorOfInstalledVersion(t *testing.T) {
 	child.Env = []string{askSupervisor + "=1", "HOME=" + root}
 
 	out, err := child.CombinedOutput()
-	if err != nil || string(out) != filepath.Join(version, "afakt-workload") {
-		t.Errorf("the supervisor is %q: %v", out, err)
+	_, made := os.Stat(filepath.Join(root, "Library"))
+
+	want := "afakt-workload is missing from " + version + ": install the release again"
+	if err != nil || string(out) != want || !errors.Is(made, os.ErrNotExist) {
+		t.Errorf("create says %q, want %q: %v, %v", out, want, err, made)
 	}
 }
 
@@ -107,7 +107,9 @@ func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
 	local, err := provider(t.Context())
-	if err != nil || local.State != "/assets/local" {
+	// No supervisor is beside this test, so create fails before it makes a folder.
+	_, missing := create(t.Context(), workload.LocalOptions{Image: ""}, nil, nil)
+	if err != nil || missing == nil || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}
 
@@ -176,13 +178,14 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 
 	var (
 		local      vmprovider.Provider
+		opts       workload.LocalOptions
 		workloadID string
 	)
 
 	local.Assets = t.TempDir()
 
 	// create would first ask for the free space of this Mac.
-	_, err := start(local, "", nil,
+	_, err := start(local, opts, nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -197,9 +200,11 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 func TestCreateRefusesCommand(t *testing.T) {
 	t.Parallel()
 
+	var opts workload.LocalOptions
+
 	// JSON would alter the first, and the second doesn't fit in a guest request.
 	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		_, err := (Workloads{}).Create(t.Context(), "", []string{"echo", arg})
+		_, err := (Workloads{}).Create(t.Context(), opts, []string{"echo", arg})
 		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -209,8 +214,10 @@ func TestCreateRefusesCommand(t *testing.T) {
 func TestCreateRefusesOption(t *testing.T) {
 	t.Parallel()
 
+	var opts workload.LocalOptions
+
 	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), "", []string{first, "make"})
+		_, err := (Workloads{}).Create(t.Context(), opts, []string{first, "make"})
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
 			t.Fatalf("%q: unexpected error: %v", first, err)
 		}
@@ -246,9 +253,12 @@ func TestLocalControlKey(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 
-	var workloads Workloads
+	var (
+		workloads Workloads
+		opts      workload.LocalOptions
+	)
 
-	workloadID, err := workloads.Create(ctx, "", nil)
+	workloadID, err := workloads.Create(ctx, opts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +319,7 @@ func TestPinnedImage(t *testing.T) {
 
 	var (
 		workloads      Workloads
+		opts           workload.LocalOptions
 		stdout, stderr bytes.Buffer
 	)
 
@@ -322,7 +333,7 @@ func TestPinnedImage(t *testing.T) {
 		}
 	}()
 
-	code, err := workloads.Run(ctx, "", strings.Fields("echo booted"), false, &stdout, &stderr)
+	code, err := workloads.Run(ctx, opts, strings.Fields("echo booted"), false, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "booted\n" {
 		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}
@@ -572,34 +583,117 @@ func TestWait(t *testing.T) {
 	}
 }
 
-// A locked disk fails the deletion of a running workload. The error names the
-// command that deletes the rest, and that command then works.
-func TestDeleteLockedDisk(t *testing.T) {
-	// t.TempDir is too long for a socket address under Bazel.
+// shortFolder is for a socket: t.TempDir is too long for its address under Bazel.
+func shortFolder(t *testing.T) string {
+	t.Helper()
+
 	assets, err := os.MkdirTemp("/tmp", "held") //nolint:usetesting // See above.
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() { _ = os.RemoveAll(assets) })
-	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+	return assets
+}
+
+// heldSocket is heldFolder with the control socket of a supervisor.
+func heldSocket(t *testing.T) (string, net.Listener, func()) {
+	t.Helper()
 
 	dir, end := heldFolder(t, unix.LOCK_EX)
-	disk := filepath.Join(dir, "work")
-	err = errors.Join(os.WriteFile(disk, nil, 0o600), unix.Chflags(disk, unix.UF_IMMUTABLE))
-
-	t.Cleanup(func() { _ = unix.Chflags(disk, 0) })
 
 	var config net.ListenConfig
 
-	listener, listenErr := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
-	if errors.Join(err, listenErr) != nil || listener == nil {
-		t.Fatal(err, listenErr)
-
-		return
+	listener, err := config.Listen(t.Context(), "unix", filepath.Join(dir, "control"))
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
-	defer func() { _ = listener.Close() }()
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return dir, listener, end
+}
+
+// ignore takes each request without an answer, as a supervisor does whose guest
+// is silent. It passes on the operation, and accepts a kill.
+func ignore(t *testing.T, listener net.Listener, asked chan<- byte, end func()) {
+	t.Helper()
+
+	for conn, err := listener.Accept(); err == nil && conn != nil; conn, err = listener.Accept() {
+		t.Cleanup(func() { _ = conn.Close() })
+
+		request := make([]byte, 33) // The key and the operation.
+		_, _ = io.ReadFull(conn, request)
+
+		asked <- request[32]
+
+		if request[32] == 'K' {
+			_, _ = conn.Write(request[32:])
+
+			end()
+		}
+	}
+}
+
+// exec and shell give up on a workload that takes their question and doesn't
+// answer. They leave it running, and a delete still ends it.
+func TestSilentWorkload(t *testing.T) {
+	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
+
+	_, listener, end := heldSocket(t)
+	asked := make(chan byte, 8)
+
+	go ignore(t, listener, asked, end)
+
+	silent := Workloads{answerWait: 100 * time.Millisecond}
+	args := []string{"ls"}
+
+	_, execErr := silent.Exec(t.Context(), "held", args, nil, io.Discard, io.Discard)
+	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
+
+	for _, err := range []error{execErr, shellErr} {
+		if err == nil || !strings.Contains(err.Error(), `"held": it's running and doesn't answer`) {
+			t.Fatal(err)
+		}
+	}
+
+	// The first signal ends the longer wait of a shell.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	operations := []byte{<-asked, <-asked}
+
+	go func() { operations = append(operations, <-asked); cancel() }()
+
+	_, err := (Workloads{}).Shell(ctx, "held", "", nil, io.Discard, io.Discard)
+	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
+		t.Fatal(err)
+	}
+
+	found, err := silent.List(t.Context())
+
+	err = errors.Join(err, silent.Delete(t.Context(), "held"))
+	if err != nil || string(operations) != "RRR" || len(found) != 1 ||
+		found[0].State != workload.LocalRunning {
+		t.Fatalf("operations %q left %+v: %v", operations, found, err)
+	}
+}
+
+// A locked disk fails the deletion of a running workload. The error names the
+// command that deletes the rest, and that command then works.
+func TestDeleteLockedDisk(t *testing.T) {
+	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
+
+	dir, listener, end := heldSocket(t)
+	disk := filepath.Join(dir, "work")
+
+	err := errors.Join(os.WriteFile(disk, nil, 0o600), unix.Chflags(disk, unix.UF_IMMUTABLE))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = unix.Chflags(disk, 0) })
 
 	go acceptKill(listener, end)
 

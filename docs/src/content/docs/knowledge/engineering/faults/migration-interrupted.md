@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26g2eapaf555azdtd3j5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -50,8 +50,9 @@ Reproduced with the real store or server:
 
 - The disk filled up while the server was making a new `server.db`.
 - PostgreSQL refused a step, because a table with that name was already there.
+- Something ended the server during its first start on SQLite. At `00763aa28`, 42 of 120 databases no longer opened after a `kill -9` within the first 210 ms. A hangup signal, which a closed terminal sends, broke 13 of 60. Ctrl-C and `SIGTERM` did no harm in 60 tries each, because the server finishes the steps first.
 
-On SQLite, killing the server during a step should do the same, but nobody has tried it. How often any of these happen is a guess.
+An update of an existing database takes the same steps, but nobody has stopped one. How often any of these happen is a guess.
 
 ## Prevention
 
@@ -63,7 +64,7 @@ Both stores have tests for a failed migration and for the server's lock.
 
 ## Detection
 
-The start fails at once. On SQLite, the error says `Dirty database version` followed by the version number and `Fix and force version.` On PostgreSQL, the error also says how to correct the mark.
+The start fails at once. On SQLite, the error says `Dirty database version` followed by the version number and `Fix and force version.` afakt has no command for that. On PostgreSQL, the error also says how to correct the mark.
 
 ## Handling
 
@@ -73,7 +74,7 @@ The server exits. afakt has no command that repairs the database.
 
 ### What to do
 
-If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. If the version that failed ran with `--try` before, `server.db.previous` beside the database is a copy from before the update. It lacks what the server stored after the try. Go back to it as in [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), but with a version that doesn't fail. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand. On PostgreSQL, the error says what to set.
+If this was the server's first start, there's nothing in the database yet. If that's so, or if nothing in it matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. If the version that failed ran with `--try` before, `server.db.previous` beside the database is a copy from before the update. It lacks what the server stored after the try. Go back to it as in [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), but with a version that doesn't fail. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand. On PostgreSQL, the error says what to set.
 
 ### Not built yet
 

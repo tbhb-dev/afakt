@@ -28,6 +28,7 @@ go_library(
     srcs = [
         "catalog.gen.go",
         "faults.go",
+        "http.go",
         "report.go",
         "retry.go",
     ],
@@ -44,11 +45,20 @@ go_test(
     name = "faults_test",
     srcs = [
         "faults_test.go",
+        "http_test.go",
+        "property_test.go",
+        "report_test.go",
         "retry_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=3000",
+        "-rapid.nofailfile",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":faults",
         "//internal/support/errs",
+        "//vendor/pgregory.net/rapid",
     ],
 )

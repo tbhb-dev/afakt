@@ -6,14 +6,14 @@ x-afakt-id: 01maff46v6f80v7nf6fh6dtjx7
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
-x-afakt-fault-evidence: assumed
+x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
     shows: stand-in
@@ -23,6 +23,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
+  can-cause: [schedule-change-cut-short.md]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/space.go
     names: [checkSpace]
@@ -32,13 +33,17 @@ x-afakt-code:
     names: [clone]
   - file: internal/adapter/outbound/vmprovider/main_darwin.go
     names: [keepExit, recordExit]
+  - file: internal/bootstrap/watchdog/watchdog.go
+    names: [check]
+  - file: internal/adapter/outbound/installation/add.go
+    names: [Add]
 ---
 
 # The Mac's disk fills up
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Assumed | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 Each workload has two disks that can grow to 2 GiB each. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
 
@@ -46,9 +51,14 @@ Each workload has two disks that can grow to 2 GiB each. They take space on the 
 
 Writes inside the guest fail, and that may damage its file system. Severity is 4 because people can lose work. Nobody has tested what the guest does. The run-specific cause comes from reading the code.
 
+Other parts of afakt meet a full disk too:
+
+- **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, it [can't use its database](migration-interrupted.md) afterward.
+- **`afaktup`** can't install an update. The old version keeps working.
+
 ## Cause
 
-Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted.
+Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
 
 ## Prevention
 
@@ -58,6 +68,8 @@ Disks of old and running workloads, saved images, which take up to 50 GB, or any
 
 `create` and `run` read the free space before they download anything. Below 10 GiB, their error is `mac-disk-full` and says how much is free. afakt counts only the space that's free right now, so Finder can show more. afakt doesn't watch the space while a workload runs. macOS warns when it runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. That doesn't apply to `run --rm`, which removes the workload. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
 
+The [watchdog](../architecture/fdir/watchdog.md) can't save its record on a full disk. Each check fails with `write the record`, and none of them notices that the [server hangs](server-hangs.md).
+
 ## Handling
 
 ### What afakt does
@@ -65,6 +77,8 @@ Disks of old and running workloads, saved images, which take up to 50 GB, or any
 `create` and `run` refuse to start another workload until the disk has 10 GiB free again, and running workloads go on. If afakt can't read the free space, it refuses too, with the reason and without the name of this fault.
 
 The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. afakt never frees space on a full disk itself.
+
+`afaktup` deletes what it unpacked and fails with `no space left on device`. It doesn't check the free space first. Moving a link to a version that's already there still worked.
 
 ### What to do
 

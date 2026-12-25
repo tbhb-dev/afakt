@@ -11,14 +11,16 @@ import writeSearchIndex from "./src/pagefind-index.mjs"
 import rank from "./src/pagefind-ranking.mjs"
 
 const site = mkdtempSync(join(tmpdir(), "pagefind-index-"))
-const write = (path, fields = "") => {
+const write = (path, fields = "", text = "A lantern lights the harbor.") => {
   const file = join(site, path, "index.html")
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, `<html lang="en"><body><h1>Lanterns</h1><p${fields}>A lantern lights the harbor.</p></body></html>`)
+  writeFileSync(file, `<html lang="en"><body><h1>Lanterns</h1><p${fields}>${text}</p></body></html>`)
 }
 const requirement = "knowledge/engineering/requirements/lantern"
 for (const path of [requirement, "knowledge/design/lantern", "manual/lantern"]) write(path)
 write("knowledge/terms/signal-fire", ` data-pagefind-meta="names[data-names]" data-names='["Signal-Fire"]'`)
+write("knowledge/engineering/requirements/oil", "", "Old oil left in a lamp smells.")
+write("manual/oil", "", "A lamp smells of oil. The old one left in a hurry.")
 
 const starlightPagefind = () => {}
 const integration = writeSearchIndex({ hooks: { "astro:build:done": () => starlightPagefind() } })
@@ -47,6 +49,11 @@ const equal = (await find("harbor")).filter(url => !url.startsWith("/knowledge/t
 assert.deepEqual(equal, ["/manual/lantern/", "/knowledge/design/lantern/", `/${requirement}/`])
 // A name of a term finds its page first, whatever its case and hyphens.
 assert.equal((await find("signal FIRE"))[0], "/knowledge/terms/signal-fire/")
+// A phrase in quotes finds only the page that has it, although the other page counts more.
+assert.deepEqual(await find('"old oil left in a lamp"'), ["/knowledge/engineering/requirements/oil/"])
+assert.equal((await find("old oil left in a lamp"))[0], "/manual/oil/")
 
 assert.throws(() => rank([]), /no pagefind\.js/)
-assert.throws(() => rank([{ path: "pagefind.js", content: "" }]), /no fragments/)
+const script = { path: "pagefind.js", content: "" }
+assert.throws(() => rank([script]), /no pagefind-entry\.json/)
+assert.throws(() => rank([script, { path: "pagefind-entry.json", content: "" }]), /no fragments/)

@@ -130,6 +130,7 @@ func containerSpec(root string, docker bool) []oci.SpecOpts {
 		oci.WithDefaultPathEnv, // For an image that sets no PATH.
 		oci.WithHostNamespace(specs.NetworkNamespace),
 		oci.WithHostHostsFile, oci.WithHostResolvconf, oci.WithMounts(mounts),
+		limitMemory,
 	}
 }
 
@@ -211,11 +212,11 @@ func begin(
 	return exited, err
 }
 
-// kill ends a process whose start failed, and waits for its end. After an error,
-// the process may still run. containerd's own WithProcessKill hides that the wait
-// failed.
+// kill ends a process whose start failed, and waits for its end. It can be
+// repeated. After an error, the process may still run. containerd's own
+// WithProcessKill hides that the wait failed.
 //
-//nolint:wrapcheck // begin says what failed.
+//nolint:wrapcheck // The callers say what failed.
 func kill(ctx context.Context, process client.Process) error {
 	if process.Pid() == 0 { // It never ran, and the signal would go to another process.
 		return nil
@@ -227,11 +228,17 @@ func kill(ctx context.Context, process client.Process) error {
 	}
 
 	err = process.Kill(ctx, syscall.SIGKILL, client.WithKillAll)
-	if err != nil && !errdefs.IsNotFound(err) { // It's not found once it has ended.
+	ended := errdefs.IsNotFound(err)
+
+	if err != nil && !ended {
 		return err
 	}
 
 	status := <-exited
+
+	if ended { // The wait finds nothing either if the process is deleted already.
+		return ctx.Err()
+	}
 
 	return status.Error()
 }

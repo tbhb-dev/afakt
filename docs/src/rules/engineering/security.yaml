@@ -1,0 +1,109 @@
+---
+type: Rules
+title: Security
+description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, and security debt.
+x-afakt-id: 01mamffka3e1fsscw6p5vb2gkc
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to all source, configuration, build, test, and documentation files in this repository, whatever the language. Language standards add rules for their own tools and don't replace these. Rule IDs use the prefix `security`.
+x-afakt-rules:
+  security-001:
+    level: must
+    rule: Store a credential as a reference (a path to a secret file or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation.
+    reason: Reviewers can read a committed reference without seeing the secret.
+    verification:
+      - method: test
+        program: //:gitleaks_test
+        shows: Outside `vendor/`, no file at the head of the branch has text that `gitleaks` takes for a credential, and that includes the modules below `rules/`.
+      - method: test
+        program: //:gitleaks_history_test
+        shows: No new commit adds text of that kind outside `vendor/`, even if a later one removes it.
+      - method: inspection
+        shows: Where the changed code, logs, or pages need a credential, they have a path or a `secret:NAME` reference, and nobody could mistake an example value for a real one.
+  security-002:
+    level: must
+    rule: Resolve a credential reference where the code uses it, and keep the resolved value in memory.
+    reason: A secret kept out of files and logs can't leak from them.
+    verification:
+      - method: inspection
+        shows: The same process reads the secret and uses it, and between the two steps, the value is only in variables.
+  security-003:
+    level: must
+    rule: Mask a credential in every report, error message, and log line, including a debug line.
+    reason: Output travels to places that the secret's owner doesn't control.
+    verification:
+      - method: inspection
+        shows: A type for credentials prints a fixed mask, and no log line or error quotes text that might contain one, such as the body of a request or the value of a panic.
+  security-004:
+    level: must
+    rule: Scan every text file in each commit with gitleaks, using the repository's `.gitleaks.toml`, and fail the change on a finding.
+    reason: One text path catches a secret before it enters history.
+    verification:
+      - method: test
+        program: //:gitleaks_history_test
+        shows: With `.gitleaks.toml`, `gitleaks` has read the text that each new commit adds outside `vendor/`, and has no finding.
+      - method: test
+        program: //:gitleaks_test
+        shows: "`gitleaks` doesn't find anything in the text files at the head of the branch either."
+  security-005:
+    level: must
+    rule: Add a gitleaks allowlist entry only with a description and the narrowest path, rule, and regular expression that cover the case.
+    reason: A broad allowlist hides the next real secret.
+    verification:
+      - method: inspection
+        shows: The new entry in `.gitleaks.toml` says what it's for, and with a narrower path, rule, or expression, the scan would report the case again.
+  security-006:
+    level: must
+    rule: Check the type, size, and range of every inbound value (flag, environment variable, file, request, or message) before use.
+    reason: Unchecked input is the common route to a defect that an attacker can use.
+    verification:
+      - method: inspection
+        shows: Every flag, variable, file, request, or message goes through a parser that caps its length and enforces its type and limits, before any other code uses the value.
+  security-007:
+    level: must
+    rule: Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one.
+    reason: A request from an unknown party must not change state.
+    verification:
+      - method: inspection
+        shows: The handler looks for a valid signature, key, certificate, or user ID first, and without one it returns an error and leaves the state alone.
+  security-008:
+    level: must
+    rule: Give every outbound network call an explicit timeout or deadline.
+    reason: A stalled peer can't hold a process or a worker forever.
+    verification:
+      - method: inspection
+        shows: For each call over the network, a reader can find the limit, such as a context with a deadline or the `timeout-minutes` of the workflow job that runs the script.
+  security-009:
+    level: should
+    rule: Bound each retry loop by a count or a deadline, and back off between attempts.
+    reason: An unbounded retry turns a brief outage into a long one.
+    verification:
+      - method: inspection
+        shows: The code that tries again stops after a fixed number of tries or at a set time, and its pause grows from one try to the next.
+  security-010:
+    level: must
+    rule: Create a file that stores a credential, a key, or private state with a mode that denies group and other access (`0600`, or `0700` for a directory).
+    reason: Other users on the host can't read the file.
+    verification:
+      - method: inspection
+        shows: The call that makes the file or folder already gives it `0600` or `0700`, without a moment in which a looser mode applies.
+  security-011:
+    level: must
+    rule: Scan dependencies and workflows for known vulnerabilities under the [known vulnerabilities standard](vulnerabilities.yaml).
+    reason: A known flaw can't enter a release unnoticed.
+    verification:
+      - method: inspection
+        shows: A job on a schedule looks up each dependency and each action that a workflow uses in a list of published flaws, as often as `vulnerabilities-001` asks.
+  security-012:
+    level: must
+    rule: Record each known breach of this standard under Exceptions with its rule ID, scope, and reason, or in a follow-up issue that the Exceptions entry names.
+    reason: Each recorded breach has an owner and a way to track it.
+    verification:
+      - method: inspection
+        shows: Before the change merges, each departure from a rule here that it adds or keeps is an entry in `x-afakt-exceptions`, with the rule, how far it goes, and a reason or an issue.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/security.md
+  see-also:
+    - standards.yaml
+    - configuration.yaml
+    - go.yaml

@@ -3,11 +3,11 @@ type: CLI Reference
 title: afaktup(1)
 sidebar:
   label: afaktup
-  order: 1
+  order: 9
 description: Install and update afakt for the current user.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -28,11 +28,14 @@ afaktup COMMAND [ARGUMENT...] [OPTION...]
 
 ## Description
 
-`afaktup` manages afakt installations for the current user. Today it only prints its own version. Checking for updates, installing, and updating `afakt` aren't available yet.
+`afaktup` manages afakt installations for the current user. Today it can tell you whether a newer release exists. Installing and updating `afakt` aren't available yet.
 
 Without a command, `afaktup` prints its help and exits with status 0.
 
 ## Commands
+
+[`afaktup check`](afaktup-check.1.md)
+: Compare the installed `afakt` and `afaktup` with the newest release.
 
 [`afaktup version`](afaktup-version.1.md)
 : Print the version.
@@ -62,6 +65,12 @@ A failed command prints one line on standard error, in the form `error: KIND: ME
 
 ## Examples
 
+Look for an update:
+
+```sh
+afaktup check
+```
+
 Print the version:
 
 ```sh
@@ -70,4 +79,4 @@ afaktup version
 
 ## See also
 
-[afaktup-version(1)](afaktup-version.1.md)
+[afaktup-check(1)](afaktup-check.1.md), [afaktup-version(1)](afaktup-version.1.md)

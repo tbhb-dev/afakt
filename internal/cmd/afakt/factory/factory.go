@@ -20,12 +20,12 @@ import (
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
 	// Create runs command as the main process. An empty one never ends.
-	Create(ctx context.Context, image string, command []string) (string, error)
+	Create(ctx context.Context, opts workload.LocalOptions, command []string) (string, error)
 	// Run is Create, then waits for the main process. remove deletes the
 	// workload afterwards.
 	Run(
 		ctx context.Context,
-		image string,
+		opts workload.LocalOptions,
 		command []string,
 		remove bool,
 		stdout, stderr io.Writer,
@@ -52,9 +52,10 @@ type LocalWorkloads interface {
 type Factory struct {
 	service.Streams
 
-	Version                         string
-	ServerRun, ServerTry, WorkerRun service.Runner // ServerTry is for --try.
-	LocalWorkloads                  LocalWorkloads
+	Version        string
+	StartServer    service.Handler
+	WorkerRun      service.Runner
+	LocalWorkloads LocalWorkloads
 }
 
 var errLocal = errors.New("--local is required; server workloads are not available yet")

@@ -4,6 +4,7 @@
 package localworkload
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -33,6 +34,7 @@ import (
 
 const (
 	workloadLabel = "afakt.workload"
+	answerWait    = time.Minute // How long exec and shell wait for a silent workload.
 
 	// The supervisor stops a command that nothing waits for.
 	stoppedWaiting = "stopped waiting, so the workload stops its command"
@@ -42,7 +44,10 @@ const (
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
 
 // Workloads manages local workloads across command invocations.
-type Workloads struct{}
+type Workloads struct {
+	//exhaustruct:optional
+	answerWait time.Duration // Set only by tests.
+}
 
 // prepare makes the folders and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
@@ -78,11 +83,6 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
 	local.Cache, local.Sockets = paths.Cache, paths.Runtime
 
-	local.Binary, err = program.Find("afakt-workload")
-	if err != nil {
-		return local, errors.Join(err)
-	}
-
 	// Only a person at a terminal sees progress: scripts see nothing new.
 	if term.IsTerminal(int(os.Stderr.Fd())) {
 		local.Progress = os.Stderr
@@ -93,10 +93,12 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
-func (Workloads) Create(ctx context.Context, image string, command []string) (string, error) {
+func (Workloads) Create(
+	ctx context.Context, opts workload.LocalOptions, command []string,
+) (string, error) {
 	return create(
 		ctx,
-		image,
+		opts,
 		command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			_, err := local.Launch(ctx, spec)
@@ -108,8 +110,8 @@ func (Workloads) Create(ctx context.Context, image string, command []string) (st
 
 // Run boots a workload with command as its main process and waits for it.
 // remove deletes the workload afterwards. Without it, the new ID goes to stderr.
-func (Workloads) Run(ctx context.Context, image string, command []string, remove bool,
-	stdout, stderr io.Writer,
+func (Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
+	remove bool, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
 
@@ -125,7 +127,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 	launching, stop := hangup(ctx)
 	defer stop()
 
-	_, err := create(launching, image, command,
+	_, err := create(launching, opts, command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -187,7 +189,7 @@ func finished(err error) bool {
 }
 
 // create prepares a new workload that runs command, and launch boots it.
-func create(ctx context.Context, image string, command []string,
+func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
 	err := checkCommand(command)
@@ -200,6 +202,11 @@ func create(ctx context.Context, image string, command []string,
 		return "", err
 	}
 
+	local.Binary, err = program.Find("afakt-workload")
+	if err != nil {
+		return "", errors.Join(err)
+	}
+
 	err = prepare(local)
 	if err != nil {
 		return "", err
@@ -210,14 +217,14 @@ func create(ctx context.Context, image string, command []string,
 		return "", err
 	}
 
-	return start(local, image, command, launch)
+	return start(local, opts, command, launch)
 }
 
 // start gives the new workload an ID and launches it.
-func start(local vmprovider.Provider, image string, command []string,
+func start(local vmprovider.Provider, opts workload.LocalOptions, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
-	ref, err := resolveImage(image, local.Assets)
+	ref, err := resolveImage(opts.Image, local.Assets)
 	if err != nil {
 		return "", err
 	}
@@ -292,11 +299,12 @@ func checkCommand(command []string) error {
 	return nil
 }
 
-// enter finds a live workload whose main process hasn't ended.
+// enter finds a live workload whose main process hasn't ended. It gives a silent
+// one until limit to answer, or until answerWait without a limit.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func enter(ctx context.Context, workloadID string) (port.Guest, error) {
-	guest, err := live(ctx, workloadID)
+func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
+	guest, err := live(ctx, workloadID, cmp.Or(limit, answerWait))
 	if err != nil {
 		return nil, err
 	}
@@ -356,10 +364,11 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	return guest, nil
 }
 
-// live finds a workload that can take a command.
+// live finds a workload that can take a command, and gives a silent one until
+// limit to answer.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func live(ctx context.Context, workloadID string) (port.Guest, error) {
+func live(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
 	guest, err := find(ctx, workloadID)
 	if err != nil {
 		return nil, err
@@ -372,6 +381,11 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 
 	if local.Booting(workloadID) {
 		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	err = vmprovider.Await(ctx, guest, limit)
+	if err != nil {
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	return guest, nil
@@ -434,7 +448,7 @@ func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
-func (Workloads) Exec(
+func (w Workloads) Exec(
 	ctx context.Context,
 	workloadID string,
 	args []string,
@@ -448,7 +462,9 @@ func (Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return enter(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) {
+		return enter(ctx, workloadID, w.answerWait)
+	}
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }

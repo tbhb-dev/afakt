@@ -5,7 +5,6 @@
 # entry leaves this list with the change that moves its code (tbhb-dev/afakt#899).
 # Add none: put new code for one system into internal/driver.
 ---
-cmd/afakt/main_test.go: asks how the host ends a process
 internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/boottest/guest_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/driver_linux.go: the hypervisor for Linux hosts
@@ -104,8 +103,6 @@ internal/bootstrap/localworkload/shell_darwin_test.go: local workloads run on ma
 internal/bootstrap/server/socket_unix.go: opens the server's private socket
 internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
 internal/bootstrap/server/socket_windows.go: opens the server's private socket
-internal/bootstrap/server/store_internal_darwin_test.go: keeps the server's secret on macOS hosts
-internal/bootstrap/server/store_internal_test.go: checks a private folder on Linux hosts
 internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
 internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/bootstrap/workload/system_linux.go: picks the host's hypervisor
@@ -113,14 +110,9 @@ internal/bootstrap/workload/system_linux_test.go: picks the host's hypervisor
 internal/bootstrap/workload/system_none.go: picks the host's hypervisor
 internal/cmd/af/af/af_test.go: asks if the host runs a shell script as Git
 internal/config/config_darwin_test.go: finds the host's folders
-internal/config/config_linux_test.go: finds the host's folders
-internal/config/config_windows_test.go: finds the host's folders
 internal/config/folders_darwin.go: finds the host's folders
 internal/config/folders_linux.go: finds the host's folders
 internal/config/folders_linux_test.go: finds the host's folders
-internal/config/folders_other.go: finds the host's folders
-internal/config/folders_unix.go: finds the host's folders
-internal/config/folders_unix_test.go: finds the host's folders
 internal/config/folders_windows.go: finds the host's folders
 internal/config/folders_windows_test.go: finds the host's folders
 internal/driver/macos/signature.go: calls a program of macOS, but builds everywhere

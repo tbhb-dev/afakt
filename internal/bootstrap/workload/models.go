@@ -69,9 +69,13 @@ func (s *serverSocket) proxy(workloadID, profile string) (*llmproxy.Proxy, []byt
 }
 
 // dial opens a connection to the server, and logs why it can't. The guest can
-// cause any number of dials, so the same reason again isn't logged.
+// cause any number of dials, so the same reason again isn't logged. A dial that
+// fails after ctx has ended says nothing about the server.
 func (s *serverSocket) dial(ctx context.Context) (net.Conn, error) {
 	conn, err := s.connect(ctx)
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("connect to the server: %w", ctx.Err())
+	}
 
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
@@ -108,6 +112,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 
 	address := &net.UnixAddr{Name: s.path, Net: "unix"}
 
+	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
 	conn, err := new(net.Dialer).DialUnix(ctx, address.Net, nil, address)
 	if err != nil {
 		return nil, errNoAnswer

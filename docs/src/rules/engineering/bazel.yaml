@@ -103,3 +103,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each workflow step with `bazel test` stops the command by itself, with `timeout`, `hang-watchdog.ps1`, or its own `timeout-minutes`, in less time than the job has.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - go/boundaries.yaml

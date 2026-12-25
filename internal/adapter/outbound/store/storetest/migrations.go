@@ -10,7 +10,7 @@ import (
 )
 
 // The sixth migration is the one that the failure test stops.
-const latestMigration, failedMigration = 13, 6
+const latestMigration, failedMigration = 14, 6
 
 // EmptyDatabase creates a database and returns how to open a store on it, with
 // a second connection to look at what the store left.
@@ -50,10 +50,10 @@ func Migrations(t *testing.T, empty EmptyDatabase) {
 	})
 }
 
-func execute(t *testing.T, database *sql.DB, statement string) {
+func execute(t *testing.T, database *sql.DB, statement string, values ...any) {
 	t.Helper()
 
-	_, err := database.ExecContext(t.Context(), statement)
+	_, err := database.ExecContext(t.Context(), statement, values...)
 	must(t, err)
 }
 

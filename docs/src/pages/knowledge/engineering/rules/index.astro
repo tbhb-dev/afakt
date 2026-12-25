@@ -4,13 +4,10 @@
 
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import RuleList from "../../../../components/RuleList.astro"
-import { listNote } from "../../../../records/count"
-import { ruleListDescription as description, ruleListTitle as title, topic, topics, unconverted } from "../../../../records/rules"
+import { list } from "../../../../records/rules"
 
-const sections = await Promise.all((await topics("engineering")).map(topic))
-const remaining = await unconverted("engineering")
-const note = listNote(sections.flatMap(({ rules }) => rules).length, sections.length, remaining.length)
+const { title, description, note, sections } = await list("engineering")
 ---
 <StarlightPage frontmatter={{ type: "Rule List", title, description, header: { note }, tableOfContents: false }}>
-  <RuleList topics={sections} {remaining} />
+  <RuleList topics={sections} />
 </StarlightPage>

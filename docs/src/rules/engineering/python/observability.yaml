@@ -76,3 +76,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The resource has a `service.name`, and each name and unit in the command's telemetry follows the rules of `observability` that apply to it, such as `observability-006` for the resource and `observability-007` for attributes.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - ../observability.yaml
+    - ../go/observability.yaml

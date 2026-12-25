@@ -30,24 +30,31 @@ var ErrSchema = errors.New("invalid schema")
 type Schema struct {
 	ctx            *cue.Context
 	generic        cue.Value
+	common, record cue.Value // What each page and each record has.
 	pages, records map[string]cue.Value
 	recordFolders  []string
 	declared       map[string]bool
+	rules          map[ruleKey]kblint.Name
 }
 
 // Compile parses the supplied schema sources in sorted order without touching disk.
-func Compile(files map[string][]byte, _ *kblint.Set) (*Schema, error) {
+func Compile(files map[string][]byte, set *kblint.Set) (*Schema, error) {
 	cueNames, declared, err := readInputs(files)
 	if err != nil {
 		return nil, err
 	}
 
-	inst := build.NewContext().NewInstance("", nil)
+	inst, named := build.NewContext().NewInstance("", nil), ruleNames{set: set, places: nil}
 
 	for _, name := range cueNames {
 		file, parseErr := parser.ParseFile(name, files[name], parser.ParseComments)
 		if parseErr != nil {
 			return nil, fmt.Errorf("%w: parse %s: %w", ErrSchema, name, parseErr)
+		}
+
+		err = named.number(file)
+		if err != nil {
+			return nil, err
 		}
 
 		err = inst.AddSyntax(file)
@@ -64,7 +71,14 @@ func Compile(files map[string][]byte, _ *kblint.Set) (*Schema, error) {
 		return nil, fmt.Errorf("%w: build schema: %w", ErrSchema, err)
 	}
 
-	return buildSchema(ctx, root, declared)
+	schema, err := buildSchema(ctx, root, declared)
+	if err != nil {
+		return nil, err
+	}
+
+	schema.rules, err = named.find(schema)
+
+	return schema, err
 }
 
 func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
@@ -128,10 +142,8 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 		return nil, err
 	}
 
-	for _, name := range []string{"Index", "Standard"} {
-		if _, ok := pages[name]; !ok {
-			return nil, fmt.Errorf("%w: pages missing explicit entry %q", ErrSchema, name)
-		}
+	if _, ok := pages["Index"]; !ok {
+		return nil, fmt.Errorf("%w: pages missing explicit entry \"Index\"", ErrSchema)
 	}
 
 	records, err := extractMap(root, "records")
@@ -139,9 +151,16 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 		return nil, err
 	}
 
+	common := root.LookupPath(cue.ParsePath("#Common"))
+	record := root.LookupPath(cue.ParsePath("#Record"))
+
+	if !common.Exists() || !record.Exists() {
+		return nil, fmt.Errorf("%w: #Common or #Record is missing", ErrSchema)
+	}
+
 	return &Schema{
-		ctx: ctx, generic: generic, pages: pages, records: records,
-		recordFolders: slices.Sorted(maps.Keys(records)), declared: declared,
+		ctx: ctx, generic: generic, common: common, record: record, pages: pages, records: records,
+		recordFolders: slices.Sorted(maps.Keys(records)), declared: declared, rules: nil,
 	}, nil
 }
 

@@ -1,0 +1,13 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import RuleList from "../../../../components/RuleList.astro"
+import { list } from "../../../../records/rules"
+
+const { title, description, note, sections } = await list("design")
+---
+<StarlightPage frontmatter={{ type: "Rule List", title, description, header: { note }, tableOfContents: false }}>
+  <RuleList topics={sections} />
+</StarlightPage>

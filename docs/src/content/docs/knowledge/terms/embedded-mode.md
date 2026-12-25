@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The built-in services are SQLite, Temporal, and NATS. By default the database is in memory, so stopping the server erases it. [`afakt server start`](../../manual/reference/commands/afakt/afakt-server-start.1.md) lists the settings that keep it on disk. For workloads, afakt plans to run a [worker](worker.md) beside this server, with a supervisor for each workload, as the [deployment view](../engineering/architecture/07-deployment-view.md) shows.
+The built-in services are SQLite, Temporal, and NATS. By default, the database is on disk on a Mac. On Linux and Windows it's in memory, so stopping the server erases it. [`afakt server start`](../../manual/reference/commands/afakt/afakt-server-start.1.md) lists the settings that change this. For workloads, afakt plans to run a [worker](worker.md) beside this server, with a supervisor for each workload, as the [deployment view](../engineering/architecture/07-deployment-view.md) shows.

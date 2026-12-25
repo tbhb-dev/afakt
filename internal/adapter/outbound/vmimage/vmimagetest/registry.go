@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -33,9 +34,10 @@ type Registry struct {
 	server *httptest.Server
 
 	mu       sync.Mutex
-	content  map[string][]byte // By digest.
-	types    map[string]string // By digest.
-	tags     map[string]string // Repository and tag to digest.
+	content  map[string][]byte               // By digest.
+	types    map[string]string               // By digest.
+	tags     map[string]string               // Repository and tag to digest.
+	refer    map[string][]ocispec.Descriptor // By the digest that they refer to.
 	requests []string
 }
 
@@ -46,6 +48,7 @@ func New(tb testing.TB) *Registry {
 	var reg Registry
 
 	reg.content, reg.types, reg.tags = map[string][]byte{}, map[string]string{}, map[string]string{}
+	reg.refer = map[string][]ocispec.Descriptor{}
 	reg.server = httptest.NewTLSServer(&reg)
 	tb.Cleanup(reg.server.Close)
 
@@ -108,10 +111,27 @@ func (r *Registry) Manifest(
 	return r.Put(ocispec.MediaTypeImageManifest, encode(tb, manifest))
 }
 
+// Tagged describes the manifest that a tag names.
+func (r *Registry) Tagged(repository, tag string) ocispec.Descriptor {
+	r.mu.Lock()
+	id := r.tags[repository+":"+tag]
+	mediaType, content := r.types[id], r.content[id]
+	r.mu.Unlock()
+
+	return r.Put(mediaType, content)
+}
+
 // ServeHTTP answers the read half of the registry protocol.
 func (r *Registry) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 	repository, reference := path.Split(req.URL.Path)
 	repository = strings.TrimPrefix(repository, "/v2/")
+
+	if strings.HasSuffix(repository, "/referrers/") {
+		r.referrers(writer, req, reference)
+
+		return
+	}
+
 	repository, manifests := strings.CutSuffix(repository, "/manifests/")
 	repository = strings.TrimSuffix(repository, "/blobs/")
 
@@ -148,6 +168,42 @@ func (r *Registry) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 
 	// ServeContent answers range requests.
 	http.ServeContent(writer, req, "", time.Time{}, bytes.NewReader(content))
+}
+
+// referrers answers one page of the referrers of subject. Without any, it answers
+// as GitHub's registry always does, which doesn't know the request.
+func (r *Registry) referrers(writer http.ResponseWriter, req *http.Request, subject string) {
+	const pageSize = 10
+
+	r.mu.Lock()
+	left := r.refer[subject]
+	r.mu.Unlock()
+
+	start, _ := strconv.Atoi(req.URL.Query().Get("start"))
+	left = left[min(start, len(left)):]
+
+	if len(left) == 0 {
+		http.NotFound(writer, req)
+
+		return
+	}
+
+	if len(left) > pageSize {
+		left = left[:pageSize]
+		next := fmt.Sprintf("<%s?start=%d>; rel=\"next\"", req.URL.Path, start+pageSize)
+		writer.Header().Set("Link", next)
+	}
+
+	var index ocispec.Index
+
+	index.SchemaVersion, index.MediaType, index.Manifests = schema, ocispec.MediaTypeImageIndex, left
+
+	writer.Header().Set("Content-Type", ocispec.MediaTypeImageIndex)
+
+	data, err := json.Marshal(index)
+	if err == nil {
+		_, _ = writer.Write(data)
+	}
 }
 
 func encode(tb testing.TB, value any) []byte {

@@ -146,7 +146,7 @@ func TestServerStatus(t *testing.T) {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
 		requireOK(t, serve(t.Context(), log, cfg, nil, nil, nil,
-			new(secrets.Creator), new(httpapi.Requests)))
+			new(secrets.Creator), nil, new(httpapi.Requests)))
 
 		return
 	}
@@ -185,7 +185,7 @@ func TestStatusCount(t *testing.T) {
 	socket := filepath.Join(socketFolder(t), "server.sock")
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-	tcp := serveSecrets(t, log, addresses, socket, nil)
+	tcp := serveSecrets(t, log, addresses, socket, nil, nil)
 
 	status, body := caller(t, "tcp", tcp)("GET /api/v1/server", "")
 	if status != http.StatusForbidden || !strings.Contains(body, "not-allowed") {
@@ -256,7 +256,7 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	socket := filepath.Join(socketFolder(t), "server.sock")
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-	tcp := serveSecrets(t, log, addresses, socket, nil) // Its cleanup checks how the server ends.
+	tcp := serveSecrets(t, log, addresses, socket, nil, nil) // Its cleanup checks how the server ends.
 	finish := halfWebhook(t, tcp)
 
 	for range 2 {
@@ -298,7 +298,7 @@ func TestTry(t *testing.T) {
 
 	// Another server runs, a killed try left its folder, and a change is unfinished.
 	cfg.Server.Socket = filepath.Join(store, "server.sock")
-	serveSecrets(t, log, addresses, cfg.Server.Socket, nil)
+	serveSecrets(t, log, addresses, cfg.Server.Socket, nil, nil)
 	requireOK(t, os.MkdirAll(filepath.Join(folder, databaseFile), folderMode))
 
 	database, version := earlierDatabase(t, path)

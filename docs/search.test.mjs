@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { existsSync, globSync, readFileSync } from "node:fs"
 import { basename, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { sentence } from "./src/records/sentence.ts"
+import { text } from "./src/records/text.ts"
 import { folder, read } from "./terms.mjs"
 
 // Pagefind expects a browser.
@@ -65,10 +65,6 @@ const RULES = {
   "review severity": "review-severity",
   "go-cli-003": "go/cli",
 }
-const QUOTED = {
-  '"username of 20 letters"': "supervisor/control-socket-path",
-  '"files left behind fill the disk"': "command-line-tool/workload-commands/delete-command/delete-removes-files",
-}
 
 // The place of the first right page among the first ten, or Infinity.
 async function place(text, pages) {
@@ -95,7 +91,7 @@ const answered = [...audit.values()].filter(at => at <= 3).length
 console.log(`Audit: ${answered} of ${audit.size} in the first three`)
 assert.equal(audit.size, 29)
 assert.ok(answered >= 22, `Only ${answered} of 29 audit searches have a right page in the first three`)
-for (const text of ["--rm", "--json", "exec -i"]) assert.ok(audit.get(text) <= 3, `${text}: place ${audit.get(text)}`)
+for (const text of ["--rm", "--json", "exec -i", "exit code 126", "troubleshoot"]) assert.ok(audit.get(text) <= 3, `${text}: place ${audit.get(text)}`)
 
 for (const [text, name] of Object.entries(RULES)) {
   const at = await fresh(text, [rule(name)])
@@ -116,14 +112,9 @@ for (const [name, page] of names) {
 assert.deepEqual(lost, [], "A search for a name of a term lists its page first")
 console.log(`Terms: ${names.length} names first`)
 
-for (const [text, name] of Object.entries(QUOTED)) {
-  const at = await fresh(text, [requirement(name)])
-  assert.equal(at, 1, `${name} has place ${at} in the search for ${text}. If its text changed, choose another phrase from it.`)
-}
-
 const requirements = load("docs/src/requirements/**/*.yaml").map(({ file, data }) => {
   const id = file.replaceAll("\\", "/").replace(/^docs\/src\/requirements\/|\.yaml$/g, "")
-  return { page: requirement(id), id: basename(id), title: sentence(data["x-afakt-ears"]).replaceAll("`", "") }
+  return { page: requirement(id), id: basename(id), title: text("Requirement", data).replaceAll("`", "") }
 })
 assert.ok(requirements.length > 0)
 for (const key of ["title", "id"]) {

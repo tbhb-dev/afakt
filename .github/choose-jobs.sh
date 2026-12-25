@@ -140,14 +140,15 @@ needs() {
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
-      feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
+      feeds '//cmd/afakt + //cmd/afakt-server + //test/e2e/afakt:afakt_test + //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
         //internal/driver/macos/programs:programs_test +
-        //internal/driver/windows/programs:programs_test'
+        //internal/driver/windows/programs:programs_test +
+        //internal/driver/macos/... + //internal/driver/windows/...'
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)

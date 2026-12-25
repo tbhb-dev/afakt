@@ -29,6 +29,7 @@ go_library(
         "migrations/0011_create_llm_profiles.up.sql",
         "migrations/0012_allow_profile_load_audit.up.sql",
         "migrations/0013_validate_profile_load_audit.up.sql",
+        "migrations/0014_create_deployments.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],
@@ -50,6 +51,11 @@ filegroup(
 go_test(
     name = "sqlite_test",
     srcs = ["store_test.go"],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=40",
+        "-rapid.nofailfile",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":sqlite",

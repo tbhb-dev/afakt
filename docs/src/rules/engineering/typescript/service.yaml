@@ -4,7 +4,7 @@ title: TypeScript service
 description: Request-serving TypeScript runs as Cloudflare Workers with typed bindings and a checked deploy path.
 x-afakt-id: 01mamfr752fbrr2qe3wcb6zj07
 x-afakt-rules-status: approved
-x-afakt-scope: Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.yaml). This file has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app doesn't have server code of its own. The [web standard](../../../content/docs/knowledge/engineering/rules/web.md) covers how a server sends its assets.
+x-afakt-scope: Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.yaml). This file has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app doesn't have server code of its own. The [web standard](../web.yaml) covers how a server sends its assets.
 x-afakt-rules:
   typescript-service-001:
     level: must
@@ -58,7 +58,7 @@ x-afakt-rules:
   typescript-service-008:
     level: must
     rule: Authenticate each request that reads or writes protected data before the handler touches a binding, and answer a failed check with 401.
-    reason: An unauthenticated caller can't reach storage. See the [security standard](../../../content/docs/knowledge/engineering/rules/security.md).
+    reason: An unauthenticated caller can't reach storage. See the [security standard](../security.yaml).
     verification:
       - method: inspection
         shows: The credential check on each route to protected data comes before the first read or write through a binding, and a unit test with a missing or wrong credential gets 401.
@@ -90,3 +90,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Both the comments in `wrangler.jsonc` and the project's `README.md` name every secret binding of the Worker, and neither has the value of one.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../go/service.yaml
+    - ../security.yaml

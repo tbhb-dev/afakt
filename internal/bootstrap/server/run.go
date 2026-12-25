@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -69,14 +70,7 @@ func runLocked(
 		return err
 	}
 
-	var store postgres.Store
-
-	if cfg.PostgresURL != "" {
-		store, err = postgres.Connect(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
-	} else {
-		store, err = openStore(ctx, cfg.Folders.Store)
-	}
-
+	store, err := connectStore(ctx, cfg)
 	if err != nil {
 		// A stop while waiting for the database is a clean one.
 		if ctx.Err() != nil {
@@ -94,10 +88,12 @@ func runLocked(
 	}
 
 	creator := secrets.NewCreator(service, providers, signInHomes(ctx, log, cfg))
+	// The API and the gateway share it, and so the values that it has in memory.
+	profiles := llmprofiles.New(store, store, service)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service, creator, nil)
+		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -106,8 +102,8 @@ func runLocked(
 	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
 	defer stopWatch()
 
-	gateway := newGateway(log, store, service, dial, roots)
-	err = runServer(serveCtx, log, cfg, store, secret, service, creator, gateway)
+	gateway := newGateway(log, profiles, dial, roots)
+	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway)
 
 	return errors.Join(err, lockErr())
 }
@@ -139,6 +135,7 @@ func runServer(
 	secret []byte,
 	service *secrets.Service,
 	creator *secrets.Creator,
+	profiles *llmprofiles.Service,
 	gateway *llmgateway.Gateway,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
@@ -161,7 +158,7 @@ func runServer(
 
 	requests := new(httpapi.Requests)
 	stopModels := startModels(ctx, log, cfg, gateway, requests)
-	err = serve(ctx, log, cfg, checks, secret, service, creator, requests)
+	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
@@ -178,8 +175,8 @@ func runServer(
 	return nil
 }
 
-// serve ends when ctx does. After SIGHUP, it ends at the first moment without a
-// request.
+// serve adds no routes for LLM profiles if profiles is nil. It ends when ctx does.
+// After SIGHUP, it ends at the first moment without a request.
 func serve(
 	ctx context.Context,
 	log *slog.Logger,
@@ -188,6 +185,7 @@ func serve(
 	secret []byte,
 	service *secrets.Service,
 	creator *secrets.Creator,
+	profiles *llmprofiles.Service,
 	requests *httpapi.Requests,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -217,6 +215,13 @@ func serve(
 		return err //nolint:wrapcheck // Has what failed.
 	}
 
+	if profiles != nil {
+		err = httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid())
+		if err != nil {
+			return err //nolint:wrapcheck // As above.
+		}
+	}
+
 	// The status route has its own mux, because its requests don't count.
 	status, routes := http.NewServeMux(), http.NewServeMux()
 	httpapi.RegisterStatus(status, log, cfg.Version, requests, os.Geteuid())
@@ -228,7 +233,7 @@ func serve(
 	endpoints := []endpoint{{"tcp", address, routes}}
 
 	if cfg.Server.Socket != "" {
-		err = prepareFolder(cfg)
+		err = prepareSocketFolder(ctx, log, cfg)
 		if err != nil {
 			return err
 		}

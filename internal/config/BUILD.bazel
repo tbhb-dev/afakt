@@ -15,14 +15,14 @@ go_library(
         "folders.go",
         "folders_darwin.go",
         "folders_linux.go",
-        "folders_other.go",
-        "folders_unix.go",
         "folders_windows.go",
         "repository.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/config",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/driver/folders",
+        "//internal/driver/folders/host",
         "//vendor/github.com/pelletier/go-toml/v2:go-toml",
     ] + select({
         "@rules_go//go/platform:windows": [
@@ -36,16 +36,15 @@ go_test(
     name = "config_test",
     srcs = [
         "config_darwin_test.go",
-        "config_linux_test.go",
         "config_test.go",
-        "config_windows_test.go",
         "folders_linux_test.go",
-        "folders_unix_test.go",
         "folders_windows_test.go",
     ],
     embed = [":config"],
     visibility = ["//:__pkg__"],
-    deps = select({
+    deps = [
+        "//internal/driver/folders",
+    ] + select({
         "@rules_go//go/platform:windows": [
             "//vendor/golang.org/x/sys/windows",
         ],

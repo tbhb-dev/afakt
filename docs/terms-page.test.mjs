@@ -82,6 +82,8 @@ try {
   })
   assert.equal(search[0], "/knowledge/terms/spiffe-verifiable-identity-document/")
   assert.ok(!search.includes("/knowledge/terms/") && !search.includes("/knowledge/terms/svid/"))
+  // Starlight sets up Pagefind when the page goes idle. Opening search before then can leave the dialog empty.
+  await page.locator("#starlight__search .pagefind-ui__search-input").waitFor({ state: "attached" })
   await page.keyboard.press("Control+k")
   await page.locator(".pagefind-ui__search-input").fill("SVID")
   const result = page.locator(".pagefind-ui__result").first().locator(".pagefind-ui__result-title a").first()
@@ -93,6 +95,7 @@ try {
 
   // One session with several searches. Starlight's own ranking numbers would put a requirement first for --rm.
   await page.goto(base)
+  await page.locator("#starlight__search .pagefind-ui__search-input").waitFor({ state: "attached" })
   await page.keyboard.press("Control+k")
   const requirement = "/knowledge/engineering/requirements/command-line-tool/workload-commands/exec-command/exec-lost-output/"
   for (const [text, href, section] of [
@@ -111,6 +114,11 @@ try {
     const fields = (await first.locator(".pagefind-ui__result-tag:visible").allTextContents()).map(field => field.trim())
     assert.equal(fields.length, 1, `${text}: ${fields}`)
     assert.ok(fields[0].startsWith(`Section: ${section}`), `${text}: ${fields}`)
+    if (text === "park") {
+      const [title, excerpt] = await first.evaluate(node => [".pagefind-ui__result-title", ".pagefind-ui__result-inner > .pagefind-ui__result-excerpt"]
+        .map(part => getComputedStyle(node.querySelector(part))).map(style => [style.backgroundColor, style.paddingInlineStart]))
+      assert.deepEqual(excerpt, title, "An excerpt below the title is part of the card")
+    }
     console.log(`Site search ${text}: ${href}, ${fields[0]}`)
   }
   await page.goto(base)

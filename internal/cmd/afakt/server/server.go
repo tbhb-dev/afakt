@@ -14,9 +14,9 @@ import (
 
 // NewCmdServer registers the server commands.
 func NewCmdServer(deps factory.Factory) *cobra.Command {
-	cmd := start.NewCmdStart(deps, deps.ServerRun, deps.ServerTry)
+	cmd := start.NewCmdStart(deps)
 	cmd.Use = "server"
-	cmd.AddCommand(start.NewCmdStart(deps, deps.ServerRun, deps.ServerTry))
+	cmd.AddCommand(start.NewCmdStart(deps))
 	cmd.AddCommand(healthcheck.NewCmdHealthcheck(deps, healthcheck.Run))
 
 	return cmd

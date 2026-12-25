@@ -4,7 +4,7 @@
 // Package host picks this system's service manager.
 package host
 
-import "go.tbhb.dev/afakt/internal/driver/service"
+import "go.tbhb.dev/afakt/internal/driver/macos/service"
 
 // New returns this system's driver.
-func New() service.Unsupported { return service.Unsupported{} }
+func New() service.Driver { return service.New() }

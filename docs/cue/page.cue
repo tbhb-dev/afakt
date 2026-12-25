@@ -21,4 +21,7 @@ basePage: {
 }
 
 generic: basePage & {frontmatter: {type: !="Rules", status!: string}}
+
+// A top-level key of a page or record can name a rule with @rule. A finding has that rule if the value
+// is allowed, but isn't the one that follows from the other values.
 pages: [string]: basePage

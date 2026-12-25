@@ -4,7 +4,7 @@ title: TypeScript performance
 description: Byte budgets for TypeScript bundles, which authors measure on production builds and change only with evidence.
 x-afakt-id: 01mamfr74nfprtqrk4kj1kxfx7
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every TypeScript or web project in this repository. It covers the size of browser and Worker bundles, and the cost of checking it. The [web standard](../../../content/docs/knowledge/engineering/rules/web.md) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This file says how authors measure and change those budgets and any new ones. The [guide](../../../content/docs/knowledge/engineering/guides/typescript-performance.md) has the table of budgets for browser builds and Worker bundles.
+x-afakt-scope: This standard applies to every TypeScript or web project in this repository. It covers the size of browser and Worker bundles, and the cost of checking it. The [web standard](../web.yaml) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This file says how authors measure and change those budgets and any new ones. The [guide](../../../content/docs/knowledge/engineering/guides/typescript-performance.md) has the table of budgets for browser builds and Worker bundles.
 x-afakt-rules:
   typescript-performance-001:
     level: must
@@ -72,3 +72,10 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../../content/docs/knowledge/engineering/guides/typescript-performance.md
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../web.yaml
+    - service.yaml
+    - ../go/performance.yaml
+    - ../efficiency.yaml

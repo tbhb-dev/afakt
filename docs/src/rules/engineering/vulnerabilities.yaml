@@ -1,0 +1,78 @@
+---
+type: Rules
+title: Known vulnerabilities
+description: Deadlines for fixing known vulnerabilities, and what to do without a fix.
+x-afakt-id: 01mamffkd0e1yvjjm74k4y7t5m
+x-afakt-rules-status: draft
+x-afakt-scope: This standard applies to all software that afakt runs or builds with. That includes indirect dependencies, the system packages and kernel of the guest images, toolchains, CI actions, and afakt's own code. A finding is one vulnerability in one component. OSV lists its other names as `aliases`, and they all count as the same finding. The [table of deadlines](../../content/docs/knowledge/engineering/guides/vulnerabilities.md#deadlines), with the terms below it, sets the time limit for each case. It's for the operator's own use, and isn't a promise to anyone else.
+x-afakt-rules:
+  vulnerabilities-001:
+    level: must
+    rule: Scan everything in scope at least once a day.
+    reason: A finding can leave one day to act.
+    verification:
+      - method: inspection
+        shows: Together, the scan jobs look at each kind of component in the scope, such as the guest's kernel and system packages, and the last successful run is less than 24 hours old.
+  vulnerabilities-002:
+    level: must
+    rule: Open one issue for each finding, with its case, the evidence, and the due date.
+    reason: The next person can check the decision without repeating the work.
+    verification:
+      - method: inspection
+        shows: The findings of the last scan and the open issues match one to one, and each issue has its row in the [table of deadlines](../../content/docs/knowledge/engineering/guides/vulnerabilities.md#deadlines), what supports that choice, and a date.
+  vulnerabilities-003:
+    level: must
+    rule: Fix the finding by its deadline in each place that has the component.
+    reason: A merged update doesn't help a guest image that still has the old package.
+    verification:
+      - method: inspection
+        shows: On the due date, the lock file, package list, or image of every place with the component contains a version without the flaw.
+  vulnerabilities-004:
+    level: must
+    rule: Without a fix, block the input, turn the part off, patch the vendored copy, or replace the component by the same deadline.
+    reason: An attacker doesn't wait for the release.
+    verification:
+      - method: inspection
+        shows: If no fixed version exists, the issue links a merged change that does one of the four, and it merged no later than the due date.
+  vulnerabilities-005:
+    level: must
+    rule: Only the operator accepts a risk. Record the reason and an end date under Exceptions.
+    reason: The operator bears the loss.
+    verification:
+      - method: inspection
+        shows: Each accepted risk is an entry in `x-afakt-exceptions` with a reason and an end date, and the reviewer has seen that the operator approved it.
+  vulnerabilities-006:
+    level: must
+    rule: Fail a pull request only for a vulnerability that it brings in.
+    reason: A new advisory would otherwise stop work that has nothing to do with it.
+    verification:
+      - method: inspection
+        shows: The scan compares the change with its base, so a flaw that's on `main` already can't stop the merge.
+  vulnerabilities-007:
+    level: must
+    rule: Don't publish a release with an overdue finding.
+    reason: A release puts the flaw on more machines.
+    verification:
+      - method: inspection
+        shows: On the day of publication, every open issue for a finding is due on that day or later or has an accepted risk whose end date hasn't passed.
+  vulnerabilities-008:
+    level: must
+    rule: If attackers already use the flaw and afakt ran the code, look for signs of an attack before replacing it, and write down what you checked.
+    reason: A patch doesn't undo what an attacker did.
+    verification:
+      - method: inspection
+        shows: For a flaw in the catalog of exploited ones that afakt ran, a comment in the issue lists the logs and files that someone searched, and it's older than the replacement.
+  vulnerabilities-009:
+    level: must
+    rule: Quiet a scan only through an entry for that one finding. Give it a reason and an end date.
+    reason: Code that nothing calls today can get a caller.
+    verification:
+      - method: inspection
+        shows: An entry that turns off an alert covers one advisory, and beside it are the reason and the date on which it ends.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/vulnerabilities.md
+  see-also:
+    - dependencies.yaml
+    - security.yaml
+    - https://baseline.openssf.org/versions/2026-08-28

@@ -30,6 +30,20 @@ func TestStore(t *testing.T) {
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
+
+	other := openStore(t, filepath.Join(t.TempDir(), "other.db"))
+	storetest.Deployment(t, store, openStore(t, path), other, database)
+}
+
+func TestProperties(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(
+		t.TempDir(),
+		"store.db",
+	) + "?_pragma=busy_timeout(5000)&_pragma=synchronous(0)"
+	database := storetest.OpenSQL(t, "sqlite", path)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database, false)
 }
 
 //nolint:ireturn // The contract takes the port.

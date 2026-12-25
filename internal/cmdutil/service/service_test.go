@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -49,7 +51,7 @@ func start(t *testing.T, env map[string]string, err error, args ...string) resul
 	run := func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got.cfg = cfg
 
-		return err
+		return errors.Join(err, cfg.Server.Validate())
 	}
 
 	// Unlike the other one, it leaves no configuration.
@@ -88,6 +90,35 @@ func TestTry(t *testing.T) {
 	if start(t, nil, nil, "--try").cfg.Port != 0 ||
 		start(t, nil, nil, "--try=false").cfg.Port == 0 {
 		t.Error("--try doesn't choose between the two")
+	}
+}
+
+// The server refuses the address in the file, but only after it has read the rest.
+func TestFile(t *testing.T) {
+	t.Parallel()
+
+	const content = "port=40\nnats_url='nats://file'\nserver.api_address='::'"
+
+	file := filepath.Join(t.TempDir(), "config.toml")
+
+	err := os.WriteFile(file, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	env := map[string]string{"AFAKT_CONFIG": file}
+
+	got := start(t, env, nil)
+	if got.cfg.Port != 40 || got.cfg.NATSURL != "nats://file" || got.status != 1 ||
+		!strings.HasPrefix(got.stderr, "error: failure: unauthenticated-bind:") {
+		t.Errorf("with a file: %+v", got)
+	}
+
+	env["AFAKT_SERVER_PORT"] = "41"
+
+	got = start(t, env, nil, "--nats-url=nats://option")
+	if got.cfg.Port != 41 || got.cfg.NATSURL != "nats://option" {
+		t.Errorf("with more than a file: %+v", got)
 	}
 }
 

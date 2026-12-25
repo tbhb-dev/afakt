@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 var (
@@ -42,14 +43,29 @@ func TestSafeFlagErrorKeepsImageDigests(t *testing.T) {
 
 const (
 	homeEnv      = "HOME"
-	configHome   = "XDG_CONFIG_HOME"
-	configDirs   = "XDG_CONFIG_DIRS"
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
+	relativeDir  = "relative"
 	enabled      = "true"
 	disabled     = "false"
 )
+
+// resolver stands in for a system's driver.
+type resolver struct {
+	folders.Resolver
+
+	files    []string
+	err      error
+	relative bool
+}
+
+func (r resolver) HostConfigFiles(folders.Lookup) ([]string, error) { return r.files, r.err }
+func (r resolver) AllowRelativeAssets() bool                        { return r.relative }
+
+func loader(files []string, err error, relative bool) config.Loader {
+	return config.Loader{Folders: resolver{nil, files, err, relative}}
+}
 
 func TestLoadFlags(t *testing.T) {
 	t.Parallel()
@@ -237,24 +253,19 @@ func TestLoadFlagsCredentials(t *testing.T) {
 	}
 }
 
-func testLoadFlagsUserConfig(t *testing.T, root, dir string) {
-	t.Helper()
+func TestLoadFlagsUserConfig(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
 
-	err := os.MkdirAll(dir, 0o700)
+	path := filepath.Join(root, "config.toml")
+
+	err := os.WriteFile(path, []byte("port=42"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = os.WriteFile(filepath.Join(dir, "config.toml"), []byte("port=42"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	env := map[string]string{
-		configHome: root,
-		configDirs: filepath.Join(root, "system"),
-		homeEnv:    root,
-	}
+	working, broken := loader([]string{path}, nil, false), loader(nil, os.ErrPermission, false)
+	env := map[string]string{}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
 
@@ -273,7 +284,13 @@ func testLoadFlagsUserConfig(t *testing.T, root, dir string) {
 	} {
 		env["AFAKT_NO_USER_CONFIG"] = test.envValue
 
-		got, err := config.LoadFlags(test.changed, lookup, 8080, io.Discard)
+		// Only a load that reads the host's files needs to find them.
+		_, err := broken.LoadFlags(test.changed, lookup, 8080)
+		if errors.Is(err, os.ErrPermission) != (test.want == 42) {
+			t.Errorf("env %s, flags %v, no folder: %v", test.envValue, test.changed, err)
+		}
+
+		got, err := working.LoadFlags(test.changed, lookup, 8080)
 		if err != nil || got.Port != test.want {
 			t.Errorf(
 				"env %s, flags %v: got %d, %v; want %d",
@@ -323,11 +340,9 @@ func TestLoadFlagsAddresses(t *testing.T) {
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
-	env := map[string]string{
-		configDirs: filepath.Join(root, "system"),
-		configHome: filepath.Join(root, "user"),
-		homeEnv:    root,
-	}
+	system, user := filepath.Join(root, "system.toml"), filepath.Join(root, "user.toml")
+	layers := loader([]string{system, user}, nil, false)
+	env := map[string]string{}
 	lookup := func(name string) (string, bool) {
 		value, found := env[name]
 
@@ -351,15 +366,17 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	for index, name := range append(hostFiles(t, write, env),
+	for index, name := range []string{
+		"system.toml",
+		"user.toml",
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
-	) {
+	} {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 
-		got, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
+		got, err := layers.LoadFlags(nil, lookup, 8080)
 		if err != nil || int(got.Port) != want {
 			t.Fatalf("%s: got %v, %v", name, got, err)
 		}
@@ -367,27 +384,73 @@ func TestFileLayers(t *testing.T) {
 
 	write(".afakt/config.toml", "[server]\napi_address='100.64.0.1'")
 
-	_, loadErr := config.LoadFlags(nil, lookup, 8080, io.Discard)
+	_, loadErr := layers.LoadFlags(nil, lookup, 8080)
 	if loadErr == nil {
 		t.Fatal("accepted server settings from committed config")
 	}
 
 	env[configEnv] = filepath.Join(root, "missing.toml")
 
-	_, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
+	_, err := layers.LoadFlags(nil, lookup, 8080)
 	if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), env[configEnv]) {
 		t.Fatalf("missing replacement: %v", err)
+	}
+}
+
+func TestAssetsSetting(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+
+	err := errors.Join(os.Mkdir(".git", 0o700), os.Mkdir(".afakt", 0o700))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, committed := filepath.Join(root, "host.toml"), filepath.Join(".afakt", "config.toml")
+	lookup := func(string) (string, bool) { return "", false }
+
+	for _, test := range []struct {
+		file, assets string
+		relative     bool
+		want         string
+	}{
+		{host, relativeDir, true, relativeDir},
+		{host, relativeDir, false, ""},
+		{host, root, true, root},
+		{host, root, false, root},
+		{committed, root, true, ""},
+		{committed, root, false, ""},
+	} {
+		err := os.WriteFile(test.file, []byte("[storage]\nassets='"+test.assets+"'"), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := loader([]string{host}, nil, test.relative).LoadFlags(nil, lookup, 8080)
+		if errors.Is(err, os.ErrInvalid) != (test.want == "") || got.Folders.Assets != test.want {
+			t.Errorf("%+v: got %q, %v", test, got.Folders.Assets, err)
+		}
 	}
 }
 
 func TestServerSocket(t *testing.T) {
 	t.Parallel()
 
+	const name = "/server.sock"
+
 	var folders config.Folders
 
-	path, err := folders.ServerSocket()
-	if path != "" || !errors.Is(err, os.ErrInvalid) {
-		t.Errorf("no folder: %q, %v", path, err)
+	// The longest path has 103 bytes on a Mac, and 107 on Linux and Windows.
+	fits := "/" + strings.Repeat("r", 102-len(name))
+	for runtime, want := range map[string]string{
+		"": "", "/home/run": "/home/run" + name, fits: fits + name, fits + "12345": "",
+	} {
+		folders.Runtime = runtime
+
+		path, err := folders.ServerSocket()
+		if path != filepath.FromSlash(want) || errors.Is(err, os.ErrInvalid) != (want == "") {
+			t.Errorf("%q: got %q, %v, want %q", runtime, path, err, want)
+		}
 	}
 }
 
@@ -395,7 +458,8 @@ func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "config.toml")
-	socket := filepath.Join(root, "api.sock")
+	// Nothing opens the socket. A path in root could be too long for one.
+	socket := filepath.VolumeName(root) + string(filepath.Separator) + "api.sock"
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
 			return path, true

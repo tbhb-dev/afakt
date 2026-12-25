@@ -29,6 +29,12 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestSlowStartKeepsLog"
     shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestFailedSignIn"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestFailedContainer"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestRefusedCertificates"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
@@ -37,7 +43,11 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [launchLimit, removeFiles, unasked, endReason]
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
-    names: [refused]
+    names: [prepare, refused]
+  - file: internal/guest/rpc/session.go
+    names: [operationTimeout]
+  - file: internal/adapter/supervisor/guest.go
+    names: [signInLimit, containerLimit, attempted]
   - file: internal/adapter/outbound/vmprovider/launch.go
     names: [failed, keepLog]
 ---
@@ -48,7 +58,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
-The guest has 60 seconds to connect to its supervisor, and `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload.
+The guest has 60 seconds to connect to its supervisor, and `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload. After it has connected, it has 1 second to set its clock.
 
 ## Effect
 
@@ -56,7 +66,9 @@ The workload doesn't start. Severity is 2 because the workload needs to start ag
 
 ## Cause
 
-A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), or a guest that hangs while starting. Nobody has measured a busy Mac, so probability is a guess. Stand-in tests exercise the guest connection timeout, and a test supplies a failed launch to `run` and checks the returned status.
+A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), or a guest that hangs while starting. Probability is a guess, because nobody has measured a busy Mac. Stand-in tests exercise the guest connection timeout, and a test supplies a failed launch to `run` and checks the returned status.
+
+A guest can also be late with its clock. At `34fcbfc18`, a stand-in that took 1.5 seconds failed the start. That's rare. Real guests took 1 to 3 milliseconds, on a Mac that was busy with other programs.
 
 ## Prevention
 
@@ -73,6 +85,7 @@ None.
 | `the VM failed` | macOS reported an error, as it does when something kills the virtual machine's process |
 | `the guest didn't connect within 1m0s` | The guest hangs while it starts. A guest whose kernel panics looks the same, because its virtual machine keeps running |
 | `the guest closed its connection` | The guest connected, and closed the connection before the workload was ready |
+| `read length: i/o deadline reached` | The guest connected, and then didn't set its clock within a second. The computer is probably busy, or paused the guest |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
 If something kills the supervisor, nobody can write a reason. The error then says `stopped while booting` and suggests two possible causes: the image, or the workspace disk.
@@ -84,6 +97,18 @@ If something kills the supervisor, nobody can write a reason. The error then say
 It stops the virtual machine and deletes its folder. It saves the supervisor's log as `ID.failed.log` in the folder for logs, and keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. The guest's console output isn't recorded, so if the guest hangs, the log may not say why. A Ctrl-C deletes the log too.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
+
+The [new kind of connection](guest-connection-breaks.md), which no command uses yet, starts with a sign-in. Its limits and reasons are different.
+
+- **For the sign-in,** the guest has a minute, and tries again every 100 milliseconds. A lost or late attempt doesn't stop the next one. But the first refused certificate or broken rule ends the start.
+- **For the clock and the container,** it has 20 seconds together. If it's late with the clock, the supervisor sends the newer time. If time runs out while the main process starts, that process may have done some of its work already.
+
+| Reason | What happened |
+| --- | --- |
+| `no sign-in from the guest within a minute` | The guest never finished a sign-in. The error has the reason of the last attempt |
+| `the guest and its supervisor refused each other's certificates` | The guest's certificates are from another boot, or its program doesn't belong to this afakt. A wrong clock [isn't the reason](guest-clock-wrong.md) |
+| `the VM ended before its guest signed in` | The guest switched the virtual machine off, or something ended it |
+| `the guest's clock isn't set`, or `container did not start` | The guest signed in, and then failed, took too long, or lost its connection |
 
 ### What to do
 

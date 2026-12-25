@@ -28,7 +28,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -43,6 +42,26 @@ const (
 	modelMessage = "POST /v1/messages?beta=true HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
 		"Content-Length: 2\r\nAuthorization: Bearer placeholder\r\nAnthropic-Beta: oauth-2025-04-20\r\n\r\n{}"
 )
+
+// saveMargin is far more than what doesn't wait for a save needs to end before it.
+const saveMargin = 200 * time.Millisecond
+
+// saveBesideLoad starts to save a second secret. It ends the save once the server also has
+// a model request, whose answer comes before the end if it doesn't wait for the save.
+func saveBesideLoad(send func(target, body string) (int, string), slow slowStore) {
+	go send(createRoute, strings.Replace(signIn(), "claude", "other", 1))
+
+	<-slow.started
+
+	go func() {
+		for status := ""; !strings.Contains(status, `"requests":2,`); {
+			_, status = send("GET /api/v1/server", "")
+		}
+
+		<-time.After(saveMargin)
+		close(slow.end)
+	}()
+}
 
 // waitGone waits until the socket is gone, and expects this many saved values then.
 func waitGone(t *testing.T, socket string, values port.SecretValueStore, count int) {
@@ -168,7 +187,8 @@ func createProfile(t *testing.T, folder string, values port.SecretValueStore) {
 	store, err := openStore(t.Context(), folder)
 	requireOK(t, err)
 
-	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), defaultDeployment)
+	deployment := deploymentOf(t, store)
+	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
 	_, err = llmprofiles.New(store, store, service).Create(t.Context(), defaultProject,
 		"claude-code", "try", createSecrets(t, service, "model")["model"])
 	requireOK(t, errors.Join(err, store.Close()))
@@ -180,7 +200,7 @@ func TestModelRequests(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	link, kept := filepath.Join(state, "link.sock"), filepath.Join(state, "kept")
 	createProfile(t, state, values.Fake)
 
@@ -214,18 +234,18 @@ func TestModelRequests(t *testing.T) {
 	_, cutErr := io.ReadAll(cut)
 
 	waitGone(t, link, values, 1)
+	close(values.end)
 
-	<-stopped //nolint:errcheck // The save outlasts the time for requests, as in TestStopWaitsForSave.
+	<-stopped //nolint:errcheck // TestStopWaitsForSave checks it.
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
 
-	slow := slowStore{values.Fake, make(chan struct{})}
+	slow := newSlowStore(values.Fake)
 	send, stop = startSignIns(t, &logs, state, slow, func(string) {}, dial, roots)
 
-	go send(createRoute, strings.Replace(signIn(), "claude", "other", 1))
+	saveBesideLoad(send, slow)
 
-	<-slow.started
 	// Both use one secrets service, so the first load waits for the save.
 	finish(t, next, ask(http.StatusOK, "one "))
 
@@ -257,11 +277,11 @@ func TestModelRequestsCount(t *testing.T) {
 	defer func() { requireOK(t, store.Close()) }()
 
 	next, dial, roots := standIn(t)
-	service := secrets.New(store, values, store, &fakeLock{nil}, log, defaultDeployment)
+	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
-	gateway := newGateway(log, store, service, dial, roots)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots)
 	defer startModels(t.Context(), log, cfg, gateway, &requests)()
 
 	ask := supervisor(t, cfg.Folders.Link)
@@ -287,7 +307,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	var request secrets.NewSecret
 
-	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	ctx, log, link := t.Context(), slog.Default(), filepath.Join(state, "link.sock")
 	store, err := openStore(ctx, state)
 	requireOK(t, err)
@@ -302,11 +322,11 @@ func TestFailureDuringSave(t *testing.T) {
 		return
 	}
 
-	service := secrets.New(store, values, store, &fakeLock{nil}, log, defaultDeployment)
+	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	creator := secrets.NewCreator(service, claude, signInHomes(ctx, log, cfg))
-	gateway := newGateway(log, store, service, dialPublic, nil)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), dialPublic, nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
@@ -317,14 +337,14 @@ func TestFailureDuringSave(t *testing.T) {
 
 	<-values.started
 
-	go func() { done <- runServer(ctx, log, cfg, store, nil, service, creator, gateway) }()
+	go func() { done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
 	requireOK(t, err)
 	waitGone(t, link, values, 0)
 
-	err = <-done
+	err = values.endSave(t, time.After(saveMargin), done)
 	if err == nil || !strings.Contains(err.Error(), "a program answers") {
 		t.Errorf("a taken socket: %v", err)
 	}
@@ -357,7 +377,7 @@ func TestNoModels(t *testing.T) {
 		cfg.Folders.Link = test.link
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway := newGateway(log, sqlite.Store{}, nil, dialPublic, nil)
+		gateway := newGateway(log, nil, dialPublic, nil)
 		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests))
 
 		_, err := os.Lstat(test.link)

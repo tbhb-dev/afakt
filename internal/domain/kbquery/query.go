@@ -17,7 +17,8 @@ import (
 // Input holds the files to search and the filters they have to match.
 type Input struct {
 	Corpus  *kb.Corpus
-	Filters []string // Each is NAME:VALUE.
+	Filters []string              // Each is NAME:VALUE.
+	Texts   map[string][]kb.Piece // By type. A text stands in for a missing title or description.
 }
 
 // Result describes a file that matches every filter.
@@ -28,7 +29,7 @@ type Answer struct {
 	Results    []Result // In the order of their paths.
 	Read       int      // Without the unreadable files.
 	Unreadable []string // Paths of files that no filter can match.
-	Unmatched  []string // If there are no results: the filters that match no file even alone.
+	Unmatched  []string // If there are no results: the filters that match no file even alone, each once.
 }
 
 // UsageError reports a filter that can't be used.
@@ -90,7 +91,7 @@ func Run(input Input) (Answer, error) {
 		answer.Read++
 
 		if matchesAll(page, filters, found) {
-			answer.Results = append(answer.Results, result(page))
+			answer.Results = append(answer.Results, result(page, input.Texts[page.Type()]))
 		}
 	}
 
@@ -154,7 +155,7 @@ func unmatched(filters []filter, found []bool) []string {
 	var texts []string
 
 	for i, filter := range filters {
-		if !found[i] {
+		if !found[i] && !slices.Contains(texts, filter.text) {
 			texts = append(texts, filter.text)
 		}
 	}
@@ -162,12 +163,19 @@ func unmatched(filters []filter, found []bool) []string {
 	return texts
 }
 
-func result(page *kb.Page) Result {
+func result(page *kb.Page, pieces []kb.Piece) Result {
+	text := page.Text(pieces)
+
+	description := page.Description()
+	if page.Title() != "" {
+		description = cmp.Or(description, text)
+	}
+
 	return Result{
 		ID:          page.ID(),
 		Path:        page.Path,
 		Type:        page.Type(),
-		Title:       cmp.Or(page.Title(), page.Path),
-		Description: page.Description(),
+		Title:       cmp.Or(page.Title(), text, page.Path),
+		Description: description,
 	}
 }

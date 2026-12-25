@@ -62,6 +62,15 @@ linters:
       forbid:
         - pattern: "^time\\.Now$"
           msg: "Pass the clock into domain code"
+        - pattern: '^http\.(Client|Transport|DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$'
+          pkg: '^net/http$'
+          msg: "use faults.NewHTTPClient inside faults.Call or faults.Retry"
+        - pattern: '^net\.(Dialer|Dial|DialTimeout|DialTCP|DialUDP|DialUnix|DialIP)$'
+          pkg: '^net$'
+          msg: "make the connection inside faults.Call or faults.Retry"
+        - pattern: '^tls\.(Dialer|Dial|DialWithDialer)$'
+          pkg: '^crypto/tls$'
+          msg: "make the connection inside faults.Call or faults.Retry"
     depguard:
       rules:
         "domain":
@@ -140,6 +149,10 @@ linters:
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
+      # Tests can connect as they like, and the guest never reports faults.
+      - path: '(_test\.go$|(^|/)vmimagetest/|(^|/)internal/guest/)'
+        linters: [forbidigo]
+        text: 'inside faults\.Call'
       # Exceptions to "crypto building blocks", one entry per package.
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
@@ -159,6 +172,10 @@ linters:
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: passes the Ed25519 signing key to releaselist for TUF metadata
       - path: '(^|/)internal/cmd/release-list/release-list/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the keys of a test's own list, which releaselist signs
+      - path: '(^|/)internal/adapter/outbound/releasetest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: generates and passes Ed25519 keys to releaselist for TUF root metadata

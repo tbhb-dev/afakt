@@ -11,8 +11,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 )
 
-// NewCmdStart resolves explicit flags before running the server.
-func NewCmdStart(deps factory.Factory, run, try service.Runner) *cobra.Command {
-	return service.NewCmdStart("start", service.Server,
-		service.ConfiguredServer(deps.Version, deps.Streams, run, try))
+// NewCmdStart checks the options and passes them on to the server's program.
+func NewCmdStart(deps factory.Factory) *cobra.Command {
+	return service.NewCmdStart("start", service.Server, deps.StartServer)
 }

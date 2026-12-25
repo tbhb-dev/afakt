@@ -6,12 +6,13 @@
 # gazelle:exclude src/design-tabs.ts
 # gazelle:exclude src/pages
 # gazelle:exclude src/records
+# gazelle:exclude src/start.ts
 # gazelle:exclude src/terms
 
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
 repo_files()
@@ -19,7 +20,11 @@ repo_files()
 tree_check_test(
     name = "kb_check_test",
     size = "small",
-    srcs = [":repo_files"],
+    srcs = [
+        ":repo_files",
+        ":schema",
+        ":shared_cue_schema",
+    ],
     min_files = 1,
     output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]* pages?\. Skipped base checks\.$",
     tool = "//cmd/af",
@@ -30,6 +35,27 @@ tree_check_test(
         "--all",
         "--root",
         ".",
+    ],
+)
+
+tree_check_test(
+    name = "kb_query_test",
+    size = "small",
+    srcs = [
+        ":repo_files",
+        ":schema",
+        ":shared_cue_schema",
+    ],
+    min_files = 1,
+    output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
+    tool = "//cmd/af",
+    tool_args = [
+        "kb",
+        "query",
+        "--plain",
+        "--root",
+        ".",
+        "type:Policy",
     ],
 )
 
@@ -46,8 +72,6 @@ genrule(
 
 SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
     "//docs/src/content/docs/knowledge/engineering/architecture:sidebar_configs",
-    "//docs/src/content/docs/knowledge/design/rules:sidebar_configs",
-    "//docs/src/content/docs/knowledge/engineering/rules:sidebar_configs",
     "//docs/src/content/docs/knowledge/design:sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
 ]
@@ -58,12 +82,11 @@ SITE = glob(
 ) + SIDEBAR_CONFIGS + [
     "astro.config.mjs",
     "package.json",
+    "public/_headers",
     "public/favicon.svg",
     "tsconfig.json",
     ":schema",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
-    "//docs/src/content/docs/knowledge/design/rules:pages",
-    "//docs/src/content/docs/knowledge/engineering/rules:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
@@ -125,8 +148,6 @@ PAGES = glob(
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
-    "//docs/src/content/docs/knowledge/design/rules:pages",
-    "//docs/src/content/docs/knowledge/engineering/rules:pages",
 ]
 
 RECORDS = glob(
@@ -156,27 +177,6 @@ filegroup(
     visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
 )
 
-CONVERT_RULES = [
-    ":node_modules/remark-gfm",
-    ":node_modules/remark-parse",
-    ":node_modules/unified",
-    ":node_modules/yaml",
-]
-
-# Goes away with the last Markdown standard.
-js_binary(
-    name = "convert_rules",
-    data = CONVERT_RULES,
-    entry_point = "convert-rules.mjs",
-)
-
-js_test(
-    name = "convert_rules_test",
-    size = "small",
-    data = CONVERT_RULES + ["convert-rules.mjs"],
-    entry_point = "convert-rules.test.mjs",
-)
-
 js_test(
     name = "cue_test",
     size = "medium",
@@ -188,6 +188,7 @@ js_test(
         ":node_modules/remark-parse",
         ":node_modules/unified",
         ":node_modules/yaml",
+        ":schema",
         ":shared_cue_schema",
         "@afakt_rules//pins:cue",
     ],
@@ -209,6 +210,22 @@ js_test(
     env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
 )
 
+# Runs `af kb query` on a copy of the records, and compares its text with the site's.
+js_test(
+    name = "record_text_test",
+    size = "small",
+    data = RECORDS + [
+        "src/records/sentences.yaml",
+        "src/records/text.ts",
+        "src/records/texts.json",
+        ":cue_schemas",
+        ":node_modules/yaml",
+        "//cmd/af",
+    ],
+    entry_point = "record-text.test.ts",
+    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
+)
+
 js_test(
     name = "terms_test",
     data = PAGES + RECORDS + SIDEBAR_CONFIGS + [
@@ -228,7 +245,8 @@ js_test(
     name = "search_test",
     size = "medium",
     data = PAGES + RECORDS + [
-        "src/records/sentence.ts",
+        "src/records/text.ts",
+        "src/records/texts.json",
         "terms.mjs",
         ":dist",
         ":node_modules/mdast-util-to-string",
@@ -348,6 +366,7 @@ js_test(
     name = "sidebar_test",
     data = PAGES + SIDEBAR_CONFIGS + [
         "src/design-tabs.ts",
+        "src/pages/knowledge/design/rules/index.astro",
         "src/pages/knowledge/engineering/faults/index.astro",
         "src/pages/knowledge/engineering/rules/index.astro",
         "src/pages/knowledge/terms/index.astro",
@@ -500,6 +519,17 @@ js_test(
         "manual",
         "no-sandbox",
     ],
+)
+
+js_test(
+    name = "marks_test",
+    size = "small",
+    data = PAGES + [
+        ":dist",
+        ":node_modules/parse5",
+        ":node_modules/yaml",
+    ],
+    entry_point = "marks.test.mjs",
 )
 
 js_test(
