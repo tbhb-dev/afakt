@@ -42,7 +42,7 @@ func run(t *testing.T, site *releasetest.Site, code int, want string, args ...st
 		written, empty = empty, written
 	}
 
-	told := code == 0 && args[0] == "install" && stdout.String() == want
+	told := code == 0 && slices.Contains(args, "install") && stdout.String() == want
 	if got != code || !strings.Contains(written.String(), want) || empty.Len() != 0 && !told {
 		t.Fatalf("%q: exit %d, %q, %q; want %d, %q", args, got, &stdout, &stderr, code, want)
 	}
@@ -142,6 +142,7 @@ func installs(
 	t.Helper()
 
 	told := run(t, site, 0, version+"\n", "install")
+
 	for _, name := range []string{afakt, "afaktup"} {
 		program, err := filepath.EvalSymlinks(command(home, name))
 		must(t, err)
@@ -191,7 +192,8 @@ func TestInstall(t *testing.T) {
 	// The same command repairs a program that's damaged, and one that's gone.
 	program, err := filepath.EvalSymlinks(command(home, afakt))
 	folder := filepath.Dir(program)
-	must(t, err, os.WriteFile(program, nil, 0o600), os.Remove(filepath.Join(folder, "afakt-server")))
+	must(t, err, os.WriteFile(program, nil, 0o600),
+		os.Remove(filepath.Join(folder, "afakt-server")))
 	installs(t, site, home, first, files)
 
 	second := site.Next()
