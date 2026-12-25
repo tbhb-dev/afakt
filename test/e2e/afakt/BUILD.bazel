@@ -40,6 +40,8 @@ go_test(
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = [
         "//internal/support/testkit",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
+        "//vendor/golang.org/x/term",
     ],
 )

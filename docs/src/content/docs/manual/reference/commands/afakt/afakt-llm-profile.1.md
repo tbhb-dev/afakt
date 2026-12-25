@@ -41,7 +41,7 @@ To use one, start a workload [with `--llm-profile`](afakt-workload-create.1.md#o
 ## Commands
 
 [`afakt llm profile create`](afakt-llm-profile-create.1.md)
-: Create an LLM profile from a saved secret.
+: Create an LLM profile from a saved secret or a new Claude sign-in.
 
 No command lists, changes, or deletes a profile yet.
 
