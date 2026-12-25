@@ -344,7 +344,9 @@ def test_holds() -> None:
 
 def test_validator_pin() -> None:
     (manager,) = [
-        m for m in CONFIG["customManagers"] if m["datasourceTemplate"] == "docker"
+        m
+        for m in CONFIG["customManagers"]
+        if "renovatebot/renovate" in m["matchStrings"][0]
     ]
     pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
     (image,) = re.findall(pattern, Path("renovate_validator_test.sh").read_text())
@@ -421,3 +423,85 @@ def test_unrelated_and_comment_lines() -> None:
         "# go run go.tbhb.dev/awrel/cmd/awrel@v0.5.0 mcp",
     ):
         assert AWREL_PATTERN.search(source) is None
+
+
+VM_PINS = "internal/adapter/outbound/vmimage/images.txt"
+VM_NAMES = [f"ghcr.io/tbhb-dev/afakt-vm-base-{arch}" for arch in ("amd64", "arm64")]
+
+
+def test_vm_images_match() -> None:
+    """The manager reads and writes the version and both pins of the real file."""
+    (manager,) = [
+        m for m in CONFIG["customManagers"] if m.get("depNameTemplate") == VM_NAMES[0]
+    ]
+    assert re.search(manager["managerFilePatterns"][0][1:-1], VM_PINS)
+    pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
+    source = Path(VM_PINS).read_text()
+    lines = source.splitlines()
+    (header,) = [line for line in lines if line.startswith("# version: ")]
+    pins = [line for line in lines if line and not line.startswith("#")]
+    version = header.removeprefix("# version: ")
+    digests = [pin.partition("@")[2] for pin in pins]
+    assert pins == [f"{n}@{d}" for n, d in zip(VM_NAMES, digests, strict=True)]
+    (match,) = re.finditer(pattern, source)
+    assert match[0] == "\n".join([header, *pins])
+    assert match["currentValue"] == version
+    assert [match["amd64Name"], match["arm64Name"]] == VM_NAMES
+    assert [match["amd64Digest"], match["arm64Digest"]] == digests
+
+    new = ["v0.2.0-dev.9999_abcdef0", "sha256:" + "a" * 64, "sha256:" + "b" * 64]
+    rendered = manager["autoReplaceStringTemplate"]
+    for field, value in zip(
+        ["newValue", "env.VM_IMAGE_AMD64_DIGEST", "env.VM_IMAGE_ARM64_DIGEST"],
+        new,
+        strict=True,
+    ):
+        rendered = rendered.replace("{{{" + field + "}}}", value)
+    updated = source[: match.start()] + rendered + source[match.end() :]
+    expected = source
+    for old, value in zip([version, *digests], new, strict=True):
+        expected = expected.replace(old, value)
+    assert updated == expected
+    (again,) = re.finditer(pattern, updated)
+    assert again.group("currentValue", "amd64Digest", "arm64Digest") == tuple(new)
+
+
+def test_vm_images_wait_for_a_person() -> None:
+    update = {
+        "manager": "custom.regex",
+        "packageFile": VM_PINS,
+        "datasource": "docker",
+        "depName": VM_NAMES[0],
+        "packageName": VM_NAMES[0],
+    }
+    names = ["VERSION", "AMD64_DIGEST", "ARM64_DIGEST"]
+    for kind in ("major", "minor", "patch"):
+        result = resolve(dict(update, updateType=kind))
+        assert result["groupName"] == "VM images"
+        assert result["automerge"] is False
+        assert result["minimumReleaseAge"] is None
+        assert result["schedule"] == DAILY
+        assert result["separateMajorMinor"] is False
+        assert result["pinDigests"] is False
+        for name in names:
+            assert f"env.VM_IMAGE_{name}" in result["allowedVersions"]
+    assert resolve(dict(update, updateType="digest"))["enabled"] is False
+
+    jobs = yaml.safe_load(WORKFLOW)["jobs"]
+    select = jobs["vm-images"]
+    assert select["permissions"] == {"contents": "read", "packages": "read"}
+    assert select["outputs"] == {
+        name.lower(): f"${{{{ steps.select.outputs.{name.lower()} }}}}"
+        for name in names
+    }
+    renovate = jobs["renovate"]
+    assert renovate["needs"] == "vm-images"
+    assert renovate["if"] == "${{ !cancelled() }}"
+    (step,) = [s for s in renovate["steps"] if s.get("id") == "renovate"]
+    assert json.loads(step["env"]["RENOVATE_CUSTOM_ENV_VARIABLES"]) == {
+        f"VM_IMAGE_{name}": f"${{{{ needs.vm-images.outputs.{name.lower()} }}}}"
+        for name in names
+    }
+    assert step["env"]["RENOVATE_PRUNE_STALE_BRANCHES"] == (
+        "${{ needs.vm-images.result != 'success' && 'false' || '' }}"
+    )
