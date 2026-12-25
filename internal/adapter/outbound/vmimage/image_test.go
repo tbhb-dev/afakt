@@ -1083,7 +1083,7 @@ func TestImageCacheOnly(t *testing.T) {
 		needed := filepath.Base(harmed) != index.Digest.Encoded() ||
 			asked == "@"+index.Digest.String()
 
-		harms := []string{"none", "gone", "damaged", "canceled", "verify"}
+		harms := []string{"none", "gone", "damaged", "verify"}
 		if os.Geteuid() != 0 { // Root reads any file.
 			harms = append(harms, "locked")
 		}
@@ -1096,12 +1096,6 @@ func TestImageCacheOnly(t *testing.T) {
 			err = errors.Join(os.Chmod(harmed, 0o600), os.WriteFile(harmed, []byte("{}"), 0o600))
 		case "locked":
 			err = os.Chmod(harmed, 0)
-		case "canceled":
-			cancel()
-
-			if asked != ":latest" { // A tag never comes from the cache.
-				want, needed = context.Canceled, false
-			}
 		case "verify":
 			fix.checked(nil)
 
@@ -1115,9 +1109,19 @@ func TestImageCacheOnly(t *testing.T) {
 			}[harm]
 		}
 
+		canceled := rapid.Bool().Draw(draw, "canceled")
+		if canceled {
+			cancel()
+
+			if asked != ":latest" { // A tag never comes from the cache.
+				want = context.Canceled
+			}
+		}
+
 		got := fix.image(ctx, t)
 		if err != nil || !errors.Is(got, want) {
-			draw.Fatalf("%s, %s %s: %v, want %v (%v)", asked, harm, harmed, got, want, err)
+			draw.Fatalf("%s, %s %s, canceled %t: %v, want %v (%v)",
+				asked, harm, harmed, canceled, got, want, err)
 		}
 	})
 }
