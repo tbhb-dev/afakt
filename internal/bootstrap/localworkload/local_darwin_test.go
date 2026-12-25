@@ -248,6 +248,8 @@ func TestCreateRefusesLink(t *testing.T) {
 				os.WriteFile(filepath.Join(run, "link.sock"), nil, 0o600))
 		},
 		"open run folder": func(t *testing.T, run string) error {
+			t.Helper()
+
 			return errors.Join(os.Mkdir(run, 0o700), listenLink(t, run),
 				os.Chmod(run, 0o755)) //nolint:gosec // The folder has to be open to others.
 		},
@@ -255,26 +257,8 @@ func TestCreateRefusesLink(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			assets := shortFolder(t)
-			run := filepath.Join(assets, "run")
-
-			err := setup(t, run)
-			if err != nil {
-				t.Fatal(err)
-			}
-
 			t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-
-			_, err = (Workloads{}).Create(t.Context(), opts, nil)
-			if fault, ok := faults.Of(err); !ok || fault != faults.ModelSocketMissing {
-				t.Errorf("%s: %v", name, err)
-			}
-
-			for _, sub := range []string{"state", "local"} {
-				_, statErr := os.Stat(filepath.Join(assets, sub))
-				if !errors.Is(statErr, os.ErrNotExist) {
-					t.Errorf("%s: %s folder error %v", name, sub, statErr)
-				}
-			}
+			checkRefusedLink(t, assets, opts, setup)
 		})
 	}
 
@@ -288,6 +272,32 @@ func TestCreateRefusesLink(t *testing.T) {
 	err = checkLink(t.Context(), filepath.Join(run, "link.sock"))
 	if err != nil {
 		t.Errorf("valid socket: %v", err)
+	}
+}
+
+func checkRefusedLink(
+	t *testing.T, assets string, opts workload.LocalOptions,
+	setup func(t *testing.T, run string) error,
+) {
+	t.Helper()
+
+	run := filepath.Join(assets, "run")
+
+	err := setup(t, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = (Workloads{}).Create(t.Context(), opts, nil)
+	if fault, ok := faults.Of(err); !ok || fault != faults.ModelSocketMissing {
+		t.Errorf("%s: %v", t.Name(), err)
+	}
+
+	for _, sub := range []string{"state", "local"} {
+		_, statErr := os.Stat(filepath.Join(assets, sub))
+		if !errors.Is(statErr, os.ErrNotExist) {
+			t.Errorf("%s: %s folder error %v", t.Name(), sub, statErr)
+		}
 	}
 }
 

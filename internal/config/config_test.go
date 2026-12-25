@@ -49,6 +49,7 @@ const (
 	relativeDir  = "relative"
 	enabled      = "true"
 	disabled     = "false"
+	loopbackIP   = "127.0.0.1"
 )
 
 // resolver stands in for a system's driver.
@@ -514,7 +515,7 @@ func TestServerLongSocket(t *testing.T) {
 	t.Parallel()
 
 	server := config.Server{
-		API: "127.0.0.1",
+		API: loopbackIP,
 		// Windows doesn't count a path that only starts with "/" as absolute.
 		Socket:               filepath.Join(t.TempDir(), strings.Repeat("s", 108)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
@@ -544,7 +545,7 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		host    string
 		allowed bool
 	}{
-		{"127.0.0.1", true},
+		{loopbackIP, true},
 		{"::1", true},
 		{"100.64.0.0", true},
 		{"100.127.255.255", true},
