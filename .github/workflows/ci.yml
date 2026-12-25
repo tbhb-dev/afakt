@@ -422,7 +422,7 @@ jobs:
         if: runner.os == 'Linux'
         run: >-
           bazel test --config=ci
-          //cmd/afakt:afakt_test //internal/cmdutil/...
+          //cmd/afakt:deps_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
           //internal/adapter/outbound/cow:cow_test
@@ -437,14 +437,16 @@ jobs:
         run: >-
           .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
-          //cmd/afakt:afakt_test //internal/cmdutil/...
+          //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vz:vz_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
@@ -474,13 +476,6 @@ jobs:
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
-      # These need cgo but no VM. A hosted runner costs nothing to a public
-      # repository and runs on pull requests. The vz workflow's runner only
-      # boots on main. This job already has Xcode, Bazel and the cache.
-      - name: Test the provider and the keychain with cgo
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
-        timeout-minutes: 10
-        run: bash .github/macos-cgo-test.sh --config=ci
       - name: Upload Bazel hang diagnostics
         if: ${{ always() && (runner.os == 'macOS' || runner.os == 'Windows') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

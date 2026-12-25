@@ -35,10 +35,12 @@ type host struct {
 //nolint:ireturn // As the port does.
 func (h *host) Newest(context.Context) (update.Release, error) { return h, h.call(list) }
 func (h *host) Version() string                                { return newest }
-func (h *host) Newer(version string) bool                      { return newest > version }
 func (h *host) Verify(context.Context) error                   { return h.call(verify) }
 func (h *host) Current() (string, error)                       { return h.current, h.call(current) }
 func (h *host) Updater() (string, error)                       { return h.updater, h.call(updater) }
+
+// Newer is false without a version, so only Check itself can find that one is missing.
+func (h *host) Newer(version string) bool { return version != "" && newest > version }
 
 func (h *host) call(name string) error {
 	h.calls = append(h.calls, name)
@@ -79,9 +81,17 @@ func TestCheck(t *testing.T) {
 	} {
 		test.host.failAt = test.failAt
 
+		var want update.Status
+		if test.failAt == "" || test.failAt == verify {
+			want = update.Status{
+				Current: test.host.current, Updater: test.host.updater, Newest: newest,
+				Update: test.update,
+			}
+		}
+
 		status, err := on(test.host).Check(t.Context())
-		if errors.Is(err, errFake) != (test.failAt != "") || status.Update != test.update {
-			t.Errorf("%s: %+v, %v", name, status, err)
+		if errors.Is(err, errFake) != (test.failAt != "") || status != want {
+			t.Errorf("%s: %+v, %v, want %+v", name, status, err, want)
 		}
 
 		// Only an update needs its signature checked.

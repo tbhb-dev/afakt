@@ -6,7 +6,7 @@ exec git init -q
 # A clean page, named relative to the working folder.
 stdin first.json
 af kb check --format hook
-stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes on any of 5 pages.\\n","hookEventName":"PostToolUse"}}$'
+stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes\. Checked the links, relations, and IDs of 5 pages, and the fields and sections of the changed ones\.\\n","hookEventName":"PostToolUse"}}$'
 ! stderr .
 
 # A broken link in it.
@@ -27,7 +27,20 @@ stdout 'Not shown here: 1 finding on docs/src/content/docs/first.md\.'
 ! stdout 'link.broken'
 ! stderr .
 
-# The command in the answer shows it.
+# So does a mistake in a field, but only the answer for its own page has it.
+cp docs/src/content/docs/second.md second.txt
+cp mistyped.txt docs/src/content/docs/second.md
+stdin first.json
+af kb check --format hook
+stdout 'af kb check: 1 error and 0 advice on 1 page\.'
+stdout 'On pages that didn.t change, this covers links, relations, and IDs, but not fields and sections\.'
+stdin second.json
+af kb check --format hook
+stdout 'af kb check: 2 errors and 0 advice on 2 pages\.'
+stdout '\\ndocs/src/content/docs/second.md\\n  3:9 error page.unknown-key: The schema has no key statsu\. '
+cp second.txt docs/src/content/docs/second.md
+
+# The command in the answer shows the broken link.
 ! af kb check --base '' --plain --all
 stdout '^docs/src/content/docs/first.md$'
 stdout '4:10 error link.broken: '
@@ -112,17 +125,31 @@ cp docs/cue/schema.cue schema.txt
 cp newer.txt docs/cue/schema.cue
 stdin first.json
 af kb check --format hook
-stdout 'af kb check failed, so nothing checked your change: compile schemas: invalid schema: parse docs/cue/schema.cue: '
+stdout 'af kb check failed, so nothing checked your change: compile schemas: invalid schema: docs/cue/schema\.cue:3:10: '
 stdout 'Run `bazel test //docs:kb_check_test` instead'
 ! stdout 'no mistakes'
 ! stderr .
+
+# So does a mistyped name in a shared schema.
+cp schema.txt docs/cue/schema.cue
+cp rules/docs/schemas/docs.cue docs.cue
+cp unresolved.txt rules/docs/schemas/docs.cue
+stdin first.json
+af kb check --format hook
+stdout 'compile schemas: invalid schema: rules/docs/schemas/docs\.cue:3:16: #Page\.pages: reference \\"#Arc42Pag\\" not found\\n'
+
+# A missing schema file comes first in the reason.
+rm rules/docs/schemas/docs.cue
+stdin first.json
+af kb check --format hook
+stdout 'so nothing checked your change: invalid schema: missing rules/docs/schemas/docs\.cue\\n'
+mv docs.cue rules/docs/schemas/docs.cue
 
 # A file outside the knowledge base doesn't need them.
 stdin outside.json
 af kb check --format hook
 stdout '^{}$'
 ! stderr .
-cp schema.txt docs/cue/schema.cue
 
 # A terminal gives the usage error, even if somebody types a call.
 [unix] ttyin -stdin first.json
@@ -140,10 +167,10 @@ stderr 'usage'
 -- docs/cue/schema.cue --
 package docs
 
-#Common: {}
+#Common: {type!: string, status?: string}
 #Record: {}
-generic: {}
-pages: {Index: {}, Standard: {}}
+generic: frontmatter: #Common
+pages: Index: generic
 records: {}
 -- rules/docs/schemas/docs.cue --
 package docs
@@ -151,25 +178,25 @@ package docs
 {"properties": {"type": {"enum": ["Guide"]}}}
 -- docs/src/content/docs/first.md --
 ---
-title: First
+type: Guide
 ---
 [second](second.md)
 -- docs/src/content/docs/second.md --
 ---
-title: Second
+type: Guide
 ---
 -- docs/src/content/docs/old/guide.md --
 ---
-title: Guide
+type: Guide
 ---
 [target](../refs/target.md)
 -- docs/src/content/docs/refs/target.md --
 ---
-title: Target
+type: Guide
 ---
 -- docs/src/content/docs/new/refs/other.md --
 ---
-title: Other
+type: Guide
 ---
 -- docs/src/pages/faults/index.astro --
 <p>Faults</p>
@@ -177,23 +204,32 @@ title: Other
 package docs
 
 generic: ~syntax of a later version
+-- unresolved.txt --
+package docs
+
+#Page: pages: [#Arc42Pag]
+-- mistyped.txt --
+---
+type: Guide
+statsu: draft
+---
 -- clean.txt --
 ---
-title: Clean
+type: Guide
 ---
 -- faults.txt --
 ---
-title: First
+type: Guide
 ---
 [faults](/faults/)
 -- links.txt --
 ---
-title: First
+type: Guide
 ---
 [second](second.md)
 -- broken.txt --
 ---
-title: First
+type: Guide
 ---
 [broken](missing.md)
 -- first.json --

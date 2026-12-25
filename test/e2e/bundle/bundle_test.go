@@ -24,7 +24,13 @@ import (
 // macOS is the platform whose programs carry a code signature.
 const macOS = "darwin_arm64"
 
+const host = runtime.GOOS + "_" + runtime.GOARCH
+
 func programs() []string { return []string{"afakt", "afakt-server", "afakt-workload", "afaktup"} }
+
+func platforms() []string {
+	return []string{"linux_amd64", "linux_arm64", macOS, "windows_amd64"}
+}
 
 // virtualizes tells whether the build gives program the entitlement for virtual
 // machines.
@@ -39,16 +45,15 @@ func TestRoundTrip(t *testing.T) {
 	license := filepath.Join(source, "LICENSE")
 	write(t, license, "license")
 
-	platforms := []string{"linux_amd64", "linux_arm64", macOS, "windows_amd64"}
 	inputs := map[string]map[string]string{}
 
-	for _, platform := range platforms {
+	for _, platform := range platforms() {
 		inputs[platform] = stage(t, source, platform)
 	}
 
 	first, second := pack(t, source, license), pack(t, source, license)
 
-	for _, platform := range platforms {
+	for _, platform := range platforms() {
 		name := "afakt-" + platform + ".tar.gz"
 		archive := read(t, filepath.Join(first, name))
 
@@ -61,7 +66,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Errorf("%s has other names, modes or bytes than its inputs", name)
 		}
 
-		if runtime.GOOS == "darwin" && platform == macOS {
+		if host == macOS && platform == host {
 			verifySignatures(t, got)
 		}
 	}
@@ -89,7 +94,7 @@ func stage(t *testing.T, source, platform string) map[string]string {
 	for _, program := range programs() {
 		file := filepath.Join(source, program, program+"-"+platform+suffix)
 
-		if runtime.GOOS == "darwin" && platform == macOS {
+		if host == macOS && platform == host {
 			write(t, file, string(read(t, self)))
 
 			if virtualizes(program) {

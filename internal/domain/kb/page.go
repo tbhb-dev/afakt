@@ -109,15 +109,19 @@ func (p *Page) Description() string { return p.field("description") }
 func (p *Page) Tags() []string {
 	values, _ := p.Data["tags"].([]any)
 
-	var tags []string
+	return stringsIn(values)
+}
+
+func stringsIn(values []any) []string {
+	var texts []string
 
 	for _, value := range values {
-		if tag, ok := value.(string); ok {
-			tags = append(tags, tag)
+		if text, ok := value.(string); ok {
+			texts = append(texts, text)
 		}
 	}
 
-	return tags
+	return texts
 }
 
 // Status reads the declared review status.

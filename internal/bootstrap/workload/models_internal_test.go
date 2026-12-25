@@ -298,7 +298,9 @@ func TestCanceledDials(t *testing.T) {
 	})
 }
 
-// dialOnce dials with a context that may have ended, and returns the error.
+// dialOnce dials with a context that may have ended, and returns the error. If it
+// connects, it waits until the server has taken the connection. Otherwise a slow
+// server's queue fills up, and the system refuses the next dial.
 func dialOnce(ctx context.Context, socket *serverSocket, canceled bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -312,7 +314,14 @@ func dialOnce(ctx context.Context, socket *serverSocket, canceled bool) error {
 		return err
 	}
 
-	return conn.Close() //nolint:wrapcheck // The test compares it.
+	// The server closes its end after this one, and only once it has accepted it.
+	if half, ok := conn.(*net.UnixConn); ok {
+		_ = half.CloseWrite() // Fails only if the server has closed already.
+	}
+
+	_, err = io.Copy(io.Discard, conn)
+
+	return errors.Join(err, conn.Close())
 }
 
 // requireRefusal wants the proxy to refuse a request without a byte to the server

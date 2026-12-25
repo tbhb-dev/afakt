@@ -26,7 +26,7 @@ tree_check_test(
         ":shared_cue_schema",
     ],
     min_files = 1,
-    output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]* pages?\. Skipped base checks\.$",
+    output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]{2,} pages?\. Skipped base checks\.$",
     tool = "//cmd/af",
     tool_args = [
         "kb",
@@ -210,6 +210,22 @@ js_test(
     env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
 )
 
+# Runs `af kb query` on a copy of the records, and compares its text with the site's.
+js_test(
+    name = "record_text_test",
+    size = "small",
+    data = RECORDS + [
+        "src/records/sentences.yaml",
+        "src/records/text.ts",
+        "src/records/texts.json",
+        ":cue_schemas",
+        ":node_modules/yaml",
+        "//cmd/af",
+    ],
+    entry_point = "record-text.test.ts",
+    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
+)
+
 js_test(
     name = "terms_test",
     data = PAGES + RECORDS + SIDEBAR_CONFIGS + [
@@ -229,7 +245,8 @@ js_test(
     name = "search_test",
     size = "medium",
     data = PAGES + RECORDS + [
-        "src/records/sentence.ts",
+        "src/records/text.ts",
+        "src/records/texts.json",
         "terms.mjs",
         ":dist",
         ":node_modules/mdast-util-to-string",
