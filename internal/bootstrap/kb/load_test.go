@@ -116,7 +116,7 @@ func fixture(t *testing.T) string {
 	root := repository(t)
 
 	writeSchemas(t, root)
-	write(t, root, source, "---\ntitle: Old\n---\n")
+	write(t, root, source, "---\ntype: Guide\ntitle: Old\n---\n")
 	write(t, root, record, "---\ntype: System\n")
 	write(t, root, "docs/src/records/config.yaml", "enabled: true\n")
 	write(t, root, "docs/src/records/list.yaml", "- item\n")
@@ -127,14 +127,14 @@ func fixture(t *testing.T) string {
 
 	base := git(t, root, "rev-parse", "HEAD")
 	git(t, root, "checkout", "-qb", "upstream")
-	write(t, root, docs+"new.md", "---\ntitle: New\n---\n")
+	write(t, root, docs+"new.md", "---\ntype: Guide\ntitle: New\n---\n")
 	git(t, root, "add", ".")
 	git(t, root, "commit", "-qm", "upstream")
 	git(t, root, "checkout", "--detach", base)
 
-	write(t, root, source, "---\ntitle: Staged\n---\n")
+	write(t, root, source, "---\ntype: Guide\ntitle: Staged\n---\n")
 	git(t, root, "add", ".")
-	write(t, root, source, "---\ntitle: Disk\n---\n[broken](missing.md)\n")
+	write(t, root, source, "---\ntype: Guide\ntitle: Disk\n---\n[broken](missing.md)\n")
 	write(t, root, large, strings.Repeat("x", (1<<20)+1))
 	write(t, root, bad, "invalid")
 
@@ -160,7 +160,7 @@ func TestLoad(t *testing.T) {
 
 	dir := filepath.Join(root, "docs")
 
-	report, now, before, err := kb.Load(t.Context(), dir, "", "upstream", false, nil)
+	report, now, before, err := kb.Load(t.Context(), dir, "", "upstream", false, nil, nil)
 	if err != nil || now == nil || before == nil {
 		t.Fatalf("load: %v", err)
 
@@ -207,7 +207,7 @@ func checkReuseAndCancel(t *testing.T, dir string, now, before *model.Corpus, pa
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, got, _, err := kb.Load(cancelled, dir, "", "upstream", false, nil)
+	_, got, _, err := kb.Load(cancelled, dir, "", "upstream", false, nil, nil)
 	if got != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled load = %v, %v; want nil, context.Canceled", got, err)
 	}
@@ -220,7 +220,7 @@ func TestDirectory(t *testing.T) {
 	const nested = "docs/src/requirements/team/item.yaml"
 
 	writeSchemas(t, root)
-	write(t, root, source, "---\ntitle: Test\n---\n[bad](missing.md)\n")
+	write(t, root, source, "---\ntype: Guide\ntitle: Test\n---\n[bad](missing.md)\n")
 	write(t, root, nested, "type: [")
 	write(t, root, "docs/src/requirements/empty.yaml", "")
 	write(t, root, record, "name: Untyped\n")
@@ -233,7 +233,7 @@ func TestDirectory(t *testing.T) {
 	symlink(t, root, linked)
 	dir := filepath.Join(linked, "docs")
 
-	report, now, before, err := kb.Load(t.Context(), dir, "..", "", false, nil)
+	report, now, before, err := kb.Load(t.Context(), dir, "..", "", false, nil, nil)
 	if err != nil || now == nil || before != nil || report.Pages != 6 ||
 		len(report.Skipped) != 1 || report.Skipped[0] != kblint.BaseScope {
 		t.Fatalf("directory load: %+v, %v", report, err)
@@ -246,6 +246,8 @@ func TestDirectory(t *testing.T) {
 		report,
 		map[string]kblint.Name{
 			source:                             brokenLink,
+			record:                             "page.missing-key",
+			"docs/src/systems/list.yaml":       unreadable,
 			nested:                             unreadable,
 			"docs/src/requirements/empty.yaml": unreadable,
 		},
@@ -264,6 +266,7 @@ func checkDirectorySelection(t *testing.T, root, dir, nested string) {
 		"",
 		false,
 		[]string{"src/requirements/team/item.yaml"},
+		nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +275,7 @@ func checkDirectorySelection(t *testing.T, root, dir, nested string) {
 	checkFindings(t, report, map[string]kblint.Name{nested: unreadable})
 
 	for _, page := range []string{"../absent.md", "../../outside.md"} {
-		_, _, _, err := kb.Load(t.Context(), dir, "..", "", false, []string{page})
+		_, _, _, err := kb.Load(t.Context(), dir, "..", "", false, []string{page}, nil)
 		if err == nil {
 			t.Fatalf("accepted %s", page)
 		}
@@ -280,7 +283,7 @@ func checkDirectorySelection(t *testing.T, root, dir, nested string) {
 
 	empty := t.TempDir()
 
-	_, now, _, err := kb.Load(t.Context(), root, empty, "", false, nil)
+	_, now, _, err := kb.Load(t.Context(), root, empty, "", false, nil, nil)
 	if now != nil || err == nil || !strings.Contains(err.Error(), filepath.Base(empty)) {
 		t.Fatalf("empty root: %v", err)
 	}
@@ -305,7 +308,7 @@ func checkFindings(t *testing.T, report kblint.Report, want map[string]kblint.Na
 func checkStagedAndErrors(t *testing.T, root string) {
 	t.Helper()
 
-	report, now, before, err := kb.Load(t.Context(), root, "", "", true, []string{source})
+	report, now, before, err := kb.Load(t.Context(), root, "", "", true, []string{source}, nil)
 	if err != nil || now == nil || before != nil || len(report.Findings) != 0 ||
 		requirePage(t, now, source).Data["title"] != "Staged" {
 		t.Fatalf("staged: %+v, %v", report, err)
@@ -315,7 +318,7 @@ func checkStagedAndErrors(t *testing.T, root string) {
 		{"absent-commit", source, `absent-commit" (it may be missing from this clone; fetch the commit`},
 		{"upstream", docs + "absent.md", "absent.md"},
 	} {
-		_, _, _, err := kb.Load(t.Context(), root, "", input.base, false, []string{input.page})
+		_, _, _, err := kb.Load(t.Context(), root, "", input.base, false, []string{input.page}, nil)
 		if err == nil || !strings.Contains(err.Error(), input.want) {
 			t.Fatalf("error: %v", err)
 		}
@@ -335,7 +338,7 @@ func checkReadFailure(t *testing.T, root string) {
 	//nolint:gosec // The path is a file in this test's temporary repository.
 	_, err = os.ReadFile(file)
 	if err != nil {
-		report, _, _, err := kb.Load(t.Context(), root, "", "", false, []string{bad, source})
+		report, _, _, err := kb.Load(t.Context(), root, "", "", false, []string{bad, source}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -395,7 +398,9 @@ func checkNamedPages(t *testing.T, root string) {
 		}
 
 		for _, page := range []string{relative, absolute} {
-			report, _, _, err := kb.Load(t.Context(), dir, "", "upstream", false, []string{page})
+			report, _, _, err := kb.Load(
+				t.Context(), dir, "", "upstream", false, []string{page}, nil,
+			)
 			if err != nil {
 				t.Fatalf("%s, %s: %v", dir, page, err)
 			}
@@ -410,7 +415,7 @@ func checkOutsidePage(t *testing.T, root string) {
 
 	outside := filepath.Join(t.TempDir(), "outside.md")
 
-	_, now, _, err := kb.Load(t.Context(), root, "", "upstream", false, []string{outside})
+	_, now, _, err := kb.Load(t.Context(), root, "", "upstream", false, []string{outside}, nil)
 	if err == nil || now != nil || !strings.Contains(err.Error(), "outside the repository") ||
 		!strings.Contains(err.Error(), strconv.Quote(outside)) {
 		t.Fatalf("outside page: %v", err)
@@ -426,7 +431,7 @@ func checkDeletedPage(t *testing.T, root string) {
 	}
 
 	_, now, before, err := kb.Load(
-		t.Context(), root, "", "upstream", false, []string{filepath.Join(root, source)},
+		t.Context(), root, "", "upstream", false, []string{filepath.Join(root, source)}, nil,
 	)
 	if err != nil || now == nil || before == nil || now.At(source) != nil ||
 		before.At(source) == nil {
@@ -437,7 +442,7 @@ func checkDeletedPage(t *testing.T, root string) {
 func TestHookAndNonregularFiles(t *testing.T) {
 	root := repository(t)
 	writeSchemas(t, root)
-	write(t, root, source, "---\ntitle: Old\n---\n")
+	write(t, root, source, "---\ntype: Guide\ntitle: Old\n---\n")
 
 	symlink(t, "source.md", filepath.Join(root, docs+"alias.md"))
 
@@ -450,13 +455,13 @@ func TestHookAndNonregularFiles(t *testing.T) {
 	git(t, root, "worktree", "add", "--detach", linked)
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(t.TempDir(), "index"))
 	git(t, linked, "read-tree", "HEAD")
-	write(t, linked, source, "---\ntitle: Alternate\n---\n")
+	write(t, linked, source, "---\ntype: Guide\ntitle: Alternate\n---\n")
 	git(t, linked, "add", source)
 	t.Setenv("GIT_DIR", filepath.Join(root, ".git"))
 
 	dir := filepath.Join(linked, "docs")
 	for _, staged := range []bool{false, true} {
-		report, now, before, err := kb.Load(t.Context(), dir, "", "HEAD", staged, nil)
+		report, now, before, err := kb.Load(t.Context(), dir, "", "HEAD", staged, nil, nil)
 		if err != nil || now == nil || before == nil || report.Pages != 1 ||
 			len(before.Pages) != 1 ||
 			len(report.Findings) != 0 ||
