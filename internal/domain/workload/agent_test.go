@@ -22,6 +22,10 @@ func TestAgentLaunchValidate(t *testing.T) {
 		Prompt: strings.Repeat("a", 4<<10),
 	}
 
+	if !workload.ValidWorkerName("alpha") || workload.ValidWorkerName("Bad") {
+		t.Fatal("ValidWorkerName mismatch")
+	}
+
 	err := valid.Validate()
 	if err != nil {
 		t.Fatal(err)

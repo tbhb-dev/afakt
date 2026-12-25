@@ -44,9 +44,12 @@ filegroup(
 
 repo_files(
     exclude = [
+        ".vale/.vale-config/**",
         ".vale/Google/**",
         ".vale/ai-tells/**",
         ".vale/ai-tells-experimental/**",
+        ".vale/config/scripts/**",
+        ".vale/config/templates/**",
         ".vale/proselint/**",
         ".vale/write-good/**",
         "vendor/**",
@@ -889,6 +892,7 @@ pytest_test(
     srcs = [
         ".gitignore",
         ".vale.ini",
+        "BUILD.bazel",
         "test_vale_sync.py",
     ],
     args = ["test_vale_sync.py"],

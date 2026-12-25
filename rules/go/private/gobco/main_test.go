@@ -396,8 +396,8 @@ func TestRunMain(t *testing.T) {
 	}
 }
 
-// late is a context that has ended for whoever asks Err and for nobody else.
-// Its Done is nil, so a command starts and finishes, and the stop comes after.
+// late reports cancellation only through Err. The embedded context's Done
+// channel stays open while the command runs.
 type late struct{ context.Context } //nolint:containedctx // It is a context.
 
 func (late) Err() error { return context.Canceled }

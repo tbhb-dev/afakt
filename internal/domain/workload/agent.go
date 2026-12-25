@@ -28,6 +28,9 @@ var (
 	imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 )
 
+// ValidWorkerName reports whether name matches the worker name syntax.
+func ValidWorkerName(name string) bool { return workerName.MatchString(name) }
+
 // AgentLaunch asks a worker to run a coding agent once, in an empty workload.
 //
 //nolint:tagliatelle // afakt's formats use snake_case (naming-004).

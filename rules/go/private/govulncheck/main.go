@@ -142,6 +142,8 @@ func render(
 		return false, fmt.Errorf("scan: %w", err)
 	}
 
+	var report []byte
+
 	if c.sarif != "" {
 		var sarif bytes.Buffer
 
@@ -150,23 +152,28 @@ func render(
 			return false, fmt.Errorf("convert to SARIF: %w", err)
 		}
 
-		if err := writeSarif(c.sarif, sarif.Bytes(), c.prefix); err != nil {
+		report, err = prepareSarif(sarif.Bytes(), c.prefix)
+		if err != nil {
 			return false, err
 		}
 	}
 
-	err := govulncheck(ctx, c, w, scan.Bytes(), stdout, "-mode=convert", "-format", "text")
+	var text bytes.Buffer
+
+	err := govulncheck(ctx, c, w, scan.Bytes(), &text, "-mode=convert", "-format", "text")
 
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == exitFound {
-		return true, nil
-	}
 
-	if err != nil {
+	found := errors.As(err, &exit) && exit.ExitCode() == exitFound
+	if err != nil && !found {
 		return false, fmt.Errorf("convert to text: %w", err)
 	}
 
-	return false, nil
+	if err := publish(ctx, c.sarif, report, &text, stdout); err != nil {
+		return false, err
+	}
+
+	return found, nil
 }
 
 // govulncheck runs the binary in the scratch module with stdin, writing its
@@ -192,28 +199,49 @@ func govulncheck(
 	return nil
 }
 
-// writeSarif writes the SARIF report to name, with the module's files named
+// prepareSarif encodes the SARIF report with the module's files named
 // from the repository root: Code Scanning reads a relative location from
-// there, and govulncheck's are from the module's directory.
-func writeSarif(name string, sarif []byte, prefix string) error {
+// there, and govulncheck names files from the module's directory.
+func prepareSarif(sarif []byte, prefix string) ([]byte, error) {
 	var doc any
 	if err := json.Unmarshal(sarif, &doc); err != nil {
-		return fmt.Errorf("unreadable SARIF: %w", err)
+		return nil, fmt.Errorf("unreadable SARIF: %w", err)
 	}
 
 	moveToRoot(doc, prefix)
 
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode the SARIF: %w", err)
+		return nil, fmt.Errorf("encode the SARIF: %w", err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(name), sarifDirMode); err != nil {
-		return fmt.Errorf("write the SARIF: %w", err)
+	return append(out, '\n'), nil
+}
+
+// publish checks for a stop before writing either prepared report.
+func publish(
+	ctx context.Context,
+	name string,
+	sarif []byte,
+	text *bytes.Buffer,
+	stdout io.Writer,
+) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stopped before the report: %w", err)
 	}
 
-	if err := os.WriteFile(name, append(out, '\n'), sarifMode); err != nil {
-		return fmt.Errorf("write the SARIF: %w", err)
+	if name != "" {
+		if err := os.MkdirAll(filepath.Dir(name), sarifDirMode); err != nil {
+			return fmt.Errorf("write the SARIF: %w", err)
+		}
+
+		if err := os.WriteFile(name, sarif, sarifMode); err != nil {
+			return fmt.Errorf("write the SARIF: %w", err)
+		}
+	}
+
+	if _, err := text.WriteTo(stdout); err != nil {
+		return fmt.Errorf("write the text report: %w", err)
 	}
 
 	return nil

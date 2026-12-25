@@ -84,7 +84,7 @@ func TestStartWorker(t *testing.T) {
 		args := strings.Fields(command)
 		port := rapid.SampledFrom([]string{"0", "65536"}).Draw(run, "port")
 		options := []string{
-			"port=" + port, "no-user-config=false", "temporal-address=host:7233",
+			"port=" + port, "no-user-config=false", "name=alpha", "temporal-address=host:7233",
 			"temporal-namespace=work", "postgres-url=postgres://db", "nats-url=",
 		}
 		order := rapid.Permutation(options).Draw(run, "order")
