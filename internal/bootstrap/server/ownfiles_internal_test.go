@@ -109,6 +109,7 @@ func TestWatchLogsLostFile(t *testing.T) {
 		endsFirst := rapid.Bool().Draw(run, "ends first")
 		folder := filepath.Join(t.TempDir(), "run")
 		database, socket := filepath.Join(folder, "server.db"), filepath.Join(folder, "server.sock")
+		model := filepath.Join(folder, "link.sock")
 
 		var logs bytes.Buffer
 
@@ -117,8 +118,10 @@ func TestWatchLogsLostFile(t *testing.T) {
 		requireOK(t, os.Mkdir(folder, 0o700))
 		requireOK(t, os.WriteFile(database, nil, 0o600))
 		requireOK(t, os.WriteFile(socket, nil, 0o600))
+		requireOK(t, os.WriteFile(model, nil, 0o600))
 		requireOK(t, files.add(databaseCheck, database))
 		requireOK(t, files.add(socketCheck, socket))
+		requireOK(t, files.add(modelCheck, model))
 
 		synctest.Test(t, func(t *testing.T) {
 			ctx, end := context.WithCancel(t.Context())
@@ -142,10 +145,13 @@ func TestWatchLogsLostFile(t *testing.T) {
 		})
 
 		text, want := logs.String(), map[bool]int{true: 0, false: 1}[endsFirst]
+		modelLost := "level=ERROR msg=fault fault=model-socket-missing subject=link.sock " +
+			"state=unresolved"
 
 		for part, count := range map[string]int{
 			lostLine + "server.db ": want, lostLine + "server.sock ": want,
-			errFileGone.Error(): 2 * want, "\n": 2 * want,
+			modelLost: want, "source=model_socket": want,
+			errFileGone.Error(): 3 * want, "\n": 3 * want,
 		} {
 			if strings.Count(text, part) != count {
 				run.Errorf("want %d lines with %q: %s", count, part, text)

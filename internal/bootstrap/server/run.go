@@ -224,7 +224,7 @@ func runServer(
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
 	requests := new(httpapi.Requests)
-	stopModels := startModels(ctx, log, cfg, gateway, requests)
+	stopModels := startModels(ctx, log, cfg, gateway, requests, files, checks)
 	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.

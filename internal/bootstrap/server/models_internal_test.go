@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -345,7 +346,8 @@ func serveModels(
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots)
-	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests))
+	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
+		newOwnFiles(log), httpapi.Checks{}))
 
 	return cfg.Folders.Link
 }
@@ -585,6 +587,89 @@ func TestFailureDuringSave(t *testing.T) {
 	requireOK(t, errors.Join(<-saved, store.Close()))
 }
 
+// A lost model socket fails readiness and fresh proxies while an open connection
+// still works. Returning the file or restarting the server restores readiness.
+func TestModelSocketReadiness(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	link, away := filepath.Join(state, "link.sock"), filepath.Join(state, "link.away")
+	createProfile(t, state, values)
+
+	next, dial, roots := standIn(t)
+	ask := supervisor(t, link)
+	send, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+
+	finish(t, next, ask(http.StatusOK, "one "))
+	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+
+	requireOK(t, os.Rename(link, away))
+	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
+	checkProbe(t, send, "/api/v1/health", http.StatusOK, `"model_socket":false`)
+	checkProbe(t, send, "/healthz", http.StatusOK, `"status":"ok"`)
+	finish(t, next, ask(http.StatusOK, "one "))
+
+	fresh := harness(t, link)
+	refused := fresh(modelMessage)
+
+	err := refused.Body.Close()
+	if err != nil || refused.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("fresh proxy without socket: %d, %v", refused.StatusCode, err)
+	}
+
+	requireOK(t, os.Rename(away, link))
+	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+
+	requireOK(t, os.Remove(link))
+	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
+	requireOK(t, stop())
+
+	send, stop = startSignIns(t, &logs, state, values, nil, dial, roots)
+	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+	expectFreshAnswer(t, next, fresh)
+	requireOK(t, stop())
+
+	for _, want := range []string{
+		"fault=model-socket-missing subject=link.sock state=unresolved",
+		"fault=model-socket-missing subject=link.sock state=ended",
+	} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("log missing %q:\n%s", want, &logs)
+		}
+	}
+}
+
+func checkProbe(
+	t *testing.T, send func(target, body string) (int, string),
+	route string, wantStatus int, wantBody string,
+) {
+	t.Helper()
+
+	status, body := send("GET "+route, "")
+	if status != wantStatus || !strings.Contains(body, wantBody) {
+		t.Fatalf("%s: got %d %q, want %d containing %q",
+			route, status, body, wantStatus, wantBody)
+	}
+}
+
+func expectFreshAnswer(t *testing.T, next chan<- struct{}, fresh func(string) *http.Response) {
+	t.Helper()
+
+	restarted := fresh(modelMessage)
+	defer func() { _ = restarted.Body.Close() }()
+
+	head := make([]byte, len("one "))
+
+	_, err := io.ReadFull(restarted.Body, head)
+	if err != nil || restarted.StatusCode != http.StatusOK || string(head) != "one " {
+		t.Fatalf("fresh proxy after restart: %d %q, %v", restarted.StatusCode, head, err)
+	}
+
+	finish(t, next, restarted.Body)
+}
+
 // The API works without the model listener.
 func TestNoModels(t *testing.T) {
 	t.Parallel()
@@ -608,8 +693,9 @@ func TestNoModels(t *testing.T) {
 		cfg.Folders.Link = test.link
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway := newGateway(log, nil, dialPublic, nil)
-		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests))
+		gateway, checks := newGateway(log, nil, dialPublic, nil), httpapi.Checks{}
+		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
+			newOwnFiles(log), checks)
 
 		_, err := os.Lstat(test.link)
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||
@@ -617,8 +703,30 @@ func TestNoModels(t *testing.T) {
 			t.Errorf("%s: socket %v, log %q, want %q", name, err, &logs, test.warning)
 		}
 
+		if name == "long path" {
+			checkLongPathLog(t, logs.String(), test.link)
+		}
+
+		check, hasCheck := checks[modelCheck]
+		if hasCheck != (test.binds == 2) || (hasCheck && check(t.Context())) {
+			t.Errorf("%s: model_socket check present=%t, want %t, ready=%t",
+				name, hasCheck, test.binds == 2, hasCheck && check(t.Context()))
+		}
+
 		checkListeners(t, cfg, 1+min(len(test.api), 1))
 		stop()
+	}
+}
+
+func checkLongPathLog(t *testing.T, logged, link string) {
+	t.Helper()
+
+	for _, want := range []string{
+		link, strconv.Itoa(len(link)) + " bytes", "-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("long path: log %q missing %q", logged, want)
+		}
 	}
 }
 

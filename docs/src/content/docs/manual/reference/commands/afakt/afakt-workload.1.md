@@ -62,7 +62,7 @@ Network
 Model
 : With `--llm-profile`, each command has three variables more. `ANTHROPIC_BASE_URL` is the address above, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. If the image has Claude Code, that works without other settings. The credential stays on the Mac.
 
-  A log on the Mac, [`ID.model.log`](#files), shows the connections to the model, and the reason when afakt refused one. It has no requests or answers, and you don't see a lookup of another name or a connection to another address there, because these already fail in the virtual machine. In 10 minutes, connections to the model get at most 100 lines, and so do all others. In the next line of the same kind, `unlogged` counts the ones without a line. If no such line follows, you can't tell that some are missing. The file never grows past 10 MiB, and stays until you remove it.
+  A log on the Mac, [`ID.model.log`](#files), shows the connections to the model, and the reason when afakt refused one. It has no requests or answers, and you don't see a lookup of another name or a connection to another address there, because these already fail in the virtual machine. In 10 minutes, connections to the model get at most 100 lines, and so do all others. In the next line of the same kind, `unlogged` counts the ones without a line. If no such line follows, you can't tell that some are missing. The file never grows past 10 MiB. [Files](#files) says how long it stays.
 
   A `server-hangs` line marks a model request that failed when the server stopped answering. These lines count toward the 10 MiB cap and are outside the limits on connection entries.
 
@@ -133,7 +133,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : Supervisor logs. If a download of an image needed more than one try, the workload's log starts with the reason. `delete` removes a workload's log too. After a failed start, the log stays as `ID.failed.log`, where `ID` is the name that the workload's folder had. afakt keeps the last 5 of these, and `delete` doesn't remove them. They can hold what the virtual machine said about the failure. If you select a workload folder, they're in its `local/` subfolder.
 
 `~/Library/Logs/dev.afakt/ID.model.log`
-: The log of a workload's connections, if it has an LLM profile. `delete` keeps it.
+: The log of a workload's connections, if it has an LLM profile. Here `ID` is the name that the workload's folder had. `delete` keeps the log. `create` and `run` with an LLM profile remove the oldest logs of deleted workloads once those take more than 1 GB in total. Each file counts at least 4 KiB. A workload that still exists keeps its log. Copy a log that you need for longer.
 
 `~/Library/Caches/dev.afakt/`
 : Downloaded images, and under `images/` the read-only disk of each container image. [`create`](afakt-workload-create.1.md) and `run` keep this folder under 50 GB.

@@ -24,7 +24,7 @@ From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
 
 ## What crosses
 
-The output, the errors, and the exit status of each command.
+The output, the errors, and the exit status of each command. In the other direction, input and terminal sizes cross to the commands that `exec` and `shell` start.
 
 ## What protects it
 
