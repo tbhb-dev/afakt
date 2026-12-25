@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3yzf5z9ykvv422wbv18
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:29:00Z"
+  at: "2026-12-25T02:47:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -22,9 +22,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/app/llmgateway/stream.go
-    names: [forward, record]
-  - file: internal/app/llmgateway/claudecode.go
-    names: [finalRefusal]
+    names: [judge, record]
+  - file: internal/app/llmprofiles/view.go
+    names: [NoteAnswer, withRefusal]
 ---
 
 # The model provider refuses a secret
@@ -49,15 +49,17 @@ None. afakt estimates when a token expires, but doesn't warn anyone.
 
 ## Detection
 
-The agent's program shows `secret-refused: the model provider refused the secret of LLM profile claude-code:primary`, with the name of its own profile. In the server's log, the line `model request` has the status 401 and the reason `secret-refused`. The LLM profile itself still has the state `ready`, so don't rely on that.
+The agent's program shows the provider's own error. Claude Code 2.1.346 shows `Failed to authenticate. API Error: 401`, with the provider's text. In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
 
 ## Handling
 
 ### What afakt does
 
-The LLM gateway replaces the provider's 401 with a 403, which tells the agent's program not to try again. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
+The LLM gateway passes the provider's 401 on unchanged. Whether to try again is up to the agent's program, and Claude Code 2.1.346 sent the request twice. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
 
 ### What to do
+
+If somebody else may have the token, first [stop all model use and revoke it](../../../manual/guides/workloads/stop-model-use.md).
 
 Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one, but the server's API can:
 
@@ -65,7 +67,7 @@ Make a new token with `claude setup-token`. afakt has no command yet that puts i
 2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
 3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
 
-The next model request uses the new token, and nothing has to restart. The old secret stays in the store.
+The profile loses the reason `secret-refused` at once. From the next model request on, agents use the new token, and nothing has to restart. The old secret stays in the store.
 
 ### Not built yet
 

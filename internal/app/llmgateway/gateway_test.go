@@ -238,40 +238,65 @@ func TestGatewayRepeatsFailure(t *testing.T) {
 	}
 }
 
-// Only a 401 from the provider is replaced, and the log keeps its status.
+// The provider's answer passes as it is, whatever it says. The log and the profile's
+// state tell a refused secret. A request without the placeholder needs no secret, so a
+// locked store doesn't stop it, and its 401 says nothing about the secret.
 func TestGatewayAnswers(t *testing.T) {
 	t.Parallel()
 
-	for status, want := range map[int]string{
-		http.StatusOK:              "200|||",
-		http.StatusTooManyRequests: "429|||",
-		http.StatusUnauthorized:    "403|secret-refused||false",
-	} {
-		upstream := provider(func(
-			ctx context.Context, sent port.ModelRequest,
-		) (port.ModelResponse, error) {
-			if sent.Header[0].Value != "Bearer "+token {
-				t.Errorf("sent %+v", sent.Header)
-			}
+	const (
+		used    = ` secret_id=secret secret_version=1 route=/v1/messages status=%d reason="" outcome=`
+		refused = " secret_id=secret secret_version=1 route=/v1/messages status=%d reason=secret-refused outcome="
+		unused  = ` secret_id="" secret_version=0 route=/v1/messages status=%d reason="" outcome=`
+		failed  = "upstream-error "
+	)
 
-			header := http.Header{"X-Limit": {"5h"}}
-			got, err := answers(header, strings.NewReader("theirs"))(ctx, sent)
-			got.Status = status
+	for _, test := range []struct {
+		status         int
+		fields, logged string
+		grants         int
+	}{
+		{http.StatusOK, credential, used + "ok ", 1},
+		{http.StatusTemporaryRedirect, credential, used + "ok ", 1},
+		{http.StatusTooManyRequests, credential, used + failed, 1},
+		{http.StatusUnauthorized, credential, refused + failed, 1},
+		{http.StatusUnauthorized, "", unused + failed, 0},
+		{http.StatusUnauthorized, "X-Api-Key: placeholder\r\n", unused + failed, 0},
+	} {
+		back, sent := newBacking(t), ""
+		if test.grants == 0 {
+			back.Fail(port.ErrSecretStoreLocked)
+		}
+
+		upstream := provider(func(
+			ctx context.Context, request port.ModelRequest,
+		) (port.ModelResponse, error) {
+			sent = fmt.Sprint(request.Header)
+			header := http.Header{"X-Limit": {"5h"}, "Location": {"https://elsewhere.example/"}}
+			got, err := answers(header, strings.NewReader("theirs"))(ctx, request)
+			got.Status = test.status
 
 			return got, err
 		})
-		header, body, line := newBacking(t).ask(t, upstream, named, harness(), want)
+		header, body, line := back.ask(
+			t, upstream, named, post(test.fields, ""), strconv.Itoa(test.status)+"|||",
+		)
 
-		reason, passed := `""`, header.Get("X-Limit") == "5h" && body == "theirs"
-		if status == http.StatusUnauthorized {
-			reason = "secret-refused"
-			passed = header.Get("X-Limit") == "" && strings.Contains(body, named)
+		if header.Get("X-Limit")+header.Get("Location") != "5hhttps://elsewhere.example/" ||
+			body != "theirs" || !strings.Contains(line, fmt.Sprintf(test.logged, test.status)) {
+			t.Errorf("%+v: got %v %q, log %q", test, header, body, line)
 		}
 
-		logged := fmt.Sprintf(" status=%d reason=%s ", status, reason)
-		if !passed || !strings.Contains(line, logged) ||
-			!strings.Contains(line, " profile="+named+" secret_id=secret secret_version=1 ") {
-			t.Errorf("status %d: header %v, body %q, log %q", status, header, body, line)
+		if strings.Count(sent, token) != test.grants || back.grants != test.grants {
+			t.Errorf("%+v: sent %s after %d grants", test, sent, back.grants)
+		}
+
+		key, _ := llmprofile.ParseLookup(named)
+
+		view, err := back.profiles.Get(t.Context(), project, key)
+		if err != nil || (view.Reason == llmprofile.ReasonSecretRefused) !=
+			strings.HasPrefix(test.logged, refused) {
+			t.Errorf("%+v: profile %+v, %v", test, view, err)
 		}
 	}
 }

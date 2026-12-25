@@ -9,7 +9,7 @@
       "enum": ["ready", "not-loaded", "unavailable", "needs-rotation", "secret-deleted"]
     },
     "LLMProfileStateReason": {
-      "description": "Why the profile isn't ready.",
+      "description": "Why the profile isn't ready. With secret-refused, the provider last answered 401 to a request with the secret, and the gateway goes on using it.",
       "type": "string",
       "enum": [
         "secret-store-locked",
@@ -18,7 +18,8 @@
         "audit-unavailable",
         "secret-needs-rotation",
         "secret-missing",
-        "secret-deleted"
+        "secret-deleted",
+        "secret-refused"
       ]
     },
     "LLMProfile": {

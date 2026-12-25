@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3wf30bn1p60gzk19ae
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:33:00Z"
+  at: "2026-12-25T02:56:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -65,7 +65,7 @@ The gateway answers in the form that the vendor uses, because the agent's own pr
 | Vendor's tool missing for a refresh | `503`, `tool-missing` | Yes |
 | Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
 | Secret's value missing from the store | `403`, `secret-missing` | Yes |
-| Vendor refuses the secret with a `401` | `403`, `secret-refused` | No |
+| Vendor refuses the secret with a `401` | The vendor's own answer | No |
 | Secret [deleted](rotation.md#deletion) during the launch | `403`, `secret-not-found` | Yes |
 
 The message says what the person who runs afakt has to do. The name of the secret isn't in it.

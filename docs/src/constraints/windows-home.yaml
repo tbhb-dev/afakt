@@ -9,7 +9,7 @@ x-afakt-id: 01majwd6c6fc3vcca4vxdvvfe6
 x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Windows
-  fact: doesn't provide Hyper-V in its Home edition
+  fact: doesn't provide the full Hyper-V in its Home edition
 x-afakt-consequence: afakt's tests on Windows ran with Hyper-V turned on. Nobody has tried whether the smaller Virtual Machine Platform is enough, which the Home edition has.
 x-afakt-platforms:
   - Windows

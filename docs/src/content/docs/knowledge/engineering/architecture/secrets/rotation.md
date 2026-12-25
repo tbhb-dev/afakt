@@ -59,7 +59,7 @@ Workloads have no copy, so any number of them can use one secret at once.
 
 ### Refused requests
 
-A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets a 403 with `secret-refused`, and the server runs a [check](providers.md#checks) of the stored value:
+A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets that 401 unchanged. The LLM profile shows the reason `secret-refused` beside its state until the vendor accepts the secret again or the profile gets another one. The server also runs a [check](providers.md#checks) of the stored value:
 
 - **For `codex-login` and `agy-login`, the check is a refresh,** under the lock. A changed value becomes a new version.
 - **At most one check for each secret runs at a time,** and none starts within 10 minutes of the last one.
