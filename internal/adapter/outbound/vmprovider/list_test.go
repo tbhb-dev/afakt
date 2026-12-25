@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -337,6 +338,44 @@ func TestViewLog(t *testing.T) {
 
 		if err != nil || view.Log != want {
 			t.Errorf("%s: got %q, %v, want %q", test.name, view.Log, err, want)
+		}
+	}
+}
+
+// Safety: view shows the image's own command only once its record says what it is.
+func TestViewImageCommand(t *testing.T) {
+	t.Parallel()
+
+	provider, _ := localFolder(t)
+	dir := provider.Folder("one")
+
+	record, err := readBoot(dir)
+
+	record.Spec.ImageCommand = true
+
+	err = errors.Join(err, writeBoot(dir, record))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		settings string // Empty for no file.
+		command  []string
+		damaged  int
+	}{
+		{"", nil, 0},
+		{"{", nil, 1},
+		{`{}`, nil, 0},
+		{`{"entrypoint":["/entry"],"cmd":["serve"]}`, []string{"/entry", "serve"}, 0},
+	} {
+		if test.settings != "" {
+			err = os.WriteFile(filepath.Join(dir, imageSettings), []byte(test.settings), privateFile)
+		}
+
+		view, viewErr := provider.View("one")
+		if errors.Join(err, viewErr) != nil || !slices.Equal(view.Command, test.command) ||
+			(view.HasCommand != nil) != (test.command != nil) || len(view.Damaged) != test.damaged {
+			t.Errorf("%q: %+v, %v, %v", test.settings, view, err, viewErr)
 		}
 	}
 }

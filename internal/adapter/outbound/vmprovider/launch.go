@@ -148,7 +148,10 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
 }
 
-var errTtyNeedsStdin = errors.New("a terminal requires input")
+var (
+	errTtyNeedsStdin  = errors.New("a terminal requires input")
+	errNoImageCommand = errors.New("the image has no command of its own: give one after --")
+)
 
 func checkContainerCreate(image imagedisk.Image, spec workload.WorkloadSpec) error {
 	create, err := containerCreate(image, spec)
@@ -167,9 +170,17 @@ func containerCreate(
 		return guestv1.ContainerCreateParams{}, errTtyNeedsStdin
 	}
 
-	var command []string // Without the person's words, nothing from the image starts.
-	if len(spec.Command) > 0 {
+	// Without the person's words or ImageCommand, nothing from the image starts.
+	var command []string
+
+	switch {
+	case len(spec.Command) > 0:
 		command = image.Command(spec.Command)
+	case spec.ImageCommand:
+		command = image.Command(nil)
+		if len(command) == 0 {
+			return guestv1.ContainerCreateParams{}, errNoImageCommand
+		}
 	}
 
 	params := image.Container(command)

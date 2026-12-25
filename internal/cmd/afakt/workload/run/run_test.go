@@ -48,7 +48,13 @@ func (e ended) Run(
 func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 	t.Parallel()
 
-	const usage = "error: usage: give a command, and put -- before it\n"
+	const (
+		usage = "error: usage: give a command after --, " +
+			"or name an image with --image to run its own command\n"
+		needsLocal = "error: usage: --local is required; server workloads are not available yet\n"
+		image      = "--image"
+		hello      = "hello-world"
+	)
 
 	for _, test := range []struct {
 		args       []string
@@ -74,10 +80,13 @@ func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 		{args: []string{local, "--"}, code: 125, diagnostic: usage},
 		{args: []string{local, "alpine"}, code: 125, diagnostic: usage},
 		{args: []string{local, "alpine", "--", pwd}, code: 125, diagnostic: usage},
-		{
-			args: []string{"--", pwd}, code: 125,
-			diagnostic: "error: usage: --local is required; server workloads are not available yet\n",
-		},
+		{args: []string{local, image, hello}},
+		{args: []string{local, image, hello, "--"}},
+		{args: []string{local, "-it", image, hello}, input: true, terminal: "dumb"},
+		{args: []string{local, image, hello, "alpine"}, code: 125, diagnostic: usage},
+		{args: []string{"--", pwd}, code: 125, diagnostic: needsLocal},
+		{args: []string{image, hello}, code: 125, diagnostic: needsLocal},
+		{args: []string{"--"}, code: 125, diagnostic: needsLocal},
 		{args: []string{local, "-t", "--", pwd}, code: 125, diagnostic: "error: usage: -t needs -i too: give -it\n"},
 		{
 			args: []string{local, "-it", "--", pwd}, code: 125,

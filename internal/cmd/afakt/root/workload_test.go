@@ -400,7 +400,8 @@ func TestCreateCommand(t *testing.T) {
 			command:    nil,
 			id:         "",
 			output:     "",
-			diagnostic: "error: usage: give a command, and put -- before it\n",
+			diagnostic: "error: usage: give a command after --, " +
+				"or name an image with --image to run its own command\n",
 			code:       125,
 		},
 	} {

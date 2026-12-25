@@ -21,7 +21,9 @@ import (
 )
 
 var (
-	errCommand = errors.New("give a command, and put -- before it")
+	errCommand = errors.New(
+		"give a command after --, or name an image with --image to run its own command",
+	)
 	errImage   = errors.New("--image needs a value")
 	errNoInput = errors.New("-t needs -i too: give -it")
 	errNoTTY   = errors.New("-t needs a terminal on standard input: in a script, leave -t out")
@@ -35,11 +37,13 @@ type Runner func(
 // NewCmdRun constructs the run command.
 func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "run [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] -- COMMAND [ARG...]"
+	cmd.Use = "run [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
-	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
+	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. " +
+		"With --image and without COMMAND, run the image's own command. Exit status 125 is afakt's own."
 	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
 		"  afakt workload run --local --rm --image debian:stable -- apt --version\n" +
+		"  afakt workload run --local --rm --image hello-world\n" +
 		"  echo hi | afakt workload run --local -i --rm -- cat\n" +
 		"  afakt workload run --local -it --rm -- sh"
 	factory.RequireLocal(cmd)
@@ -102,11 +106,13 @@ func checkFlags(
 	tty bool,
 ) error {
 	err := require(command, args)
+	image := command.Flags().Changed("image")
+
 	switch {
-	case err == nil && command.Flags().Changed("image") &&
-		strings.TrimSpace(opts.Options.Image) == "":
+	case err == nil && image && strings.TrimSpace(opts.Options.Image) == "":
 		err = cmdutil.FlagErrorFunc(command, errImage)
-	case len(args) == 0 || command.ArgsLenAtDash() != 0:
+	// Words go after --. Only an image can bring a command of its own.
+	case err == nil && (len(args) == 0 && !image || len(args) > 0 && command.ArgsLenAtDash() != 0):
 		err = cmdutil.FlagErrorFunc(command, errCommand)
 	}
 
