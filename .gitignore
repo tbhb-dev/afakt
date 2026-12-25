@@ -3,6 +3,7 @@ bazel-*
 .worktrees/
 
 # Packages installed by //:vale_sync.
+.vale/.vale-config/
 .vale/Google/
 .vale/ai-tells/
 .vale/ai-tells-experimental/

@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"path"
+	"slices"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
@@ -18,6 +19,8 @@ const (
 	containerName = "main"
 	containerDisk = "image"
 	containerUser = "1000:1000"
+	// workspaceDir is mounted in every container, and the user can write to it.
+	workspaceDir = "/workspace"
 
 	// createID only stands in for a request's ID, which always has this size.
 	createID = "c_00000000000000000000000000"
@@ -26,6 +29,16 @@ const (
 	// caller's command may have 32 of them.
 	maxSettings = 31 << 10
 )
+
+// Command is the image's entry point, followed by words, or by the image's own
+// command without any. It's empty when both are.
+func (i Image) Command(words []string) []string {
+	if len(words) == 0 {
+		words = i.Cmd
+	}
+
+	return slices.Concat(i.Entrypoint, words)
+}
 
 // Container is the request that creates the image's container, with command as
 // its main process, or held open for commands without one.
@@ -46,17 +59,15 @@ func (i Image) Container(command []string) guestv1.ContainerCreateParams {
 		return params
 	}
 
-	params.Args = &command
-	params.WorkingDir = new(path.Clean(cmp.Or(i.WorkingDir, "/")))
+	dir := path.Clean(cmp.Or(i.WorkingDir, "/"))
+	if dir == "/" { // The user can't write there.
+		dir = workspaceDir
+	}
+
+	params.Args, params.WorkingDir = &command, &dir
 	params.Security.Main = &guestv1.TaskSecurity{Landlock: guestv1.LandlockRulesNone}
 
 	return params
-}
-
-// CheckCommand refuses a command that the guest can't take as the main process of
-// the image's container. The error doesn't repeat it.
-func (i Image) CheckCommand(command []string) error {
-	return CheckCreate(i.Container(command))
 }
 
 // CheckCreate refuses a container.create request that doesn't fit the guest

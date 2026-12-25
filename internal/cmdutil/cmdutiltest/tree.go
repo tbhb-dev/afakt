@@ -62,11 +62,11 @@ func checkPath(cmd *cobra.Command, report func(string, ...any)) {
 			report("%s: invalid command word %q", full, word)
 		}
 
-		checkShape(full, cmd.Runnable(), report)
+		checkShape(full, cmd.HasSubCommands(), cmd.Runnable(), report)
 	}
 }
 
-func checkShape(full string, runnable bool, report func(string, ...any)) {
+func checkShape(full string, hasSubcommands, runnable bool, report func(string, ...any)) {
 	// Roots handle help and flags. Both binaries expose build metadata
 	// through a standalone version command.
 	switch full {
@@ -82,11 +82,24 @@ func checkShape(full string, runnable bool, report func(string, ...any)) {
 	}
 
 	_, path, _ := strings.Cut(full, " ")
-	if runnable {
-		if !action.MatchString(path) {
-			report("%s: expected one or two nouns and a verb", full)
+	if hasSubcommands {
+		if runnable && full != "afakt workload" {
+			// Only the help-only workload group validates arguments through RunE.
+			report("%s: namespace must not be runnable", full)
 		}
-	} else if !namespace.MatchString(path) {
-		report("%s: expected one or two nouns", full)
+
+		if !namespace.MatchString(path) {
+			report("%s: expected one or two nouns", full)
+		}
+
+		return
+	}
+
+	if !runnable {
+		report("%s: leaf command must be runnable", full)
+	}
+
+	if !action.MatchString(path) {
+		report("%s: expected one or two nouns and a verb", full)
 	}
 }

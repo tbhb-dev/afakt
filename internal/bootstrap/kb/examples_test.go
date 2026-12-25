@@ -110,8 +110,9 @@ func ruleExamples() map[kblint.Name]struct{ page, from, to string } {
 			"status: draft",
 			draftStatus + "\nx-afakt-relations: {part-of: [missing.md]}",
 		},
-		"section.missing":   {exampleFault, "## Cause\n", ""},
-		"threat.wrong-risk": {exampleThreat, "risk: high", "risk: low"},
+		"rule.invalid-citation": {exampleGuide, "\n---\n", "\n---\nSee `example-999`.\n"},
+		"section.missing":       {exampleFault, "## Cause\n", ""},
+		"threat.wrong-risk":     {exampleThreat, "risk: high", "risk: low"},
 		"validation.wrong": {
 			exampleGuide,
 			"status: draft",
