@@ -21,8 +21,11 @@ x-afakt-verification:
   writer-ends:
     method: test
     level: whole
-    shows: The writer of the pipe sends more data right after Ctrl-C, and ends one second later. The command records its signals and its input, and goes on after the interrupt. Its record has the data from before Ctrl-C, the interrupt within half a second, nothing that the writer sent after Ctrl-C, and no end of the input. `exec` ends the command 3 seconds after Ctrl-C.
+    shows: The writer of the pipe sends more data right after Ctrl-C, and ends one second later. The command records its signals and its input, and goes on after the interrupt. Its record has every byte from before Ctrl-C and one interrupt within half a second. It has no other signal, nothing that the writer sent after Ctrl-C, and no end of the input. `exec` ends the command 3 seconds after Ctrl-C.
   terminate:
     method: test
     level: whole
-    shows: The check `writer-ends` passes with a `SIGTERM` to `exec` in place of Ctrl-C too. The record then has the `SIGTERM`, and no `SIGINT`.
+    platforms:
+      - macOS
+      - Linux
+    shows: The check `writer-ends` passes with a `SIGTERM` to `exec` in place of Ctrl-C too. The record then has one `SIGTERM`, and no other signal.

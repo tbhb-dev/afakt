@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: With a username of 20 letters, the path has 103 bytes or fewer.
+  long-runtime-folder:
+    method: test
+    level: part
+    shows: On Linux, the folder for running programs has a path of 90 bytes. `create` succeeds, and `exec` works in the new workload.
