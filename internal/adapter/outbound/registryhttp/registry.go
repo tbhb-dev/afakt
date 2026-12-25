@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,6 +29,12 @@ import (
 var ErrSilent = faults.ErrSilent
 
 var (
+	// ErrRefused means that the registry wants a sign-in, or refuses the one it got.
+	ErrRefused = errors.New("only public images work")
+	// ErrOrigin means that a request would have taken the sign-in to another
+	// address than the registry's.
+	ErrOrigin = errors.New("the registry asked for the sign-in at another address")
+
 	_ error = syscall.Errno(0)
 	_ error = (*fs.PathError)(nil)
 )
@@ -45,6 +52,8 @@ func Classify(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, ErrSilent):
 		return ErrSilent
+	case errors.Is(err, ErrOrigin):
+		return ErrOrigin
 	case errors.As(err, &answer):
 		return statusError(answer.StatusCode)
 	case errors.Is(err, errdef.ErrNotFound):
@@ -86,13 +95,13 @@ func transportFailure(err error) error {
 }
 
 func statusError(status int) error {
-	hint := ""
+	//nolint:err113 // Fixed words.
+	err := fmt.Errorf("the registry answered %d %s", status, http.StatusText(status))
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		hint = ": only public images work"
+		return fmt.Errorf("%w: %w", err, ErrRefused)
 	}
 
-	//nolint:err113 // Fixed words.
-	return fmt.Errorf("the registry answered %d %s%s", status, http.StatusText(status), hint)
+	return err
 }
 
 // Unreachable reports whether err means that no registry answered.
@@ -103,7 +112,7 @@ func Unreachable(ctx context.Context, err error) bool {
 	)
 
 	switch {
-	case ctx.Err() != nil:
+	case ctx.Err() != nil, errors.Is(err, ErrOrigin):
 		return false
 	case errors.As(err, &answer):
 		return answer.StatusCode >= http.StatusInternalServerError
@@ -111,6 +120,28 @@ func Unreachable(ctx context.Context, err error) bool {
 
 	return errors.Is(err, ErrSilent) || errors.As(err, &requests)
 }
+
+// SignIn keeps the sign-in at one registry. It refuses a request with an
+// Authorization header to anywhere but Host, over HTTPS and on its port. Other
+// requests, such as those to the registry's storage, go anywhere.
+type SignIn struct {
+	Base http.RoundTripper
+	Host string // With a port, unless it's 443.
+}
+
+// RoundTrip fails with ErrOrigin before anything of a refused request leaves.
+func (s *SignIn) RoundTrip(req *http.Request) (*http.Response, error) {
+	home := req.URL.Scheme == "https" && address(req.URL.Host) == address(s.Host)
+	if req.Header.Get("Authorization") != "" && !home {
+		return nil, ErrOrigin
+	}
+
+	resp, err := s.Base.RoundTrip(req)
+
+	return resp, errors.Join(err)
+}
+
+func address(host string) string { return strings.ToLower(strings.TrimSuffix(host, ":443")) }
 
 // Transport fails a request when no byte of its answer arrives for limit. A slow
 // transfer goes on for as long as bytes keep coming.

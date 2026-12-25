@@ -8,10 +8,13 @@ package vmimage_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,10 +24,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/registry/remote/auth"
 	"pgregory.net/rapid"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 )
@@ -472,6 +478,47 @@ type direct func(*http.Request) *http.Response
 
 func (d direct) RoundTrip(req *http.Request) (*http.Response, error) { return d(req), nil }
 
+const publicHost = "ghcr.io"
+
+// Credentials go to the registry's own address, and requests without them anywhere.
+func TestSignInStaysHome(t *testing.T) {
+	t.Parallel()
+
+	own := []string{publicHost, "GHCR.io:443"}
+	hosts := append([]string{
+		"ghcr.io:8443", "ghcr.io:80", "ghcr.io.example", "example.com", "",
+	}, own...)
+
+	rapid.Check(t, func(draw *rapid.T) {
+		target := new(url.URL)
+		target.Scheme = rapid.SampledFrom([]string{"https", "http"}).Draw(draw, "scheme")
+		target.Host = rapid.SampledFrom(hosts).Draw(draw, "host")
+		signed := rapid.Bool().Draw(draw, "signed")
+		sent := false
+
+		req := new(http.Request)
+		req.URL, req.Header = target, http.Header{}
+
+		if signed {
+			req.Header.Set("Authorization", "Basic hunter2")
+		}
+
+		base := direct(func(*http.Request) *http.Response {
+			sent = true
+
+			return new(http.Response)
+		})
+
+		//nolint:bodyclose // It has no body.
+		_, err := (&registryhttp.SignIn{Base: base, Host: publicHost}).RoundTrip(req)
+
+		want := !signed || target.Scheme == "https" && slices.Contains(own, target.Host)
+		if sent != want || errors.Is(err, registryhttp.ErrOrigin) == want {
+			draw.Fatalf("sent %t, %v", sent, err)
+		}
+	})
+}
+
 // A registry that fails says nothing about who signed an image.
 func TestImageSignatureUnavailable(t *testing.T) {
 	t.Parallel()
@@ -480,9 +527,20 @@ func TestImageSignatureUnavailable(t *testing.T) {
 	index := fix.registry.Tagged(imageRepo, "latest")
 	signature := fix.registry.Sign(t, index, []byte("bundle"))
 
+	bundle := fix.registry.Put("", []byte("bundle"))
 	got := fix.checked(nil)
 
-	for _, failing := range []string{"/referrers/", signature.Digest.String()} {
+	for _, test := range []struct {
+		failing string
+		status  int
+		want    string
+	}{
+		{"/referrers/", http.StatusInternalServerError, "the registry answered 500"},
+		{signature.Digest.String(), http.StatusInternalServerError, "the registry answered 500"},
+		// The image is there, so this isn't "not found".
+		{signature.Digest.String(), http.StatusNotFound, vmimage.ErrSignatureGone.Error()},
+		{bundle.Digest.String(), http.StatusNotFound, vmimage.ErrSignatureGone.Error()},
+	} {
 		// The client's pauses between its attempts take no time in the bubble, and
 		// a connection would stop its clock.
 		synctest.Test(t, func(t *testing.T) {
@@ -493,18 +551,81 @@ func TestImageSignatureUnavailable(t *testing.T) {
 				result := answer.Result()
 				result.Request = req
 
-				if strings.Contains(req.URL.Path, failing) {
-					result.StatusCode = http.StatusInternalServerError
+				if strings.Contains(req.URL.Path, test.failing) {
+					result.StatusCode = test.status
 				}
 
 				return result
 			})
 
 			err := fix.image(t.Context(), t)
-			if err == nil || !strings.Contains(err.Error(), "the registry answered 500") ||
-				len(*got) != 0 || len(fix.parts(t)) != 0 {
-				t.Errorf("%s: %v, checked %q", failing, err, *got)
+			if err == nil || !strings.Contains(err.Error(), test.want) ||
+				errors.Is(err, errdef.ErrNotFound) || len(*got) != 0 || len(fix.parts(t)) != 0 {
+				t.Errorf("%s: %v, checked %q", test.failing, err, *got)
 			}
 		})
+	}
+}
+
+// The token goes to the registry and nowhere else, and into no error.
+func TestImageSignIn(t *testing.T) {
+	t.Parallel()
+
+	const (
+		user, password = "someone", "hunter2"
+		realm          = "https://ghcr.io/token"
+		nothing        = "nothing"
+	)
+
+	encoded := base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
+
+	for _, test := range []struct {
+		realm, password string
+		refuses         string // The part of an address that gets a 403.
+		want            error
+		asked           map[string]bool // The hosts, and whether they got credentials.
+	}{
+		{
+			"https://ghcr.io:443/token", password, nothing, nil,
+			map[string]bool{publicHost: true, "ghcr.io:443": true, vmimagetest.Storage: false},
+		},
+		{
+			"https://ghcr.io:8443/token", password, nothing, registryhttp.ErrOrigin,
+			map[string]bool{publicHost: false},
+		},
+		{realm, "else", nothing, registryhttp.ErrRefused, map[string]bool{publicHost: true}},
+		{realm, password, "/token", registryhttp.ErrRefused, map[string]bool{publicHost: true}},
+		{
+			realm, password, vmimagetest.Storage, registryhttp.ErrRefused,
+			map[string]bool{publicHost: true, vmimagetest.Storage: false},
+		},
+	} {
+		fix := newImageFixture(t)
+		site := &vmimagetest.Private{
+			Registry: fix.registry, Host: publicHost, SignIn: user + ":" + test.password,
+			Realm: test.realm, Fail: func(req *http.Request) int {
+				if strings.Contains(req.URL.String(), test.refuses) {
+					return http.StatusForbidden
+				}
+
+				return 0
+			},
+		}
+
+		var credential auth.Credential
+
+		credential.Username, credential.Password = user, password
+		fix.reference, fix.fetcher.Transport = publicHost+"/"+imageRepo+":latest", site
+		fix.fetcher.Credential = auth.StaticCredential(publicHost, credential)
+
+		err := fix.image(t.Context(), t)
+		if !errors.Is(err, test.want) || !maps.Equal(site.Asked(), test.asked) {
+			t.Errorf("%s: %v, asked %v", test.realm, err, site.Asked())
+		}
+
+		if text := fmt.Sprint(err); strings.Contains(text, password) ||
+			strings.Contains(text, encoded) {
+			t.Errorf("%s: the error has the token: %s", test.realm, text)
+		}
 	}
 }
