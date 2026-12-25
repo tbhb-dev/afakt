@@ -15,7 +15,7 @@ updated: "2026-12-25"
 
 # Local workloads
 
-A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files, and they have no network.
+A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files, and they have no network. With an LLM profile, they can still use a model, through the afakt server.
 
 This page introduces the parts. [`afakt workload`](../../reference/commands/afakt/afakt-workload.1.md) describes the commands themselves.
 
@@ -49,6 +49,17 @@ Suppose that you run `afakt workload exec --local ID -- ls`. The first three ste
 
 Between commands, the container stays up. Unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md) a command, its main process only waits. A process that you leave in the background keeps running after `exec` returns.
 
+## Requests to a model
+
+`afakt workload create --local --llm-profile primary --image REF` starts a workload whose programs can use a model. If the image has Claude Code, it works there without other settings. The virtual machine still has no network interface:
+
+1. Claude Code connects to `llm.afakt.internal`. In the guest, `afakt-guest-init` catches that connection, and passes it to the supervisor over the connection that it already has.
+2. Only this name on port 443 gets past the supervisor, which refuses everything else without looking it up. It has a certificate for the name, made for this workload.
+3. Your afakt server gets the request from the supervisor, with the workload's ID and the LLM profile. A program in the workload can't change either.
+4. There, the credential takes the place of the program's placeholder, and the request goes to the model provider. An answer comes back the same way.
+
+That way, the credential never enters the virtual machine or its supervisor. If the server stops, the workload keeps running, and its requests work again once the server is back.
+
 ## Why there's a supervisor for each workload
 
 `afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command, and also deletes the workload if the command hasn't started yet.
@@ -66,4 +77,4 @@ afakt treats everything in the virtual machine as untrusted, even its root user.
 
 ## Where it runs
 
-Local workloads run on macOS, on Apple's Virtualization framework. No afakt server or worker takes part. Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.
+Local workloads run on macOS, on Apple's Virtualization framework. No worker takes part, and the afakt server only passes on model requests. Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.

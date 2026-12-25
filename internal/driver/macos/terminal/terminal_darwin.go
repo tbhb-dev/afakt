@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package terminal waits for input at a terminal on macOS.
+// Package terminal waits for input at a terminal, and sets up its lines, on macOS.
 package terminal
 
 import (
@@ -55,4 +55,16 @@ func Read(terminal int, wait time.Duration, buf []byte) (int, error) {
 	}
 
 	return count, nil
+}
+
+// KeepLines makes a line feed return to the left edge again, which raw mode turns off.
+// So a program can write its lines as usual while the terminal hides what someone types.
+func KeepLines(terminal int) error {
+	state, err := unix.IoctlGetTermios(terminal, unix.TIOCGETA)
+	if err == nil {
+		state.Oflag |= unix.OPOST
+		err = unix.IoctlSetTermios(terminal, unix.TIOCSETA, state)
+	}
+
+	return errors.Join(err)
 }

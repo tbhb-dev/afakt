@@ -48,12 +48,15 @@ type OutputMode struct {
 
 // Mode resolves output for a structured read from flags, environment and stdout.
 func (opts *OutputFlags) Mode(getenv func(string) string, stdoutTTY bool) (OutputMode, error) {
-	agent := getenv("AI_AGENT") != "" ||
-		getenv("CLAUDECODE") != "" ||
-		getenv("CODEX_THREAD_ID") != ""
+	agent := IsAgent(getenv)
 	format, err := opts.resolveFormat(getenv("AFAKT_OUTPUT"), agent, stdoutTTY)
 
 	return OutputMode{Format: format, Agent: agent}, err
+}
+
+// IsAgent reports whether the environment has a variable that agents set.
+func IsAgent(getenv func(string) string) bool {
+	return getenv("AI_AGENT")+getenv("CLAUDECODE")+getenv("CODEX_THREAD_ID") != ""
 }
 
 func (opts *OutputFlags) resolveFormat(output string, agent, stdoutTTY bool) (string, error) {

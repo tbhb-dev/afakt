@@ -67,6 +67,11 @@ type Provider struct {
 	images    source            // Set only by tests.
 
 	//exhaustruct:optional
+	Link string // The server's link.sock, for a workload with a profile.
+	//exhaustruct:optional
+	Profile string // The LLM profile of a new workload. Empty means none.
+
+	//exhaustruct:optional
 	client *Client // Set for a command that waits for the main process.
 	//exhaustruct:optional
 	life *os.File // That command's pipe, which the supervisor reads.
@@ -512,6 +517,10 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
 	plan.Client = p.client
+
+	if p.Profile != "" {
+		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
+	}
 
 	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {

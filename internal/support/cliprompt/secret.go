@@ -24,6 +24,9 @@ const (
 
 // SecretValue holds what a person typed or pasted at a hidden prompt. fmt, slog and
 // JSON show a mask in its place, so convert it to a byte slice to use its bytes.
+//
+// fmt calls no method of a private field. So a struct that has the value in one still
+// prints the bytes. Don't keep it there.
 type SecretValue []byte
 
 // Format writes the mask for every verb of fmt. Without it, a verb such as %d
@@ -54,8 +57,8 @@ func (SecretValue) MarshalText() ([]byte, error) { return []byte(mask), nil }
 // Ctrl+C, and Ctrl+D without any text, return [ErrCanceled]. Longer input returns
 // [ErrTooLong], and the end of ctx returns its cause. The value is nil on any error.
 //
-// The limits in the comment of [New] apply here too: the rest of a token that
-// arrives too late goes to the shell and shows on the screen.
+// The limits in the comment of [Session.Close] apply here too: the rest of a token
+// that arrives after the end goes to the shell and shows on the screen.
 func (s *Session) Secret(ctx context.Context, prompt string) (SecretValue, error) {
 	typed := newEntry()
 

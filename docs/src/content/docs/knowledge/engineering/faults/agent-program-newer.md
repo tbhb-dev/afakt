@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T01:20:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -39,7 +38,7 @@ The agent gets an error in place of an answer. If only a less important request 
 
 ## Cause
 
-The program's maker releases a version that sends the placeholder in another field than `Authorization: Bearer`, or that asks for a WebSocket. New versions come out often, but these two seldom change, so probability is 1, a guess. This comes from reading the code. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
+The program's maker releases a version that sends the placeholder in another field than `Authorization: Bearer`, or that asks for a WebSocket. New versions come out often, but these two seldom change, so probability is 1, a guess. This comes from reading the code.
 
 ## Prevention
 

@@ -379,6 +379,34 @@ func TestSupervisorEnvironment(t *testing.T) {
 	}
 }
 
+// Only a workload with a profile has a model in its boot record, and the log of its
+// connections isn't in the folder that a deletion removes.
+func TestModelRecord(t *testing.T) {
+	t.Parallel()
+
+	seen := filepath.Join(t.TempDir(), "record")
+	provider := standInProvider(t, newFixtureRegistry(t), "cat >'"+seen+"'")
+	provider.Link = "/run/link.sock"
+
+	for _, profile := range []string{"", "claude-code:try"} {
+		provider.Profile = profile
+
+		var spec workload.WorkloadSpec
+
+		spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "ID"}
+		_, err := provider.Launch(t.Context(), spec)
+		record, readErr := os.ReadFile(seen) //nolint:gosec // Inside the test directory.
+
+		want := `"model":{"Profile":"claude-code:try","Socket":"/run/link.sock","Log":"` +
+			provider.Folder("ID") + `.model.log"}`
+		if !errors.Is(err, workload.ErrStopped) || readErr != nil ||
+			strings.Contains(string(record), want) != (profile != "") ||
+			strings.Contains(string(record), `"model"`) != (profile != "") {
+			t.Errorf("%q: %v, %v, %s", profile, err, readErr, record)
+		}
+	}
+}
+
 // standInProvider replaces the supervisor with a shell script.
 func standInProvider(t *testing.T, reg *fixtureRegistry, script string) Provider {
 	t.Helper()
