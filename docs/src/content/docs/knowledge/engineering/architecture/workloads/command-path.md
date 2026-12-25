@@ -123,6 +123,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 - **The end of the input waits 0.1 seconds for a signal.** Ctrl-C on a pipeline also ends the program before `exec`, and that end can arrive first. After a signal, `exec` stops sending input, and leaves it open. Its error then says that the command got only a part.
 - **Until the guest has answered the request,** the same signals close the connection, and `exec` and `shell` then send `SIGKILL` for the ID of the command. In the guest, that signal waits until the command has started. It can overtake the request, so after `no_such_task`, `afakt` sends it once more 100 milliseconds later. `afakt` gives up after 1 second in total, or at a second Ctrl-C or `SIGTERM`, and the command can then still run. `shell` keeps the terminal out of raw mode until then, so that Ctrl-C still sends a signal.
 - **After a `SIGTERM`,** an open `shell` kills the login shell, because nobody can get back to it.
+- **Ctrl-P and then Ctrl-Q leave a `shell`,** which then ends the login shell too. `afakt` looks for them in what it reads from the terminal, in the plain form and in the extended forms of `kitty` and `xterm` (`keyWatch`). The input goes to the workload beside that, so a shell that takes none doesn't keep `afakt` from seeing the keys. Up to 1,024 reads of the terminal can wait for the shell. `shell` waits at most 0.5 seconds for the workload to take that signal, and returns 2.
 - **Only a message from `afakt` ends the input,** and never the end of the connection. For a command with a terminal, `afakt` doesn't send it.
 - **The terminal size** goes with the start of the command. `shell` sends the size of the window again right after the start and on each change, one at a time, and skips a size that's out of date when its turn comes (`followSize`). If that fails, the shell keeps its old size.
 
@@ -137,6 +138,8 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 | Opening the streams of a command that has started | 60 seconds | `openTimeout` in `inbound/guestconn` |
 | Killing a command after an interrupted start | 1 second | `abandon` in `vmprovider` |
 | Holding back the end of the input | 0.1 seconds | `endDelay` in `localworkload` |
+| Reads of the terminal that wait for a shell | 1,024 | `copyInput` in `localworkload` |
+| Killing a shell that nobody can get back to | 0.5 seconds | `killWait` in `localworkload` |
 | Commands at a time | 64 | `maxCommands` in `supervisor` |
 | Output that nobody has read yet | 16 MiB for each command | `tasklog` |
 
