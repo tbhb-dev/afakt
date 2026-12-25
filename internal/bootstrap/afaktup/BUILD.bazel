@@ -18,9 +18,9 @@ go_library(
         "//internal/adapter/outbound/releasefeed",
         "//internal/adapter/outbound/releaselist",
         "//internal/app/update",
+        "//internal/driver/files/host",
         "//internal/driver/programs",
         "//internal/driver/programs/host",
-        "//internal/support/files",
         "//vendor/golang.org/x/mod/semver",
     ],
 )

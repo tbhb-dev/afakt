@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
     shows: stand-in
+  - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRepeatsFailure"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -62,11 +64,11 @@ A request that creates a secret gets `secret-store-locked`. After afakt's signat
 
 The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window. If macOS does open a window and nobody answers it within 30 seconds, that counts as locked too. Requests for other secrets wait until then.
 
-After such a failure, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal tells the agent's program not to try again, so Claude Code 2.1.330 ended its turn at once. That was at `00763aa28`, with a stand-in for the keychain. The server keeps a secret in memory until it stops, so this affects agents after a restart of the server.
+After such a failure, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal has `Retry-After: 5`, and the agent's program tries again by itself. In a trial, Claude Code went on for 193 seconds and Codex for 145. If the keychain is open by then, and the minute is over, the agent goes on by itself. With a stand-in for the keychain that opened after 7 seconds, Claude Code 2.1.346 finished its turn after 85 seconds. The server keeps a secret in memory until it stops, so this affects agents after a restart of the server.
 
 ### What to do
 
-Log in at the Mac, or run `security unlock-keychain` as the server's user. You don't have to restart the server afterward.
+Log in at the Mac, or run `security unlock-keychain` as the server's user. You don't have to restart the server afterward. If the agent has given up by then, start it again. `claude --continue` goes on with the last conversation in the same folder.
 
 ### Not built yet
 

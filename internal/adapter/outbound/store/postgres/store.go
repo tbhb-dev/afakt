@@ -141,7 +141,7 @@ func migrateDatabase(ctx context.Context, path string) error {
 		hashtextextended('afakt.migrate.' || current_schema(), 0))`
 
 	//nolint:wrapcheck // Open wraps it.
-	return records.Migrate(ctx, database, migrations, records.Dialect{Lock: lock, ShowFile: false})
+	return records.Migrate(ctx, database, migrations, records.Dialect{Lock: lock})
 }
 
 // Connect opens the configured database for the server without exposing
