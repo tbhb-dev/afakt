@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
     shows: stand-in
+  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
+    shows: stand-in
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRepeatsFailure"
     shows: stand-in
 x-afakt-relations:
@@ -32,6 +34,8 @@ x-afakt-code:
     names: [startSecrets]
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
+  - file: internal/cmd/afakt/llm/profile/create/create.go
+    names: [notReady]
 ---
 
 # The Mac locks its keychain
@@ -44,7 +48,7 @@ On a Mac, the server keeps the values of secrets in the login keychain of its us
 
 ## Effect
 
-Nobody can create a secret, and the server can't load one that isn't in its memory. Once agents run, those that need such a secret can't send model requests. Severity is 2 for that reason.
+Nobody can create a secret, and the server can't load one that isn't in its memory. [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) then creates a profile that isn't ready. Once agents run, those that need such a secret can't send model requests. Severity is 2 for that reason.
 
 ## Cause
 
@@ -56,7 +60,7 @@ None.
 
 ## Detection
 
-A request that creates a secret gets `secret-store-locked`. After afakt's signature changed, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
+A request that creates a secret gets `secret-store-locked`. `afakt llm profile create` fails with the same code, and says that the profile exists and how to go on. After afakt's signature changed, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
 
 ## Handling
 
