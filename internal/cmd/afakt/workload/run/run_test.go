@@ -37,7 +37,7 @@ type ended struct {
 }
 
 func (e ended) Run(
-	context.Context, workload.LocalOptions, []string, bool, io.Writer, io.Writer,
+	context.Context, workload.LocalRun, io.Reader, io.Writer, io.Writer,
 ) (int, error) {
 	return e.code, e.err
 }
@@ -51,15 +51,15 @@ func TestFlags(t *testing.T) {
 		args       []string
 		command    []string //exhaustruct:optional // What reaches the runner.
 		remove     bool     //exhaustruct:optional
+		input      bool     //exhaustruct:optional
 		code       int      //exhaustruct:optional
 		diagnostic string   //exhaustruct:optional
 	}{
 		{args: []string{local, "--", pwd}, command: []string{pwd}},
 		{args: []string{local, remove, "--", pwd}, command: []string{pwd}, remove: true},
-		{
-			args:    []string{local, "--", "ls", remove, "--", "-a"},
-			command: []string{"ls", remove, "--", "-a"},
-		},
+		{args: []string{local, "-i", "--", pwd}, command: []string{pwd}, input: true},
+		{args: []string{local, "--interactive", "--", pwd}, command: []string{pwd}, input: true},
+		{args: []string{local, "--", "ls", remove, "--", "-a"}, command: []string{"ls", remove, "--", "-a"}},
 		{args: []string{local}, code: 125, diagnostic: usage},
 		{args: []string{local, "--"}, code: 125, diagnostic: usage},
 		{args: []string{local, "alpine"}, code: 125, diagnostic: usage},
@@ -68,40 +68,37 @@ func TestFlags(t *testing.T) {
 			args: []string{"--", pwd}, code: 125,
 			diagnostic: "error: usage: --local is required; server workloads are not available yet\n",
 		},
-		{
-			args: []string{local, "--tty", "--", pwd}, code: 125,
-			diagnostic: "error: usage: unknown flag: --tty\n",
-		},
+		{args: []string{local, "--tty", "--", pwd}, code: 125, diagnostic: "error: usage: unknown flag: --tty\n"},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			t.Parallel()
 
 			var (
-				command []string
-				removed bool
-				errs    strings.Builder
-				deps    factory.Factory
-				mode    cmdutil.OutputMode
+				got   workload.LocalRun
+				input io.Reader
+				errs  strings.Builder
+				deps  factory.Factory
+				mode  cmdutil.OutputMode
 			)
 
 			cmd := run.NewCmdRun(deps, func(
 				_ context.Context, _ factory.LocalWorkloads,
-				_ workload.LocalOptions, args []string, rm bool, _, _ io.Writer,
+				opts workload.LocalRun, stdin io.Reader, _, _ io.Writer,
 			) error {
-				command, removed = args, rm
+				got, input = opts, stdin
 
 				return nil
 			})
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
+			cmd.SetIn(strings.NewReader("hi"))
 			cmd.SetArgs(test.args)
 
 			code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
-			if code != test.code || errs.String() != test.diagnostic {
-				t.Fatalf("status %d, stderr %q", code, errs.String())
-			}
-
-			if !slices.Equal(command, test.command) || removed != test.remove {
-				t.Fatalf("command %q, remove %t", command, removed)
+			if code != test.code || errs.String() != test.diagnostic ||
+				!slices.Equal(got.Command, test.command) || got.Remove != test.remove ||
+				got.Streams.Input != test.input || (input != nil) != test.input {
+				t.Fatalf("status %d, stderr %q, opts %+v, stdin %t",
+					code, errs.String(), got, input != nil)
 			}
 		})
 	}
@@ -119,9 +116,9 @@ func TestImageFlag(t *testing.T) {
 
 	cmd := run.NewCmdRun(deps, func(
 		_ context.Context, _ factory.LocalWorkloads,
-		opts workload.LocalOptions, _ []string, _ bool, _, _ io.Writer,
+		opts workload.LocalRun, _ io.Reader, _, _ io.Writer,
 	) error {
-		got = opts.Image
+		got = opts.Options.Image
 
 		return nil
 	})
@@ -180,12 +177,11 @@ func TestExitStatus(t *testing.T) {
 			var (
 				errs strings.Builder
 				mode cmdutil.OutputMode
-				opts workload.LocalOptions
+				opts workload.LocalRun
 			)
 
-			err := run.Run(
-				t.Context(), test.main, opts, []string{"true"}, test.remove, io.Discard, io.Discard,
-			)
+			opts.Command, opts.Remove = []string{"true"}, test.remove
+			err := run.Run(t.Context(), test.main, opts, nil, io.Discard, io.Discard)
 
 			code := cmdutil.Exit(err, &errs, mode)
 			if code != test.code || errs.String() != test.diagnostic {

@@ -374,7 +374,9 @@ func TestTaskNotOpened(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 		attached, held := machine.control.OpenExec("a"), machine.control.OpenExec("a")
-		attach := guestv1.AttachParams{UnderscoreMeta: nil, TaskId: "a", Tunnel: attached.Tunnel}
+		attach := guestv1.AttachParams{
+			UnderscoreMeta: nil, TaskId: "a", Tunnel: attached.Tunnel, TtySize: nil,
+		}
 		start := started
 		start.Tunnel = &held.Tunnel
 

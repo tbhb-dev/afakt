@@ -34,7 +34,7 @@ func (Workloads) Create(
 
 // Run reports that local workloads are unavailable.
 func (Workloads) Run(
-	context.Context, workload.LocalOptions, []string, bool, io.Writer, io.Writer,
+	context.Context, workload.LocalRun, io.Reader, io.Writer, io.Writer,
 ) (int, error) {
 	return 0, errUnsupported
 }
