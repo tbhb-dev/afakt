@@ -261,11 +261,9 @@ func attend(
 		stdin, size = keyboard{file}, usableSize(int(file.Fd()))
 	}
 
-	start := func() error {
+	return wait(proc, func() error {
 		return proc.Follow(context.WithoutCancel(ctx), size, stdout, stderr)
-	}
-
-	return wait(proc, start, stdin, signals, termGrace)
+	}, stdin, signals, termGrace)
 }
 
 // finishRun applies the cleanup result before adding any advice about the

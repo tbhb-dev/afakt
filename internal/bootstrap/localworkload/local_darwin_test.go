@@ -1451,11 +1451,8 @@ func TestRunSizes(t *testing.T) {
 	window.slave = slave
 
 	rapid.Check(t, func(run *rapid.T) {
-		side := rapid.Uint16Range(1, 500)
-		size := rapid.Custom(func(run *rapid.T) workload.TerminalSize {
-			return workload.TerminalSize{Rows: side.Draw(run, "rows"), Columns: side.Draw(run, "columns")}
-		})
-		changes := rapid.SliceOfN(size, 1, 5)
+		changes := rapid.SliceOfN(rapid.Make[workload.TerminalSize]().Filter(
+			func(size workload.TerminalSize) bool { return size.Rows > 0 && size.Columns > 0 }), 1, 5)
 		early, late := changes.Draw(run, "during the start"), changes.Draw(run, "while it runs")
 		sent := make(chan workload.TerminalSize, 64)
 		proc, _, _ := newStandIn()
