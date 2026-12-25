@@ -33,6 +33,10 @@ func TestUnsupported(t *testing.T) {
 	deleteErr := local.Delete(t.Context(), "example")
 	_, pullErr := localworkload.PullImage(t.Context(), port.NewSecretValue(nil), "", "latest")
 
+	if localworkload.ServerPuller() != nil {
+		t.Error("ServerPuller() should be nil outside macOS")
+	}
+
 	if !errors.Is(pullErr, port.ErrImagePull) {
 		t.Errorf("pull: %v", pullErr)
 	}

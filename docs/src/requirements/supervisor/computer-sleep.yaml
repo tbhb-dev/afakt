@@ -26,3 +26,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: An `exec` that waited for its command before the sleep prints the rest of the output, and returns the command's exit status.
+  run-through-server:
+    method: test
+    level: whole
+    shows: A person starts `run` through a server on another computer, and the workload runs on the person's own laptop. The laptop sleeps for an hour. After it wakes, the `run` goes on.

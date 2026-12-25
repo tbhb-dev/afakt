@@ -19,6 +19,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestQuietCommand"
     shows: stand-in
+  - test: "internal/guest/runtime/input_linux_test.go#TestEndOfInput"
+    shows: stand-in
+  - test: "internal/guest/runtime/input_linux_test.go#TestInputCleanup"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -26,6 +30,8 @@ x-afakt-code:
     names: [follow, passInput, interrupt]
   - file: internal/guest/runtime/process_linux.go
     names: [takeInput]
+  - file: internal/guest/runtime/container_linux.go
+    names: [endInput]
   - file: internal/adapter/control/client.go
     names: [CloseWrite]
 ---
@@ -56,6 +62,8 @@ Only a message from `afakt` ends the input. A closed terminal, a killed `afakt`,
 ## Prevention
 
 `exec` holds back the end of its input for 0.1 seconds. If an interrupt or a `SIGTERM` arrives by then, the command gets neither the end nor more input.
+
+The guest passes on the end of the input only after it has received that end from `afakt`, copied all the data and waited for the container to open the pipe. The VM image that afakt boots now can miss an end that arrives as the command starts. Without `-i`, the input ends at once. A command that reads its input can then wait forever. Press Ctrl-C to interrupt it. Check what the command already did before you run it again.
 
 ## Detection
 

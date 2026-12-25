@@ -82,22 +82,16 @@ func TestRejectCodexLogin(t *testing.T) {
 		{"null exp", codexFile(jwt(`{"exp":null}`)), expiryField},
 		{"huge exp", codexFile(jwt(`{"exp":253402300800}`)), expiryField},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+		access, account, expiry, err := secret.ParseCodexLogin([]byte(test.raw))
+		if access != "" || account != "" || !expiry.IsZero() || err == nil {
+			t.Fatalf("%s: invalid sign-in yielded credentials or no error", test.name)
+		}
 
-			access, account, expiry, err := secret.ParseCodexLogin([]byte(test.raw))
-			if access != "" || account != "" || !expiry.IsZero() || err == nil {
-				t.Fatal("invalid sign-in yielded credentials or no error")
-			}
-
-			message := err.Error()
-			leaked := strings.Contains(message, otherMarker) ||
-				strings.Contains(message, accountMarker) || strings.Contains(message, validJWT)
-
-			if !strings.HasPrefix(message, test.field+" must ") || leaked {
-				t.Fatal("error did not name only the expected field and requirement")
-			}
-		})
+		message := err.Error()
+		if !strings.HasPrefix(message, test.field+" must ") || strings.Contains(message, otherMarker) ||
+			strings.Contains(message, accountMarker) || strings.Contains(message, validJWT) {
+			t.Fatalf("%s: error did not name only the expected field and requirement", test.name)
+		}
 	}
 }
 
@@ -129,10 +123,8 @@ func FuzzParseCodexLogin(f *testing.F) {
 }
 
 func codexMatches(raw, access, account string) bool {
-	var (
-		wire, tokens            map[string]json.RawMessage
-		wantAccess, wantAccount string
-	)
+	var wire, tokens map[string]json.RawMessage
+	var wantAccess, wantAccount string
 
 	return json.Unmarshal([]byte(raw), &wire) == nil &&
 		json.Unmarshal(wire[tokensField], &tokens) == nil &&

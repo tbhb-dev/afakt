@@ -26,7 +26,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 - **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
 - **The server [refreshes](rotation.md) a Codex or `agy` sign-in,** and stores each new version before anyone uses it.
-- **Private images need a [token](access.md#tokens-for-private-images) (proposed).** The server can store a classic GitHub token for this.
+- **Private images use a [token](access.md#tokens-for-private-images) that stays in the server.** On a Mac, the server downloads afakt's private image on `POST /api/v1/image-pulls` and checks its signature each time. No command or worker receives the token.
 - **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.
 
 [Failures](failures.md) covers what goes wrong, and [Exposure](exposure.md) what a break-in gives an attacker. [afakt-secret(1)](../../../../manual/reference/commands/afakt/afakt-secret.1.md) describes the commands.

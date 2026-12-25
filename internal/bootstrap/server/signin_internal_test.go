@@ -152,7 +152,7 @@ func startSignIns(
 	providers := secretProviders()
 	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
 
 	for range 2 {
 		select {
@@ -172,8 +172,8 @@ func startSignIns(
 	}
 }
 
-// checkKept expects this many values, and no home for a tool.
-func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) {
+// checkKept returns the stored keys after checking the count and the sign-in folder.
+func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) []string {
 	t.Helper()
 
 	keys, listErr := values.List(t.Context(), "")
@@ -181,8 +181,10 @@ func checkKept(t *testing.T, state string, values port.SecretValueStore, count i
 
 	err := errors.Join(listErr, readErr)
 	if err != nil || len(keys) != count || len(homes) != 0 {
-		t.Errorf("values %v, homes %v: %v", keys, homes, err)
+		t.Fatalf("values %v, homes %v: %v", keys, homes, err)
 	}
+
+	return keys
 }
 
 // checkNoValue expects the made-up value in none of the texts, and in no file in state.
@@ -420,29 +422,19 @@ func TestCodexSignIn(t *testing.T) {
 	}
 
 	requireOK(t, json.Unmarshal([]byte(created), &record))
-	checkCodexValue(t, state, raw, values)
+	for _, key := range checkKept(t, state, values, 1) {
+		value, err := values.Get(t.Context(), key)
+		if err != nil || string(value) != raw {
+			t.Fatal("the stored file differs from the upload")
+		}
+	}
+
 	checkCodexProfile(t, state, record.ID, expect)
 	requireOK(t, stop())
 
 	for _, part := range []string{claims, "dGVzdA", "synthetic-", encoded, bad} {
 		if strings.Contains(answers.String()+logs.String(), part) {
 			t.Fatal("a Codex sign-in value appeared in an answer or a log")
-		}
-	}
-}
-
-func checkCodexValue(t *testing.T, state, raw string, values *secretstoretest.Fake) {
-	t.Helper()
-
-	checkKept(t, state, values, 1)
-
-	keys, err := values.List(t.Context(), "")
-	requireOK(t, err)
-
-	for _, key := range keys {
-		value, err := values.Get(t.Context(), key)
-		if err != nil || string(value) != raw {
-			t.Fatal("the stored file differs from the upload")
 		}
 	}
 }

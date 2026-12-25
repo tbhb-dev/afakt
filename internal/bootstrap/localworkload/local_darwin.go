@@ -38,9 +38,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
-	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -135,7 +135,7 @@ func checkLink(ctx context.Context, path string) error {
 		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
 	}
 
-	owner, err := files.SocketOwner(path)
+	owner, err := files.SocketOwner(path, host.Owner)
 	if err != nil || owner != os.Geteuid() {
 		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
 	}
@@ -761,6 +761,9 @@ func (m *mainWait) endInput(noPendingSignal bool) {
 	}
 }
 
+// ServerPuller returns the private-image puller that this host's server uses.
+func ServerPuller() port.ImagePuller { return PullImage }
+
 // PullImage is a [port.ImagePuller].
 func PullImage(
 	ctx context.Context, token port.SecretValue, cache, reference string,
@@ -794,7 +797,7 @@ func (p imagePull) pull(
 func (p imagePull) fetch(
 	ctx context.Context, token port.SecretValue, cache, reference string,
 ) (string, error) {
-	held, err := imagecache.Use(cache)
+	held, err := imagecache.Use(ctx, cache)
 	if err != nil {
 		return "", errors.Join(err)
 	}
