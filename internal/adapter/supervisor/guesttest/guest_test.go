@@ -387,7 +387,8 @@ func TestEndedSession(t *testing.T) {
 					t.Errorf("ended: %v", guest.Err())
 				}
 
-				if (fmt.Sprint(guest.Err()) == lostSession) != errors.Is(test.want, guestconn.ErrLost) {
+				hinted := fmt.Sprint(guest.Err()) == lostSession
+				if hinted != errors.Is(test.want, guestconn.ErrLost) {
 					t.Errorf("crash hint for %s: %v", name, guest.Err())
 				}
 			})
