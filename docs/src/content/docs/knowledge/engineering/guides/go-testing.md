@@ -95,7 +95,7 @@ bazelisk test --config=cover --build_tests_only //internal/cmd/af/pr/...
 bazelisk build --remote_download_outputs=toplevel //cmd/af
 base=$(git merge-base origin/main HEAD)
 profile=$(mktemp)
-find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec cat {} + >"$profile"
+find -L "$(bazelisk info --config=cover output_path)"/*/testlogs -name go.cover -exec cat {} + >"$profile"
 .bazel-bin/cmd/af/af_/af pr coverage "$base" "$profile"
 ```
 
