@@ -39,6 +39,15 @@ func (p provider) Send(
 	return p(ctx, r)
 }
 
+// scoped is a provider that also sees the scope of each request.
+type scoped func(context.Context, port.ModelScope, port.ModelRequest) (port.ModelResponse, error)
+
+func (p scoped) Send(
+	ctx context.Context, scope port.ModelScope, r port.ModelRequest,
+) (port.ModelResponse, error) {
+	return p(ctx, scope, r)
+}
+
 func answers(header http.Header, body io.Reader) provider {
 	return func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
 		return port.ModelResponse{

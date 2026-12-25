@@ -327,8 +327,8 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	requireOK(t, stop())
 }
 
-// serveModels answers model requests with the secret of claude-code:try until the
-// test ends, and returns the path of the socket.
+// serveModels answers model requests with the secrets of claude-code:try and
+// codex:try until the test ends, and returns the path of the socket.
 func serveModels(
 	t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, requests *httpapi.Requests,
 ) string {
@@ -336,6 +336,7 @@ func serveModels(
 
 	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
+	createCodexProfile(t, state, values)
 
 	store, err := openStore(t.Context(), state)
 	requireOK(t, err)
@@ -352,9 +353,9 @@ func serveModels(
 	return cfg.Folders.Link
 }
 
-// harness returns what sends a message as a program in a workload does. The workload's
-// model proxy uses the server's socket.
-func harness(t *testing.T, socket string) func(message string) *http.Response {
+// harness returns what sends a message as a program in a workload with the LLM profile
+// does. The workload's model proxy uses the server's socket.
+func harness(t *testing.T, socket, profile string) func(message string) *http.Response {
 	t.Helper()
 
 	authority, err := llmproxy.NewCA()
@@ -366,7 +367,7 @@ func harness(t *testing.T, socket string) func(message string) *http.Response {
 
 	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "claude-code:try", func(context.Context) {}))
+	}, "workload", profile, func(context.Context) {}))
 	requireOK(t, err)
 
 	done := make(chan struct{})
@@ -469,7 +470,7 @@ func TestCompressedAnswers(t *testing.T) {
 		}
 	}
 	dial, roots := serveTLS(t, providerName, answer)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)))
+	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "claude-code:try")
 
 	for coding, parts := range encoded() {
 		message := modelMessage
@@ -611,7 +612,7 @@ func TestModelSocketReadiness(t *testing.T) {
 	checkProbe(t, send, "/healthz", http.StatusOK, `"status":"ok"`)
 	finish(t, next, ask(http.StatusOK, "one "))
 
-	fresh := harness(t, link)
+	fresh := harness(t, link, "claude-code:try")
 	refused := fresh(modelMessage)
 
 	err := refused.Body.Close()

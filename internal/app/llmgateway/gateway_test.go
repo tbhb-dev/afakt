@@ -51,6 +51,7 @@ type backing struct {
 	*secretstoretest.Fake
 
 	profiles                        *llmprofiles.Service
+	kind                            secret.Type  // The secret's.
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
 	grants                          int // The audit entries.
@@ -63,6 +64,7 @@ func newBacking(t *testing.T) *backing {
 
 	back.Fake = secretstoretest.NewFake(0)
 	back.atProfile, back.atSecret = secret.Ready, secret.Ready
+	back.kind = secret.ClaudeCodeOAuthToken
 	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
 	back.profiles = llmprofiles.New(&back, &back, service)
 
@@ -79,7 +81,7 @@ func (b *backing) ReadLLMProfile(
 ) (llmprofile.Record, error) {
 	var record llmprofile.Record
 
-	if projectID != project || key.Ref.String() != named {
+	if projectID != project || key.Ref.Name != "test" || key.Ref.Provider.SecretType() != b.kind {
 		return record, llmprofile.ErrNotFound
 	}
 
@@ -92,7 +94,7 @@ func (b *backing) ReadLLMProfile(
 func (b *backing) ReadSecret(context.Context, string) (secret.Secret, error) {
 	var record secret.Secret
 
-	record.ID, record.Type = secretID, secret.ClaudeCodeOAuthToken
+	record.ID, record.Type = secretID, b.kind
 	record.Version, record.State = 1, b.atSecret
 
 	return record, b.secretErr

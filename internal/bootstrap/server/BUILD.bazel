@@ -56,6 +56,7 @@ go_library(
 go_test(
     name = "server_test",
     srcs = [
+        "codex_internal_test.go",
         "handover_internal_test.go",
         "harness_internal_test.go",
         "listeners_internal_test.go",
