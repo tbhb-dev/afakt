@@ -4,6 +4,7 @@
 package afaktup_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -190,9 +191,23 @@ func commandEndsAtLimit(t *testing.T) {
 	var stderr strings.Builder
 
 	code := afaktup.Main(t.Context(), options, []string{"check"}, io.Discard, &stderr)
+	said := stderr.String()
 	if elapsed := time.Since(start); elapsed != options.Limit || code != 1 ||
-		!strings.Contains(stderr.String(), "context deadline exceeded") {
-		t.Fatalf("silent list: exit %d after %s, stderr %q", code, elapsed, &stderr)
+		!strings.Contains(said, "afaktup stopped after ten minutes: ") ||
+		!strings.Contains(said, "context deadline exceeded") {
+		t.Fatalf("silent list: exit %d after %s, stderr %q", code, elapsed, said)
+	}
+
+	// A person who stops the command before the limit doesn't hear of it.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	time.AfterFunc(options.Limit/2, cancel)
+	stderr.Reset()
+
+	code = afaktup.Main(ctx, options, []string{"check"}, io.Discard, &stderr)
+	if code != 2 || strings.Contains(stderr.String(), "ten minutes") {
+		t.Fatalf("interrupted: exit %d, stderr %q", code, &stderr)
 	}
 }
 

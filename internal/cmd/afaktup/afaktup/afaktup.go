@@ -86,5 +86,11 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 	})
 	cmd.SetArgs(append([]string{}, args...))
 
-	return cmdutil.Exit(cmd.ExecuteContext(ctx), stderr, mode)
+	err = cmd.ExecuteContext(ctx)
+	// Only the limit ends ctx this way. After an interruption, it says canceled.
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
+	}
+
+	return cmdutil.Exit(err, stderr, mode)
 }

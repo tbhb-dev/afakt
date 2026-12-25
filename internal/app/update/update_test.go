@@ -91,11 +91,13 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	hit := slices.Contains(host.calls, host.failAt)
 	worked := slices.Contains(host.calls, clean)
+	verified, downloaded := slices.Contains(host.calls, verify), slices.Contains(host.calls, download)
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
 		len(host.wrong) > 0 ||
-		worked && slices.Contains(host.calls, verify) != downloads(&before, want):
+		worked && (verified != downloads(&before, want) ||
+			downloaded != (verified && host.failAt != verify)):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
 		if host.saved != before.saved ||
