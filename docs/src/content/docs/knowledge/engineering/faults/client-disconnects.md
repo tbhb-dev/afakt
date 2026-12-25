@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestClientLeaves"
     shows: stand-in
+  - test: "internal/guest/runtime/signals_linux_test.go#TestSignalGroup"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [command-input-cut.md]
@@ -49,13 +51,13 @@ Whoever started the command can't see the rest of its output or its exit status.
 
 - **The terminal closes, or something kills `afakt` outright.** `exec` passes on only Ctrl-C and `SIGTERM`. `shell` kills its shell after a `SIGTERM`, but not after the terminal closes.
 - **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write. The same happens when the Mac's disk is full, as in `exec ID -- COMMAND > file`.
-- **Ctrl-C on a command that started others.** The signal goes to the first process only.
+- **Ctrl-C on a command that started programs in the background.** A shell makes a program that it starts with `&` ignore the interrupt, and signals don't go to one that starts with `setsid`. If the command itself ends, both keep running.
 
 Probability is 4 because people close terminals all the time. Reproduced with the real guest code, and at `00763aa28` with real workloads for `| head`, a full disk, and Ctrl-C. A command has no time limit: with simulated time, one that had been quiet for 70 minutes still passed on 4 MiB of input and output.
 
 ## Prevention
 
-`exec` passes on Ctrl-C and `SIGTERM`, and kills the command if it doesn't end within 3 seconds.
+`exec` passes on Ctrl-C and `SIGTERM`, and kills the command if it doesn't end within 3 seconds. The programs that the command started get these signals too, unless they started with `setsid`.
 
 ## Detection
 

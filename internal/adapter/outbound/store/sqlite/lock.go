@@ -39,14 +39,18 @@ func LockServer(path string) (*ServerLock, error) {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	return &ServerLock{lock: lock, released: atomic.Bool{}}, nil
+	return &ServerLock{lock: lock, path: beside, released: atomic.Bool{}}, nil
 }
 
 // ServerLock is a [port.ServerLock].
 type ServerLock struct {
 	lock     *files.Lock
+	path     string
 	released atomic.Bool
 }
+
+// Path returns the path of the lock file.
+func (l *ServerLock) Path() string { return l.path }
 
 // Held only looks for a release, because the system never takes a file lock back.
 func (l *ServerLock) Held(context.Context) error {

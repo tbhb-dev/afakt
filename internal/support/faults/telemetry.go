@@ -5,7 +5,6 @@ package faults
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -69,9 +68,9 @@ func NewTelemetry(tracers trace.TracerProvider, meters metric.MeterProvider) (*T
 func (t *Telemetry) start(
 	ctx context.Context,
 	opts Options,
-) (context.Context, func(tries int, err error)) {
+) (context.Context, func(tries int, result outcome, err error)) {
 	if t == nil {
-		return ctx, func(int, error) {}
+		return ctx, func(int, outcome, error) {}
 	}
 
 	began := time.Now()
@@ -79,8 +78,7 @@ func (t *Telemetry) start(
 	ctx, span := t.tracer.Start(ctx, opts.Operation, trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(operation, attribute.String("afakt.call.subject", opts.Subject)))
 
-	return ctx, func(tries int, err error) {
-		result := outcomeOf(ctx, tries, err)
+	return ctx, func(tries int, result outcome, err error) {
 		labels := []attribute.KeyValue{
 			operation,
 			attribute.String("afakt.call.outcome", string(result)),
@@ -100,19 +98,5 @@ func (t *Telemetry) start(
 		span.SetAttributes(labels...)
 		span.SetAttributes(attribute.Int("afakt.call.tries", tries))
 		span.End()
-	}
-}
-
-// outcomeOf says how a call with the caller's ctx ended. If something other than the caller canceled, it failed.
-func outcomeOf(ctx context.Context, tries int, err error) outcome {
-	switch {
-	case err == nil && tries > 1:
-		return recovered
-	case err == nil:
-		return worked
-	case errors.Is(err, context.Canceled) && errors.Is(ctx.Err(), context.Canceled):
-		return canceled
-	default:
-		return failed
 	}
 }
