@@ -29,14 +29,14 @@ x-afakt-rules:
         shows: The package's name has no capital letter, and no punctuation apart from the hyphen or underscore that packages in its language use.
   naming-004:
     level: must
-    rule: Name a field in lowercase `snake_case`, as in `schema_version` and `exit_code`. Only the `x-afakt-` fields of the docs, and the fields inside them, have hyphens.
+    rule: Name a field in lowercase `snake_case`, as in `schema_version` and `exit_code`. Only the `x-` fields of the docs, and the fields inside them, may have hyphens.
     reason: One case lets a reader guess a field name without looking it up.
     verification:
       - method: test
         program: bazel build
         shows: Each field in the schemas under `api/` matches `^_?[a-z][a-z0-9_]*$`, or Bazel can't build the documents that it makes from them.
       - method: inspection
-        shows: Outside `api/`, each key that a change defines for afakt's own files, logs, and output has only lowercase letters, digits, and the character `_`, unless it's one of the `x-afakt-` fields in `docs/cue/` or inside one.
+        shows: Outside `api/`, each key that a change defines for afakt's own files, logs, and output has only lowercase letters, digits, and the character `_`, unless it's one of the `x-` fields that the schemas in `docs/cue/` allow, or inside one.
   naming-005:
     level: should
     rule: Keep one field name for one concept across formats, changing only the case convention, as in `run_id` for a field and `AFAKT_RUN_ID` for an environment variable.

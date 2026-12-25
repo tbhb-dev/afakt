@@ -5,7 +5,9 @@
 id: efficiency-001-py
 language: Python
 severity: error
-message: Spawn gh once per advance and reuse the result; do not call gh per item. Read through the cached GitHub client.
+message: >-
+  Start gh in only one function of a program, and call that function everywhere else.
+  Never write the same value to the same place twice in a run.
 rule:
   kind: list
   regex: '^\[\s*["'']gh["'']'

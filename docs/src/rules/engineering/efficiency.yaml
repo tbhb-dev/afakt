@@ -8,11 +8,11 @@ x-afakt-scope: This standard applies to Python and Go source, including tests, i
 x-afakt-rules:
   efficiency-001:
     level: must
-    rule: Start `gh` in only one function of a program, and call that function everywhere else.
-    reason: Each start costs a network round trip, and one function shows how often that happens.
+    rule: Start `gh` in only one function of a program, and call that function everywhere else. Never write the same value to the same place twice in a run.
+    reason: Each start costs a network round trip, one function shows how often that happens, and a second identical write wastes one.
     verification:
       - method: inspection
-        shows: Every `gh` process of a program starts in one function that all callers share, such as `gh` in `.github/previews/comment.py`.
+        shows: Every `gh` process of a program starts in one function that all callers share, such as `gh` in `.github/previews/comment.py`, and no two of its calls in a run write the same value to the same place.
   efficiency-002:
     level: must
     rule: Fetch a set of items with one batched or list request, not one request per item.
