@@ -63,13 +63,14 @@ func TestSyncClock(t *testing.T) {
 			waits[call] = time.Duration(wait.Draw(draw, "ms of a call")) * time.Millisecond
 		}
 
-		start := time.Duration(rapid.IntRange(0, 999).Draw(draw, "ms into the second"))
+		start := time.Duration(rapid.IntRange(0, 999).Draw(draw, "ms into the second")) *
+			time.Millisecond
 		refused := rapid.IntRange(0, 2).Draw(draw, "refused call") // 0 stands for none.
 		calls, behind, err := 0, time.Duration(0), error(nil)
 
 		// The bubble's own test can't fail, or rapid wouldn't find a shorter case.
 		synctest.Test(t, func(*testing.T) {
-			time.Sleep(start * time.Millisecond) // The bubble starts on a whole second.
+			time.Sleep(start) // The bubble starts on a whole second.
 
 			err = syncClock(func(now int64) error {
 				time.Sleep(waits[calls])

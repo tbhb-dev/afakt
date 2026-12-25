@@ -25,7 +25,7 @@ const (
 	callLimit = time.Hour
 	// clockLimit is how long a guest on a busy computer has to set its clock.
 	clockLimit = 20 * time.Second
-	doneKind  = "done" // The reply to a call that succeeded.
+	doneKind   = "done" // The reply to a call that succeeded.
 )
 
 // SaveLimit is the longest a guest that answers has to sync its disks.
