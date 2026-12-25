@@ -6,12 +6,12 @@ x-afakt-id: 01mangbt68eg2rz8w4x0r4k343
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:30:10Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T04:30:10Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Storage, order: 5}
 ---
@@ -86,7 +86,7 @@ The steps:
 
 [A normal day](events.md#a-normal-day) has 17,973 records, of which 15,800 are in the chains of supervisors.
 
-A [test](https://github.com/tbhb-dev/afakt/pull/1521) wrote 20 such days into SQLite 3.46, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, it took 633 bytes for a connection's intent, 381 for its outcome, 602 for a name lookup, and 679 for a grant. With the copies and the indexes, a record took **1.1 KB** in the database.
+A [test](https://github.com/tbhb-dev/afakt/pull/1521#issuecomment-8056103776) wrote 20 such days into SQLite 3.46, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, it took 633 bytes for a connection's intent, 381 for its outcome, 602 for a name lookup, and 679 for a grant. With the copies and the indexes, a record took **1.1 KB** in the database.
 
 | | Calculation | Size |
 | --- | --- | --- |

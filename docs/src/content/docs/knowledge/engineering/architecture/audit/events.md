@@ -6,12 +6,12 @@ x-afakt-id: 01mang7tc3fmbb5q8c4rwraa2k
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:30:10Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T04:30:10Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Events, order: 2}
 ---
@@ -34,7 +34,7 @@ This page lists what gets into the audit log, area by area. It's for people and 
 
 These stay out:
 
-- **Ordinary reads,** such as `list` and `view`. They show names and states, and no question needs them. A refused one has a record like any other refusal.
+- **Ordinary reads,** such as `list` and `view`. They show names and states, and no question needs them.
 - **What afakt does alone and nobody decided,** such as a retry, a health check, or a circuit breaker that opens. If a breaker refuses a connection, the refusal says so.
 - **Requests inside a connection.** They're encrypted, so afakt can't see them unless a rule says [`inspect`](../workloads/network-policies.md#traffic-that-afakt-decrypts).
 - **Single model requests and tool calls.** Each has a row in the table of its gateway, which the gateway writes before it sends anything on. The row has the launch. It also has the [grant](record.md#the-grant-of-a-credential) and the record of the approval, if the call needed them. The gateway first checks that the grant is still valid. A row stays for [30 days](../08-crosscutting-concepts.md).
@@ -83,14 +83,14 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 
 | Event | Writer | When | Kind | Holds |
 | --- | --- | --- | --- | --- |
-| `network.resolve` | Supervisor | The first lookup of a name in a launch | `hand-over` | Name and type |
+| `network.resolve` | Supervisor | The first lookup of a name in a launch, or while none runs | `hand-over` | Name and type |
 | `network.connect`, `network.associate` | Supervisor | A connection or a stream of UDP packets starts | `act` | Name, address, port, protocol. At the end, the bytes and the reason, such as a new version of the rules |
 | `ports.publish`, `ports.share` | Server | A port opens to others, or follows a program to a new socket | `change` | Port, kind, for whom, until when |
 | `ports.unpublish`, `ports.unshare` | Server | It closes again, also by itself when its time is over | `after` | Port, and the reason |
 | `ports.open` | Server | Somebody gets the cookie of a preview, or connects through a port forward. Later, also another workload | `act` | Port, `via`, generation. At the end, the bytes and what happened in the guest |
 
 - **A name lookup counts as something that leaves the workload.** A program can put data into the name itself, and somebody's name server then gets it.
-- **Only the first lookup of a name has a record.** Later ones send the same name again, once its [saved answer](../workloads/network-egress.md#saved-answers) is too old. The log says what a launch has asked for, and since when. It can't say how often, or when it asked again.
+- **Only the first lookup of a name has a record.** Later ones send the same name again, once its [saved answer](../workloads/network-egress.md#saved-answers) is too old. While no launch runs, the workload is the actor, as in the [rules](../workloads/network-policies.md#principals). At the start and the end of a launch, the names count anew.
 - **A preview has one pair of records for its whole session,** and none for each connection of the browser. The one-time code before it has none, because it doesn't open anything alone.
 
 ### Life of a workload
@@ -130,7 +130,7 @@ A person can edit the server's configuration file with any editor. afakt can't r
 
 ### GitHub
 
-Agents never act on GitHub themselves. afakt does it after a run, with its own token.
+Agents never act on GitHub themselves. afakt does it with its own token, and writes there only after a run.
 
 | Event | When | Kind | Holds |
 | --- | --- | --- | --- |
@@ -140,7 +140,7 @@ Agents never act on GitHub themselves. afakt does it after a run, with its own t
 
 - **The actor is the launch,** and `grant_id` leads to the credential.
 - **A push has its commits as objects,** so a search for one of them finds it. With more than 100, it only has the latest 100, and the number of all. For an older one, search for the branch, which is an object too.
-- **GitHub's own log shows afakt's app as the actor.** It can confirm a push, but only afakt knows the launch behind it.
+- **GitHub's own log, where there's one, shows afakt's app as the actor.** Only afakt knows the launch behind a push.
 
 ### The audit log itself
 
@@ -224,4 +224,4 @@ Nearly nine of ten records come from supervisors. [Storage](storage.md#growth) t
 ## Open questions
 
 - **Does afakt record every permitted connection of a workload?** Recommendation: yes. "What left this workload?" is the question that people ask after a break-in, and no other source answers it. The cheaper choice is one record for each destination and launch, with sums. It makes fewer records, and loses the times and the addresses.
-- **Is the first lookup of a name enough?** Recommendation: yes. The connections have the times. A record for each lookup that leaves the host would only add how often a program asked for a name.
+- **Is the first lookup of a name enough?** Recommendation: yes. The connections have the times. A record for each lookup would only add how often a program asked.

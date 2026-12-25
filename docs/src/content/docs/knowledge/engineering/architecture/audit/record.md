@@ -6,12 +6,12 @@ x-afakt-id: 01mang7tb8e57v6177q1fcf43y
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:30:10Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T04:30:10Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: The record, order: 1}
 ---
@@ -211,7 +211,7 @@ The [Open Cybersecurity Schema Framework](https://schema.ocsf.io/) (OCSF) is a p
 | --- | --- | --- |
 | Finding the answer to a [question](index.md#the-questions) | Each field is there for one | A reader needs the numbers of classes and activities, such as `600301` for creating something [through an API](https://schema.ocsf.io/1.8.0/classes/api_activity) |
 | Actor, action, and result | Built in | Built in |
-| Link from an outcome to its intent, grant, chain, claims | Built in | They'd need an extension by afakt |
+| Link from an outcome to its intent, grant, chain, claims | Built in | Only as unmapped data, or in an extension by afakt |
 | Tools that can read it | Only `afakt`, and anything that reads JSON | Most tools for collecting security events |
 
-**Recommendation: afakt's own format.** With OCSF, the fields that connect records would all be in the extension, and other tools wouldn't understand them either. An export to OCSF [can come later](index.md#left-for-later).
+**Recommendation: afakt's own format.** With OCSF, other tools wouldn't understand the fields that connect records. An export to OCSF [can come later](index.md#left-for-later).

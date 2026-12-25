@@ -6,12 +6,12 @@ x-afakt-id: 01manga4z1et4a7dcnem2b2j6w
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:30:10Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T04:30:10Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Record and effect, order: 3}
 ---
@@ -40,7 +40,7 @@ A call can end in more than one way, such as a refusal or a dry run. Each of the
 
 **Together** means one transaction for both. With **Record first**, the effect starts once the record is safe on disk. Safe means that the system has confirmed the write, and not only taken it.
 
-**Each event has one kind**: `after`, `change`, `hand-over`, or `act`. [Audited events](events.md#by-area) lists them. For example, a permitted `workloads.exec` has an intent before the command and an outcome after it. If a rule refuses the command, there's one record, after the refusal.
+**Each event has one kind**: `after`, `change`, `hand-over`, or `act`. [Audited events](events.md#by-area) lists them.
 
 One call can write more than one event. Each then follows its own kind.
 
@@ -133,13 +133,13 @@ Nobody has measured the file on a Mac yet. An SQLite commit with one full sync [
 
 ### A worker without a connection
 
-This is the same if the connection works and only the receipts are missing:
+The same times count if the connection works and only the receipts are missing:
 
 | Time | What happens |
 | --- | --- |
 | At once | Running workloads go on. Records collect in the file. Without the connection, model requests fail, and only somebody at the worker's computer can stop a workload. Each answer from the log [says](reading.md#coverage) until when it knows this workload |
 | After 5 minutes | The [rules expire](../workloads/network-policies.md#age-limit-of-the-rules). All external connections close, and new ones fail |
-| After an hour | Only refusals still make records. With their checkpoints, that's up to 6 MB an hour, and the file has room for about 10 hours of it |
+| After an hour | Only refusals still make records. With checkpoints and records of the usual size, that's about 6 MB an hour, and the file has room for about 10 hours |
 | The connection is back | The supervisor or the worker sends everything in order. Each record has the writer's time, and the server adds its own |
 | After 7 days (proposed), or once an operator removes the worker | The server writes an `audit.gap` for the chain, and calls the time since its last checkpoint `unknown` |
 | The file comes back after that | The server takes it like any other, because its numbers and signatures still fit. The time becomes `known`, and a second `audit.gap` closes the first one |

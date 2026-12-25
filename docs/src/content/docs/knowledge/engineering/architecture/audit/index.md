@@ -90,7 +90,7 @@ Everything else is a proposal.
 | [Does a workload lose its network if its records don't reach the server?](writing.md#open-questions) | Yes, after 5 minutes | A fault on the way of the records stops the workload. Otherwise, a guest could send data and hide it |
 | [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | 0.4 to 6 ms for each connection on Linux, and probably about 7 on a Mac |
 | [Does each permitted connection have a record?](events.md#open-questions) | Yes | Nearly nine of ten records are about the network |
-| [Is the first lookup of a name enough?](events.md#open-questions) | Yes | The log has every name that a launch asked for, with the first time. It doesn't say how often |
+| [Is the first lookup of a name enough?](events.md#open-questions) | Yes | The log has the first time of each name in a launch, or while none runs. It doesn't say how often |
 | [Which looks at private content have a record?](events.md#what-gets-in-and-what-doesnt) | Files, transcripts, and output of commands | About 200 records a day. Without them, nobody knows who read a transcript |
 | [Does an export always have the whole log?](reading.md#export) | Yes | About 1.2 GB after a year. Nobody gets a proof for one evening only |
 | [What does telemetry get?](#copies-of-the-log) | Only the number of records for each event and result | Dashboards can't show a site or a name. The log can |

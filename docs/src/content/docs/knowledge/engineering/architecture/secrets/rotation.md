@@ -6,12 +6,12 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:39:33Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T03:39:33Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
 ---
@@ -79,7 +79,7 @@ An open transaction as the lock lost, because a long one blocks the database's c
 
 ## After a crash
 
-At its start, the server looks at each item in the store that has no record. A `created` audit record with the item's ID means an interrupted `create`. The server then deletes the item. An item without that record stays, because an older backup of the database can lack its record.
+At its start, the server looks at each item in the store that has no record. A `created` audit record with the item's ID (later, the [intent of `secrets.create`](../audit/storage.md#tables)) means an interrupted `create`. The server then deletes the item. An item without that record stays, because an older backup of the database can lack its record.
 
 The server also looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. For a refresh or a rotation, it looks for the new value in this order:
 
@@ -109,7 +109,7 @@ Once an hour, the server compares `expires_at` with the clock. It warns 30 days,
 2. **It deletes every item of the secret from the store,** also a new one from a refresh. If a refresh still runs, it can't write another one.
 3. It sets the state to `deleted` and writes the [audit record](../audit/writing.md#effect-first), in one transaction. The name is free again.
 
-The secret's record and its audit records remain.
+The secret's record remains, and its audit records do [for their time](../audit/storage.md#how-long-records-stay).
 
 **The first step waits for nothing,** neither for a refresh that has the lock nor for the database. If a later step fails, a job repeats it until it succeeds, and the command says which one. Without a working database, it fails with `not-saved`.
 

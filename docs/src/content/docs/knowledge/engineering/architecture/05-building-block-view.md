@@ -4,7 +4,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-25T04:30:10Z"
+    at: "2026-12-25T04:53:12Z"
 status: draft
 updated: "2026-12-25"
 tags: [afakt, architecture]
@@ -69,7 +69,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly, withou
 
 | Component | Responsibility |
 | --- | --- |
-| API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar, and writes the [audit record](audit/adding-an-event.md#statement-of-an-api-operation) that the operation states. |
+| API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar. Each one states its [audit records](audit/adding-an-event.md#statement-of-an-api-operation), and the package behind it writes them (proposed). |
 | Session owner | The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
 | LLM gateway | Binds each request to its launch and records it. An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger. |
 | MCP gateway | Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides on every call, and writes it into [a table of its own](audit/events.md#what-gets-in-and-what-doesnt). |

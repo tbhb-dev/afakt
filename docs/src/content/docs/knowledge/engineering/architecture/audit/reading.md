@@ -6,12 +6,12 @@ x-afakt-id: 01mangbt6xegyawr37dv5nsb9t
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:30:10Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T04:30:10Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: Reading the log, order: 6}
 ---
@@ -87,7 +87,7 @@ With `--json`, the answer is one object, so a script can't take the records with
 | What did this launch do? | `afakt audit list --launch LAUNCH` |
 | Which launches could use this secret since May, and which did? | `afakt audit list --object secret:codex-primary --event secrets.grant --since 2026-05-01` |
 | Why was this refused? | `afakt audit list --launch LAUNCH --refused`, then `afakt audit view RECORD` |
-| Which workloads connected to this site? | `afakt audit list --object endpoint:files.example.com` |
+| Which workloads connected to this site? | `afakt audit list --object endpoint:files.example.com:443` |
 | What left this workload last night? | `afakt audit list --workload WORKLOAD --event 'network.*' --since 2026-12-24T20:00 --until 2026-12-25T08:00 --sum` |
 | Who changed the rules last week? | `afakt audit list --event policies.update --since 7d` |
 | Which version of afakt ran then? | `afakt audit list --event afakt.start --until 2026-12-01` |
@@ -97,10 +97,10 @@ With `--json`, the answer is one object, so a script can't take the records with
 - **`view` shows one action with everything around it.** That includes its outcome, the text of the rule, and the grant. It also has who asked for the launch, up to a person.
 - **An action without an outcome is `open`** while its writer runs. It's `unknown` once the writer has ended, or if a [gap](writing.md#gaps) covers the time.
 - **An action belongs to a time if any part of it does.** If a connection opens before midnight and closes after it, the answers for both days have it, each with all its bytes.
-- **A name counts from its first lookup until the launch ends.** The answer for one night then has every name that the workload may have asked for, with the time of the first lookup. Whether the program asked again that night [isn't in the log](events.md#network).
+- **A name counts from its first lookup until the launch ends,** or without one, until the next launch or the workload's stop. The answer for one night then has every name that the workload [may have asked for](events.md#network), with the time of the first lookup.
 - **`--sum` adds up connections and bytes for each destination.** It also lists UDP and the names. The bytes of an open connection aren't known before it closes, so a line has the number of those.
 - **A name can belong to more than one object over time,** such as a secret that somebody deleted and created again. The command then lists them with their IDs and dates, and asks for one.
-- **A grant says who could use a secret.** What's known about its use stands beside it: the number of requests from the [gateways' tables](events.md#what-gets-in-and-what-doesnt), `none`, or `expired` if the grant is older than their 30 days. For a push or a fetch, the record itself has the grant.
+- **A grant says who could use a secret.** What's known about its use stands beside it: the number of requests in the [gateways' tables](events.md#what-gets-in-and-what-doesnt), or `none`. For an older grant, the time before their 30 days is `expired`. For a push or a fetch, the record itself has the grant.
 
 An example:
 
@@ -133,7 +133,7 @@ Callers can't sign in yet. Until they can, the operator is whoever uses the serv
 **`list`, `view`, and `export` make one `audit.read` record for each call,** with the filter. `verify` only gives counts and doesn't have a record.
 
 - **`list` shows the newest 1,000 actions,** and says if there are more. `--until` gets the ones before. A sum always covers all.
-- **Reading never waits for its record.** If the server can't write it, the answer says so, and a gap follows. An operator may need an export before repairing the database.
+- **Reading never waits for its record.** If the server can't write it, the answer says so, and a gap follows.
 
 ## Export
 
@@ -150,8 +150,8 @@ Callers can't sign in yet. Until they can, the operator is whoever uses the serv
 
 **`afakt audit verify FILE` checks an export without a server,** on any computer.
 
-- **It needs the observer's public key,** as `--observer-key`. The observer prints that when somebody sets it up, so keep it. A key from the file itself wouldn't prove anything.
-- **The output has the number and time of the latest checkpoint in the file.** The observer confirms the log up to there, and what came later only fits by itself. If that time is much older than the export, somebody may have cut off the end.
+- **The observer's public key is optional,** as `--observer-key`. Without it, such as with [one computer only](integrity.md#with-one-computer-only), an undamaged file is `unconfirmed`, and a damaged one still `changed`. The observer prints the key at its setup, so keep it. A key from the file wouldn't prove anything.
+- **The output has the number and time of the latest checkpoint in the file.** With the key, that confirms the log up to there, and what came later only fits by itself. If that time is much older than the export, somebody may have cut off the end.
 - **It treats the file as hostile.** It never writes a part of it to the disk, and limits the size of each line.
 
 ## Results of verify
@@ -169,7 +169,7 @@ Result     verified
 | Result | Meaning | Exit code |
 | --- | --- | --- |
 | `verified` | Everything fits, and the observer has confirmed the server's chain, except for records from the last 10 minutes | 0 |
-| `unconfirmed` | Everything fits, but older records wait for the observer too, or there's none | 0, with a warning |
+| `unconfirmed` | Everything fits, but older records wait for the observer too, or there's no observer or key | 0, with a warning |
 | `gaps` | What's there fits, but the log says that records are missing | 1 |
 | `changed` | Something doesn't fit. The output has the first record that's wrong | 1 |
 
