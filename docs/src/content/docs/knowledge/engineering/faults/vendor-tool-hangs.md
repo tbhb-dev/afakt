@@ -6,7 +6,7 @@ x-afakt-id: 01mamwtq4sfejagyw3t637vmmw
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T02:47:00Z"
 x-afakt-fault-step: create-secret
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -23,6 +23,14 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRunCancellation"
     shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRunStopped"
+    shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/observe_internal_test.go#TestChildObservationError"
+    shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/observe_internal_test.go#TestRunStopExit"
+    shows: stand-in
+  - test: "internal/driver/linux/terminal/terminal_linux_test.go#TestCheckChild"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [terminal-left-changed.md]
@@ -32,7 +40,17 @@ x-afakt-code:
   - file: internal/adapter/outbound/vendortool/tool.go
     names: [Output]
   - file: internal/adapter/outbound/terminaltool/run.go
-    names: [Run, terminationGrace]
+    names: [Run, observeChild, runResult, terminationGrace]
+  - file: internal/driver/linux/terminal/terminal_linux.go
+    names: [ChildSignal, CheckChild]
+  - file: internal/driver/macos/terminal/terminal_darwin.go
+    names: [ChildSignal, CheckChild]
+  - file: internal/driver/terminal/host/host_linux.go
+    names: [ChildSignal, CheckChild]
+  - file: internal/driver/terminal/host/host_darwin.go
+    names: [ChildSignal, CheckChild]
+  - file: internal/driver/terminal/host/host_windows.go
+    names: [ChildSignal, CheckChild]
 ---
 
 # A vendor's program hangs
@@ -55,7 +73,7 @@ A program in the terminal can also react to Ctrl+Z by stopping without afakt. Th
 
 ## Prevention
 
-`claude` gets a limit of 30 seconds for each try and may repeat a request twice.
+None. afakt doesn't change how `claude` talks to the provider, so the time limits and retries are the ones that its maker chose.
 
 ## Detection
 
@@ -69,12 +87,14 @@ After 2 minutes, or when the client leaves, the server kills the program togethe
 
 In the terminal, there's no limit, because a sign-in takes as long as the person needs. If afakt gets a termination signal, it asks the program to end, and kills it after 5 seconds.
 
+When a direct child stops on its own on Linux or macOS, afakt checks the child's current state after each `SIGCHLD` notification and sends `SIGCONT` only to that confirmed stopped child. It leaves the child's process group, terminal settings, and output unchanged. When the program stops its whole process group together with afakt, the controlling shell handles the stop, and `fg` brings both back. If the state check fails, afakt keeps the error, waits for the child with cancellation active, and may need termination from another terminal.
+
 ### What to do
 
 Check the network of the computer with the server, and try again. A request with `"skip_check": true` stores the token without the program. Then the first model request shows whether the token works.
 
-If a sign-in in the terminal doesn't react, find afakt's process ID from another terminal, and run `kill` with it. The terminal can still [behave differently](terminal-left-changed.md) afterward.
+Use `fg` in the controlling shell when a whole process group stops in the terminal. If a sign-in still doesn't react (for example, after a failed state check), find afakt's process ID from another terminal, and run `kill` with it. The terminal can still [behave differently](terminal-left-changed.md) afterward.
 
 ### Not built yet
 
-Nobody has decided how afakt notices a program that stopped in the terminal.
+Stop observation on Windows isn't built yet. Automatic handling of a program that stops its whole process group without a shell isn't built yet either.

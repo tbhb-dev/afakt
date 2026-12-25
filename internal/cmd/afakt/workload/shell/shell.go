@@ -29,7 +29,9 @@ func NewCmdShell(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "shell ID", "Open an interactive shell"
 	cmd.Long = "Open an interactive shell in a local workload. " +
-		"The command exits with the shell's exit status. Window resizing is not supported."
+		"The command exits with the shell's exit status. " +
+		"Press Ctrl-P and then Ctrl-Q to leave a shell that doesn't answer. " +
+		"That also ends the shell in the workload, if that's possible."
 	cmd.Example = "  afakt workload shell --local ID"
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(1))
 	factory.RequireLocal(cmd)

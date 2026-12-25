@@ -32,6 +32,8 @@ const (
 	imageFile   = "image"
 	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
+	// signedInitrd, in the boot folder, has the guest's key until its sign-in.
+	signedInitrd = "initrd.signed"
 	// imageSettings, in the workload directory, names the image's disk and what
 	// the image says to run.
 	imageSettings = "image.json"
@@ -47,6 +49,8 @@ type boot struct {
 	Key     []byte
 	//exhaustruct:optional
 	Client *Client `json:"client,omitempty"`
+	//exhaustruct:optional
+	Model *Model `json:"model,omitempty"` // Nil without an LLM profile.
 	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
 }

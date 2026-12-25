@@ -13,6 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 const databaseFile = "server.db"
@@ -45,6 +46,27 @@ func connectStore(ctx context.Context, cfg config.Config) (postgres.Store, error
 	}
 
 	return openStore(ctx, cfg.Folders.Store)
+}
+
+// onDisk says whether the server has its own database in a file.
+func onDisk(cfg config.Config) bool { return cfg.PostgresURL == "" && cfg.Folders.Store != "" }
+
+// databaseFiles returns the files of the server's own database that have to stay in place.
+// The caller has opened the database. A server without a lock has no lock file.
+func databaseFiles(
+	log *slog.Logger, cfg config.Config, lock port.ServerLock,
+) (*ownFiles, error) {
+	files := newOwnFiles(log)
+	if !onDisk(cfg) {
+		return files, nil
+	}
+
+	err := files.add(databaseCheck, filepath.Join(cfg.Folders.Store, databaseFile))
+	if held, ok := lock.(*sqlite.ServerLock); ok && err == nil {
+		err = files.add(databaseCheck, held.Path())
+	}
+
+	return files, err
 }
 
 func openStore(ctx context.Context, state string) (sqlite.Store, error) {

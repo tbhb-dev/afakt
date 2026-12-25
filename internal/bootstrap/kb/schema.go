@@ -78,9 +78,10 @@ func readSchemas(ctx context.Context, snapshot *gitsnapshot.Snapshot) (map[strin
 
 // schemas compiles the schema files of one view as often as somebody needs them.
 type schemas struct {
-	set   *kblint.Set
-	files map[string][]byte
-	spare atomic.Pointer[kbcue.Schema] // Compiled, and not in use.
+	set       *kblint.Set
+	files     map[string][]byte
+	relations []string                     // The names that the files declare.
+	spare     atomic.Pointer[kbcue.Schema] // Compiled, and not in use.
 }
 
 // next returns a schema that no other caller has, because a CUE context isn't
@@ -131,6 +132,7 @@ func loadSchemas(
 		}
 	}
 
+	result.relations = schema.Relations()
 	result.spare.Store(schema)
 
 	return result, errors.Join(ctx.Err())

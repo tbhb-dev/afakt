@@ -8,8 +8,10 @@ package hcs //nolint:testpackage // The document has no public name.
 import (
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -35,6 +37,7 @@ func TestDocument(t *testing.T) {
 			{Name: base, Path: `C:\w\vm\base.vhd`, ReadOnly: true},
 			{Name: "scratch", Path: `C:\w\vm\scratch.vhd`, ReadOnly: false},
 			{Name: work, Path: `C:\w\vm\work.vhd`, ReadOnly: false},
+			{Name: "image", Path: `C:\w\vm\image.vhd`, ReadOnly: true},
 		},
 		GuestPort: 1024,
 	}, `\\.\pipe\afakt-test`, "S-1-5-21-1")
@@ -46,11 +49,12 @@ func TestDocument(t *testing.T) {
 		// The first version with LinuxKernelDirect.
 		`"SchemaVersion":{"Major":2,"Minor":2}`,
 		`"ShouldTerminateOnLastHandleClosed":true`,
-		`"KernelCmdLine":"console=ttyS0 afakt.luns=base,scratch,work panic=1"`,
+		`"KernelCmdLine":"console=ttyS0 afakt.luns=base,scratch,work,image panic=1"`,
 		`"Scsi":{"0":{"Attachments":{` +
 			`"0":{"Path":"C:\\w\\vm\\base.vhd","ReadOnly":true,"Type":"VirtualDisk"},` +
 			`"1":{"Path":"C:\\w\\vm\\scratch.vhd","ReadOnly":false,"Type":"VirtualDisk"},` +
-			`"2":{"Path":"C:\\w\\vm\\work.vhd","ReadOnly":false,"Type":"VirtualDisk"}}}}`,
+			`"2":{"Path":"C:\\w\\vm\\work.vhd","ReadOnly":false,"Type":"VirtualDisk"},` +
+			`"3":{"Path":"C:\\w\\vm\\image.vhd","ReadOnly":true,"Type":"VirtualDisk"}}}}`,
 		`"DefaultBindSecurityDescriptor":"D:P(A;;FA;;;S-1-5-21-1)"`,
 		`"SizeInMB":1024`,
 	} {
@@ -85,6 +89,24 @@ func TestAbsolute(t *testing.T) {
 
 	if disks[0].Path != work {
 		t.Errorf("the caller's disk has the path %s", disks[0].Path)
+	}
+}
+
+// Only a missing file may keep its access list when the VM is gone.
+func TestUnlessGone(t *testing.T) {
+	t.Parallel()
+
+	for result, want := range map[uintptr]error{
+		0:          nil,
+		0x80070002: nil, // ERROR_FILE_NOT_FOUND
+		0x80070003: nil, // ERROR_PATH_NOT_FOUND
+		0x80070005: os.ErrPermission,
+		notMember:  ErrUnavailable,
+	} {
+		err := unlessGone(failure(result))
+		if !errors.Is(err, want) {
+			t.Errorf("%#x: got %v, want %v", result, err, want)
+		}
 	}
 }
 

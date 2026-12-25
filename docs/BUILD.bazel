@@ -4,6 +4,7 @@
 # gazelle:ignore
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
+# gazelle:exclude src/page-dates.ts
 # gazelle:exclude src/pages
 # gazelle:exclude src/records
 # gazelle:exclude src/start.ts
@@ -14,6 +15,7 @@ load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("//docs:sidebar.bzl", "sidebar_configs")
 
 repo_files()
 
@@ -70,22 +72,23 @@ genrule(
     cmd = "cp $< $@",
 )
 
-SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
-    "//docs/src/content/docs/knowledge/engineering/architecture:sidebar_configs",
-    "//docs/src/content/docs/knowledge/design:sidebar_configs",
-    "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
-]
+sidebar_configs()
 
 SITE = glob(
     ["src/**"],
     exclude = ["src/content/docs/**/_sidebar.yaml"],
-) + SIDEBAR_CONFIGS + [
+) + glob(
+    # The jobs that publish the site write this file with page-dates.mjs.
+    ["page-dates.json"],
+    allow_empty = True,
+) + [
     "astro.config.mjs",
     "package.json",
     "public/_headers",
     "public/favicon.svg",
     "tsconfig.json",
     ":schema",
+    ":sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
@@ -228,7 +231,7 @@ js_test(
 
 js_test(
     name = "terms_test",
-    data = PAGES + RECORDS + SIDEBAR_CONFIGS + [
+    data = PAGES + RECORDS + [
         "src/terms/filter.ts",
         "terms.mjs",
         ":node_modules/mdast-util-to-string",
@@ -236,6 +239,7 @@ js_test(
         ":node_modules/remark-parse",
         ":node_modules/unified",
         ":node_modules/yaml",
+        ":sidebar_configs",
     ],
     entry_point = "terms.test.mjs",
 )
@@ -285,6 +289,7 @@ js_test(
         "src/records/*",
         "src/systems/*",
     ]) + [
+        "src/terms/filter.ts",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/remark-parse",
         ":node_modules/unified",
@@ -312,6 +317,30 @@ js_test(
         "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "requirements-page.test.mjs",
+    env = {
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    },
+    patch_node_fs = False,
+)
+
+js_test(
+    name = "faults_page_test",
+    size = "large",
+    chdir = "docs",
+    data = glob([
+        "src/content/docs/knowledge/engineering/faults/*.md",
+        "src/systems/*.yaml",
+    ]) + [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
+    ],
+    entry_point = "faults-page.test.mjs",
     env = {
         "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
         "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
@@ -353,9 +382,10 @@ js_test(
 
 js_test(
     name = "sidebar_config_test",
-    data = SIDEBAR_CONFIGS + [
+    data = [
         "cue/definitions.cue",
         "cue/sidebar.cue",
+        ":sidebar_configs",
         "@afakt_rules//pins:cue",
     ],
     entry_point = "sidebar-config.test.mjs",
@@ -364,7 +394,7 @@ js_test(
 
 js_test(
     name = "sidebar_test",
-    data = PAGES + SIDEBAR_CONFIGS + [
+    data = PAGES + [
         "src/design-tabs.ts",
         "src/pages/knowledge/design/rules/index.astro",
         "src/pages/knowledge/engineering/faults/index.astro",
@@ -372,21 +402,33 @@ js_test(
         "src/pages/knowledge/terms/index.astro",
         ":node_modules/@astrojs/starlight",
         ":node_modules/yaml",
+        ":sidebar_configs",
     ],
     entry_point = "sidebar.test.mjs",
 )
 
 # The code and tests that the control pages name.
 CONTROL_CODE = [
+    "//:.github/workflows/vz.yml",
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
+    "//internal/adapter/inbound/guestconn:repo_files",
+    "//internal/adapter/inbound/llmproxy:repo_files",
+    "//internal/adapter/inbound/supervisorlink:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
+    "//internal/adapter/outbound/llmupstream:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
+    "//internal/adapter/outbound/vz/boottest:repo_files",
+    "//internal/adapter/supervisor/guesttest:repo_files",
+    "//internal/adapter/supervisor:repo_files",
+    "//internal/app/llmgateway:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
+    "//internal/bootstrap/server:repo_files",
     "//internal/bootstrap/worker/boottest:repo_files",
-    "//internal/guest/rpc:repo_files",
+    "//internal/bootstrap/workload:repo_files",
+    "//internal/support/guestconn:repo_files",
 ]
 
 js_test(
@@ -488,33 +530,20 @@ js_test(
 )
 
 js_test(
-    name = "updated_test",
+    name = "vale_alerts_test",
+    size = "small",
     data = [
-        "updated.mjs",
-        "updated_check.mjs",
         "vale_alerts.mjs",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
+        "vale_alerts_check.mjs",
     ],
-    entry_point = "updated.test.mjs",
+    entry_point = "vale_alerts.test.mjs",
 )
 
 # CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, beside //:hooks_test.
 js_test(
-    name = "updated_check",
-    data = [
-        "updated.mjs",
-        "vale_alerts.mjs",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
-    ],
-    entry_point = "updated_check.mjs",
+    name = "vale_alerts_check",
+    data = ["vale_alerts.mjs"],
+    entry_point = "vale_alerts_check.mjs",
     tags = [
         "manual",
         "no-sandbox",
@@ -530,6 +559,26 @@ js_test(
         ":node_modules/yaml",
     ],
     entry_point = "marks.test.mjs",
+)
+
+js_test(
+    name = "page_dates_test",
+    size = "small",
+    data = ["page-dates.mjs"],
+    entry_point = "page-dates.test.mjs",
+)
+
+js_test(
+    name = "page_title_test",
+    size = "small",
+    data = [
+        "src/page-dates.ts",
+        ":node_modules/@afakt/starlight-theme",
+        ":node_modules/@astrojs/starlight",
+        ":node_modules/astro",
+        ":node_modules/vite",
+    ],
+    entry_point = "page-title.test.mjs",
 )
 
 js_test(

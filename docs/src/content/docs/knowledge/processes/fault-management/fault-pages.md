@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b39rfehbnqdhpwjfbttq
 x-afakt-guide-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T05:35:24Z"
+  at: "2026-12-25T01:18:00Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -105,7 +105,7 @@ The response is what the National Aeronautics and Space Administration calls a f
 
 ## Scores
 
-The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-30-02C from the European Cooperation for Space Standardization (ECSS) ([1](#sources)). It lets each project say what the severities mean, and judge the probability when it has no failure data. The descriptions in both tables are afakt's own.
+The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-30-02C from the European Cooperation for Space Standardization (ECSS) ([1](#sources)). It lets each project say what the severities mean, and judge the probability when it has no failure data. Both tables have afakt's own descriptions.
 
 | Severity | Name in the standard | The worst realistic harm |
 | --- | --- | --- |
@@ -124,7 +124,7 @@ The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-
 - **Severity** comes from the harm alone. A guard doesn't lower it.
 - **Probability** is the same on each page with the same cause, so look for one first. It's 2 when nobody knows. Say on the page that it's a guess. Causing a fault on purpose shows that it can happen, not how often.
 
-**Criticality** is severity times probability, from 1 to 16. A fault is critical if its severity is 4 or its criticality is 6 or more. The tables say so after the number.
+**Criticality** is severity times probability, from 1 to 16. A fault is critical if its severity is 4 or its criticality is 6 or more. After the number, the tables say so.
 
 Detection has no score, because the standard scores it only for processes such as assembly. The page still says what shows the fault.
 
@@ -135,7 +135,7 @@ The first paragraph says what the condition is. These sections follow, in this o
 1. **Effect:** the harm, and the reason for the severity.
 2. **Cause:** how it happens, and the reason for the probability.
 3. **Prevention:** what stops it from happening today.
-4. **Detection:** what shows that it happened, today. What afakt does next belongs under Handling.
+4. **Detection:** what shows that it happened, today. What afakt does next belongs under Handling. The search on [the index](/knowledge/engineering/faults/) reads Effect and Detection, so that someone can find the fault by its error message. Quote the fixed part of the message here word for word, in code marks. Leave out what changes, such as names and paths. If a wrapped error becomes one line, quote the part that's typical for this fault. If there's no message, start with “None”, and say what a person notices.
 5. **Handling,** with three parts:
    - **What afakt does** today.
    - **What to do:** the steps for a person or an agent, today. If a step stops or deletes something, say so before the step.

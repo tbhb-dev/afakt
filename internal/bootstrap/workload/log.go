@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workload
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+)
+
+const (
+	// maxModelLog is the most bytes in one workload's log of its connections. A guest
+	// that dials without end needs hours to fill it, because of maxLines.
+	maxModelLog = 10 << 20
+	logMode     = 0o600
+	lastLine    = "level=WARN msg=\"the log is full, so it has no later lines\"\n"
+)
+
+// newModelLog makes the file for the log of a workload's modelDialer, and the logger
+// that writes to it. The file is new and only this user can open it.
+func newModelLog(path string) (*slog.Logger, io.Closer, error) {
+	flags := os.O_CREATE | os.O_EXCL | os.O_WRONLY
+
+	file, err := os.OpenFile(path, flags, logMode) //nolint:gosec // The host chose the path.
+	if err != nil {
+		return nil, nil, fmt.Errorf("make the log of the workload's connections: %w", err)
+	}
+
+	return limitedLogger(file, maxModelLog), file, nil
+}
+
+// limitedLogger returns a logger that writes at most limit bytes to to. Its handler quotes
+// a value with a line break or a control character, so a guest's name stays on its line.
+func limitedLogger(to io.Writer, limit int) *slog.Logger {
+	return slog.New(slog.NewTextHandler(&wholeLines{to: to, left: limit}, nil))
+}
+
+// wholeLines passes on each line that leaves room for lastLine. The first other one
+// becomes lastLine, and nothing follows. A handler calls Write once for each line, and
+// never twice at the same time.
+type wholeLines struct {
+	to   io.Writer
+	left int
+}
+
+func (w *wholeLines) Write(line []byte) (int, error) {
+	// The handler leaves this one control character as it is.
+	kept := bytes.ReplaceAll(line, []byte("\x7f"), []byte(`\x7f`))
+
+	if len(kept) > w.left-len(lastLine) {
+		kept = []byte(lastLine)[:min(len(lastLine), w.left)] // Nothing, once it's full.
+		w.left = len(kept)
+	}
+
+	w.left -= len(kept)
+	_, err := w.to.Write(kept)
+
+	return len(line), errors.Join(err)
+}

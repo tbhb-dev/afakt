@@ -4,11 +4,12 @@
 # The VM images that this build of afakt boots, by digest, and no others. An
 # installed afakt then keeps working when the guest changes on main.
 #
-# A change on the host that needs something new from the guest waits until an
-# image with it is published, and brings the new digests with it.
+# Both images are one version, v0.N.0-dev.COUNT_COMMIT. Renovate proposes the
+# newest signed pair each day.
 #
-# To get the digests, run this for amd64 and for arm64:
-#   oras resolve ghcr.io/tbhb-dev/afakt-vm-base-ARCH:latest
-# Pin both from the same commit: their tags v0.N.0-dev.COUNT_COMMIT are equal.
-ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:5e6102cbecad8de77acbdbacd8c29f42915d83e0e69d1d3fe60d3b8ed79f9ba5
-ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:93b77263613895573b526382ac9d577c30b9f0e7546fb87cee3d170461885499
+# A change on the host that needs something new from the guest waits until an
+# image with it is published. It takes the version line and both digests from
+# .github/release/vm-images.sh newest.
+# version: v0.1.0-dev.4506_6179020
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:322a59165507295ab8815b80660358807bbdcf4149dc50c34999e3635111335c
+ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:2603e09e5375c4f800dcdf9b334e49c87d023c6770272e7f5647e1ec10972ad9

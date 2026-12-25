@@ -65,11 +65,11 @@ If a step fails, the database undoes that step. The steps before it stay.
 
 Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
-Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
+Both stores have tests for a failed migration, concurrent first starts, and the server's lock. A SQLite test confirms that the update to the list of secret types keeps a profile and the secret it refers to. SQLite still prevents deletion of that secret while the profile uses it.
 
 ## Detection
 
-The start fails at once. The error has the name of the step's file and the database's own reason, such as `0014_create_deployments.up.sql: SQL logic error: table deployments already exists (1)`. Each later start says `Dirty database version` with the version number, and how to correct the mark.
+The start fails at once. The error has `migrate database`, the name of the step's file, and the database's own reason, such as `SQL logic error` with the name of a table that already exists. Each later start says `Dirty database version` with the version number, and how to correct the mark.
 
 ## Handling
 

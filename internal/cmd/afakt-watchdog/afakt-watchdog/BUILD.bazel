@@ -13,6 +13,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/bootstrap/watchdog",
+        "//internal/driver/service/host",
         "//internal/support/program",
     ],
 )

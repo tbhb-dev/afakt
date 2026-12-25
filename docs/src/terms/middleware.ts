@@ -2,10 +2,11 @@
 // Copyright Tony Burns
 
 import { defineRouteMiddleware, type StarlightRouteData } from "@astrojs/starlight/route-data"
+import { dates } from "../page-dates"
 import { base, compareTitles, letter, load } from "./model"
 
 type Entry = StarlightRouteData["sidebar"][number]
-type Route = StarlightRouteData & { breadcrumbs: { label: string; href: string }[] }
+type Route = StarlightRouteData & { breadcrumbs: { label: string; href: string }[]; updated?: string }
 
 export const onRequest = defineRouteMiddleware(async ({ locals, url }) => {
   const path = url.pathname.replace(/\/?$/, "/")
@@ -29,6 +30,7 @@ export const onRequest = defineRouteMiddleware(async ({ locals, url }) => {
     }
   })
   route.sidebar = expand(route.sidebar)
+  if (path === base) route.updated = Object.keys(dates).filter(page => ("/" + page).startsWith(base)).map(page => dates[page]!).sort().at(-1)
   if (path !== base && route.breadcrumbs.length) route.breadcrumbs.at(-1)!.label = route.entry.data.title
   if (route.headings.length === 0) route.toc = undefined
   if (route.entry.data.type === "Term Alias") route.entry.data.pagefind = false

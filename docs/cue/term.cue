@@ -34,7 +34,7 @@ import (
 	title!:       #TermName
 	description!: #TermSentence
 	tags!:        [#TermArea, ...#TermArea] & list.UniqueItems()
-	updated!:     #Date
+	updated?:     #Date
 	generated?:   {by!: #TermWriter, at!: #TermInstant}
 	sources?:     [#TermSource, ...#TermSource]
 
@@ -63,7 +63,7 @@ import (
 	type!:                            "Term Alias"
 	title!:                           #TermName
 	description!:                     #TermSentence
-	updated!:                         #Date
+	updated?:                         #Date
 	generated?:                       {by!: #TermWriter, at!: #TermInstant}
 	"x-afakt-id"!:                    #Id
 	"x-afakt-term-alias-status"~(S)!: #TermState

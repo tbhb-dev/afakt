@@ -55,7 +55,7 @@ var _ error = (*metadata.ErrExpiredMetadata)(nil)
 type Reader struct {
 	stateDir, baseURL string
 	root              []byte
-	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+	//nolint:forbidigo // New limits each request to 30 seconds.
 	client http.Client
 }
 
@@ -63,7 +63,7 @@ type Reader struct {
 // file, or any later one, and stateDir keeps the metadata between runs. A nil
 // client is the default one.
 //
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // It limits each request to 30 seconds.
 func New(stateDir, baseURL string, root []byte, client *http.Client) (*Reader, error) {
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Scheme != "https" {

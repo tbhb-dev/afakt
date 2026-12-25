@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -21,8 +22,10 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/service"
 )
 
 const (
@@ -30,6 +33,7 @@ const (
 	dryRunRoute = createRoute + "?dry_run=true"
 	newSignIn   = `{"name":"claude","type":"claude-code-oauth-token"`
 	private     = 0o700
+	tcpAddress  = "tcp-address" // A file.
 )
 
 func signIn() string {
@@ -55,7 +59,7 @@ func (f fakeClaude) Check(
 ) (port.SecretAccount, error) {
 	f(home)
 
-	return port.SecretAccount{ClientID: "", Name: ""}, nil
+	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {
@@ -120,7 +124,8 @@ func stateFolder(t *testing.T) string {
 }
 
 // startSignIns runs a whole server whose database is in state, or in memory. It returns
-// what sends a request, and what stops the server.
+// what sends a request, and what stops the server. It leaves the
+// server's TCP address in state.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
 	dial llmupstream.Dial, roots *x509.CertPool,
@@ -144,7 +149,10 @@ func startSignIns(
 
 	for range 2 {
 		select {
-		case <-addresses:
+		case address := <-addresses:
+			if state != "" && address != cfg.Server.Socket {
+				requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
+			}
 		case err := <-done:
 			t.Fatal(err)
 		}
@@ -263,12 +271,19 @@ func TestDryRunStoresNothing(t *testing.T) {
 	}
 }
 
+// A server that ends in order saves what it has, and the watchdog lets it.
 func TestStopWaitsForSave(t *testing.T) {
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	slow := newSlowStore(values)
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, nil, nil)
+
+	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
+	requireOK(t, err)
+
+	folder := t.TempDir()
+	args := []string{"--service=server", "--address=" + string(address), "--folder=" + folder}
 
 	created := make(chan int, 1)
 
@@ -279,6 +294,8 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	<-slow.started
 
+	requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+
 	stopped := make(chan error, 1)
 
 	go func() { stopped <- stop() }()
@@ -287,10 +304,22 @@ func TestStopWaitsForSave(t *testing.T) {
 	// seconds for the open request, which only the real clock ends, and a moment for the rest.
 	enough := time.After(6 * time.Second)
 
+	<-time.After(time.Second) // The port closes at once, and the save goes on.
+
+	for range 4 { // Three misses are a hang, and then the restart fails.
+		requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+	}
+
+	// #nosec G304 -- As above.
+	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json"))
+	if err != nil || !strings.HasPrefix(string(record), `{"state":"down",`) {
+		t.Errorf("the watchdog's record: %s, %v", record, err)
+	}
+
 	// Only now, so that this time passes while the tests run that can't be parallel.
 	t.Parallel()
 
-	err := slow.endSave(t, enough, stopped)
+	err = slow.endSave(t, enough, stopped)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("stop: %v, want the end of the time for requests", err)
 	}

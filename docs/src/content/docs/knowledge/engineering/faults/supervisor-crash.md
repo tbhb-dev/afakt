@@ -53,7 +53,7 @@ None.
 
 ## Detection
 
-A waiting `run` reports a failed call with status 125. That comes from reading the code. A waiting `exec` prints `the output stream ended early read length: EOF`, and returns 1. The next command for that workload reports it as `lost`, and so does `list`. If the supervisor saved the exit status before the crash, the workload stays `exited`, with that status.
+A waiting `run` reports a failed call with status 125. That comes from reading the code. A waiting `exec` prints `the connection to the guest was lost, and the command may still be running`, and returns 1. The next command for that workload says `is lost: its supervisor is gone`, and `list` shows it as `lost`. If the supervisor saved the exit status before the crash, the workload stays `exited`, with that status.
 
 ## Handling
 

@@ -6,7 +6,7 @@ sidebar:
 description: "A program without an attacker behind it, which loops, fills its disk, or never ends."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsvfh481wpp7awfnqgs
 x-afakt-label: TA3
 x-afakt-threat-actor-priority: medium
@@ -31,3 +31,4 @@ Nothing.
 ## Threats
 
 - Mac exhausted by workloads ([R6](../threats/mac-exhaustion.md))
+- Model credential misused ([R9](../threats/model-credential-misuse.md))

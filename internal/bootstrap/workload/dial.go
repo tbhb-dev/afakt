@@ -112,6 +112,7 @@ func (d *modelDialer) record(ctx context.Context, model bool, name, port slog.At
 
 	unlogged := slog.Int("unlogged", missed)
 
+	// ast-grep-ignore: fault-handling-002 -- Dial also returns a refusal to the guest.
 	if err != nil {
 		d.log.LogAttrs(ctx, slog.LevelWarn, "refused a connection of the guest",
 			name, port, slog.Any("reason", err), unlogged)
@@ -156,7 +157,7 @@ func allowModel(params *guestv1.ContainerCreateParams, certificate []byte) {
 	env := []string{
 		"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
 		// Claude Code needs one to start. The gateway puts the real one there.
-		"CLAUDE_CODE_OAUTH_TOKEN=placeholder",
+		"CLAUDE_CODE_OAUTH_TOKEN=" + llmproxy.Placeholder,
 		"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
 	}
 	if params.Env != nil {

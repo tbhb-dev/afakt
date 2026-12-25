@@ -65,8 +65,8 @@ type Control struct {
 	// outbox has no buffer, so that a message which the writer didn't take never
 	// reaches the guest.
 	outbox chan []byte
-	// cancels has the newest notices that cancel a call. Only sent calls get one,
-	// so there's room for each while the guest doesn't read.
+	// cancels has the notices that cancel an exec. Each holds the slot of its call
+	// until the writer has written and flushed it.
 	cancels chan []byte
 	slots   chan struct{} // a call holds one
 	checks  chan struct{} // a call of health holds one of these instead
@@ -168,18 +168,26 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 // for it leaves at its own time limit.
 func (c *Control) write(writer io.Writer, flush func() error, closed <-chan struct{}) {
 	for {
-		var next []byte
+		var (
+			next   []byte
+			notice bool
+		)
 
 		select {
 		case <-closed:
 			return
 		case next = <-c.outbox:
 		case next = <-c.cancels:
+			notice = true
 		}
 
 		// The end of the session unblocks this.
 		if shared.WriteMessage(writer, next) != nil || flush() != nil {
 			return
+		}
+
+		if notice {
+			<-c.slots
 		}
 	}
 }

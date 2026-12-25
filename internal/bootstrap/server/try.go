@@ -111,7 +111,7 @@ func tryServer(ctx context.Context, log *slog.Logger, cfg config.Config, folder 
 		ended <- runLocked(serverCtx, log, cfg, noLock{memoryLock{}}, nil, nil, nil, nil)
 	}()
 
-	client := serverapi.New(func() (string, error) { return cfg.Server.Socket, nil })
+	client := serverapi.New(cfg.Version, func() (string, error) { return cfg.Server.Socket, nil })
 
 	return awaitReady(ctx, stop, ended, func(ctx context.Context) error {
 		_, err := client.ServerStatus(ctx)

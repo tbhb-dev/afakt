@@ -14,14 +14,18 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
@@ -55,6 +59,7 @@ func run(
 	}
 
 	defer func() { _ = lock.Release() }()
+	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
 	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots)
 }
@@ -82,6 +87,11 @@ func runLocked(
 
 	defer func() { _ = store.Close() }()
 
+	files, err := databaseFiles(log, cfg, lock)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
 	service, err := startSecrets(ctx, log, store, lock, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
@@ -93,7 +103,7 @@ func runLocked(
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil)
+		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil, files)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -103,9 +113,65 @@ func runLocked(
 	defer stopWatch()
 
 	gateway := newGateway(log, profiles, dial, roots)
-	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway)
+	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files)
 
 	return errors.Join(err, lockErr())
+}
+
+// catchDumps opens the file for stack dumps in the folder, and writes one at each SIGQUIT
+// until the caller calls what it returns. If it can't open the file, it still catches the
+// signal, because that would end the server. Without a folder, it does nothing.
+func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
+	if folder == "" {
+		return func() {}
+	}
+
+	// Logs don't contain paths.
+	reason := func(err error) string { return strings.ReplaceAll(err.Error(), folder, "FOLDER") }
+
+	signals, ended := make(chan os.Signal, 1), make(chan struct{})
+	signal.Notify(signals, syscall.SIGQUIT) // First, because the watchdog may already ask.
+
+	var file *os.File
+
+	opened := prepareFolder(ctx, log, "stack dumps", folder)
+	if opened == nil {
+		file, opened = stackdump.Open(folder, time.Now())
+	}
+
+	if opened != nil {
+		log.WarnContext(ctx, "the server can't write stack dumps", "error", reason(opened))
+	}
+
+	go func() {
+		defer close(ended)
+
+		for range signals {
+			err := opened
+			if err == nil { // Without a file, it would collect the stacks for nothing.
+				err = stackdump.Write(file, time.Now())
+			}
+
+			// ast-grep-ignore: fault-handling-002 -- The server works without the dump, which only helps to find a cause.
+			if err != nil {
+				log.WarnContext(ctx, "no stack dump",
+					"event", "stack-dump-failed", "error", reason(err))
+
+				continue
+			}
+
+			log.InfoContext(ctx, "wrote a stack dump",
+				"event", "stack-dump", "file.name", filepath.Base(file.Name()))
+		}
+	}()
+
+	return func() {
+		signal.Stop(signals)
+		close(signals)
+		<-ended
+
+		_ = file.Close()
+	}
 }
 
 func readWebhookSecret(path string) ([]byte, error) {
@@ -137,6 +203,7 @@ func runServer(
 	creator *secrets.Creator,
 	profiles *llmprofiles.Service,
 	gateway *llmgateway.Gateway,
+	files *ownFiles,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
@@ -158,7 +225,7 @@ func runServer(
 
 	requests := new(httpapi.Requests)
 	stopModels := startModels(ctx, log, cfg, gateway, requests)
-	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests)
+	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
@@ -187,6 +254,7 @@ func serve(
 	creator *secrets.Creator,
 	profiles *llmprofiles.Service,
 	requests *httpapi.Requests,
+	files *ownFiles,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -207,6 +275,7 @@ func serve(
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
 
+	addFileChecks(ctx, checks, cfg, files)
 	httpapi.RegisterAPI(ctx, mux, checks)
 	httpapi.RegisterSecrets(mux, log, service, os.Geteuid())
 
@@ -241,7 +310,21 @@ func serve(
 		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, routes})
 	}
 
-	return serveAll(ctx, log, endpoints, checks)
+	return serveAll(ctx, log, endpoints, checks, files)
+}
+
+// addFileChecks adds the checks of the server's own files. They use the context of the
+// service, because a server that stops deletes its socket, and that's no loss.
+func addFileChecks(
+	service context.Context, checks httpapi.Checks, cfg config.Config, files *ownFiles,
+) {
+	for name, needed := range map[string]bool{
+		databaseCheck: onDisk(cfg), socketCheck: cfg.Server.Socket != "",
+	} {
+		if needed {
+			checks[name] = func(context.Context) bool { return files.present(service, name) }
+		}
+	}
 }
 
 func serviceChecks(

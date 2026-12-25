@@ -136,6 +136,7 @@ needs() {
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
+      touches 'internal/adapter/outbound/gitbundle/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -144,6 +145,7 @@ needs() {
       feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
         //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
+        //internal/adapter/outbound/gitbundle:gitbundle_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +
@@ -177,10 +179,17 @@ needs() {
   vendor)
     touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod
     ;;
-  gazelle) touches '*.go' '*.proto' '*BUILD' '*BUILD.bazel' '*.bzl' go.mod go.sum '*MODULE.bazel*' ;;
+  gazelle)
+    touches '*.go' '*.proto' '*BUILD' '*BUILD.bazel' '*.bzl' go.mod go.sum rules/go/go.mod \
+      rules/go/go.sum '*MODULE.bazel*'
+    ;;
   gazelle_js)
     touches '*.[cm][jt]s' '*.[jt]s' '*.[jt]sx' '*package.json' '*pnpm-lock.yaml' '*tsconfig*.json' \
       '*BUILD' '*BUILD.bazel' '*.bzl' '*MODULE.bazel*'
+    ;;
+  # The signatures of the VM images that images.txt pins, and their check.
+  vm_pins)
+    touches internal/adapter/outbound/vmimage/images.txt .github/release/vm-images.sh
     ;;
   *)
     echo "choose-jobs: unknown check $1" >&2

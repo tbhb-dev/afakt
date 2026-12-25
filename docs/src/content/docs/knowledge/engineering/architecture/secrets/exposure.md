@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:16Z"
+  at: "2026-12-25T01:20:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -38,10 +38,28 @@ This page says what an attacker gets, and what limits it. It's for people who re
 
 A thief can use a value until someone revokes it at the vendor. For that reason, each account has a secret of its own, and a deployment has accounts of its own.
 
+## The way of a Claude token
+
+With [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude), a new token goes through these places:
+
+| Place | How long the token is there |
+| --- | --- |
+| The terminal where the person runs `claude setup-token`, and the lines that it keeps | Until the person closes it. afakt doesn't read it |
+| The clipboard, and any program that keeps its history | Until the person copies something else |
+| The memory of the command | From the paste to the server's answer. The command clears the prompt's own copy, but not the ones that encode the request |
+| The server's Unix socket | During one request. The command first checks that the server runs as the same user |
+| The memory of the server | During the request, and later while a [grant](access.md#grants) uses it |
+| A settings file with mode `0600` in the [temporary home](providers.md#vendors-tools) | For the seconds of the [check](providers.md#checks) |
+| The login keychain | Until someone deletes it |
+
+Once the command has asked for a token, it reminds the person of the first two, also when something failed. It never shows the token, and no error or log has it.
+
+The terminal hides everything that arrives from the prompt until the command ends. If someone pastes a second time during the check, the command drops that, so it doesn't get into the shell or its history. A paste that arrives after the end goes to the shell.
+
 ## Protections
 
 - **Memory:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
-- **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. The gateway replaces a provider's `401` with an answer of its own, and doesn't search other answers for a value.
+- **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. The gateway passes a provider's answers on unchanged, and doesn't search them for a value.
 - **Command lines and environment:** other programs of the user can see both. A value is never in a command line, and no command has an option that takes one.
 - **Backups:** the database has no values, and the key of the encrypted file store isn't beside it.
 - **Tests:** each type has a made-up value that a test looks for afterward in logs, the database, traces, and the output of every command.
@@ -54,6 +72,8 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 - **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. On macOS, afakt checks who signed `claude` before running it, which proves the signer rather than harmless behavior.
 
 ## After a suspected leak
+
+[Stop all model use at once](../../../../manual/guides/workloads/stop-model-use.md) has the steps that work today. Once `afakt secret` exists:
 
 1. Revoke the value at the vendor. `afakt secret view` prints the address for its type.
 2. Run `afakt secret rotate` with a new value.

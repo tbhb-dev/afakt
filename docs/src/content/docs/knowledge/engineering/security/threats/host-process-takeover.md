@@ -6,7 +6,7 @@ sidebar:
 description: "A guest takes over a process on the Mac that reads its data, and gets the user's rights."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsme3p8kjkbw5cr2s7d
 x-afakt-label: R1
 x-afakt-threat-severity: critical
@@ -32,20 +32,21 @@ Code in the guest becomes root and replaces the guest's side of the connection. 
 
 The supervisor reads these:
 
-- the stream protocol
-- the answers during the boot
-- the requests that it refuses
-- the output and exit status of the workload's main process, until that process ends
+- the sign-in, with Transport Layer Security (TLS) and HTTP/2
+- the answers to its own calls, and the message that the container has ended
+- the requests for a connection
+- with an LLM profile, the model requests, which use TLS and HTTP
+- the output and exit status of each command, which it checks and passes on
 
-`afakt` reads the output frames of each command that `run`, `exec`, or `shell` starts.
+`afakt` reads that output again, and each error text from the guest. With an LLM profile, `afakt-server` reads the model requests.
 
 ## Controls
 
-- The guest gets one connection for each boot ([C5](../controls/one-connection-per-boot.md)).
-- Each frame has a size limit, checked before the host allocates memory for it, and the number of open requests has a limit too ([C6](../controls/guest-message-limits.md)).
-- The supervisor refuses every request from the guest ([C4](../controls/one-kind-of-guest-request.md)).
+- The guest signs in once for each boot ([C5](../controls/one-connection-per-boot.md)).
+- Each message has a size limit, checked before the host allocates memory for it, and the number of frames and streams has a limit too ([C6](../controls/guest-message-limits.md)).
+- The supervisor refuses every request from the guest but one kind ([C4](../controls/one-kind-of-guest-request.md)).
 - The supervisor's environment contains none of the user's tokens ([C8](../controls/minimal-supervisor-environment.md)).
 
 ## Residual
 
-Neither process has a sandbox. One exploitable bug gives an attacker the user's account, including the files, the credentials, and each other workload. The likelihood is low because the code that reads guest bytes is small and written in Go, which rules out most memory errors. Fuzz tests exercise some of that code with made-up bytes. No hostile guest exercises it.
+These processes run without a sandbox. `afakt-server` also has the model provider's credential in memory. One exploitable bug gives an attacker the user's account, including the files, the credentials, and each other workload. The likelihood is low because Go rules out most memory errors in the code that reads guest bytes. The code for TLS and HTTP/2 comes from Go's standard library. Fuzz tests exercise some of that code with made-up bytes. No hostile guest exercises it.

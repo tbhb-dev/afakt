@@ -28,8 +28,8 @@ x-afakt-code:
     names: [Launch, start, spawn]
   - file: internal/adapter/outbound/vmprovider/socket.go
     names: [bind]
-  - file: internal/support/files/files_unix.go
-    names: [OwnedDir]
+  - file: internal/driver/macos/files/private_darwin.go
+    names: [MakePrivate, OwnedDir, CheckOwnedDir]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [files-undeletable.md]
@@ -57,7 +57,7 @@ afakt checks the control socket path and makes its folders private before prepar
 
 ## Detection
 
-`run` reports the underlying file or folder error and returns status 125. The supervisor checks the folder for the control sockets. If that's the problem, the error starts with `the workload ended`, and has the path of the supervisor's log. When it has printed an ID already, the ID alone doesn't mean the workload started.
+`run` returns status 125. Its error has the path and the system's own reason, such as `permission denied`, `operation not permitted`, or `not a directory`. The supervisor checks the folder for the control sockets. If that's the problem, the error starts with `the workload ended`, and has the path of the supervisor's log. For a wrong owner or mode, it says `must belong to you and have mode 0700`. When it has printed an ID already, the ID alone doesn't mean the workload started.
 
 ## Handling
 
