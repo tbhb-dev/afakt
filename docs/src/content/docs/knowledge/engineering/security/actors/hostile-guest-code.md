@@ -6,7 +6,7 @@ sidebar:
 description: "The user ran it there because they don't trust it, or it came with something they do trust."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsse4yabrnnfhcx8t77
 x-afakt-label: TA1
 x-afakt-threat-actor-priority: high
@@ -26,7 +26,7 @@ Code execution in the container. The model assumes that it becomes root in the g
 
 ## Wants
 
-The user's files and credentials on the Mac, or another workload.
+The user's files and credentials on the Mac, what's in the workload, or another workload. With an LLM profile, also the user's account at the model provider.
 
 ## Threats
 
@@ -35,3 +35,5 @@ The user's files and credentials on the Mac, or another workload.
 - Misleading terminal output from a guest ([R3](../threats/misleading-terminal-output.md))
 - Mac exhausted by workloads ([R6](../threats/mac-exhaustion.md))
 - Stop delayed by a guest ([R7](../threats/delayed-stop.md))
+- Data sent to the model provider by a guest ([R8](../threats/data-sent-to-the-model-provider.md))
+- Model credential misused ([R9](../threats/model-credential-misuse.md))

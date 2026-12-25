@@ -41,7 +41,9 @@ Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appe
 
 Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk.
 
-Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still checks every page, then reports only the findings that concern those pages. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
+Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
+
+The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define the fields and sections of pages and records, and which field holds the status. The check fails if one of the two shared files is missing or if `af` can't compile the schemas. For a mistake in a schema, the diagnostic has the file, line, and column before the reason, unless CUE doesn't say where the mistake is. The base commit is an exception, because nobody can repair it: without usable schemas, its pages have no status.
 
 The report goes to standard output, with the number of errors, advice, and checked pages. In text, the findings are in groups by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
 
@@ -73,21 +75,53 @@ The report goes to standard output, with the number of errors, advice, and check
 
 ## Rules
 
+All rules give errors, with one exception. On a page whose status is `wip`, `page.incomplete` and `section.missing` are only advice, because somebody is still writing it. A wrong value or an unknown field on such a page is an error like anywhere else, and so is a missing title or ID. Change the status to `draft` when the page is complete, and the check then insists on every field and section that the type needs.
+
+`fault.wrong-criticality`
+: The criticality of a fault isn't its severity times its probability. Correct it, or one of the other two. [Fault pages](../../../../knowledge/processes/fault-management/fault-pages.md#scores) explains the scores.
+
 `id.duplicate`
 : More than one page declares the same permanent ID (`x-afakt-id`). The finding shows the path of the other page. Assign a distinct ID to the newer page.
 
 `link.broken`
 : A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites and to files that aren't pages.
 
+`page.bad-outline`
+: A heading or block is in the wrong place, or pages with this `type` don't have that section. The finding shows the right order. If more than one section is in the wrong order, only the first gets a finding.
+
+`page.bad-value`
+: The value of a field doesn't fit the schema. The finding shows the values that fit, or the pattern or limit in the notation of CUE.
+
+`page.incomplete`
+: A field that this type needs isn't there, such as the severity of a fault. Add it.
+
+`page.missing-key`
+: The page lacks a field that every page or record needs, such as `type` or `title`, or the status of its type. Add the field.
+
+`page.unknown-key`
+: The schema has no such field. Correct its spelling, move it to where it belongs, or remove it.
+
+`page.unknown-type`
+: No schema covers the `type` of the page, or the folder of the record. Use one of the types in the finding.
+
 `relation.broken`
 : A relation in `x-afakt-relations` references a missing document. Update the relation to point to an existing document.
 
 `page.unreadable`
-: `af` can't read the page, or the page has no frontmatter or invalid frontmatter, or the file is empty or exceeds 1 MiB. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
+: `af` can't read the page, or the page has no frontmatter or invalid frontmatter, or the file is empty or exceeds 1 MiB, or a record isn't a YAML mapping. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
+
+`section.missing`
+: The page lacks a section that its type needs. The finding says where the section belongs. Add it there.
+
+`threat.wrong-risk`
+: The risk of a threat doesn't follow from its severity and likelihood. Correct it, or one of the other two.
+
+`validation.wrong`
+: The validation of a page doesn't fit its status or author. An approved page of the process documentation needs one by an agent that didn't write the page. A page that nobody has approved can't have one.
 
 ## JSON output
 
-One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `findings_shown`, `findings_total`, `skipped_scopes`, and `findings`. When the output is cut short, the object also contains a `hint`. The error and advice counts include findings omitted by the output limit. Each finding has a `page`, a `rule`, a `level` (`error` or `advice`), a `key` for a frontmatter field if applicable, a `message`, a `fix`, a `value`, `allowed_values`, and `related` locations. When available, `line`, `column`, and `end` locate the problem, counting from 1. The end position is exclusive. Unreadable pages without a source position have line 1 and column 1, with no end position.
+One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `findings_shown`, `findings_total`, `skipped_scopes`, and `findings`. When the output is cut short, the object also contains a `hint`. The error and advice counts include findings omitted by the output limit. Each finding has a `page`, a `rule`, a `level` (`error` or `advice`), a `key` for a frontmatter field if applicable, a `message`, a `fix`, a `value`, `allowed_values`, and `related` locations. When available, `line`, `column`, and `end` locate the problem, counting from 1. The end position is exclusive. A field that's missing at the top level has line 1 and column 1. An unreadable page without a source position has the same place, with no end position.
 
 ## Hook answers
 
@@ -108,21 +142,21 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-The command checks every page on disk in that checkout. It skips base checks. One JSON object goes to standard output, and the text in it tells the agent about all pages, not only about the changed ones:
+The command reads every page on disk in that checkout, and checks the links, relations, and IDs of all pages. To answer fast, it compares only the changed pages with their schemas. It skips base checks. One JSON object goes to standard output, with a text for the agent:
 
-- The first line has the number of errors on all pages.
+- The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.
 - After them come the number of errors on other pages, up to 10 of those pages, and the command that shows them. The answer leaves out advice on other pages.
-- `no mistakes` means that no page has an error, and that the changed pages have no advice.
-- If the check fails, the text says so and gives the reason.
+- `no mistakes` means that the changed pages have no errors and no advice, and that the links, relations, and IDs of all other pages have no errors.
+- If the check fails, the text says so and gives the reason. For example, an older `af` may be unable to compile the schemas of a newer checkout.
 
 The text has at most 4,000 bytes. It stops after a whole finding, counts the findings that it leaves out, and also leaves out long paths of pages or of the checkout if they don't fit. The counts include older mistakes, because the command doesn't know which change caused a finding.
-
-An answer covers only the rules on this page. For example, `bazel test //docs:cue_test` checks the names and values of frontmatter fields.
 
 ### No answer
 
 The answer is `{}` if nothing under `docs/src` in a Git checkout changed. For Antigravity, it's also `{}` if `result` is missing or `error` has text, because `overwriteResult` replaces the tool's output.
+
+The hook ignores an edited schema too. Run `af kb check` then, because a new constraint in `docs/cue` can turn up mistakes on any page.
 
 The command can't see these changes, so no answer comes for them:
 
@@ -130,7 +164,7 @@ The command can't see these changes, so no answer comes for them:
 - In Claude Code, a shell command fails. Its `PostToolUse` hook doesn't run then.
 - A command goes on in the background, or a file keeps an old modification time.
 
-The next answer in that checkout counts the errors of such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
+The next answer in that checkout counts broken links, broken relations, and duplicate IDs from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
 
 ### Setup
 
@@ -141,7 +175,7 @@ mkdir -p ~/.local/bin
 bazelisk run --run_under='install -m 0755' //cmd/af -- ~/.local/bin/af
 ```
 
-Repeat this for each new rule. An older `af` can say `no mistakes` where CI finds one.
+Repeat this for each new rule, and when the answer says that `af` can't compile the schemas. An older `af` can say `no mistakes` where CI finds one.
 
 In this repository, `.claude/settings.json` and `.agents/hooks.json` call the command after each edit and shell command. An edit goes through even if `af` is missing, fails, or takes longer than 15 seconds. No file does this for Codex, because Codex replaces the result of an edit if its hook ends with status `2`, as a crashed `af` does.
 
@@ -178,6 +212,16 @@ docs/src/content/docs/manual/explanation/workloads/index.md
 error: findings: the check found errors
 ```
 
+A page can lack a section that its type needs.
+
+```console
+$ af kb check --plain docs/src/content/docs/knowledge/engineering/faults/server-crash.md
+1 error and 0 advice on 1 page. Checked 917 pages.
+docs/src/content/docs/knowledge/engineering/faults/server-crash.md
+  46:1 error section.missing: The section "Prevention" is missing. Put it before "Detection". Add the section.
+error: findings: the check found errors
+```
+
 Show the findings that concern one page.
 
 ```sh
@@ -201,7 +245,7 @@ Answer the hook of an edit that broke a link.
 ```console
 $ echo '{"hook_event_name":"PostToolUse","tool_input":{"file_path":"docs/src/content/docs/a.md"}}' |
     af kb check --format hook
-{"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\n","hookEventName":"PostToolUse"}}
+{"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\nOn pages that didn't change, this covers links, relations, and IDs, but not fields and sections.\n","hookEventName":"PostToolUse"}}
 ```
 
 Answer Antigravity after a command that removed a page. The command's own output, `removed`, stays in front.
@@ -209,7 +253,7 @@ Answer Antigravity after a command that removed a page. The command's own output
 ```console
 $ echo '{"hookEventName":"PostToolUse","cwd":".","toolCall":{"name":"run_command"},"result":"removed"}' |
     af kb check --format hook
-{"overwriteResult":"removed\n\naf kb check: no mistakes on any of 846 pages.\n"}
+{"overwriteResult":"removed\n\naf kb check: no mistakes. Checked the links, relations, and IDs of 846 pages, and the fields and sections of the changed ones.\n"}
 ```
 
 The same broken-link finding in the `findings` array of a JSON report looks like this.

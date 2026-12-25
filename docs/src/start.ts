@@ -6,7 +6,7 @@
 import { getEntry } from "astro:content"
 import { FAULTS_DESCRIPTION } from "./records/faults"
 import { link } from "./records/markdown"
-import { ruleListDescription, ruleListTitle } from "./records/rules"
+import { ruleList } from "./records/rules"
 import { base as termsPage, description as termsDescription, title as termsTitle } from "./terms/model"
 
 type Page = { title: string; href: string; description: string }
@@ -29,6 +29,7 @@ export const parts = async (): Promise<{ title: string; pages: Page[] }[]> => [
     title: "Workloads",
     pages: [
       ...await docs("manual/explanation/", ["workloads", "workloads/storage"]),
+      await doc("manual/guides/workloads/take-work-out"),
       ...await docs(`${commands}afakt/`, ["afakt-workload.1", "afakt-workload-run.1", "afakt-workload-exec.1"]),
     ],
   },
@@ -44,7 +45,7 @@ export const parts = async (): Promise<{ title: string; pages: Page[] }[]> => [
     pages: [
       { title: termsTitle, href: termsPage, description: termsDescription },
       { title: "Faults", href: "/knowledge/engineering/faults/", description: FAULTS_DESCRIPTION },
-      { title: ruleListTitle, href: "/knowledge/engineering/rules/", description: ruleListDescription },
+      { ...ruleList.engineering, href: "/knowledge/engineering/rules/" },
       ...await docs("knowledge/", ["engineering/architecture", "engineering/architecture/workloads", "design"]),
     ],
   },

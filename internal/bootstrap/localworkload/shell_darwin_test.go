@@ -6,6 +6,7 @@ package localworkload //nolint:testpackage // Exercise the terminal lifecycle wi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -14,12 +15,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -43,22 +46,43 @@ func (g shellGuest) Start(
 type shellProcess struct {
 	port.Process
 
-	stdin io.WriteCloser
-	wait  func() (workload.Exit, error)
+	stdin    io.WriteCloser
+	wait     func() (workload.Exit, error)
+	killable bool
+	resize   func(workload.TerminalSize) error //exhaustruct:optional
+}
+
+func (p shellProcess) Resize(size workload.TerminalSize) error {
+	if p.resize == nil {
+		return nil
+	}
+
+	return p.resize(size)
 }
 
 func (p shellProcess) Stdin() io.WriteCloser        { return p.stdin }
 func (p shellProcess) Wait() (workload.Exit, error) { return p.wait() }
 
+// If Signal can't kill the shell, whoever tries has to say that it may go on.
+func (p shellProcess) Signal(signal workload.Signal) error {
+	if signal == workload.Kill && !p.killable {
+		return io.ErrClosedPipe
+	}
+
+	return nil
+}
+
 const (
 	normalExit = "exit"
 	xterm      = "xterm"
+	canceled   = "canceled"
+	killed     = "killed"
 )
 
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
-	for _, scenario := range []string{normalExit, "start error", "VM stopped", "supervisor disconnected", "canceled"} {
+	for _, scenario := range []string{normalExit, "start error", "VM stopped", "supervisor disconnected", canceled, killed} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 
@@ -96,21 +120,32 @@ func checkShell(t *testing.T, scenario string) {
 
 			t.Cleanup(func() { stop(); _ = reader.Close(); _ = writer.Close() })
 
-			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
-				checkRaw(t, terminalFD, before)
+			return shellProcess{
+				Process:  nil,
+				stdin:    writer,
+				killable: scenario == killed,
+				wait: func() (workload.Exit, error) {
+					checkRaw(t, terminalFD, before)
 
-				switch scenario {
-				case normalExit:
-					return checkInput(t, master, reader, stdout)
-				case "canceled":
-					cancel()
-					<-ctx.Done()
+					switch scenario {
+					case normalExit:
+						return checkInput(t, master, reader, stdout)
+					case canceled:
+						cancel()
+						<-ctx.Done()
 
-					return workload.Exit{}, ctx.Err()
-				default:
-					return workload.Exit{}, io.ErrUnexpectedEOF
-				}
-			}}, nil
+						return workload.Exit{}, ctx.Err()
+					case killed:
+						cancel()
+						<-ctx.Done()
+
+						// The error of a cut stream says nothing about the cause.
+						return workload.Exit{}, io.ErrUnexpectedEOF
+					default:
+						return workload.Exit{}, io.ErrUnexpectedEOF
+					}
+				},
+			}, nil
 		},
 	}
 
@@ -182,6 +217,16 @@ func checkShellResult(t *testing.T, scenario string, code int, err error, output
 	if scenario == normalExit && (code != 3 || err != nil || output != "hi\r\n") ||
 		scenario != normalExit && err == nil {
 		t.Fatalf("shell status %d, error %v, output %q", code, err, output)
+	}
+
+	// This gives the exit status of an interrupted command.
+	if (scenario == canceled || scenario == killed) != errors.Is(err, context.Canceled) {
+		t.Errorf("%s has the wrong exit status: %v", scenario, err)
+	}
+
+	// Nobody can reach a shell anymore whose afakt was told to end.
+	if (scenario == canceled) != strings.Contains(fmt.Sprint(err), stillRunning) {
+		t.Errorf("%s: %v", scenario, err)
 	}
 }
 
@@ -284,16 +329,21 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 			reader, writer := io.Pipe()
 			_ = reader.Close()
 
-			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
-				_, err := master.WriteString("late\n")
-				if err != nil {
-					return workload.Exit{}, errors.Join(err)
-				}
+			return shellProcess{
+				Process:  nil,
+				stdin:    writer,
+				killable: false,
+				wait: func() (workload.Exit, error) {
+					_, err := master.WriteString("late\n")
+					if err != nil {
+						return workload.Exit{}, errors.Join(err)
+					}
 
-				<-ctx.Done()
+					<-ctx.Done()
 
-				return workload.Exit{Code: 3}, nil
-			}}, nil
+					return workload.Exit{Code: 3}, nil
+				},
+			}, nil
 		},
 	}
 
@@ -324,10 +374,15 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 
 			_, writer := io.Pipe()
 
-			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
-				checkRaw(t, terminalFD, before)
-				panic("wait")
-			}}, nil
+			return shellProcess{
+				Process:  nil,
+				stdin:    writer,
+				killable: false,
+				wait: func() (workload.Exit, error) {
+					checkRaw(t, terminalFD, before)
+					panic("wait")
+				},
+			}, nil
 		},
 	}
 
@@ -342,6 +397,131 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 	after, err := term.GetState(terminalFD)
 	if recovered != "wait" || err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatalf("panic %v, terminal was not restored: %v", recovered, err)
+	}
+}
+
+var errSize = errors.New("wrong size")
+
+// resizing is a shell whose window changes.
+type resizing struct {
+	slave   *os.File
+	sent    chan workload.TerminalSize
+	running atomic.Int32 // Calls of resize.
+}
+
+// change also sends the signal, because the system does that only for a program that
+// has this terminal as its own.
+func (r *resizing) change(size workload.TerminalSize) error {
+	return errors.Join(
+		pty.Setsize(r.slave, &pty.Winsize{Rows: size.Rows, Cols: size.Columns, X: 0, Y: 0}),
+		unix.Kill(os.Getpid(), unix.SIGWINCH),
+	)
+}
+
+// resize waits until the test takes the size, and always fails.
+func (r *resizing) resize(ctx context.Context, size workload.TerminalSize) error {
+	r.running.Add(1)
+	defer r.running.Add(-1)
+
+	select {
+	case r.sent <- size:
+	case <-ctx.Done():
+		time.Sleep(200 * time.Millisecond) // The end waits for this, too.
+	}
+
+	return io.ErrClosedPipe
+}
+
+// arrives takes sizes until want. Only a resize that already ran can have an older one.
+func (r *resizing) arrives(ctx context.Context, want workload.TerminalSize) error {
+	var got workload.TerminalSize
+
+	for range 2 {
+		select {
+		case got = <-r.sent:
+		case <-ctx.Done():
+			return errors.Join(ctx.Err())
+		}
+
+		if got == want {
+			return nil
+		}
+
+		if got.Rows == 0 || got.Columns == 0 {
+			break
+		}
+	}
+
+	return fmt.Errorf("%w: got %v, want %v", errSize, got, want)
+}
+
+func (r *resizing) play(ctx context.Context, run *rapid.T) {
+	var (
+		newest workload.TerminalSize
+		err    error
+	)
+
+	side := rapid.Uint16Range(0, 3)
+
+	for range rapid.IntRange(1, 20).Draw(run, "changes") {
+		newest.Rows, newest.Columns = side.Draw(run, "rows"), side.Draw(run, "columns")
+		err = errors.Join(err, r.change(newest))
+	}
+
+	if newest.Rows > 0 && newest.Columns > 0 {
+		err = errors.Join(err, r.arrives(ctx, newest))
+	}
+
+	if err != nil {
+		run.Fatal(err)
+	}
+}
+
+// The shell gets the window's newest size, also if that changed during the start, and
+// never a zero. A resize that fails changes nothing, and none runs after the shell.
+// The real terminal and signals rule out a synctest bubble.
+func TestShellResize(t *testing.T) {
+	t.Parallel()
+
+	_, slave := openShellPTY(t)
+	early := workload.TerminalSize{Rows: 33, Columns: 100}
+	shell := new(resizing)
+	shell.slave, shell.sent = slave, make(chan workload.TerminalSize)
+
+	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+		_, writer := io.Pipe()
+
+		wait := func() (workload.Exit, error) {
+			err := shell.arrives(ctx, early)
+			if err != nil {
+				return workload.Exit{}, err
+			}
+
+			rapid.Check(t, func(run *rapid.T) { shell.play(ctx, run) })
+
+			err = shell.change(early)
+
+			for shell.running.Load() == 0 && ctx.Err() == nil {
+				time.Sleep(time.Millisecond)
+			}
+
+			return workload.Exit{Code: 3}, err
+		}
+
+		return shellProcess{
+			Process: nil, stdin: writer, wait: wait, killable: false,
+			resize: func(size workload.TerminalSize) error { return shell.resize(ctx, size) },
+		}, shell.change(early)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	guest := shellGuest{Guest: nil, start: start}
+
+	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard)
+	if calls := shell.running.Load(); code != 3 || err != nil || ctx.Err() != nil || calls != 0 {
+		t.Fatalf("status %d, error %v, %d calls still run", code, err, calls)
 	}
 }
 

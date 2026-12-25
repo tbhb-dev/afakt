@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3wf30bn1p60gzk19ae
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-25T02:56:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -65,13 +65,13 @@ The gateway answers in the form that the vendor uses, because the agent's own pr
 | Vendor's tool missing for a refresh | `503`, `tool-missing` | Yes |
 | Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
 | Secret's value missing from the store | `403`, `secret-missing` | Yes |
-| Vendor refuses the secret with a `401` | `403`, `secret-refused` | No |
+| Vendor refuses the secret with a `401` | The vendor's own answer | No |
 | Secret [deleted](rotation.md#deletion) during the launch | `403`, `secret-not-found` | Yes |
 
 The message says what the person who runs afakt has to do. The name of the secret isn't in it.
 
 **With a pause, the server also tells the person (proposed).** Otherwise the agent's program gives up, and its work so far ends with it. The launch goes on when the cause is gone, such as after `afakt secret rotate`. Nobody can rotate a deleted secret. In that case, the person points the profile to another one, and the gateway gets a new grant.
 
-**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. At a spending cap, the gateway sends a `402`, and Codex repeated that 12 or 13 times. When the gateway refuses a request, the repeats don't go to the vendor. Each `503` has `Retry-After`, which Codex followed after a `429`.
+**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. At a spending cap, the gateway sends a `402`, and Codex repeated that 12 or 13 times. When the gateway refuses a request, the repeats don't go to the vendor. Each `503` has `Retry-After`, which Codex followed after a `429`. In a later trial with a `503` and `Retry-After: 5`, Claude Code went on for 193 seconds and Codex for 145.
 
 A `429` or `529` from the vendor passes through, and so do the repeats. Claude Code and Gemini's command go on for minutes, often without a word to the person.

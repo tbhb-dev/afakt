@@ -28,6 +28,8 @@ const (
 	// containerLimit is how long the rest of Start may take: the clock, and then
 	// the container.
 	containerLimit = 20 * time.Second
+	// clockDelay is how long the host waits before it sends syncClock again.
+	clockDelay = 100 * time.Millisecond
 )
 
 var (
@@ -36,6 +38,7 @@ var (
 	errNoAttempt = errors.New("none")
 	errMainLost  = errors.New("the guest lost track of the workload's main process")
 	errNoTunnel  = errors.New("the guest may not connect to anything")
+	errNetwork   = errors.New("set up the network")
 )
 
 // Config is what Start needs to know about a workload.
@@ -50,6 +53,16 @@ type Config struct {
 	// Exited gets the main process's exit code, once. It can come before Start
 	// returns. It mustn't block, or call Close.
 	Exited func(code int)
+	// Dial connects a tunnel of the guest to a name and a port. The guest chose
+	// both, so Dial decides whether it may reach them. Nil refuses every tunnel.
+	// Dial can run as soon as the guest has signed in, many times at once, and has
+	// to return when ctx ends. After an error, its Conn has to be a plain nil.
+	//
+	// The guest gets the same refusal for each error, and nothing of its text: the
+	// reason would tell a program which internal names exist. Nothing logs it here
+	// yet, so Dial has to. The Kind of an egress.DeniedError belongs in the host's
+	// log alone.
+	Dial guestconn.Dial
 }
 
 // Guest is a guest that has signed in.
@@ -66,6 +79,9 @@ type Guest struct {
 	failed  error
 	last    atomic.Pointer[error] // why the newest connection ended
 
+	places chan struct{} // each open command holds one
+	main   mainProcess
+
 	ending sync.Once
 	ended  chan struct{}
 	why    error // set before ended closes
@@ -75,17 +91,23 @@ type Guest struct {
 // ctx only limits that. The guest then stays until Close. After an error,
 // nothing stays, and listener is closed.
 func Start(ctx context.Context, listener net.Listener, config Config) (*Guest, error) {
+	if config.Dial == nil {
+		config.Dial = func(context.Context, string, uint16) (guestconn.Conn, error) {
+			return nil, errNoTunnel
+		}
+	}
+
 	guest := &Guest{ //nolint:exhaustruct_v5 // the rest starts at zero
 		config: config, settled: make(chan struct{}), ended: make(chan struct{}),
+		places: make(chan struct{}, maxCommands),
+		main:   mainProcess{settled: make(chan struct{})}, //nolint:exhaustruct_v5 // unclaimed
 	}
 	guest.last.Store(&errNoAttempt)
 	guest.port = newPort(listener, func() { guest.settle(nil, errVMEnded) })
 
 	guest.running.Go(func() {
 		session := guestconn.Config{
-			Dial: func(context.Context, string, uint16) (guestconn.Conn, error) {
-				return nil, errNoTunnel
-			},
+			Dial:   config.Dial,
 			Ready:  func(control *guestconn.Control) { guest.settle(control, nil) },
 			Exited: guest.exited,
 			Ended:  guest.attempted,
@@ -151,10 +173,30 @@ func (g *Guest) start(ctx context.Context) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("container did not start: %w", err)
+		return fmt.Errorf("container did not start: %w", networkError(err))
 	}
 
 	return nil
+}
+
+// networkError says in afakt's own words which part of the guest's network
+// failed. The guest's text stays out, because it can have paths and output of
+// commands. Any other error stays as it is.
+func networkError(err error) error {
+	parts := map[string]string{
+		"network_names":    "the guest refused the names that programs may look up",
+		"network_dns":      "the guest's name server did not start",
+		"network_resolver": "the guest couldn't write its resolv.conf",
+		"network_capture":  "the guest can't capture the connections of programs",
+		"network_setup":    "the guest gave no known reason",
+	}
+
+	answer, ok := errors.AsType[*guestconn.GuestError](err)
+	if ok && parts[answer.Data.Reason] != "" {
+		return fmt.Errorf("%w: %s", errNetwork, parts[answer.Data.Reason])
+	}
+
+	return err
 }
 
 // signIn waits for the first result of the sign-in, and returns its error.
@@ -213,6 +255,13 @@ func (g *Guest) syncClock(ctx context.Context) error {
 		if !late(err) || ctx.Err() != nil {
 			return err
 		}
+
+		// A guest can say at once that it's late.
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w, after %w", ctx.Err(), err)
+		case <-time.After(clockDelay):
+		}
 	}
 }
 
@@ -236,6 +285,8 @@ func (g *Guest) call(ctx context.Context, name string, params any) error {
 
 // exited hears how the main process ended. Only a lost one has no code.
 func (g *Guest) exited(params guestv1.ContainerExitedParams) {
+	g.main.settle(exited, nil) // It can come before the answer to the start.
+
 	if params.Code == nil {
 		g.end(errMainLost)
 

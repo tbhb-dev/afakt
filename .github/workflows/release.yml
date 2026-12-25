@@ -139,6 +139,7 @@ jobs:
           path: |
             out/afakt/afakt-darwin_arm64
             out/afakt-server/afakt-server-darwin_arm64
+            out/afakt-worker/afakt-worker-darwin_arm64
             out/afakt-workload/afakt-workload-darwin_arm64
             out/afaktup/afaktup-darwin_arm64
           if-no-files-found: error
@@ -206,8 +207,9 @@ jobs:
           trap 'echo "Publish time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
           go install oras.land/oras/cmd/oras@v1.3.0
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          # afaktup and afakt-server ship in the bundles alone. prune.py knows no
-          # package for afaktup, and afakt-server is the name of the server's image.
+          # afaktup, afakt-server and afakt-worker ship in the bundles alone. prune.py
+          # knows no package for afaktup or afakt-worker, and afakt-server is the
+          # name of the server's image.
           for dir in out/afakt out/afakt-guest-init out/afakt-workload; do
             (cd "$dir" && "$(go env GOPATH)/bin/oras" push "ghcr.io/tbhb-dev/${dir##*/}:$IMAGE" ./*)
           done

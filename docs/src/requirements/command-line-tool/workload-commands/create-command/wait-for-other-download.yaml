@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01man9fhtbfzw96ws7cphqqezb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: another command is already downloading the image that a new workload needs
+  system: create command
+  shall: say that it waits for that download
+x-afakt-reason: Without a word, a person can't tell a slow download from a command that hangs.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  second-create:
+    method: test
+    level: part
+    shows: The download of the first `create` takes ten minutes. A second one with the same image says on standard error within five seconds what it waits for, and starts when the download is there. The registry has sent the image once. With `--json`, that message is still on standard error, and standard output has only the JSON. Without another download, `create` doesn't say it, with and without `--json`, and with and without the image in the cache.

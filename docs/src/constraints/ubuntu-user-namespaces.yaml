@@ -1,14 +1,18 @@
 ---
 type: Constraint
 sources:
-  - resource: https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces
-    title: Restricted unprivileged user namespaces are coming to Ubuntu 23.10
+  - resource: https://documentation.ubuntu.com/release-notes/24.04/
+    title: Ubuntu 24.04 release notes, unprivileged user namespace restrictions
+  - resource: https://changelogs.ubuntu.com/changelogs/pool/main/a/apparmor/apparmor_5.0.2-0ubuntu1~26.04.2/changelog
+    title: AppArmor in Ubuntu, changes up to 26.04
+  - resource: https://packages.ubuntu.com/noble-updates/all/apparmor-profiles/filelist
+    title: Ubuntu 24.04, files of the package apparmor-profiles
 x-afakt-id: 01majv3fa0fjmr1wgqxf0n7r77
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Ubuntu
-  fact: allows user namespaces without root only to programs whose AppArmor profile permits them
-x-afakt-consequence: afakt uses Ubuntu's own `bubblewrap` at `/usr/bin/bwrap`, which has such a profile. A copy in another place has none.
+  fact: allows capabilities in a user namespace without root only to programs whose AppArmor profile permits them, from version 24.04 on
+x-afakt-consequence: "`bubblewrap` at `/usr/bin/bwrap` has an active profile from Ubuntu 25.04 on. Ubuntu 24.04 has that profile only as an extra that isn't active, in the package `apparmor-profiles`. A copy in another place has none. Ubuntu 24.04 in WSL2 didn't have this limit in a test."
 x-afakt-platforms:
   - Linux
 x-afakt-look-again: A new release of Ubuntu

@@ -36,7 +36,7 @@ Its port is in `internal/domain/port`. The adapter `internal/adapter/outbound/se
 | `List(prefix)` | Returns keys, never values. It can miss an item while another program changes the store, so only `Get` shows that one is missing |
 | `Status()` | Says whether the store works right now, and what it can do |
 
-A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
+A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. It looks like `deployment_01kd2y8m3zf5s9q7v4x6n0t1ab`. Each new database makes its own, in the table `deployments`, and a copy of a database keeps it. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
 
 | Error | Meaning | Retry |
 | --- | --- | --- |
@@ -69,10 +69,10 @@ One key in the keychain and all values in encrypted files would have no size lim
 
 ### macOS
 
-The driver calls the `SecItem` functions through Keybase's [go-keychain](https://github.com/keybase/go-keychain) library, which Docker's credential helper uses too. It writes to the user's default keychain, which is the login keychain unless the person chose another one. It reads, lists, and deletes in every keychain of the user's search list. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person. `afakt-server` is still a plan. Today, the server is part of `afakt`, and the list contains that program.
+The driver calls the `SecItem` functions through Keybase's [go-keychain](https://github.com/keybase/go-keychain) library, which Docker's credential helper uses too. It writes to the user's default keychain, which is the login keychain unless the person chose another one. It reads, lists, and deletes in every keychain of the user's search list. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person.
 
-- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
-- **Sign development builds too.** Otherwise macOS asks again after each build. With an ad hoc signature, each build is another program, and can't read the items of an older build.
+- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use a keychain in a file, which is the System keychain by default. See [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
+- **Sign development builds too.** Otherwise macOS asks again after each build. With an ad hoc signature, each build is another program, so it can't read the items of an older build until the person allows it.
 - **Keep the program at one path.** In a test, macOS refused to let a program delete an item that a copy at another path had written, even with the same signing identity. The status was -25244, and the store gave `denied`. After a new build took the old one's place, reading and deleting worked. Nobody has tried that with a Developer ID signature.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
 - **A locked keychain** gives `locked` at once, without a window. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. A test locks a real keychain and calls each method.

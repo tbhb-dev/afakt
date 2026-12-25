@@ -45,7 +45,10 @@ func TestKeychainErrors(t *testing.T) {
 func TestKeychainEmptyKey(t *testing.T) {
 	t.Parallel()
 
-	ctx, driver := t.Context(), New()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // So a broken guard can't reach a keychain.
+
+	driver := New()
 	_, get := driver.Get(ctx, "")
 
 	for i, err := range []error{driver.Put(ctx, "", nil), get, driver.Delete(ctx, "")} {

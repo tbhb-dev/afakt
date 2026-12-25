@@ -6,7 +6,7 @@ x-afakt-id: 01mafncytpfndv6rhs0ryf1s8a
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T15:03:32Z"
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: fail
@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestCommandGetsReason"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestFollowEndsWithSupervisor"
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestTaskFails"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestEndReason"
     shows: stand-in
@@ -32,8 +32,8 @@ x-afakt-code:
     names: [Follow]
   - file: internal/cmdutil/exit.go
     names: [classify]
-  - file: internal/adapter/outbound/vmprovider/output.go
-    names: [readOutput]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [open, end]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt, EndReason]
   - file: internal/adapter/outbound/vmprovider/provider.go
@@ -54,7 +54,7 @@ A script can act on a wrong answer. `exec` returns 1, and so do ordinary command
 
 ## Cause
 
-A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
+A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest, and at `00763aa28` with real workloads, for `exec` with `delete` and with a killed supervisor. The probability is a guess. The run path comes from reading the code.
 
 ## Prevention
 
@@ -64,15 +64,15 @@ None.
 
 Look at standard error. If the workload ended by itself, `exec` and `run` print why within about a second, such as `the workload ended: the VM failed`, and so does each later command for the same workload, unless `run --rm` has deleted it.
 
-After a `delete`, there's no reason to show. A killed supervisor can't write one either. Then `exec` prints `the output stream ended early read length: EOF`, and `run` prints `workload stopped`.
+After a `delete`, there's no reason to show. A killed supervisor can't write one either. Then `exec` and `run` print `the connection to the guest was lost, and the command may still be running`. After a `delete`, it isn't running anymore.
 
-No error says whether the command finished.
+No error says whether the command finished. If only the main process ends, the workload stays, and [the status is 137](main-process-ends-first.md).
 
 ## Handling
 
 ### What afakt does
 
-The supervisor writes the reason as the last line of its log. When a connection breaks, `exec` and `run` wait up to 1 second for the supervisor to end, and take the reason from the log. `exec` fails with status 1 and doesn't try again. `run` retries the stream from its next offset when it ends too soon, then fails if it can't open the next call. It never starts a new workload in place of the old one.
+The supervisor writes the reason as the last line of its log. When a connection breaks, `exec` and `run` wait up to 1 second for the supervisor to end, and take the reason from the log. `exec` fails with status 1 and doesn't try again. `run` returns 125. Neither starts a new workload in place of the old one.
 
 ### What to do
 

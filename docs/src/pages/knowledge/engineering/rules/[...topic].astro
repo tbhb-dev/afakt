@@ -5,20 +5,14 @@
 import type { InferGetStaticPropsType } from "astro"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import RuleTopic from "../../../../components/RuleTopic.astro"
-import { topic, topics } from "../../../../records/rules"
+import { topic, topicHeadings, topicPaths } from "../../../../records/rules"
 
 export async function getStaticPaths() {
-  return (await topics("engineering")).map(entry => ({ params: { topic: entry.id.slice("engineering/".length) }, props: { entry } }))
+  return (await topicPaths("engineering")).map(({ path, entry }) => ({ params: { topic: path }, props: { entry } }))
 }
 const { entry } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
 const section = await topic(entry)
-const headings = [
-  { depth: 2, slug: "scope", text: "Scope" },
-  ...section.rules.map(({ id }) => ({ depth: 2, slug: id, text: id })),
-  ...(section.exceptions.length ? [{ depth: 2, slug: "exceptions", text: "Exceptions" }] : []),
-  ...(section.related.length ? [{ depth: 2, slug: "related", text: "Related" }] : []),
-]
 ---
-<StarlightPage frontmatter={{ type: "Rules", title: section.title, description: section.description, "x-afakt-rules-status": section.state }} {headings}>
+<StarlightPage frontmatter={{ type: "Rules", title: section.title, description: section.description, "x-afakt-rules-status": section.state }} headings={topicHeadings(section)}>
   <RuleTopic topic={section} />
 </StarlightPage>

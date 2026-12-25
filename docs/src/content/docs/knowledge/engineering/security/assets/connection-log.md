@@ -1,0 +1,46 @@
+---
+type: Asset
+title: "Log of a workload's connections (AF10)"
+sidebar:
+  order: 10
+description: "Which connections the guest of a workload with an LLM profile asked the supervisor for."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-25"
+x-afakt-id: 01manwjcmafdmbjx04qbc67xd3
+x-afakt-label: AF10
+x-afakt-asset-class: internal
+x-afakt-values:
+  - text: 10 MiB
+    file: internal/bootstrap/workload/log.go
+    code: "maxModelLog = 10 << 20"
+  - text: 10 minutes
+    file: internal/bootstrap/workload/dial.go
+    code: "linePeriod = 10 * time.Minute"
+  - text: 100 lines
+    file: internal/bootstrap/workload/dial.go
+    code: "maxLines   = 100"
+x-afakt-relations:
+  protected-by:
+    - ../controls/one-kind-of-guest-request.md
+---
+
+# Log of a workload's connections (AF10)
+
+Which connections the guest of a workload with an LLM profile asked the supervisor for, and why the supervisor refused some. A lookup of another name or a connection to another address fails in the guest, so it doesn't appear here. The guest chooses the names in it, so treat them as untrusted. The log escapes line breaks and control characters in them. It has no requests, answers, or credentials.
+
+| Class | Crosses |
+| --- | --- |
+| Internal | None |
+
+## Location
+
+`~/Library/Logs/dev.afakt/ID.model.log` by default. If you set a custom data directory, it's next to the workload's folder there.
+
+## When it's destroyed
+
+Never by afakt. `delete` keeps it, so that it's still there after an attack.
+
+## Controls
+
+Only the user can open the file. It never grows past 10 MiB. In 10 minutes, connections to the model get at most 100 lines, and so do all others. A guest that uses up those lines can hide what it tries next. The next line of the same kind has the number of connections without a line. If none follows, the log doesn't show that any are missing. The guest can cause a line only with a request for a connection ([C4](../controls/one-kind-of-guest-request.md)).

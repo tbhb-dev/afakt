@@ -75,6 +75,7 @@ buildx
 bunx
 bwrap
 bxox
+bytea
 bzlmod
 cacheinfo
 cainfo
@@ -214,6 +215,7 @@ fileobj
 filesize
 finit
 fixturerepo
+fkey
 flatmap
 FMEA
 fontconfig
@@ -389,6 +391,7 @@ mapliteral
 maturin
 maxsources
 maxupdateskew
+mbps
 mcpjson
 mctx
 mdfile
@@ -401,6 +404,7 @@ meminfo
 memorystatus
 memswap
 Menlo
+microusd
 miekg
 milestoned
 mkey
@@ -527,6 +531,7 @@ PGPORT
 pgrep
 pgvector
 PGUSER
+pgvectorscale
 pidfd
 pidfds
 pidfile
@@ -666,6 +671,7 @@ sitecustomize
 skuid
 skylib
 sloglint
+smallint
 smallstep
 socketpair
 sockops
@@ -795,7 +801,6 @@ unparseable
 unpushed
 unresolve
 unsandboxed
-unscannable
 unsets
 unstampable
 unstub
@@ -809,7 +814,9 @@ usermod
 userns
 userspace
 usetesting
+uuidv
 vararg
+varchar
 vcpus
 vendortool
 virbr
@@ -838,6 +845,7 @@ writeextattr
 writesecurity
 wronly
 wаit
+xact
 xcrun
 xdist
 xgenerated

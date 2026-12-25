@@ -28,7 +28,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -47,6 +48,8 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 type Workloads struct {
 	//exhaustruct:optional
 	answerWait time.Duration // Set only by tests.
+	// Telemetry records the calls of Create and Run. Nil records nothing.
+	Telemetry *faults.Telemetry //exhaustruct:optional
 }
 
 // prepare makes the folders and the disks that a new workload needs.
@@ -63,7 +66,7 @@ func prepare(local vmprovider.Provider) error {
 		}
 
 		// A folder that was already there may be open to others.
-		err = files.MakePrivate(folder)
+		err = host.New().MakePrivate(folder)
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -81,12 +84,7 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	}
 
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
-	local.Cache, local.Sockets = paths.Cache, paths.Runtime
-
-	local.Binary, err = program.Find("afakt-workload")
-	if err != nil {
-		return local, errors.Join(err)
-	}
+	local.Cache, local.Sockets, local.Link = paths.Cache, paths.Runtime, paths.Link
 
 	// Only a person at a terminal sees progress: scripts see nothing new.
 	if term.IsTerminal(int(os.Stderr.Fd())) {
@@ -96,14 +94,28 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	return local, nil
 }
 
+// checkLink refuses a link.sock that no server can have, before anything boots. The
+// supervisor could only log it.
+func checkLink(path string) error {
+	if path == "" {
+		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
+			os.ErrInvalid)
+	}
+
+	return errors.Join(config.CheckSocket(path))
+}
+
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
-func (Workloads) Create(ctx context.Context, image string, command []string) (string, error) {
+func (w Workloads) Create(
+	ctx context.Context, opts workload.LocalOptions, command []string,
+) (string, error) {
 	return create(
 		ctx,
-		image,
+		opts,
 		command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			local.Telemetry = w.Telemetry
 			_, err := local.Launch(ctx, spec)
 
 			return errors.Join(err)
@@ -113,8 +125,8 @@ func (Workloads) Create(ctx context.Context, image string, command []string) (st
 
 // Run boots a workload with command as its main process and waits for it.
 // remove deletes the workload afterwards. Without it, the new ID goes to stderr.
-func (Workloads) Run(ctx context.Context, image string, command []string, remove bool,
-	stdout, stderr io.Writer,
+func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
+	remove bool, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
 
@@ -130,7 +142,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 	launching, stop := hangup(ctx)
 	defer stop()
 
-	_, err := create(launching, image, command,
+	_, err := create(launching, opts, command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -142,6 +154,7 @@ func (Workloads) Run(ctx context.Context, image string, command []string, remove
 				}
 			}
 
+			local.Telemetry = w.Telemetry
 			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: remove})
 			attached = launched
 
@@ -192,7 +205,7 @@ func finished(err error) bool {
 }
 
 // create prepares a new workload that runs command, and launch boots it.
-func create(ctx context.Context, image string, command []string,
+func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
 	err := checkCommand(command)
@@ -205,6 +218,20 @@ func create(ctx context.Context, image string, command []string,
 		return "", err
 	}
 
+	if opts.LLMProfile != "" {
+		err = checkLink(local.Link)
+		if err != nil {
+			return "", err
+		}
+
+		local.Profile = opts.LLMProfile
+	}
+
+	local.Binary, err = program.Find("afakt-workload")
+	if err != nil {
+		return "", errors.Join(err)
+	}
+
 	err = prepare(local)
 	if err != nil {
 		return "", err
@@ -215,14 +242,14 @@ func create(ctx context.Context, image string, command []string,
 		return "", err
 	}
 
-	return start(local, image, command, launch)
+	return start(local, opts, command, launch)
 }
 
 // start gives the new workload an ID and launches it.
-func start(local vmprovider.Provider, image string, command []string,
+func start(local vmprovider.Provider, opts workload.LocalOptions, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
-	ref, err := resolveImage(image, local.Assets)
+	ref, err := resolveImage(opts.Image, local.Assets)
 	if err != nil {
 		return "", err
 	}
@@ -275,13 +302,6 @@ func resolveImage(image, assets string) (string, error) {
 func checkCommand(command []string) error {
 	// A guest request is one frame of 64 KiB, and escaping can grow the text.
 	const limit = 32 << 10
-
-	// The guest's shell hands the first word to exec, which takes a leading -
-	// for an option.
-	if len(command) > 0 && strings.HasPrefix(command[0], "-") {
-		return fmt.Errorf("the command's first word can't start with -, "+
-			"which the guest's shell reads as an option: %w", os.ErrInvalid)
-	}
 
 	data, err := json.Marshal(command)
 	if err != nil {

@@ -3,12 +3,14 @@ type: Constraint
 sources:
   - resource: https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html
     title: PR_SET_PDEATHSIG(2const)
+  - resource: https://github.com/torvalds/linux/blob/8cd9520d35a6c38db6567e97dd93b1f11f185dc6/kernel/fork.c
+    title: "Linux 7.1, fork.c: CLONE_PIDFD_AUTOKILL"
 x-afakt-id: 01majwd6bje8xtrrfz9k2z87nj
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Linux
-  fact: doesn't provide a signal for the end of a parent process, only for the end of the thread that started the program
-x-afakt-consequence: A program with this signal ends together with that thread, even while the rest of the parent runs on.
+  fact: doesn't provide a signal for the end of a whole parent process
+x-afakt-consequence: Linux can send a signal when the thread that started a program ends, which can happen while the rest of the parent runs on. From version 7.1 on, Linux can end a program when the last copy of the file descriptor from its start closes, with `CLONE_PIDFD_AUTOKILL`.
 x-afakt-platforms:
   - Linux
 x-afakt-look-again: A new way in Linux to tie a program to its parent

@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package service lets the system run a program of the current user at an
-// interval. Its host package picks the driver for the system.
+// interval, and restart it. Its host package picks the driver for the system.
 package service
 
 import (
@@ -32,6 +32,15 @@ type Driver interface {
 	Disable(ctx context.Context, name string) error
 	// Enabled reports whether the service manager knows the job.
 	Enabled(ctx context.Context, name string) (bool, error)
+	// Process returns the ID of the job's process, or 0 if none runs. It fails if it can't
+	// tell.
+	Process(ctx context.Context, name string) (int, error)
+	// Restart ends the job's process, by force if it doesn't end by itself, and
+	// starts a new one. That can take as long as the job may take to end.
+	Restart(ctx context.Context, name string) error
+	// Signal sends the signal to the process with this ID. It fails if that isn't the
+	// job's, so that a new process of the job never gets it.
+	Signal(ctx context.Context, name string, pid int, signal os.Signal) error
 }
 
 // Unsupported is the driver of a system without one.
@@ -46,10 +55,21 @@ func (Unsupported) Disable(context.Context, string) error { return errSystem }
 // Enabled implements [Driver].
 func (Unsupported) Enabled(context.Context, string) (bool, error) { return false, errSystem }
 
+// Process implements [Driver].
+func (Unsupported) Process(context.Context, string) (int, error) { return 0, errControl }
+
+// Restart implements [Driver].
+func (Unsupported) Restart(context.Context, string) error { return errControl }
+
+// Signal implements [Driver].
+func (Unsupported) Signal(context.Context, string, int, os.Signal) error { return errControl }
+
 var errSystem = fmt.Errorf(
 	"afaktup can't run by itself on this system yet: %w",
 	errors.ErrUnsupported,
 )
+
+var errControl = fmt.Errorf("afakt can't control a service here yet: %w", errors.ErrUnsupported)
 
 // Marker is a line in each definition. A file without it is somebody else's.
 const Marker = "Written by afaktup. Changes here are lost."

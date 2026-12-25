@@ -26,8 +26,9 @@ import (
 )
 
 const (
-	listLimit   = 10 * time.Second
-	createLimit = 3*time.Minute + 30*time.Second
+	shortLimit   = 10 * time.Second // For a request that waits for no person or vendor.
+	prepareLimit = 2*time.Minute + 30*time.Second
+	createLimit  = 3*time.Minute + 30*time.Second
 
 	maxAnswer = 1 << 20
 	maxList   = 16 << 20
@@ -35,14 +36,22 @@ const (
 
 // Client sends each request once, over a connection of its own.
 type Client struct {
+	version string // Of the program that runs, or "" to never compare it.
 	socket  func() (string, error)
 	uid     int // The user that the socket and the server have to belong to.
 	peerUID func(fd uintptr) (int, error)
+	open    func(context.Context) (net.Conn, error) // connect, except in a test.
 }
 
-// New returns a client. socket returns the path, or "" if there's none.
-func New(socket func() (string, error)) *Client {
-	return &Client{socket: socket, uid: os.Geteuid(), peerUID: process.PeerUID}
+// New returns a client for a program with this version. socket returns the path, or ""
+// if there's none.
+func New(version string, socket func() (string, error)) *Client {
+	client := &Client{
+		version: version, socket: socket, uid: os.Geteuid(), peerUID: process.PeerUID, open: nil,
+	}
+	client.open = client.connect
+
+	return client
 }
 
 // call is one request, and the limits for its answer.
@@ -51,30 +60,41 @@ type call struct {
 	body         []byte
 	limit        time.Duration
 	size         int64
+	saves        bool // Without an answer, nobody knows whether the server saved it.
+}
+
+// unsure is what an error says when nobody knows what the server did.
+func (c call) unsure() string {
+	if c.saves {
+		return " It may have saved your request."
+	}
+
+	return ""
 }
 
 // do sends a request and decodes its answer. No error quotes the request, or an
 // answer that the client can't read.
 func (c *Client) do(ctx context.Context, ask call, answer any) error {
-	ctx, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
-		"The afakt server took too long to answer. Its log can say why."))
+	limited, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
+		"The afakt server took too long to answer. Its log can say why."+ask.unsure()))
 	defer cancel()
 
-	status, raw, err := c.send(ctx, ask)
+	status, raw, err := c.send(limited, ask)
 	if err == nil {
-		return decode(status, raw, answer)
+		// The request's own limit can be nearly over by now.
+		return c.decode(ctx, ask.path, status, raw, answer)
 	}
 
-	if ctx.Err() != nil {
-		return context.Cause(ctx) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
+	if limited.Err() != nil {
+		return context.Cause(limited) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
 	}
 
 	return err
 }
 
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // do limits each request. A command shows the fault to the person, and doesn't report it.
 func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
-	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt/api/v1"+ask.path,
+	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt"+ask.path,
 		bytes.NewReader(ask.body))
 	if err != nil {
 		return 0, nil, fmt.Errorf("make the request: %w", err)
@@ -82,7 +102,7 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 
 	request.Header.Set("Content-Type", "application/json")
 
-	conn, err := c.connect(ctx)
+	conn, err := c.open(ctx)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -106,14 +126,13 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 		}
 	}
 
-	return 0, nil, coded("server-stopped", "The afakt server stopped before it answered. "+
-		"Start it in another terminal: afakt server start. Then run this command again.")
+	return 0, nil, stopped(" before it answered." + ask.unsure())
 }
 
 // connect opens a connection to a server that runs as the client's own user. A
 // request can hold a secret, so nothing is sent to anyone else.
 //
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // do limits the dial as part of its request. A command shows the fault to the person.
 func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	path, err := c.socket()
 
@@ -154,11 +173,16 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	return conn, nil
 }
 
-// decode reads an answer. An error is an RFC 9457 problem document.
-func decode(status int, raw []byte, answer any) error {
+// decode reads the answer from path. An error is an RFC 9457 problem document.
+func (c *Client) decode(
+	ctx context.Context, path string, status int, raw []byte, answer any,
+) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 
-	var problem struct{ Code, Detail string }
+	var problem struct {
+		Code, Detail string
+		Errors       []struct{ Field string }
+	}
 
 	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
 	if failed {
@@ -173,6 +197,10 @@ func decode(status int, raw []byte, answer any) error {
 	}
 
 	if err != nil || problem.Code == "" {
+		if versions := c.versions(ctx, path, "", status, raw); versions != "" {
+			return coded("version-mismatch", versions)
+		}
+
 		return coded("server-error", fmt.Sprintf("The afakt server gave an answer with status %d "+
 			"that this command can't read. The server's log can say why.", status))
 	}
@@ -180,10 +208,38 @@ func decode(status int, raw []byte, answer any) error {
 	// A server's text must not control the terminal.
 	words := strings.FieldsFunc(problem.Detail, unicode.IsControl)
 
-	return coded(problem.Code, strings.Join(words, " "))
+	wrong := "" // The server names one field at most.
+	if len(problem.Errors) > 0 {
+		wrong = problem.Errors[0].Field
+	}
+
+	message := strings.Join(words, " ") + hint(problem.Code, wrong)
+
+	if versions := c.versions(ctx, path, problem.Code, status, raw); versions != "" {
+		message += ". " + versions
+	}
+
+	return coded(problem.Code, message)
+}
+
+// hint says what to do about an error of the server, if its own text doesn't.
+func hint(code, field string) string {
+	switch {
+	case code == "profile-not-found", code == "id-prefix-mismatch":
+		return ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
+	case code == "invalid-request" && field == "secret_id":
+		return ". Give one secret's whole ID, which starts with secret_"
+	default:
+		return ""
+	}
 }
 
 func coded(code, message string) error { return &errs.CodeError{Code: code, Message: message} }
+
+func stopped(how string) error {
+	return coded("server-stopped", "The afakt server stopped"+how+
+		" Start it in another terminal: afakt server start. Then run this command again.")
+}
 
 func unreachable(more string) error {
 	return coded("server-unreachable", "No afakt server answers on this computer. "+

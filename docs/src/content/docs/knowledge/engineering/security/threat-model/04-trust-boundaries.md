@@ -6,14 +6,14 @@ sidebar:
 description: The trust zones of a local workload, the crossings between them, and the guarantees the host makes whatever the guest does.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 ---
 
 # Phase 4: Trust boundaries
 
 This phase follows MAESTRO's trust boundary analysis (playbook 06, phase 4).
 
-![Trust zones and the crossings between them. The guest has a crossing to Apple's virtual machine process, one to the supervisor, and one to the afakt command. The afakt command has one to the supervisor and one to the image registry.](trust-zones.d2)
+![Trust zones and the crossings between them. The guest has a crossing to Apple's virtual machine process, one to the supervisor, and one to the afakt command. The afakt command has one to the supervisor and one to the image registry. The supervisor has one to the server, and the server has one to the model provider.](trust-zones.d2)
 
 - [Trust zones](../zones/index.md): the parts that afakt trusts differently.
 - [Boundaries](../boundaries/index.md): where data moves between zones, and what protects each place.

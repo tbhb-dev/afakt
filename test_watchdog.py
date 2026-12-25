@@ -27,7 +27,7 @@ def test_windows_workspace_status_override() -> None:
         (
             "Test afakt",
             "runner.os == 'macOS' || runner.os == 'Windows'",
-            "//cmd/afakt:afakt_test",
+            "//test/e2e/afakt:afakt_test",
             5,
         ),
         (

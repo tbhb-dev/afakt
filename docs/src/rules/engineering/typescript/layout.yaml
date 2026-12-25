@@ -4,7 +4,7 @@ title: TypeScript layout and build
 description: Give each TypeScript project a clear boundary and repeatable builds under Bazel.
 x-afakt-id: 01mamfr74afjkt71z121j9t6c0
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to the layout and build inputs of any TypeScript or web project in this repository. The [standard for known vulnerabilities](../../../content/docs/knowledge/engineering/rules/vulnerabilities.md) says how fast to fix what the audit of a lock finds.
+x-afakt-scope: This standard applies to the layout and build inputs of any TypeScript or web project in this repository. The [standard for known vulnerabilities](../vulnerabilities.yaml) says how fast to fix what the audit of a lock finds.
 x-afakt-rules:
   typescript-layout-001:
     level: must
@@ -91,3 +91,11 @@ x-afakt-rules:
         shows: The `pnpm-workspace.yaml` beside each lock sets `minimumReleaseAge` to 7200 minutes or more, and each entry in `minimumReleaseAgeExclude` is a security update.
 x-afakt-exceptions:
   - A security update skips the wait of `typescript-layout-011`, as `dependencies-004` in the [dependencies standard](../dependencies.yaml) says.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../bazel.yaml
+    - ../dependencies.yaml
+    - ../security.yaml
+    - ../naming.yaml

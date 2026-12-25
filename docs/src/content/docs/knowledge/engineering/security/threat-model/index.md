@@ -7,28 +7,28 @@ sidebar:
 description: What afakt's threat model covers, the method behind it, and how far each phase has got.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 ---
 
 # afakt threat model
 
 ## Scope
 
-The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from.
+The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from. For a workload with an LLM profile, it also covers the way of a model request through `afakt-server` to the model provider.
 
-The afakt server, its workers, and the Linux launcher are out of scope, and so are the parts of macOS that afakt doesn't rely on.
+Out of scope are the rest of the server, such as how it gets and stores a credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
 
 ## Method
 
-The model follows the Open Worldwide Application Security Project (OWASP) [MAESTRO Threat Modeling Playbook](https://github.com/agentic-threat-modeling/MAESTRO) v1.0.0. The playbook's decision tree gives **Lightweight** depth, because each of its five questions gets a no:
+The model follows the Open Worldwide Application Security Project (OWASP) [MAESTRO Threat Modeling Playbook](https://github.com/agentic-threat-modeling/MAESTRO) v1.0.0. These pages have **Lightweight** depth. That fits a workload without an LLM profile, because each of the playbook's five questions gets a no. With a profile, one gets a yes. These pages don't have the deeper analysis for that case yet:
 
 | Question | Answer |
 | --- | --- |
 | Is it business-critical or related to safety? | No. A person starts a local workload by hand, and nothing depends on it |
-| Does it process Confidential or Restricted data? | No. afakt doesn't copy files or credentials into a guest. The guest gets the commands and input that the user types |
-| Is it externally facing? | No. A local workload doesn't listen on a network |
-| Does it run with full autonomy? | No. The user starts each command |
-| Is it multi-agent? | No. afakt doesn't run agents in a local workload |
+| Does it process Confidential or Restricted data? | No. afakt doesn't copy files or credentials into a guest. The guest gets the commands and input that the user types. **Yes with an LLM profile:** the server uses the user's credential, and an agent sends the provider what it reads |
+| Is it externally facing? | No. A local workload doesn't listen on a network. With an LLM profile, the server sends requests to the model provider |
+| Does it run with full autonomy? | No. The user starts each command, also an agent |
+| Is it multi-agent? | No. afakt doesn't start agents in a local workload or connect them |
 
 Lightweight depth can skip phases 3 to 5. This model includes short versions of them, because the boundary between guest and host is what afakt promises.
 

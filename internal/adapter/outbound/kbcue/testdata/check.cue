@@ -90,8 +90,8 @@ _dispatch: [
 		#"error page.bad-value 0-1 sidebar.label: sidebar.label has to be "Overview", not null. []"#,
 	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Index", "title": "One", "description": "Pages.", "status": "draft", "sidebar": {"label": null}}, "Outline": {"Preamble": ["list"], "Headings": null}}},
 	{name: "undeclared type", want: [
-		#"error page.unknown-type 0-1 type: No schema covers the type "Essay" here. ["API Reference" "Agent Instructions" "Analysis" "Architecture" "Architecture Overview" "Asset"]"#,
-	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Essay", "title": "One", "description": "Two.", "status": "draft"}}},
+		#"error page.unknown-type 0-1 type: No schema covers the type "Standard" here. ["API Reference" "Agent Instructions" "Analysis" "Architecture" "Architecture Overview" "Asset"]"#,
+	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Standard", "title": "One", "description": "Two.", "status": "draft"}}},
 	{name: "record type as a page", want: [
 		#"error page.unknown-type 0-1 type: No schema covers the type "Rules" here. ["API Reference" "Agent Instructions" "Analysis" "Architecture" "Architecture Overview" "Asset"]"#,
 	], page: {"Path": "docs/src/content/docs/a.md", "Data": {"type": "Rules", "title": "One", "description": "Two.", "status": "draft"}}},
@@ -110,6 +110,9 @@ _dispatch: [
 	{name: "bad record from an extra source", want: [
 		#"error page.incomplete 0-1 name: The key name is missing. It has to be string. []"#,
 	], page: {"Path": "docs/src/example/a/b.yaml", "Data": {"type": "Example"}}},
+	{name: "record with a wrong calculated value", want: [
+		#"error fault.wrong-criticality 0-1 length: length has to be 3, not 4. []"#,
+	], page: {"Path": "docs/src/example/a/b.yaml", "Data": {"type": "Example", "name": "one", "length": 4}}},
 	{name: "record without a type", want: [
 		#"error page.missing-key 0-1 type: The key type is missing. It has to be "Example". []"#,
 	], page: {"Path": "docs/src/example/a.yaml", "Data": {"name": "one"}}},
@@ -133,11 +136,24 @@ _faults: [
 		#"error page.bad-value 100-109 x-afakt-fault-severity: x-afakt-fault-severity has to fit <=4, not 7. []"#,
 	], page: _fault & {#set: "x-afakt-fault-severity": 7}},
 	{name: "wrong product", want: [
-		#"error page.bad-value 120-129 x-afakt-fault-criticality: x-afakt-fault-criticality has to be 6, not 5. []"#,
+		#"error fault.wrong-criticality 120-129 x-afakt-fault-criticality: x-afakt-fault-criticality has to be 6, not 5. []"#,
 	], page: _fault & {#set: "x-afakt-fault-criticality": 5}},
 	{name: "wrong product on an unfinished page", want: [
-		#"error page.bad-value 120-129 x-afakt-fault-criticality: x-afakt-fault-criticality has to be 6, not 5. []"#,
+		#"error fault.wrong-criticality 120-129 x-afakt-fault-criticality: x-afakt-fault-criticality has to be 6, not 5. []"#,
 	], page: _fault & {#set: {"x-afakt-fault-criticality": 5, "x-afakt-fault-status": "wip"}}},
+	{name: "product that is not a number", want: [
+		#"error page.bad-value 120-129 x-afakt-fault-criticality: x-afakt-fault-criticality has to be 6, not "six". []"#,
+	], page: _fault & {#set: "x-afakt-fault-criticality": "six"}},
+	{name: "missing product", want: [
+		#"error page.incomplete 0-1 x-afakt-fault-criticality: The key x-afakt-fault-criticality is missing. It has to be 6. []"#,
+	], page: _fault & {#without: ["x-afakt-fault-criticality"]}},
+	{name: "product of a value out of bounds", want: [
+		#"error page.bad-value 100-109 x-afakt-fault-severity: x-afakt-fault-severity has to fit <=4, not 9. []"#,
+	], page: _fault & {#set: {"x-afakt-fault-severity": 9, "x-afakt-fault-criticality": 27}}},
+	{name: "missing title and section", want: [
+		#"error page.missing-key 0-1 title: The key title is missing. It has to be =~"\\S" & !~"[\\r\\n]". []"#,
+		#"error section.missing 330-339 outline.headings[3]: The section "Prevention" is missing. Put it before "Detection". []"#,
+	], page: _fault & {#without: ["title"], #sections: ["Effect", "Cause", "Detection", "Handling"]}},
 	{name: "missing operand and section on a draft", want: [
 		#"error page.incomplete 0-1 x-afakt-fault-severity: The key x-afakt-fault-severity is missing. It has to be uint & >=1 & <=4. []"#,
 		#"error section.missing 330-339 outline.headings[3]: The section "Prevention" is missing. Put it before "Detection". []"#,
@@ -210,8 +226,7 @@ _faults: [
 		#"error section.missing 330-339 outline.headings[3]: The section "Prevention" is missing. Put it before "Detection". []"#,
 	], page: _fault & {#set: "x-afakt-relations": {"handled-by": ["../systems/a.yaml"], "superseded-by": ["b.md"]}, #sections: ["Effect", "Cause", "Detection", "Handling"]}},
 	{name: "misspelled key", want: [
-		#"error page.incomplete 0-1 x-afakt-fault-response: The key x-afakt-fault-response is missing. It has to be one of 6 values. ["recover" "retry" "stop" "fail" "panic" "none"]"#,
-		#"error page.unknown-key 200-209 x-afakt-fault-respones: The schema has no key x-afakt-fault-respones. ["resource" "sidebar" "sources" "stale_after" "tags" "verified"]"#,
+		#"error page.unknown-key 200-209 x-afakt-fault-respones: The schema has no key x-afakt-fault-respones. ["x-afakt-fault-response"]"#,
 	], page: _fault & {#set: "x-afakt-fault-respones": "fail", #without: ["x-afakt-fault-response"]}},
 	{name: "unknown key, wrong value and another title in the body", want: [
 		#"error page.bad-outline 300-309 outline.headings[0]: outline.headings[0] has to be { level: 1 title: "It fails" blocks: ["table", "paragraph", ...string] }, not { blocks: ["table", "paragraph", "list"] level: 1 title: "It broke" }. []"#,
@@ -276,7 +291,6 @@ _faults: [
 		#"error page.bad-outline 0-1 outline.preamble: outline.preamble has to be [], not ["paragraph"]. []"#,
 	], page: _fault & {#preamble: ["paragraph"]}},
 	{name: "no title in the body", want: [
-		#"error page.bad-outline 0-1 outline.preamble: outline.preamble has to be [], not ["table"]. []"#,
 		#"error page.bad-outline 300-309 outline.headings[0]: outline.headings[0] has to be { level: 1 title: "It fails" blocks: ["table", "paragraph", ...string] }, not { blocks: ["table", "paragraph", "list"] level: 2 title: "Effect" }. []"#,
 	], page: _fault & {#first: {Level: 2, Title: "Effect"}, #sections: ["Cause", "Prevention", "Detection", "Handling"], #preamble: ["table"]}},
 ]
@@ -319,17 +333,23 @@ _sections: {
 _others: [
 	{name: "approved with a validation", want: [], page: {Path: "docs/src/content/docs/a.md", Data: _guide & {"x-afakt-guide-status": "approved", "x-afakt-validation": _validation}}},
 	{name: "unapproved with a validation", want: [
-		#"error page.bad-value 0-1 x-afakt-validation: x-afakt-validation isn't allowed with the other values here. Remove it, or correct them. []"#,
+		#"error validation.wrong 0-1 x-afakt-validation: x-afakt-validation isn't allowed here: a page that isn't approved yet can't have a validation. []"#,
 	], page: {Path: "docs/src/content/docs/a.md", Data: _guide & {"x-afakt-guide-status": "draft", "x-afakt-validation": _validation}}},
 	{name: "validation by the author", want: [
-		#"error page.bad-value 0-1 x-afakt-validation.by: x-afakt-validation.by has to be =~"^agent:[a-z0-9][a-z0-9_]*$" & !="agent:a" | =~"^(claude-code|codex|antigravity)/[A-Za-z0-9][A-Za-z0-9._-]*$", not "agent:a". []"#,
+		#"error validation.wrong 0-1 x-afakt-validation.by: x-afakt-validation.by isn't allowed here: the agent that wrote the page can't validate it. []"#,
 	], page: {Path: "docs/src/content/docs/a.md", Data: _guide & {"x-afakt-guide-status": "approved", "x-afakt-validation": _validation & {by: "agent:a"}}}},
+	{name: "validation by a person", want: [
+		#"error page.bad-value 0-1 x-afakt-validation.by: x-afakt-validation.by has to be =~"^agent:[a-z0-9][a-z0-9_]*$" & !="agent:a" | =~"^(claude-code|codex|antigravity)/[A-Za-z0-9][A-Za-z0-9._-]*$", not "human:x". []"#,
+	], page: {Path: "docs/src/content/docs/a.md", Data: _guide & {"x-afakt-guide-status": "approved", "x-afakt-validation": _validation & {by: "human:x"}}}},
+	{name: "validation without its proof", want: [
+		#"error page.incomplete 0-1 x-afakt-validation.evidence: The key x-afakt-validation.evidence is missing. It has to be =~"^https://\\S+$" | =~"^[0-7][0-9a-hjkmnp-tv-z]{9}[ef][0-9a-hjkmnp-tv-z]{2}[89abrstv][0-9a-hjkmnp-tv-z]{12}$". []"#,
+	], page: {Path: "docs/src/content/docs/a.md", Data: _guide & {"x-afakt-guide-status": "approved", "x-afakt-validation": {by: "agent:b", at: "2026-12-24T00:00:00Z"}}}},
 	{name: "approved without a validation", want: [
-		#"error page.incomplete 0-1 x-afakt-validation: The key x-afakt-validation is missing. It has to be a mapping with by, at, evidence. []"#,
+		#"error validation.wrong 0-1 x-afakt-validation: The key x-afakt-validation is missing. It has to be a mapping with by, at, evidence. []"#,
 	], page: {Path: "docs/src/content/docs/a.md", Data: _guide & {"x-afakt-guide-status": "approved", "x-afakt-relations": "part-of": ["b.md"]}}},
 	{name: "threat without mistakes", want: [], page: {Path: "docs/src/content/docs/a.md", Data: _security & {}, Outline: _sections & {#title: "Bad (R7)", #titles: ["Attack", "Controls", "Residual"]}}},
 	{name: "risk that the matrix does not have", want: [
-		#"error page.bad-value 0-1 x-afakt-threat-risk: x-afakt-threat-risk has to be "high", not "low". []"#,
+		#"error threat.wrong-risk 0-1 x-afakt-threat-risk: x-afakt-threat-risk has to be "high", not "low". []"#,
 	], page: {Path: "docs/src/content/docs/a.md", Data: _security & {"x-afakt-threat-risk": "low"}, Outline: _sections & {#title: "Bad (R7)", #titles: ["Attack", "Controls", "Residual"]}}},
 	{name: "risk that is not a risk", want: [
 		#"error page.bad-value 0-1 x-afakt-threat-risk: x-afakt-threat-risk has to be "high", not "none". []"#,
@@ -343,9 +363,9 @@ _others: [
 	{name: "title without its label", want: [
 		#"error page.bad-value 0-1 title: title has to fit strings.HasSuffix(" (R7)"), not "Bad". []"#,
 	], page: {Path: "docs/src/content/docs/a.md", Data: _security & {title: "Bad"}, Outline: _sections & {#title: "Bad", #titles: ["Attack", "Controls", "Residual"]}}},
-	{name: "rules without a table", want: [
-		#"error page.bad-outline 0-1 outline.rulesBlocks: rulesBlocks doesn't fit: conflicting values "paragraph" and "table". []"#,
-	], page: {Path: "docs/src/content/docs/a.md", Data: {type: "Standard", title: "S", description: "D.", id: "s", practice: "p", owner: "o", updated: "2026-12-24", status: "active"}, Outline: _sections & {#title: "S", #titles: ["Purpose", "Scope", "Rules", "How it's checked", "Exceptions", "Related"]}}},
+	{name: "missing title that has no label in the body", want: [
+		#"error page.missing-key 0-1 title: The key title is missing. It has to be =~"\\S" & !~"[\\r\\n]". []"#,
+	], page: {Path: "docs/src/content/docs/a.md", Data: {for key, value in _security & {title: "Bad (R7)"} if key != "title" {(key): value}}, Outline: _sections & {#title: "Bad", #titles: ["Attack"]}}},
 	{name: "two events in a requirement", want: [
 		#"error page.bad-value 0-1 x-afakt-ears: x-afakt-ears has to fit list.MaxItems(1), not { if: "it fails" shall: "keep it" system: "afakt" when: "it ends" }. []"#,
 	], page: {Path: "docs/src/requirements/a.yaml", Data: {type: "Requirement", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-requirement-status": "draft", "x-afakt-ears": {system: "afakt", shall: "keep it", when: "it ends", if: "it fails"}, "x-afakt-reason": "It matters.", "x-afakt-relations": "derived-from": ["../needs/a.yaml"]}}},
@@ -354,18 +374,6 @@ _others: [
 		#"error page.missing-key 0-1 x-afakt-id: The key x-afakt-id is missing. It has to be =~"^[0-7][0-9a-hjkmnp-tv-z]{9}[ef][0-9a-hjkmnp-tv-z]{2}[89abrstv][0-9a-hjkmnp-tv-z]{12}$". []"#,
 		#"error page.missing-key 0-1 x-afakt-need-status: The key x-afakt-need-status is missing. It has to be one of 4 values. ["wip" "draft" "approved" "retired"]"#,
 	], page: {Path: "docs/src/needs/a.yaml", Data: {type: "Need", "x-afakt-need": {who: "operator", "needs-to": "run it"}}}},
-	// The parser returns no data for these.
-	for label, source in {
-		"record with only a comment": '# Nothing here yet.\n'
-		"record with a list":         '- type: Need\n'
-		"record with a scalar":       'Need\n'
-	} {name: label, want: [
-		#"error page.incomplete 0-1 title: The key title is missing. It has to be =~"\\S" & !~"[\\r\\n]" & strings.MaxRunes(40). []"#,
-		#"error page.incomplete 0-1 x-afakt-need: The key x-afakt-need is missing. It has to be a mapping with who, needs-to. []"#,
-		#"error page.missing-key 0-1 type: The key type is missing. It has to be "Need". []"#,
-		#"error page.missing-key 0-1 x-afakt-id: The key x-afakt-id is missing. It has to be =~"^[0-7][0-9a-hjkmnp-tv-z]{9}[ef][0-9a-hjkmnp-tv-z]{2}[89abrstv][0-9a-hjkmnp-tv-z]{12}$". []"#,
-		#"error page.missing-key 0-1 x-afakt-need-status: The key x-afakt-need-status is missing. It has to be one of 4 values. ["wip" "draft" "approved" "retired"]"#,
-	], page: {Path: "docs/src/needs/a.yaml", Data: null, Source: source}},
 	{name: "record in the folder of another type", want: [
 		#"error page.bad-value 0-1 type: type has to be "Need", not "Need List". []"#,
 	], page: {Path: "docs/src/needs/a.yaml", Data: {type: "Need List", title: "A", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-need-status": "draft", "x-afakt-need": {who: "operator", "needs-to": "run it"}}}},

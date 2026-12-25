@@ -48,7 +48,7 @@ The limits, the waiting time, and its random part come from the [catalog](respon
 
 A circuit breaker stops calls to something that's down. Without one, each caller finds out for itself, and they all wait for the timeout.
 
-afakt doesn't need a separate one. The [fault handling standard](../../rules/fault-handling.md) already describes it, and the state of the fault is the state of the breaker:
+afakt doesn't need a separate one. The [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml) already describes it, and the state of the fault is the state of the breaker:
 
 | Breaker | Fault | What a call gets |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ A bulkhead keeps one kind of work from using up what the others need. At sea, it
 
 The shared code [`faults`](reports.md#the-faults-package) uses [failsafe-go](https://failsafe-go.dev/) for the patterns, and adds the catalog, the reports, and the [telemetry](../observability/instrumentation.md#the-wrappers). The library has all five, has listeners for every change of state, and an MIT license. Its version is still under 1.0, and because of that only `faults` may import it, which makes a replacement of the library cheap.
 
-Today only the retries come from it. Each timeout is a deadline of the `context`, because the library's own timeout sets none for the calls further down. There's no breaker, bulkhead, or telemetry yet.
+Today only the retries come from it, and the telemetry is afakt's own code. Each timeout is a deadline of the `context`, because the library's own timeout sets none for the calls further down. There's no breaker or bulkhead yet.
 
 One call goes through the patterns in this order, from the outside in: retry, breaker, bulkhead, timeout.
 

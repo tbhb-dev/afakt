@@ -30,6 +30,24 @@ const routeValue = "made-up-value-5e02"
 func caller(t *testing.T, network, address string) func(target, sent string) (int, string) {
 	t.Helper()
 
+	send := taggedCaller(t, network, address)
+
+	return func(target, sent string) (int, string) {
+		t.Helper()
+
+		status, _, body := send(target, "", sent)
+
+		return status, body
+	}
+}
+
+// taggedCaller is caller with a tag for If-Match, unless it's empty. It also returns the
+// tag of the answer.
+func taggedCaller(
+	t *testing.T, network, address string,
+) func(target, tag, sent string) (int, string, string) {
+	t.Helper()
+
 	var (
 		dialer    net.Dialer
 		transport http.Transport
@@ -40,7 +58,7 @@ func caller(t *testing.T, network, address string) func(target, sent string) (in
 	}
 	t.Cleanup(transport.CloseIdleConnections)
 
-	return func(target, sent string) (int, string) {
+	return func(target, tag, sent string) (int, string, string) {
 		t.Helper()
 
 		method, path, _ := strings.Cut(target, " ")
@@ -49,11 +67,15 @@ func caller(t *testing.T, network, address string) func(target, sent string) (in
 		)
 		requireOK(t, err)
 
+		if tag != "" {
+			req.Header.Set("If-Match", tag)
+		}
+
 		resp, err := transport.RoundTrip(req)
 		if err != nil {
 			t.Fatal(err)
 
-			return 0, ""
+			return 0, "", ""
 		}
 
 		defer func() { _ = resp.Body.Close() }()
@@ -61,7 +83,7 @@ func caller(t *testing.T, network, address string) func(target, sent string) (in
 		body, err := io.ReadAll(resp.Body)
 		requireOK(t, err)
 
-		return resp.StatusCode, string(body)
+		return resp.StatusCode, resp.Header.Get("ETag"), string(body)
 	}
 }
 
@@ -77,7 +99,7 @@ func TestSecretRoutes(t *testing.T) {
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
 	values, lock := secretstoretest.NewFake(0), &fakeLock{nil}
-	service := secrets.New(store, values, store, lock, log, defaultDeployment)
+	service := secrets.New(store, values, store, lock, log, deploymentOf(t, store))
 
 	ids := createSecrets(t, service, "second", "gone", "first")
 	gone, err := store.ReadSecret(t.Context(), ids["gone"])
@@ -179,8 +201,8 @@ func serveSecrets(
 	done := make(chan error, 1)
 
 	go func() {
-		done <- serve(ctx, log, cfg, nil, []byte("signing-key"), service,
-			new(secrets.Creator), profiles, new(httpapi.Requests))
+		done <- serve(ctx, log, cfg, httpapi.Checks{}, []byte("signing-key"), service,
+			new(secrets.Creator), profiles, new(httpapi.Requests), newOwnFiles(nil))
 	}()
 
 	t.Cleanup(func() {

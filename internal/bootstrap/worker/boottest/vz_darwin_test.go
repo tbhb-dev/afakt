@@ -223,6 +223,73 @@ func TestContract(t *testing.T) {
 	)
 }
 
+// fillMemory starts more programs than a small guest has memory for, and prints
+// "full" and then the exit status of each. Each shell holds 32 MiB.
+const fillMemory = `for i in $(seq 80); do
+(x=$(head -c 33554432 /dev/zero | tr "\0" a); sleep 20; exit $((${#x} - 33554432))) & pids="$pids $!"
+done; sleep 10; echo full; for pid in $pids; do wait $pid; echo $?; done`
+
+// While programs use up a workload's memory, it takes commands and has its files.
+// The kernel ends some of the programs, and the others go on.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestFullMemory(t *testing.T) {
+	provider, spec := vzFixture(t)
+	spec.Resources.MemoryBytes = 1 << 30
+
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	run := func(limit time.Duration, script string) string {
+		var out bytes.Buffer
+
+		limited, stop := context.WithTimeout(ctx, limit)
+		defer stop()
+
+		exit, err := guest.Exec(limited, shell(script), nil, &out, io.Discard)
+		if err != nil || exit.Code != 0 {
+			t.Errorf("%s: status %d, %v", script, exit.Code, err)
+		}
+
+		return out.String()
+	}
+
+	run(time.Minute, "echo kept >/workspace/file")
+
+	filled := make(chan string, 1)
+
+	go func() { filled <- run(time.Minute, fillMemory) }()
+
+	for range 10 {
+		time.Sleep(time.Second)
+
+		began := time.Now()
+
+		got := run(10*time.Second, "cat /workspace/file")
+		if got != "kept\n" {
+			t.Errorf("the file has %q", got)
+		}
+
+		t.Log("answered after", time.Since(began))
+	}
+
+	statuses := <-filled
+
+	ended, survived := strings.Count(statuses, "137\n"), strings.Count(statuses, "\n0\n")
+	if ended == 0 || survived == 0 {
+		t.Errorf("no program ended, or all did: %q", statuses)
+	}
+}
+
 type ledger struct {
 	action workload.Action
 	state  workload.LeaseState
@@ -648,7 +715,7 @@ func TestRepeatedDial(t *testing.T) {
 	}
 
 	check(t, conn.Close())
-	check(t, guest.Health(ctx))
+	bootID(t, guest) // It runs a command.
 
 	if supervisor(t, provider).Pid != child.Pid {
 		t.Fatal("supervisor replaced")
@@ -656,6 +723,43 @@ func TestRepeatedDial(t *testing.T) {
 
 	check(t, guest.Shutdown(ctx))
 	discardKept(t, provider)
+}
+
+// The guest's key is gone once it has signed in. A shutdown keeps the workspace,
+// also if nobody confirms that it's saved.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestSignedInSupervisor(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	for _, want := range []error{nil, workload.ErrUnsaved} {
+		guest, err := provider.Launch(t.Context(), spec)
+		if err != nil || guest == nil {
+			t.Fatalf("launch: %v", err)
+
+			return
+		}
+
+		defer func() { _ = guest.Kill(context.Background()) }()
+
+		files, err := filepath.Glob(filepath.Join(provider.State, "*", "boot", "*"))
+		if err != nil || len(files) != 0 {
+			t.Fatalf("boot files after the sign-in: %v, %v", files, err)
+		}
+
+		bootID(t, guest) // It runs a command.
+
+		if want != nil { // A stopped supervisor can't pass on the request.
+			check(t, supervisor(t, provider).Signal(syscall.SIGSTOP))
+		}
+
+		err = guest.Shutdown(t.Context())
+		if !errors.Is(err, want) {
+			t.Fatalf("shutdown: %v, want %v", err, want)
+		}
+
+		discardKept(t, provider)
+	}
 }
 
 // dialHelper builds the guest-side program that dials the host port repeatedly.
@@ -860,6 +964,7 @@ func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 	}
 
 	kept := filepath.Join(provider.Assets, "workspaces", "kept.ext4")
+	check(t, os.MkdirAll(filepath.Dir(kept), 0o700))
 	_ = os.Remove(kept) // The last run's.
 	check(t, os.Link(disks[0], kept))
 	t.Cleanup(func() { _ = os.Remove(kept) })

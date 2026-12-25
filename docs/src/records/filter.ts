@@ -1,37 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The filter on each index of requirements. The page's script uses it, so it can't import the records.
+// The filter of a catalog. The page's script uses it, so it can't import the records.
 
-/** What the filter chooses. An empty list chooses everything. */
+import { fold } from "../terms/filter.ts"
+
+/** The values in each group, by the group's name in the address. */
+type Values = Record<string, string[]>
+/** A search, and what's chosen in each group. An empty list chooses everything. */
 export interface Filter {
   q: string
-  from: string[]
-  status: string[]
+  chosen: Values
 }
 export interface Row {
   text: string
-  from: string[]
-  status: string
+  values: Values
 }
-
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 
 /** Any chosen value in a group matches, every group has to match, and so does every word. */
-export function matches(row: Row, { q, from, status }: Filter): boolean {
-  const text = plain(row.text)
-  return plain(q).split(/\s+/).every(word => text.includes(word)) &&
-    (!from.length || from.some(kind => row.from.includes(kind))) &&
-    (!status.length || status.includes(row.status))
+export function matches(row: Row, { q, chosen }: Filter): boolean {
+  const text = fold(row.text)
+  return fold(q).split(" ").every(word => text.includes(word)) &&
+    Object.entries(chosen).every(([name, values]) => !values.length || values.some(value => row.values[name]?.includes(value)))
 }
 
-export function read(search: string): Filter {
+export function read(search: string, names: string[]): Filter {
   const params = new URLSearchParams(search)
-  return { q: params.get("q") ?? "", from: params.getAll("from"), status: params.getAll("status") }
+  return { q: params.get("q") ?? "", chosen: Object.fromEntries(names.map(name => [name, params.getAll(name)])) }
 }
 
-export function write({ q, ...groups }: Filter): string {
+export function write({ q, chosen }: Filter): string {
   const params = new URLSearchParams(q.trim() ? { q: q.trim() } : {})
-  for (const [name, values] of Object.entries(groups)) for (const value of values) params.append(name, value)
+  for (const [name, values] of Object.entries(chosen)) for (const value of values) params.append(name, value)
   return params.size ? `?${params}` : ""
 }

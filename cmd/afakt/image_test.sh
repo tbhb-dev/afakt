@@ -12,7 +12,7 @@ index=$(blob index.json '.manifests[0]')
 for i in 0 1; do
   manifest=$(blob "$index" ".manifests[$i]")
   config=$(blob "$manifest" '.config')
-  "$jq" -e '.config | .User == "65532:65532" and .Entrypoint == ["/afakt","server"] and
+  "$jq" -e '.config | .User == "65532:65532" and .Entrypoint == ["/afakt-server"] and
         (.Volumes | has("/var/lib/afakt")) and
         (.Labels | .["org.opencontainers.image.source"] == "https://github.com/tbhb-dev/afakt" and
         (.["org.opencontainers.image.revision"] | test("^[a-f0-9]{40}$")) and

@@ -4,12 +4,16 @@
 package sqlite_test
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -20,7 +24,7 @@ import (
 func TestStore(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)"
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
@@ -29,6 +33,10 @@ func TestStore(t *testing.T) {
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
+
+	other := openStore(t, filepath.Join(t.TempDir(), "other.db"))
+	storetest.Deployment(t, store, openStore(t, path), other, database)
+	storetest.Connected(t, store)
 }
 
 func TestProperties(t *testing.T) {
@@ -37,7 +45,7 @@ func TestProperties(t *testing.T) {
 	path := filepath.Join(
 		t.TempDir(),
 		"store.db",
-	) + "?_pragma=busy_timeout(5000)&_pragma=synchronous(0)"
+	) + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	database := storetest.OpenSQL(t, "sqlite", path)
 	storetest.Properties(t, openStore(t, path), openStore(t, path), database, false)
 }
@@ -120,6 +128,81 @@ func openStore(t *testing.T, path string) sqlite.Store {
 	return store
 }
 
+// openerEnv makes TestOpener open the databases that its input names.
+const openerEnv = "AFAKT_TEST_OPENER"
+
+// TestOpener is what TestConcurrentOpen runs in its child processes. In a normal
+// run it does nothing.
+func TestOpener(t *testing.T) {
+	t.Parallel()
+
+	if os.Getenv(openerEnv) == "" {
+		return
+	}
+
+	for paths := bufio.NewScanner(os.Stdin); paths.Scan(); {
+		store, err := sqlite.Open(t.Context(), paths.Text())
+		if err == nil {
+			err = store.Close()
+		}
+
+		fmt.Printf("opened: %v\n", err)
+	}
+}
+
+// In 30 rounds, two processes open the same new file at once.
+func TestConcurrentOpen(t *testing.T) {
+	t.Parallel()
+
+	const rounds, processes = 30, 2
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		inputs  [processes]io.Writer
+		answers [processes]*bufio.Reader
+	)
+
+	for process := range processes {
+		//nolint:gosec // This test's own program.
+		child := exec.CommandContext(t.Context(), self, "-test.run=^TestOpener$")
+		child.Env = []string{openerEnv + "=true"}
+
+		input, inputErr := child.StdinPipe()
+		output, outputErr := child.StdoutPipe()
+
+		err = errors.Join(inputErr, outputErr, child.Start())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		inputs[process], answers[process] = input, bufio.NewReader(output)
+
+		t.Cleanup(func() { _ = child.Wait() }) // The test's context has ended it.
+	}
+
+	for range rounds {
+		path := filepath.Join(t.TempDir(), "store.db")
+
+		_, err = io.WriteString(io.MultiWriter(inputs[:]...), path+"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, answer := range answers {
+			line, err := answer.ReadString('\n')
+			if line != "opened: <nil>\n" {
+				t.Errorf("a process answered %q: %v", line, err)
+			}
+		}
+
+		openStore(t, path)
+	}
+}
+
 func TestMigrations(t *testing.T) {
 	t.Parallel()
 
@@ -138,4 +221,44 @@ func TestMigrations(t *testing.T) {
 
 		return open, storetest.OpenSQL(t, "sqlite", path)
 	})
+}
+
+// SQLite ends the whole transaction itself after some errors, such as a failed
+// write. The trigger stands in for one.
+func TestMigrationEndsTransaction(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "store.db")
+	database := storetest.OpenSQL(t, "sqlite", path)
+
+	const firstStep = `CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT);
+		CREATE TRIGGER fail BEFORE INSERT ON projects BEGIN SELECT RAISE(ROLLBACK, 'no space'); END;
+		CREATE TABLE schema_migrations (version bigint, dirty boolean);
+		INSERT INTO schema_migrations VALUES (1, false)`
+
+	_, err := database.ExecContext(t.Context(), firstStep)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = sqlite.Open(t.Context(), path)
+	if err == nil || !strings.Contains(err.Error(), "no space") {
+		t.Fatalf("got %v, want the trigger's error", err)
+	}
+
+	var record string
+
+	const query = "SELECT version || ' ' || dirty FROM schema_migrations"
+
+	err = database.QueryRowContext(t.Context(), query).Scan(&record)
+	if err != nil || record != "1 0" {
+		t.Fatalf("recorded %q, want the first step alone: %v", record, err)
+	}
+
+	_, err = database.ExecContext(t.Context(), "DROP TRIGGER fail")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	openStore(t, path)
 }

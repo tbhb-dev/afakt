@@ -21,6 +21,13 @@ const (
 	LocalUnknown LocalState = "unknown"          // The records don't say.
 )
 
+// LocalOptions are the settings of a new workload on this machine.
+type LocalOptions struct {
+	Image string // Empty means the default image.
+	//exhaustruct:optional
+	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
+}
+
 // Local describes a workload on this machine.
 type Local struct {
 	ID        string     `json:"id"`

@@ -1,0 +1,80 @@
+---
+type: Fault
+title: A main process ends while people use the workload
+description: Every other command in the workload is killed, and nobody can read the files through afakt anymore.
+x-afakt-id: 01mamxm26nebqban0wdw9hpjb1
+x-afakt-fault-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T21:10:00Z"
+x-afakt-fault-step: exec
+x-afakt-fault-leads-to: work-lost
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 4
+x-afakt-fault-probability: 3
+x-afakt-fault-criticality: 12
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
+x-afakt-code:
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [enter, hasEnded]
+  - file: internal/guest/runtime/workload_linux.go
+    names: [follow, report]
+  - file: internal/guest/runtime/process_linux.go
+    names: [await]
+---
+
+# A main process ends while people use the workload
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
+
+The command that someone gives `create` or `run` is the main process of the workload. When it ends, for whatever reason, the container ends with it.
+
+## Effect
+
+The kernel kills every other command and shell in the workload at once, without a warning. From then on, `exec` and `shell` refuse the workload, so nobody can copy its files out. That's also true for the results of the main process itself. Severity is 4 because people lose running work. The files stay on the workload's disk.
+
+## Cause
+
+- **The main process finishes,** while an agent or a person works beside it.
+- **It crashes,** or [the workload runs out of memory](workload-memory-full.md).
+- **A `run` without `--rm` ends,** and somebody wants the files that it made.
+
+Reproduced at `00763aa28` with a real workload. Its main process ended after 12 seconds, while a command from `exec` wrote a line each second. The command ended with status 137. The next `exec` couldn't read the lines that it had written. Probability is 3, a guess. People use `run` and `exec` together for this, and nobody has counted how often it goes wrong.
+
+## Prevention
+
+None. Without a main command, `create` starts a process that never ends.
+
+## Detection
+
+The killed command returns 137 without an error. That looks the same as [a lack of memory](workload-memory-full.md). The next `exec` says `its main process has ended with status 0`, or another status, and `list` shows the workload as `exited`.
+
+## Handling
+
+### What afakt does
+
+It refuses new commands with that message, and keeps the disks until someone runs `delete`. The virtual machine stays on, and keeps its memory. afakt can't start the main process again.
+
+### What to do
+
+**Before:** start the workload without a main command if you want to run more than one. Each of them then goes through `exec`. To get files out of a `run`, let its command wait at the end, such as with `sleep 600`. Copy them out in that time.
+
+**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. Copy that file to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
+
+```sh
+mkdir files
+debugfs -R 'rdump /workspace files' work
+```
+
+Don't mount the image on a computer that you need. Programs in the workload wrote it, and a crafted file system [can attack the kernel that mounts it](../architecture/workloads/vm-hardening.md#virtual-machine). `debugfs` doesn't mount anything, and works without root. If you have to mount it, use a virtual machine that you can throw away.
+
+### Not built yet
+
+The plan has a second start for a workload, also without its command. People can then read its files. The plan also has a folder for results, which the host keeps after the end. Nobody has decided whether `exec` should give the reason for a 137.

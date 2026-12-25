@@ -9,13 +9,17 @@ repo_files()
 go_library(
     name = "supervisor",
     srcs = [
+        "attach.go",
+        "commands.go",
         "guest.go",
         "port.go",
+        "save.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/supervisor",
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/guest/v1",
+        "//internal/adapter/control",
         "//internal/adapter/inbound/guestconn",
         "//internal/support/guestconn",
         "//internal/support/wire",

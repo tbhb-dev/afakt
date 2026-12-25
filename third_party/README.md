@@ -17,7 +17,7 @@ the `nogo` analyzers. The script removes upstream `AGENTS.md` and `CLAUDE.md`
 files so dependency updates don't introduce instructions for this workspace.
 
 It writes the version of containerd that `go.mod` requires to
-`vendor/containerd.bzl`. Containerd's programs report that version. Gazelle
+`vendor/containerd.bzl`. All programs of containerd report that version. Gazelle
 builds them with `vendored_binary` from `vendor.bzl`, for the guest only.
 
 Builds of the daemon leave out its Kubernetes, `btrfs`, `devmapper`, and `zfs`

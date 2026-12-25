@@ -32,6 +32,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # page-dates.mjs reads the date of each page from the whole history.
+          fetch-depth: 0
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
@@ -42,6 +44,7 @@ jobs:
         env:
           HEAD_SHA: ${{ github.sha }}
         run: |
+          node docs/page-dates.mjs
           # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the site.
           bazel build --config=ci --remote_download_outputs=toplevel //docs:dist
           root=$(bazel info --config=ci execution_root)

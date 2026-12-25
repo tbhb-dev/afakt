@@ -16,3 +16,5 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/review-severity.md
+  see-also:
+    - standards.yaml

@@ -26,35 +26,28 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vz"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
 	controlPort   = 29173
 	defaultMemory = 6 << 30
-	bootLimit     = time.Minute
 	abortLimit    = time.Second // Time for a stopped boot to unwind.
-	powerLimit    = time.Second
-	// A guest that answers no health check for this long is stuck.
-	silenceLimit = 3 * time.Second
-	// At most 7 checks wait at once, under the guest's 16 stream slots.
-	probePeriod = 500 * time.Millisecond
-	pingEvery   = 5 * time.Second       // Between checks for a silent guest.
-	openLimit   = 10 * time.Second      // Longest a request waits for a guest stream.
-	openPoll    = 50 * time.Millisecond // Between hangup checks while opening.
-	maxOpens    = 16                    // Matches rpc's stream-open backlog.
-)
-
-var (
-	errGuestClosed = errors.New("the guest closed its connection")
-	errUnconfirmed = fmt.Errorf("no confirmation within %v", saveLimit)
-	errSilent      = fmt.Errorf("the guest answered no health check for %v", silenceLimit)
+	// bootGrace is how long a stopped boot has to finish once user code may run,
+	// so that there's a guest to save. The save fits behind it in resultLimit.
+	bootGrace  = 2 * time.Second
+	powerLimit = time.Second
+	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
+	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
 )
 
 // session is a guest that the supervisor watches and ends.
 type session interface {
+	control.Backend
+
 	// Ended is closed once the connection to the guest is over.
 	Ended() <-chan struct{}
 	// Err is why, once Ended is closed.
@@ -65,22 +58,11 @@ type session interface {
 	Watch(ctx context.Context, every time.Duration, log io.Writer)
 }
 
-// rpcSession is the session of a guest that speaks [rpc].
-type rpcSession struct{ rpc.Session }
-
-func (s rpcSession) Ended() <-chan struct{}         { return s.CloseChan() }
-func (rpcSession) Err() error                       { return errGuestClosed }
-func (s rpcSession) Save(ctx context.Context) error { return save(s.Session, ctx) }
-
-func (s rpcSession) Watch(ctx context.Context, every time.Duration, log io.Writer) {
-	watchSilence(ctx, s.Session, every, log)
-}
-
 // machine clones the workload's disks and describes the VM to boot.
 func (plan boot) machine() (workload.Machine, error) {
 	var none workload.Machine
 
-	if plan.Spec.Egress == workload.EgressPolicy {
+	if plan.Spec.Egress == workload.EgressPolicy || plan.Spec.Resources.Docker {
 		return none, workload.ErrUnsupported
 	}
 
@@ -116,14 +98,14 @@ func (plan boot) machine() (workload.Machine, error) {
 }
 
 // Serve runs in a private workload directory. The worker can disconnect without
-// losing the guest's yamux session or its running container. The error of an end
+// losing the guest's session or its running container. The error of an end
 // that nobody asked for has [errEnded] and the reason, for [endReason] to find.
 //
 //coverage:ignore Only a supervisor process runs Serve.
-func Serve() error {
+func Serve(connect Connect) error {
 	stopping := newHalt()
 
-	err := serve(stopping)
+	err := serve(stopping, connect)
 	if err == nil || errors.Is(err, errEnded) || stopping.stopped.Err() != nil {
 		return err
 	}
@@ -131,7 +113,7 @@ func Serve() error {
 	return unasked(err, workload.VMExit{})
 }
 
-func serve(stopping *halt) error {
+func serve(stopping *halt, connect Connect) error {
 	// A polite signal is a forced stop, so boot children don't outlive us.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM)
@@ -155,17 +137,18 @@ func serve(stopping *halt) error {
 		return os.ErrInvalid
 	}
 
-	defer func() { _ = os.RemoveAll(bootDir) }()
+	defer removeBoot(".")
 
 	var attached attachment
 
 	if plan.Client != nil {
+		var discard *atomic.Bool
+
+		// The first file after the owner lock.
+		attached, discard = attachClient(os.NewFile(4, "life"), *plan.Client, stopping)
+
 		// The command may be gone, so the supervisor deletes the folder of a
 		// --rm workload, and of one whose main process never started.
-		var discard atomic.Bool
-
-		discard.Store(plan.Client.Remove)
-
 		if dir, err := os.Getwd(); err == nil {
 			log, socket := plan.Log, plan.Socket // The boot replaces plan.
 
@@ -183,20 +166,9 @@ func serve(stopping *halt) error {
 				}
 			}()
 		}
-
-		// The first file after the owner lock.
-		attached = attach(os.NewFile(4, "life"), func() {
-			discard.Store(true)
-			stopping.request(true, nil)
-		}, func() {
-			if plan.Client.Remove {
-				stopping.request(true, nil)
-			}
-		}, stopping.stop)
 	}
 
-	ready := make(chan struct{})
-	var session rpc.Session
+	room := newReception()
 	var fence *authority
 	if plan.Managed {
 		fence, err = newAuthority(plan.Spec.Labels["afakt.workload"])
@@ -204,65 +176,112 @@ func serve(stopping *halt) error {
 			return err
 		}
 	}
-	opens := make(chan struct{}, maxOpens)
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
-		var stream rpc.Session
-
-		// Only guest streams wait for boot. A stop is served at any step.
-		if opcode == 'R' {
-			select {
-			case <-ready:
-				stream = session
-			case <-stopping.stopped.Done():
-				return
-			}
+		// Only commands wait for boot. A stop is served at any step.
+		if opcode == control.CommandOp {
+			room.serve(stopping.stopped, conn)
+		} else {
+			handleRequest(conn, opcode, stopping.request, fence)
 		}
-
-		handleRequest(conn, opcode, stream, stopping.request, fence, opens)
 	})
 	if err != nil {
 		return err
 	}
 	defer closeSocket()
 
+	return stopping.see(room, func(ctx context.Context) error {
+		return plan.run(ctx, stopping, room, attached, connect)
+	})
+}
+
+// reception is where a supervisor's clients get to the guest.
+type reception struct {
+	ready    chan struct{} // Closes once router is there.
+	router   *control.Router
+	signedIn atomic.Bool // From here on, user code may run.
+}
+
+func newReception() *reception {
+	room := new(reception)
+	room.ready = make(chan struct{})
+
+	return room
+}
+
+// serve runs a client's one command, once the guest is ready. It ends as soon as
+// the client is gone, wherever it waits.
+func (r *reception) serve(stopped context.Context, conn net.Conn) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go watchHangup(ctx, conn, cancel)
+
+	select {
+	case <-r.ready:
+		r.router.Serve(ctx, conn)
+	case <-stopped.Done():
+	case <-ctx.Done():
+	}
+}
+
+// see runs a boot and its workload to their end. A stop cancels a boot. Once user
+// code may run, the boot first gets a moment to finish, because only a guest that's
+// ready can save, and without a save the stop counts as unsaved.
+func (h *halt) see(room *reception, run func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(h.forced)
+	defer cancel()
+
 	ended := make(chan error, 1)
-	go func() { ended <- plan.run(stopping, &session, ready, attached) }()
+	go func() { ended <- run(ctx) }()
+
+	var err error
 
 	select {
 	case err = <-ended:
-	case <-stopping.stopped.Done():
-		// Some boot steps can't be cancelled. Exiting ends the VM whichever is running.
+	case <-h.stopped.Done():
+		if room.signedIn.Load() {
+			select {
+			case <-room.ready:
+			case err = <-ended:
+				ended <- err // For the select below.
+			case <-h.forced.Done():
+			case <-time.After(bootGrace):
+			}
+		}
+
+		cancel() // It has no effect on a guest that's ready.
+
+		// Some boot steps can't be canceled. Exiting ends the VM whichever is running.
 		select {
-		case err = <-ended:
-		case <-ready:
+		case <-room.ready:
 			return <-ended
+		case err = <-ended:
 		case <-time.After(abortLimit):
 		}
 	}
 
 	select {
-	case <-ready:
+	case <-room.ready:
 		return err
 	default:
 	}
 
-	if stopping.stopped.Err() == nil {
+	if h.stopped.Err() == nil {
 		return err
 	}
 
-	stopping.settle(true) // No user code has run, so there's nothing to save.
+	h.settle(!room.signedIn.Load())
 
 	return nil
 }
 
-// run boots the guest, closes ready, and supervises it until a stop.
+// run boots the guest, opens room, and supervises the guest until a stop. ctx only
+// limits the boot.
 //
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan *boot) run(
-	stopping *halt, session *rpc.Session, ready chan<- struct{}, attached attachment,
+	ctx context.Context, stopping *halt, room *reception, attached attachment, connect Connect,
 ) error {
-	ctx := stopping.stopped
-
 	var err error
 
 	*plan, err = plan.stageImages()
@@ -275,6 +294,13 @@ func (plan *boot) run(
 		return errors.Join(err)
 	}
 
+	defer discardSigned()
+
+	host, err := sign(&spec)
+	if err != nil {
+		return err
+	}
+
 	var driver vz.Driver
 
 	vm, err := driver.Start(ctx, spec)
@@ -283,44 +309,86 @@ func (plan *boot) run(
 	}
 	defer func() { _ = vm.Destroy(context.WithoutCancel(ctx)) }()
 
-	sockets := vm.Guest()
-	defer context.AfterFunc(ctx, func() { _ = sockets.Close() })()
+	exit, over, kept := newMainExit(), make(chan struct{}), make(chan struct{})
 
-	conn, err := acceptGuest(sockets, bootLimit)
-	if err != nil {
-		exit, _ := awaitEnd(vm.Exited(), powerLimit, ctx)
+	go func() { defer close(kept); exit.keep(over, ".") }()
+	defer func() { close(over); <-kept }() // After the guest's last report.
 
-		return unasked(err, exit)
+	var config supervisor.Config
+
+	config.Host, config.Create = host, plan.Image.Container(plan.Spec.Command)
+	config.SignedIn = func() { room.signedIn.Store(true); discardSigned() }
+	config.Exited = exit.report
+
+	if plan.Client != nil {
+		config.OnAttach = attached.start
 	}
 
-	*session, err = rpc.New(conn, false)
+	if plan.Model != nil {
+		end, err := connect(plan.Spec.Labels[idLabel], *plan.Model, &config)
+		if err != nil {
+			return err
+		}
+		defer end() // After the guest's session, and before the VM is destroyed.
+	}
+
+	guest, err := supervisor.Start(ctx, vm.Guest(), config)
+	if err != nil {
+		ended, _ := awaitEnd(vm.Exited(), powerLimit, ctx)
+		if ended.Reason != workload.VMFailed {
+			// A guest powers itself off after its session, so that's no reason.
+			ended.Reason = ""
+		}
+
+		return unasked(err, ended)
+	}
+	defer guest.Close()
+
+	if plan.Client != nil {
+		go attached.abandon(sender(guest), exit.ended)
+	}
+
+	room.router, err = control.NewRouter(guest, slog.Default())
+	if err == nil {
+		err = ctx.Err()
+	}
+
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	defer func() { _ = session.Close() }()
+	close(room.ready)
 
-	go func() { _ = session.Serve(refuse) }()
+	return supervise(vm, guest, stopping, pingEvery, os.Stderr)
+}
 
-	err = plan.prepare(*session, attached)
+// sign gives the machine an initramfs with new certificates for this boot, and
+// returns the host's end of them.
+func sign(spec *workload.Machine) (*guestconn.Host, error) {
+	host, credentials, err := guestconn.New()
 	if err != nil {
-		var exit workload.VMExit
-
-		if session.IsClosed() {
-			err = fmt.Errorf("%w: %w", errGuestClosed, err)
-			exit, _ = awaitEnd(vm.Exited(), powerLimit, ctx)
-		}
-
-		return unasked(err, exit)
+		return nil, errors.Join(err)
 	}
 
-	if ctx.Err() != nil {
-		return errors.Join(ctx.Err())
+	// An offline workload has no folder yet. A crash can have left the file.
+	target := filepath.Join(bootDir, signedInitrd)
+
+	err = errors.Join(os.MkdirAll(bootDir, privateDir), guestconn.DiscardInitrd(target))
+	if err == nil {
+		err = errors.Join(credentials.WriteInitrd(spec.Initrd, target))
 	}
 
-	close(ready)
+	spec.Initrd = target
 
-	return supervise(vm, rpcSession{*session}, stopping, pingEvery, os.Stderr)
+	return host, err
+}
+
+// discardSigned empties and deletes the initramfs that has the guest's key.
+func discardSigned() {
+	err := guestconn.DiscardInitrd(filepath.Join(bootDir, signedInitrd))
+	if err != nil {
+		slog.Error("the guest's key wasn't deleted", "reason", err)
+	}
 }
 
 // stopFunc accepts a stop on conn, if there is one, and stops the guest. kill
@@ -405,22 +473,6 @@ func (h *halt) settle(saved bool) {
 	h.replies.Wait()
 }
 
-// acceptGuest closes the boot port before handing over its one connection,
-// so later guest dials never reach the supervisor.
-func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
-	closeListener := sync.OnceFunc(func() { _ = listener.Close() })
-	timer := time.AfterFunc(limit, closeListener)
-	conn, err := listener.Accept()
-	expired := !timer.Stop()
-	closeListener()
-
-	if err != nil && expired {
-		return nil, fmt.Errorf("%w within %v", errNoGuest, limit)
-	}
-
-	return conn, errors.Join(err)
-}
-
 // supervise ends the VM when someone asks, when the VM has ended by itself, or
 // when the guest closes its end. A silent guest only gets a line in the log. An
 // end that nobody asked for returns [errEnded] with the reason.
@@ -499,30 +551,6 @@ func awaitReason(
 	}
 }
 
-// watchSilence logs once when the guest stops answering pings, and once when it
-// answers again. A ping takes none of the guest's 16 call slots.
-func watchSilence(ctx context.Context, session rpc.Session, every time.Duration, log io.Writer) {
-	for silent := false; ; {
-		time.Sleep(every)
-
-		_, err := session.Ping() // It gives up on its own.
-		if ctx.Err() != nil || session.IsClosed() {
-			return
-		}
-
-		if silent == (err != nil) {
-			continue
-		}
-
-		silent = !silent
-		if silent {
-			_, _ = fmt.Fprintln(log, "the guest doesn't answer: the workload keeps running")
-		} else {
-			_, _ = fmt.Fprintln(log, "the guest answers again")
-		}
-	}
-}
-
 // awaitEnd waits for the VM to end by itself. A forced stop ends the wait.
 func awaitEnd(
 	exited <-chan workload.VMExit, limit time.Duration, forced context.Context,
@@ -546,87 +574,6 @@ func awaitEnd(
 	var none workload.VMExit
 
 	return none, false
-}
-
-// save asks the guest to sync. A guest that keeps answering health checks has
-// [saveLimit] to confirm it. The error says which limit ended a save.
-func save(session rpc.Session, forced context.Context) error {
-	acked := make(chan error, 1)
-	go func() { acked <- session.Shutdown(saveLimit) }()
-
-	ctx, cancel := context.WithCancel(forced)
-	defer cancel()
-
-	select {
-	case err := <-acked:
-		return errors.Join(err)
-	case <-forced.Done():
-		return errors.Join(forced.Err())
-	case <-time.After(saveLimit):
-		return errUnconfirmed
-	case <-silence(ctx, session):
-		select { // The confirmation may have arrived as the guest powered off.
-		case err := <-acked:
-			return errors.Join(err)
-		default:
-			return errSilent
-		}
-	}
-}
-
-// silence closes the channel it returns once the guest has answered no health
-// check for [silenceLimit]. Checks overlap, so one slow answer doesn't count.
-func silence(ctx context.Context, session rpc.Session) <-chan struct{} {
-	silent, answered := make(chan struct{}), make(chan struct{}, 1)
-
-	go func() {
-		limit := time.NewTimer(silenceLimit) // Each answer restarts it.
-		probes := time.NewTicker(probePeriod)
-
-		defer probes.Stop()
-
-		go probe(session, answered)
-
-		for {
-			select {
-			case <-answered:
-				limit.Reset(silenceLimit)
-			case <-probes.C:
-				go probe(session, answered)
-			case <-limit.C:
-				close(silent)
-
-				return
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
-	return silent
-}
-
-// probe reports an answer to one health check. A refused check is an answer.
-func probe(session rpc.Session, answered chan<- struct{}) {
-	var empty rpc.Request
-
-	conn, err := session.Call("Health", empty, time.Second)
-	if err != nil {
-		return
-	}
-
-	defer func() { _ = conn.Close() }()
-
-	// An answer may take longer than the call's own 1 second deadline.
-	_ = conn.SetReadDeadline(time.Now().Add(silenceLimit))
-
-	_, err = rpc.Read(conn)
-	if err == nil || errors.Is(err, io.EOF) {
-		select {
-		case answered <- struct{}{}:
-		default:
-		}
-	}
 }
 
 func (plan boot) storage() ([]workload.Disk, string, error) {
@@ -665,10 +612,7 @@ func (plan boot) storage() ([]workload.Disk, string, error) {
 	return disks, diskArgs.String(), nil
 }
 
-func handleRequest(
-	conn net.Conn, opcode byte, session rpc.Session, stop stopFunc, fence *authority,
-	opens chan struct{},
-) {
+func handleRequest(conn net.Conn, opcode byte, stop stopFunc, fence *authority) {
 	switch opcode {
 	case 'F':
 		if fence != nil {
@@ -680,71 +624,10 @@ func handleRequest(
 		}
 
 		stop(opcode == 'K', conn)
-	case 'R':
-		bridge(conn, session, opens, openLimit)
 	}
 }
 
-type openResult struct {
-	stream net.Conn
-	err    error
-}
-
-// bridge opens a guest stream without holding conn past hangup or limit.
-// A stream that opens after the client is gone is closed unused.
-func bridge(conn net.Conn, session rpc.Session, opens chan struct{}, limit time.Duration) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
-
-	go watchHangup(ctx, conn, cancel)
-
-	if opens != nil {
-		select {
-		case opens <- struct{}{}:
-		case <-ctx.Done():
-			return
-		}
-	}
-
-	opened := make(chan openResult, 1)
-
-	go func() {
-		defer func() {
-			if opens != nil {
-				<-opens
-			}
-		}()
-
-		remote, err := session.Open()
-		opened <- openResult{stream: remote, err: err}
-	}()
-
-	select {
-	case res := <-opened:
-		if res.err != nil {
-			return
-		}
-
-		// select picks either case when both are ready, so look again before
-		// the client's buffered bytes go to the guest.
-		if ctx.Err() != nil {
-			_ = res.stream.Close()
-
-			return
-		}
-
-		cancel()
-		rpc.Bridge(conn, res.stream)
-	case <-ctx.Done():
-		go func() {
-			if res := <-opened; res.err == nil {
-				_ = res.stream.Close()
-			}
-		}()
-	}
-}
-
-// watchHangup cancels the wait once a Unix client closes its end. POLLOUT
+// watchHangup calls cancel once a Unix client closes its end. POLLOUT
 // reports a full close as POLLHUP without consuming bytes or treating a
 // half-closed writer as gone.
 func watchHangup(ctx context.Context, conn net.Conn, cancel context.CancelFunc) {
@@ -760,7 +643,7 @@ func watchHangup(ctx context.Context, conn net.Conn, cancel context.CancelFunc) 
 		return
 	}
 
-	ticker := time.NewTicker(openPoll)
+	ticker := time.NewTicker(hangupPoll)
 	defer ticker.Stop()
 
 	for {

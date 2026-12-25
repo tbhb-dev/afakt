@@ -30,6 +30,11 @@ load("//private:formatter_include.bzl", "formatter_include")
 gazelle(name = "gazelle")
 
 exports_files([
+    ".go-arch-lint.yml",
+    # A copy of the root module's .golangci.yml, and not a link, because this
+    # module has to work when it's extracted alone. After a change there, run
+    # `cp .golangci.yml rules/go/.golangci-root.yml` in the root.
+    ".golangci-root.yml",
     ".golangci.yml",
     "go.mod",
     "go.sum",
@@ -41,6 +46,20 @@ repo_files(
         "**/.DS_Store",
         ".bazelrc.user",
     ],
+    # The fixtures are broken on purpose.
+    go_exclude_subpackages = [
+        "tests",
+        "tests/**",
+    ],
+)
+
+# The Go files of every package outside the fixtures.
+filegroup(
+    name = "go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "go_srcs",
+    visibility = ["//visibility:public"],
 )
 
 bzl_library(

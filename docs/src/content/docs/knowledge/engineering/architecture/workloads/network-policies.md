@@ -117,7 +117,7 @@ While a launch runs, it's the principal for all traffic of the workload. Otherwi
 | `Net::Listener` | `workload`, `protocol`, `port`, `loopback_only`, `declared` (whether the spec has this port) |
 | `Net::PublishedPort` | `workload`, `port`, `protocol`, `kind`, `created_by_user` or `created_by_launch`, `viewers`, `viewer_groups`, `state` |
 
-`kind` is `preview`, `forward`, or `editor`. Later, there are also `service`, for another workload, and `mcp`, for a server that the gateway for the Model Context Protocol uses. Of the two attributes for the creator, exactly one is set, because Cedar has no attribute with a choice of two types. `viewers` and `viewer_groups` have the owner and everybody with a valid share. The server calculates them again when a share begins or ends.
+`kind` is `preview`, `forward`, or `editor`. Later, there are also `service`, for another workload, and `mcp`, for a server that the gateway for the Model Context Protocol uses. Each `Net::PublishedPort` has one of the two attributes for the creator, and never both, because Cedar has no attribute with a choice of two types. `viewers` and `viewer_groups` have the owner and everybody with a valid share. The server calculates them again when a share begins or ends.
 
 `internal` marks names under `afakt.internal`. A name and an endpoint are different types, so that a rule about a lookup can't ask for an address that nobody knows yet. The supervisor makes both for each request and doesn't store them.
 
@@ -161,7 +161,7 @@ forbid (principal, action == Net::Action::"associate", resource)
 unless { resource has name && resource.port == 443 };
 ```
 
-The first two rules belong together: without a report about the process, the second one refuses the API.
+You need the first two rules together: without a report about the process, the second one refuses the API.
 
 ## Default rules for ports
 
@@ -200,7 +200,7 @@ when { context has listener && context.listener.container like "*postgres*" };
 
 For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and a launch can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
 
-`external` and `public` shares have no rule here. A deployment that wants them adds a `permit`.
+`external` and `public` shares have no rule here. To allow them, a deployment adds a `permit`.
 
 Some checks for ports are in the code, like the built-in deny list, and no rule can change them. [Network ingress](network-ingress.md#decisions-and-records) lists them.
 
@@ -244,15 +244,13 @@ When the supervisor starts to use a new revision:
 2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. The supervisor closes those that a rule now refuses, and writes an audit record with both revisions.
 3. Then it reports its revision to the server, where an operator can see which supervisors are behind the others.
 
-The end of a launch is such a change. The launch disappears from the data. From that moment, no new connection counts as the launch's, and its open ones close.
+The end of a launch is such a change. Once the launch has disappeared from the data, no new connection counts as the launch's, and its open ones close.
 
-**For ports, the server does the same with `open`.** It first closes the connections that a change no longer allows on its own side. The proxy closes the guest's side when the revision arrives.
+**For ports, the server does the same with `open`.** It first closes the connections that a change no longer allows on its own side. When the revision arrives, the proxy closes the guest's side.
 
 ### Age limit of the rules
 
-When an operator takes a right away, the news might not arrive, because the supervisor connection is down or the proxy doesn't pass it on. A connection that works but doesn't deliver revisions is as dangerous as a broken one. The workload must not keep the right forever.
-
-For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed), and the supervisor has a timer for it. Each signed revision restarts the timer, as does a signed heartbeat from the server every minute (proposed).
+When an operator takes a right away, the news might not arrive, because the supervisor connection is down or the proxy doesn't pass it on. A connection that works but doesn't deliver revisions is as dangerous as a broken one. The workload must not keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed), and the supervisor has a timer for it, which each signed revision restarts, as does a signed heartbeat from the server every minute (proposed).
 
 | Timer | External connections | Internal names |
 | --- | --- | --- |
@@ -319,8 +317,8 @@ There's one record for each connection. Requests inside a connection only show u
 
 ## In the first iteration
 
-- **A workload has no network,** so there's nothing to decide. [No network](../../security/guarantees/no-network.md) has the guarantee.
-- **When networking comes, the built-in deny list is its only rule.** All other addresses are open.
+- **A workload gets to its model at most,** and only if a person chose an LLM profile for it. There's nothing else to decide.
+- **When more of the network comes, the built-in deny list is its only rule.** All other addresses are open.
 - **Rows, Cedar, revisions, and audit records follow later.**
 - **For `--local`, the built-in deny list alone is the final design.**
 

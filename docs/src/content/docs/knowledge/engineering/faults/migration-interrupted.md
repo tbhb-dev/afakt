@@ -1,12 +1,12 @@
 ---
 type: Fault
 title: Something interrupts a database update
-description: An update of the database's tables stops partway, and the server refuses to start after that.
+description: A step of an update of the database's tables fails, and the server refuses to start after that. If something ends an update partway, the next start repeats it.
 x-afakt-id: 01mafp26g2eapaf555azdtd3j5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-25T01:24:00Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -17,6 +17,12 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestMigrations"
     shows: stand-in
+  - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestMigrationEndsTransaction"
+    shows: stand-in
+  - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestConcurrentOpen"
+    shows: real-service
+  - test: "test/e2e/afakt/killed_test.go#TestKilledFirstStart"
+    shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrations"
     shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestConcurrentOpen"
@@ -25,11 +31,11 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [Migrate, ErrMigration]
+    names: [Migrate, apply, Dirty, ErrMigration]
   - file: internal/adapter/outbound/store/sqlite/store.go
+    names: [Open]
+  - file: internal/adapter/outbound/store/postgres/store.go
     names: [migrateDatabase]
-  - file: internal/adapter/outbound/store/postgres/migrate.go
-    names: [migrate, apply]
 ---
 
 # Something interrupts a database update
@@ -38,7 +44,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
 
-At each start, the server brings its database's tables up to date in numbered steps. If a step fails, the database keeps a mark that says so. On SQLite, the mark also stays if something stops the server during a step.
+At each start, the server brings its database's tables up to date in numbered steps. The steps share one transaction. If something ends the server partway, the database undoes them, and the next start works. If a step itself fails, the database keeps a mark that says so.
 
 ## Effect
 
@@ -46,24 +52,24 @@ The server refuses to start while the mark is there, even after someone fixes th
 
 ## Cause
 
-Reproduced with the real store or server:
+The database refuses a step, for example because a table or an index with that name is already there. That's reproduced with SQLite and PostgreSQL. How often it happens is a guess.
 
-- The disk filled up while the server was making a new `server.db`.
-- PostgreSQL refused a step, because a table with that name was already there.
+On SQLite, these don't leave a mark:
 
-On SQLite, killing the server during a step should do the same, but nobody has tried it. How often any of these happen is a guess.
+- **The server's end.** The test ends the real server with `SIGKILL` at 12 moments of its first start, and each next start works.
+- **A failed write, as on a full disk.** Tried only with a limit on the size of `server.db`, and not with a full disk. The start failed, and the next one worked without the limit.
 
 ## Prevention
 
-If a step fails, the database undoes the whole step. The tables are then as they were. On PostgreSQL, a server that stops partway doesn't leave anything behind. On SQLite, the mark stays.
+If a step fails, the database undoes that step. The steps before it stay.
 
-Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. The servers then take turns.
+Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
-Both stores have tests for a failed migration and for the server's lock.
+Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
 
 ## Detection
 
-The start fails at once. On SQLite, the error says `Dirty database version` followed by the version number and `Fix and force version.` On PostgreSQL, the error also says how to correct the mark.
+The start fails at once. The error has the name of the step's file and the database's own reason, such as `0014_create_deployments.up.sql: SQL logic error: table deployments already exists (1)`. Each later start says `Dirty database version` with the version number, and how to correct the mark.
 
 ## Handling
 
@@ -73,8 +79,8 @@ The server exits. afakt has no command that repairs the database.
 
 ### What to do
 
-If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand. On PostgreSQL, the error says what to set.
+If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand, as the error says.
 
 ### Not built yet
 
-The plan is that the error on SQLite has a step that someone can follow.
+Nothing.

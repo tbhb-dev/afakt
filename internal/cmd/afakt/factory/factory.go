@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -20,12 +21,12 @@ import (
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
 	// Create runs command as the main process. An empty one never ends.
-	Create(ctx context.Context, image string, command []string) (string, error)
+	Create(ctx context.Context, opts workload.LocalOptions, command []string) (string, error)
 	// Run is Create, then waits for the main process. remove deletes the
 	// workload afterwards.
 	Run(
 		ctx context.Context,
-		image string,
+		opts workload.LocalOptions,
 		command []string,
 		remove bool,
 		stdout, stderr io.Writer,
@@ -48,13 +49,62 @@ type LocalWorkloads interface {
 	View(ctx context.Context, workloadID string) (workload.LocalView, error)
 }
 
+// Secret is the server's record of a secret, without its value.
+type Secret = serverv1.Secret
+
+// LLMProfile is the server's record of an LLM profile.
+type LLMProfile = serverv1.LLMProfile
+
+// ServerSecrets manages the secrets of the running server.
+type ServerSecrets interface {
+	Secrets(ctx context.Context) ([]Secret, error)
+	// PrepareSecret stores nothing. It returns the path of the vendor's program for
+	// the sign-in, or "".
+	PrepareSecret(ctx context.Context, name, kind string, skipTool bool) (string, error)
+	CreateSecret(
+		ctx context.Context, name, kind string, value []byte, skipCheck bool,
+	) (Secret, error)
+}
+
+// ServerLLMProfiles manages the LLM profiles of the running server.
+type ServerLLMProfiles interface {
+	LLMProfiles(ctx context.Context) ([]LLMProfile, error)
+	CreateLLMProfile(ctx context.Context, provider, name, secretID string) (LLMProfile, error)
+	// ViewLLMProfile loads the profile's secret, so it can wait for a person.
+	ViewLLMProfile(ctx context.Context, ref string) (LLMProfile, error)
+}
+
+// Server is the afakt server that runs on this computer. A command that got no answer
+// to a request must not repeat it, because the server may have saved it.
+type Server interface {
+	ServerSecrets
+	ServerLLMProfiles
+	// Watch returns a context that ends when the server stops. It's for the time in
+	// which a command waits for a person or a tool. Cancel it before the next request
+	// that saves something.
+	Watch(ctx context.Context) (context.Context, context.CancelFunc)
+}
+
+// Prompter asks a person at the terminal. From the first question until the end of the
+// program, the terminal shows no input, and Ctrl+C after a question ends the command's
+// context.
+type Prompter interface {
+	// Secret returns hidden input. The caller has to clear it. After Ctrl+C or Ctrl+D, the
+	// error is a [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it
+	// has the code secret-too-large.
+	Secret(ctx context.Context, prompt string) ([]byte, error)
+}
+
 // Factory holds dependencies for one invocation.
 type Factory struct {
 	service.Streams
 
-	Version              string
-	ServerRun, WorkerRun service.Runner
-	LocalWorkloads       LocalWorkloads
+	Version        string
+	StartServer    service.Handler
+	WorkerRun      service.Runner
+	LocalWorkloads LocalWorkloads
+	Server         Server
+	Prompter       Prompter // It's nil if the command may ask no questions.
 }
 
 var errLocal = errors.New("--local is required; server workloads are not available yet")

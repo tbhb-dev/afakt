@@ -90,6 +90,7 @@ jobs:
           TARGET: ${{ matrix.target }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          [[ $SITE != docs ]] || node docs/page-dates.mjs
           # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the site.
           bazel build --config=ci --remote_download_outputs=toplevel "$TARGET"
           root=$(bazel info --config=ci execution_root)

@@ -15,13 +15,30 @@ go_library(
 
 go_test(
     name = "guesttest_test",
-    srcs = ["guest_test.go"],
+    srcs = [
+        "attach_test.go",
+        "commands_test.go",
+        "guest_test.go",
+        "model_test.go",
+        "save_test.go",
+    ],
+    # Each check signs a guest in, so there are few. A failure prints its seed.
+    args = [
+        "-rapid.checks=25",
+        "-rapid.nofailfile",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
+        "//internal/adapter/control",
         "//internal/adapter/inbound/guestconn",
+        "//internal/adapter/outbound/egress",
+        "//internal/adapter/outbound/vmprovider",
         "//internal/adapter/supervisor",
+        "//internal/bootstrap/workload",
         "//internal/guest/hostconn",
+        "//internal/guest/tasklog",
         "//internal/support/guestconn",
+        "//vendor/pgregory.net/rapid",
     ],
 )

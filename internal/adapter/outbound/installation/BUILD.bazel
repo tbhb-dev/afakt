@@ -11,12 +11,15 @@ go_library(
     srcs = [
         "add.go",
         "archive.go",
+        "hidden.go",
         "installation.go",
         "links.go",
+        "try.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/installation",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/driver/files/host",
         "//internal/driver/programs",
         "//internal/support/files",
         "//internal/support/program",
@@ -27,7 +30,9 @@ go_test(
     name = "installation_test",
     srcs = [
         "add_test.go",
+        "hidden_test.go",
         "installation_test.go",
+        "try_test.go",
     ],
     data = glob(["testdata/**"]),
     deps = [
