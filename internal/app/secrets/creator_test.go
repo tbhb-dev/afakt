@@ -157,6 +157,8 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 
 	exp := time.Date(2027, 12, 23, 0, 0, 0, 0, time.UTC)
 
+	var zero time.Time
+
 	for _, test := range []struct {
 		kind                     secret.Type
 		skip                     bool
@@ -165,10 +167,9 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 		xpy                      secret.Expiry
 		chk                      int32
 	}{
-		{secret.ClaudeCodeOAuthToken, false, exp, time.Time{}, exp, secret.Ready, secret.ExpiryEstimated, 1},
-		{secret.ClaudeCodeOAuthToken, false, time.Time{}, time.Time{}, time.Time{},
-			secret.Ready, secret.ExpiryUnknown, 1},
-		{secret.ClaudeCodeOAuthToken, true, exp, time.Time{}, exp, secret.Unchecked, secret.ExpiryEstimated, 0},
+		{secret.ClaudeCodeOAuthToken, false, exp, zero, exp, secret.Ready, secret.ExpiryEstimated, 1},
+		{secret.ClaudeCodeOAuthToken, false, zero, zero, zero, secret.Ready, secret.ExpiryUnknown, 1},
+		{secret.ClaudeCodeOAuthToken, true, exp, zero, exp, secret.Unchecked, secret.ExpiryEstimated, 0},
 		{secret.GitHubPackagesToken, false, exp.Add(time.Hour), exp, exp, secret.Ready, secret.ExpiryExact, 1},
 	} {
 		fix := newCFix()

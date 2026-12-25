@@ -27,14 +27,16 @@ type tokenPerson struct {
 	question port.SecretQuestion
 }
 
-func (p *tokenPerson) Ask(_ context.Context, question port.SecretQuestion) (port.SecretValue, error) {
-	p.question = question
+func (p *tokenPerson) Ask(_ context.Context, q port.SecretQuestion) (port.SecretValue, error) {
+	p.question = q
 
 	return p.value, nil
 }
 
 func TestCreate(t *testing.T) {
 	t.Parallel()
+
+	provider := New(nil, nil)
 
 	for _, input := range []struct {
 		given, want string
@@ -51,11 +53,11 @@ func TestCreate(t *testing.T) {
 
 		person.value = port.NewSecretValue([]byte(input.given))
 
-		result, err := New(nil, nil).Create(t.Context(), "", &person, port.SecretOptions{Browser: false})
+		result, err := provider.Create(t.Context(), "", &person, port.SecretOptions{Browser: false})
 		assertCode(t, err, input.code)
 
-		if string(result.Value.Reveal()) != input.want || !person.question.Hidden || person.question.File ||
-			strings.Contains(fmt.Sprint(err), input.given) {
+		if string(result.Value.Reveal()) != input.want || !person.question.Hidden ||
+			person.question.File || strings.Contains(fmt.Sprint(err), input.given) {
 			t.Fatal("creation did not read a hidden token or produced the wrong value")
 		}
 	}
@@ -70,12 +72,8 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 func assertCode(t *testing.T, err error, code port.SecretCode) {
 	t.Helper()
 
-	if code == "" && err == nil {
-		return
-	}
-
 	got, ok := errors.AsType[*port.SecretError](err)
-	if !ok || got.Code != code || got.Granted {
+	if code == "" && err != nil || code != "" && (!ok || got.Code != code || got.Granted) {
 		t.Errorf("expected code %q, got an unexpected error", code)
 	}
 }
@@ -84,10 +82,9 @@ func assertCode(t *testing.T, err error, code port.SecretCode) {
 func TestCheck(t *testing.T) {
 	var logs bytes.Buffer
 
-	old := slog.Default()
+	defer slog.SetDefault(slog.Default())
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
 
 	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
 	expires := now.Add(366 * 24 * time.Hour)
@@ -118,9 +115,9 @@ func TestCheck(t *testing.T) {
 		client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			requests++
 
-			if r.Method != http.MethodGet || r.URL.String() != "https://api.github.com/user" ||
+			if r.Method+" "+r.URL.String() != "GET https://api.github.com/user" ||
 				r.Header.Get("Authorization") != "Bearer "+token {
-				return nil, errors.New("wrong destination or credentials")
+				return nil, http.ErrNotSupported
 			}
 
 			res := new(http.Response)

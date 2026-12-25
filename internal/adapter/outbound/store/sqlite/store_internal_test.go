@@ -43,6 +43,8 @@ func TestSecretTypeMigration(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "store.db")
 	database := storetest.OpenSQL(t, "sqlite", address(file))
 
+	var setup strings.Builder
+
 	for index, name := range records.Files(migrations) {
 		if index == 14 {
 			break
@@ -52,21 +54,19 @@ func TestSecretTypeMigration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = database.ExecContext(ctx, string(data))
-		if err != nil {
-			t.Fatal(err)
-		}
+
+		setup.Write(data)
 	}
 
-	const seed = `
+	setup.WriteString(`
 		CREATE TABLE schema_migrations (version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL);
 		INSERT INTO schema_migrations VALUES (14, false);
 		INSERT INTO secrets (id, project_id, name, type, state, version, expiry)
 		SELECT 'token', id, 'claude', 'claude-code-oauth-token', 'ready', 1, 'unknown' FROM projects;
 		INSERT INTO llm_profiles (id, project_id, provider, name, secret_id)
-		SELECT 'profile', id, 'claude-code', 'primary', 'token' FROM projects`
+		SELECT 'profile', id, 'claude-code', 'primary', 'token' FROM projects`)
 
-	_, err := database.ExecContext(ctx, seed)
+	_, err := database.ExecContext(ctx, setup.String())
 	if err != nil {
 		t.Fatal(err)
 	}

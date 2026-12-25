@@ -336,8 +336,9 @@ func TestPackagesSkipCheck(t *testing.T) {
 	t.Parallel()
 
 	// A nil backend makes any attempt to reach the store fail.
+	creator := secrets.NewCreator(nil, nil, nil)
 	srv := serve(t, "unix", func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
-		return httpapi.RegisterNewSecret(ctx, mux, log, secrets.NewCreator(nil, nil, nil), "project", os.Geteuid())
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
 	})
 	token := "ghp_" + strings.Repeat("X", 36)
 	prefix := `{"name":"images","type":"github-packages-token","skip_check":true`
@@ -351,6 +352,7 @@ func TestPackagesSkipCheck(t *testing.T) {
 		if status != http.StatusUnprocessableEntity || !strings.Contains(body, "value-invalid") {
 			t.Errorf("skip check with query %q: status %d, want value-invalid", query, status)
 		}
+
 		output.WriteString(body)
 	}
 
@@ -358,7 +360,8 @@ func TestPackagesSkipCheck(t *testing.T) {
 
 	output.WriteString(srv.logs.String())
 
-	if strings.Contains(output.String(), token) || strings.Contains(output.String(), encode(token)) {
+	if strings.Contains(output.String(), token) ||
+		strings.Contains(output.String(), encode(token)) {
 		t.Fatal("the token left the server")
 	}
 }
