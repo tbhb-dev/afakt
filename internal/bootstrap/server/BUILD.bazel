@@ -58,6 +58,7 @@ go_library(
 go_test(
     name = "server_test",
     srcs = [
+        "agy_internal_test.go",
         "agysignin_internal_test.go",
         "codex_internal_test.go",
         "handover_internal_test.go",

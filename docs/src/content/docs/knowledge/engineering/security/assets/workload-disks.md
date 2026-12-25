@@ -19,7 +19,7 @@ x-afakt-relations:
 
 # Workload disks (AF3)
 
-The workspace disk and scratch disk of a workload.
+The workspace disk and scratch disk of a workload. A copied repository on them is [an asset of its own](repository-copy.md).
 
 | Class | Crosses |
 | --- | --- |

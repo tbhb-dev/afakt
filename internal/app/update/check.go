@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Release is one listed release, for this system.
@@ -51,6 +52,8 @@ type Folders interface {
 	Lock(ctx context.Context) (func(), error)
 	// Foreign returns the paths of the commands where something else is in the way.
 	Foreign() []string
+	// Has reports whether version is installed.
+	Has(version string) bool
 	// Clean removes what a stopped run left behind, and the versions that nothing
 	// uses, apart from next. What has to stay is no failure, so it only tells a
 	// person about that.
@@ -62,6 +65,8 @@ type Updater struct {
 	Releases Releases
 	Programs Programs
 	Folders  Folders
+	State    State
+	Now      func() time.Time
 }
 
 // Status is what a check finds.
