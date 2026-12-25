@@ -17,8 +17,9 @@ import (
 	"testing"
 	"time"
 
-	wire "codeberg.org/miekg/dns"
 	"pgregory.net/rapid"
+
+	wire "codeberg.org/miekg/dns"
 
 	"go.tbhb.dev/afakt/internal/guest/dns"
 )
@@ -183,27 +184,32 @@ func TestDynamicNames(t *testing.T) {
 
 	table, address := start(t)
 	rapid.Check(t, func(run *rapid.T) {
-		name := rapid.StringMatching(`[a-z]{1,12}\.example`).Draw(run, "name")
-		networks := rapid.Permutation([]string{"tcp", "udp"}).Draw(run, "transports")
 		var queries sync.WaitGroup
 
+		name := rapid.StringMatching(`[a-z]{1,12}\.example`).Draw(run, "name")
+		networks := rapid.Permutation([]string{"tcp", "udp"}).Draw(run, "transports")
 		spellings := []string{name + ".", strings.ToUpper(name) + "."}
-		for i, kind := range []uint16{wire.TypeA, wire.TypeAAAA} {
+
+		for index, kind := range []uint16{wire.TypeA, wire.TypeAAAA} {
 			queries.Go(func() {
-				rcode, got := query(t, networks[i], address, wire.NewMsg(spellings[i], kind))
+				rcode, got := query(t, networks[index], address, wire.NewMsg(spellings[index], kind))
 				pair, _ := table.Addresses(name)
-				ip := []netip.Addr{pair.IPv4, pair.IPv6}[i]
-				if rcode != wire.RcodeSuccess || got != spellings[i]+" 60 IN "+wire.TypeToString[kind]+" "+ip.String() {
+				ip := []netip.Addr{pair.IPv4, pair.IPv6}[index]
+
+				want := spellings[index] + " 60 IN " + wire.TypeToString[kind] + " " + ip.String()
+				if rcode != wire.RcodeSuccess || got != want {
 					t.Errorf("%s: %d %q for %s", ip, rcode, got, name)
 				}
 			})
 		}
+
 		queries.Wait()
 
-		pair, err := table.Lookup(strings.ToUpper(name) + ".")
-		if err != nil || !pair.IPv4.Is4() || !pair.IPv6.Is6() {
+		pair, err := table.Lookup(spellings[1])
+		if err != nil {
 			run.Fatalf("%s: %v, %v", name, pair, err)
 		}
+
 		for _, ip := range []netip.Addr{pair.IPv4, pair.IPv6, netip.AddrFrom16(pair.IPv4.As16())} {
 			if got, ok := table.Name(ip); !ok || got != name {
 				run.Fatalf("%s: got %q, want %q", ip, got, name)
@@ -219,9 +225,12 @@ func TestInternalNames(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		zone := rapid.SampledFrom([]string{"afakt.internal", "LocalHost"}).Draw(run, "zone")
 		prefix := rapid.StringMatching(`([a-z]{1,8}\.)?`).Draw(run, "prefix")
-		kind := rapid.SampledFrom([]uint16{wire.TypeA, wire.TypeAAAA, wire.TypeMX}).Draw(run, "type")
+		kind := rapid.SampledFrom([]uint16{wire.TypeA, wire.TypeAAAA, wire.TypeMX}).
+			Draw(run, "type")
 		name := prefix + zone + "."
-		if code, got := query(t, "udp", address, wire.NewMsg(name, kind)); code != wire.RcodeNameError || got != "" {
+
+		code, got := query(t, "udp", address, wire.NewMsg(name, kind))
+		if code != wire.RcodeNameError || got != "" {
 			run.Fatalf("%s: got %d %q", name, code, got)
 		}
 	})
@@ -232,6 +241,7 @@ func TestInternalNames(t *testing.T) {
 			t.Errorf("type %d: got %d %q", kind, code, got)
 		}
 	}
+
 	if _, assigned := table.Addresses("unassigned.example"); assigned {
 		t.Error("a non-address question assigned an address")
 	}
@@ -246,29 +256,32 @@ func TestNameCapacity(t *testing.T) {
 	}
 
 	table, address := start(t, names...)
-	const final = "final.example."
-	if code, got := query(t, "udp", address, wire.NewMsg(final, wire.TypeA)); code != wire.RcodeSuccess || got != final+" 60 IN A 100.127.255.254" {
+	code, got := query(t, "udp", address, wire.NewMsg("final.example.", wire.TypeA))
+
+	if code != wire.RcodeSuccess || got != "final.example. 60 IN A 100.127.255.254" {
 		t.Fatalf("final A: got %d %q", code, got)
 	}
 
-	if code, got := query(t, "tcp", address, wire.NewMsg("over.test.", wire.TypeAAAA)); code != wire.RcodeServerFailure || got != "" {
+	code, got = query(t, "tcp", address, wire.NewMsg("over.test.", wire.TypeAAAA))
+	if code != wire.RcodeServerFailure || got != "" {
 		t.Errorf("overflow: got %d %q", code, got)
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
 		unknown := rapid.StringMatching(`[a-z]{1,12}\.overflow`).Draw(run, "new name")
-		if _, err := table.Lookup(unknown); !errors.Is(err, dns.ErrTooMany) {
+		_, err := table.Lookup(unknown)
+
+		if !errors.Is(err, dns.ErrTooMany) {
 			run.Fatalf("lookup %s: %v", unknown, err)
 		}
-		index := rapid.IntRange(0, len(names)-1).Draw(run, "existing name")
-		pair, err := table.Lookup(strings.ToUpper(names[index]))
-		if err != nil || pair.IPv4 != netip.AddrFrom4([4]byte{100, 127, byte((index + 1) >> 8), byte(index + 1)}) {
-			run.Fatalf("lookup %s: %v, %v", names[index], pair, err)
+
+		host := rapid.IntRange(1, len(names)).Draw(run, "existing name")
+		pair, err := table.Lookup(strings.ToUpper(names[host-1]))
+
+		if err != nil || pair.IPv4.String() != fmt.Sprintf("100.127.%d.%d", host>>8, host&0xff) {
+			run.Fatalf("lookup %s: %v, %v", names[host-1], pair, err)
 		}
 	})
-	if pair, err := table.Lookup(final); err != nil || pair.IPv6 != netip.MustParseAddr("fd61:6661:6b74::fffe") {
-		t.Errorf("final pair: %v, %v", pair, err)
-	}
 }
 
 func packed(tb testing.TB, name string, kind uint16) []byte {

@@ -59,6 +59,7 @@ func ConnectModel(
 	}
 
 	allowModel(&config.Create, model.Profile, certificate)
+
 	dialer := newModelDialer(log, proxy)
 	dialer.outside, config.Dial = config.Dial, dialer.Dial
 

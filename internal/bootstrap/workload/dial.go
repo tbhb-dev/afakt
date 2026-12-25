@@ -39,12 +39,15 @@ var (
 
 // ConnectPublic installs the default public egress dialer for a local workload.
 func ConnectPublic(config *supervisor.Config) {
-	config.Dial = publicDial(egress.New(egress.Config{}).Dial)
+	var defaults egress.Config
+
+	config.Dial = publicDial(egress.New(defaults).Dial)
 }
 
 func publicDial(dial func(context.Context, string, uint16) (egress.Conn, error)) guestconn.Dial {
-	lines := window{limit: maxLines, period: linePeriod, passed: nil, missed: 0}
 	var mutex sync.Mutex
+
+	lines := window{limit: maxLines, period: linePeriod, passed: nil, missed: 0}
 
 	return func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
 		conn, err := dial(ctx, name, port)
@@ -55,12 +58,13 @@ func publicDial(dial func(context.Context, string, uint16) (egress.Conn, error))
 		mutex.Lock()
 		missed, ok := lines.pass(time.Now())
 		mutex.Unlock()
+
 		if ok {
 			slog.Default().WarnContext(ctx, "refused a connection of the guest",
 				"name", name, "port", port, "reason", err, "unlogged", missed)
 		}
 
-		return nil, err //nolint:wrapcheck // Keep the dialer's reason for the caller.
+		return nil, err
 	}
 }
 

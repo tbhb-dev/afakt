@@ -45,40 +45,47 @@ func TestBootConnect(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		var plan boot
+
 		var config supervisor.Config
+
+		var modelErr error
+
 		plan.Managed = rapid.Bool().Draw(run, "managed")
+
 		plan.Spec.Egress = rapid.SampledFrom([]workload.EgressMode{
 			"", workload.EgressDenied, workload.EgressOpen, workload.EgressPolicy,
 		}).Draw(run, "egress")
-		profile := rapid.Bool().Draw(run, "profile")
-		broken := profile && rapid.Bool().Draw(run, "broken model")
-		want := ""
+
+		calls, want := "", ""
+
 		if !plan.Managed && plan.Spec.Egress == "" {
 			want = "local "
 		}
-		if profile {
+
+		if rapid.Bool().Draw(run, "profile") {
 			plan.Model = new(Model)
 			want += "model "
+
+			if rapid.Bool().Draw(run, "broken model") {
+				modelErr = os.ErrNotExist
+			} else {
+				want += "ended"
+			}
 		}
-		calls := ""
+
 		end, err := plan.connect(Connect{
 			Local: func(*supervisor.Config) { calls += "local " },
 			Model: func(string, Model, *supervisor.Config) (func(), error) {
 				calls += "model "
-				if broken {
-					return nil, os.ErrNotExist
-				}
 
-				return func() { calls += "ended" }, nil
+				return func() { calls += "ended" }, modelErr
 			},
 		}, &config)
-		if end != nil {
+		if err == nil {
 			end()
 		}
-		if profile && !broken {
-			want += "ended"
-		}
-		if calls != want || (end == nil) != broken || errors.Is(err, os.ErrNotExist) != broken {
+
+		if calls != want || !errors.Is(err, modelErr) {
 			run.Fatalf("callbacks %q, want %q, error %v", calls, want, err)
 		}
 	})

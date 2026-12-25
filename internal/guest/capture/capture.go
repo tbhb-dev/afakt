@@ -94,6 +94,7 @@ func forward(ctx context.Context, conn net.Conn, names Names, dial DialFunc) {
 	destination := local.AddrPort()
 
 	address := destination.Addr().Unmap()
+
 	name, ok := names.Name(address)
 	if !ok {
 		name = address.String()

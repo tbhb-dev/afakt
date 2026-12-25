@@ -57,7 +57,8 @@ func NewTable(names []string) (*Table, error) {
 			return nil, fmt.Errorf("%q: %w", given, ErrName)
 		}
 
-		if _, err := table.assign(name); err != nil {
+		_, err := table.assign(name)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -73,41 +74,6 @@ func (t *Table) Lookup(name string) (Addresses, error) {
 	}
 
 	return t.assign(name)
-}
-
-// queryable checks a normalized name without assigning it an address.
-func (t *Table) queryable(name string) bool {
-	if !valid(name) || inZone(name, "localhost") {
-		return false
-	}
-	if inZone(name, "afakt.internal") {
-		_, known := t.Addresses(name)
-
-		return known
-	}
-
-	return true
-}
-
-func (t *Table) assign(name string) (Addresses, error) {
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-
-	if addresses, ok := t.addresses[name]; ok {
-		return addresses, nil
-	}
-
-	host := len(t.addresses) + 1
-	if host > maxNames {
-		return Addresses{}, ErrTooMany
-	}
-
-	addresses := synthetic(uint16(host))
-	t.addresses[name] = addresses
-	t.names[addresses.IPv4] = name
-	t.names[addresses.IPv6] = name
-
-	return addresses, nil
 }
 
 // Addresses returns the addresses of an assigned name.
@@ -129,6 +95,38 @@ func (t *Table) Name(address netip.Addr) (string, bool) {
 	name, ok := t.names[address.Unmap()]
 
 	return name, ok
+}
+
+// queryable checks a normalized name without assigning it an address.
+func (t *Table) queryable(name string) bool {
+	if inZone(name, "afakt.internal") {
+		_, known := t.Addresses(name)
+
+		return known
+	}
+
+	return valid(name) && !inZone(name, "localhost")
+}
+
+func (t *Table) assign(name string) (Addresses, error) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+
+	if addresses, ok := t.addresses[name]; ok {
+		return addresses, nil
+	}
+
+	host := len(t.addresses) + 1
+	if host > maxNames {
+		return Addresses{}, ErrTooMany
+	}
+
+	addresses := synthetic(uint16(host))
+	t.addresses[name] = addresses
+	t.names[addresses.IPv4] = name
+	t.names[addresses.IPv6] = name
+
+	return addresses, nil
 }
 
 func normalize(name string) string {

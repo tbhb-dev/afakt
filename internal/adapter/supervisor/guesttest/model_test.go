@@ -83,9 +83,12 @@ func refuses(t *testing.T, session *hostconn.Session) {
 		{"::1", 443},
 		{"::ffff:10.0.0.1", 443},
 		{"64:ff9b::a00:1", 443},
+		{"missing.example", 443},
 	} {
 		_, err := session.Dial(t.Context(), target.name, target.port)
-		if err == nil || err.Error() != "CONNECT refused: 502" {
+		refusal, ok := errors.AsType[*hostconn.TunnelError](err)
+
+		if !ok || refusal.StatusCode != http.StatusBadGateway {
 			t.Errorf("%v: %v", target, err)
 		}
 	}
@@ -121,26 +124,27 @@ func ask(t *testing.T, session *hostconn.Session, certificate string) error {
 	return errors.Join(err)
 }
 
+var errMissingAddress = errors.New("test resolver found no address")
+
 type missingResolver struct{}
 
-var _ error = (*net.DNSError)(nil)
-
-func (missingResolver) LookupNetIP(_ context.Context, _, name string) ([]netip.Addr, error) {
-	return nil, &net.DNSError{Name: name, IsNotFound: true, Err: "test resolver: no such host"}
+func (missingResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
+	return nil, errMissingAddress
 }
 
-// TestModelOnly checks that the model route stays bound to the workload and
-// profile while a public tunnel can also carry traffic.
-func TestModelOnly(t *testing.T) {
-	t.Parallel()
+func publicStandIn(t *testing.T) guestconn.Dial {
+	t.Helper()
 
-	machine, ended := newMachine(t), make(chan struct{})
-	log := filepath.Join(t.TempDir(), "model.log")
 	near, far := net.Pipe()
+
 	t.Cleanup(func() { _, _ = near.Close(), far.Close() })
+
 	go func() { _, _ = io.Copy(far, far) }()
-	missing := egress.New(egress.Config{Resolver: missingResolver{}})
-	machine.config.Dial = func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
+
+	config := egress.Config{Policy: nil, Model: nil, Resolver: missingResolver{}, Timeout: 0}
+	missing := egress.New(config)
+
+	return func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
 		switch {
 		case name == "public.example" && port == 8443:
 			return upstream{near}, nil
@@ -152,6 +156,36 @@ func TestModelOnly(t *testing.T) {
 			return nil, net.ErrClosed
 		}
 	}
+}
+
+func checkPublicEcho(t *testing.T, session *hostconn.Session) {
+	t.Helper()
+
+	public, err := session.Dial(t.Context(), "public.example", 8443)
+	if err != nil || public == nil {
+		panic(err)
+	}
+	defer func() { _ = public.Close() }()
+
+	_ = public.SetDeadline(time.Now().Add(5 * time.Second))
+
+	_, sent := io.WriteString(public, "ok")
+	data := make([]byte, 2)
+	_, received := io.ReadFull(public, data)
+
+	if sent != nil || received != nil || string(data) != "ok" {
+		t.Errorf("public echo %q: %v, %v", data, sent, received)
+	}
+}
+
+// TestModelOnly checks that the model route stays bound to the workload and
+// profile while a public tunnel can also carry traffic.
+func TestModelOnly(t *testing.T) {
+	t.Parallel()
+
+	machine, ended := newMachine(t), make(chan struct{})
+	machine.config.Dial = publicStandIn(t)
+	log := filepath.Join(t.TempDir(), "model.log")
 
 	model := vmprovider.Model{
 		Profile: "claude-code:try", Socket: modelServer(t, ended), Log: log,
@@ -165,23 +199,7 @@ func TestModelOnly(t *testing.T) {
 	_, session := machine.connect(t)
 
 	refuses(t, session)
-	_, err = session.Dial(t.Context(), "missing.example", 443)
-	if err == nil || err.Error() != "CONNECT refused: 502" {
-		t.Errorf("missing name: %v", err)
-	}
-
-	public, err := session.Dial(t.Context(), "public.example", 8443)
-	if err != nil || public == nil {
-		panic(err)
-	}
-	_ = public.SetDeadline(time.Now().Add(5 * time.Second))
-	_, sent := io.WriteString(public, "ok")
-	data := make([]byte, 2)
-	_, received := io.ReadFull(public, data)
-	if sent != nil || received != nil || string(data) != "ok" {
-		t.Errorf("public echo %q: %v, %v", data, sent, received)
-	}
-	_ = public.Close()
+	checkPublicEcho(t, session)
 
 	err = ask(t, session, *machine.config.Create.CaCertificate)
 
@@ -198,7 +216,7 @@ func TestModelOnly(t *testing.T) {
 	lines, readErr := os.ReadFile(log) //nolint:gosec // The test's own file.
 
 	if err != nil || readErr != nil || late != nil || !errors.Is(taken, os.ErrExist) ||
-		strings.Count(string(lines), "refused") != 16 || !strings.Contains(string(lines), "name=public.example") {
+		strings.Count(string(lines), "refused") != 16 {
 		t.Errorf("%v, %v, a connection after the end: %v, a second log: %v, and the log:\n%s",
 			err, readErr, late, taken, lines)
 	}

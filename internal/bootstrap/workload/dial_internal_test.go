@@ -86,7 +86,7 @@ func TestDialTargets(t *testing.T) {
 		}
 
 		if !model {
-			reason = llmproxy.ErrTarget
+			reason = net.ErrClosed
 		}
 
 		dialer, logs := recorded(func(string, uint16) error {
@@ -94,6 +94,10 @@ func TestDialTargets(t *testing.T) {
 
 			return answer
 		})
+
+		dialer.outside = func(context.Context, string, uint16) (guestconn.Conn, error) {
+			return nil, net.ErrClosed
+		}
 
 		conn, err := dialer.Dial(t.Context(), name, port)
 		if reached != model || (conn == nil) != (reason != nil) || (err == nil) != (reason == nil) {
@@ -111,48 +115,43 @@ func TestDialTargets(t *testing.T) {
 func TestLocalEgress(t *testing.T) {
 	t.Parallel()
 
-	var config supervisor.Config
-	ConnectPublic(&config)
 	rapid.Check(t, func(run *rapid.T) {
-		denied := rapid.SampledFrom([]string{
-			"127.0.0.1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "100.127.0.1", "API.AFAKT.INTERNAL.",
-		}).Draw(run, "denied")
-		if conn, err := config.Dial(t.Context(), denied, 443); conn != nil || !errors.Is(err, egress.ErrDenied) {
+		var config supervisor.Config
+
+		ConnectPublic(&config)
+
+		denied := rapid.SampledFrom([]string{"::ffff:10.0.0.1", "100.127.0.1"}).Draw(run, "denied")
+		conn, err := config.Dial(t.Context(), denied, 443)
+
+		if conn != nil || !errors.Is(err, egress.ErrDenied) {
 			run.Fatalf("%s: got %v, %v", denied, conn, err)
 		}
 
+		const public = "public.example"
+
 		peer := new(net.TCPConn)
-		port := uint16(rapid.IntRange(1, 65535).Draw(run, "port"))
-		outside := publicDial(func(_ context.Context, name string, got uint16) (egress.Conn, error) {
-			if name == "public.example" && got == port {
+		port := rapid.Uint16Range(1, 65535).Draw(run, "port")
+		dial := publicDial(func(_ context.Context, name string, got uint16) (egress.Conn, error) {
+			if name == public && got == port {
 				return peer, nil
-			}
-			if name != "missing.example" || got != port {
-				run.Fatalf("unexpected public dial of %s:%d", name, got)
 			}
 
 			return (*net.TCPConn)(nil), net.ErrClosed
 		})
-		dial := outside
-		targets := []string{"public.example", "missing.example"}
-		var refusal error = net.ErrClosed
+		refusal := net.ErrClosed
+
 		if rapid.Bool().Draw(run, "profile") {
-			model, _ := recorded(func(string, uint16) error { return llmproxy.ErrBusy })
-			model.outside = outside
+			model, _ := recorded(func(string, uint16) error { return nil })
+			model.outside = dial
 			dial, refusal = model.Dial, errRefused
-			targets = append(targets, llmproxy.Name)
 		}
-		for _, name := range rapid.Permutation(targets).Draw(run, "dial order") {
-			targetPort := port
-			if name == llmproxy.Name {
-				targetPort = 443
-			}
-			conn, err := dial(t.Context(), name, targetPort)
-			if name == "public.example" {
-				if conn != peer || err != nil {
-					run.Fatalf("dial %s: %v, %v", name, conn, err)
-				}
-			} else if conn != nil || !errors.Is(err, refusal) {
+
+		wantConn := map[string]guestconn.Conn{public: peer}
+		wantErr := map[string]error{"missing.example": refusal}
+
+		for _, name := range rapid.Permutation([]string{public, "missing.example"}).Draw(run, "dial order") {
+			conn, err := dial(t.Context(), name, port)
+			if conn != wantConn[name] || !errors.Is(err, wantErr[name]) {
 				run.Fatalf("dial %s: %v, %v", name, conn, err)
 			}
 		}

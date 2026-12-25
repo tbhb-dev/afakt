@@ -63,10 +63,11 @@ type Client struct {
 }
 
 // connect sets up the workload's network routes before the guest starts.
-func (plan *boot) connect(connect Connect, config *supervisor.Config) (func(), error) {
+func (plan boot) connect(connect Connect, config *supervisor.Config) (func(), error) {
 	if !plan.Managed && plan.Spec.Egress == "" {
 		connect.Local(config)
 	}
+
 	if plan.Model != nil {
 		return connect.Model(plan.Spec.Labels[idLabel], *plan.Model, config)
 	}
