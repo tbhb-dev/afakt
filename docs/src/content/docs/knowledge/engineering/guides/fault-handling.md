@@ -63,7 +63,7 @@ The checks also have to find code that should use the shared code and doesn't. C
 | An HTTP client or a dialer | `NewHTTPClient`, inside `Call` or `Retry` | `golangci_lint_test` (`forbidigo`), today |
 | Another network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
 | `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
-| An error that's only logged | `Wrap`, and return it | `//:fault_handling_test` (`ast-grep`), today, for common `if` branches. It misses a `switch`, logging through a helper, failed cleanups, and a variable whose name doesn't end in `err`. It recognizes syntax, so it can't show that each path handles the error. |
+| An error that's only logged | `Wrap`, and return it | `//:fault_handling_test` (`ast-grep`), today, for common `if` branches. It misses a `switch`, a plain `else`, failed cleanups, a variable whose name doesn't end in `err`, and a log entry without the error. It also misses logging through a helper, a field such as `s.Logger`, or `slog.Default()`. It recognizes syntax, so it can't show that each path handles the error. |
 | An error that's dropped | `Wrap`, and return it | `ast-grep` |
 | A call to a function that does one of these further down | The same | A Go analyzer that follows calls, as the `workflowcheck` tool from Temporal does. It comes only after simpler checks have missed a real case. |
 | An unused fault in the catalog | The fault, in the code that meets it | A test that compares both |

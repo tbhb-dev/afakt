@@ -6,6 +6,7 @@ package fixture
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"time"
 
@@ -213,6 +214,56 @@ func checksWhatItGot(ctx context.Context) {
 		}
 
 		return
+	}
+}
+
+func logsThatItIsNotReady(ctx context.Context) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if !ready() {
+			slog.InfoContext(ctx, "not ready yet")
+
+			continue
+		}
+
+		return
+	}
+}
+
+func triesAgainAfterATimeoutButNotACancel(ctx context.Context) error {
+	for { // want fault-handling-003
+		err := connect(ctx)
+		if !errors.Is(err, context.Canceled) && errors.Is(err, context.DeadlineExceeded) {
+			time.Sleep(time.Second)
+
+			continue
+		}
+
+		return err
+	}
+}
+
+// It works after each success, and a separate check ends it.
+func beatsUntilTheShutdown(ctx context.Context, ticker *time.Ticker) {
+	for {
+		<-ticker.C
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		beat()
+
+		if draining() {
+			return
+		}
 	}
 }
 
