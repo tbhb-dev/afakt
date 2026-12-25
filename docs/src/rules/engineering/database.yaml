@@ -4,7 +4,7 @@ title: Database schema
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 x-afakt-id: 01mamhck8cedgtar4tzd94nc38
 x-afakt-rules-status: approved
-x-afakt-scope: Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.yaml) covers stored times in files and payloads, and the [security standard](security.yaml) covers credentials in source and configuration. This page adds the database side of both.
+x-afakt-scope: Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name PgBouncer or a Go type apply to that tool and to any tool that does the same job. It doesn't cover the `schema_migrations` table, where the store records the version, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.yaml) covers stored times in files and payloads, and the [security standard](security.yaml) covers credentials in source and configuration. This page adds the database side of both.
 x-afakt-rules:
   database-001:
     level: must
@@ -198,7 +198,7 @@ x-afakt-rules:
   database-029:
     level: must
     rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
-    reason: golang-migrate orders files by number, and no deploy runs a down file.
+    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. It doesn't check the numbers, so a gap or a repeated number gives later files the wrong version. It never runs a down file.
     verification:
       - method: inspection
         shows: The name of a new migration is the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, and no `.down.sql` file comes with it.
@@ -219,7 +219,7 @@ x-afakt-rules:
   database-037:
     level: must
     rule: Put an `UPDATE` or `DELETE` of existing rows in its own migration file, apart from schema changes.
-    reason: A long data change in the same transaction holds the schema lock for its whole run.
+    reason: A long data change in the same transaction holds the schema lock for its whole run. All files that a start applies share one transaction. A separate file helps only if the two run at different starts.
     verification:
       - method: inspection
         shows: A file whose `UPDATE` or `DELETE` touches existing rows has no `CREATE`, `ALTER`, or `DROP` beside it.
@@ -392,6 +392,13 @@ x-afakt-rules:
       - method: test
         program: //internal/bootstrap/server:server_test
         shows: With PgBouncer in its database address in the same CI step, a server takes the lock over the direct address and a second server doesn't start, but without `AFAKT_TEST_SERVER_POSTGRES` the test skips and still passes.
+  database-061:
+    level: must
+    rule: Create and drop each index in a migration without `CONCURRENTLY`.
+    reason: All files that a start applies share one transaction, and Postgres refuses to build or drop an index with `CONCURRENTLY` inside a transaction. A plain build blocks writes to the table until that transaction ends. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
+    verification:
+      - method: inspection
+        shows: No `CREATE INDEX` or `DROP INDEX` in a migration file has `CONCURRENTLY`, not even as the only statement of its file.
 x-afakt-retired-rules:
   - database-028
   - database-031
