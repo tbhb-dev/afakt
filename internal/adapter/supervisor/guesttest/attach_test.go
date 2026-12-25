@@ -133,7 +133,7 @@ func TestFailedStart(t *testing.T) {
 	for program, test := range map[string]struct{ err, ended string }{
 		nosuch: {"control error -32001 a: " + cause, notStarted + `guest error -32001 "a": ` + cause},
 		// The session ends first.
-		sleep: {`control error -32006 unavailable: "guest connection lost"`, "guest connection lost"},
+		sleep: {`control error -32006 unavailable: "guest connection lost"`, lostSession},
 	} {
 		onBox(t, func(box *box) {
 			box.program, box.before = program, time.Minute

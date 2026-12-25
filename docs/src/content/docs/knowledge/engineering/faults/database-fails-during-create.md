@@ -47,7 +47,7 @@ A retry connects to the running workload and doesn't start another.
 
 ## Detection
 
-The create fails with the database's error.
+The create fails with the error of the database or its driver. For a PostgreSQL that's down, that can start with `failed to connect to`. afakt adds nothing to it, so it doesn't say that the workload was ready. This comes from reading the code.
 
 ## Handling
 

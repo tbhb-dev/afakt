@@ -56,7 +56,7 @@ None. An update doesn't restart the server.
 
 ## Detection
 
-After an answer that another version can explain, `afakt` asks the server for its version. If the versions differ, the error says so:
+After an answer that another version can explain, `afakt` asks the server for its version. If the versions differ, the error says so. It has `is older than this afakt`, `is older than the running afakt server`, or `have different versions`:
 
 - **`version-mismatch`:** `afakt` can't read the answer, for example because the server doesn't have the route.
 - **`invalid-request`, `unknown-provider`, or `unknown-type`:** the server refused a field or a value, and an older one refuses those that it doesn't know. The sentence about the versions follows the server's own text.
@@ -65,7 +65,7 @@ After an answer that another version can explain, `afakt` asks the server for it
 error: version-mismatch: The running afakt server (v0.1.0-dev.3839+34fcbfc) is older than this afakt (v0.1.0-dev.4343+ec5cdd0). Stop the server, which is process 3736020, and start it again: afakt server start
 ```
 
-A build from source has the version `dev`, which has no order. The error then says only that the versions differ. If both are `dev`, it says nothing. A server from before December 24, 2026 has no route for its version. The error is then `server-error`, and the log that it mentions doesn't help.
+A build from source has the version `dev`, which has no order. The error then says only that the versions differ. If both are `dev`, it says nothing. A server from before December 24, 2026 has no route for its version. The error is then `server-error`, for an answer `that this command can't read`, and the log that it mentions doesn't help.
 
 `GET /api/v1/server` on the server's socket shows its version. `afakt version` shows the version of the commands.
 

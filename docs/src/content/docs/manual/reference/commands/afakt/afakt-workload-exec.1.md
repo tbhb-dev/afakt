@@ -135,4 +135,4 @@ afakt workload exec -i --local "$id" -- sha256sum <notes.txt
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-shell(1)](afakt-workload-shell.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-shell(1)](afakt-workload-shell.1.md), [When something fails](../../../guides/when-something-fails.md)

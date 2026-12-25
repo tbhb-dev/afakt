@@ -160,7 +160,9 @@ func probe(step string) string {
 func launched(t *testing.T, limits *launch.Landlock, command ...string) (int, string) {
 	t.Helper()
 
-	data, err := json.Marshal(launch.Request{Dir: "/", Command: command, Landlock: limits})
+	data, err := json.Marshal(
+		launch.Request{Dir: "/", Command: command, Landlock: limits, Terminal: false},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -71,7 +71,7 @@ If afakt refused the provider, the agent's program says so, and `error` in that 
 
 | The agent's program shows | `error` in the log |
 | --- | --- |
-| `upstream-unreachable: afakt refused the model provider's address` | `refused the address of api.anthropic.com: private address` |
+| `upstream-unreachable: afakt refused the model provider's address` | `refused the address of`, the provider's name, and `private address` |
 | `upstream-unreachable: afakt refused the model provider's certificate` | `model provider's certificate isn't accepted` |
 
 In place of `private address`, the first one can have:

@@ -28,14 +28,16 @@ interface Props {
   /**
    * A section shows as long as a row has a path that starts with the section's. One of level 1 has no heading.
    * The result counts the rows of a section with `apart` by themselves, under that word, such as “retired”.
+   * The number beside a filter leaves them out.
    */
   sections: { path: string; level: number; title: string; href?: string; text?: string; apart?: string; rows: Row[] }[]
 }
 const { things, groups, sections } = Astro.props
 const all = sections.flatMap(({ rows }) => rows)
+const main = sections.flatMap(({ apart, rows }) => apart ? [] : rows)
 const options = ({ name, text }: Props["groups"][number]) =>
-  [...Map.groupBy(all.flatMap(({ values }) => values[name] ?? []), value => value)]
-    .map(([value, same]) => ({ value, label: text(value), count: same.length }))
+  [...new Set(all.flatMap(({ values }) => values[name] ?? []))]
+    .map(value => ({ value, label: text(value), count: main.filter(({ values }) => values[name]?.includes(value)).length }))
     .sort((a, b) => a.label.localeCompare(b.label))
 ---
 <div class="catalog not-content" data-things={things} data-pagefind-ignore>
