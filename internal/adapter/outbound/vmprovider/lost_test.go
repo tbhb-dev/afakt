@@ -66,12 +66,24 @@ func localFolder(t *testing.T) (Provider, func()) {
 
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
+	check(os.MkdirAll(filepath.Join(dir, bootDir, "oci"), privateDir))
 	check(os.WriteFile(provider.supervisorLog(dir), nil, privateFile))
 
 	return provider, end
 }
 
-// Only a lost workload is discarded, and asking about one removes nothing.
+// checkBoot checks whether the workload "one" has boot files.
+func checkBoot(t *testing.T, provider Provider, want bool) {
+	t.Helper()
+
+	_, err := os.Stat(filepath.Join(provider.Folder("one"), bootDir, "oci"))
+	if (err == nil) != want {
+		t.Errorf("boot files: %v, want %v", err, want)
+	}
+}
+
+// Only a lost workload is discarded, and asking about one removes only its boot
+// files.
 func TestDiscard(t *testing.T) {
 	t.Parallel()
 
@@ -89,12 +101,16 @@ func TestDiscard(t *testing.T) {
 		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
 	}
 
+	checkBoot(t, provider, true)
+
 	end()
 
 	lost, err := provider.Lost("one")
 	_, statErr := os.Stat(disk)
 
 	_, logErr := os.Stat(log)
+
+	checkBoot(t, provider, false)
 
 	if !lost || errors.Join(err, statErr, writeErr, logErr) != nil {
 		t.Fatalf("lost: %v, %v, %v", lost, err, statErr)
@@ -259,7 +275,7 @@ func TestEndReason(t *testing.T) {
 	}
 }
 
-// Only a kill removes the folder of an adopted guest.
+// Only a kill removes the folder of an adopted guest. The boot files always go.
 func TestAdopt(t *testing.T) {
 	t.Parallel()
 
@@ -282,8 +298,10 @@ func TestAdopt(t *testing.T) {
 				t.Fatalf("the guest didn't end: %v", err)
 			}
 
-			_, statErr := os.Stat(handle.dir)
+			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
 			_, again := provider.Adopt("one")
+
+			checkBoot(t, provider, false)
 
 			if (statErr == nil) != test.kept || !errors.Is(again, workload.ErrStopped) {
 				t.Fatalf("folder: %v, adopt again: %v", statErr, again)

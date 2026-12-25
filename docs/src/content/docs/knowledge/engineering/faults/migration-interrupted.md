@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26g2eapaf555azdtd3j5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T23:10:00Z"
+  at: "2026-12-25T01:24:00Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -69,7 +69,7 @@ Both stores have tests for a failed migration, concurrent first starts, and the 
 
 ## Detection
 
-The start fails at once, with the reason why the step failed. Each later start says `Dirty database version` with the version number, and how to correct the mark.
+The start fails at once. The error has the name of the step's file and the database's own reason, such as `0014_create_deployments.up.sql: SQL logic error: table deployments already exists (1)`. Each later start says `Dirty database version` with the version number, and how to correct the mark.
 
 ## Handling
 

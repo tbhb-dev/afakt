@@ -65,6 +65,8 @@ go_test(
         "temporal_internal_test.go",
         "try_internal_test.go",
     ],
+    # A failure then prints its seed, and no file.
+    args = ["-rapid.nofailfile"],
     data = ["//internal/adapter/outbound/store/sqlite:migrations"],
     embed = [":server"],
     tags = [
@@ -90,5 +92,6 @@ go_test(
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//vendor/pgregory.net/rapid",
     ],
 )
