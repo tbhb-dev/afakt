@@ -166,7 +166,7 @@
       matchManagers: ["github-actions", "mise"],
       matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
       groupName: "pins",
-      schedule: ["* 5-7 * * *"],
+      schedule: ["* 0-11 * * *"],
       rebaseWhen: "behind-base-branch",
     },
     {
@@ -260,7 +260,7 @@
       matchPackageNames: ["bazelbuild/bazel", "bazelrc-preset.bzl"],
       groupName: "bazel version",
       rebaseWhen: "conflicted",
-      schedule: ["* 5-7 * * *"],
+      schedule: ["* 0-11 * * *"],
     },
     {
       description: "Regenerate preset.bazelrc on Bazel and preset generator updates",
@@ -364,9 +364,9 @@
       // Without a complete verified selection, this allows no version.
       allowedVersions: "/^{{#if (and env.VM_IMAGE_VERSION env.VM_IMAGE_AMD64_DIGEST env.VM_IMAGE_ARM64_DIGEST)}}{{{env.VM_IMAGE_VERSION}}}{{/if}}$/",
       groupName: "VM images",
-      // Match the repo's daily window (three hourly runs) so a delayed or
-      // dropped GitHub Actions cron run still lands that day.
-      schedule: ["* 5-7 * * *"],
+      // The repo's daily window. GitHub starts only about four of the hourly runs
+      // a day, so a shorter window misses whole days.
+      schedule: ["* 0-11 * * *"],
       updateNotScheduled: false,
       separateMajorMinor: false,
       pinDigests: false,
