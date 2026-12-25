@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
@@ -33,24 +34,42 @@ ARCHES = [
     for arch in ARCHES
 ]
 
+# Codex's own package, in one folder. Its background server, which an
+# interactive start needs, takes nothing less.
+[
+    pkg_files(
+        name = "codex_%s_%s" % (group, arch),
+        srcs = ["@codex_musl_%s//:%s" % (arch, group)],
+        attributes = pkg_attributes(mode = mode),
+        prefix = "opt/codex",
+        strip_prefix = strip_prefix.from_pkg(),
+        tags = PRIVATE,
+    )
+    for arch in ARCHES
+    for group, mode in [
+        ("programs", "0755"),
+        ("data", "0644"),
+    ]
+]
+
 [
     pkg_tar(
         name = "codex_" + arch,
+        srcs = [
+            ":codex_data_" + arch,
+            ":codex_programs_" + arch,
+        ],
         extension = "tar.gz",
         files = {
-            "@codex_musl_%s//:codex-%s-unknown-linux-musl" % (arch, cpu): "opt/codex/codex",
+            "codex-requirements.toml": "etc/codex/requirements.toml",
             "codex.toml": "etc/codex/config.toml",
         },
-        mode = "0755",
-        modes = {"etc/codex/config.toml": "0644"},
+        mode = "0644",
         owner = "0.0",
-        symlinks = {"usr/local/bin/codex": "/opt/codex/codex"},
+        symlinks = {"usr/local/bin/codex": "/opt/codex/bin/codex"},
         tags = PRIVATE,
     )
-    for arch, cpu in [
-        ("amd64", "x86_64"),
-        ("arm64_v8", "aarch64"),
-    ]
+    for arch in ARCHES
 ]
 
 # With these settings, Claude Code's first start asks nothing. It rewrites the

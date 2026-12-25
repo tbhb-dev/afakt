@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Ask each agent for its version as the run user. Check the home folder and the
-# settings for Claude Code's first start, and that the image names no source
-# repository: version_test.sh JQ IMAGE ARCH.
+# Ask each agent for its version as the run user. Check the home folder, the
+# settings for each agent's first start, that Codex's background server starts
+# and doesn't update itself, and that the image names no source repository:
+# version_test.sh JQ IMAGE ARCH.
 set -euo pipefail
 jq=$1 image=$2 arch=${3%_v8}
 
@@ -25,8 +26,10 @@ run() { docker run --rm --network none --user 1000:1000 --platform "linux/$arch"
 
 run cat /home/agent/.claude.json >"$TEST_TMPDIR/claude.json"
 "$jq" -e '.hasCompletedOnboarding and .projects["/workspace"].hasTrustDialogAccepted' "$TEST_TMPDIR/claude.json"
+run cat /etc/codex/config.toml >"$TEST_TMPDIR/codex.toml"
+grep -A1 -Fx '[projects."/workspace"]' "$TEST_TMPDIR/codex.toml" | grep -Fx 'trust_level = "trusted"'
 run cat /home/agent/.codex/auth.json >"$TEST_TMPDIR/codex-auth.json"
-"$jq" -e '.auth_mode == "chatgpt" and .tokens.access_token == "placeholder" and .last_refresh == "2099-01-01T00:00:00Z"' "$TEST_TMPDIR/codex-auth.json"
+"$jq" -e '.auth_mode == "chatgpt" and .tokens.access_token == "placeholder" and .tokens.refresh_token == "placeholder" and .last_refresh == "2099-01-01T00:00:00Z"' "$TEST_TMPDIR/codex-auth.json"
 run bash -c 'set -e; pwd; cd; stat -c "%n %u:%g %a" "$PWD" .claude.json .codex .codex/auth.json; touch new .codex/new' >"$TEST_TMPDIR/home"
 diff - "$TEST_TMPDIR/home" <<'EOF'
 /workspace
@@ -42,3 +45,7 @@ grep -qx agent "$TEST_TMPDIR/versions"
 grep -qxE '[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)' "$TEST_TMPDIR/versions"
 grep -qxE 'codex-cli [0-9]+\.[0-9]+\.[0-9]+' "$TEST_TMPDIR/versions"
 grep -qx 'Logged in using ChatGPT' "$TEST_TMPDIR/versions"
+
+# An interactive codex starts its background server from the image's package.
+# The brackets keep pgrep from finding this shell.
+run bash -c 'codex app-server daemon start && ! pgrep -f "daemon pid-update-loo[p]"'
