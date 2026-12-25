@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -30,6 +31,11 @@ func TestMain(m *testing.M) {
 }
 
 func fakeGobco(rc string) int {
+	// A test that counts the runs names a file outside the scratch directory.
+	if name := os.Getenv("FAKE_CALLS"); name != "" {
+		_ = os.WriteFile(name, []byte("gobco\n"), 0o600)
+	}
+
 	args := os.Args[1:]
 	if problem := misuse(args); problem != "" {
 		fmt.Fprintf(os.Stderr, "fake gobco: %s\n", problem)
@@ -262,7 +268,7 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, out, err := run(c)
+	got, out, err := run(t.Context(), c)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -294,7 +300,7 @@ func TestRunRejects(t *testing.T) {
 				t.Setenv("FAKE_GOBCO_STATS", tc.stats)
 			}
 
-			_, out, err := run(config(t))
+			_, out, err := run(t.Context(), config(t))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err is %v, want it to contain %q\n%s", err, tc.want, out)
 			}
@@ -308,7 +314,7 @@ func TestRunRejectsAMissingManifest(t *testing.T) {
 	c := config(t)
 
 	c.manifest = filepath.Join(t.TempDir(), "absent")
-	if _, _, err := run(c); err == nil {
+	if _, _, err := run(t.Context(), c); err == nil {
 		t.Error("a missing manifest was read")
 	}
 }
@@ -327,7 +333,7 @@ func TestRunRejectsAnUnreadableSource(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := run(c); err == nil {
+	if _, _, err := run(t.Context(), c); err == nil {
 		t.Error("a missing source was read")
 	}
 }
@@ -352,7 +358,7 @@ func TestRunMainWritesNoReport(t *testing.T) {
 			}
 
 			c := config(t)
-			if rc := runMain(runnerArgs(c), os.Stderr); rc != 1 {
+			if rc := runMain(t.Context(), runnerArgs(c), os.Stderr); rc != 1 {
 				t.Errorf("exit %d, want 1", rc)
 			}
 
@@ -372,7 +378,7 @@ func TestRunMain(t *testing.T) {
 	c := config(t)
 
 	args := runnerArgs(c)
-	if rc := runMain(args, os.Stderr); rc != 0 {
+	if rc := runMain(t.Context(), args, os.Stderr); rc != 0 {
 		t.Fatalf("exit %d", rc)
 	}
 
@@ -381,11 +387,97 @@ func TestRunMain(t *testing.T) {
 		t.Errorf("report is %q, %v", data, err)
 	}
 
-	if rc := runMain(args[:4], os.Stderr); rc != 2 {
+	if rc := runMain(t.Context(), args[:4], os.Stderr); rc != 2 {
 		t.Errorf("missing flags exit %d, want 2", rc)
 	}
 
-	if rc := runMain([]string{"-nope"}, os.Stderr); rc != 2 {
+	if rc := runMain(t.Context(), []string{"-nope"}, os.Stderr); rc != 2 {
 		t.Errorf("a bad flag exits %d, want 2", rc)
 	}
+}
+
+// late is a context that has ended for whoever asks Err and for nobody else.
+// Its Done is nil, so a command starts and finishes, and the stop comes after.
+type late struct{ context.Context } //nolint:containedctx // It is a context.
+
+func (late) Err() error { return context.Canceled }
+
+//nolint:paralleltest // requireStopped changes the environment.
+func TestRunMainStopped(t *testing.T) {
+	t.Run("command stopped", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		requireStopped(ctx, t, "", "gobco: gobco p/q: context canceled")
+	})
+	t.Run("stopped afterward", func(t *testing.T) {
+		requireStopped(late{t.Context()}, t, "gobco\n", "stopped before the report")
+	})
+}
+
+// temporary makes a new directory the system's temporary one, and returns the
+// check that nothing is left in it.
+func temporary(t *testing.T) func() {
+	t.Helper()
+
+	dir := t.TempDir()
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, dir)
+	}
+
+	return func() {
+		t.Helper()
+
+		if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+			t.Errorf("the scratch directory is left: %v, %v", left, err)
+		}
+	}
+}
+
+// requireStopped runs the tool under ctx, which has ended, and requires the
+// commands it ran to be calls, the failure to say want and no report.
+func requireStopped(ctx context.Context, t *testing.T, calls, want string) {
+	t.Helper()
+	// With it, rules_go runs the fake in a second process, which a stop
+	// wouldn't reach. Setenv first restores it afterward.
+	t.Setenv("XML_OUTPUT_FILE", "")
+
+	if err := os.Unsetenv("XML_OUTPUT_FILE"); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("FAKE_GOBCO_RC", "0")
+	t.Setenv(
+		"FAKE_GOBCO_STATS",
+		`[{"Start": "p/q/q.go:4:9", "Code": "n > 0", "TrueCount": 2, "FalseCount": 1}]`,
+	)
+	c := config(t)
+	record := filepath.Join(t.TempDir(), "calls")
+	t.Setenv("FAKE_CALLS", record)
+
+	stderr, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stderr.Close() }()
+
+	requireEmpty := temporary(t)
+
+	if rc := runMain(ctx, runnerArgs(c), stderr); rc != 1 {
+		t.Errorf("exit %d, want 1", rc)
+	}
+
+	if got, err := os.ReadFile(stderr.Name()); !strings.Contains(string(got), want) {
+		t.Errorf("stderr is %q, %v; want %q in it", got, err, want)
+	}
+
+	if _, err := os.Stat(c.report); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("there is a report: %v", err)
+	}
+	// No file means that no command started.
+	if got, _ := os.ReadFile(record); string(got) != calls {
+		t.Errorf("commands run: %q, want %q", got, calls)
+	}
+
+	requireEmpty()
 }

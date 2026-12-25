@@ -155,6 +155,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each file that a new `linguist-generated` line in `.gitattributes` matches is the output of a tool, and each file of that kind in the change has the mark.
+x-afakt-exceptions:
+  - "`go-009`: `main.go` and `main_test.go` in `rules/go/private/gomutants` may stay over the limits. Splitting them would take about three pull requests, for a tool that nobody changes otherwise."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/go.md
