@@ -83,16 +83,29 @@ func changed(dir, base string, pins []sdkchecksums.Pin, command gitCommand) bool
 func canonical(pins []sdkchecksums.Pin) []string {
 	result := make([]string, 0, len(pins))
 	for _, pin := range pins {
-		result = append(result, strings.Join([]string{pin.Version, pin.Platform, pin.Filename, pin.SHA256}, "\x00"))
+		result = append(
+			result,
+			strings.Join([]string{pin.Version, pin.Platform, pin.Filename, pin.SHA256}, "\x00"),
+		)
 	}
 	slices.Sort(result)
 	return result
 }
 
-func run(args []string, workspace string, out io.Writer, client *http.Client, command gitCommand) int {
+func run(
+	args []string,
+	workspace string,
+	out io.Writer,
+	client *http.Client,
+	command gitCommand,
+) int {
 	flags := flag.NewFlagSet("go_sdk_checksums", flag.ContinueOnError)
 	flags.SetOutput(out)
-	base := flags.String("changed-since", "", "only check SDK records changed since this Git revision")
+	base := flags.String(
+		"changed-since",
+		"",
+		"only check SDK records changed since this Git revision",
+	)
 	if err := flags.Parse(args); err != nil {
 		return 1
 	}
@@ -131,7 +144,12 @@ func run(args []string, workspace string, out io.Writer, client *http.Client, co
 		var count int
 		count, err = sdkchecksums.Compare(pins, data)
 		if err == nil {
-			_, _ = fmt.Fprintf(out, "Go SDK checksums: checked %d archive checksums against %s\n", count, releaseURL)
+			_, _ = fmt.Fprintf(
+				out,
+				"Go SDK checksums: checked %d archive checksums against %s\n",
+				count,
+				releaseURL,
+			)
 			return 0
 		}
 	}

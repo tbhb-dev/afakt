@@ -48,21 +48,31 @@ func TestRun(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "MODULE.bazel"), []byte(tc.text), 0o600); err != nil {
+			if err := os.WriteFile(
+				filepath.Join(dir, "MODULE.bazel"),
+				[]byte(tc.text),
+				0o600,
+			); err != nil {
 				t.Fatal(err)
 			}
-			client := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
-				if tc.name == "unchanged" {
-					t.Fatal("unchanged pins must not use network")
-				}
-				if r.URL.String() != releaseURL {
-					t.Fatalf("URL = %s", r.URL)
-				}
-				if tc.status == 0 {
-					return nil, errors.New("offline")
-				}
-				return &http.Response{StatusCode: tc.status, Status: http.StatusText(tc.status), Body: io.NopCloser(bytes.NewReader(data))}, nil
-			})}
+			client := &http.Client{
+				Transport: transport(func(r *http.Request) (*http.Response, error) {
+					if tc.name == "unchanged" {
+						t.Fatal("unchanged pins must not use network")
+					}
+					if r.URL.String() != releaseURL {
+						t.Fatalf("URL = %s", r.URL)
+					}
+					if tc.status == 0 {
+						return nil, errors.New("offline")
+					}
+					return &http.Response{
+						StatusCode: tc.status,
+						Status:     http.StatusText(tc.status),
+						Body:       io.NopCloser(bytes.NewReader(data)),
+					}, nil
+				}),
+			}
 			command := func(_ string, args ...string) ([]byte, error) {
 				if args[0] == "diff" && args[1] == "changed" {
 					return []byte("diff"), nil
@@ -70,7 +80,14 @@ func TestRun(t *testing.T) {
 				return nil, nil
 			}
 			var out bytes.Buffer
-			if code := run(tc.args, dir, &out, client, command); code != tc.code || !strings.Contains(out.String(), tc.want) {
+			if code := run(
+				tc.args,
+				dir,
+				&out,
+				client,
+				command,
+			); code != tc.code ||
+				!strings.Contains(out.String(), tc.want) {
 				t.Fatalf("exit %d: %s; want exit %d, %s", code, &out, tc.code, tc.want)
 			}
 		})
@@ -95,7 +112,8 @@ func TestReadPins(t *testing.T) {
 				}
 				return []byte(tc.lock), tc.readErr
 			})
-			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			if tc.want == "" && err != nil ||
+				tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 				t.Fatalf("error = %v; want %s", err, tc.want)
 			}
 		})
