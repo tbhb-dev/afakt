@@ -192,7 +192,8 @@ func TestDynamicNames(t *testing.T) {
 
 		for index, kind := range []uint16{wire.TypeA, wire.TypeAAAA} {
 			queries.Go(func() {
-				rcode, got := query(t, networks[index], address, wire.NewMsg(spellings[index], kind))
+				message := wire.NewMsg(spellings[index], kind)
+				rcode, got := query(t, networks[index], address, message)
 				pair, _ := table.Addresses(name)
 				ip := []netip.Addr{pair.IPv4, pair.IPv6}[index]
 
