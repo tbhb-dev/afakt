@@ -319,7 +319,7 @@ x-afakt-rules:
         shows: The database file in `run` is `server.db`.
       - method: test
         program: //internal/bootstrap/server:server_test
-        shows: A second server on a folder refuses to start, whichever databases the two have, and leaves the first one's files alone. Servers with different folders don't refuse each other.
+        shows: The server refuses a folder that another server uses, whichever databases the two have, and changes none of the files there.
   configuration-038:
     level: must
     rule: On Windows, save contexts beside the user file. Use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections.
