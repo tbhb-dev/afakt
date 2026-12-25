@@ -256,7 +256,7 @@ func readInput(terminalFD int, buffer []byte) (int, error) {
 	fds := []unix.PollFd{{Fd: int32(terminalFD), Events: unix.POLLIN, Revents: 0}}
 
 	ready, err := unix.Poll(fds, pollMillis)
-	//nolint:errorlint,err113 // x/sys returns the bare errno.
+	//nolint:err113 // x/sys returns the bare errno.
 	if err == unix.EINTR || ready == 0 && err == nil {
 		return 0, nil
 	}
@@ -266,7 +266,7 @@ func readInput(terminalFD int, buffer []byte) (int, error) {
 	}
 
 	count, err := unix.Read(terminalFD, buffer)
-	//nolint:errorlint,err113 // x/sys returns the bare errno.
+	//nolint:err113 // x/sys returns the bare errno.
 	if err == unix.EINTR {
 		return 0, nil
 	}
