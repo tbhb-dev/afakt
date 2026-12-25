@@ -201,7 +201,8 @@ func play(conn net.Conn, command string) {
 		send(shared.ErrorOutput, []byte("err"))
 	case "copy":
 		frame, err := shared.ReadInput(conn)
-		for ; err == nil && frame.Channel == shared.Input; frame, err = shared.ReadInput(conn) {
+		// A new size is printed as it arrives.
+		for ; err == nil && frame.Channel != shared.EndOfInput; frame, err = shared.ReadInput(conn) {
 			send(shared.Output, frame.Payload)
 		}
 	case stalls:
@@ -361,6 +362,11 @@ func TestTaskAttach(t *testing.T) {
 		t.Fatalf("%q, %q, status %d: %v", &out, &stderr, exit.Code, err)
 	}
 
+	err = proc.Resize(workload.TerminalSize{Rows: 1, Columns: 1})
+	if !errors.Is(err, workload.ErrUnsupported) {
+		t.Errorf("resize without a terminal: %v", err)
+	}
+
 	err = proc.Signal(workload.Kill)
 	if got := <-played.signals; err != nil || got.Signal != "KILL" || *got.Container != mainName {
 		t.Fatalf("signal %+v: %v", got, err)
@@ -368,7 +374,7 @@ func TestTaskAttach(t *testing.T) {
 }
 
 // The end of its input doesn't end a command with a terminal. Its signals go to it
-// alone.
+// alone, and so does a new size.
 func TestTaskTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -378,14 +384,27 @@ func TestTaskTerminal(t *testing.T) {
 		Size: &workload.TerminalSize{Rows: 24, Columns: 80},
 	}
 
-	proc := handle.begin(t.Context(), command, io.Discard)
-	err := errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate))
+	const resized = `{"height":40,"width":120}`
+
+	printed, out := io.Pipe()
+	size := make([]byte, len(resized))
+
+	time.AfterFunc(stopLimit, func() { _ = out.Close() }) // A size that never comes.
+
+	proc := handle.begin(t.Context(), command, out)
+	err := errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate),
+		proc.Resize(workload.TerminalSize{Rows: 40, Columns: 120}))
 	got := <-played.signals
 
 	select {
 	case <-proc.done:
 		t.Fatal("the command ended with its input")
 	case <-time.After(askAgain):
+	}
+
+	_, _ = io.ReadFull(printed, size)
+	if string(size) != resized {
+		t.Errorf("the new size is %q", size)
 	}
 
 	if err != nil || got.Signal != "TERM" || *got.TaskId != *proc.target.TaskId {

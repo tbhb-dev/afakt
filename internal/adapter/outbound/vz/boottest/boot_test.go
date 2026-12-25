@@ -218,6 +218,18 @@ func TestBootAndShutdown(t *testing.T) {
 	terminal.Tty, terminal.TtySize = new(true), &guestv1.TtySize{Width: 80, Height: 24}
 
 	connected.expect(`"24 80\r\n" "" 0 <nil>`, "", "exec", terminal)
+
+	// The terminal echoes the line, which arrives after the new size.
+	resized := command("sh", "-c", "read -r _; stty size")
+	resized.Tty, resized.TtySize = terminal.Tty, terminal.TtySize
+	stream := connected.begin("exec", resized)
+
+	err := stream.Resize(guestv1.TtySize{Width: 120, Height: 40})
+	if err != nil {
+		t.Error(err)
+	}
+
+	connected.expectEnd(`"\r\n40 120\r\n" "" 0 <nil>`, "\n", stream)
 	time.AfterFunc(time.Second, func() {
 		//nolint:exhaustruct_v5 // the command alone
 		_, _ = connected.call("signal", guestv1.SignalParams{TaskId: &sleep.Id, Signal: "TERM"})
