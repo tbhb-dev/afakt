@@ -52,6 +52,9 @@ func (h *host) Updater() (string, error)                       { return h.update
 // Newer is false without a version, so only Check itself can find that one is missing.
 func (h *host) Newer(version string) bool { return version != "" && newest > version }
 
+func (h *host) Verify(context.Context) error {
+	return h.do(verify, true, func() { h.verified = true })
+}
 
 func (h *host) Lock(context.Context) (func(), error) {
 	err := h.call("lock")
@@ -74,10 +77,6 @@ func (h *host) UseUpdater(_ context.Context, version string) error {
 
 func (h *host) LinkCommands() error {
 	return h.do("link", h.current != "" && h.updater != "", func() { h.ready = true })
-}
-
-func (h *host) Verify(context.Context) error {
-	return h.do(verify, true, func() { h.verified = true })
 }
 
 // do makes a change that needs the lock, and that only an earlier one may allow.
@@ -104,11 +103,8 @@ func (h *host) call(name string) error {
 }
 
 func newHost(current, updater string) *host {
-	var fresh host
-
-	fresh.current, fresh.updater = current, updater
-
-	return &fresh
+	//nolint:exhaustruct_v5 // Nothing has happened yet.
+	return &host{current: current, updater: updater}
 }
 
 func on(host *host) update.Updater {

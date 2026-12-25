@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/installation/installation_test.go#TestLinkCommandsKeepsForeignEntries"
     shows: stand-in
-  - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallKeepsWhatWorks"
+  - test: "internal/app/update/install_test.go#TestInstallKeepsForeignFiles"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
@@ -57,7 +57,7 @@ None.
 
 ## Detection
 
-`afaktup install` fails with `afaktup didn't make these, so they stay`. It lists each path and says to move the files away. For links from an older home folder, that's wrong.
+`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path.
 
 ## Handling
 

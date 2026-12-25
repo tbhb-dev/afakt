@@ -11,8 +11,7 @@ import (
 )
 
 // ErrForeign reports something in the places of the commands.
-var ErrForeign = errors.New("afaktup didn't make these, so they stay. " +
-	"Move them away, then run \"afaktup install\" again")
+var ErrForeign = errors.New("files in the way: move them, then run \"afaktup install\" again")
 
 // Install installs the newest release, or repairs it. It returns the version whose
 // afakt runs afterwards.
@@ -59,15 +58,14 @@ func (u Updater) apply(ctx context.Context, release Release) (string, error) {
 		err = release.Install(ctx)
 	}
 
-	if err != nil {
-		return "", err
+	if err == nil {
+		// Each one moves without the other: a new afaktup may be what repairs afakt.
+		err = errors.Join(
+			move(ctx, release, u.Programs.Current, u.Programs.UseCurrent),
+			move(ctx, release, u.Programs.Updater, u.Programs.UseUpdater),
+		)
 	}
 
-	// Each one moves without the other: a new afaktup may be what repairs afakt.
-	err = errors.Join(
-		move(ctx, release, u.Programs.Current, u.Programs.UseCurrent),
-		move(ctx, release, u.Programs.Updater, u.Programs.UseUpdater),
-	)
 	if err != nil {
 		return "", err
 	}

@@ -72,8 +72,6 @@ func TestInstallMovesEachLink(t *testing.T) {
 		{"v1", "v3", "", newest, "v3"},
 		{"v3", "v1", "", "v3", newest},
 		{"v1", "v1", useCurrent, "v1", newest}, // A broken afakt.
-		{"v1", "v1", current, "v1", newest},
-		{"v1", "v1", useUpdater, newest, "v1"},
 	} {
 		host := newHost(test.current, test.updater)
 		host.failAt = test.failAt

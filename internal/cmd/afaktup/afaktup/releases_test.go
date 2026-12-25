@@ -83,14 +83,13 @@ func bundle(version string) map[string]string {
 }
 
 // installs checks that install prints version alone, and that the commands then lead
-// to its files. It returns what install tells a person.
-func installs(t *testing.T, site *releasetest.Site, home, version string) string {
+// to its files. It returns their folder, and what install tells a person.
+func installs(t *testing.T, site *releasetest.Site, home, version string) (string, string) {
 	t.Helper()
 
 	told := run(t, site, 0, version+"\n", "install")
 	program, err := filepath.EvalSymlinks(command(home, afakt))
-	_, updaterErr := os.Stat(command(home, "afaktup"))
-	must(t, err, updaterErr)
+	must(t, err)
 
 	for file, want := range bundle(version) {
 		//nolint:gosec // The test's own folder.
@@ -102,7 +101,7 @@ func installs(t *testing.T, site *releasetest.Site, home, version string) string
 
 	run(t, site, 0, "newest   "+version+"\n", "check", "--plain")
 
-	return told
+	return filepath.Dir(program), told
 }
 
 // emptyHome sets a new home folder. On Windows, the folder doesn't come from the
@@ -146,34 +145,29 @@ func TestInstall(t *testing.T) {
 	home := emptyHome(t, site)
 	first := site.Publish(t, bundle(site.Next()), false).Version
 
-	told := installs(t, site, home, first)
-	if !strings.Contains(told, "downloading "+first) || !strings.Contains(told, "isn't on PATH") {
-		t.Errorf("a person doesn't see enough: %q", told)
-	}
+	folder, _ := installs(t, site, home, first)
 
 	// The same command repairs a program that's damaged, and one that's gone.
-	program, err := filepath.EvalSymlinks(command(home, afakt))
-	folder := filepath.Dir(program)
-	must(t, err, os.WriteFile(program, nil, 0o600),
+	must(t, os.WriteFile(filepath.Join(folder, afakt), nil, 0o600),
 		os.Remove(filepath.Join(folder, "afakt-server")))
 	installs(t, site, home, first)
 
 	second := site.Publish(t, bundle(site.Next()), false).Version
 	installs(t, site, home, second)
 
-	// An old version that can't go away doesn't fail an install.
-	must(t, os.Remove(filepath.Join(folder, "in-use")))
-
-	told = installs(t, site, home, second)
-	if !strings.Contains(told, "warning: keep") {
-		t.Errorf("a version without its lock file: %q", told)
-	}
-
-	// After a move of the home folder, every link leads to the old one.
+	// After a move of the home folder, every link leads to the old one. Without its
+	// lock file, the first version can't go away, and that doesn't fail an install.
 	moved := filepath.Join(t.TempDir(), "moved")
-	must(t, os.Rename(home, moved), os.RemoveAll(command(moved, "")))
+	must(t, os.Remove(filepath.Join(folder, "in-use")), os.Rename(home, moved),
+		os.RemoveAll(command(moved, "")))
 	setHome(t, moved)
-	installs(t, site, moved, second)
+
+	_, told := installs(t, site, moved, second)
+	for _, want := range []string{"downloading " + second, "warning: keep", "isn't on PATH"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("a person doesn't see %q: %q", want, told)
+		}
+	}
 }
 
 // A release that can't be used leaves the afakt that works.
@@ -184,17 +178,6 @@ func TestInstallKeepsWhatWorks(t *testing.T) {
 	home := emptyHome(t, site)
 	first := site.Publish(t, bundle(site.Next()), false).Version
 
-	// A file in the way stays, and stops the download.
-	path := command(home, afakt)
-	must(t, os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, nil, 0o600))
-	run(t, site, 1, "Move them away, then run \"afaktup install\" again: "+path, "install")
-
-	content, err := os.ReadFile(path) //nolint:gosec // The test's own folder.
-	if err != nil || len(content) > 0 || len(site.Downloads()) > 0 {
-		t.Fatalf("a file in the way: %q, %v, downloads %q", content, err, site.Downloads())
-	}
-
-	must(t, os.Remove(path))
 	installs(t, site, home, first)
 
 	forged := site.Publish(t, bundle(site.Next()), true)

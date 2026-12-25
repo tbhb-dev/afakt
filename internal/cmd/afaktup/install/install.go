@@ -21,8 +21,7 @@ func NewCmdInstall(
 ) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "install", "Install the newest release of afakt, or repair it"
-	cmd.Long = "Install the newest release of afakt for the current user, or repair it.\n\n" +
-		"Prints the installed version.\n\n" +
+	cmd.Long = "Install or repair afakt for the current user, and print its version.\n\n" +
 		"Exit status: 0 when afakt is installed, 1 on failure, 2 after an interrupt."
 	cmd.Example = "  afaktup install"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
