@@ -6,17 +6,13 @@
 package vmprovider //nolint:testpackage // Write the private folder records.
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -435,56 +431,33 @@ func controlSocket(dir string) (*net.UnixListener, error) {
 	return listener, errors.Join(err)
 }
 
-// Safety: a run removes what a caller left that died during the fetch, if that
-// caller wanted nothing of its workload. A live caller's folder stays.
-func TestNextRunDiscardsAbandoned(t *testing.T) {
+// Safety: a run removes what a dead caller left, if that caller wanted nothing of
+// its workload. A live caller's folder stays.
+func TestRunDiscardsAbandoned(t *testing.T) {
 	t.Parallel()
 
-	reg := newFixtureRegistry(t)
-	provider := standInProvider(t, reg, "exit 1")
+	var refused workload.WorkloadSpec
 
-	var spec workload.WorkloadSpec
-
-	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "gone"}
-
-	if state := os.Getenv("AFAKT_TEST_STATE"); state != "" { // The caller that dies.
-		reg.Intercept = func(http.ResponseWriter, *http.Request, []byte) bool {
-			_, _ = fmt.Println("fetching")
-			time.Sleep(time.Minute)
-
-			return true
-		}
-		provider.State = state
-		remove := os.Getenv("AFAKT_TEST_REMOVE") == "true"
-		_, _ = provider.Run(t.Context(), spec, Client{Remove: remove})
-
-		return
-	}
+	refused.Egress = workload.EgressOpen // Its launch fails right after the cleanup.
 
 	for _, remove := range []bool{true, false} {
-		provider.State = t.TempDir()
-		//nolint:gosec // This test binary.
-		caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
-		caller.Env = append(os.Environ(),
-			"AFAKT_TEST_STATE="+provider.State, "AFAKT_TEST_REMOVE="+strconv.FormatBool(remove))
+		provider, end := localFolder(t)
+		dir := provider.Folder("one")
+		record, err := readBoot(dir)
+		record.Client = &Client{Remove: remove}
 
-		output, err := caller.StdoutPipe()
-		if err == nil {
-			err = caller.Start()
+		err = errors.Join(err, writeBoot(dir, record))
+		if err != nil {
+			t.Fatal(err)
 		}
 
-		if err != nil || !bufio.NewScanner(output).Scan() {
-			t.Fatal("no caller that fetches", err)
-		}
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // Beside a live one.
+		_, live := os.Stat(dir)
 
-		next := spec
-		next.Labels = map[string]string{idLabel: "next"}
-		_, _ = provider.Run(t.Context(), next, Client{Remove: true}) // Beside a live one.
-		_, live := os.Stat(provider.Folder("gone"))
-		_ = caller.Process.Kill()
-		_ = caller.Wait()
-		_, _ = provider.Run(t.Context(), next, Client{Remove: true}) // After its death.
-		_, dead := os.Stat(provider.Folder("gone"))
+		end()
+
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // After its death.
+		_, dead := os.Stat(dir)
 
 		if live != nil || errors.Is(dead, os.ErrNotExist) != remove {
 			t.Error(remove, live, dead)
