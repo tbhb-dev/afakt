@@ -122,6 +122,73 @@ type source struct {
 	goos    bool     // It reads runtime.GOOS.
 }
 
+// TestRulesModule finds a Go file in rules/go that some system doesn't build.
+// golangci-lint skips such a file there without a word.
+func TestRulesModule(t *testing.T) {
+	t.Parallel()
+
+	mod := os.Getenv("RULES_GO_MOD")
+	if mod == "" {
+		if os.Getenv("TEST_SRCDIR") != "" {
+			t.Fatal("RULES_GO_MOD is missing from the Bazel test environment")
+		}
+
+		t.Skip("run //test/systems:systems_test with Bazel for the rules module's sources")
+	}
+
+	module := os.DirFS(path.Join("../..", path.Dir(mod)))
+
+	for _, problem := range rulesUnlinted(t, module) {
+		t.Error(problem)
+	}
+}
+
+func rulesUnlinted(t *testing.T, module fs.FS) []string {
+	t.Helper()
+
+	packages, err := read(module)
+	if err != nil || len(packages) == 0 {
+		t.Fatalf("read no Go files, so the test's data is missing: %v", err)
+	}
+
+	var found []string
+
+	for _, files := range packages {
+		for _, file := range files {
+			found = append(found, missingTargets(module, file.name)...)
+		}
+	}
+
+	slices.Sort(found)
+
+	return found
+}
+
+// missingTargets names each system, with cgo or without it, that leaves a file out.
+func missingTargets(module fs.FS, name string) []string {
+	targets := []string{
+		"linux/amd64", "linux/arm64", "darwin/arm64", "windows/amd64",
+	}
+
+	var found []string
+
+	for _, target := range targets {
+		system, arch, _ := strings.Cut(target, "/")
+
+		for _, cgo := range []bool{false, true} {
+			match, err := builds(module, name, system, arch, cgo)
+			if err != nil || !match {
+				found = append(found, fmt.Sprintf(
+					"not linted on %s with cgo=%t: rules/go/%s. Take out its build constraint",
+					target, cgo, name,
+				))
+			}
+		}
+	}
+
+	return found
+}
+
 func TestFilesOfOneSystem(t *testing.T) {
 	t.Parallel()
 
@@ -273,14 +340,9 @@ func builders(repository fs.FS, name string, cgo bool) ([]string, error) {
 
 	for _, system := range systems {
 		for _, arch := range []string{"amd64", "arm64"} {
-			target := build.Default
-			target.GOOS, target.GOARCH, target.CgoEnabled = system, arch, cgo
-			target.JoinPath = path.Join
-			target.OpenFile = func(name string) (io.ReadCloser, error) { return repository.Open(name) }
-
-			match, err := target.MatchFile(path.Dir(name), path.Base(name))
+			match, err := builds(repository, name, system, arch, cgo)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // It names the file.
+				return nil, err
 			}
 
 			if match {
@@ -290,6 +352,18 @@ func builders(repository fs.FS, name string, cgo bool) ([]string, error) {
 	}
 
 	return slices.Compact(found), nil
+}
+
+// builds reports whether one system and architecture builds a file.
+func builds(repository fs.FS, name, system, arch string, cgo bool) (bool, error) {
+	target := build.Default
+	target.GOOS, target.GOARCH, target.CgoEnabled = system, arch, cgo
+	target.JoinPath = path.Join
+	target.OpenFile = func(name string) (io.ReadCloser, error) { return repository.Open(name) }
+
+	match, err := target.MatchFile(path.Dir(name), path.Base(name))
+
+	return match, err //nolint:wrapcheck // It names the file.
 }
 
 // namesUnix reports whether the file's build constraint names unix.
@@ -625,17 +699,21 @@ type planted struct {
 	want  string
 }
 
-func (mistake planted) check(t *testing.T, name string) {
-	t.Helper()
-
+func plant(files map[string]string) fstest.MapFS {
 	repository := fstest.MapFS{}
-	for file, text := range mistake.files {
+	for file, text := range files {
 		repository[file] = &fstest.MapFile{
 			Data: []byte(text), Mode: 0, ModTime: time.Time{}, Sys: nil,
 		}
 	}
 
-	packages, err := read(repository)
+	return repository
+}
+
+func (mistake planted) check(t *testing.T, name string) {
+	t.Helper()
+
+	packages, err := read(plant(mistake.files))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -678,18 +756,13 @@ func TestMistakes(t *testing.T) {
 func TestLeftOut(t *testing.T) {
 	t.Parallel()
 
-	repository := fstest.MapFS{}
-	for name, text := range map[string]string{
+	repository := plant(map[string]string{
 		oneTest:       "//go:build cgo\n\n" + shared,
 		"p/b_test.go": "//go:build cgo\n\n" + shared,
 		"p/c_test.go": "//go:build linux && cgo\n\n" + shared,
 		"p/BUILD.bazel": "go_test(srcs = [\"a_test.go\"]\n)\n" +
 			"go_test(srcs = [\"b_test.go\"], pure = \"off\",\n)\n",
-	} {
-		repository[name] = &fstest.MapFile{
-			Data: []byte(text), Mode: 0, ModTime: time.Time{}, Sys: nil,
-		}
-	}
+	})
 
 	packages, err := read(repository)
 	if err != nil {
@@ -698,6 +771,36 @@ func TestLeftOut(t *testing.T) {
 
 	if got := leftOut(t, repository, packages); !slices.Equal(got, []string{oneTest}) {
 		t.Errorf("%q left out, want %s", got, oneTest)
+	}
+}
+
+// TestRulesModuleMistakes plants files that golangci-lint would skip somewhere.
+func TestRulesModuleMistakes(t *testing.T) {
+	t.Parallel()
+
+	for name, mistake := range map[string]struct {
+		file, text, want string
+		targets          int // How many of the eight builds leave the file out.
+	}{
+		"a file that needs cgo":   {one, "//go:build cgo\n\n" + shared, "with cgo=false: rules/go/" + one, 4},
+		"a file that refuses cgo": {one, "//go:build !cgo\n\n" + shared, "with cgo=true: rules/go/" + one, 4},
+		"a file for Windows":      {"p/a_windows.go", shared, "rules/go/p/a_windows.go", 6},
+		"a file that is fine":     {one, shared, "", 0},
+	} {
+		found := rulesUnlinted(
+			t,
+			plant(map[string]string{mistake.file: mistake.text, "p/b.go": shared}),
+		)
+
+		for _, problem := range found {
+			if !strings.Contains(problem, mistake.want) {
+				t.Errorf("%s: found %q, want %q in it", name, problem, mistake.want)
+			}
+		}
+
+		if len(found) != mistake.targets {
+			t.Errorf("%s: %d findings, want %d: %q", name, len(found), mistake.targets, found)
+		}
 	}
 }
 

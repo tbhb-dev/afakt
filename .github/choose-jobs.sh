@@ -177,7 +177,10 @@ needs() {
   vendor)
     touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod
     ;;
-  gazelle) touches '*.go' '*.proto' '*BUILD' '*BUILD.bazel' '*.bzl' go.mod go.sum '*MODULE.bazel*' ;;
+  gazelle)
+    touches '*.go' '*.proto' '*BUILD' '*BUILD.bazel' '*.bzl' go.mod go.sum rules/go/go.mod \
+      rules/go/go.sum '*MODULE.bazel*'
+    ;;
   gazelle_js)
     touches '*.[cm][jt]s' '*.[jt]s' '*.[jt]sx' '*package.json' '*pnpm-lock.yaml' '*tsconfig*.json' \
       '*BUILD' '*BUILD.bazel' '*.bzl' '*MODULE.bazel*'

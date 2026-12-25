@@ -80,6 +80,19 @@ def _parse_exceptions(config_text: str) -> list[tuple[str, list[str]]]:
     return entries
 
 
+def _skipped(rel: Path) -> bool:
+    if (
+        "vendor" in rel.parts
+        or "testdata" in rel.parts
+        or rel.name.endswith("_test.go")
+    ):
+        return True
+    # Under rules/, only the Go module's own code counts, without its fixtures.
+    return rel.parts[0] == "rules" and (
+        rel.parts[1] != "go" or rel.parts[2] in {"tests", "e2e"}
+    )
+
+
 def _find_violations(root: Path, config_text: str) -> list[str]:
     deny = _parse_deny_rules(config_text)
     exceptions = {
@@ -88,11 +101,7 @@ def _find_violations(root: Path, config_text: str) -> list[str]:
     violations: list[str] = []
     for go_file in sorted(root.rglob("*.go")):
         rel = go_file.relative_to(root)
-        if (
-            "vendor" in rel.parts
-            or "testdata" in rel.parts
-            or rel.name.endswith("_test.go")
-        ):
+        if _skipped(rel):
             continue
         allowed = exceptions.get(rel.parent.as_posix(), set())
         for imp in sorted(_imports(go_file.read_text())):
@@ -165,6 +174,12 @@ def test_find_violations_checks_all_platforms_cgo_and_nolint(tmp_path: Path) -> 
         "internal/suppressed/a.go": (
             'package p\nimport "golang.org/x/crypto/ssh" // nolint:depguard // bypass\n'
         ),
+        "rules/go/private/p/a.go": (
+            'package p\nimport "crypto/aes" // nolint:depguard // bypass\n'
+        ),
+        "rules/go/tests/p/a.go": 'package p\nimport "crypto/aes"\n',
+        "rules/go/e2e/p/a.go": 'package p\nimport "crypto/aes"\n',
+        "rules/lint/p/a.go": 'package p\nimport "crypto/aes"\n',
         "internal/ok/allowed.go": 'package p\nimport "unsafe"\n',
         "internal/ok/not_exact.go": 'package p\nimport "crypto/aes/sub"\n',
         "internal/ok/clean.go": 'package p\nimport "fmt"\n',
@@ -182,6 +197,7 @@ def test_find_violations_checks_all_platforms_cgo_and_nolint(tmp_path: Path) -> 
         f"deploy/cgo.go: C: {REQUIRED_DESC}",
         f"images/mac_darwin.go: crypto/aes: {REQUIRED_DESC}",
         f"internal/suppressed/a.go: golang.org/x/crypto/ssh: {REQUIRED_DESC}",
+        f"rules/go/private/p/a.go: crypto/aes: {REQUIRED_DESC}",
     ]
 
 
