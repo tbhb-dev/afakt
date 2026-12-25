@@ -43,6 +43,8 @@ var (
 	errNetwork   = errors.New("set up the network")
 )
 
+var errImageTooOld = errors.New("the workload's image is too old for a terminal")
+
 // Config is what Start needs to know about a workload.
 type Config struct {
 	Host *shared.Host
@@ -193,10 +195,20 @@ func (g *Guest) start(ctx context.Context) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("container did not start: %w", networkError(err))
+		return fmt.Errorf("container did not start: %w", containerError(err))
 	}
 
 	return nil
+}
+
+// containerError replaces guest reasons that people shouldn't see raw.
+func containerError(err error) error {
+	answer, ok := errors.AsType[*guestconn.GuestError](err)
+	if ok && answer.Data.Reason == "streams_unsupported" {
+		return errImageTooOld
+	}
+
+	return networkError(err)
 }
 
 // networkError says in afakt's own words which part of the guest's network

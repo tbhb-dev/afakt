@@ -23,6 +23,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -128,7 +129,7 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 		ctx, filepath.Join(ready.Assets, "oci"), runtime.GOARCH, digest.Digest(sum),
 	)
 	if err == nil {
-		err = cmp.Or(checkImageConfig(image), image.CheckCommand(ready.Spec.Command))
+		err = cmp.Or(checkImageConfig(image), checkContainerCreate(image, ready.Spec))
 	}
 
 	if err != nil {
@@ -145,6 +146,37 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	}
 
 	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
+}
+
+var errTtyNeedsStdin = errors.New("a terminal requires input")
+
+func checkContainerCreate(image imagedisk.Image, spec workload.WorkloadSpec) error {
+	create, err := containerCreate(image, spec)
+	if err != nil {
+		return err
+	}
+
+	return imagedisk.CheckCreate(create) //nolint:wrapcheck // imagedisk says what failed.
+}
+
+// containerCreate builds the guest container.create request from image and spec.
+func containerCreate(
+	image imagedisk.Image, spec workload.WorkloadSpec,
+) (guestv1.ContainerCreateParams, error) {
+	if spec.Streams.Terminal != "" && !spec.Streams.Input {
+		return guestv1.ContainerCreateParams{}, errTtyNeedsStdin
+	}
+
+	params := image.Container(spec.Command)
+	params.Stdin = spec.Streams.Input
+
+	if spec.Streams.Terminal != "" {
+		params.Tty = true
+		env := []string{"TERM=" + spec.Streams.Terminal}
+		params.Env = &env
+	}
+
+	return params, nil
 }
 
 // checkImageConfig refuses image settings that the current guest can't apply,
