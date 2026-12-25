@@ -19,14 +19,14 @@ x-afakt-rules:
     reason: These runtimes execute JavaScript, and the [TypeScript standard](typescript.yaml) checks it with strict types.
     verification:
       - method: inspection
-        shows: The design for a new project cites this rule, and each new file with code for a browser, a Worker, or a web project's build ends in `.ts`, `.tsx`, or `.astro`, unless it only configures a tool.
+        shows: Each new file with code for a browser, a Worker, or a web project's build ends in `.ts`, `.tsx`, or `.astro`, unless it only configures a tool.
   language-choice-005:
     level: must
     rule: Write a backend service or shared Go library in Go.
     reason: Services and their shared packages share a toolchain, gates, and a module graph when they use the same language. See the [Go service standard](go/service.yaml).
     verification:
       - method: inspection
-        shows: The design for the service or library cites this rule, and its source files are all Go, apart from generated ones.
+        shows: The source files of the service or library are all Go, apart from generated ones.
   language-choice-006:
     level: must
     rule: Add afakt commands to the [Go command-line tool](go/cli.yaml).
@@ -40,7 +40,7 @@ x-afakt-rules:
     reason: Go has nothing as deep as Python's data and science libraries. See the [Python standard](python.yaml).
     verification:
       - method: inspection
-        shows: The design cites this rule and says which analysis, evaluation, or library the code is for, and its source files are Python.
+        shows: The job is data analysis or model evaluation, or it needs a library that only Python has, and each source file is Python.
   language-choice-008:
     level: must
     rule: State the Python-only library that justifies Python in the README of a tool chosen under `language-choice-007`.
@@ -61,7 +61,7 @@ x-afakt-rules:
     reason: Go is the repository's main language, and its gates already run in every pull request. See the [Go standard](go.yaml).
     verification:
       - method: inspection
-        shows: The design for the program cites this rule because no earlier one fits, and the source files are Go.
+        shows: No earlier rule fits the program, and its source files are Go.
   language-choice-011:
     level: must
     rule: Record a design and an approved decision before writing new code in a language other than the one the first matching rule picks.
