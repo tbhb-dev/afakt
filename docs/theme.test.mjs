@@ -104,11 +104,7 @@ try {
   assert.ok(await open(), "Space opens the explanation")
   await page.locator(".page-title-band h1").click()
   assert.ok(!(await open()), "Clicking elsewhere closes the explanation")
-  // The row shows the page's updated date before its status.
-  const time = page.locator(".page-attributes time")
-  assert.match(await time.getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/)
-  assert.ok((await time.textContent()).trim(), "The updated date has visible text")
-  assert.deepEqual(await page.locator(".page-attributes dt").allTextContents(), ["Updated", "Status"])
+  assert.equal(await page.locator(".page-attributes dt").last().textContent(), "Status")
   assert.equal(await nav.locator("[aria-current]").count(), 1)
   assert.equal(await items.last().getAttribute("aria-current"), "page")
   assert.equal(await items.last().locator("a").count(), 0)

@@ -76,6 +76,10 @@ sidebar_configs()
 SITE = glob(
     ["src/**"],
     exclude = ["src/content/docs/**/_sidebar.yaml"],
+) + glob(
+    # The jobs that publish the site write this file with page-dates.mjs.
+    ["page-dates.json"],
+    allow_empty = True,
 ) + [
     "astro.config.mjs",
     "package.json",
@@ -543,6 +547,26 @@ js_test(
         ":node_modules/yaml",
     ],
     entry_point = "marks.test.mjs",
+)
+
+js_test(
+    name = "page_dates_test",
+    size = "small",
+    data = ["page-dates.mjs"],
+    entry_point = "page-dates.test.mjs",
+)
+
+js_test(
+    name = "page_title_test",
+    size = "small",
+    data = [
+        "src/page-dates.ts",
+        ":node_modules/@afakt/starlight-theme",
+        ":node_modules/@astrojs/starlight",
+        ":node_modules/astro",
+        ":node_modules/vite",
+    ],
+    entry_point = "page-title.test.mjs",
 )
 
 js_test(
