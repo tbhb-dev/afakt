@@ -158,6 +158,7 @@ try {
     ["error: failure: server: listen on /tmp/example/s.sock: nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it", "socket-left-behind"],
     [`{"time":"2026-12-25T10:00:00Z","level":"WARN","msg":"secret recovery incomplete","error":"recover secrets: secret store unavailable"}`, "keychain-locked"],
     [`{"time":"2026-12-25T10:00:15Z","level":"ERROR","msg":"fault","fault":"server-folder-deleted","subject":"server.db.lock","state":"unresolved","since":"2026-12-25T10:00:15Z","tries":0,"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"database"}`, "server-folder-deleted"],
+    ["error: failure: check: the release list has expired (valid until 2026-12-24T12:00:00Z, computer clock 2026-12-25T18:00:00Z; check the clock or wait for a renewed list): expired metadata error: timestamp.json is expired", "release-list-expired"],
   ]) {
     await fill(line)
     assert.equal((await listed())[0], `/knowledge/engineering/faults/${name}/`, line)

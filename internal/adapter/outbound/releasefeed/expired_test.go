@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package releasefeed_test
+
+import (
+	"crypto"
+	"crypto/ed25519"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/sigstore/sigstore/pkg/signature"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+)
+
+// The five files of a list, in the order in which go-tuf checks them, and the
+// name that each has on the server and in the state directory.
+func files() []string { return []string{"root", "timestamp", "snapshot", "targets", "dev"} }
+
+// slow takes 10 seconds for each request. So in a bubble, the time after a
+// download isn't the time that the library compares with.
+type slow struct{ http.RoundTripper }
+
+func (s slow) RoundTrip(request *http.Request) (*http.Response, error) {
+	time.Sleep(10 * time.Second)
+
+	return s.RoundTripper.RoundTrip(request) //nolint:wrapcheck // As a transport does.
+}
+
+// epoch is when each bubble of synctest starts.
+func epoch() time.Time { return time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC) }
+
+// served is where the server has the file of role.
+func (f *fixture) served(role string) string {
+	f.t.Helper()
+
+	if role == "root" {
+		return f.rootFile
+	}
+
+	if role != "timestamp" {
+		role = "*." + role
+	}
+
+	names, err := filepath.Glob(filepath.Join(f.dir, "metadata", role+".json"))
+	if err != nil || len(names) != 1 {
+		f.t.Fatal("want one file of", role, names, err)
+
+		return ""
+	}
+
+	return names[0]
+}
+
+// resign changes a published file, and signs it again with key.
+func resign[T metadata.Roles](t *testing.T, path string, key ed25519.PrivateKey, change func(*T)) {
+	t.Helper()
+
+	file, err := new(metadata.Metadata[T]).FromFile(path)
+	if err != nil || file == nil {
+		t.Fatal("no file:", err)
+
+		return
+	}
+
+	change(&file.Signed)
+	file.ClearSignatures()
+
+	signer, err := signature.LoadSigner(key, crypto.Hash(0))
+	check(t, err)
+	_, err = file.Sign(signer)
+	check(t, errors.Join(err, file.ToFile(path, false)))
+}
+
+// expire signs the list again, with the files of expired out of date before
+// epoch, and each file with a date of its own.
+func (f *fixture) expire(expired []bool) []time.Time {
+	f.t.Helper()
+
+	until := make([]time.Time, len(expired))
+	for index, old := range expired {
+		until[index] = epoch().Add(time.Duration(index+1) * 24 * time.Hour)
+		if old {
+			until[index] = epoch().Add(-time.Duration(index+1) * time.Hour)
+		}
+	}
+
+	resign(f.t, f.served("root"), f.rootKey, func(s *metadata.RootType) { s.Expires = until[0] })
+	f.root = f.read(f.rootFile)
+	resign(f.t, f.served("timestamp"), f.key,
+		func(s *metadata.TimestampType) { s.Expires = until[1] })
+	resign(f.t, f.served("snapshot"), f.key,
+		func(s *metadata.SnapshotType) { s.Expires = until[2] })
+	resign(f.t, f.served("targets"), f.key, func(s *metadata.TargetsType) { s.Expires = until[3] })
+	resign(f.t, f.served("dev"), f.key, func(s *metadata.TargetsType) { s.Expires = until[4] })
+
+	return until
+}
+
+// cache gives the host a state directory, empty or with the server's files, as
+// it has them when they have expired since it downloaded them.
+func (f *fixture) cache(cached bool) {
+	f.t.Helper()
+
+	f.state = f.t.TempDir()
+
+	for _, role := range files() {
+		if cached {
+			path := filepath.Join(f.state, role+".json")
+			check(f.t, os.WriteFile(path, f.read(f.served(role)), 0o600))
+		}
+	}
+}
+
+// late reads version, or the newest release, at epoch.
+func (f *fixture) late(version string) (releaselist.Release, error) {
+	f.t.Helper()
+
+	var (
+		got releaselist.Release
+		err error
+	)
+
+	synctest.Test(f.t, func(t *testing.T) {
+		client := &http.Client{Transport: slow{http.NewFileTransport(http.Dir(f.dir))}}
+
+		reader, newErr := releasefeed.New(f.state, f.address, f.root, client)
+		check(t, newErr)
+
+		if version == "" {
+			got, err = reader.Newest(t.Context())
+		} else {
+			got, err = reader.Find(t.Context(), version)
+		}
+	})
+
+	return got, err
+}
+
+// message is the whole error for a list with these expired files.
+func message(expired []bool, until []time.Time) string {
+	first := slices.Index(expired, true)
+	library := []string{
+		"final root.json", "timestamp.json", "snapshot.json", "new targets", "new dev",
+	}
+	valid := ""
+
+	if first < 3 {
+		valid = "valid until " + until[first].Format(time.RFC3339) + ", "
+	}
+
+	return "the release list has expired (" + valid + "computer clock 2000-01-01T00:00:00Z; " +
+		"check the clock or wait for a renewed list): expired metadata error: " +
+		library[first] + " is expired"
+}
+
+type failer interface {
+	Helper()
+	Fatalf(format string, args ...any)
+}
+
+// refused reads a list with these expired files, and checks what comes back.
+func (f *fixture) refused(t failer, expired []bool, version string, cached bool) {
+	t.Helper()
+
+	until := f.expire(expired)
+	f.cache(cached)
+	got, err := f.late(version)
+
+	if !slices.Contains(expired, true) {
+		if err != nil || got.Sequence != 1 {
+			t.Fatalf("got release %d and %v from a current list", got.Sequence, err)
+		}
+
+		return
+	}
+
+	var library *metadata.ErrExpiredMetadata
+
+	if got.Sequence != 0 || !errors.Is(err, releasefeed.ErrExpired) || !errors.As(err, &library) ||
+		err.Error() != message(expired, until) {
+		t.Fatalf("got release %d and %q, want %q",
+			got.Sequence, err, message(expired, until))
+	}
+}
+
+func TestReaderShowsBothTimesOfAnExpiredList(t *testing.T) {
+	t.Parallel()
+
+	list := newFixture(t, time.Now())
+	list.publish(1, time.Now())
+
+	for index := range files() {
+		alone := make([]bool, len(files()))
+		alone[index] = true
+
+		for _, version := range []string{"", "v1"} {
+			list.refused(t, alone, version, false)
+			list.refused(t, alone, version, true)
+		}
+	}
+
+	rapid.Check(t, func(run *rapid.T) {
+		list.refused(run,
+			rapid.SliceOfN(rapid.Bool(), len(files()), len(files())).Draw(run, "expired"),
+			rapid.SampledFrom([]string{"", "v1"}).Draw(run, "version"),
+			rapid.Bool().Draw(run, "cached"))
+	})
+}
+
+// forge gives a file another date, and keeps its old signature.
+func (f *fixture) forge(path string) {
+	f.t.Helper()
+
+	date := regexp.MustCompile(`"expires":"[^"]*"`)
+	forged := date.ReplaceAll(f.read(path), []byte(`"expires":"1999-02-03T04:05:06Z"`))
+	check(f.t, os.WriteFile(path, forged, 0o600))
+}
+
+func TestReaderShowsNoDateThatNobodySigned(t *testing.T) {
+	t.Parallel()
+
+	list := newFixture(t, time.Now())
+	list.publish(1, time.Now())
+
+	for first, role := range files()[:3] {
+		expired := make([]bool, len(files()))
+		for index := first; index < len(expired); index++ {
+			expired[index] = true
+		}
+
+		// The host's own copy is wrong, and the server's is right.
+		until := list.expire(expired)
+		list.cache(true)
+		list.forge(filepath.Join(list.state, role+".json"))
+
+		_, err := list.late("")
+		if err == nil || err.Error() != message(expired, until) {
+			t.Fatalf("cached %s: got %v", role, err)
+		}
+
+		// The server's is wrong.
+		list.cache(false)
+		list.forge(list.served(role))
+		list.root = list.read(list.rootFile)
+
+		_, err = list.late("")
+		if !errors.Is(err, releasefeed.ErrInvalid) || strings.Contains(err.Error(), "1999-02-03") {
+			t.Fatalf("served %s: got %v", role, err)
+		}
+	}
+}
