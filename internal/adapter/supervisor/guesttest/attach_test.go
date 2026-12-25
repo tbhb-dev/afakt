@@ -308,6 +308,8 @@ func TestAttachInputSecret(t *testing.T) {
 
 		_, writeErr := stream.Write([]byte(marker))
 		_, copyErr := stream.Copy(io.Discard, io.Discard)
+
+		<-box.guest.Ended()
 		all := fmt.Sprint(logs.String(), writeErr, copyErr, box.guest.Err())
 
 		if (writeErr == nil && copyErr == nil) || strings.Contains(all, marker) {

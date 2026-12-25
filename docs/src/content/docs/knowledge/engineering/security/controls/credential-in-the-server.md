@@ -78,7 +78,7 @@ x-afakt-requirements:
 
 ## How it works
 
-Programs in a workload with an LLM profile have the word `placeholder` as their credential. Where a request has `Authorization: Bearer placeholder`, the server puts the credential there. A Codex request gets the ID of the ChatGPT account too. Otherwise, it only changes the host name and the lines about the program's own connection.
+Programs in a workload with an LLM profile have the word `placeholder` as their credential. Where a request has `Authorization: Bearer placeholder`, the server puts the credential there. For Codex, such a request gets the ID of the ChatGPT account too. Otherwise, it only changes the host name and the lines about the program's own connection.
 
 Each request goes to the one host of the profile's provider, whatever it says: `api.anthropic.com` for Claude Code, and `chatgpt.com` for Codex. Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
 
@@ -98,7 +98,7 @@ Each request goes to the one host of the profile's provider, whatever it says: `
 
 - The server doesn't search the provider's answers. If one quoted the credential, the workload would see it ([A7](../assumptions/provider-keeps-the-credential.md)).
 - The credential works for whatever the provider lets it do, because the server passes on every request. With Codex, that's whatever ChatGPT accepts from this sign-in.
-- A request with another credential also goes to the provider, unchanged ([R8](../threats/data-sent-to-the-model-provider.md)).
+- A request with another credential also goes to the provider, unchanged ([R8](../threats/data-sent-out-by-a-guest.md)).
 
 ## Source files
 

@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A vendor's program hangs
-description: The vendor's program doesn't end, during the check of a new secret or in the person's terminal.
+description: The vendor's program doesn't end, during the check of a new secret, the renewal of a sign-in, or in the person's terminal.
 x-afakt-id: 01mamwtq4sfejagyw3t637vmmw
 x-afakt-fault-status: draft
 generated:
@@ -21,6 +21,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/secrets/secrets_test.go#TestCheckTimeLimit"
     shows: stand-in
+  - test: "internal/app/secrets/secrets_test.go#TestRefreshTimeLimit"
+    shows: stand-in
+  - test: "internal/adapter/outbound/secretprovider/agylogin/refresh_test.go#TestRefreshEnds"
+    shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRunCancellation"
     shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRunStopped"
@@ -36,7 +40,9 @@ x-afakt-relations:
   can-cause: [terminal-left-changed.md]
 x-afakt-code:
   - file: internal/app/secrets/secrets.go
-    names: [Check, Prepare, checkLimit, guarded]
+    names: [Check, Prepare, Refresh, checkLimit, refreshLimit, guarded]
+  - file: internal/adapter/outbound/secretprovider/agylogin/agylogin.go
+    names: [Refresh, readTime]
   - file: internal/adapter/outbound/vendortool/tool.go
     names: [Output]
   - file: internal/adapter/outbound/terminaltool/run.go
@@ -59,11 +65,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-afakt runs `claude` to check a new token. It can wait for a network that never answers, or stop reacting for a reason of its own. The planned sign-in in the person's terminal has the same problem.
+afakt runs `claude` to check a new token, and `agy` to renew a sign-in, which nothing asks for yet. Such a program can wait for a network that never answers, or stop reacting for a reason of its own. The planned sign-in in the person's terminal has the same problem.
 
 ## Effect
 
-Nobody can add a secret while the program hangs. Secrets that are there still work. Severity is 2, because a person has to try again.
+Nobody can add a secret while the program hangs. Secrets that are there still work. A hung `agy` delays a renewal. Severity is 2, because a person has to try again.
 
 ## Cause
 
@@ -77,13 +83,15 @@ None. afakt doesn't change how `claude` talks to the provider, so the time limit
 
 ## Detection
 
-The error is `timeout`, with `this took too long`, after 2 minutes. Until then, nothing says what the server waits for. In the terminal, afakt doesn't notice.
+The error is `timeout`, with `this took too long`, after 2 minutes. A renewal ends after at most 45 seconds. A hung `agy` that didn't write a new sign-in gives `tool-failed: agy didn't renew the sign-in`. Until then, nothing says what the server waits for. In the terminal, afakt doesn't notice.
 
 ## Handling
 
 ### What afakt does
 
-After 2 minutes, or when the client leaves, the server kills the program together with its process group, and deletes its folder. The name of the secret is still free. A process that the program started in a session of its own goes on running. The next check doesn't wait for one that hangs.
+During a renewal, the server ends `agy` and its process group 2 seconds before the 45 seconds are over. Then it reads the file, so a new sign-in that `agy` wrote before it hung isn't lost. With the real `agy` 1.6.4 on Linux, and a stand-in for Google that never answered anything after the new token, the renewal succeeded.
+
+After 2 minutes of a check, or when the client leaves, the server kills the program together with its process group, and deletes its folder. The name of the secret is still free. A process that the program started in a session of its own goes on running. The next check doesn't wait for one that hangs.
 
 In the terminal, there's no limit, because a sign-in takes as long as the person needs. If afakt gets a termination signal, it asks the program to end, and kills it after 5 seconds.
 

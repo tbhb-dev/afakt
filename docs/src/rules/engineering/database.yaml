@@ -201,11 +201,14 @@ x-afakt-rules:
         shows: The code deletes a row that nobody needs, no state or column marks one as deleted, and an end state that a row stays in has its own column, such as `revoked_at`.
   database-029:
     level: must
-    rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
-    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. It doesn't check the numbers, so a gap or a repeated number gives later files the wrong version. It never runs a down file.
+    rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. While nobody has data to keep, a schema change edits the existing migration instead of adding a new file. Because the store compares only version numbers in `schema_migrations`, an old database stays at the same version and fails at a later query, so its owner has to delete it and start again.
+    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. A gap or a repeated number would give later files the wrong version. The server doesn't check the numbers or the contents, so nobody learns from it that an old database lacks an edit. It never runs a down file.
     verification:
+      - method: test
+        program: //internal/adapter/outbound/store/postgres:postgres_test
+        shows: The first file has the number 1, and each later file has the next number.
       - method: inspection
-        shows: The name of a new migration is the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, and no `.down.sql` file comes with it.
+        shows: A change to an existing table or constraint edits the migration that created it while nobody has data to keep, and the name of a new migration is the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, with no `.down.sql` file beside it.
   database-030:
     level: should
     rule: Keep each migration file to one change, such as one new table with its constraints and indexes.
@@ -216,7 +219,7 @@ x-afakt-rules:
   database-034:
     level: must
     rule: Keep the owner role's `lock_timeout` of 10 seconds or less in every migration.
-    reason: A migration waiting on a lock queues every later query on that table, so it must give up fast and retry.
+    reason: While a migration waits for a lock on a table, later queries that conflict with it wait too, so it must give up fast. The next start of the server tries it again.
     verification:
       - method: inspection
         shows: No migration contains `lock_timeout`, and provisioning gives the owner role a limit above zero and of at most 10 seconds.
@@ -229,12 +232,12 @@ x-afakt-rules:
         shows: A file whose `UPDATE` or `DELETE` touches existing rows has no `CREATE`, `ALTER`, or `DROP` beside it.
   database-038:
     level: must
-    rule: Keep a test that applies every migration to an empty database and then checks that the database is at the latest version and not dirty.
+    rule: Keep a test that applies every migration to an empty database and then checks that the database is at the latest version.
     reason: Each migration runs in order in the test before a deploy applies it.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
-        shows: After the store opens an empty database on the Postgres of the CI step `Run store contracts on Postgres 18`, it has the number of the last `.up.sql` file and isn't dirty, but without `AFAKT_TEST_POSTGRES` the test skips and still passes.
+        shows: After the store opens an empty database on the Postgres of the CI step `Run store contracts on Postgres 18`, it has the number of the last `.up.sql` file, but without `AFAKT_TEST_POSTGRES` the parts that need a database skip and the test still passes.
   database-039:
     level: must
     rule: Run the migration test on the Postgres major version that production runs, connected as a role without superuser.

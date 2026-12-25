@@ -368,7 +368,8 @@ The connection to the model is there:
 
 - **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
 - **`modelDialer` decides.** This code in `internal/bootstrap/workload` accepts only this name on port 443, in this one spelling. It refuses everything else without a lookup, and the guest gets the same refusal each time. The reason is only in the log on the host.
-- **The log `ID.model.log` has a line for each connection and each refusal,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
+- **The log `ID.model.log` has a line for each connection to the model and each refusal of another kind,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
+- **Refusals by an address rule or an internal name go to the supervisor's log,** with or without an LLM profile, and aren't repeated in `ID.model.log`. The first refusal of each target under a rule writes a warning line (`WARN refused a connection of the guest name=... port=... protocol=tcp rule="..." reason="..."`, prefixed with the timestamp) before returning the refusal to the guest. Each rule records at most 1,000 different targets. On target 1,001, it writes one line saying that the rule's list is full, and then nothing more for that rule. `afakt workload view --local ID` prints the log's full path in `Log` (and `log` in JSON). `delete` and `run --rm` remove this file.
 
 ## Open questions
 

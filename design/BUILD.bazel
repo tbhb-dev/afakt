@@ -7,10 +7,12 @@ load("//design:project.bzl", "site_files")
 # gazelle:js_validate_import_statements error
 # gazelle:js_test_files {dirname}_tests **/*.{test,stories}.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
+# gazelle:exclude agent-use
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
@@ -140,22 +142,27 @@ js_test(
     entry_point = "raw-values.mjs",
 )
 
-js_test(
+# The same check for //design/agent-use. rules_js refuses a plain file from
+# another package as an entry point.
+js_library(
+    name = "raw_values_check",
+    srcs = ["raw-values.mjs"],
+    visibility = ["//design/agent-use:__pkg__"],
+)
+
+js_library(
+    name = "raw_values_fixtures",
+    srcs = ["raw-values.fixtures.mjs"],
+    visibility = ["//design/agent-use:__pkg__"],
+)
+
+playwright_js_test(
     name = "browser_test",
-    size = "large",
-    chdir = "design",
     data = [
         ":node_modules/playwright",
         ":node_modules/vite",
         ":storybook",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "browser.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
     shard_count = 4,
 )

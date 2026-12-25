@@ -55,6 +55,13 @@ type Link struct {
 	At     Span
 }
 
+// Citation records a rule ID and its source location. Key is set for YAML fields.
+type Citation struct {
+	ID  string
+	At  Span
+	Key string
+}
+
 // Kind describes the schema metadata for a page type.
 type Kind struct{ StatusKey string }
 
@@ -68,6 +75,7 @@ type Page struct {
 	Headings   []Heading
 	Outline    Outline
 	Links      []Link
+	Citations  []Citation
 	Unreadable string
 }
 

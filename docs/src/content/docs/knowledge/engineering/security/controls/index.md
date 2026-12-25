@@ -12,7 +12,7 @@ updated: "2026-12-25"
 
 # afakt security controls
 
-`afakt workload --local` applies each of these controls on a Mac. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
+`afakt workload --local` applies these controls on a Mac. Two of them, [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
 
 - **Satisfies** links to the [host guarantees](../guarantees/).
 - **Mitigates** links to the [threats](../threats/).
@@ -23,14 +23,14 @@ updated: "2026-12-25"
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C1](one-machine-per-workload.md) | One virtual machine for each workload | [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
-| [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-network.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
+| [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
 | [C3](separate-disks.md) | Separate disks for each guest | [G3](../guarantees/guest-disks-not-mounted.md), [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
 
 ## Guest connection
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C4](one-kind-of-guest-request.md) | One kind of request from the guest | [G1](../guarantees/no-network.md) | [R1](../threats/host-process-takeover.md), [R8](../threats/data-sent-to-the-model-provider.md) | Yes |
+| [C4](one-kind-of-guest-request.md) | One kind of request from the guest | [G1](../guarantees/no-private-networks.md) | [R1](../threats/host-process-takeover.md) | Yes |
 | [C5](one-connection-per-boot.md) | One connection for each boot | None | [R1](../threats/host-process-takeover.md) | Yes |
 | [C6](guest-message-limits.md) | Limits on guest messages | None | [R1](../threats/host-process-takeover.md) | In part |
 
@@ -47,6 +47,8 @@ updated: "2026-12-25"
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C10](image-digests.md) | Digests on each image | None | [R4](../threats/unpublished-image.md) | In part |
+| [C15](private-image-signature.md) | Signature on the private image | None | [R4](../threats/unpublished-image.md) | Yes |
+| [C16](packages-token-stays-with-github.md) | Packages token goes only to GitHub | None | [R11](../threats/packages-token-misuse.md) | Yes |
 
 ## Limits
 
@@ -62,6 +64,12 @@ These apply to workloads with an LLM profile.
 | --- | --- | --- | --- | --- |
 | [C12](credential-in-the-server.md) | Credential stays in the server | [G2](../guarantees/no-credentials.md) | [R9](../threats/model-credential-misuse.md) | Yes |
 | [C13](private-model-socket.md) | Private socket for model requests | None | [R9](../threats/model-credential-misuse.md) | Yes |
+
+## Network
+
+| ID | Control | Satisfies | Mitigates | Tested |
+| --- | --- | --- | --- | --- |
+| [C14](public-addresses-only.md) | Public addresses only | [G1](../guarantees/no-private-networks.md) | [R10](../threats/attacks-on-other-computers.md) | Yes |
 
 ## Inside the guest
 

@@ -82,6 +82,7 @@ func TestAgyReachesGoogle(t *testing.T) {
 
 	recorded, err := os.ReadFile("testdata/agy.http")
 	requireOK(t, err)
+	request := strings.ReplaceAll(strings.TrimSuffix(string(recorded), "\n"), "\n", "\r\n")
 
 	seen, replies := make(chan string, 1), make(chan string, 1)
 	dial, roots := recordAgy(t, seen, replies)
@@ -90,7 +91,7 @@ func TestAgyReachesGoogle(t *testing.T) {
 		"Content-Length: 19\r\n\r\n{\"email\":\"u@e.dev\"}"
 
 	for _, item := range []struct{ req, host, reply string }{
-		{string(recorded), agyAPIHost, "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\ntheirs"},
+		{request, agyAPIHost, "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\ntheirs"},
 		{"GET /oauth2/v2/userinfo?alt=json" + agyHead + "\r\n", agyInfoHost, infoReply},
 	} {
 		replies <- item.reply

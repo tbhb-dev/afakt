@@ -1,0 +1,33 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import "../terms/terms.css"
+import { allApproved, termSlug } from "../terms/drafts"
+import type { Term } from "../terms/model"
+import TermEntry from "./TermEntry.astro"
+
+export interface DraftItem {
+  term: Term
+  updated?: string
+  // Rendered content component returned by render(entry) from astro:content.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  Content: any
+}
+interface Props {
+  items: DraftItem[]
+}
+const { items } = Astro.props
+---
+<div class="term-drafts" data-pagefind-ignore>
+  {items.length === 0 ? <p>{allApproved}</p> : items.map(({ term, updated, Content }) => {
+    const slug = termSlug(term)
+    return (
+      <article data-term-draft={slug}>
+        <h2 id={slug}><a href={term.href}>{term.data.title}</a></h2>
+        {updated && <p class="term-note">Last changed <time datetime={updated}>{updated}</time></p>}
+        <TermEntry {term} prefix={`${slug}--`}><Content /></TermEntry>
+      </article>
+    )
+  })}
+</div>

@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: Something interrupts a database update
-description: A step of an update of the database's tables fails, and the server refuses to start after that. If something ends an update partway, the next start repeats it.
+description: A step of an update of the database's tables fails, or something ends the update partway. The database undoes the whole update, and the next start tries it again.
 x-afakt-id: 01mafp26g2eapaf555azdtd3j5
 x-afakt-fault-status: draft
 generated:
@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestMigrations"
@@ -25,13 +25,15 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrations"
     shows: real-service
+  - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrationLockTimeout"
+    shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestConcurrentOpen"
     shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [Migrate, apply, Dirty, ErrMigration]
+    names: [Migrate, apply, ErrMigration]
   - file: internal/adapter/outbound/store/sqlite/store.go
     names: [Open]
   - file: internal/adapter/outbound/store/postgres/store.go
@@ -42,26 +44,25 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
 
-At each start, the server brings its database's tables up to date in numbered steps. The steps share one transaction. If something ends the server partway, the database undoes them, and the next start works. If a step itself fails, the database keeps a mark that says so.
+At each start, the server brings its database's tables up to date in numbered steps. The steps of one start share one transaction. If one of them fails, or something ends the server partway, the database undoes them all. The next start tries again.
 
 ## Effect
 
-The server refuses to start while the mark is there, even after someone fixes the cause. Severity is 3 because a person has to repair the database.
+The server doesn't start until the cause is gone. A failed start leaves the database unchanged. Severity is 2 because the server's work stops until a person acts, but nobody loses data.
 
 ## Cause
 
-The database refuses a step, for example because a table or an index with that name is already there. That's reproduced with SQLite and PostgreSQL. How often it happens is a guess.
+- **The database refuses a step.** For example, another program holds a lock on a table for longer than the role's `lock_timeout`, or a table or an index with that name is already there. The real server reproduced the lock with PostgreSQL 18 at `50bab31a4`. The tests reproduce the name with SQLite and PostgreSQL.
+- **The server's end.** The test ends the real server with `SIGKILL` at 12 or more moments of its first start on SQLite, and each next start works.
+- **A failed write, as on a full disk.** Tried only on SQLite with a limit on the size of `server.db`, and not with a full disk. The start failed, and the next one worked without the limit.
 
-On SQLite, these don't leave a mark:
-
-- **The server's end.** The test ends the real server with `SIGKILL` at 12 moments of its first start, and each next start works.
-- **A failed write, as on a full disk.** Tried only with a limit on the size of `server.db`, and not with a full disk. The start failed, and the next one worked without the limit.
+How often any of them happens is a guess.
 
 ## Prevention
 
-If a step fails, the database undoes that step. The steps before it stay.
+A step can still fail. The shared transaction keeps it from leaving anything behind.
 
 Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
@@ -69,17 +70,17 @@ Both stores have tests for a failed migration, concurrent first starts, and the 
 
 ## Detection
 
-The start fails at once. The error has `migrate database`, the name of the step's file, and the database's own reason, such as `SQL logic error` with the name of a table that already exists. Each later start says `Dirty database version` with the version number, and how to correct the mark.
+The start fails. The error has the name of the step's file and the database's own reason, such as `0012_allow_profile_load_audit.up.sql: ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)`. Each later start gives the same error until the cause is gone.
 
 ## Handling
 
 ### What afakt does
 
-The server exits. afakt has no command that repairs the database.
+The server exits. The next start tries the whole update again, and works once the cause is gone. In the Docker deployment, Docker starts the server again, so nobody has to.
 
 ### What to do
 
-If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. After a `--try` with the version that failed, `server.db.previous` beside the database is a copy from before the update, without what the server stored after the try. [Go back to it](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), but with a version that doesn't fail. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand, as the error says.
+Remove the cause that the error names, such as a full disk or a program that holds a lock, and start the server again. You don't have to repair the database. If only the new version's own step fails, you can start the earlier version instead, which still works with the database. If the error says that a table already exists or is missing, check whether the database [belongs to another program](wrong-database.md).
 
 ### Not built yet
 

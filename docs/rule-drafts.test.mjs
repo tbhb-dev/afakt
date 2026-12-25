@@ -57,6 +57,9 @@ assert.deepEqual(brief([{ ...go(), ...py }, go()]).map(([id, kind]) => [id, kind
 assert.equal(entries([{ ...go(), ...py }, go()])[1].topic, "engineering/python")
 const retired = brief([go({ "go-001": rule, "go-002": rule }), go(undefined, { "x-afakt-retired-rules": ["go-002"] })])
 assert.deepEqual(retired.map(([id, kind]) => [id, kind]), [["engineering/go", "changed"], ["go-002", "removed"]])
+const retiredTopic = (own = {}) => stringify({ title: "Go", ...own })
+const wholeTopicStates = [go(), { "engineering/go.yaml": retiredTopic({ "x-afakt-rules-status": "retired", "x-afakt-retired-rules": ["go-001"] }) }]
+assert.deepEqual(brief(wholeTopicStates).map(([id, kind]) => [id, kind]), [["engineering/go", "changed"], ["go-001", "removed"]])
 
 // A rule that moves to the other area hasn't changed, and one that changed and changed back hasn't either.
 const before = { ...go({ "go-001": rule, "go-002": rule }), "design/x.yaml": topic({}) }
@@ -126,7 +129,7 @@ async function render(confirmed) {
     const { default: RuleDrafts } = await server.ssrLoadModule("/src/components/RuleDrafts.astro")
     const content = siteDrafts()
     const html = await (await AstroContainer.create()).renderToString(RuleDrafts, { props: content })
-    return { diffList, drafts, count: content.count, html, markdown: await draftsMarkdown(content).text() }
+    return { diffList, drafts, draftsMarkdown, count: content.count, html, markdown: await draftsMarkdown(content).text() }
   } finally {
     await server.close()
   }
@@ -143,7 +146,7 @@ const end = commit("docs(rules): add and remove (#12)", { "go-001": go1End, "go-
 // Where the site's links resolve from.
 process.chdir(root)
 
-const { diffList, drafts, count, html, markdown } = await render({ all: start, except: {} })
+const { diffList, drafts, draftsMarkdown, count, html, markdown } = await render({ all: start, except: {} })
 assert.equal(count, 4)
 
 // Plain labels for every topic field; unknown fields and relation keys keep their own names.
@@ -183,6 +186,7 @@ for (const [text, on] of [[html, "html"], [markdown, "markdown"]]) {
 assert.match(html, /\(1\) Explained by <a href="\/guide\/">Guide<\/a>[\s\S]*\(2\) See also <a href="\/knowledge\/engineering\/rules\/other\/">Other topic<\/a>/)
 assert.match(markdown, /\(1\) Explained by \[Guide\]\(\/guide\/index\.md\)[\s\S]*\(2\) See also \[Other topic\]\(\/knowledge\/engineering\/rules\/other\/index\.md\)/)
 assert.match(html, /<a href="\/guide\/">the guide<\/a>/)
+assert.match(html, /<dt[^>]*>Verified by<\/dt>[\s\S]*?<strong[^>]*>Before<\/strong>[\s\S]*?<li[^>]*>\(1\) Review<br[^>]*>Shown\.<\/li>[\s\S]*?<strong[^>]*>Now<\/strong>[\s\S]*?<li[^>]*>\(2\) Review<br[^>]*>Edited\.<\/li>/)
 assert.match(markdown, /\[the guide\]\(\/guide\/index\.md\)/)
 assert.match(markdown, /### \[go-001\]\(\/knowledge\/engineering\/rules\/go\/index\.md#go-001\)\n\nChanged · [\d-]+ · \[#11\]\([^)]+\)\n\n\*\*Rule\*\*\n\n- Before:\n  - Do it\.\n- Now:\n  - Do it well\./)
 assert.match(markdown, /\*\*Verified by\*\*\n\n1 other is the same\. The numbers in parentheses give each item's place in its list\.\n\n- Before:\n  - \(1\) Review — Shown\.\n- Now:\n  - \(2\) Review — Edited\./)
@@ -197,3 +201,27 @@ assert.match(confirmed.markdown, /go-002[\s\S]*go-003|go-003[\s\S]*go-002/)
 const none = await render({ all: end, except: {} })
 assert.match(none.html, /No rule has changed/)
 assert.doesNotMatch(none.html, /doesn't know|doesn&#39;t know/)
+
+// Retiring an entire topic leaves the topic change and removed ID visible until confirmed, without linking the removed ID or listing it as a draft.
+const otherDraft = { "engineering/other.yaml": topic({ "other-001": rule }, { title: "Other topic", "x-afakt-rules-status": "draft" }) }
+const wholeTopicStart = { ...go(), ...otherDraft }
+const wholeTopicEnd = {
+  "engineering/go.yaml": retiredTopic({ "x-afakt-rules-status": "retired", "x-afakt-retired-rules": ["go-001"] }),
+  ...otherDraft,
+}
+const wholeTopicOut = output([wholeTopicStart, wholeTopicEnd], "{}", { all: 0 })
+const wholeTopicView = drafts(wholeTopicOut, wholeTopicEnd, "{}")
+assert.equal(wholeTopicView.count, 2)
+assert.deepEqual(wholeTopicView.unapproved.map(({ title }) => title), ["Other topic"])
+const wholeTopicEntries = wholeTopicView.topics[0].entries
+assert.deepEqual(wholeTopicEntries.map(({ id, badge, href }) => [id, badge, href]), [
+  ["engineering/go", "Changed", "/knowledge/engineering/rules/go/"],
+  ["go-001", "Removed", undefined],
+])
+const wholeTopicMd = await draftsMarkdown(wholeTopicView).text()
+assert.match(wholeTopicMd, /^### go-001$/m)
+assert.doesNotMatch(wholeTopicMd, /^### \[go-001\]/m)
+assert.match(wholeTopicMd, /## Draft topics[\s\S]*Other topic/)
+assert.doesNotMatch(wholeTopicMd, /## Draft topics[\s\S]*\[Go\]/)
+const wholeTopicConfirmed = drafts(output([wholeTopicStart, wholeTopicEnd], "{}", { all: 1 }), wholeTopicEnd, "{}")
+assert.equal(wholeTopicConfirmed.count, 0)

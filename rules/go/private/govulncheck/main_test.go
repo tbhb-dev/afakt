@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -40,7 +41,16 @@ func fakeGovulncheck() int {
 
 	var out, rc string
 
-	switch args := strings.Join(os.Args[1:], " "); args {
+	args := strings.Join(os.Args[1:], " ")
+	if name := os.Getenv("FAKE_CALLS"); name != "" {
+		if err := recordCall(name, args); err != nil {
+			fmt.Fprintf(os.Stderr, "fake govulncheck: record call: %v\n", err)
+
+			return 4
+		}
+	}
+
+	switch args {
 	case "-format json ./...":
 		out, rc = os.Getenv("FAKE_SCAN"), os.Getenv("FAKE_SCAN_RC")
 	case "-mode=convert -format text":
@@ -63,6 +73,17 @@ func fakeGovulncheck() int {
 	n, _ := strconv.Atoi(rc)
 
 	return n
+}
+
+func recordCall(name, args string) error {
+	file, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return fmt.Errorf("open command log: %w", err)
+	}
+
+	_, err = fmt.Fprintln(file, args)
+
+	return errors.Join(err, file.Close())
 }
 
 // fake makes the binary under test a govulncheck that finds nothing.
@@ -127,7 +148,7 @@ func TestRunRendersOneScanTwice(t *testing.T) {
 
 	var out bytes.Buffer
 
-	found, err := run(c, &out)
+	found, err := run(t.Context(), c, &out)
 	if err != nil || found {
 		t.Fatalf("found %v, %v", found, err)
 	}
@@ -148,7 +169,7 @@ func TestRunWritesNoSarifUnlessAsked(t *testing.T) {
 	c := config(t)
 
 	c.sarif = ""
-	if found, err := run(c, io.Discard); err != nil || found {
+	if found, err := run(t.Context(), c, io.Discard); err != nil || found {
 		t.Fatalf("found %v, %v", found, err)
 	}
 }
@@ -160,7 +181,7 @@ func TestRunReportsAVulnerabilityAfterWritingTheSarif(t *testing.T) {
 
 	var out bytes.Buffer
 
-	found, err := run(c, &out)
+	found, err := run(t.Context(), c, &out)
 	if err != nil || !found {
 		t.Fatalf("found %v, %v", found, err)
 	}
@@ -187,11 +208,16 @@ func TestRunRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fake(t)
 			t.Setenv(tc.env, tc.value)
+			c := config(t)
 
-			_, err := run(config(t), io.Discard)
+			var stdout bytes.Buffer
+
+			_, err := run(t.Context(), c, &stdout)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err is %v, want it to contain %q", err, tc.want)
 			}
+
+			requireNoReports(t, c, &stdout)
 		})
 	}
 }
@@ -202,7 +228,7 @@ func TestRunRejectsAMissingManifest(t *testing.T) {
 	c := config(t)
 
 	c.manifest = filepath.Join(t.TempDir(), "absent")
-	if _, err := run(c, io.Discard); err == nil {
+	if _, err := run(t.Context(), c, io.Discard); err == nil {
 		t.Error("a missing manifest was read")
 	}
 }
@@ -216,13 +242,27 @@ func TestRunRejectsASarifThatCannotBeWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := run(c, io.Discard); err == nil {
+	if _, err := run(t.Context(), c, io.Discard); err == nil {
 		t.Error("a SARIF was written under a file")
 	}
 
 	c.sarif = filepath.Dir(c.manifest) // a directory
-	if _, err := run(c, io.Discard); err == nil {
+	if _, err := run(t.Context(), c, io.Discard); err == nil {
 		t.Error("a SARIF was written over a directory")
+	}
+}
+
+//nolint:paralleltest // fake changes the environment.
+func TestRunRejectsUnwritableStdout(t *testing.T) {
+	fake(t)
+
+	reader, writer := io.Pipe()
+	defer func() { _ = writer.Close() }()
+
+	_ = reader.Close()
+
+	if _, err := run(t.Context(), config(t), writer); !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("write to a closed pipe returned %v", err)
 	}
 }
 
@@ -255,6 +295,76 @@ func runnerArgs(c runConfig) []string {
 	}
 }
 
+// late reports cancellation only through Err. The embedded context's Done
+// channel stays open while the commands run.
+type late struct{ context.Context } //nolint:containedctx // It is a context.
+
+func (late) Err() error { return context.Canceled }
+
+//nolint:paralleltest // requireStopped changes the environment.
+func TestRunMainStopped(t *testing.T) {
+	t.Run("already stopped", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		requireStopped(ctx, t, "", "scan: context canceled")
+	})
+	t.Run("stopped before publishing", func(t *testing.T) {
+		const calls = "-format json ./...\n-mode=convert -format sarif\n-mode=convert -format text\n"
+		requireStopped(late{t.Context()}, t, calls, "stopped before the report: context canceled")
+	})
+}
+
+func requireStopped(ctx context.Context, t *testing.T, calls, diagnostic string) {
+	t.Helper()
+	fake(t)
+
+	c := config(t)
+
+	record := filepath.Join(t.TempDir(), "calls")
+	if err := os.WriteFile(record, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("FAKE_CALLS", record)
+
+	tmp := t.TempDir()
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, tmp)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if rc := runMain(ctx, runnerArgs(c), &stdout, &stderr); rc != 1 {
+		t.Errorf("exit %d, want 1", rc)
+	}
+
+	if !strings.Contains(stderr.String(), diagnostic) {
+		t.Errorf("stderr is %q, want it to contain %q", &stderr, diagnostic)
+	}
+
+	requireNoReports(t, c, &stdout)
+
+	if got, err := os.ReadFile(record); err != nil || string(got) != calls {
+		t.Errorf("commands run: %q, %v, want %q", got, err, calls)
+	}
+
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Errorf("scratch directory entries: %v, %v, want none", left, err)
+	}
+}
+
+func requireNoReports(t *testing.T, c runConfig, stdout *bytes.Buffer) {
+	t.Helper()
+
+	if stdout.Len() != 0 {
+		t.Errorf("printed a report: %s", stdout)
+	}
+
+	if _, err := os.Stat(filepath.Dir(c.sarif)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("SARIF directory was published: %v", err)
+	}
+}
+
 // The scan's output and both conversions are good here, so only its exit
 // status keeps it from counting as "nothing found".
 func TestRunMainRejectsAFailedScan(t *testing.T) {
@@ -264,18 +374,12 @@ func TestRunMainRejectsAFailedScan(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 
-	rc := runMain(runnerArgs(c), &stdout, &stderr)
+	rc := runMain(t.Context(), runnerArgs(c), &stdout, &stderr)
 	if rc != 1 || !strings.Contains(stderr.String(), "govulncheck: scan:") {
 		t.Errorf("a failed scan exits %d: %s", rc, &stderr)
 	}
 
-	if stdout.Len() != 0 {
-		t.Errorf("a failed scan printed a report: %s", &stdout)
-	}
-
-	if _, err := os.Stat(c.sarif); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a failed scan left a SARIF: %v", err)
-	}
+	requireNoReports(t, c, &stdout)
 }
 
 func TestRunMain(t *testing.T) {
@@ -284,7 +388,7 @@ func TestRunMain(t *testing.T) {
 	args := runnerArgs(c)
 
 	var stdout, stderr bytes.Buffer
-	if rc := runMain(args, &stdout, &stderr); rc != 0 {
+	if rc := runMain(t.Context(), args, &stdout, &stderr); rc != 0 {
 		t.Fatalf("exit %d\n%s", rc, &stderr)
 	}
 
@@ -295,16 +399,16 @@ func TestRunMain(t *testing.T) {
 	t.Setenv("FAKE_TEXT_RC", "3")
 	stderr.Reset()
 
-	rc := runMain(args, io.Discard, &stderr)
+	rc := runMain(t.Context(), args, io.Discard, &stderr)
 	if rc != 1 || !strings.Contains(stderr.String(), "FAIL: the code calls vulnerable functions") {
 		t.Errorf("a vulnerability exits %d: %s", rc, &stderr)
 	}
 
-	if rc := runMain(args[:4], io.Discard, io.Discard); rc != 2 {
+	if rc := runMain(t.Context(), args[:4], io.Discard, io.Discard); rc != 2 {
 		t.Errorf("missing flags exit %d, want 2", rc)
 	}
 
-	if rc := runMain([]string{"-nope"}, io.Discard, io.Discard); rc != 2 {
+	if rc := runMain(t.Context(), []string{"-nope"}, io.Discard, io.Discard); rc != 2 {
 		t.Errorf("a bad flag exits %d, want 2", rc)
 	}
 }

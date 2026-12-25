@@ -28,4 +28,4 @@ The model requests with the user's credential, and the provider's answers. The s
 
 ## What protects it
 
-HTTPS to a fixed name, and a check of the provider's certificate and address ([C12](../controls/credential-in-the-server.md)). The server doesn't check what the requests contain ([R8](../threats/data-sent-to-the-model-provider.md)).
+HTTPS to a fixed name, and a check of the provider's certificate and address ([C12](../controls/credential-in-the-server.md)). The server doesn't check what the requests contain ([R8](../threats/data-sent-out-by-a-guest.md)).

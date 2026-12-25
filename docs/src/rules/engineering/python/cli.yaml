@@ -55,13 +55,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A test parses the arguments of each command without doing its work, and another one starts the built program and compares standard output, standard error, and the exit code.
-  python-cli-009:
-    level: must
-    rule: Follow the [human](../../design/ux-cli-human.yaml) and [agent](../../design/ux-cli-agent.yaml) command-line experience standards for output and input.
-    reason: Both kinds of caller read the same output.
-    verification:
-      - method: inspection
-        shows: The command follows each rule of `ux-cli-human` and `ux-cli-agent` that fits what it does, so that, for example, its help has a summary and an example, and a data read supports `--json`.
   python-cli-010:
     level: should
     rule: Name each command `<noun> <verb>`.
@@ -71,6 +64,7 @@ x-afakt-rules:
         shows: A caller types a noun and then a verb after the name of the tool, as in `kb check`.
 x-afakt-retired-rules:
   - python-cli-006
+  - python-cli-009
 x-afakt-relations:
   see-also:
     - ../python.yaml

@@ -6,7 +6,7 @@ sidebar:
 description: "A workload boots an image that someone else put in afakt's registry."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsnef5v1196za3y5h7b
 x-afakt-label: R4
 x-afakt-threat-severity: medium
@@ -35,8 +35,10 @@ The VM image is harder to replace. An installed `afakt` ignores its tag, so thei
 
 `afakt` has the VM image's digest built in, and resolves the container image's `latest` tag to one. It checks each part of a download against these digests, and the cached copy again before each boot ([C10](../controls/image-digests.md)).
 
+The private image needs a signature too. Before the server downloads any part of that image, it checks that the signature is there and that the image's publishing workflow made it ([C15](../controls/private-image-signature.md)).
+
 Before a change to the VM image's pins merges, CI checks the signature of both pinned images with `cosign`. Each has to come from afakt's publishing workflow on `main`, at the commit that the pins name.
 
 ## Residual
 
-The container image's digest comes from the same registry. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. Their image controls the container. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights. That includes `oras-go` and the Go packages for JSON and `tar` files. It also includes the code that makes a disk from the container image.
+`create` and `run` get the container image's digest from the same registry. It shows that the download is complete, and doesn't show who published it. CI signs the images. `create` and `run` ignore that. Their image controls the container. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights. That includes `oras-go` and the Go packages for JSON and `tar` files. It also includes the code that makes a disk from the container image.

@@ -37,7 +37,7 @@ Going back to the previous version doesn't work, and the server is down if the n
 
 ## Cause
 
-The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number. Nobody has run the updater with a real Docker. At `00763aa28`, it did go back with a stand-in. The probability is a guess, because nobody has counted.
+The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. After a [failed update of the tables](migration-interrupted.md), the previous version still works, because the database is unchanged. Reproduced on SQLite and PostgreSQL by raising the recorded number. Nobody has run the updater with a real Docker. At `00763aa28`, it did go back with a stand-in. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
@@ -55,7 +55,7 @@ The server exits. The updater logs that the update failed and that the server is
 
 ### What to do
 
-With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one. After a `--try` with the newer version, `server.db.previous` beside the database is a copy to go back to, without what the server stored after the try. [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version) has the steps.
+With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one. After a `--try` with the newer version, `server.db.previous` beside the database is a copy to go back to, without what the server stored after the try. To go back, follow the steps in [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), which stop the server first and move `server.db` and `server.db-journal` away together. Keep the server stopped if any step fails.
 
 ### Not built yet
 

@@ -2,10 +2,12 @@
 // Copyright Tony Burns
 
 // Checks the YAML records under docs/src: each file against its type, then the links between them.
+// Also checks what `af kb check` can't see in the pages: MDX syntax, and inline exceptions in guides.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { basename, dirname, join, normalize } from "node:path"
+import { satteri } from "@astrojs/markdown-satteri"
 import { parse } from "yaml"
 import { malformedException } from "./src/records/exceptions.ts"
 import { COMES_FROM } from "./src/records/target.ts"
@@ -87,7 +89,7 @@ function ruleProblems(records: Map<string, Doc>) {
     const [, topic] = /^docs\/src\/rules\/(?:engineering|design)\/(.+)\.yaml$/.exec(file) ?? []
     if (!topic) found.push(`${file}: expected an Engineering or Design topic`)
     const prefix = topic?.replaceAll("/", "-")
-    for (const id of [...Object.keys(record["x-afakt-rules"]), ...(record["x-afakt-retired-rules"] ?? [])]) {
+    for (const id of [...Object.keys(record["x-afakt-rules"] ?? {}), ...(record["x-afakt-retired-rules"] ?? [])]) {
       if (prefix && id.slice(0, -4) !== prefix) found.push(`${file}: ${id} needs prefix ${prefix}-`)
       if (ids.has(id)) found.push(`${file}: repeated rule ID ${id} (also in ${ids.get(id)})`)
       ids.set(id, file)
@@ -134,9 +136,31 @@ for (const [folder, type] of Object.entries(folders)) {
   vet(type, files)
 }
 assert.ok(records.size, "No records under docs/src")
+const typeIn = (source: string) => parse(source.split(/^---$/m)[1] ?? "")?.type
 const pageType = (file: string) =>
-  /\.mdx?$/.test(file) && existsSync(file) ? parse(readFileSync(file, "utf8").split(/^---$/m)[1]!).type : undefined
+  /\.mdx?$/.test(file) && existsSync(file) ? typeIn(readFileSync(file, "utf8")) : undefined
 assert.deepEqual(problems(records, pageType), [])
+
+// The parser of the site, with the features that astro.config.mjs turns on.
+const mdx = await satteri({ features: { definitionList: true } }).createMdxRenderer({ syntaxHighlight: false }, {})
+async function pageProblems(file: string, source: string) {
+  // Guides show code too, so their inline exceptions have the same form.
+  const found = typeIn(source) !== "Guide" ? [] : source.split("\n").flatMap((line, i) =>
+    malformedException(line) ? [`${file}:${i + 1}: inline exception needs a rule ID and a reason`] : [])
+  // The parser's message starts with the line and the column.
+  if (file.endsWith(".mdx")) await mdx.process(source, file, {}).catch((error: Error) => found.push(`${file}:${error.message}`))
+  return found
+}
+const site = globSync("docs/src/content/docs/**/*.{md,mdx}")
+assert.ok(site.some(file => file.endsWith(".mdx")), "No .mdx pages under docs/src/content/docs")
+assert.deepEqual((await Promise.all(site.map(file => pageProblems(file, readFileSync(file, "utf8"))))).flat(), [])
+for (const [file, type, text, want] of [
+  ["a.md", "Guide", "ast-grep-ignore: sample-001", /^a\.md:5: inline exception/],
+  ["a.md", "Guide", "ast-grep-ignore: sample-001 -- why", /^$/],
+  ["a.md", "Process", "ast-grep-ignore: sample-001 {", /^$/],
+  ["a.mdx", "Process", "Text {1 + 1}", /^$/],
+  ["a.mdx", "Process", "Text {1 + 1\n\nMore", /^a\.mdx:5:6: .*closing brace/],
+] as const) assert.match((await pageProblems(file, `---\ntype: ${type}\n---\n\n${text}\n`)).join("\n"), want)
 
 // The architecture model has each part that names one.
 const model = readFileSync("docs/src/content/docs/knowledge/engineering/architecture/workspace.dsl", "utf8")
@@ -252,14 +276,20 @@ for (const [source, from, to, want] of [
     [rules, "Each file has a name.", text, /shows/] as const),
   [rules, "example-001:", "Example-1:", /Example-1/],
   [rules, "rule: Name", "text: Name", /text.*not allowed/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-retired-rules: [example-001]\n", undefined],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\n", /x-afakt-retired-rules/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-retired-rules: []\n", /x-afakt-retired-rules/],
+  [rules, "approved", "retired\nx-afakt-retired-rules: [example-002]", /a retired file has no rules in force/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-rules: {}\nx-afakt-retired-rules: [example-001]\n", /a retired file has no rules in force/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: draft\nx-afakt-scope: This covers changes.\n", /x-afakt-rules/],
+  [rules, /x-afakt-rules:[\s\S]*/, "x-afakt-rules: {}\n", /struct\.MinFields\(1\)/],
+  [rules, "x-afakt-scope: This covers changes.", "x-afakt-scope: This covers changes.\nx-afakt-retired-rules: [example-002]", undefined],
 ] as const) {
   const type = parse(source).type
   const changed = source.replace(from, to)
-  if (!want) vet(type, ["yaml:", "-"], source)
-  else {
-    assert.notEqual(changed, source)
-    assert.throws(() => vet(type, ["yaml:", "-"], changed), want, `${type}: ${from}`)
-  }
+  if (from) assert.notEqual(changed, source)
+  if (!want) vet(type, ["yaml:", "-"], changed)
+  else assert.throws(() => vet(type, ["yaml:", "-"], changed), want, `${type}: ${from}`)
 }
 
 const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in records {name}]"], { encoding: "utf8" })
@@ -326,9 +356,13 @@ for (const [topics, want] of [
 }
 const engineering = "docs/src/rules/engineering/example.yaml"
 const design = "docs/src/rules/design/example.yaml"
+const retiredTopic: Doc = { type: "Rules", "x-afakt-rules-status": "retired", "x-afakt-retired-rules": ["example-001"] }
 assert.deepEqual(ruleProblems(new Map([[engineering, sample]])), [])
+assert.deepEqual(ruleProblems(new Map([[engineering, retiredTopic]])), [])
 assert.match(ruleProblems(new Map([[engineering.replace("example", "other"), sample]]))[0]!, /needs prefix other-/)
+assert.match(ruleProblems(new Map([[engineering.replace("example", "other"), retiredTopic]]))[0]!, /needs prefix other-/)
 assert.match(ruleProblems(new Map([[engineering, sample], [design, sample]]))[0]!, /repeated rule ID/)
+assert.match(ruleProblems(new Map([[engineering, sample], [design, retiredTopic]]))[0]!, /repeated rule ID/)
 assert.match(ruleProblems(new Map([[engineering, { ...sample, "x-afakt-retired-rules": ["example-001"] }]]))[0]!, /repeated rule ID/)
 assert.throws(() => parse(rules.replace("  example-001:", "  example-001: {}\n  example-001:")), /keys must be unique/)
 for (const text of ["sample-001 -- legacy fixture", "<rule-id> -- <reason>"]) {

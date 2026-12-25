@@ -143,7 +143,11 @@ func (b *box) main(
 }
 
 func (b *box) exec(_ context.Context, params guestv1.ExecParams) (guestv1.ExecResult, error) {
-	time.Sleep(b.before)
+	b.mu.Lock()
+	before := b.before
+	b.mu.Unlock()
+
+	time.Sleep(before)
 
 	program, result := params.Command.Args[0], guestv1.ExecResult{ExecId: params.Id, Started: true}
 	if program == nosuch {
@@ -457,7 +461,9 @@ func (b *box) places(events []string) string {
 		"end": func() { drop(1, true) }, "leave": func() { drop(1, false) },
 		"all leave": func() { drop(64, false) }, "missing program": func() { start(1, nosuch) },
 		"leave early": func() {
+			b.mu.Lock()
 			b.before = time.Second
+			b.mu.Unlock()
 
 			ctx, cancel := context.WithTimeout(b.t.Context(), time.Millisecond)
 			defer cancel()
@@ -466,7 +472,9 @@ func (b *box) places(events []string) string {
 
 			time.Sleep(time.Minute)
 
+			b.mu.Lock()
 			b.before = 0
+			b.mu.Unlock()
 		},
 	}
 

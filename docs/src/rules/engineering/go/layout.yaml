@@ -15,11 +15,11 @@ x-afakt-rules:
         shows: A new `go.mod` starts with `module go.tbhb.dev/afakt/<name>`, and the diff touches only `module` lines of new modules.
   go-layout-003:
     level: must
-    rule: Put `README.md` and `OWNERS` at the root of each module.
-    reason: Readers can find what the module does and who owns it.
+    rule: Put `README.md` at the root of each module.
+    reason: Readers can find what the module does.
     verification:
       - method: inspection
-        shows: Each folder with a `go.mod`, apart from fixtures, also has a `README.md` and an `OWNERS` file.
+        shows: Each folder with a `go.mod`, apart from fixtures, also has a `README.md`.
   go-layout-004:
     level: must
     rule: Put each program in `cmd/<name>/main.go` with `package main`, where `<name>` is the binary name.

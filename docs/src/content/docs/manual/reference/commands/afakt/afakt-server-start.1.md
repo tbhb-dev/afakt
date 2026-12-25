@@ -74,7 +74,7 @@ You can run the server on its own. Unless the options below name other services,
 
 The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable, also to LLM profiles: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
 
-With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start together, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
+With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start together, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, and the error says what to do. If an update fails, the server exits with the reason and leaves the database unchanged. The next start tries the update again.
 
 On `SIGHUP`, the server goes on taking requests, and stops at the first moment when `requests` in its status is 0. If a request arrives while the server stops, it gets status 503. This way, a service manager can start another version without cutting off an answer. The server ignores more of these signals while it waits. Closing its terminal also sends `SIGHUP`, unless you started the server with `nohup`. Before the server listens, and once it has closed its sockets, the signal ends it at once.
 
@@ -172,12 +172,18 @@ Before you change to another version of afakt, check that its server works with 
 This takes seconds. Run only one at a time for a database, because two would disturb each other. After a success, `server.db.previous` beside the database is a copy from the start of the try, so you can go back to it if the new version fails later. The copy lacks everything that the server stored after that. Stop the server first. Then replace the database, on a Mac with:
 
 ```sh
-cd ~/Library/Application\ Support/dev.afakt/run
-rm -f server.db-journal
-mv server.db.previous server.db
+(
+  set -e
+  cd ~/Library/Application\ Support/dev.afakt/run
+  test -f server.db.previous || { echo 'server.db.previous is missing' >&2; exit 1; }
+  old=$(mktemp -d server.db.old.XXXXXX)
+  mv server.db "$old/"
+  if [ -e server.db-journal ]; then mv server.db-journal "$old/"; fi
+  mv server.db.previous server.db
+)
 ```
 
-Then start the earlier version.
+If you leave `server.db-journal` in place, SQLite applies it to the copy and mixes two states. The commands move the replaced files into the new `server.db.old.XXXXXX` folder. If a step fails, keep the server stopped, check both folders, and fix the cause before you go on. To run the commands again, first move any files in the new folder back into `run`. Start the earlier version only after every step succeeds.
 
 ## Environment
 
@@ -254,7 +260,7 @@ On Linux and macOS, the server refuses a database folder that's a symbolic link 
 
 On a Mac, the server leaves old workload folders and disks in place when it starts, and doesn't report them.
 
-To erase the database, stop the server and delete `server.db` and `server.db.previous`. Don't treat `server.db` like a leftover socket file, because afakt has no other copy of its records than the one from `--try`.
+To erase the database, stop the server and delete `server.db`, `server.db-journal`, `server.db.previous`, and any `server.db.old.*` folders, because they have the same records. Don't treat `server.db` like a leftover socket file, because afakt has no other copy of its records than the one from `--try`.
 
 The values of secrets stay in your login keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/` and the ID of the database, such as `afakt/deployment_01kd2y8m3zf5s9q7v4x6n0t1ab/`. A new database has another ID, so its server doesn't mention or delete the old items. Before you delete an item, [find out which server it belongs to](../../../../knowledge/engineering/faults/secrets-database-mismatch.md#what-to-do). If an item has the ID of the server's own database but no record there, the server keeps it, and logs a warning for it at each start.
 

@@ -39,11 +39,11 @@ x-afakt-rules:
         shows: Data that comes from a request, an API, or a user's file goes through a schema before the code looks at any part of it.
   python-security-005:
     level: must
-    rule: Read each secret from the secret store at the point of use, and keep it out of logs, spans, and error messages.
-    reason: A secret that never leaves the store can't leak from a log.
+    rule: Read each secret from the secret store at the point of use, and keep it out of logs, spans, and error messages. A CI job may receive a secret as an environment variable.
+    reason: A secret that stays out of logs, and stays in the store outside CI, can't leak from a log or a shared environment.
     verification:
       - method: inspection
-        shows: The function that needs a secret gets it from the secret store right there, and no log call, span attribute, or exception text gets the value.
+        shows: Outside CI workflows, the function that needs a secret gets it from the secret store right there, whereas in CI workflows it may read an environment variable scoped to that job or step, and logs, spans, and exception text never include the value.
   python-security-007:
     level: must
     rule: Join a path from untrusted input to a base directory, and refuse a result outside the base.

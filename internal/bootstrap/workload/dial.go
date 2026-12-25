@@ -14,6 +14,8 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -35,12 +37,49 @@ var (
 	errTooMany = errors.New("too many new connections to the model proxy")
 )
 
-// modelDialer connects a guest to its workload's model proxy, and to nothing else.
+// ConnectPublic installs the default public egress dialer for a local workload.
+func ConnectPublic(config *supervisor.Config) {
+	var defaults egress.Config
+
+	config.Dial = publicDial(egress.New(defaults).Dial)
+}
+
+func publicDial(dial func(context.Context, string, uint16) (egress.Conn, error)) guestconn.Dial {
+	var mutex sync.Mutex
+
+	lines := window{limit: maxLines, period: linePeriod, passed: nil, missed: 0}
+	denied := newRefusals(slog.Default())
+
+	return func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
+		conn, err := dial(ctx, name, port)
+		if err == nil {
+			return conn, nil
+		}
+
+		if denied.record(ctx, name, port, err) {
+			return nil, err
+		}
+
+		mutex.Lock()
+		missed, ok := lines.pass(time.Now())
+		mutex.Unlock()
+
+		if ok {
+			slog.Default().WarnContext(ctx, "refused a connection of the guest",
+				"name", name, "port", port, "reason", err, "unlogged", missed)
+		}
+
+		return nil, err
+	}
+}
+
+// modelDialer connects a guest to its model proxy and delegates other targets.
 type modelDialer struct {
 	log *slog.Logger
 	// connect is the proxy's Connect. The proxy's places are all for the model,
 	// because no other dial gets this far.
 	connect func(ctx context.Context, name string, port uint16) (*llmproxy.Tunnel, error)
+	outside guestconn.Dial
 
 	mutex sync.Mutex
 	// Only dials to the model count in started, and they have their own lines, so
@@ -52,23 +91,24 @@ func newModelDialer(log *slog.Logger, proxy *llmproxy.Proxy) *modelDialer {
 	lines := window{limit: maxLines, period: linePeriod, passed: nil, missed: 0}
 
 	return &modelDialer{ //nolint:exhaustruct_v5 // The mutex starts unlocked.
-		log: log, connect: proxy.Connect, modelLines: lines, otherLines: lines,
+		log: log, connect: proxy.Connect, outside: nil, modelLines: lines, otherLines: lines,
 		started: window{limit: maxNewModel, period: time.Second, passed: nil, missed: 0},
 	}
 }
 
-// Dial is a [guestconn.Dial]. It compares the name as the guest sent it, and
-// looks up none. The guest's DNS has only this one spelling.
+// Dial is a [guestconn.Dial]. It sends only the exact model authority to the proxy.
 //
 //nolint:ireturn // As guestconn.Dial.
 func (d *modelDialer) Dial(
 	ctx context.Context, name string, port uint16,
 ) (guestconn.Conn, error) {
-	var tunnel *llmproxy.Tunnel
+	var tunnel guestconn.Conn
 
 	model, err := name == llmproxy.Name && port == modelPort, llmproxy.ErrTarget
 
 	switch {
+	case !model && d.outside != nil:
+		tunnel, err = d.outside(ctx, name, port)
 	case !model:
 	case !d.start():
 		err = errTooMany
@@ -76,10 +116,12 @@ func (d *modelDialer) Dial(
 		tunnel, err = d.connect(ctx, name, port)
 	}
 
-	d.record(ctx, model, slog.String("name", name), slog.Int("port", int(port)), err)
+	if !errors.Is(err, egress.ErrDenied) {
+		d.record(ctx, model, slog.String("name", name), slog.Int("port", int(port)), err)
+	}
 
 	if err != nil {
-		return nil, errRefused // A nil *Tunnel in a Conn wouldn't be nil.
+		return nil, errRefused
 	}
 
 	return tunnel, nil

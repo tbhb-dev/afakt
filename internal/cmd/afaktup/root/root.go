@@ -9,6 +9,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/check"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/factory"
+	"go.tbhb.dev/afakt/internal/cmd/afaktup/install"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/version"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
@@ -35,6 +36,7 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	help.Hidden = true
 	cmd.SetHelpCommand(help)
 	cmd.AddCommand(check.NewCmdCheck(deps, deps.Check))
+	cmd.AddCommand(install.NewCmdInstall(deps, deps.Install))
 	cmd.AddCommand(version.NewCmdVersion(deps, version.Run))
 
 	return cmd
