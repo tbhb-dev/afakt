@@ -80,7 +80,8 @@ func record(
 		return nil, func() {}
 	}
 
-	calls, _ := faults.NewTelemetry(providers.Tracers, nil) // After an error, it's nil.
+	// After an error, it's nil.
+	calls, _ := faults.NewTelemetry(providers.Tracers, providers.Meters)
 
 	//nolint:contextcheck // A canceled command still sends what it did.
 	return calls, func() { providers.Stop(flushLimit) }
