@@ -8,11 +8,11 @@ x-afakt-scope: This standard applies to Python and Go source, including tests, i
 x-afakt-rules:
   efficiency-001:
     level: must
-    rule: Don't spawn `gh` with a literal command at the call site. Make each distinct call once per advance, through the shared helper, and pass the result on.
-    reason: Each spawn costs a process start and a network round trip, and an identical call repeats that cost for the same answer.
+    rule: Start `gh` in only one function of a program, and call that function everywhere else. Once a write has worked, don't send it again in the same run while its place still has that value.
+    reason: Each start costs a network round trip, one function shows how often that happens, and a second write of the same value wastes one.
     verification:
       - method: inspection
-        shows: Every `gh` process starts in one function that all callers share, and no two of its calls in a run have the same arguments.
+        shows: Every `gh` process of a program starts in one function that all callers share, such as `gh` in `.github/previews/comment.py`, and none of its calls writes a value to a place that already has it from an earlier call of the same run.
   efficiency-002:
     level: must
     rule: Fetch a set of items with one batched or list request, not one request per item.

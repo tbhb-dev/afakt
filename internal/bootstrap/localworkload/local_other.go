@@ -28,6 +28,7 @@ func (Workloads) Create(
 	context.Context,
 	workload.LocalOptions,
 	[]string,
+	io.Writer,
 ) (string, error) {
 	return "", errUnsupported
 }
@@ -37,6 +38,13 @@ func (Workloads) Run(
 	context.Context, workload.LocalRun, io.Reader, io.Writer, io.Writer,
 ) (int, error) {
 	return 0, errUnsupported
+}
+
+// RunMain reports that local workloads are unavailable.
+func (Workloads) RunMain(
+	context.Context, workload.LocalOptions, []string, io.Writer, io.Writer,
+) (string, int, error) {
+	return "", unknownStatus, errors.Join(workload.ErrNotStarted, errUnsupported)
 }
 
 // Exec reports that local workloads are unavailable.

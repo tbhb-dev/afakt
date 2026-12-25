@@ -20,7 +20,7 @@ type SecretProvider interface {
 	Create(
 		ctx context.Context, home string, person SecretPerson, options SecretOptions,
 	) (SecretResult, error)
-	// Check asks the vendor whether it accepts the value, and whose it is.
+	// Check validates a value and returns metadata about its account or expiry.
 	Check(ctx context.Context, home string, value SecretValue) (SecretAccount, error)
 }
 

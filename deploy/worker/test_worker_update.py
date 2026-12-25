@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+import io
 import json
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -19,7 +21,7 @@ NEW = "v0.1.0-dev.11+abcdef1"
 @pytest.fixture
 def calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.chdir(tmp_path)
-    binary = tmp_path / "afakt"
+    binary = tmp_path / "afakt-worker"
     binary.write_text(OLD)
     monkeypatch.setattr(worker, "BINARY", binary)
     monkeypatch.setattr(worker, "WINDOWS", False)
@@ -27,19 +29,19 @@ def calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(worker.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(worker.time, "sleep", lambda _: None)
     events = []
+    bundle_name = "afakt-linux_amd64.tar.gz"
 
     def command(*args: str, **_kwargs: int) -> str:
         if "ls-remote" in args:
             return f"id\trefs/tags/{NEW}\nid\trefs/tags/{OLD}"
         if "manifest" in args:
-            assert args[-1].endswith(NEW.replace("+", "_"))
+            assert args[-1] == "ghcr.io/tbhb-dev/afakt-bundle:" + NEW.replace("+", "_")
             return json.dumps(
                 {
                     "layers": [
                         {
                             "annotations": {
-                                "org.opencontainers.image.title": "afakt-linux_amd64"
-                                + suffix
+                                "org.opencontainers.image.title": bundle_name + suffix
                             },
                             "digest": "sha256:" + "a" * 64,
                         }
@@ -48,9 +50,18 @@ def calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
                 }
             )
         if "blob" in args:
-            Path(args[4]).write_text(NEW)
+            path = Path(args[4])
+            if path.name.endswith(".tar.gz"):
+                content = NEW.encode()
+                member = tarfile.TarInfo("afakt-worker")
+                member.size = len(content)
+                with tarfile.open(path, "w:gz") as archive:
+                    archive.addfile(member, io.BytesIO(content))
+            else:
+                path.write_text("signature")
         if "verify-blob" in args:
             assert worker.IDENTITY in args
+            assert Path(args[-1]).name == bundle_name
             events.append("verify")
         if "--version" in args:
             if args[0] != str(binary):

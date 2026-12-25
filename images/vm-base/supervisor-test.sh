@@ -335,7 +335,7 @@ df -k "$dir"
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
-  TestPinnedImage
+  TestPinnedImage TestRunMain
 # Both tests need the guest program of this commit, which confirms a save and the
 # end of an input, so they boot its image. The two runs are for the first test:
 # one workload ends on TERM, and the other one ignores it.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package secret describes the record that afakt keeps about a credential. The
-// value stays in the secret store, and nothing here holds any part of it.
+// Package secret describes the records afakt keeps about credentials and the
+// format of a saved Codex sign-in.
 package secret
 
 import (
