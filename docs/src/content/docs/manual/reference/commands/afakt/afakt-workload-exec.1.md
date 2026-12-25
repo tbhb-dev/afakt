@@ -58,7 +58,7 @@ Some programs in the background keep running:
 - A program that starts with `setsid` gets none of these signals.
 - Once `COMMAND` has ended, whether by itself or by a signal, `exec` sends no more signals. What still runs then goes on.
 
-With `-i`, `exec` sends nothing more after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. If `exec` hadn't sent the end yet, the error says that the command `got only a part of its input`. A lost connection and a failure to read your input work the same way.
+With `-i`, `exec` sends nothing more after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. If `exec` hadn't sent the end yet, the error says that the command `got only a part of its input`. The same goes for a lost connection, and for a failure to read your input.
 
 If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload starts the command.
 
