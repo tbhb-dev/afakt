@@ -8,14 +8,20 @@ repo_files()
 
 go_library(
     name = "files",
-    srcs = ["files.go"],
+    srcs = [
+        "files.go",
+        "portable.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/files",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "files_test",
-    srcs = ["files_test.go"],
+    srcs = [
+        "files_test.go",
+        "locks_test.go",
+    ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     visibility = ["//:__pkg__"],
