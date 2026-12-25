@@ -380,13 +380,16 @@ js_test(
 CONTROL_CODE = [
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
+    "//internal/adapter/inbound/guestconn:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
+    "//internal/adapter/supervisor:repo_files",
+    "//internal/adapter/supervisor/guesttest:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
     "//internal/bootstrap/worker/boottest:repo_files",
-    "//internal/guest/rpc:repo_files",
+    "//internal/support/guestconn:repo_files",
 ]
 
 js_test(
