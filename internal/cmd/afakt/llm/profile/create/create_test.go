@@ -209,7 +209,7 @@ func TestSlowView(t *testing.T) {
 type person struct {
 	fake
 
-	paste, listed string //exhaustruct:optional // listed has the server's secrets.
+	paste, listed, question string //exhaustruct:optional // listed has the server's secrets.
 	typed         []byte // The memory of the hidden prompt.
 	sent          string // The new secret.
 	skips         string //exhaustruct:optional // Whether each request skips the check.
@@ -234,7 +234,8 @@ func (p *person) CreateSecret(
 	return answer[factory.Secret](&p.fake, "check", `{"id":"secret_4","name":"`+name+`"}`)
 }
 
-func (p *person) Secret(context.Context, string) ([]byte, error) {
+func (p *person) Secret(_ context.Context, question string) ([]byte, error) {
+	p.question = question
 	p.typed = []byte(cmp.Or(p.paste, pasted))
 	_, err := answer[string](&p.fake, "ask", `""`)
 
@@ -350,6 +351,10 @@ func TestAgySignIn(t *testing.T) {
 		want := fmt.Sprint(nil, sent, skips, named || step == "", false, !named && step == "")
 		if got != want {
 			run.Errorf("got %q, want %q, after %v and %q", got, want, failure, output)
+		}
+
+		if !named && step != "prepare" && !strings.Contains(person.question, `[ -f "$f-unified" ]`) {
+			run.Errorf("question missing unified fallback: %q", person.question)
 		}
 	})
 }

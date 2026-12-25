@@ -61,7 +61,8 @@ var signIns = map[llmprofile.Provider]signInText{
 			`sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; ` +
 			`HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ` +
 			`AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && ` +
-			`cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"'` + "\n" +
+			`{ f="$d/.gemini/antigravity-cli/antigravity-oauth-token"; ` +
+			`[ -f "$f-unified" ] && f="$f-unified"; cat "$f"; }'` + "\n" +
 			`Paste the line that starts with {"token":, up to its last } (it stays hidden; ` +
 			"press Enter after pasting, or Ctrl+D when done): ",
 		got:  "Got the sign-in, so don't paste it again.",

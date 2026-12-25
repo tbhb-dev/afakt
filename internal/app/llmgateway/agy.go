@@ -32,7 +32,7 @@ func hostOf(provider llmprofile.Provider, target string) string {
 	return providerHosts[provider]
 }
 
-// agyCredential reads the access token and expiry from agy's antigravity-oauth-token.
+// agyCredential reads the access token and expiry from agy's sign-in file.
 // Every failure returns secret-needs-rotation without quoting the value.
 func agyCredential(profile llmprofile.Ref, value string) (Credential, error) {
 	signIn, err := secret.ParseAgySignIn([]byte(value))

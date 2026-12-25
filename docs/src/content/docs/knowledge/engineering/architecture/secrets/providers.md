@@ -99,7 +99,7 @@ type SecretPreparer interface {
 | --- | --- | --- | --- |
 | `claude-code-oauth-token` | Nothing | [Runs `claude setup-token` and pastes the token](#claude) | The token |
 | `codex-login` | Nothing | Supplies a saved `auth.json` through the Unix socket | The original file |
-| `agy-login` | Nothing for a new sign-in, and [`agy models`](#renewing-agys-sign-in) for a refresh | [Runs `agy login` and pastes its file](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-agy), or a script sends the file through the Unix socket | The file `antigravity-oauth-token`, unchanged |
+| `agy-login` | Nothing for a new sign-in, and [`agy models`](#renewing-agys-sign-in) for a refresh | [Runs `agy login` and pastes its file](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-agy), or a script sends the file through the Unix socket | The file `antigravity-oauth-token-unified` (or `antigravity-oauth-token`), unchanged |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 | `github-packages-token` | Nothing | Supplies a classic personal access token through the Unix socket | The token |
 
@@ -118,8 +118,8 @@ type SecretPreparer interface {
 **The provider has the installed `agy` renew its own sign-in, and never calls Google itself.** For now, only tests run this.
 
 - **Which `agy`:** from 1.6.4 up to, but not including, 2.0.0, in the folders where the server looks for `claude`. On a Mac, it also needs Google's signature.
-- **What runs:** `Refresh` writes the saved file unchanged to `.gemini/antigravity-cli/antigravity-oauth-token` in the temporary home, and runs `agy models`. That command renews and saves a token that has less than 5 minutes left. It doesn't send a model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
-- **The file decides.** Neither the exit status nor the output counts. A refresh succeeds if the file contains a whole sign-in of at most 32 KiB with another access token and a later end. That way, a new sign-in isn't lost if `agy` then fails or hangs. afakt ends a hung `agy` 2 seconds before the limit, to leave time for reading the file.
+- **What runs:** `Refresh` writes the saved file unchanged to both `.gemini/antigravity-cli/antigravity-oauth-token` and `.gemini/antigravity-cli/antigravity-oauth-token-unified` in the temporary home, and runs `agy models`. On Linux, `agy` 1.6.4 reads the first name and writes a renewed sign-in to the second. That command renews and saves a token that has less than 5 minutes left. It doesn't send a model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
+- **The file decides.** Neither the exit status nor the output counts. A refresh succeeds if either file contains a whole sign-in of at most 32 KiB with another access token and a later end. If both do, afakt takes the later expiry (and `antigravity-oauth-token-unified` on a tie). That way, a new sign-in isn't lost if `agy` then fails or hangs. afakt ends a hung `agy` 2 seconds before the limit, to leave time for reading the files.
 - **Never use `agy login --status` for this.** In a test with 1.6.4, it renewed without saving. Google may accept a refresh token only once, so the next use of the saved one can fail.
 
 ## Checks
