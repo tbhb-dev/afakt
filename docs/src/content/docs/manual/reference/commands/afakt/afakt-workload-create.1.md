@@ -36,7 +36,7 @@ Starts a new workload and waits until it can run commands. The workload's ID goe
 
 Programs in the new workload can connect to any public address on the internet over TCP. That's so with or without an LLM profile, and no option changes it. Connections to your Mac and to private networks fail. Programs can still send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload to a public server. The image has to bring the programs and the CA roots that they need. [`afakt workload`](afakt-workload.1.md#description) describes the network, its [limits](afakt-workload.1.md#known-limits), and the logs.
 
-Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images and images without a build for this Mac's CPU. It also refuses images with `ENTRYPOINT` or a `USER` other than `1000` or `1000:1000`. An image can have up to 256 variables, and its settings can take up to 31 KiB.
+Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images and images without a build for this Mac's CPU. It also refuses an image whose `USER` is something other than `1000`, `1000:1000`, `root`, `0`, `root:root`, or `0:0`. An image without a `USER` works too. Commands run as user 1000 in each case, also in an image that names root. An image can have up to 256 variables, and its settings can take up to 31 KiB.
 
 The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only the parts that changed. For a container image given by digest, when the cache already stores its manifest and layers, the command doesn't use the network for that image. It downloads the VM image and the container image together. If one download fails, the other stops too. When standard error is a terminal, one line there shows the progress of both.
 
@@ -48,7 +48,9 @@ That folder has a limit of 50 GB, which you can't change. Once the new workload'
 
 Each time, `create` sets the mode of the workloads folder, its state folder, and the cache folder to `0700`, so other accounts can't open them. It does the same to the log folder, unless `AFAKT_STORAGE_ASSETS` or `storage.assets` names the workloads folder. That includes a folder that you name, and the command fails if it can't change a mode.
 
-A `COMMAND` becomes the workload's main process. `create` prints the workload's ID after the command starts, and doesn't wait for it to finish. A command that fails, or that the container can't find, still leaves a workload, which `delete` removes. When the command ends, the workload is `exited`, and `exec` reports the exit status. That status is 127 for a command that the container can't find and 126 for one that it can't execute.
+A `COMMAND` becomes the workload's main process. If the image has an `ENTRYPOINT`, `COMMAND` goes behind it, as in Docker: the entry point is the program, and `COMMAND` and `ARG` are its arguments. Without a `COMMAND`, neither the entry point nor the `CMD` of the image runs, and the workload waits for `exec` and `shell`.
+
+`create` prints the workload's ID after the command starts, and doesn't wait for it to finish. A command that fails, or that the container can't find, still leaves a workload, which `delete` removes. When the command ends, the workload is `exited`, and `exec` reports the exit status. That status is 127 for a command that the container can't find and 126 for one that it can't execute.
 
 The command doesn't get any input, and you can't see what it prints. Use [`run`](afakt-workload-run.1.md) for that.
 
@@ -57,7 +59,7 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
+: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
 
 ## Options
 

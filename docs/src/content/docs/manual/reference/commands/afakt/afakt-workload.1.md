@@ -38,17 +38,17 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, which needs `/bin/sh` (and `sleep` when you run `create` without a command). Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image. In it, [`shell`](afakt-workload-shell.1.md) needs `/bin/sh`, and uses `awk` and `id` to find the login shell in `/etc/passwd`. `create --repo` needs `sh` and `git`. The main process is the command that you give `create` or `run`, behind the image's `ENTRYPOINT` if it has one. Without a command, the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No worker takes part. A workload with an LLM profile needs the [afakt server](afakt-server-start.1.md) for its model requests.
 
 Inside the container:
 
 User
-: Commands run as user 1000 instead of root. In the Alpine image, that user is `agent`, with the home folder `/home/agent`.
+: Commands run as user 1000 instead of root. In the Alpine image, that user is `agent`, with the home folder `/home/agent`. In an image without a user 1000, such as `python` or `golang`, `HOME` is `/`, where commands can't write. To give a command a writable home folder, put `env HOME=/workspace` in front of it.
 
 Working folder
-: Commands from `exec` and `shell` start in `/workspace`. The main process of `create` and `run` starts in the image's working folder.
+: Commands from `exec` and `shell` start in `/workspace`. The main process of `create` and `run` starts in the image's working folder, or in `/workspace` if the image names none or `/`.
 
 Tools
 : The Alpine image has bash, Git, and the certificates of public certificate authorities (CA roots), which programs need to check a website's certificate. It doesn't have curl, Node.js, or Python. Another image has to bring the programs that you want to use, and its own CA roots. Commands run as user 1000, so `apk add` and `apt-get install` fail, but a package manager can install a project's packages into `/workspace`.

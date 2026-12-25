@@ -53,7 +53,11 @@ const copies = new Map()
 for (const file of readdirSync(root, { recursive: true }).filter(file => /(^|\/)index\.md$/.test(file))) {
   const [, header, body] = /^---\n([\s\S]+?\n)---\n([\s\S]*)$/.exec(read(file))
   const tree = markdown.parse(body)
-  copies.set("/" + file, { data: yaml(header), tree, anchors: anchorsIn(tree), html: parse(read(file.replace(/md$/, "html"))) })
+  copies.set("/" + file, {
+    data: yaml(header), tree, anchors: anchorsIn(tree),
+    // Parsed at each use. Every page has the whole sidebar, so keeping all of them takes gigabytes.
+    get html() { return parse(read(file.replace(/md$/, "html"))) },
+  })
 }
 
 function checkLinks(from, tree) {
