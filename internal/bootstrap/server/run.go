@@ -290,15 +290,11 @@ func serve(
 func addFileChecks(
 	service context.Context, checks httpapi.Checks, cfg config.Config, files *ownFiles,
 ) {
-	if onDisk(cfg) {
-		checks[databaseCheck] = func(context.Context) bool {
-			return files.present(service, databaseCheck)
-		}
-	}
-
-	if cfg.Server.Socket != "" {
-		checks[socketCheck] = func(context.Context) bool {
-			return files.present(service, socketCheck)
+	for name, needed := range map[string]bool{
+		databaseCheck: onDisk(cfg), socketCheck: cfg.Server.Socket != "",
+	} {
+		if needed {
+			checks[name] = func(context.Context) bool { return files.present(service, name) }
 		}
 	}
 }

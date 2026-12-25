@@ -34,8 +34,8 @@ var (
 type ownFile struct {
 	check, path string
 	own         fs.FileInfo
-	trouble     string    // What the last look found, or nothing.
-	since       time.Time // When the trouble began.
+	trouble     string    //exhaustruct:optional // What the last look found, or nothing.
+	since       time.Time //exhaustruct:optional // When the trouble began.
 }
 
 // look returns nil only if whoever opens the path now gets the server's own file.
@@ -43,12 +43,10 @@ func (f *ownFile) look() error {
 	info, err := identify(f.path)
 
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), err == nil && !os.SameFile(f.own, info):
 		return errFileGone
 	case err != nil:
 		return fmt.Errorf("can't check this file: %w", err)
-	case !os.SameFile(f.own, info):
-		return errFileGone
 	}
 
 	return nil
@@ -96,8 +94,7 @@ func (o *ownFiles) add(check, path string) error {
 		return fmt.Errorf("check %s: %w", filepath.Base(path), err)
 	}
 
-	o.files = append(o.files,
-		&ownFile{check: check, path: path, own: info, trouble: "", since: time.Time{}})
+	o.files = append(o.files, &ownFile{check: check, path: path, own: info})
 
 	return nil
 }
@@ -166,14 +163,11 @@ func (o *ownFiles) note(ctx context.Context, file *ownFile, err error) {
 
 // watch looks at every file each interval until service ends.
 func (o *ownFiles) watch(service context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for {
+	for tick := time.Tick(interval); ; {
 		select {
 		case <-service.Done():
 			return
-		case <-ticker.C:
+		case <-tick:
 			o.present(service)
 		}
 	}

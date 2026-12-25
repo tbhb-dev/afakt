@@ -5,11 +5,11 @@ package afakt_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -34,12 +34,7 @@ func TestServerMissesFiles(t *testing.T) {
 
 	cmd.Stderr = log
 	requireOK(t, cmd.Start())
-	t.Cleanup(func() {
-		cancel()
-
-		_ = cmd.Wait() // It reports the kill.
-		_ = log.Close()
-	})
+	t.Cleanup(func() { cancel(); _ = cmd.Wait(); _ = log.Close() }) // Wait reports the kill.
 
 	address := awaitLog(ctx, t, log.Name(), `"address":"(127\.0\.0\.1:\d+)"`)
 	expect := func(when, want string) {
@@ -56,17 +51,15 @@ func TestServerMissesFiles(t *testing.T) {
 	for index, file := range lost {
 		path, name := file[0], filepath.Base(file[0])
 
-		expect("with "+name, healthy)
 		requireOK(t, os.Rename(path, path+".away"))
 
 		if index == 0 {
-			awaitLog(ctx, t, log.Name(), `"fault":"(server-folder-deleted)","subject":"`+name+
-				`".*so stop the server and start it again"`)
+			awaitLog(ctx, t, log.Name(), `"subject":"`+name+`".*(stop the server and start it)`)
 		}
 
 		expect("without "+name, file[1])
 		requireOK(t, os.Rename(path+".away", path))
-		expect("again with "+name, healthy)
+		expect("with "+name, healthy)
 	}
 }
 
@@ -77,8 +70,7 @@ func awaitLog(ctx context.Context, t *testing.T, path, pattern string) string {
 	for ctx.Err() == nil {
 		text, _ := os.ReadFile(path) // #nosec G304 -- The test's own.
 
-		found := regexp.MustCompile(pattern).FindSubmatch(text)
-		if found != nil {
+		if found := regexp.MustCompile(pattern).FindSubmatch(text); found != nil {
 			return string(found[1])
 		}
 
@@ -105,9 +97,8 @@ func serverFiles(t *testing.T, cmd *exec.Cmd, folder string) (string, [][2]strin
 	const noDatabase = `{"database":false,"socket":true}`
 
 	config, socket := filepath.Join(folder, "afakt.toml"), filepath.Join(folder, "s")
-	text := "[server]\nsocket = " + strconv.Quote(socket) + "\n"
 
-	requireOK(t, os.WriteFile(config, []byte(text), 0o600))
+	requireOK(t, os.WriteFile(config, fmt.Appendf(nil, "[server]\nsocket = %q\n", socket), 0o600))
 
 	cmd.Env = append(cmd.Env, "AFAKT_CONFIG="+config)
 

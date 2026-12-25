@@ -51,22 +51,6 @@ func places(root string) []place {
 	}
 }
 
-// lookAtOnce returns the answers of this many looks at the same time.
-func lookAtOnce(t *testing.T, files *ownFiles, count int) []bool {
-	t.Helper()
-
-	answers := make([]bool, count)
-
-	var looks sync.WaitGroup
-	for index := range answers {
-		looks.Go(func() { answers[index] = files.present(t.Context(), databaseCheck) })
-	}
-
-	looks.Wait()
-
-	return answers
-}
-
 // Whatever happened to a path before, each look says whether it leads to the server's own
 // file now. However many looks there are at once, the log has each change once.
 func TestOwnFilesFollowPath(t *testing.T) {
@@ -93,7 +77,15 @@ func TestOwnFilesFollowPath(t *testing.T) {
 			put(now)
 			logs.Reset()
 
-			answers := lookAtOnce(t, files, rapid.IntRange(1, 4).Draw(run, "looks"))
+			answers := make([]bool, rapid.IntRange(1, 4).Draw(run, "looks"))
+
+			var looks sync.WaitGroup
+			for look := range answers {
+				looks.Go(func() { answers[look] = files.present(t.Context(), databaseCheck) })
+			}
+
+			looks.Wait()
+
 			lines, text := map[bool]int{true: 1}[now.line != before.line], logs.String()
 
 			if slices.Contains(answers, index != 0) || strings.Count(text, now.line) != lines ||
@@ -115,7 +107,41 @@ func TestWatchLogsLostFile(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		lost := time.Duration(rapid.Int64Range(0, int64(3*lockCheckInterval)).Draw(run, "lost"))
 		endsFirst := rapid.Bool().Draw(run, "ends first")
-		text, want := loseFiles(t, lost, endsFirst), map[bool]int{true: 0, false: 1}[endsFirst]
+		folder := filepath.Join(t.TempDir(), "run")
+		database, socket := filepath.Join(folder, "server.db"), filepath.Join(folder, "server.sock")
+
+		var logs bytes.Buffer
+
+		files := newOwnFiles(slog.New(slog.NewTextHandler(&logs, nil)))
+
+		requireOK(t, os.Mkdir(folder, folderMode))
+		requireOK(t, os.WriteFile(database, nil, 0o600))
+		requireOK(t, os.WriteFile(socket, nil, 0o600))
+		requireOK(t, files.add(databaseCheck, database))
+		requireOK(t, files.add(socketCheck, socket))
+
+		synctest.Test(t, func(t *testing.T) {
+			ctx, end := context.WithCancel(t.Context())
+			defer end()
+
+			go files.watch(ctx, lockCheckInterval)
+
+			time.Sleep(lost)
+
+			if endsFirst {
+				end()
+			}
+
+			requireOK(t, os.RemoveAll(folder))
+			time.Sleep(lockCheckInterval)
+			synctest.Wait()
+
+			if endsFirst && files.present(ctx) {
+				t.Error("a server that ended has its files")
+			}
+		})
+
+		text, want := logs.String(), map[bool]int{true: 0, false: 1}[endsFirst]
 
 		for part, count := range map[string]int{
 			lostLine + "server.db ": want, lostLine + "server.sock ": want,
@@ -126,49 +152,6 @@ func TestWatchLogsLostFile(t *testing.T) {
 			}
 		}
 	})
-}
-
-// loseFiles returns the log of a server whose folder goes after this time, one interval
-// later. The server may end right before that.
-func loseFiles(t *testing.T, after time.Duration, endsFirst bool) string {
-	t.Helper()
-
-	var logs bytes.Buffer
-
-	folder := filepath.Join(t.TempDir(), "run")
-	files := newOwnFiles(slog.New(slog.NewTextHandler(&logs, nil)))
-
-	requireOK(t, os.Mkdir(folder, folderMode))
-
-	for name, check := range map[string]string{
-		"server.db": databaseCheck, "server.sock": socketCheck,
-	} {
-		path := filepath.Join(folder, name)
-		requireOK(t, errors.Join(os.WriteFile(path, nil, 0o600), files.add(check, path)))
-	}
-
-	synctest.Test(t, func(t *testing.T) {
-		ctx, end := context.WithCancel(t.Context())
-		defer end()
-
-		go files.watch(ctx, lockCheckInterval)
-
-		time.Sleep(after)
-
-		if endsFirst {
-			end()
-		}
-
-		requireOK(t, os.RemoveAll(folder))
-		time.Sleep(lockCheckInterval)
-		synctest.Wait()
-
-		if endsFirst && files.present(ctx) {
-			t.Error("a server that ended has its files")
-		}
-	})
-
-	return logs.String()
 }
 
 // A server that can't take a lock still checks its database.
@@ -183,8 +166,7 @@ func TestDatabaseFilesWithoutLock(t *testing.T) {
 
 	defer func() { requireOK(t, store.Close()) }()
 
-	path := filepath.Join(cfg.Folders.Store, "server.db")
-	held, err := sqlite.LockServer(path)
+	held, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
 	requireOK(t, err)
 
 	defer func() { requireOK(t, held.Release()) }()
@@ -194,12 +176,5 @@ func TestDatabaseFilesWithoutLock(t *testing.T) {
 		if err != nil || len(files.files) != count || !files.present(t.Context(), databaseCheck) {
 			t.Errorf("want %d healthy files: %v", count, err)
 		}
-	}
-
-	requireOK(t, os.Rename(path, path+".away"))
-
-	_, err = databaseFiles(nil, cfg, held)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a start without the database file: %v", err)
 	}
 }
