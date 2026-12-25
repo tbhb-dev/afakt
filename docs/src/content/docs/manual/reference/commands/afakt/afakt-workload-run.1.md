@@ -86,7 +86,7 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).
 
 `--llm-profile NAME`
-: Let the command use a model through the afakt server, with a plain `NAME` for Claude Code or `codex:NAME` for Codex and the same rules and errors as [`create`](afakt-workload-create.1.md#options), including `model-socket-missing` if the local `link.sock` is missing or not private to you.
+: Let the command use a model through the afakt server, with a plain `NAME` for Claude Code, `codex:NAME` for Codex, or `agy:NAME` for `agy`, and the same rules and errors as [`create`](afakt-workload-create.1.md#options), including `model-socket-missing` if the local `link.sock` is missing or not private to you.
 
 `--local`
 : Run the workload on this Mac, without a server. Required.

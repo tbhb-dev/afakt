@@ -43,7 +43,11 @@ stderr '^error: usage:'
 
 ! afakt workload create --local --llm-profile claude-code:primary
 ! stdout .
-stderr '^error: usage: --llm-profile needs a Claude Code profile name such as primary, or codex:NAME'
+stderr '^error: usage: --llm-profile needs a Claude Code profile name such as primary, codex:NAME, or agy:NAME'
+
+! afakt workload create --local --llm-profile agy:Primary
+! stdout .
+stderr '^error: usage: --llm-profile needs a Claude Code profile name such as primary, codex:NAME, or agy:NAME'
 
 ! afakt workload create --local --repo ''
 ! stdout .

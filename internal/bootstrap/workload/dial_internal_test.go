@@ -19,6 +19,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 )
 
 // Run a failed case again with the seed from its output:
@@ -247,36 +248,44 @@ func TestDialPlaces(t *testing.T) {
 func TestAllowModel(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct {
-		profile string
-		want    string
-	}{
-		{
-			profile: "claude-code:primary",
-			want: "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
-				"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem",
-		},
-		{
-			profile: "codex:primary",
-			want:    "CODEX_CA_CERTIFICATE=/.afakt/ca/afakt.pem",
-		},
-	} {
+	const (
+		wantClaude = "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
+			"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem"
+		wantCodex = "CODEX_CA_CERTIFICATE=/.afakt/ca/afakt.pem"
+		wantAgy   = "CLOUD_CODE_URL=https://llm.afakt.internal " +
+			"USER_INFO_OVERRIDE_URL=https://llm.afakt.internal/oauth2/v2/userinfo " +
+			"AGY_CA_CERT=/.afakt/ca/afakt.pem"
+	)
+
+	// The API providers have no program in a workload, so they get no variables.
+	wants := map[llmprofile.Provider]string{
+		llmprofile.ClaudeCode:   wantClaude,
+		llmprofile.Codex:        wantCodex,
+		llmprofile.Agy:          wantAgy,
+		llmprofile.AnthropicAPI: "",
+		llmprofile.GeminiAPI:    "",
+		llmprofile.OpenAIAPI:    "",
+	}
+
+	for _, provider := range llmprofile.Providers() {
+		want := strings.Fields(wants[provider])
+
 		var params guestv1.ContainerCreateParams
 
-		allowModel(&params, test.profile, []byte("certificate"))
+		allowModel(&params, provider, []byte("certificate"))
 
-		if strings.Join(*params.Env, " ") != test.want || *params.CaCertificate != "certificate" ||
+		if !slices.Equal(*params.Env, want) || *params.CaCertificate != "certificate" ||
 			!slices.Equal(*params.Names, []string{"llm.afakt.internal"}) {
-			t.Errorf("%s: got %q, %q and %q", test.profile, *params.Env, *params.CaCertificate,
-				*params.Names)
+			t.Errorf("%s: got %q, %q and %q",
+				provider, *params.Env, *params.CaCertificate, *params.Names)
 		}
 
 		params.Env = &[]string{"A=b"}
 
-		allowModel(&params, test.profile, nil)
+		allowModel(&params, provider, nil)
 
-		if strings.Join(*params.Env, " ") != test.want+" A=b" {
-			t.Errorf("%s: got %q", test.profile, *params.Env)
+		if !slices.Equal(*params.Env, append(want, "A=b")) {
+			t.Errorf("%s: got %q", provider, *params.Env)
 		}
 	}
 }
