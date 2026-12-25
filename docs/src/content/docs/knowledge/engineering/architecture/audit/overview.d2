@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 20
+  }
+}
+
+direction: right
+
+supervisor: "afakt-workload,\non a worker's\ncomputer"
+file: "File" {
+  shape: cylinder
+}
+server: "afakt server\n\nTo give: record first\nTo end or refuse: effect first"
+database: "Database" {
+  shape: cylinder
+}
+observer: "Observer,\non another\ncomputer"
+
+supervisor -> file: "writes\nhere first"
+supervisor <-> server: "signed\nrecords,\nsigned\nreceipt"
+server -> database: records
+server <-> observer: "hashes,\nsigned\ncheckpoint"

@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T13:20:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T13:20:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 ---
@@ -316,7 +315,7 @@ The supervisor writes one line for each connection. It has the destination with 
 - **With a server,** these records go to it over the supervisor connection, and never through the workload's own way out or straight to the internet. A buffer in memory covers interruptions of the supervisor connection.
 - **With `--local`,** the lines go to the workload's folder.
 
-Telemetry can lose lines. [Network policies](network-policies.md#audit) describes the audit records, which exist for each permitted connection.
+Telemetry can lose lines. [Network policies](network-policies.md#audit) describes the audit records, which exist for each permitted connection. They wait on the host's disk, and not in memory.
 
 ## Tests that have to pass
 

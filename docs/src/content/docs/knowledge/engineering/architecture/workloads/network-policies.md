@@ -6,13 +6,12 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 20}
 ---
@@ -241,7 +240,7 @@ The server watches its store for changes, a [key-value bucket in NATS JetStream]
 When the supervisor starts to use a new revision:
 
 1. New connections and lookups follow it from now on. Saved answers from earlier lookups go through the check again.
-2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. The supervisor closes those that a rule now refuses, and writes an audit record with both revisions.
+2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. The supervisor closes those that a rule now refuses. The audit record of each closed connection has the reason and the version of the rules.
 3. Then it reports its revision to the server, where an operator can see which supervisors are behind the others.
 
 The end of a launch is such a change. The launch disappears from the data. From that moment, no new connection counts as the launch's, and its open ones close.
@@ -260,6 +259,8 @@ For this, rules have an age limit, as saved pages have in a web cache. It's 5 mi
 | Expired | New ones fail. Open ones close | Work, if the supervisor connection does |
 
 The same limit applies to saved answers from name lookups, and to connections into the workload.
+
+**Audit records have the same limit** (proposed). If a record waits 5 minutes for the server's [receipt](../audit/writing.md#from-a-supervisor-to-the-server), the supervisor treats the rules as expired. Otherwise, a proxy under the guest's control could let the rules through and hold back the records.
 
 **The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
 
@@ -282,14 +283,14 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 
 | Record | When | If writing it fails |
 | --- | --- | --- |
+| The first lookup of a name in a launch, or while none runs. [Later ones](../audit/events.md#network) have none | Before the query leaves the host | The lookup fails |
 | A permitted connection | Before connecting. The host's disk has it by then | The connection fails |
-| A refused connection | After the decision | It's refused anyway |
+| A refused lookup or connection | After the decision. The same one again [only counts](../audit/events.md#refusals) | It's refused anyway |
 | A connection that closes | At its end, with the number of bytes | It closes anyway |
-| A new revision | When the supervisor starts to use it | The change happens anyway |
 
-**A missing record can stop a grant, and never a refusal.** Otherwise, a full disk would keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and both version numbers. If the guest has sent [process information](process-identity.md#process-information), that's in it too, with a note that it comes from the guest. Nobody can change a record later.
+**A missing record can stop a grant, and never a refusal.** Otherwise, a full disk would keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and the version of the rules. A new revision doesn't have a record here, because the change of the rules has one in the server. If the guest has sent [process information](process-identity.md#process-information), that's in it too, with a note that it comes from the guest. afakt never changes a record later, and [a change by somebody else shows](../audit/integrity.md).
 
-There's one record for each connection. Requests inside a connection only show up in telemetry. Telemetry gets a copy of the audit records as well, for dashboards.
+There's one pair of records for each connection, at its start and at its end. Requests inside a connection only show up in telemetry. [Record and effect](../audit/writing.md#from-a-supervisor-to-the-server) describes how the records get to the server.
 
 ## When something fails
 
@@ -332,4 +333,4 @@ There's one record for each connection. Requests inside a connection only show u
 - **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates an agent.
 - **Does Cedar also decide which tools an agent may use over the Model Context Protocol?** Recommendation: yes, with `Mcp::Tool` and `Mcp::Server` as its types, when that gateway comes.
 - **Do the types and the default rules pass Cedar's validator?** Recommendation: run them through the [Go version of Cedar](https://github.com/cedar-policy/cedar-go) before building on them. The calculation with `offset` needs a test of its own.
-- **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. Measure first how much time that adds to a connection.
+- **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. On Linux, writing to the disk [took between 0.4 and 6 ms](../audit/writing.md#cost-of-a-sync). A Mac needs a measurement too.

@@ -1,0 +1,198 @@
+---
+type: Architecture
+title: Adding an audit event
+description: How a new part of afakt records an event, and how an API operation states which events its calls write. Also the tests that show the record.
+x-afakt-id: 01mangd2pjeatsehcz48bp25j6
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T04:53:12Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-25T04:53:12Z"
+tags: [afakt, audit, architecture]
+sidebar: {label: Adding an event, order: 7}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Adding an audit event
+
+This page has the steps for people and agents who build a new part of afakt. tbhb-dev/afakt#308 builds the first half, the statement for each API operation. The whole page is a proposal.
+
+## Steps
+
+1. **Does it need an event?** [What gets in](events.md#what-gets-in-and-what-doesnt) has the four rules. If none fits, state why, and you're done.
+2. **Search the list for one that exists.** An action keeps its event when it comes from another place. A terminal in the editor is `workloads.exec` too, with `via` set to `editor`.
+3. **Choose the kind** with the [four questions](writing.md#kind-of-a-new-event).
+4. **Add a new event to the list,** as in the next section. [Audited events](events.md#by-area) also needs a row for it.
+5. **The code that decides calls the log.** For a refusal, that's the policy check. For everything else, it's the package under `internal/app`, also when a step of a workflow calls it. Handlers never do.
+6. **State it** in the API operation, if there's one.
+7. **Tests need a case for it.**
+
+## List of events
+
+`api/audit/v1/events.yaml` has every event:
+
+```yaml
+workloads.exec:
+  description: Somebody starts a command in a workload.
+  writer: server
+  kind: act
+  object: workload_exec
+  details: WorkloadsExec
+  outcome: WorkloadsExecOutcome
+```
+
+Only an `act` has an `outcome`. The [kind](writing.md#one-rule-for-each-branch) decides about the order and the stages.
+
+Beside it, JSON Schemas define the types for `details` and `outcome`, like those of the [server's API](../../../../../../../../api/server/v1/secret.json). Each field needs a description and a limit on its length. From all this, the build makes the Go types, a check for each record, and the text for the API reference. As in the [fault catalog](../fdir/responses.md#the-fault-catalog), code can't use a name that isn't in it.
+
+**A refusal doesn't need an entry here.** Its name is the missing permission, such as `workloads.list`, and it only has the common fields, without `details`.
+
+**If a field could contain a secret or free text, leave it out.** Reviews look for that, and compare the fields with the list of [what never gets in](record.md#what-never-gets-in).
+
+## The interface in Go
+
+The interface has one function for each kind, and one for refusals:
+
+```go
+// Log writes audit records.
+type Log interface {
+	// Change adds the record to the caller's transaction.
+	Change(ctx context.Context, tx Tx, event Change) error
+	// HandOver returns once the record is on disk. Without a Permit, nobody gets anything.
+	HandOver(ctx context.Context, event HandOver) (Permit, error)
+	// Begin returns once the intent is on disk. Without an Intent, there's no effect.
+	Begin(ctx context.Context, event Act) (Intent, error)
+	// After never fails and never waits, because it has happened.
+	After(ctx context.Context, event After)
+	// Refuse never fails and never waits.
+	Refuse(ctx context.Context, permission Permission, reason Reason, objects ...Object)
+}
+
+// Done writes the outcome. It never fails and never waits.
+func (i Intent) Done(ctx context.Context, outcome Outcome)
+```
+
+- **The function with the effect takes the `Intent` or the `Permit`.** Whoever wants to start a command has to have one, and it comes from the log. The [permits](../fdir/responses.md#restrictions) of the fault manager follow the same idea.
+- **The compiler finds some mistakes,** such as an `act` in `After`. Only the [tests](#tests) show that an effect waits.
+- **Actor, trace ID, and the policy's decision come from the context.** The code that checked them put them there. A caller can't state an actor.
+- **The supervisor has the same interface,** with its file in place of the database, and without `Change`.
+
+## Statement of an API operation
+
+**Each operation has `x-afakt-audit` in its OpenAPI specification.** It says which events a call can write, in their order:
+
+| Field | Meaning | Needed |
+| --- | --- | --- |
+| `permission` | What the caller needs, or `none` if everybody may call it. Also at an event that needs another one | Always |
+| `events` | The events that a call can write, each with its name in `event` | Always. An ordinary read has an empty list |
+| `when` | The case in which a call writes this event | If some calls work without it |
+| `without` | What the call does if the server can't write this event | If its [kind](writing.md#one-rule-for-each-branch) says something else |
+| `none` | The reason, if a call works and doesn't write an event | If the list is empty, or each event in it has a `when` |
+
+An ordinary read:
+
+```yaml
+get:
+  operationId: listWorkloads
+  x-afakt-audit:
+    permission: workloads.list
+    events: []
+    none: It only shows names and states.
+```
+
+A new secret, where `main` also allows a dry run:
+
+```yaml
+post:
+  operationId: createSecret
+  x-afakt-audit:
+    permission: secrets.create
+    events:
+      - event: secrets.create
+        when: The call isn't a dry run.
+    none: A dry run stores nothing.
+```
+
+A look at an LLM profile, also on `main`:
+
+```yaml
+get:
+  operationId: getLLMProfile
+  x-afakt-audit:
+    permission: llm-profiles.view
+    events:
+      - event: secrets.grant
+        when: The call starts loading the secret.
+        without: The profile, with the state `unavailable`.
+    none: The secret is in memory, already loading, or can't load now.
+```
+
+Somebody confirms [another program](../workloads/network-ingress.md#a-new-program-on-the-port) on a published port, and a new port replaces the old one:
+
+```yaml
+post:
+  operationId: confirmPublishedPort
+  x-afakt-audit:
+    permission: ports.publish
+    events:
+      - event: ports.publish
+      - event: ports.unpublish
+```
+
+**What happens without a record depends on the kind.** For a `change`, a `hand-over`, or the intent of an `act`, the call stops with `audit-unavailable`, unless `without` says otherwise. Earlier events and their records stay. An `after` happens anyway, and the call goes on. In the last example, no new port opens without the first record, and the old one goes even without the second.
+
+A statement leaves out what's the same for all operations:
+
+- **A refusal has one record,** always with the name of the missing `permission`. It comes after the answer, and never holds it up.
+- **Some calls [never have a record](writing.md#branches-that-do-nothing),** such as one with a mistake in it. Only a dry run is in the statement, because not every operation has one.
+- **A stream is a call like any other.** The record comes at its start. For an `act`, the end is the outcome. A client that connects again makes a new call.
+- **The API reference shows the kind and the types of an event** beside the statement.
+
+An operation that returns a secret's value needs a `hand-over` without a `when`. No operation on `main` returns one.
+
+**The statement covers everything under `/api/v1`.** Other endpoints have none, such as `/healthz`, GitHub's webhook, and the ones for afakt's own programs. `main` only has schemas for bodies. The OpenAPI specifications come first.
+
+## Tests
+
+These tests connect a statement to what the code does:
+
+| Test | What it does | What it catches |
+| --- | --- | --- |
+| Statements | Compares the server's routes with the statements, and the events in them with the list | An operation without a statement, an unknown event, a missing `none` |
+| Writers | Looks for each event of the list in the code | An event that nobody writes |
+| Refusals | Calls every operation as somebody who may not | A refusal without a record or with another name, or one that waits |
+| [Cases](#a-case) | Calls the operation with a log in memory | A difference between the stated events and the written ones, and an effect without its record |
+| No secrets | Puts made-up secrets into every input, and looks for them in each record | A secret in the log |
+| The store | Runs the same cases against SQLite and PostgreSQL | A record that somebody can change, or a broken chain |
+
+For `secret_audit_events`, the store's contract in `internal/adapter/outbound/store/storetest` checks two of these points today: nobody can change an entry, and no column holds a value.
+
+### A case
+
+A helper package, `audittest`, runs the cases. A case says how to call the operation, and for each event how to see its effect. That has to be the real one. This case looks into the guest, and ignores what the service returns:
+
+```go
+audittest.Run(t, audittest.Case{
+	Operation: "createWorkloadExec",
+	Call:      func(ctx context.Context) error { return service.Exec(ctx, request) },
+	Effects: []audittest.Effect{
+		{"workloads.exec", func() bool { return guest.Started("true") }},
+	},
+})
+```
+
+`Run` calls it once with a log that works. Then, for each event, it calls it twice more, with a log that fails or hangs from this event on:
+
+| The log | `change`, `hand-over`, `act` | `after` |
+| --- | --- | --- |
+| Works | The effect, with the records in their order | The effect, and then the record |
+| Fails | No effect, and the answer from `without` or `audit-unavailable` | The effect, and the log has a gap |
+| Hangs | No effect | The effect, within its usual time |
+
+An operation with a `none` also needs a case without events, which must not write a record. A test for the statements fails if a case is missing.

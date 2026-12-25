@@ -1,18 +1,15 @@
 ---
 description: Where afakt's architecture decisions are recorded, and the decisions the destination design rests on.
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Architecture decisions
 type: Architecture Overview
 generated:
   - role: generated
-    harness: claude-code:2.1.346
+    harness: claude-code
     model: anthropic:claude-opus-5-6
-    effort: high
-    surface: sdk-cli
-    session: sha-256-64:a0ecb0699f263ff2
-    at: "2026-12-24T01:10:00Z"
+    at: "2026-12-25T03:39:33Z"
 sidebar: {order: 9}
 ---
 
@@ -44,7 +41,8 @@ afakt records each decision as its own file, as the [guide on decision records](
 - The public API is REST and JSON under `/api/v1`, written OpenAPI first.
 - The database's outbox is the event record, and NATS fans events out without keeping them as the record.
 - The JetStream key-value store holds the link registry.
-- Every API operation specifies the audit entry it writes.
+- Every API operation [specifies](audit/adding-an-event.md#statement-of-an-api-operation) the audit records it writes, or why it has none.
+- Each grant of a credential has one audit record, and each model request points to its grant's.
 - State machine columns use the names `state`, `from_state`, and `to_state`.
 - Errors include a W3C trace ID, and that ID is the request ID the web UI shows.
 

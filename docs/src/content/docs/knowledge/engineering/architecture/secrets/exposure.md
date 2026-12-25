@@ -6,13 +6,12 @@ x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:20:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-23T04:44:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Exposure, order: 9}
 ---
@@ -57,5 +56,5 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 
 1. Revoke the value at the vendor. `afakt secret view` prints the address for its type.
 2. Run `afakt secret rotate` with a new value.
-3. Read the audit entries of the secret for uses that nobody expected.
+3. Read the [audit records](../audit/reading.md) of the secret for uses that nobody expected.
 4. Compare them with the vendor's own usage page. A thief doesn't use the gateway, so afakt's log can't show that use.

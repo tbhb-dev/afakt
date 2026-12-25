@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 20
+  }
+}
+
+direction: right
+
+r1: "Server's record 1\ncertificates.issue"
+r2: "Server's record 2\nsecrets.grant"
+r3: "Server's record 3\nforge.push" {
+  style.stroke-dash: 4
+}
+s1: "Supervisor's record 1\nnetwork.connect"
+observer: "Checkpoint, signed\nby the observer"
+supervisor: "Checkpoint, signed\nby the supervisor"
+
+r1 -> r2: hash
+r2 -> r3: hash
+r2 -> observer: "number 2, hash"
+s1 -> supervisor: "number 1, hash"
+r1 -> supervisor: "public key"

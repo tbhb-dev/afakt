@@ -27,12 +27,12 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
             webUi = container "Web UI" "The single-page dashboard, served by the server and run in the browser." "React, TypeScript"
 
             server = container "Server" "afakt-server, the control plane. Serves the API, and runs the gateways, the session owners, the secrets service and the fault manager." "Go" {
-                api = component "API server" "Serves REST and JSON under /api/v1, attach and exec streams, and the event watch. Admits each operation with Cedar and writes its audit entry." "Go, chi"
+                api = component "API server" "Serves REST and JSON under /api/v1, attach and exec streams, and the event watch. Admits each operation with Cedar. The application code behind it writes the audit records that the operation states (proposed)." "Go, chi"
                 sessionOwner = component "Session owner" "The ACP client of each agent session it owns. Appends the transcript and fences writer actions." "Go"
                 llmGateway = component "LLM gateway" "Binds each model request to its running launch, records it, adds the secret of the launch's LLM profile and forwards it. Keeps the spend ledger." "Go"
                 mcpGateway = component "MCP gateway" "One MCP endpoint per launch, also for afakt's own tools. Freezes the tool table, handles approvals, and decides and records each call." "Go"
                 forgeProxy = component "Forge proxy" "Proposed. Adds a read-only token to a fetch of the workload's repository." "Go"
-                connections = component "Connection endpoint" "Accepts worker links and supervisor connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch." "Go"
+                connections = component "Connection endpoint" "Accepts worker links and supervisor connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch. Checks and confirms signed audit records (proposed)." "Go"
                 identity = component "Certificate authority" "Issues SPIFFE X.509 SVIDs to servers, workers and workload supervisors." "Go, go-spiffe"
                 secrets = component "Secrets service" "Creates, refreshes and lends secrets. Each type has a provider in the server's code." "Go"
                 faultManager = component "Fault manager" "Collects fault reports, finds a common cause, starts recovery, gives permits for new work and keeps safe mode." "Go"
@@ -137,7 +137,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.worker.harnessTelemetry -> afakt.server.connections "Passes harness telemetry on" "Worker link: gRPC, mTLS"
         afakt.worker.launcherActivities -> afakt.supervisor.control "Starts, adopts and controls" "Control socket"
         afakt.worker.pool -> afakt.supervisor.control "Boots and claims machines" "Control socket"
-        afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, requests, fault reports and telemetry" "Supervisor connection: HTTP/2, mTLS"
+        afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, requests, audit records, fault reports and telemetry" "Supervisor connection: HTTP/2, mTLS"
         afakt.supervisor.control -> afakt.supervisor.driverMacos "Uses on macOS" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverLinux "Uses on Linux" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverWindows "Uses on Windows" "In process"

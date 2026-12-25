@@ -2,12 +2,9 @@
 description: The programs, stores, and components of afakt, and the package layers that build them.
 generated:
   - role: generated
-    harness: claude-code:2.1.330
-    model: anthropic:claude-sonnet-5-6
-    effort: high
-    surface: sdk-cli
-    session: sha-256-64:62a5b28813a5f903
-    at: "2026-12-24T02:47:06Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-25T04:53:12Z"
 status: draft
 updated: "2026-12-25"
 tags: [afakt, architecture]
@@ -72,11 +69,11 @@ Services and containers start `afakt-server` and `afakt-worker` directly, withou
 
 | Component | Responsibility |
 | --- | --- |
-| API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar and writes its audit entry. |
+| API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar. Each one states its [audit records](audit/adding-an-event.md#statement-of-an-api-operation), and the package behind it writes them (proposed). |
 | Session owner | The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
 | LLM gateway | Binds each request to its launch and records it. An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger. |
-| MCP gateway | Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides and records every call. |
-| Connection endpoint | Accepts each worker link and supervisor connection. Verifies the certificate and launch token for each stream from a managed launch. It binds the stream to the running launch. |
+| MCP gateway | Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides on every call, and writes it into [a table of its own](audit/events.md#what-gets-in-and-what-doesnt). |
+| Connection endpoint | Accepts each worker link and supervisor connection. Verifies the certificate and launch token for each stream from a managed launch. It binds the stream to the running launch. It also takes the supervisors' signed [audit records](audit/writing.md#from-a-supervisor-to-the-server), and answers with a signed receipt (proposed). |
 | Certificate authority | Issues and renews SPIFFE X.509 SVIDs. |
 | Secrets service | Creates, refreshes, and lends secrets. See [Secrets](secrets/index.md). |
 | Fault manager | Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |

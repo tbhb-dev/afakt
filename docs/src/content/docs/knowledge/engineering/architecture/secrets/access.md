@@ -6,13 +6,12 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:45:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-25T01:45:00Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
 ---
@@ -58,12 +57,12 @@ A **grant** allows one part of the server to use one secret for one purpose:
 
 | Part | Purpose | Ends |
 | --- | --- | --- |
-| LLM gateway | The model requests of one launch, through one profile | With the launch |
-| LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
+| LLM gateway | The model requests of one launch, through one profile (`model-requests`) | With the launch |
+| LLM gateway | Showing a person whether the secret of an LLM profile loads (`profile-load`) | When someone deletes the last profile of the secret |
 | Secrets service | One refresh or one check | With the run |
 | Secrets service | One image token (proposed) | When GitHub has answered |
 
-**Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
+**Every grant also ends when the server stops, the secret gets a new version, or someone [deletes](rotation.md#deletion) it.** If the type allows that part, the secrets service writes the [grant's one record](../audit/record.md#the-grant-of-a-credential) and hands out the value. The part keeps the value and the grant's ID in memory. Launches with the same secret share the value there, and each has a grant of its own (proposed). Today, the gateway only has the grant from loading, and all requests share it.
 
 ## Tokens for private images
 
@@ -79,7 +78,7 @@ secret = "secret:images-app"
 ```
 
 1. The command sends the image's name to the server through the socket. It does that even when the image is in its cache, because only the registry knows which version the name stands for now.
-2. The server writes the audit entry. Then it signs a request with the App's key, and gets an [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) that can only read packages. GitHub ends it after an hour.
+2. The server writes the audit record of the grant. Then it signs a request with the App's key, and gets an [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) that can only read packages. GitHub ends it after an hour.
 3. The command pulls with its own Go code, which keeps the token in memory and sends it only to the registry. It doesn't run the `oras` program, which would need the token in a file or on a command line. A pull of more than an hour needs another token.
 4. Afterward it [revokes](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) the token. After a crash, the token ends by itself.
 
@@ -87,19 +86,27 @@ The token is never in a log or the workload either. It reads every package that 
 
 **What lost:** a classic personal access token on each machine, the only kind that GitHub [documents](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for such a pull. It works for months, for every package that its owner can read. Pulls through the server lost too, because every image would cross its connection.
 
-## Audit entries
+## Audit records
 
-**The audit entry comes first.** The server writes one for each grant and each management call, before it does anything else. If it can't, it refuses the call with `audit-unavailable`.
+**Whoever gets a value waits for the audit record.**
+
+- **For a grant or a `reveal`,** it's on disk before the value leaves.
+- **`create` and `rotate`** write one before the value goes into the store, and another one with the result (proposed).
+- **An `update`** only changes the database, with the record in the same transaction (proposed).
+- **A refusal or a [deletion](rotation.md#deletion) doesn't wait** (proposed), because [taking something away never does](../audit/writing.md#one-rule-for-each-branch).
+
+If the server can't write the record, the first three fail with `audit-unavailable`.
+
+`list` and `view` don't have a record, unless the server refuses them (proposed). The [audit log](../audit/index.md) has the format, and says how long records stay. Today, the server records only a creation and a grant.
 
 | Event | Contents besides time, secret ID, and version |
 | --- | --- |
-| Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old description or date |
-| Granted | Which part, for which purpose, and which launch it's for, if it has one |
-| Token made (proposed) | For whom, for which image, with which permissions, and until when |
+| Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old date. Of the description, it only records that it changed (proposed) |
+| Granted | Which part, for which purpose, and which launch it's for, if it has one. For an image token, the image (proposed) |
 | Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
-| Failed | What the server tried, and the error code |
+| Result of a `create` or `rotate` (proposed) | The error code, if it failed. A grant doesn't have a result: if the value doesn't load, no request has the grant's ID |
 
-A model request has an entry of its own in the gateway's log, with the ID of its grant. Entries never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
+A model request has a row of its own in the gateway's table, with the ID of its grant (proposed). Audit records never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
 
 ## LLM profiles
 
@@ -146,7 +153,7 @@ This works for a [Claude token](providers.md#claude). How `create` signs in to C
 
 1. The person types the secret's name. That alone isn't proof, because a program can type it.
 2. The system's window shows the secret's name and the program that asked. It closes after 60 seconds.
-3. The server writes the audit entry, or stops. Then the value goes to the command, in a response that no cache can store.
+3. The server writes the audit record, or stops. Then the value goes to the command, in a response that no cache can store.
 
 No option skips the proof. There's no JSON output either, because scripts and logs keep JSON.
 

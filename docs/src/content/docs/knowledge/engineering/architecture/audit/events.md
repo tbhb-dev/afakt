@@ -1,0 +1,227 @@
+---
+type: Architecture
+title: Audited events
+description: The events that afakt records in each area, with their writers and kinds, how refusals count together, and the number of records on a normal day.
+x-afakt-id: 01mang7tc3fmbb5q8c4rwraa2k
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T04:53:12Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-25T04:53:12Z"
+tags: [afakt, audit, architecture]
+sidebar: {label: Events, order: 2}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Audited events
+
+This page lists what gets into the audit log, area by area. It's for people and agents who build a part of afakt and want to know what it has to record. The page is a proposal, except for the two events for secrets that [exist today](index.md#today).
+
+## What gets in, and what doesn't
+
+**An event is on the list if one of the [questions](index.md#the-questions) needs it.** That gives four rules:
+
+1. **Every change by somebody** to what others can do. Examples are a policy, a role, a secret, and a published port.
+2. **Every use of a right** that has an effect outside afakt, such as a connection, a command, or a push to a forge.
+3. **Every look at private content,** such as a workspace's files or a transcript.
+4. **Every refusal,** with a [limit](#refusals) on the number of records.
+
+These stay out:
+
+- **Ordinary reads,** such as `list` and `view`. They show names and states, and no question needs them.
+- **What afakt does alone and nobody decided,** such as a retry, a health check, or a circuit breaker that opens. If a breaker refuses a connection, the refusal says so.
+- **Requests inside a connection.** They're encrypted, so afakt can't see them unless a rule says [`inspect`](../workloads/network-policies.md#traffic-that-afakt-decrypts).
+- **Single model requests and tool calls.** Each has a row in the table of its gateway, which the gateway writes before it sends anything on. The row has the launch. It also has the [grant](record.md#the-grant-of-a-credential) and the record of the approval, if the call needed them. The gateway first checks that the grant is still valid. A row stays for [30 days](../08-crosscutting-concepts.md).
+
+## By area
+
+**Kind** says whether the record or the effect comes first. [Record and effect](writing.md#one-rule-for-each-branch) explains the four. An `act` has two records, an intent and an outcome, and each other kind has one.
+
+**A refusal is one record with `denied`,** always after the refusal, whatever the kind. It has the name of the permission that was missing. For an ordinary read, such as `workloads.list`, this page has no row.
+
+The server writes everything, except where the table says supervisor.
+
+### Secrets and credentials
+
+| Event | When | Kind | Holds |
+| --- | --- | --- | --- |
+| `secrets.create`, `secrets.rotate` | Somebody stores a value, or a refresh brings a new one | `act` | Secret, type, version |
+| `secrets.update` | Somebody changes the description or the date | `change` | Which fields, and the old date |
+| `secrets.delete` | Somebody deletes a secret | `after` | Secret, and the number of grants that ended |
+| `secrets.grant` | A part of afakt may use a secret for one [purpose](record.md#the-grant-of-a-credential) | `hand-over` | Secret, version, purpose, grant ID, and for whom |
+| `secrets.reveal` | A person wants to see a value | `hand-over` | How they proved that they're there, and terminal or pipe |
+| `certificates.issue` | A supervisor gets its first certificate | `hand-over` | Workload, serial number, and the public key of its [chain](integrity.md#the-chain). A renewal has no record |
+
+### Operations of the API
+
+| Event | When | Kind | Holds |
+| --- | --- | --- | --- |
+| The operation's permission, such as `llm-profiles.create` | An operation changes something | `change`, or `act` | Object, changed fields, revisions |
+| `workspaces.files.read`, `agent-sessions.read`, `workloads.execs.read` | Somebody looks at files, transcripts, or output | `hand-over` | Object |
+| `tool-calls.approve` | A person approves what an agent asked for. If they don't, that's a refusal | `change` | Launch, tool, and the approval's end |
+
+Each operation [states](adding-an-event.md#statement-of-an-api-operation) which of these it writes. A decision has no record of its own beside the action, because it's in the action's [`decision`](record.md#the-decision).
+
+### Commands in workloads
+
+| Event | When | Kind | Holds |
+| --- | --- | --- | --- |
+| `workloads.exec`, `workloads.debug`, `workloads.editor.start` | A command, a debug container, or an editor starts | `act` | Command ID, program, number of arguments, names of variables, a running launch, exit code |
+| `workloads.execs.attach` | Somebody watches or types | `hand-over` | Command ID, and whether they can type |
+| `workloads.execs.signal` | Somebody sends a signal | `after` | Command ID, and the signal |
+| `workspaces.files.write`, `workspaces.git.write` | Somebody changes the workspace from outside | `act` | Path, size, and kind |
+
+What an agent runs inside its own workload isn't here. afakt can't see it reliably, because the guest would have to report it.
+
+### Network
+
+| Event | Writer | When | Kind | Holds |
+| --- | --- | --- | --- | --- |
+| `network.resolve` | Supervisor | The first lookup of a name in a launch, or while none runs | `hand-over` | Name and type |
+| `network.connect`, `network.associate` | Supervisor | A connection or a stream of UDP packets starts | `act` | Name, address, port, protocol. At the end, the bytes and the reason, such as a new version of the rules |
+| `ports.publish`, `ports.share` | Server | A port opens to others, or follows a program to a new socket | `change` | Port, kind, for whom, until when |
+| `ports.unpublish`, `ports.unshare` | Server | It closes again, also by itself when its time is over | `after` | Port, and the reason |
+| `ports.open` | Server | Somebody gets the cookie of a preview, or connects through a port forward. Later, also another workload | `act` | Port, `via`, generation. At the end, the bytes and what happened in the guest |
+
+- **A name lookup counts as something that leaves the workload.** A program can put data into the name itself, and somebody's name server then gets it.
+- **Only the first lookup of a name has a record.** Later ones send the same name again, once its [saved answer](../workloads/network-egress.md#saved-answers) is too old. While no launch runs, the workload is the actor, as in the [rules](../workloads/network-policies.md#principals). At the start and the end of a launch, the names count anew.
+- **A preview has one pair of records for its whole session,** and none for each connection of the browser. The one-time code before it has none, because it doesn't open anything alone.
+
+### Life of a workload
+
+| Event | When | Kind | Holds |
+| --- | --- | --- | --- |
+| `agent-launches.create` | Somebody or something asks for a launch. The launch's history has its end | `change` | Agent, profile, repository |
+| `agent-launches.cancel` | Somebody stops it | `after` | Launch, and the reason |
+| `workloads.create`, `workloads.start`, `workloads.unpause` | A workload begins or goes on | `act` | Image digest, [security level](../workloads/security-presets.md), agent |
+| `workloads.stop`, `workloads.kill`, `workloads.pause`, `workloads.delete` | It ends or stands still | `after` | The reason |
+| `workloads.violate-protocol` | The guest [breaks the rules of its connection](../workloads/vm-control-api.md#mistakes-and-attacks). Written by the supervisor | `after` | Kind of violation, and the count |
+| `workloads.block-egress`, `workloads.quarantine` | [Containment](../workloads/containment.md) has cut the workload off | `after` | The reason, and which steps worked |
+| `workloads.unblock-egress`, `workloads.lift-quarantine` | An operator ends it | `act` | Which data they looked at |
+
+If the supervisor starts a quarantine by itself, it writes the record. The server writes one more when it closes the ports and revokes the launch, with the supervisor's as its cause. That one stays for a year.
+
+### Policy, configuration, and updates
+
+| Event | When | Kind | Holds |
+| --- | --- | --- | --- |
+| `policies.update` | Somebody changes a rule, a role, or an agent's profile | `change` | Old and new version |
+| `configuration.load` | The server finds other settings than last time | `after` | Hash of the settings, and the names of those that changed |
+| `afakt.update` | A new version replaces the server's program. The new one writes the outcome | `act` | Both versions, the digest, the signature's check, and who or what asked |
+| `afakt.start` | The server starts | `after` | Version, and when and how it last ended |
+| `workers.update` | A worker connects with another version than last time | `after` | Both versions |
+
+A person can edit the server's configuration file with any editor. afakt can't record that moment, so it records what it finds when it reads the file.
+
+### Sign-ins
+
+| Event | When | Kind | Holds |
+| --- | --- | --- | --- |
+| `sessions.create`, `tokens.create` | A person signs in, or makes a token | `change` | Method, computer, for what, and until when |
+| `sessions.delete`, `tokens.delete` | A sign-in ends, or somebody withdraws a token | `after` | Session or token ID |
+| `workers.create-grant`, `workers.join` | Somebody lets a worker join, and it does | `change` | Worker, address, version |
+| `workers.delete` | Somebody removes a worker | `after` | Worker |
+
+### GitHub
+
+Agents never act on GitHub themselves. afakt does it with its own token, and writes there only after a run.
+
+| Event | When | Kind | Holds |
+| --- | --- | --- | --- |
+| `forge.fetch` | afakt opens the way to a private repository | `act` | Repository, and the bytes |
+| `forge.push` | afakt pushes the commits that it has signed | `act` | Branch, the old commit, and each new one |
+| `forge.open-pull-request`, `forge.comment`, `forge.review` | afakt writes on GitHub for an agent | `act` | Repository, kind, and the number |
+
+- **The actor is the launch,** and `grant_id` leads to the credential.
+- **A push has its commits as objects,** so a search for one of them finds it. With more than 100, it only has the latest 100, and the number of all. For an older one, search for the branch, which is an object too.
+- **GitHub's own log, where there's one, shows afakt's app as the actor.** Only afakt knows the launch behind a push.
+
+### The audit log itself
+
+| Event | Writer | When | Kind | Holds |
+| --- | --- | --- | --- | --- |
+| `audit.read` | Server | An operator queries or exports | [`after`](writing.md#kind-of-a-new-event) | Filter, and list, view, or export |
+| `audit.expire` | Server | Records go because of their age | `change` | [Where the log begins now](storage.md#expiry) |
+| `audit.gap` | Both | A record is missing | `after` | Chain, start, end, number, and reason |
+| `audit.close` | Supervisor | Its chain ends | `after` | The reason |
+
+## Refusals
+
+A program can try the same forbidden address 64 times a second, all day. One record each would be 5.5 million (64 × 86,400), and would fill the disk that everyone shares.
+
+- **The first refusal gets a record at once.**
+
+- **The same one again only counts.** Same means the same event, actor, object, and rule or reason. For an unknown actor, the address counts as the actor. Once a minute, one record has the last refusal and `repeats`:
+
+  ```json
+  "repeats": {
+    "count": 412,
+    "from": "2026-12-25T02:14:00Z",
+    "until": "2026-12-25T02:15:00Z"
+  }
+  ```
+
+- **Each actor gets at most 100 records of refusals a minute,** the ones with `repeats` included. After that, one `audit.gap` a minute has the number of the rest, with the reason `too-many`. All unknown actors share one limit.
+
+- **`secrets.reveal` never counts together.** Each call has a record of its own, also a refused one. The answer to a refused call comes at once, and the next call waits a second.
+
+## A normal day
+
+These numbers are assumptions about one operator, with 100 launches a day of half an hour each, and each in a workload of its own. Nobody has measured a real day.
+
+**One launch, in the server's chain:**
+
+| What | Records |
+| --- | --- |
+| `agent-launches.create`, and `certificates.issue` for its supervisor | 2 |
+| The workload: create with its outcome, and delete | 3 |
+| Grants for the model, the fetch, and the push | 3 |
+| GitHub: fetch, push, and pull request, with an outcome each | 6 |
+| **Sum** | **14** |
+
+**One launch, in its supervisor's chain:**
+
+| What | Records |
+| --- | --- |
+| 30 names, looked up for the first time | 30 |
+| 60 connections, with an outcome each | 120 |
+| 5 different refusals, and 2 records for repeated ones | 7 |
+| The end of the chain | 1 |
+| **Sum** | **158** |
+
+**Everything else in a day, in the server's chain:**
+
+| What | Records |
+| --- | --- |
+| Commands by people: 50, with an outcome each | 100 |
+| Changes through the API | 150 |
+| Looks at files, transcripts, and output | 200 |
+| Refreshes of two sign-ins, 24 each: a grant, and `secrets.rotate` with its outcome | 144 |
+| A grant for each usage report: two accounts, 24 each | 48 |
+| Previews and port forwards: 20, with an outcome each | 40 |
+| Updates: 5 of the server (`afakt.update` with its outcome, `afakt.start`, `configuration.load`), and `workers.update` 5 times on 3 workers | 35 |
+| Sign-ins, policies, settings, and queries of the log | 55 |
+| Expiry | 1 |
+| **Sum** | **773** |
+
+**Together:**
+
+| | Calculation | Records a day |
+| --- | --- | --- |
+| Supervisors | 100 × 158 | 15,800 |
+| Launches | 100 × 14 | 1,400 |
+| Everything else | | 773 |
+| **Sum** | | **17,973** |
+
+Nearly nine of ten records come from supervisors. [Storage](storage.md#growth) turns this into gigabytes.
+
+## Open questions
+
+- **Does afakt record every permitted connection of a workload?** Recommendation: yes. "What left this workload?" is the question that people ask after a break-in, and no other source answers it. The cheaper choice is one record for each destination and launch, with sums. It makes fewer records, and loses the times and the addresses.
+- **Is the first lookup of a name enough?** Recommendation: yes. The connections have the times. A record for each lookup would only add how often a program asked.
