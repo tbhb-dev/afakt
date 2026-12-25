@@ -97,7 +97,6 @@ func checkShell(t *testing.T, scenario string) {
 	t.Helper()
 
 	master, slave := openShellPTY(t)
-
 	terminalFD := int(slave.Fd())
 
 	before, err := term.GetState(terminalFD)
@@ -140,6 +139,7 @@ func checkShell(t *testing.T, scenario string) {
 							return workload.Exit{}, ctx.Err()
 						}
 					}
+
 					return workload.Exit{}, io.ErrUnexpectedEOF // The error of a cut stream says nothing about the cause.
 				},
 			}, nil
