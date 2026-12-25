@@ -8,14 +8,19 @@ package vmimage_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,10 +29,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/registry/remote/auth"
 	"pgregory.net/rapid"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -478,6 +486,47 @@ type direct func(*http.Request) *http.Response
 
 func (d direct) RoundTrip(req *http.Request) (*http.Response, error) { return d(req), nil }
 
+const publicHost = "ghcr.io"
+
+// Credentials go to the registry's own address, and requests without them anywhere.
+func TestSignInStaysHome(t *testing.T) {
+	t.Parallel()
+
+	own := []string{publicHost, "GHCR.io:443"}
+	hosts := append([]string{
+		"ghcr.io:8443", "ghcr.io:80", "ghcr.io.example", "example.com", "",
+	}, own...)
+
+	rapid.Check(t, func(draw *rapid.T) {
+		target := new(url.URL)
+		target.Scheme = rapid.SampledFrom([]string{"https", "http"}).Draw(draw, "scheme")
+		target.Host = rapid.SampledFrom(hosts).Draw(draw, "host")
+		signed := rapid.Bool().Draw(draw, "signed")
+		sent := false
+
+		req := new(http.Request)
+		req.URL, req.Header = target, http.Header{}
+
+		if signed {
+			req.Header.Set("Authorization", "Basic hunter2")
+		}
+
+		base := direct(func(*http.Request) *http.Response {
+			sent = true
+
+			return new(http.Response)
+		})
+
+		//nolint:bodyclose // It has no body.
+		_, err := (&registryhttp.SignIn{Base: base, Host: publicHost}).RoundTrip(req)
+
+		want := !signed || target.Scheme == "https" && slices.Contains(own, target.Host)
+		if sent != want || errors.Is(err, registryhttp.ErrOrigin) == want {
+			draw.Fatalf("sent %t, %v", sent, err)
+		}
+	})
+}
+
 // A registry that fails says nothing about who signed an image.
 func TestImageSignatureUnavailable(t *testing.T) {
 	t.Parallel()
@@ -486,9 +535,20 @@ func TestImageSignatureUnavailable(t *testing.T) {
 	index := fix.registry.Tagged(imageRepo, "latest")
 	signature := fix.registry.Sign(t, index, []byte("bundle"))
 
+	bundle := fix.registry.Put("", []byte("bundle"))
 	got := fix.checked(nil)
 
-	for _, failing := range []string{"/referrers/", signature.Digest.String()} {
+	for _, test := range []struct {
+		failing string
+		status  int
+		want    string
+	}{
+		{"/referrers/", http.StatusInternalServerError, "the registry answered 500"},
+		{signature.Digest.String(), http.StatusInternalServerError, "the registry answered 500"},
+		// The image is there, so this isn't "not found".
+		{signature.Digest.String(), http.StatusNotFound, vmimage.ErrSignatureGone.Error()},
+		{bundle.Digest.String(), http.StatusNotFound, vmimage.ErrSignatureGone.Error()},
+	} {
 		// The client's pauses between its attempts take no time in the bubble, and
 		// a connection would stop its clock.
 		synctest.Test(t, func(t *testing.T) {
@@ -499,8 +559,8 @@ func TestImageSignatureUnavailable(t *testing.T) {
 				result := answer.Result()
 				result.Request = req
 
-				if strings.Contains(req.URL.Path, failing) {
-					result.StatusCode = http.StatusInternalServerError
+				if strings.Contains(req.URL.Path, test.failing) {
+					result.StatusCode = test.status
 				}
 
 				return result
@@ -511,13 +571,174 @@ func TestImageSignatureUnavailable(t *testing.T) {
 			fix.fetcher.Reporter = &reports
 
 			err := fix.image(t.Context(), t)
-			if err == nil || !strings.Contains(err.Error(), "the registry answered 500") ||
-				!strings.Contains(err.Error(), "image-registry-unreachable: ") ||
-				len(reports) != 2 || len(*got) != 0 || len(fix.parts(t)) != 0 {
-				t.Errorf("%s: %v, checked %q, reports %q", failing, err, *got, reports)
+			// Only a registry that can't answer gets more tries, and so reports.
+			busy := test.status == http.StatusInternalServerError
+			news := map[bool]int{true: 2}[busy]
+
+			if err == nil || !strings.Contains(err.Error(), test.want) || len(reports) != news ||
+				strings.Contains(err.Error(), "image-registry-unreachable: ") != busy ||
+				errors.Is(err, errdef.ErrNotFound) || len(*got) != 0 || len(fix.parts(t)) != 0 {
+				t.Errorf("%s: %v, checked %q, reports %q", test.failing, err, *got, reports)
 			}
 		})
 	}
+}
+
+// The token goes to the registry and nowhere else, and into no error.
+func TestImageSignIn(t *testing.T) {
+	t.Parallel()
+
+	const (
+		user, password = "someone", "hunter2"
+		realm          = "https://ghcr.io/token"
+		nothing        = "nothing"
+	)
+
+	encoded := base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
+
+	for _, test := range []struct {
+		realm, password string
+		refuses         string // The part of an address that gets a 403.
+		want            error
+		asked           map[string]bool // The hosts, and whether they got credentials.
+	}{
+		{
+			"https://ghcr.io:443/token", password, nothing, nil,
+			map[string]bool{publicHost: true, "ghcr.io:443": true, vmimagetest.Storage: false},
+		},
+		{
+			"https://ghcr.io:8443/token", password, nothing, registryhttp.ErrOrigin,
+			map[string]bool{publicHost: false},
+		},
+		{realm, "else", nothing, registryhttp.ErrRefused, map[string]bool{publicHost: true}},
+		{realm, password, "/token", registryhttp.ErrRefused, map[string]bool{publicHost: true}},
+		{
+			realm, password, vmimagetest.Storage, registryhttp.ErrRefused,
+			map[string]bool{publicHost: true, vmimagetest.Storage: false},
+		},
+	} {
+		fix := newImageFixture(t)
+		site := &vmimagetest.Private{
+			Registry: fix.registry, Host: publicHost, SignIn: user + ":" + test.password,
+			Realm: test.realm, Fail: func(req *http.Request) int {
+				if strings.Contains(req.URL.String(), test.refuses) {
+					return http.StatusForbidden
+				}
+
+				return 0
+			},
+		}
+
+		var credential auth.Credential
+
+		credential.Username, credential.Password = user, password
+		fix.reference, fix.fetcher.Transport = publicHost+"/"+imageRepo+":latest", site
+		fix.fetcher.Credential = auth.StaticCredential(publicHost, credential)
+
+		err := fix.image(t.Context(), t)
+		if !errors.Is(err, test.want) || !maps.Equal(site.Asked(), test.asked) {
+			t.Errorf("%s: %v, asked %v", test.realm, err, site.Asked())
+		}
+
+		if text := fmt.Sprint(err); strings.Contains(text, password) ||
+			strings.Contains(text, encoded) {
+			t.Errorf("%s: the error has the token: %s", test.realm, text)
+		}
+	}
+}
+
+const home, elsewhere = "https://" + publicHost, "https://" + publicHost + ":8443"
+
+// A turn is how the registry deals with one request. Zero is the usual way.
+type turn struct {
+	status int    // Below 0, the connection breaks.
+	to     string // Where a 401 asks for the sign-in, or where a 307 leads.
+}
+
+// astray takes one of turns for each request to site, and notes who else got
+// credentials. Its errors repeat all that it knows.
+type astray struct {
+	site  vmimagetest.Private
+	turns []turn
+	leaks []string
+}
+
+func (a *astray) RoundTrip(req *http.Request) (*http.Response, error) {
+	now := a.turns[0]
+	a.turns = a.turns[1:]
+
+	credentials := req.Header.Get("Authorization")
+	if credentials != "" && req.URL.Scheme+"://"+req.URL.Host != home {
+		a.leaks = append(a.leaks, req.URL.String())
+	}
+
+	if now.status < 0 {
+		return nil, fmt.Errorf("%w after %s", net.ErrClosed, credentials)
+	}
+
+	a.site.Fail = func(*http.Request) int { return now.status }
+
+	response, err := a.site.RoundTrip(req)
+	if err == nil && now.to != "" {
+		response.Header.Set("WWW-Authenticate", `Bearer realm="`+now.to+`/token"`)
+		response.Header.Set("Location", now.to+req.URL.Path+"?signature=hunter2")
+	}
+
+	return response, errors.Join(err)
+}
+
+// However often the fetcher tries again, and wherever the registry sends it then,
+// the credentials stay at the registry, and no error or report has them.
+func TestSignInTriesAgain(t *testing.T) {
+	t.Parallel()
+
+	usual, busy, lost := turn{0, ""}, turn{http.StatusServiceUnavailable, ""}, turn{-1, ""}
+	turns := rapid.SampledFrom([]turn{
+		usual, busy, lost,
+		{http.StatusForbidden, ""},
+		{http.StatusUnauthorized, home}, // The session is over.
+		{http.StatusUnauthorized, elsewhere},
+		{http.StatusTemporaryRedirect, elsewhere},
+		{http.StatusTemporaryRedirect, "http://" + publicHost},
+		{http.StatusTemporaryRedirect, "https://203.0.113.7"},
+	})
+
+	var credential auth.Credential
+
+	credential.Username, credential.Password = "someone", "hunter2"
+	fix := newImageFixture(t)
+	fix.registry.Sign(t, fix.registry.Tagged(imageRepo, "latest"), []byte("bundle"))
+	fix.checked(nil)
+	fix.reference = publicHost + "/" + imageRepo + ":latest"
+	fix.fetcher.Credential = auth.StaticCredential(publicHost, credential)
+
+	rapid.Check(t, func(run *rapid.T) {
+		var err error
+
+		site, logs := new(astray), new(bytes.Buffer)
+
+		// The first try fails right after the sign-in, so all of drawn comes later.
+		drawn := rapid.SliceOfN(turns, 0, 8).Draw(run, "turns")
+		site.turns = slices.Concat([]turn{usual, usual, busy}, drawn, make([]turn, 99))
+		site.site.Registry, site.site.Host = fix.registry, publicHost
+		site.site.SignIn, site.site.Realm = "someone:hunter2", home+"/token"
+		fix.fetcher.Reporter = faults.LogReporter{Log: slog.New(slog.NewTextHandler(logs, nil))}
+
+		synctest.Test(t, func(t *testing.T) {
+			fix.fetcher.Cache, fix.fetcher.Transport = t.TempDir(), site
+			err = fix.image(t.Context(), t)
+		})
+
+		// Three tries are enough for two failures that end by themselves.
+		rest := slices.DeleteFunc(drawn, func(t turn) bool { return t == usual })
+		works := len(rest) == 0 || len(rest) == 1 && (rest[0] == busy || rest[0] == lost)
+		text := fmt.Sprint(err, logs.String())
+
+		if len(site.leaks) != 0 || works && err != nil || !strings.Contains(text, "handling") ||
+			regexp.MustCompile("hunter2|c29tZW9uZTpodW50ZXIy|Bearer").MatchString(text) {
+			run.Errorf("credentials at %q, %s", site.leaks, text)
+		}
+	})
 }
 
 // An answer is what a registry does with one request. A number is a status.
