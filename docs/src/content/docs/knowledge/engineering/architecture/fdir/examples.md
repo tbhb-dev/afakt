@@ -117,7 +117,7 @@ if err := prepare(ctx, folder); err != nil {
 }
 ```
 
-**Rules:** 001 and 011. A lint rule refuses `os.RemoveAll` outside the code that deletes workloads.
+**Rules:** 001 and 011. The shared test looks for a marker file after each response. Only a reviewer sees whose files a path holds.
 
 ## In a workload supervisor
 

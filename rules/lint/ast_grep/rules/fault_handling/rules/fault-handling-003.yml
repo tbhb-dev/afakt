@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: fault-handling-003
+language: Go
+severity: error
+message: >-
+  Use faults.Retry with a time limit, a limit on tries, and a Reporter, and name the faults that it may try again
+  with faults.Wrap. If the loop only waits, or has to go on, say why on the line above it:
+  // ast-grep-ignore: fault-handling-003 -- REASON
+files: ["cmd/**", "internal/**", "**/fault_handling/testdata/**"]
+ignores:
+  - "**/*_test.go"
+  - "internal/**/testdata/**"
+  - "internal/**/*test/**"
+  - "internal/support/testkit/**"
+  - "internal/support/faults/**"
+  - "internal/guest/**"
+utils:
+  waits:
+    any:
+      - kind: call_expression
+        has: {field: function, regex: '^time\.(Sleep|After|NewTimer|NewTicker|Tick)$'}
+      - kind: unary_expression
+        regex: '^<-.*\.C$'
+  ends-once-it-works:
+    kind: if_statement
+    all:
+      - has: {field: condition, regex: '(^|[ (])\w*[eE]rr == nil|[^(]\) == nil$'}
+      - has: {field: consequence, has: {stopBy: end, any: [{kind: return_statement}, {kind: break_statement}]}}
+  goes-on-after-a-failure:
+    kind: if_statement
+    all:
+      - has: {field: condition, regex: '^\w*[eE]rr != nil'}
+      - has: {field: consequence, has: {stopBy: end, any: [{kind: continue_statement}, {matches: waits}]}}
+rule:
+  kind: for_statement
+  all:
+    - has: {stopBy: end, matches: waits}
+    - any:
+        - has: {stopBy: end, matches: ends-once-it-works}
+        - has: {stopBy: end, matches: goes-on-after-a-failure}
+        # The loop's own condition: for err != nil, or for connect(ctx) != nil.
+        - has: {kind: binary_expression, regex: '^\w*[eE]rr != nil|\) != nil$'}
+        - has: {kind: for_clause, has: {field: condition, regex: '(^|[ (!])\w*[eE]rr\b[^.(]*'}}
+    # Servers, locks, and waits for something that afakt started aren't retries.
+    - not:
+        has:
+          stopBy: end
+          any:
+            - kind: call_expression
+              has: {field: function, regex: '(^|\.)([Aa]ccept\w*|[tT]ryLock)$'}
+            - kind: unary_expression
+              regex: '^<-(.*\.)?done$'
