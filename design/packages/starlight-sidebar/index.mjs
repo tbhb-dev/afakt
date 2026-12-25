@@ -41,7 +41,12 @@ export function buildSidebar(root) {
       const data = parse(frontmatter[1])
       const { label, order, hidden } = data.sidebar ?? {}
       if (hidden) return []
-      const { state } = attributes(data)
+      let state
+      try {
+        ({ state } = attributes(data))
+      } catch (error) {
+        throw new Error(`${path}: ${error.message}`)
+      }
       const slug = generateId({ entry: relativePath(root, path), data }) || "index"
       return [{
         name: entry.name.replace(/\.mdx?$/, ""),

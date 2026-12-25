@@ -60,10 +60,10 @@ The computer is offline, a proxy or firewall blocks a service, or the service is
 | Service | Gives up after | Error |
 | --- | --- | --- |
 | List of releases | 30 seconds for each file | `could not download the release list`, with the reason |
-| Registry | 30 seconds without a byte | `no data arrived within the time limit`, or a short reason |
+| Registry | 30 seconds without a byte, or six hours for one download | `no data arrived within the time limit`, or a short reason |
 | Signatures | One minute, if the saved copy isn't valid anymore | `get Sigstore's trusted root` |
 
-A registry that sends a byte now and then never reaches its limit. With one byte every 29 seconds of a simulated clock, 100,000 bytes took 805 hours. An update that holds its lock for that time makes other runs of `afaktup` wait.
+A registry that sends a byte now and then reaches only the limit of six hours. The signature and the archive are separate downloads, so each has that limit. Until then, the update holds its lock, and other runs of `afaktup` wait.
 
 ## Handling
 
@@ -77,4 +77,4 @@ Check the connection and try again later. You can cancel a download that doesn't
 
 ### Not built yet
 
-The plan is a service that checks for updates at an interval, which makes up for a failed run. Nobody has decided on a limit for a slow download.
+The plan is a service that checks for updates at an interval, which makes up for a failed run.

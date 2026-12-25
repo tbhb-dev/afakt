@@ -362,7 +362,7 @@ The editor runs in a container of its own, named `editor`. afakt adds it on requ
 In the editor, terminals should open in the workload's container, which has the tools. VS Code accepts any program as its terminal. It doesn't need an extension. Machine settings put `/.afakt/bin/afakt-term` in `terminal.integrated.profiles.linux` and select it with `defaultProfile.linux` and `automationProfile.linux` (for tasks and debugging). A test showed they override user and folder settings.
 
 1. `afakt-term` connects to `/.afakt/term.sock`, where the guest agent listens for this editor. It sends the size of the terminal and the working folder.
-2. The guest agent sends `openTerminal` to the host with `editor_id`, `dir`, and `tty_size`. The `editor_id` is the ID that the guest agent made for this start of the editor's container (proposed). The proxy passes that to the server.
+2. The guest agent sends `openTerminal` to the host with `editor_id`, `dir`, and `tty_size`. As the `editor_id`, it uses the ID that it made for this start of the editor's container (proposed). This request goes to the server through the proxy.
 3. The server treats it as an ordinary [`exec`](command-execution.md). The editor has to be running. Whoever started the editor still needs `workloads.editor.start`, and `workloads.exec-busy` during a launch. Audit records log `via: editor`.
 4. The server sends the `exec`, and the guest agent connects its terminal to `afakt-term`.
 5. Once the terminal closes, the guest agent sends `HUP`, and `KILL` after 5 seconds. `container.stop` on the editor's container does that for all its terminals (proposed). Closed tabs would otherwise use up the 16 tasks.

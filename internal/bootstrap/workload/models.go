@@ -147,7 +147,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 
 	address := &net.UnixAddr{Name: s.path, Net: "unix"}
 
-	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+	//nolint:forbidigo // A socket on this computer. The dial has no limit, and goes on after its request ends.
 	conn, err := new(net.Dialer).DialUnix(ctx, address.Net, nil, address)
 	if err != nil {
 		return nil, errNoAnswer

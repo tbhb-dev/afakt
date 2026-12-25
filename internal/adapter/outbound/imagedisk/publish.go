@@ -14,21 +14,26 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
-const partial = ".partial"
+const (
+	partial = ".partial"
+	// lockFile stays in the folder, because Windows can't lock the folder itself.
+	lockFile = "lock"
+)
 
 // Cache is a folder of image disks.
 type Cache struct{ dir string }
 
 // Open makes the folder at dir if it isn't there, and removes the partial files that a run which
-// died left behind. A writer holds a lock on the folder, and while one does, Open removes none. The
-// folder can be locked on Linux and macOS only.
+// died left behind. A writer holds the folder's lock, and while one does, Open removes none.
 func Open(dir string) (Cache, error) {
-	err := os.MkdirAll(dir, 0o700) //nolint:mnd // Private.
+	name := filepath.Join(dir, lockFile)
+
+	err := errors.Join(os.MkdirAll(dir, 0o700), files.Create(name)) //nolint:mnd // Private.
 	if err != nil {
 		return Cache{}, errors.Join(err)
 	}
 
-	held, err := host.New().TryLock(dir, files.Exclusive)
+	held, err := host.New().TryLock(name, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return Cache{dir}, nil
 	}
@@ -54,12 +59,18 @@ func Publish(ctx context.Context, name string, layers ...Layer) error {
 	// The layers' files wait next to the disk, because a host's /tmp can be in memory.
 	dir := filepath.Dir(name)
 
-	held, err := host.New().WaitLock(ctx, dir, files.Shared)
+	lock := filepath.Join(dir, lockFile)
+
+	err := files.Create(lock)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	// Closing the folder ends the lock.
+	held, err := host.New().WaitLock(ctx, lock, files.Shared)
+	if err != nil {
+		return errors.Join(err)
+	}
+
 	defer func() { _ = held.Unlock() }()
 
 	file, err := os.CreateTemp(dir, "*"+partial)

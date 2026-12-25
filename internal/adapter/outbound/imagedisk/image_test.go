@@ -204,10 +204,9 @@ func TestImageRefusesALyingLayout(t *testing.T) {
 
 		_, err := open(t, dir).Image(t.Context(), string(source), "amd64", "")
 
-		left, readErr := os.ReadDir(dir)
-		if err == nil || !strings.Contains(err.Error(), "can't be applied") ||
-			readErr != nil || len(left) != 0 {
-			t.Errorf("%s: %v, %d files, %v", name, err, len(left), readErr)
+		got := left(t, dir)
+		if err == nil || !strings.Contains(err.Error(), "can't be applied") || got != onlyLock {
+			t.Errorf("%s: %v, and the folder has %q", name, err, got)
 		}
 	}
 }
