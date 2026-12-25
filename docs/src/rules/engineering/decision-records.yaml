@@ -12,7 +12,7 @@ x-afakt-rules:
     reason: Later decisions can cite a stable identifier.
     verification:
       - method: inspection
-        shows: The filename of each record starts with four digits that no other record has.
+        shows: From the first record on, the filename of each one starts with four digits that no other record has.
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/decision-records.md

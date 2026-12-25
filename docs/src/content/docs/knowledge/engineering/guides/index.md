@@ -6,7 +6,7 @@ sidebar:
 description: How to follow the engineering rules, with commands, steps, and examples.
 tags: [afakt, engineering]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 ---
 
 # Engineering guides
@@ -26,7 +26,7 @@ The [rules](/knowledge/engineering/rules/) say what to do and how to verify it. 
 Dependencies and releases:
 
 - [Dependencies](dependencies.md): which rules apply to which dependency, and what counts as evidence.
-- [Releases and versioning](releases-and-versioning.md): reproducible builds, and the output of `version-check`.
+- [Releases and versioning](releases-and-versioning.md): how to check that builds are reproducible.
 - [How to handle a known vulnerability](vulnerabilities.md): the deadline for each case, and how to look a version up.
 
 Pages, records, and commits:

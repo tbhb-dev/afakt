@@ -12,7 +12,7 @@ x-afakt-rules:
     reason: Readers can find each design.
     verification:
       - method: inspection
-        shows: The table in the `README.md` above the design folders has a row for each folder, with the same title, status, owner, and date as the `README.md` inside.
+        shows: From the first design on, the table in the `README.md` above the design folders has a row for each folder, with the same title, status, owner, and date as the `README.md` inside.
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/content-types.md

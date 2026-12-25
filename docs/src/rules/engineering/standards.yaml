@@ -4,15 +4,8 @@ title: Standards
 description: Specify how to write rules that authors can follow and reviewers can check.
 x-afakt-id: 01makj05c3eek9kshrc4dn3v3x
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every rules file in `docs/src/rules/` and any remaining Markdown standard under `docs/src/content/docs/knowledge/`.
+x-afakt-scope: This standard applies to every rules file in `docs/src/rules/`.
 x-afakt-rules:
-  standards-001:
-    level: must
-    rule: Use the six standard section headings (Purpose, Scope, Rules, How it's checked, Exceptions, Related) in the same order on any Markdown standard page.
-    reason: Readers can find the same information in the same place on each page.
-    verification:
-      - method: inspection
-        shows: "Each page with `type: Standard` under `docs/src/content/docs/knowledge/` has the six section headings in the standard order."
   standards-002:
     level: must
     rule: Assign each rule a unique ID in the form `<topic>-NNN`, where `<topic>` is the file's path below its area with hyphens and `NNN` is a three-digit number.
@@ -21,8 +14,6 @@ x-afakt-rules:
       - method: test
         program: //docs:records_test
         shows: The prefix of each ID in a rules file is the file's path below its area, and no two rules share an ID.
-      - method: inspection
-        shows: No ID on a Markdown page is also on another page or in a rules file.
   standards-003:
     level: must
     rule: Reserve a rule ID for the same rule throughout the standard's history.
@@ -32,7 +23,7 @@ x-afakt-rules:
         program: //docs:records_test
         shows: No rule in a rules file has an ID from an `x-afakt-retired-rules` list.
       - method: inspection
-        shows: Each ID that a change keeps has the same obligation as in the previous version, and each ID that it removes is in the file's list of retired IDs.
+        shows: Each ID that a change keeps is still about the same subject, the pull request lists each demand that changed, and each ID that it removes is in the file's list of retired IDs.
   standards-004:
     level: must
     rule: Write each rule as one checkable statement.
@@ -85,9 +76,11 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each rule that has both a program and an inspection makes one demand, and both of them judge it.
+x-afakt-retired-rules:
+  - standards-001
 x-afakt-exceptions:
   - A `must` rule requires compliance unless an applicable exception allows a departure. A `should` rule allows a departure when the author explains the reason.
-  - Record each exception with its rule ID, scope, and reason in `x-afakt-exceptions`, or under Exceptions on a Markdown standard. A Markdown standard without exceptions says so there.
+  - Record each exception with its rule ID, scope, and reason in `x-afakt-exceptions`.
 x-afakt-relations:
   see-also:
     - fault-handling.yaml

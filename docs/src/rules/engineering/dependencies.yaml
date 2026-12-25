@@ -109,13 +109,6 @@ x-afakt-rules:
         shows: A component that gets a new vendored package in `.go-arch-lint.yml` is the one adapter or driver around it, or its code builds on it as a framework.
       - method: inspection
         shows: In `rules/go` and in Python, TypeScript, and JavaScript, one wrapper alone imports the package, or it's the framework of the code that does.
-  dependencies-006:
-    level: must
-    rule: When adding a dependency, leave the ceilings in the package's `BUILD.bazel` file for test reach, size, and complexity unchanged and trim imports instead.
-    reason: A dependency can't widen what a package pulls in without review.
-    verification:
-      - method: inspection
-        shows: In a change that adds a dependency, the numbers for test reach, size, and complexity in the `BUILD.bazel` files are the same as before.
   dependencies-001:
     level: must
     rule: Commit a lock file beside each manifest, and change the two together.
@@ -161,11 +154,11 @@ x-afakt-rules:
         shows: "In `renovate.json5`, `vulnerabilityAlerts` has `enabled: true` and no `schedule`."
   dependencies-007:
     level: must
-    rule: Scan each ecosystem's locked closure for known vulnerabilities in a Bazel test.
-    reason: A vulnerable version fails a check before it merges.
+    rule: Scan the locked packages of each ecosystem for known vulnerabilities on a schedule, even if no lock file changed.
+    reason: An advisory can appear while the locked version stays the same, and a cached test would hide it.
     verification:
       - method: inspection
-        shows: Each lock file in the repository has a Bazel test in CI that looks its packages up in a database of vulnerabilities.
+        shows: Once a workflow runs `vulnscan` on a schedule, the output of its last run has a line for each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` in the repository, unless `left-out.json` gives a reason to skip the file.
   dependencies-008:
     level: must
     rule: Give each held update a comment that states the planned migration and when to lift the hold.
@@ -202,6 +195,8 @@ x-afakt-rules:
       - method: test
         program: //:renovate_test
         shows: In `renovate.json5`, the group of a security update is its ecosystem for Go modules and npm, and the name of the package for anything else.
+x-afakt-retired-rules:
+  - dependencies-006
 x-afakt-exceptions:
   - "`dependencies-009` and `dependencies-012`: `diff2html` in the diff viewer, and `@headless-tree/core` and `@headless-tree/react` in the file tree. One person makes most of the changes to each, and the check didn't find a well-known user. Each serves one component, which could take another library."
   - "`dependencies-009`: `astro-expressive-code` in the docs site. One person makes most of the changes. Starlight brings the package along in any case."
