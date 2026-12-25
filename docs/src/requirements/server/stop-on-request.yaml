@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01man9fhtef8avn37vwwrff402
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator asks the server to stop
+  system: server
+  shall: refuse new requests, finish the others for up to 30 seconds, and then end
+x-afakt-reason: With steady traffic, a server that waits for a quiet moment never stops.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  steady-traffic:
+    method: test
+    level: part
+    shows: Clients send requests by turns without a pause. After the request to stop, each gets the answer to its open request, and the server ends within 30 seconds.

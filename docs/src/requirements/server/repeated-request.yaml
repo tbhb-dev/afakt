@@ -17,8 +17,12 @@ x-afakt-verification:
   lost-answer:
     method: test
     level: part
-    shows: The connection breaks before the answer. The client repeats the request and gets the first answer, and the server has one launch.
+    shows: The connection breaks before the answer. The client repeats the request and gets the first answer. After that, the project has one launch.
   same-work-key:
     method: test
     level: part
     shows: The first launch still runs, and the repeated request has its work key too. The client gets the first answer, and not the refusal of a duplicate.
+  other-request:
+    method: test
+    level: part
+    shows: Another prompt with a key from an earlier request gets a refusal with status 422.
