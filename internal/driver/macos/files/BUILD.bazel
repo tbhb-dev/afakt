@@ -11,15 +11,18 @@ go_library(
     srcs = [
         "files_darwin.go",
         "private_darwin.go",
+        "sparse_darwin.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/macos/files",
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
+            "//internal/driver/files",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/driver/files",
             "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],

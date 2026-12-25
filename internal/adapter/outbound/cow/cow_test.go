@@ -10,7 +10,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
+
+// Run a failed case again with the seed from its output:
+//
+//	bazelisk test //internal/adapter/outbound/cow:cow_test --test_arg=-rapid.seed=SEED
 
 const size = 8 << 20
 
@@ -77,6 +85,72 @@ func TestClone(t *testing.T) {
 	same(t, dest, want)
 }
 
+func firstData(t *testing.T, path string) int64 {
+	t.Helper()
+
+	//nolint:gosec // Inside the test directory.
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	next, err := host.New().NextData(file, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return next
+}
+
+// Wherever a disk has its data, both ways to copy it keep every byte.
+func TestCopiesKeepBytes(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+
+	rapid.Check(t, func(run *rapid.T) {
+		want := make([]byte, rapid.IntRange(0, 3*block).Draw(run, "size"))
+
+		//nolint:gosec // Inside the test directory.
+		source, err := os.Create(filepath.Join(folder, "from"))
+		if err != nil {
+			run.Fatal(err)
+		}
+
+		defer func() { _ = source.Close() }()
+
+		err = source.Truncate(int64(len(want)))
+
+		for range rapid.IntRange(0, 4).Draw(run, "writes") {
+			start := rapid.IntRange(0, len(want)).Draw(run, "start")
+			part := want[start:min(len(want), start+rapid.IntRange(0, block/8).Draw(run, "length"))]
+			copy(part, bytes.Repeat([]byte{1}, len(part)))
+
+			_, writeErr := source.WriteAt(part, int64(start))
+			err = errors.Join(err, writeErr)
+		}
+
+		if err != nil {
+			run.Fatal(err)
+		}
+
+		for name, copyDisk := range map[string]func(context.Context, *os.File, string) error{
+			"clone": CloneFile, "copy": duplicate,
+		} {
+			dest := filepath.Join(folder, name)
+			err := copyDisk(t.Context(), source, dest)
+			got, readErr := os.ReadFile(dest) //nolint:gosec // Inside the test directory.
+
+			err = errors.Join(err, readErr, os.Remove(dest))
+			if err != nil || !bytes.Equal(got, want) {
+				run.Fatalf("the %s differs from its source: %v", name, err)
+			}
+		}
+	})
+}
+
 func TestDuplicate(t *testing.T) {
 	t.Parallel()
 
@@ -98,6 +172,12 @@ func TestDuplicate(t *testing.T) {
 	}
 
 	same(t, dest, want)
+
+	// A file system without holes reports all of both files as data.
+	first, second := firstData(t, from), firstData(t, dest)
+	if second < first {
+		t.Errorf("the copy's data starts at %d, before the source's at %d", second, first)
+	}
 
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()

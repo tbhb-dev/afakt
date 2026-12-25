@@ -37,6 +37,9 @@ type Driver interface {
 	// Restart ends the job's process, by force if it doesn't end by itself, and
 	// starts a new one. That can take as long as the job may take to end.
 	Restart(ctx context.Context, name string) error
+	// Signal sends the job's process a signal, by its name, such as SIGQUIT. It fails if
+	// none runs.
+	Signal(ctx context.Context, name, signal string) error
 }
 
 // Unsupported is the driver of a system without one.
@@ -57,12 +60,15 @@ func (Unsupported) Process(context.Context, string) (int, error) { return 0, err
 // Restart implements [Driver].
 func (Unsupported) Restart(context.Context, string) error { return errControl }
 
+// Signal implements [Driver].
+func (Unsupported) Signal(context.Context, string, string) error { return errControl }
+
 var errSystem = fmt.Errorf(
 	"afaktup can't run by itself on this system yet: %w",
 	errors.ErrUnsupported,
 )
 
-var errControl = fmt.Errorf("afakt can't restart a service here yet: %w", errors.ErrUnsupported)
+var errControl = fmt.Errorf("afakt can't control a service here yet: %w", errors.ErrUnsupported)
 
 // Marker is a line in each definition. A file without it is somebody else's.
 const Marker = "Written by afaktup. Changes here are lost."

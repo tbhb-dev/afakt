@@ -28,10 +28,6 @@ const extend = fields.superRefine((data, ctx) => {
       })
     }
   }
-  // Every docs page shows a date. A new page sets it, and an edit leaves it alone.
-  if (!("updated" in data) || !data.updated) {
-    ctx.addIssue({ code: "custom", path: ["updated"], message: 'Set updated: "YYYY-MM-DD" to the date when you write the page.' })
-  }
 })
 
 // The CUE schemas in docs/cue hold every rule for these types. The site checks only what it reads.
@@ -41,7 +37,6 @@ const security = z.looseObject({
     "Trust Boundary", "Threat Actor", "Security Assumption", "Asset",
   ]),
   status: z.enum(["draft", "stable", "deprecated"]),
-  updated: z.string(),
 })
 
 // These have the shared fields of docs/cue/common.cue, and a status key of their own.

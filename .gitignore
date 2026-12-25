@@ -27,6 +27,8 @@ bazel-*
 /docs/.astro/
 /docs/dist/
 /docs/.cache/
+# Written by docs/page-dates.mjs before a build that gets published.
+/docs/page-dates.json
 
 # Copied from Bazel's outputs by go generate ./api/...
 /api/**/gen/

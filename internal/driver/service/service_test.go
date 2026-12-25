@@ -31,7 +31,9 @@ func TestUnsupported(t *testing.T) {
 	_, process := driver.Process(t.Context(), "it")
 	restart, disable := driver.Restart(t.Context(), "it"), driver.Disable(t.Context(), "it")
 
-	for _, err := range []error{enable, enabled, process, restart, disable} {
+	signal := driver.Signal(t.Context(), "it", "SIGQUIT")
+
+	for _, err := range []error{enable, enabled, process, restart, disable, signal} {
 		if !errors.Is(err, errors.ErrUnsupported) {
 			t.Errorf("without a service manager: %v", err)
 		}

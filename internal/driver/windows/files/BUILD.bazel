@@ -8,12 +8,16 @@ repo_files()
 
 go_library(
     name = "files",
-    srcs = ["private_windows.go"],
+    srcs = [
+        "private_windows.go",
+        "sparse_windows.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/windows/files",
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//internal/driver/files",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
