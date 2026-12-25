@@ -56,7 +56,7 @@ Reproduced at `9dfdb7b98` on Linux with a real `afakt` alone in a folder. The ot
 
 ## Detection
 
-The command fails with `afakt-server is missing from FOLDER: install the release again`, or the same with `afakt-workload`.
+The error names `afakt-server` or `afakt-workload`, then says `is missing from` with the folder path, followed by `install the release again`.
 
 ## Handling
 
