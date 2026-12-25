@@ -164,6 +164,18 @@ try {
   assert.ok(await fits())
   await accessible()
 
+  // Both lists link to the drafts, which the sidebar has below Rules. This build has no list of changes.
+  for (const catalog of [list, design]) {
+    await page.goto(catalog)
+    await page.getByRole("main").getByRole("link", { name: "Rule drafts" }).click()
+    await page.waitForURL(`${list}drafts/`)
+  }
+  assert.match(await page.getByRole("main").textContent(), /doesn't know which rules changed/)
+  assert.doesNotMatch(await page.getByRole("main").textContent(), /No rule has changed/)
+  const links = await page.locator("nav a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+  assert.equal(links[links.indexOf(`/${route}`) + 1], `/${route}drafts/`)
+  await accessible()
+
   const noScript = await browser.newPage({ javaScriptEnabled: false })
   await noScript.goto(`${list}?topic=shell&level=should&verification=program`)
   assert.equal(await noScript.locator("[data-rule]:visible").count(), total)
