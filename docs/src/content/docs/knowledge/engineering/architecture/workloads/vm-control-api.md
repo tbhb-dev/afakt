@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T22:50:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T22:50:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 ---
@@ -831,7 +830,7 @@ For a workload on a server, a command or a port also has to get from the host to
 
 - **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets messages after these checks. The positions stay the same on both connections, because the order does.
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
-- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls.
+- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls. The supervisor [signs the audit records](../audit/writing.md#from-a-supervisor-to-the-server), because the proxy opens the streams.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
@@ -1055,7 +1054,7 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 | Wrong order | A stream before the hello, a second control stream, `GET` on the control path | Yes |
 | Too much | Frames, requests, or dropped messages above their rate | Yes |
 
-Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
+Each violation ends the session, and gets an [audit record](../audit/events.md#life-of-a-workload) with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
 
 **In an [egress block](containment.md#egress-block), the session stays:**
 

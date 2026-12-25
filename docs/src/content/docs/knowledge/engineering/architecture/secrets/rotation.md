@@ -6,13 +6,12 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-23T04:44:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
 ---
@@ -37,7 +36,7 @@ A failed attempt leaves a gap in the numbers, so two attempts never write the sa
 
 - **A refresh takes the lock first,** because the vendor's tool spends the current refresh token.
 - **A rotation by a person calls the provider first,** and takes the lock when it has a checked value. A sign-in can take 15 minutes, and refreshes go on in the meantime.
-- **A `create` takes no lock.** It writes the [`created` audit entry](access.md#audit-entries) with the new ID first, then the item, and the record last.
+- **A `create` takes no lock.** It writes the [`created` audit record](access.md#audit-records) with the new ID first, then the item, and the record last.
 
 **The gateway closes a connection that outlasts its version (proposed).** In a test, Codex ran a whole turn over one WebSocket, and finished it with the old key. After a rotation by a person, or at the end of a grant, the gateway lets the answer under way finish. Then it closes the connection, and Codex connects again.
 
@@ -80,7 +79,7 @@ An open transaction as the lock lost, because a long one blocks the database's c
 
 ## After a crash
 
-At its start, the server looks at each item in the store that has no record. A `created` audit entry with the item's ID means an interrupted `create`. The server then deletes the item. An item without that entry stays, because an older backup of the database can lack its record.
+At its start, the server looks at each item in the store that has no record. A `created` audit record with the item's ID means an interrupted `create`. The server then deletes the item. An item without that record stays, because an older backup of the database can lack its record.
 
 The server also looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. For a refresh or a rotation, it looks for the new value in this order:
 
@@ -108,7 +107,9 @@ Once an hour, the server compares `expires_at` with the clock. It warns 30 days,
 
 1. **It sets the state to `deleted`, and every [grant](access.md#grants) of the secret ends at once.** The name is free again. The gateway drops the value from its memory. Requests that it has already sent to the vendor finish. The next request of each launch [fails](failures.md#running-agents).
 2. Every item of the secret goes from the store. If that fails, a job repeats it until it succeeds, and the command says so.
-3. The record and its audit entries remain.
+3. The secret's record and its audit records remain.
+
+**The first step never waits for the audit log.** Without a working database, the grants still end. The command then fails with `not-saved`, and the server repeats the rest until it succeeds.
 
 Keeping the value until the last launch ends lost, because `--force` should stop the use.
 

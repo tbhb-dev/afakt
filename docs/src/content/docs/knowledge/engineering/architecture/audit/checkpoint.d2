@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+server: "Server's chain" {
+  label.near: top-left
+  style.font-size: 16
+  r1: "1\nworkloads.create"
+  r2: "2\nsecrets.grant"
+  r3: "3\naudit.heads"
+  r4: "4\nforge.push"
+
+  r2 -> r1: hash of 1
+  r3 -> r2: hash of 2
+  r4 -> r3: hash of 3
+}
+
+supervisor: "A supervisor's chain" {
+  label.near: top-left
+  style.font-size: 16
+  s1: "1\nnetwork.connect"
+  s2: "2\nnetwork.connect"
+
+  s2 -> s1: hash of 1
+}
+
+observer: "Observer, on\nanother computer" {
+  shape: cylinder
+}
+
+server.r3 -> supervisor.s2: "number and hash of 2"
+observer -> server.r4: "checkpoint: number\nand hash of 4"

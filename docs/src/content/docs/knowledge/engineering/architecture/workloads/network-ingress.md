@@ -6,13 +6,12 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:18Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 19}
 ---
@@ -481,7 +480,7 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 | Record | Written | Without it |
 | --- | --- | --- |
 | Publishing or confirming a port | Before the change | It fails |
-| A published port follows a restart or becomes `disabled`, or the server deletes it | Before the change | It happens anyway |
+| A published port follows a restart or becomes `disabled`, or the server deletes it | At the time | It happens anyway |
 | A share starts | Before the change | It fails |
 | A share ends | At the time | It ends anyway |
 | A preview session starts | Before the server sets the cookie | It fails |
@@ -490,11 +489,11 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 | A connection closes | At its end | It closes anyway |
 | A refusal | After the decision | It's refused anyway |
 
-**A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed.
+**A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed. [Record and effect](../audit/writing.md) has this rule for all of afakt.
 
-**The record of a connection** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, it gets the bytes in both directions, the duration, and the reason. The supervisor also records what happened in the guest: connected, refused, timed out, or stale.
+**The record of a connection** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, a [second one](../audit/record.md#intent-and-outcome) has the bytes in both directions, the duration, and the reason. The supervisor also records what happened in the guest: connected, refused, timed out, or stale.
 
-There's one record for each connection. Single HTTP requests only show up in telemetry, because a page can make thousands of them with the same rights.
+There's one pair of records for each connection. Single HTTP requests only show up in telemetry, because a page can make thousands of them with the same rights.
 
 ## Limits
 

@@ -6,13 +6,12 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:16Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 21}
 ---
@@ -298,7 +297,7 @@ To read a request, the proxy has to be the other end of the encrypted session. T
 - each use for a report about usage and cost,
 - each read from the store by the server.
 
-The record comes first. If writing it fails, so does the grant. It never has the secret itself.
+The record comes first. If writing it fails, so does the grant. It never has the secret itself. The [audit log](../audit/index.md) has its format, and what else afakt records.
 
 Single requests aren't in the audit log. Each has a row in the gateway's own table, with the ID of the grant's record. That way, every use of a secret leads back to a grant, without writing each of them twice.
 

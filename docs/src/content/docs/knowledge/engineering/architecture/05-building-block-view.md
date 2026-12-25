@@ -2,14 +2,11 @@
 description: The programs, stores, and components of afakt, and the package layers that build them.
 generated:
   - role: generated
-    harness: claude-code:2.1.330
-    model: anthropic:claude-sonnet-5-6
-    effort: high
-    surface: sdk-cli
-    session: sha-256-64:62a5b28813a5f903
-    at: "2026-12-24T02:47:06Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-25T02:31:22Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -72,7 +69,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly, withou
 
 | Component | Responsibility |
 | --- | --- |
-| API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar and writes its audit entry. |
+| API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar and writes its [audit record](audit/index.md). |
 | Session owner | The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
 | LLM gateway | Binds each request to its launch and records it. An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger. |
 | MCP gateway | Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides and records every call. |

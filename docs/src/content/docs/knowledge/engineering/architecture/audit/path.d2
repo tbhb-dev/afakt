@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+proxy: afakt-workload-proxy
+supervisor: afakt-workload
+file: "File on this\ncomputer"
+site: Internet
+server: afakt server
+database: Database
+
+proxy -> supervisor: name, port, protocol
+supervisor -> supervisor: check the rules
+supervisor -> file: "1. intent, and wait\nfor the disk"
+supervisor -> site: 2. connect
+site -> supervisor: closed
+supervisor -> file: outcome
+supervisor -> proxy: "3. signed records,\nonce a second"
+proxy -> server: signed records
+server -> server: "4. check the signature\nand the chain"
+server -> database: store
+server -> proxy: 5. signed receipt
+proxy -> supervisor: signed receipt
+supervisor -> file: "6. delete up to\nthe receipt"

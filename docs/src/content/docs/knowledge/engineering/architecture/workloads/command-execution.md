@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:19Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T08:13:19Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
 ---
@@ -95,7 +94,7 @@ Options of `attach` and `logs`:
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
 - **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`, or in the container's own working folder if the container doesn't mount `/workspace` (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
-- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
+- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the [audit record](#audit) has the ID of the launch.
 
 ## Path of a command
 
@@ -135,10 +134,10 @@ The first releases don't have policies for the API. Until then, whoever can use 
 
 ### Audit
 
-The server writes a record before a command starts. If it can't, the command doesn't start (proposed).
+The server writes a record before a command starts. If it can't, the command doesn't start (proposed). A `signal` never waits for its record. [Record and effect](../audit/writing.md) has the rule behind both.
 
-- **The record has** the caller, the workload and container, a running launch, the ID, the arguments, and the names of the variables from `-e`. After the end, the server adds the exit code and the time.
-- **It never has** the values of variables, the input, or the output. Arguments are in it, and a password doesn't belong there.
+- **The record has** the caller, the workload and container, a running launch, the ID, the arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
+- **It never has** the values of variables, the input, or the output. Arguments are in it, up to [2 KiB](../audit/record.md#what-never-gets-in), and a password doesn't belong there.
 - **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input.
 - **With `--local`,** the supervisor writes an event log in the workload's folder.
 

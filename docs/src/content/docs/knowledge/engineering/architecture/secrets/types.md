@@ -6,13 +6,12 @@ x-afakt-id: 01magajv36eahsbra2xet9ey32
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T17:25:40Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-23T04:44:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Types, order: 2}
 ---
@@ -36,7 +35,7 @@ afakt keeps the value in the [secret store](stores.md). The database has a recor
 | `account` | Who the secret belongs to, where the type can tell. A sign-in has an email address, a plan, and the last four characters of the account ID. A GitHub App has a client ID and a name |
 | `expires_at`, `expiry` | When a person has to act, and how sure afakt is: `exact`, `estimated`, `unknown`, or `none` |
 
-**The owner is the project.** The [audit entries](access.md#audit-entries) say which local account acted.
+**The owner is the project.** The [audit records](access.md#audit-records) say which local account acted.
 
 **afakt never records any characters of the value, its length, or a hash,** because those help someone who tries to guess it. It doesn't record a vendor's error message either. OpenAI's answer to a refused key repeats the last four characters.
 

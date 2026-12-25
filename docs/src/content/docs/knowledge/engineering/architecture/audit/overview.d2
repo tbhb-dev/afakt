@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+callers: "People, agents,\nand workers"
+
+host: "A worker's computer" {
+  label.near: top-left
+  style.font-size: 16
+  guest: "Guest\n(writes no records)"
+  proxy: "afakt-workload-proxy\n(writes no records)"
+  supervisor: "afakt-workload"
+  spool: "File on this\ncomputer" {
+    shape: cylinder
+  }
+
+  guest -> proxy: connections, claims
+  proxy -> supervisor: "may I connect?"
+  supervisor -> spool: "1. record first"
+}
+
+server: "The server's computer" {
+  label.near: top-left
+  style.font-size: 16
+  afakt: afakt server
+  database: "Database\n(state and audit records)" {
+    shape: cylinder
+  }
+  watchdog: afakt-watchdog
+
+  afakt -> database: "record with the change,\nor before the effect"
+  afakt -> watchdog: "latest hash,\nonce a minute"
+}
+
+other: "Another computer" {
+  label.near: top-left
+  style.font-size: 16
+  observer: afakt-observer
+}
+
+telemetry: Telemetry
+
+callers -> server.afakt: requests
+host.supervisor <-> server.afakt: "2. signed records there,\n3. signed receipt back,\nboth through the proxy"
+server.watchdog -> other.observer: heartbeat with the hash
+server.afakt -> telemetry: "copy of each record"

@@ -3,7 +3,7 @@ type: Index
 title: Observability architecture
 description: How afakt records what it does, where the records go in each mode, and who reads them, for people and agents who build it.
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, observability, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -17,7 +17,7 @@ Logs, traces, and metrics show what afakt did, and why. They're a part of the pr
 
 ## The whole in five minutes
 
-![Harnesses in workloads, supervisors, workers, commands, and the web UI send telemetry to the collector in afakt server, and the server's own code does too. In embedded mode the collector writes to a store that afakt brings along. In hosted mode it sends everything to the operator's own stack. Agents, the web UI, and fault detectors read it back through one interface in the server. Fault reports and audit entries take their own way to the database, without the collector.](./overview.d2)
+![Harnesses in workloads, supervisors, workers, commands, and the web UI send telemetry to the collector in afakt server, and the server's own code does too. In embedded mode the collector writes to a store that afakt brings along. In hosted mode it sends everything to the operator's own stack. Agents, the web UI, and fault detectors read it back through one interface in the server. Fault reports and audit records take their own way to the database, without the collector.](./overview.d2)
 
 - **Everything goes through one collector in the server.** A part of afakt doesn't know where its telemetry ends up.
 - **One trace ID follows a request** from the command, through the server and its workflows, to the worker and the workload. Logs and errors have it too.
@@ -29,13 +29,13 @@ The rules are in the [observability standard](../../../../../../rules/engineerin
 
 ## Kinds of records
 
-They answer different questions, so they take different ways. None of the four is a copy of another. The trace ID connects them.
+They answer different questions, so they take different ways. They don't depend on each other. The trace ID connects them.
 
 | Record | Answers | Where it goes | Is loss allowed? |
 | --- | --- | --- | --- |
 | Telemetry | What happened, and how long did it take? | The collector | Yes, a little |
 | Fault report | What's wrong now, and who has to act? | The server's fault manager | No, each process repeats it |
-| Audit entry | Who did what, and was it allowed? | The database, together with the change itself | No |
+| [Audit record](../audit/index.md) | Who did what, and was it allowed? | The database. A supervisor of a workload writes it to its own disk first | No |
 | Session transcript | What did the agent say and do? | A message stream for each session | No |
 
 The [fault manager](../fdir/index.md) is the planned part of the server that collects faults, and starts the recovery or an alarm.
@@ -50,7 +50,7 @@ The [fault manager](../fdir/index.md) is the planned part of the server that col
 
 | While telemetry is down | |
 | --- | --- |
-| Still works | Fault reports, alarms, recovery, detectors that look by themselves, audit entries, `/readyz`, and the [watchdog](../fdir/watchdog.md) outside the server |
+| Still works | Fault reports, alarms, recovery, detectors that look by themselves, audit records, `/readyz`, and the [watchdog](../fdir/watchdog.md) outside the server |
 | Doesn't work | Detectors that read logs or metrics, looking up a trace, and the numbers in the web UI |
 
 ## The path from each source

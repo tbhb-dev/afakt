@@ -3,7 +3,7 @@ type: Index
 title: Secrets architecture
 description: How afakt creates, keeps, uses, and replaces secrets, for people and agents who build it.
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -46,7 +46,7 @@ Decisions exist only for these points. Treat everything else on these pages as a
 - Values go into the system's keychain, behind an interface that other stores fit too.
 - A sign-in comes from the [vendor's own tool](providers.md#each-provider). For a server without a browser, a person makes the Claude token elsewhere. A person also gives API keys.
 - afakt sends model vendors no requests of its own. Their tools refresh sign-ins, and check API keys with a short run.
-- Each grant has an audit entry, and a model request points to its grant.
+- Each grant has an [audit record](../audit/index.md), and a model request points to its grant.
 - The first version runs one server, and images with agents in them are private.
 - The command group is `afakt secret`, and agents don't get one.
 

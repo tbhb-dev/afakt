@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:30:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T21:30:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 ---
@@ -148,6 +147,7 @@ Each workload has a folder that only its user can open:
 | Process file | The process ID and start time of the supervisor | Supervisor |
 | State of the reconcile loop | Restart counts, delays, and the last known state of each container | Supervisor, with contents from the proxy |
 | Journal of calls (proposed) | The ID of each open call, and the position in its output | Supervisor, with contents from the proxy |
+| Audit records (proposed) | The records that the server hasn't confirmed yet. See [Record and effect](../audit/writing.md#from-a-supervisor-to-the-server) | Supervisor |
 | Quarantine flag | Whether the workload is in quarantine. See [Containment](containment.md) | Supervisor |
 | Record of the end (proposed) | How the last run ended. See [End](#end) | Supervisor, as its last step |
 | Changes and output (proposed) | The changes in the workspace as a patch, and `/output` as an archive, both from the end of the last run. The host never unpacks or applies them | Supervisor, with contents from the guest |
@@ -323,7 +323,7 @@ With `--local`, `afakt` starts the same supervisor directly. Commands don't need
 | --- | --- | --- |
 | Who prepares and starts | The worker | `afakt`, in `create` or `run` |
 | Who may use it | Policy on the server | Whoever can open the folder |
-| Audit | The server's audit log | A log of events in the folder |
+| Audit | The server's [audit log](../audit/index.md) | A log of events in the folder. It [doesn't prove anything](../audit/index.md#definition-of-an-audit-record), because the user can change it |
 | Owner | A worker with a lease generation | None. Any `afakt` of the same user |
 | Time limits | The supervisor. The server, while the workload is `exited` (proposed) | The supervisor. Nobody, while the workload is `exited` |
 | After a crash of the supervisor | The worker kills leftover processes and reports `lost` | The next command with `--local` does the same |

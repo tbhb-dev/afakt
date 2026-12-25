@@ -6,13 +6,12 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 20}
 ---
@@ -261,6 +260,8 @@ For this, rules have an age limit, as saved pages have in a web cache. It's 5 mi
 
 The same limit applies to saved answers from name lookups, and to connections into the workload.
 
+**Audit records have the same limit** (proposed). If a record waits 5 minutes for the server's [receipt](../audit/writing.md#from-a-supervisor-to-the-server), the supervisor treats the rules as expired. Otherwise, a proxy under the guest's control could let the rules through and hold back the records.
+
 **The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
 
 **With `--local`, there's no timer.** A local workload doesn't get rules from a server. Only the built-in deny list applies, and it can't go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
@@ -282,14 +283,15 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 
 | Record | When | If writing it fails |
 | --- | --- | --- |
+| The first lookup of a name in a launch | Before the query leaves the host | The lookup fails |
 | A permitted connection | Before connecting. The host's disk has it by then | The connection fails |
-| A refused connection | After the decision | It's refused anyway |
+| A refused lookup or connection | After the decision. The same one again [only counts](../audit/events.md#refusals) | It's refused anyway |
 | A connection that closes | At its end, with the number of bytes | It closes anyway |
 | A new revision | When the supervisor starts to use it | The change happens anyway |
 
-**A missing record can stop a grant, and never a refusal.** Otherwise, a full disk would keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and both version numbers. If the guest has sent [process information](process-identity.md#process-information), that's in it too, with a note that it comes from the guest. Nobody can change a record later.
+**A missing record can stop a grant, and never a refusal.** Otherwise, a full disk would keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and both version numbers. If the guest has sent [process information](process-identity.md#process-information), that's in it too, with a note that it comes from the guest. afakt never changes a record later, and [a change by somebody else shows](../audit/integrity.md).
 
-There's one record for each connection. Requests inside a connection only show up in telemetry. Telemetry gets a copy of the audit records as well, for dashboards.
+There's one pair of records for each connection, at its start and at its end. Requests inside a connection only show up in telemetry. Telemetry gets a copy of the audit records as well, for dashboards. [Record and effect](../audit/writing.md#from-a-supervisor-to-the-server) describes how the records get to the server.
 
 ## When something fails
 
@@ -332,4 +334,4 @@ There's one record for each connection. Requests inside a connection only show u
 - **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates an agent.
 - **Does Cedar also decide which tools an agent may use over the Model Context Protocol?** Recommendation: yes, with `Mcp::Tool` and `Mcp::Server` as its types, when that gateway comes.
 - **Do the types and the default rules pass Cedar's validator?** Recommendation: run them through the [Go version of Cedar](https://github.com/cedar-policy/cedar-go) before building on them. The calculation with `offset` needs a test of its own.
-- **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. Measure first how much time that adds to a connection.
+- **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. On a Linux server, writing to the disk [took about 6 ms](../audit/writing.md#cost-of-a-sync). A Mac needs a measurement too.

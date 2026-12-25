@@ -6,13 +6,12 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:30:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-25T00:30:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
 ---
@@ -63,7 +62,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | Secrets service | One refresh or one check | With the run |
 | Secrets service | One image token (proposed) | When GitHub has answered |
 
-**Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
+**Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit record and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
 
 ## Tokens for private images
 
@@ -79,7 +78,7 @@ secret = "secret:images-app"
 ```
 
 1. The command sends the image's name to the server through the socket. It does that even when the image is in its cache, because only the registry knows which version the name stands for now.
-2. The server writes the audit entry. Then it signs a request with the App's key, and gets an [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) that can only read packages. GitHub ends it after an hour.
+2. The server writes the audit record. Then it signs a request with the App's key, and gets an [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) that can only read packages. GitHub ends it after an hour.
 3. The command pulls with its own Go code, which keeps the token in memory and sends it only to the registry. It doesn't run the `oras` program, which would need the token in a file or on a command line. A pull of more than an hour needs another token.
 4. Afterward it [revokes](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) the token. After a crash, the token ends by itself.
 
@@ -87,9 +86,11 @@ The token is never in a log or the workload either. It reads every package that 
 
 **What lost:** a classic personal access token on each machine, the only kind that GitHub [documents](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for such a pull. It works for months, for every package that its owner can read. Pulls through the server lost too, because every image would cross its connection.
 
-## Audit entries
+## Audit records
 
-**The audit entry comes first.** The server writes one for each grant and each management call, before it does anything else. If it can't, it refuses the call with `audit-unavailable`.
+**The audit record comes first.** The server writes one for each grant and each call that changes something, before it does anything else. If it can't, it refuses the call with `audit-unavailable`. A [deletion](rotation.md#deletion) is the exception (proposed): the grants end first, because [taking something away never waits](../audit/writing.md#effect-first).
+
+`list` and `view` don't have a record (proposed). The [audit log](../audit/index.md) has the format, and says how long records stay. Today, the server records only a creation and a grant.
 
 | Event | Contents besides time, secret ID, and version |
 | --- | --- |
@@ -97,9 +98,9 @@ The token is never in a log or the workload either. It reads every package that 
 | Granted | Which part, for which purpose, and which launch it's for, if it has one |
 | Token made (proposed) | For whom, for which image, with which permissions, and until when |
 | Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
-| Failed | What the server tried, and the error code |
+| Failed | What the server tried, and the error code. It's the [outcome](../audit/record.md#intent-and-outcome) of one of the others (proposed) |
 
-A model request has an entry of its own in the gateway's log, with the ID of its grant. Entries never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
+A model request has a row of its own in the gateway's table, with the ID of its grant. Audit records never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
 
 ## LLM profiles
 
@@ -145,7 +146,7 @@ This works for a [Claude token](providers.md#claude). How `create` signs in to C
 
 1. The person types the secret's name. That alone isn't proof, because a program can type it.
 2. The system's window shows the secret's name and the program that asked. It closes after 60 seconds.
-3. The server writes the audit entry, or stops. Then the value goes to the command, in a response that no cache can store.
+3. The server writes the audit record, or stops. Then the value goes to the command, in a response that no cache can store.
 
 No option skips the proof. There's no JSON output either, because scripts and logs keep JSON.
 
