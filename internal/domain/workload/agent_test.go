@@ -27,37 +27,28 @@ func TestAgentLaunchValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	type launch = workload.AgentLaunch
+	changed := valid
 
 	for field, check := range map[string]struct {
-		set func(*launch, string)
-		bad []string
+		value *string // The field of changed.
+		bad   []string
 	}{
-		"launch_id": {
-			func(l *launch, v string) { l.LaunchID = v },
-			[]string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"},
-		},
-		"worker name": {
-			func(l *launch, v string) { l.Worker = v },
-			[]string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)},
-		},
-		"harness": {func(l *launch, v string) { l.Harness = v }, []string{"", "codex"}},
-		"llm_profile": {
-			func(l *launch, v string) { l.LLMProfile = v },
-			[]string{"primary", "codex:primary"},
-		},
+		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
+		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
+		"harness":     {&changed.Harness, []string{"", "codex"}},
+		"llm_profile": {&changed.LLMProfile, []string{"primary", "codex:primary"}},
 		"image_digest": {
-			func(l *launch, v string) { l.ImageDigest = v },
+			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
 		},
 		"prompt": {
-			func(l *launch, v string) { l.Prompt = v },
+			&changed.Prompt,
 			[]string{"", " \n\t", "a\x00b", "-p", "\xff", strings.Repeat("a", 4<<10+1)},
 		},
 	} {
 		for _, value := range check.bad {
-			changed := valid
-			check.set(&changed, value)
+			changed = valid
+			*check.value = value
 
 			got := changed.Validate()
 			if !errors.Is(got, workload.ErrInvalidLaunch) ||

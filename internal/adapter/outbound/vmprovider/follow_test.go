@@ -105,25 +105,22 @@ func TestFollowNotStarted(t *testing.T) {
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	for _, test := range []struct {
-		ctx       context.Context //nolint:containedctx // A table of contexts.
-		unstarted bool
-	}{{ended, true}, {t.Context(), false}} {
+	for unstarted, ctx := range map[bool]context.Context{true: ended, false: t.Context()} {
 		life, lifeEnd, err := os.Pipe()
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		attached := handle.attach(lifeEnd, false)
-		followed := attached.Follow(test.ctx, nil, io.Discard, io.Discard)
+		followed := attached.Follow(ctx, nil, io.Discard, io.Discard)
 		_, waited := attached.Wait()
 		closed := attached.Close()
 		_, after := life.Read(make([]byte, 1)) // What a supervisor sees.
 		same := fmt.Sprint(followed) == fmt.Sprint(waited)
 
-		if errors.Is(followed, workload.ErrNotStarted) != test.unstarted ||
+		if errors.Is(followed, workload.ErrNotStarted) != unstarted ||
 			!same || closed != nil || !errors.Is(after, io.EOF) {
-			t.Error(test.unstarted, followed, waited, closed, after)
+			t.Error(unstarted, followed, waited, closed, after)
 		}
 
 		_ = life.Close()

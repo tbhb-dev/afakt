@@ -467,43 +467,37 @@ func TestRunMain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 
-	for _, test := range []struct {
-		script   string
-		canceled bool
-		code     int
-	}{
-		{"env; echo err >&2; exit 7", false, 7},
-		{"echo err >&2; echo up; sleep 300", true, unknownStatus},
+	var opts workload.LocalOptions
+
+	for script, want := range map[string]int{
+		"env; echo err >&2; exit 7":        7,
+		"echo err >&2; echo up; sleep 300": unknownStatus, // Canceled at its first output.
 	} {
 		run, stop := context.WithCancel(ctx)
 		defer stop()
 
-		var (
-			workloads Workloads
-			opts      workload.LocalOptions
-			stderr    bytes.Buffer
-		)
+		var stderr bytes.Buffer
 
+		canceled := want == unknownStatus
 		stdout := &writes{Buffer: bytes.Buffer{}, seen: func() {
-			if test.canceled {
+			if canceled {
 				stop()
 			}
 		}}
 		began := time.Now()
-		workloadID, code, err := workloads.RunMain(
-			run, opts, []string{"sh", "-c", test.script}, stdout, &stderr,
+		workloadID, code, err := (Workloads{}).RunMain(
+			run, opts, []string{"sh", "-c", script}, stdout, &stderr,
 		)
-		_, gone := workloads.View(ctx, workloadID)
+		_, gone := (Workloads{}).View(ctx, workloadID)
 
-		if code != test.code || errors.Is(err, context.Canceled) != test.canceled ||
-			(err == nil) == test.canceled || !errors.Is(gone, os.ErrNotExist) ||
+		if code != want || errors.Is(err, context.Canceled) != canceled ||
+			(err == nil) == canceled || !errors.Is(gone, os.ErrNotExist) ||
 			strings.Contains(stdout.String(), sentinel) || stderr.String() != "err\n" {
 			t.Fatalf("%q: %d, %v, %v, %q, %q",
-				test.script, code, err, gone, stdout.String(), stderr.String())
+				script, code, err, gone, stdout.String(), stderr.String())
 		}
 
-		t.Logf("%q: workload %s, status %d, removed, %s", test.script, workloadID, code,
-			time.Since(began).Round(time.Millisecond))
+		t.Log(script, workloadID, code, time.Since(began).Round(time.Millisecond))
 	}
 }
 

@@ -17,8 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-var errFake = errors.New("fake failure")
-
 // fakeAttached ends its start and its main process after a time, unless ctx ends first.
 type fakeAttached struct {
 	starts, runs                            time.Duration
@@ -73,7 +71,7 @@ func TestAttachedCleanup(t *testing.T) {
 
 	rapid.Check(t, func(check *rapid.T) {
 		fail := func(name string) error {
-			return rapid.SampledFrom([]error{nil, errFake}).Draw(check, name)
+			return rapid.SampledFrom([]error{nil, io.ErrUnexpectedEOF}).Draw(check, name)
 		}
 		delay := func(name string) time.Duration {
 			return rapid.SampledFrom([]time.Duration{0, time.Second, 2 * time.Second, time.Hour}).
