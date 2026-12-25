@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -98,7 +98,7 @@ The `afakt workload` commands don't use the server yet. They run workloads on th
 : Skip the system and user configuration files.
 
 `--try`
-: Start on a copy of the database, and stop once ready. This shows whether this version of the server works with your data. Another server can go on using the database meanwhile, and the try doesn't change it. The try ignores the other settings for services and addresses. It uses the built-in ones, a free port on `127.0.0.1`, and a socket of its own. It doesn't read the values of secrets. If the server isn't ready within a minute, the try fails. It needs a built-in database on disk, and doesn't work on Windows. See [Try another version](#try-another-version).
+: Start on a copy of the database, and stop once ready. This shows whether this version of the server works with your data. Another server can go on using the database meanwhile. The try changes `server.db` only if a killed server left `server.db-journal`. It then finishes that journal, as the next start would. Your stored data stays. The try ignores the other settings for services and addresses. It uses the built-in ones, a free port on `127.0.0.1`, and a socket of its own. It doesn't read the values of secrets. If the server isn't ready within a minute, the try fails. It needs a built-in database on disk, and doesn't work on Windows. See [Try another version](#try-another-version).
 
 ## Exit status
 

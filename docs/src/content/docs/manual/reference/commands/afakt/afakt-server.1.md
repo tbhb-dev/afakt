@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.354
