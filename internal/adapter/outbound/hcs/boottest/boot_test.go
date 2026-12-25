@@ -3,16 +3,32 @@
 
 //go:build windows
 
-// Package boottest_test boots the guest for Hyper-V through the hcs driver. Run
-// it by hand, as an account in Hyper-V Administrators, with AFAKT_VM_BASE set to
-// a folder with the unpacked hyperv-amd64 VM archive and an empty ext4 image,
-// workspace.ext4. It fails without them, and never skips.
+// Package boottest_test boots the published guest for Hyper-V through the hcs
+// driver. Run it by hand on Windows, as an account in Hyper-V Administrators.
+// AFAKT_VM_BASE names a folder with what these commands put into it, on a system
+// with oras and mkfs.ext4:
+//
+//	oras pull ghcr.io/tbhb-dev/afakt-vm-base-hyperv-amd64:latest
+//	tar -xf hyperv-amd64.tar
+//	oras copy --platform linux/amd64 --to-oci-layout \
+//	  ghcr.io/tbhb-dev/afakt-base-alpine:latest oci:latest
+//	truncate -s 256M workspace.ext4 && mkfs.ext4 -qF workspace.ext4
+//
+// Build the test with this command, which prints the program's path, and copy it
+// to Windows:
+//
+//	bazelisk build --platforms=@rules_go//go/toolchain:windows_amd64 \
+//	  //internal/adapter/outbound/hcs/boottest:boottest_test
+//
+// Then run it with -test.v. TEMP needs 6 GB. The test fails without its folder,
+// and never skips.
 package boottest_test
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -20,11 +36,15 @@ import (
 	"testing"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/hcs"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
@@ -35,84 +55,50 @@ const (
 	guestPort   = 29173 // The port that the published guest dials.
 )
 
-// connect waits for the guest to dial in and answer its first call.
-func connect(t *testing.T, listener net.Listener) rpc.Session {
+// discard deletes the initrd after the test's VM has ended. It also makes the
+// image's disk in the cache writable, so that Windows can delete it.
+func discard(t *testing.T, initrd, disk string) {
 	t.Helper()
 
-	// The listener has no deadline, so closing it is what ends the wait.
-	timer := time.AfterFunc(bootLimit, func() { _ = listener.Close() })
-	defer timer.Stop()
-
-	conn, err := listener.Accept()
+	err := errors.Join(guestconn.DiscardInitrd(initrd), os.Chmod(disk, 0o600))
 	if err != nil {
-		t.Fatalf("the guest didn't connect: %v", err)
+		t.Error(err)
 	}
-
-	session, err := rpc.New(conn, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = session.Close() })
-
-	var empty rpc.Request
-
-	health, err := session.Call("Health", empty, bootLimit)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = health.Close() }()
-
-	frame, err := rpc.Read(health)
-	if err != nil || frame.Kind != "done" {
-		t.Fatalf("health: %s: %s: %v", frame.Kind, frame.Data, err)
-	}
-
-	return session
 }
 
-// machine copies the published files into a new folder, and makes the disks.
-func machine(t *testing.T) workload.Machine {
+// imageDisk makes the workload image's disk in dir, and returns the image and a
+// copy of the disk that the VM may have.
+func imageDisk(t *testing.T, inputs, dir string) (imagedisk.Image, string) {
 	t.Helper()
 
-	inputs := os.Getenv("AFAKT_VM_BASE")
-	if inputs == "" {
-		t.Fatal("set AFAKT_VM_BASE")
-	}
-
-	dir := t.TempDir()
-	files := map[string]string{
-		"kernel": "kernel", "initrd": "initrd", "base": "base.vhd", "workspace.ext4": "work.vhd",
-	}
-
-	for source, name := range files {
-		err := cow.Clone(t.Context(), filepath.Join(inputs, source), filepath.Join(dir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	scratch := filepath.Join(dir, "scratch.vhd")
-
-	err := os.WriteFile(scratch, nil, 0o600)
-	if err == nil {
-		err = os.Truncate(scratch, scratchSize)
-	}
-
+	cache, err := imagedisk.Open(filepath.Join(dir, "images"))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	image, err := cache.Image(t.Context(), filepath.Join(inputs, "oci"), "amd64", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	disk := filepath.Join(dir, "image.vhd")
+
+	err = cow.Clone(t.Context(), image.Disk, disk)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return image, disk
+}
+
+// addFooters turns the raw disks into those that the driver takes, and returns the
+// kernel's arguments, with the size of each disk.
+func addFooters(t *testing.T, disks []workload.Disk) string {
+	t.Helper()
 
 	var args strings.Builder
 
 	args.WriteString("panic=1")
-
-	disks := []workload.Disk{
-		{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
-		{Name: "scratch", Path: scratch, ReadOnly: false},
-		{Name: "work", Path: filepath.Join(dir, "work.vhd"), ReadOnly: false},
-	}
 
 	for _, disk := range disks {
 		info, err := os.Stat(disk.Path)
@@ -129,11 +115,66 @@ func machine(t *testing.T) workload.Machine {
 		}
 	}
 
-	return workload.Machine{
-		Kernel: filepath.Join(dir, "kernel"), Initrd: filepath.Join(dir, "initrd"),
-		CommandLine: args.String(), VCPUs: 2, MemoryBytes: memory,
-		GuestPort: guestPort, Disks: disks,
+	return args.String()
+}
+
+// machine copies the published files into a new folder, makes the disks, and puts
+// the certificates of this boot into the initrd.
+func machine(t *testing.T) (workload.Machine, supervisor.Config) {
+	t.Helper()
+
+	inputs := os.Getenv("AFAKT_VM_BASE")
+	if inputs == "" {
+		t.Fatal("set AFAKT_VM_BASE")
 	}
+
+	dir := t.TempDir()
+	files := map[string]string{
+		"kernel": "kernel", "base": "base.vhd", "workspace.ext4": "work.vhd",
+	}
+
+	for source, name := range files {
+		err := cow.Clone(t.Context(), filepath.Join(inputs, source), filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	image, disk := imageDisk(t, inputs, dir)
+	scratch, initrd := filepath.Join(dir, "scratch.vhd"), filepath.Join(dir, "initrd")
+
+	host, credentials, err := guestconn.New()
+
+	err = errors.Join(err, os.WriteFile(scratch, nil, 0o600), os.Truncate(scratch, scratchSize),
+		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), initrd))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { discard(t, initrd, image.Disk) })
+
+	disks := []workload.Disk{
+		{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
+		{Name: "scratch", Path: scratch, ReadOnly: false},
+		{Name: "work", Path: filepath.Join(dir, "work.vhd"), ReadOnly: false},
+		{Name: "image", Path: disk, ReadOnly: true},
+	}
+
+	//nolint:exhaustruct_v5 // The rest is for a main process and for tunnels.
+	config := supervisor.Config{
+		Host: host, Create: image.Container(nil), Exited: func(int) {},
+		SignedIn: func() {
+			// Windows has the file open, so this fails at emptying it. The cleanup
+			// tries again after the VM's end.
+			t.Logf("discard the initrd at the sign-in: %v", guestconn.DiscardInitrd(initrd))
+		},
+	}
+
+	return workload.Machine{
+		Kernel: filepath.Join(dir, "kernel"), Initrd: initrd,
+		CommandLine: addFooters(t, disks), VCPUs: 2, MemoryBytes: memory,
+		GuestPort: guestPort, Disks: disks,
+	}, config
 }
 
 // start boots spec. After the test it destroys the VM, and logs the console of a
@@ -179,23 +220,70 @@ func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 	return running, read
 }
 
-// boot starts a VM and waits for its guest.
+// boot starts a VM, signs its guest in, and has it make the container.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
-func boot(t *testing.T) (port.VM, rpc.Session) {
+func boot(t *testing.T) (port.VM, *supervisor.Guest) {
 	t.Helper()
 
+	spec, config := machine(t)
 	began := time.Now()
-	running, console := start(t, machine(t))
-	connected := connect(t, running.Guest())
+	running, console := start(t, spec)
 
-	t.Logf("start to the guest's first answer: %v", time.Since(began))
+	guest, err := supervisor.Start(t.Context(), running.Guest(), config)
+	if err != nil || guest == nil {
+		panic(fmt.Sprint("sign the guest in: ", err))
+	}
+
+	t.Cleanup(guest.Close)
+	t.Logf("start to the guest's container: %v", time.Since(began))
 
 	if !strings.Contains(console(), "Linux version") {
 		t.Errorf("the console lacks the kernel's first line: %q", console())
 	}
 
-	return running, connected
+	return running, guest
+}
+
+// run has the guest run a shell script, as a client of the control socket does. It
+// returns the output, the error output and the exit code.
+func run(t *testing.T, guest *supervisor.Guest, script, input string) string {
+	t.Helper()
+
+	router, err := control.NewRouter(guest, slog.Default())
+	if err != nil || router == nil {
+		panic(fmt.Sprint("router: ", err))
+	}
+
+	near, far := net.Pipe()
+	go router.Serve(t.Context(), far)
+
+	//nolint:exhaustruct_v5 // The required ones.
+	err = control.Call(t.Context(), near, "exec", guestv1.ExecParams{
+		Id: "script", Tunnel: control.TunnelIDs(),
+		Command: guestv1.Command{Args: []string{"sh", "-c", script}, Dir: new("/workspace")},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stream := control.NewStream(near)
+
+	defer func() { _ = stream.Close() }()
+
+	var out, errs strings.Builder
+
+	_, writeErr := stream.Write([]byte(input))
+	closeErr := stream.CloseWrite()
+
+	code, err := stream.Copy(&out, &errs)
+
+	err = errors.Join(writeErr, closeErr, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return fmt.Sprintf("%q %q %d", out.String(), errs.String(), code)
 }
 
 func destroy(t *testing.T, running port.VM) {
@@ -231,16 +319,39 @@ func ends(t *testing.T, running port.VM, want workload.VMExit) {
 
 //nolint:paralleltest // It logs times, so it runs alone.
 func TestBootAndShutdown(t *testing.T) {
-	running, connected := boot(t)
+	running, guest := boot(t)
+
+	got := run(t, guest, "cat; pwd; id -u; echo err >&2; exit 7", "abc\n")
+	if want := `"abc\n/workspace\n1000\n" "err\n" 7`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+
 	began := time.Now()
 
-	err := connected.Shutdown(rpc.SaveLimit)
+	err := guest.Save(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	ends(t, running, workload.VMExit{Status: 0, Reason: workload.VMStopped})
-	t.Logf("shutdown to the VM's end: %v", time.Since(began))
+	t.Logf("save to the VM's end: %v", time.Since(began))
+}
+
+// The guest has the certificates of another boot.
+//
+//nolint:paralleltest // One VM at a time keeps the times comparable.
+func TestWrongCertificate(t *testing.T) {
+	spec, _ := machine(t)
+	_, other := machine(t)
+	running, _ := start(t, spec)
+	began := time.Now()
+
+	_, err := supervisor.Start(t.Context(), running.Guest(), other)
+	if err == nil || !strings.Contains(err.Error(), "refused each other's certificates") {
+		t.Errorf("got %v", err)
+	}
+
+	t.Logf("start to the refusal: %v", time.Since(began))
 }
 
 //nolint:paralleltest // One VM at a time keeps the times comparable.
@@ -258,7 +369,7 @@ func TestDestroy(t *testing.T) {
 //
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestFailedVM(t *testing.T) {
-	spec := machine(t)
+	spec, _ := machine(t)
 	spec.CommandLine += " afakt.work=1"
 
 	running, console := start(t, spec)

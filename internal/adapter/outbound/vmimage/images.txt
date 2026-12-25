@@ -10,8 +10,5 @@
 # To get the digests, run this for amd64 and for arm64:
 #   oras resolve ghcr.io/tbhb-dev/afakt-vm-base-ARCH:latest
 # Pin both from the same commit: their tags v0.N.0-dev.COUNT_COMMIT are equal.
-#
-# For now, amd64 is older. The boot test on Linux uses it, and that test can't talk
-# to the guest in newer images yet.
-ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:5e6102cbecad8de77acbdbacd8c29f42915d83e0e69d1d3fe60d3b8ed79f9ba5
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:322a59165507295ab8815b80660358807bbdcf4149dc50c34999e3635111335c
 ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:2603e09e5375c4f800dcdf9b334e49c87d023c6770272e7f5647e1ec10972ad9

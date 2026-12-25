@@ -40,4 +40,4 @@ The guest can reach only the model provider ([C4](../controls/one-kind-of-guest-
 
 ## Residual
 
-afakt doesn't check what a request contains, or whose credential it has. Treat everything in a workload with an LLM profile as something that can get out. The server's log has the time, the workload, and the size of each request, but not its text.
+afakt doesn't check what a request contains, or whose credential it has. Treat everything in a workload with an LLM profile as something that can get out. The server's log has the time, the workload, the path, and the size of each request, but not its text. The guest chooses the path.
