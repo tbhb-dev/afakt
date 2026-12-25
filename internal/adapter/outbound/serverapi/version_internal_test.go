@@ -243,6 +243,8 @@ func TestOtherVersionOfStatus(t *testing.T) {
 		{"v0.1.0-dev.9+abc", answered(http.StatusOK, newer), "version-mismatch: This afakt " +
 			"(v0.1.0-dev.9+abc) is older than the running afakt server (v0.1.0-dev.10+abc). " +
 			"Update it."},
+		{"v0.1.0-dev.10+def", answered(http.StatusOK, newer), "version-mismatch: " + difference(10, 10,
+			"v0.1.0-dev.10+def", "v0.1.0-dev.10+abc", ", which is process 4711,")},
 		{"", answered(http.StatusOK, newer), unread(http.StatusOK, "").want("")},
 		{"dev", answered(http.StatusNotFound, "no"), unread(http.StatusNotFound, "").want("")},
 	} {

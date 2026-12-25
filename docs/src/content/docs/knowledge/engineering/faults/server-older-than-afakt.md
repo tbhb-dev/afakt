@@ -48,7 +48,7 @@ A command fails if the two versions don't agree about a request or an answer. Th
 
 Each update of a computer with a running server leads to this. Commands fail only if the update changed the API that they use, so probability is 3, a guess. An installed server also keeps its old version's folder, because `afaktup` [doesn't remove a version that runs](version-removed-while-running.md).
 
-Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, which had no routes for LLM profiles yet and answered with an error page that the command couldn't read. At `00763aa28`, a real server kept answering after `current` led to another version. Only `afakt llm profile create` calls the server yet.
+Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, which had no routes for LLM profiles yet and answered with an error page that the command couldn't read. At `00763aa28`, a real server kept answering after `current` led to another version. Only `afakt llm profile create` calls the server yet, and `afakt workload create` and `run` with `--llm-profile`.
 
 ## Prevention
 

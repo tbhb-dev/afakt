@@ -167,6 +167,10 @@ func TestAfterCreate(t *testing.T) {
 	check(t, &fake{failing: "view of llm_profile_1", err: stopped}, work, 1,
 		"error: server-stopped: The "+unsure+". Don't create it again. ", saved)
 
+	older := cmdutil.NewCodeError("version-mismatch", "Stop the server.")
+	check(t, &fake{failing: "view of llm_profile_1", err: older}, work, 1,
+		"error: version-mismatch: the "+unsure+": Stop the server.\n", saved)
+
 	check(t, &fake{failing: "view of llm_profile_1", err: context.Canceled}, work, 2,
 		"error: interrupted: the "+unsure, saved)
 	check(t, &fake{view: `{"state":"not-loaded"}`}, work, 1, "error: not-loaded: "+exists, saved)
@@ -230,7 +234,9 @@ func TestSignIn(t *testing.T) {
 	t.Parallel()
 
 	failed := func(code string) error { return cmdutil.NewCodeError(code, "It failed.") }
-	causes := []error{nil, context.Canceled, failed("server-stopped"), failed("value-refused")}
+	causes := []error{
+		nil, context.Canceled, failed("server-stopped"), failed("version-mismatch"), failed("value-refused"),
+	}
 
 	rapid.Check(t, func(run *rapid.T) {
 		step := rapid.SampledFrom(strings.Fields("prepare ask check create")).Draw(run, "step")

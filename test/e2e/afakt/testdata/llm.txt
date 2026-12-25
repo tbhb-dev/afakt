@@ -25,6 +25,14 @@ env AFAKT_CONFIG=$OLDER_SERVER
 ! stdout .
 stderr '\Aerror: version-mismatch: The running afakt server \(v0\.0\.1\) .+ Stop the server, which is process 4711, and start it again: afakt server start\n\z'
 
+! afakt workload create --local --llm-profile primary
+! stdout .
+stderr '\Aerror: version-mismatch: The running afakt server \(v0\.0\.1\) .+ start it again: afakt server start\n\z'
+
+exec sh -c '"$PROGRAM" workload run --local --llm-profile primary -- id; echo $?'
+stdout '\A125\n\z'
+stderr '\Aerror: version-mismatch: The running afakt server \(v0\.0\.1\) .+ start it again: afakt server start\n\z'
+
 # A server without secrets. Only a Mac can keep one.
 exec printf '[server]\nsocket = "%s/s"\n' $WORK
 cp stdout config.toml

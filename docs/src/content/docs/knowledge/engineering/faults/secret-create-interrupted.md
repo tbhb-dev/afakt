@@ -75,7 +75,7 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 The error depends on how far the client got:
 
 - **`server-unreachable`:** it never connected, so the secret doesn't exist.
-- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as claude-code-primary`, with the name of the new secret and the command that uses it.
+- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as claude-code-primary`, with the name of the new secret and the command that uses it. An answer that the client can't read gives the same words, with `server-error` or [`version-mismatch`](server-older-than-afakt.md).
 - **After Ctrl+C:** the message has the same words, and the exit status is 2.
 
 The server logs nothing about a request whose client left.

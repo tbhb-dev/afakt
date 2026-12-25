@@ -11,18 +11,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
 // OldServer runs a stand-in for an afakt server that's too old to have any route but the
-// one for its status. It returns the path of a configuration with the server's socket.
+// one for its status. It returns the path of a configuration with the server's socket. A
+// test that also runs on Windows can't call it there, because it needs /tmp.
 func OldServer(t *testing.T, version string) string {
 	t.Helper()
-
-	if runtime.GOOS == "windows" {
-		t.Skip("the server has no Unix socket on Windows")
-	}
 
 	dir, dirErr := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
 
