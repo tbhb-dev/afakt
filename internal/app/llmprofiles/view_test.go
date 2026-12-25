@@ -112,6 +112,10 @@ func TestStatesOfFailedLoads(t *testing.T) {
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreLocked, 1,
 		},
 		{
+			func(f *resolving) { f.Fail(port.ErrSecretStoreUnanswered) },
+			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreUnanswered, 1,
+		},
+		{
 			func(f *resolving) { f.Fail(port.ErrSecretStoreDenied) },
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreDenied, 1,
 		},
