@@ -4,6 +4,7 @@
 package sqlite
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -46,11 +47,13 @@ func TestSecretTypeMigration(t *testing.T) {
 		if index == 14 {
 			break
 		}
+
 		data, err := migrations.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := database.ExecContext(ctx, string(data)); err != nil {
+		_, err = database.ExecContext(ctx, string(data))
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,7 +66,8 @@ func TestSecretTypeMigration(t *testing.T) {
 		INSERT INTO llm_profiles (id, project_id, provider, name, secret_id)
 		SELECT 'profile', id, 'claude-code', 'primary', 'token' FROM projects`
 
-	if _, err := database.ExecContext(ctx, seed); err != nil {
+	_, err := database.ExecContext(ctx, seed)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -71,9 +75,11 @@ func TestSecretTypeMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = store.Close() })
 
 	var kind string
+
 	err = database.QueryRowContext(ctx, `SELECT type FROM secrets JOIN llm_profiles
 		ON secrets.id = llm_profiles.secret_id WHERE llm_profiles.id = 'profile'`).Scan(&kind)
 	if err != nil || kind != "claude-code-oauth-token" {
@@ -81,7 +87,7 @@ func TestSecretTypeMigration(t *testing.T) {
 	}
 
 	_, err = database.ExecContext(ctx, "DELETE FROM secrets WHERE id = 'token'")
-	if err == nil || !strings.Contains(err.Error(), "FOREIGN KEY constraint failed") {
+	if !strings.Contains(fmt.Sprint(err), "FOREIGN KEY constraint failed") {
 		t.Fatalf("the foreign key must prevent deletion: %v", err)
 	}
 }

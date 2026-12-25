@@ -219,7 +219,8 @@ func (c *Creator) save(
 
 func errCheckRequired() error {
 	return &port.SecretError{
-		Code: port.SecretValueInvalid, Detail: "this type can't be stored without the check of its account and scope",
+		Code:    port.SecretValueInvalid,
+		Detail:  "this type can't be stored without the check of its account and scope",
 		Granted: false,
 	}
 }

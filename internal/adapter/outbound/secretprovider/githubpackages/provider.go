@@ -82,11 +82,13 @@ var tokenFormat = regexp.MustCompile(`^ghp_[A-Za-z0-9]{36,251}$`)
 func (*Provider) Create(
 	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
 ) (port.SecretResult, error) {
+	var result port.SecretResult
+
 	value, err := person.Ask(ctx, port.SecretQuestion{
 		Prompt: "GitHub packages token", Hidden: true, File: false, Choices: nil,
 	})
 	if err != nil {
-		return port.SecretResult{}, callFailure(ctx, port.SecretInternal)
+		return result, callFailure(ctx, port.SecretInternal)
 	}
 
 	raw := value.Reveal()
@@ -94,11 +96,12 @@ func (*Provider) Create(
 
 	token := bytes.TrimSpace(raw)
 	if !tokenFormat.Match(token) {
-		return port.SecretResult{}, invalidToken()
+		return result, invalidToken()
 	}
 
-	return port.SecretResult{Value: port.NewSecretValue(token), Account: port.SecretAccount{},
-		Expires: time.Time{}, AccessExpires: time.Time{}}, nil
+	result.Value = port.NewSecretValue(token)
+
+	return result, nil
 }
 
 // Check asks GitHub to confirm the token's account, scope and expiration.

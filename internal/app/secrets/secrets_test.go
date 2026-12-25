@@ -29,7 +29,7 @@ func (p provider) Create(
 ) (port.SecretResult, error) {
 	return port.SecretResult{
 		Value:   port.NewSecretValue([]byte(madeUp)),
-		Account: port.SecretAccount{},
+		Account: port.SecretAccount{Name: "", Expires: time.Time{}},
 		Expires: time.Time{}, AccessExpires: time.Time{},
 	}, p(ctx)
 }
@@ -37,7 +37,7 @@ func (p provider) Create(
 func (p provider) Check(
 	ctx context.Context, _ string, _ port.SecretValue,
 ) (port.SecretAccount, error) {
-	return port.SecretAccount{Name: "made-up"}, p(ctx)
+	return port.SecretAccount{Name: "made-up", Expires: time.Time{}}, p(ctx)
 }
 
 var (

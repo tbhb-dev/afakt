@@ -71,7 +71,7 @@ func (p *fakeProvider) Create(
 	}
 
 	return port.SecretResult{
-		Value: val, Account: port.SecretAccount{},
+		Value: val, Account: port.SecretAccount{Name: "", Expires: time.Time{}},
 		Expires: p.expires, AccessExpires: time.Time{},
 	}, nil
 }
@@ -158,28 +158,26 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 	exp := time.Date(2027, 12, 23, 0, 0, 0, 0, time.UTC)
 
 	for _, test := range []struct {
-		skip  bool
-		exp   time.Time
-		state secret.State
-		xpy   secret.Expiry
-		chk   int32
+		kind                     secret.Type
+		skip                     bool
+		estimated, checked, want time.Time
+		state                    secret.State
+		xpy                      secret.Expiry
+		chk                      int32
 	}{
-		{false, exp, secret.Ready, secret.ExpiryEstimated, 1},
-		{false, time.Time{}, secret.Ready, secret.ExpiryUnknown, 1},
-		{true, exp, secret.Unchecked, secret.ExpiryEstimated, 0},
-		{false, exp.Add(time.Hour), secret.Ready, secret.ExpiryExact, 1},
+		{secret.ClaudeCodeOAuthToken, false, exp, time.Time{}, exp, secret.Ready, secret.ExpiryEstimated, 1},
+		{secret.ClaudeCodeOAuthToken, false, time.Time{}, time.Time{}, time.Time{}, secret.Ready, secret.ExpiryUnknown, 1},
+		{secret.ClaudeCodeOAuthToken, true, exp, time.Time{}, exp, secret.Unchecked, secret.ExpiryEstimated, 0},
+		{secret.GitHubPackagesToken, false, exp.Add(time.Hour), exp, exp, secret.Ready, secret.ExpiryExact, 1},
 	} {
 		fix := newCFix()
-		fix.prov.expires = test.exp
+		fix.prov.expires, fix.prov.exact = test.estimated, test.checked
 		req := newReq([]byte(madeUpValue), test.skip)
-		if test.xpy == secret.ExpiryExact {
-			req.Record.Type = secret.GitHubPackagesToken
-			fix.prov.expires, fix.prov.exact = exp, test.exp
-		}
+		req.Record.Type = test.kind
 
 		got, err := fix.cr.Create(t.Context(), req)
 		if err != nil || got.State != test.state || got.Expiry != test.xpy ||
-			!got.ExpiresAt.Equal(test.exp) || got.CreatedAt.IsZero() ||
+			!got.ExpiresAt.Equal(test.want) || got.CreatedAt.IsZero() ||
 			fix.prov.checks.Load() != test.chk || fix.homes.active.Load() != 0 ||
 			strings.Contains(fmt.Sprintf("%+v", req), madeUpValue) {
 			t.Fatalf("got=%+v err=%v checks=%d", got, err, fix.prov.checks.Load())
@@ -209,6 +207,7 @@ func TestCreatorProviderFailures(t *testing.T) {
 
 		req := newReq([]byte(madeUpValue), false)
 		req.Record.Type = secret.GitHubPackagesToken
+
 		_, err := fix.cr.Create(t.Context(), req)
 		if !hasCode(err, test.code) || len(fix.database.records) != 0 ||
 			fix.homes.active.Load() != 0 {
@@ -455,9 +454,11 @@ func TestCreatorRequiresPackagesCheck(t *testing.T) {
 
 	_, err := fix.cr.Create(t.Context(), req)
 	_, dryErr := fix.cr.Prepare(t.Context(), req.Record, req.SkipCheck)
+
 	if !hasCode(err, port.SecretValueInvalid) || !hasCode(dryErr, port.SecretValueInvalid) ||
 		fix.prov.checks.Load() != 0 || len(fix.database.records) != 0 {
 		t.Fatal("unchecked creation or preparation reached the provider or wrote a record")
 	}
+
 	fix.check(t, 0, err, dryErr)
 }

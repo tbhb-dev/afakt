@@ -18,10 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-const (
-	validUser        = `{"login":"tbhb-agent"}`
-	expirationHeader = "GitHub-Authentication-Token-Expiration"
-)
+const validUser = `{"login":"tbhb-agent"}`
 
 type tokenPerson struct {
 	port.SecretPerson
@@ -50,13 +47,15 @@ func TestCreate(t *testing.T) {
 		{"ghp_" + strings.Repeat("b", 35) + "-", "", port.SecretValueInvalid},
 		{"github_pat_" + strings.Repeat("A", 80), "", port.SecretValueInvalid},
 	} {
-		person := &tokenPerson{value: port.NewSecretValue([]byte(input.given))}
-		result, err := New(nil, nil).Create(t.Context(), "", person, port.SecretOptions{})
+		var person tokenPerson
+
+		person.value = port.NewSecretValue([]byte(input.given))
+
+		result, err := New(nil, nil).Create(t.Context(), "", &person, port.SecretOptions{Browser: false})
 		assertCode(t, err, input.code)
-		if strings.Contains(fmt.Sprint(err), input.given) {
-			t.Fatal("error includes the input")
-		}
-		if string(result.Value.Reveal()) != input.want || !person.question.Hidden || person.question.File {
+
+		if string(result.Value.Reveal()) != input.want || !person.question.Hidden || person.question.File ||
+			strings.Contains(fmt.Sprint(err), input.given) {
 			t.Fatal("creation did not read a hidden token or produced the wrong value")
 		}
 	}
@@ -84,7 +83,9 @@ func assertCode(t *testing.T, err error, code port.SecretCode) {
 //nolint:paralleltest // Captures the default logger to check for leaks.
 func TestCheck(t *testing.T) {
 	var logs bytes.Buffer
+
 	old := slog.Default()
+
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 
@@ -92,13 +93,13 @@ func TestCheck(t *testing.T) {
 	expires := now.Add(366 * 24 * time.Hour)
 	date, scope, token := expires.Format(utcDate), "read:packages", fakeToken()
 
-	for _, tc := range []struct {
+	for _, test := range []struct {
 		name, scopes, body, date string
 		status                   int
 		code                     port.SecretCode
 	}{
 		{"UTC", scope, validUser, date, 200, ""},
-		{"offset", scope, validUser, expires.In(time.FixedZone("offset", -7*3600)).Format(offsetDate), 200, ""},
+		{"offset", scope, validUser, "2027-12-25 17:00:00 -0700", 200, ""},
 		{"second scope", scope + ", repo", validUser, date, 200, port.SecretValueRefused},
 		{"missing scope", "", validUser, date, 200, port.SecretValueRefused},
 		{"other user", scope, `{"login":"somebody-else"}`, date, 200, port.SecretValueRefused},
@@ -111,47 +112,49 @@ func TestCheck(t *testing.T) {
 		{"unavailable", scope, token, date, 500, port.SecretCheckFailed},
 		{"redirect", scope, token, date, 302, port.SecretCheckFailed},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			requests := 0
-			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				requests++
-				if r.Method != http.MethodGet || r.URL.String() != "https://api.github.com/user" ||
-					r.Header.Get("Authorization") != "Bearer "+token {
-					t.Error("wrong destination or credentials")
-				}
+		requests := 0
+		client := new(http.Client)
 
-				header := http.Header{"Location": {"/redirected"}}
-				if tc.scopes != "" {
-					header.Set("X-OAuth-Scopes", tc.scopes)
-				}
-				header.Set(expirationHeader, tc.date)
-				return &http.Response{
-					StatusCode: tc.status, Header: header, Body: io.NopCloser(strings.NewReader(tc.body)),
-				}, nil
-			})}
-			provider := New(client, func() time.Time { return now })
-			acct, err := provider.Check(t.Context(), "", port.NewSecretValue([]byte(token)))
-			assertCode(t, err, tc.code)
-			safeOutput := fmt.Sprint(err, logs.String())
-			if requests != 1 || strings.Contains(safeOutput, token) {
-				t.Fatal("unexpected request count or a leak")
+		client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			requests++
+
+			if r.Method != http.MethodGet || r.URL.String() != "https://api.github.com/user" ||
+				r.Header.Get("Authorization") != "Bearer "+token {
+				return nil, errors.New("wrong destination or credentials")
 			}
-			if tc.code == "" && (acct.Name != "tbhb-agent" || !acct.Expires.Equal(expires)) {
-				t.Error("unexpected account or expiration")
+
+			res := new(http.Response)
+			res.StatusCode, res.Body = test.status, io.NopCloser(strings.NewReader(test.body))
+			res.Header = http.Header{"Location": {"/redirected"}, expiryHeader: {test.date}}
+
+			if test.scopes != "" {
+				res.Header.Set(scopeHeader, test.scopes)
 			}
+
+			return res, nil
 		})
+
+		provider := New(client, func() time.Time { return now })
+		acct, err := provider.Check(t.Context(), "", port.NewSecretValue([]byte(token)))
+		assertCode(t, err, test.code)
+
+		if requests != 1 || strings.Contains(fmt.Sprint(err, logs.String()), token) {
+			t.Errorf("%s: unexpected request count or a leak", test.name)
+		}
+
+		if test.code == "" && (acct.Name != "tbhb-agent" || !acct.Expires.Equal(expires)) {
+			t.Errorf("%s: unexpected account or expiration", test.name)
+		}
 	}
 }
 
 func FuzzReadAccount(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body, date string) {
 		now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
-		res := &http.Response{
-			Header: make(http.Header),
-			Body:   io.NopCloser(strings.NewReader(body)),
-		}
-		res.Header.Set("X-OAuth-Scopes", "read:packages")
-		res.Header.Set(expirationHeader, date)
+		res := new(http.Response)
+		res.Body = io.NopCloser(strings.NewReader(body))
+		res.Header = http.Header{scopeHeader: {"read:packages"}, expiryHeader: {date}}
+
 		acct, err := readAccount(t.Context(), res, now)
 		if err == nil && (acct.Name != "tbhb-agent" || acct.Expires.IsZero() ||
 			acct.Expires.After(now.Add(366*24*time.Hour)) ||
