@@ -20,11 +20,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/worker/boottest/create_property_test.go#TestLateCreate"
     shows: stand-in
+  - test: "internal/bootstrap/worker/boottest/create_property_test.go#TestLeftMachineHasReport"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/workflow/activities/create.go
-    names: [CreateWorkload, withdraw, DestroyWorkload]
+    names: [CreateWorkload, withdraw, endLate, DestroyWorkload]
   - file: internal/workflow/workload.go
     names: [WorkloadCreate]
 ---
@@ -51,7 +53,7 @@ None. A check of the record before the start wouldn't help, because the cleanup 
 
 ## Detection
 
-If afakt can't end the late virtual machine, the worker's log has a warning that starts with `late guest may remain`, with the workload's ID and the reason. After a crash of the worker, nothing shows it.
+If afakt can't end the late virtual machine, the worker's log has an error with `fault` set to `create-finishes-late`, the workload's ID as `subject`, and the reason as `last_error`. The reason starts with `end the virtual machine`. If afakt can't read the workload, it starts with `read the workload`, and there may be no virtual machine. After a crash of the worker, nothing shows it.
 
 ## Handling
 
