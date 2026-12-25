@@ -5,6 +5,7 @@ package rules
 
 import (
 	"fmt"
+	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
@@ -18,7 +19,7 @@ func checkCitations(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 		return
 	}
 
-	active, retired := ruleRegistry(corpus)
+	active, retired, topics := ruleRegistry(corpus)
 
 	for _, citation := range page.Citations {
 		problem := kblint.Problem{At: citation.At, Key: citation.Key, Got: citation.ID}
@@ -27,19 +28,35 @@ func checkCitations(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 		case found:
 			problem.Message = "Rule " + citation.ID + " is retired."
 			problem.Related = []kblint.Related{related}
-		case !active[citation.ID]:
-			problem.Message = "No readable rule file defines " + citation.ID + "."
-		default:
+		case active[citation.ID], citation.InCode && !looksLikeRule(citation.ID, topics):
 			continue
+		default:
+			problem.Message = "No readable rule file defines " + citation.ID + "."
 		}
 
 		emit(problem)
 	}
 }
 
-func ruleRegistry(corpus *kb.Corpus) (map[string]bool, map[string]kblint.Related) {
+func looksLikeRule(ruleID string, topics map[string]bool) bool {
+	topic, number := splitRuleID(ruleID)
+
+	return topics[topic] || strings.HasPrefix(number, "0")
+}
+
+func splitRuleID(ruleID string) (string, string) {
+	topic, number, found := strings.CutLast(ruleID, "-")
+	if !found {
+		return "", ""
+	}
+
+	return topic, number
+}
+
+func ruleRegistry(corpus *kb.Corpus) (map[string]bool, map[string]kblint.Related, map[string]bool) {
 	active := make(map[string]bool)
 	retired := make(map[string]kblint.Related)
+	topics := make(map[string]bool)
 
 	for _, topic := range corpus.Pages {
 		if topic.Unreadable != "" || !kb.IsRecord(topic.Path) || topic.Type() != "Rules" {
@@ -50,22 +67,25 @@ func ruleRegistry(corpus *kb.Corpus) (map[string]bool, map[string]kblint.Related
 			rules, _ := topic.Data["x-afakt-rules"].(map[string]any)
 			for ruleID := range rules {
 				active[ruleID] = true
+				addTopic(topics, ruleID)
 			}
 		}
 
-		addRetiredRules(retired, topic)
+		addRetiredRules(retired, topics, topic)
 	}
 
-	return active, retired
+	return active, retired, topics
 }
 
-func addRetiredRules(retired map[string]kblint.Related, topic *kb.Page) {
+func addRetiredRules(retired map[string]kblint.Related, topics map[string]bool, topic *kb.Page) {
 	list, _ := topic.Data[retiredRulesKey].([]any)
 	for index, value := range list {
 		ruleID, ok := value.(string)
 		if !ok {
 			continue
 		}
+
+		addTopic(topics, ruleID)
 
 		if earlier, exists := retired[ruleID]; exists && earlier.Page <= topic.Path {
 			continue
@@ -77,5 +97,11 @@ func addRetiredRules(retired map[string]kblint.Related, topic *kb.Page) {
 			At:   topic.Place(key),
 			Note: "Retired here",
 		}
+	}
+}
+
+func addTopic(topics map[string]bool, ruleID string) {
+	if topic, _ := splitRuleID(ruleID); topic != "" {
+		topics[topic] = true
 	}
 }
