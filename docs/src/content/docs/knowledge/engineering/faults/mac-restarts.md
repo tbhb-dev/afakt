@@ -49,7 +49,7 @@ None. When macOS asks a supervisor to end, it turns the virtual machine off with
 
 ## Detection
 
-The restart is hard to miss. After it, `exec`, `shell`, and `list` report a workload that was running as `lost`.
+The restart is hard to miss. After it, `exec`, `shell`, and `list` report a workload that was running as `lost`. The error of `exec` and `shell` has `is lost: its supervisor is gone`.
 
 ## Handling
 

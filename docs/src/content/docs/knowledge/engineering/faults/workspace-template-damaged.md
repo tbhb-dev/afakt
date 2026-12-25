@@ -46,7 +46,7 @@ afakt creates the file whole, or not at all.
 
 ## Detection
 
-`create` checks the file each time and names it in the error.
+`create` checks the file each time. The error names it and says `it holds data but no ext4 superblock. afakt will not format it: move it aside to get an empty disk`.
 
 ## Handling
 

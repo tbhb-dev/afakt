@@ -23,6 +23,8 @@ import (
 const (
 	// requestTimeout is how long the caller has to send its whole request.
 	requestTimeout = 5 * time.Minute
+	// answerTimeout leaves time to refuse a silent provider before the harness leaves.
+	answerTimeout = 4*time.Minute + 45*time.Second
 	// writeTimeout is how long the caller has to take each piece of an answer.
 	writeTimeout = 5 * time.Minute
 	// routeLimit is how many characters of a path the log gets. The guest writes the path.
@@ -37,12 +39,15 @@ const (
 type Forwarder struct {
 	provider port.ModelProvider
 	log      *slog.Logger
+	timedOut func(context.Context)
 	memory   *bodyMemory
 }
 
 // NewForwarder returns a forwarder.
-func NewForwarder(provider port.ModelProvider, log *slog.Logger) *Forwarder {
-	return &Forwarder{provider, log, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
+func NewForwarder(
+	provider port.ModelProvider, log *slog.Logger, timedOut func(context.Context),
+) *Forwarder {
+	return &Forwarder{provider, log, timedOut, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
 }
 
 // Binding identifies the workload, profile and secret version approved for a request.
@@ -160,12 +165,33 @@ func (f *Forwarder) forward(
 	out.route, _, _ = strings.Cut(request.Target, "?")
 	out.route = out.route[:min(len(out.route), routeLimit)] // A target is ASCII.
 
-	response, err := f.provider.Send(ctx, out.binding.Scope, request)
+	deadline := out.started.Add(answerTimeout)
+
+	left := time.Until(deadline)
+	if left <= 0 {
+		return refused(os.ErrDeadlineExceeded)
+	}
+
+	upstream, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	timer := time.AfterFunc(left, cancel)
+	response, err := f.provider.Send(upstream, out.binding.Scope, request)
+	arrived := time.Now()
+	stopped := timer.Stop()
+
 	if err == nil {
 		defer func() { _ = response.Body.Close() }()
 	}
 
 	abortOn(ctx.Err())
+
+	if !stopped || !arrived.Before(deadline) {
+		f.timedOut(ctx)
+
+		return refusal(http.StatusGatewayTimeout, "upstream-timeout",
+			"the model provider didn't start its answer in time", nil)
+	}
 
 	if err != nil {
 		return unreachable(err)
