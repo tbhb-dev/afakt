@@ -32,6 +32,8 @@ type Options struct {
 	Fault Fault //exhaustruct:optional
 	// Reporter gets each change. Nil drops the reports.
 	Reporter Reporter //exhaustruct:optional
+	// Telemetry records the call. Nil records nothing.
+	Telemetry *Telemetry //exhaustruct:optional
 }
 
 type insideKey struct{}
@@ -59,6 +61,15 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 		return ErrNested
 	}
 
+	ctx, end := opts.Telemetry.start(ctx, opts)
+	tries, err := retry(ctx, opts, try)
+	end(tries, err)
+
+	return err
+}
+
+// retry does the work of Retry, and also returns the number of tries.
+func retry(ctx context.Context, opts Options, try func(context.Context) error) (int, error) {
 	limited, cancel := context.WithTimeout(context.WithValue(ctx, insideKey{}, true), opts.Limit)
 	defer cancel()
 
@@ -97,16 +108,16 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 
 	// Nothing has failed yet, so there's no fault to name.
 	if calls.tries == 0 {
-		return limited.Err() //nolint:wrapcheck // The caller compares it with the context's errors.
+		return 0, limited.Err() //nolint:wrapcheck // The caller compares it with the context's errors.
 	}
 
 	calls.finish(ctx, err)
 
 	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
-		return context.Canceled
+		return calls.tries, context.Canceled
 	}
 
-	return err
+	return calls.tries, err
 }
 
 // outOfTime says whether err comes from the deadline of ctx. A connection with the same deadline can notice it before
