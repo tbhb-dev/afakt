@@ -27,7 +27,7 @@ x-afakt-relations:
 
 ## Attack
 
-Hostile code reads the files in the workload, and what the user types into it. It then connects to a server on the internet and sends them there. A lookup of a name can also have data in the name.
+Hostile code reads the files in the workload and what the user types into it. With `create --repo`, these files include a copy of the repository. It then connects to a server on the internet and sends them there. A lookup of a name can also have data in the name.
 
 With an LLM profile, model requests are another way out:
 
@@ -38,7 +38,7 @@ An agent sends what it reads to the provider in any case, because that's how it 
 
 ## Controls
 
-None.
+None stops the sending. A copied repository gives a guest less to send, because it has the files of one commit and no history ([C18](../controls/only-the-checked-out-commit.md)).
 
 ## Residual
 

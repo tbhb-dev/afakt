@@ -25,7 +25,10 @@
 // doesn't hold.
 //
 // The generated directory's node_modules links this module's packages, so
-// the generated config resolves them. In build and test, the project's own
+// the generated config resolves them. In dev it then links the project's
+// packages, since Storybook resolves the consumer's add-ons from there. An
+// add-on named by a relative path is resolved from the consumer's config
+// directory. In build and test, the project's own
 // node_modules links them too, ahead of the consumer's packages, so one
 // Storybook loads; the consumer's renderer libraries (react and react-dom,
 // lit, astro) are linked after them. A package of either store that
@@ -116,16 +119,35 @@ function consumerTrees() {
     .filter((dir) => existsSync(dir));
 }
 
+// Links each package of the tree at `from` into `nodeModules` where the name
+// is free. A link that dangles, which a local install can leave, is skipped.
+function linkPackages(from, nodeModules) {
+  for (const name of packagesIn(from)) {
+    const target = join(from, name);
+    const path = join(nodeModules, name);
+    if (existsSync(target) && !existsSync(path)) {
+      link(realpathSync(target), path);
+    }
+  }
+}
+
 // This module's packages, then the consumer's where a name is free.
 function linkProject(root) {
   const nodeModules = join(root, "node_modules");
   linkPinned(nodeModules);
   for (const dir of consumerTrees()) {
-    for (const name of packagesIn(dir)) {
-      const path = join(nodeModules, name);
-      if (!existsSync(path)) {
-        link(realpathSync(join(dir, name)), path);
-      }
+    linkPackages(dir, nodeModules);
+  }
+}
+
+// The node_modules directories Node looks in from `root`, the nearest first,
+// up to the workspace.
+function treesAbove(root, workspace) {
+  const trees = [];
+  for (let dir = root; ; dir = dirname(dir)) {
+    trees.push(join(dir, "node_modules"));
+    if (dir === resolve(workspace) || dir === dirname(dir)) {
+      return trees.filter((tree) => existsSync(tree));
     }
   }
 }
@@ -175,9 +197,14 @@ function frameworkDefaults(root) {
   return FRAMEWORK === "astro" ? { resolveFrom: root } : {};
 }
 
-function writeConfig(root, gen, { allow = [], ...options } = {}) {
+// `trees` are node_modules directories whose packages the generated directory
+// links after this module's.
+function writeConfig(root, gen, { allow = [], trees = [], ...options } = {}) {
   rmSync(gen, { recursive: true, force: true });
   linkPinned(join(gen, "node_modules"));
+  for (const tree of trees) {
+    linkPackages(tree, join(gen, "node_modules"));
+  }
   const vite = {
     roots: [root, gen],
     framework: FRAMEWORK,
@@ -193,7 +220,8 @@ function writeConfig(root, gen, { allow = [], ...options } = {}) {
   );
   writeFileSync(
     join(gen, "main.mjs"),
-    `import * as userModule from ${JSON.stringify(pathToFileURL(main).href)};
+    `import { resolve } from "node:path";
+import * as userModule from ${JSON.stringify(pathToFileURL(main).href)};
 import { tbhbVite } from ${JSON.stringify(pathToFileURL(join(here, "vite_layer.mjs")).href)};
 
 const user = userModule.default ?? userModule;
@@ -205,13 +233,20 @@ const rebaseEntry = (entry) =>
     ? rebase(entry)
     : { ...entry, ...(entry.directory ? { directory: rebase(entry.directory) } : {}), ...(entry.from ? { from: rebase(entry.from) } : {}) };
 const addonName = (addon) => (typeof addon === "string" ? addon : addon.name);
+// An add-on named by a relative path is the consumer's own.
+const rebaseAddon = (addon) => {
+  const name = addonName(addon);
+  if (!name.startsWith(".")) return addon;
+  const path = resolve(${JSON.stringify(join(root, CONFIG_DIR))}, name);
+  return typeof addon === "string" ? path : { ...addon, name: path };
+};
 
 export default {
   ...user,
   stories: (user.stories ?? []).map(rebaseEntry),
   ...(user.staticDirs ? { staticDirs: user.staticDirs.map(rebaseEntry) } : {}),
   framework: { name: ${JSON.stringify(process.env.AFAKT_FRAMEWORK_PACKAGE)}, options: { ...${JSON.stringify(frameworkDefaults(root))}, ...user.framework?.options } },
-  addons: [...(user.addons ?? []).filter((addon) => !OWN.includes(addonName(addon))), ...OWN],
+  addons: [...(user.addons ?? []).filter((addon) => !OWN.includes(addonName(addon))).map(rebaseAddon), ...OWN],
   // No project.json: it holds the build's time, so no two builds would match.
   core: { ...user.core, disableTelemetry: true, disableWhatsNewNotifications: true, disableProjectJson: true },
   async viteFinal(config, options) {
@@ -670,6 +705,9 @@ async function dev(args) {
   await fallBackFrom(root, gen);
   writeConfig(root, gen, {
     allow: [workspace],
+    // Storybook resolves an add-on's name from the config directory, which
+    // here is outside the project.
+    trees: treesAbove(root, workspace),
     generated,
     base: options.base,
     clientPort: Number(options.port),

@@ -11,6 +11,9 @@ x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
 x-afakt-values:
+  - text: 1,000 targets
+    file: internal/bootstrap/workload/refusals.go
+    code: "maxRefused = 1000"
   - text: 100 lines
     file: internal/bootstrap/workload/dial.go
     code: "maxLines   = 100"
@@ -27,7 +30,14 @@ x-afakt-relations:
 
 # Supervisor log (AF6)
 
-Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the Mac. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. When the supervisor refuses a connection to anything but the model, or can't open it, it logs the name, the port, and the reason. An image or a hostile guest chooses these texts, so treat them as untrusted. Such connections get at most 100 lines in 10 minutes. The control key and the output of commands never go into the log.
+Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the Mac. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. An image or a hostile guest chooses this text and the names below, so treat them as untrusted. The control key and the output of commands never go into the log.
+
+The log also shows connections of the guest that failed:
+
+- **Refused by an address rule, or as an internal name:** the target with its port, and the rule. Each target gets one line, and each rule at most 1,000 targets. After that, the log says once that the rule's list is full. A guest that fills the list can hide which targets it tries next.
+- **Not opened for another reason,** such as a server that doesn't answer: the target with its port, and the reason. The log gets at most 100 lines of this kind in 10 minutes. Requests to the model go into [a log of their own](connection-log.md).
+
+The log doesn't show invalid connection requests, or those past the limit of open connections.
 
 | Class | Crosses |
 | --- | --- |

@@ -13,7 +13,7 @@ x-afakt-label: G2
 
 # No credentials (G2)
 
-afakt gives the guest no credential of the user or of a service. With an LLM profile, programs get a placeholder instead.
+afakt gives the guest no credential of the user or of a service. It doesn't look for credentials in what the user puts there, such as the files that `create --repo` copies ([A2](../assumptions/no-secrets-in-guests.md)). With an LLM profile, programs get a placeholder instead.
 
 A guest gets one secret, [the key of its boot](../assets/boot-key.md), which works only for the guest's own connection to the supervisor. This is true whatever the guest does, unless it takes over a process on the Mac.
 

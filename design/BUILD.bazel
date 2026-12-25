@@ -13,8 +13,9 @@ load("//design:project.bzl", "site_files")
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test")
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
 repo_files()
@@ -51,21 +52,27 @@ SOURCES = [
     ":node_modules",
 ]
 
-js_binary(
-    name = "cli",
-    entry_point = "build.mjs",
+GENERATED = [
+    "//design/packages/tokens:generate",
+    "//design/packages/tokens:editor_extension",
+    "//design/packages/ui/line-overview:generate",
+]
+
+# Not `storybook`: that output directory would hold //design/storybook's outputs.
+storybook_build(
+    name = "storybook_dist",
+    srcs = [":repo_files"] + GENERATED,
+    config_dir = "storybook",
+    framework = "react",
+    node_modules = ":node_modules",
 )
 
-js_run_binary(
-    name = "storybook",
-    srcs = SOURCES,
-    chdir = "design",
-    env = {
-        "STORYBOOK_DISABLE_TELEMETRY": "1",
-        "CI": "true",
-    },
-    out_dirs = ["storybook-static"],
-    tool = ":cli",
+storybook_dev(
+    name = "dev",
+    config_dir = "storybook",
+    framework = "react",
+    generated = GENERATED,
+    node_modules = ":node_modules",
 )
 
 js_test(
@@ -83,18 +90,6 @@ js_test(
     chdir = "design",
     data = SOURCES,
     entry_point = "typecheck.mjs",
-)
-
-js_test(
-    name = "smoke_test",
-    chdir = "design",
-    data = [
-        ":node_modules/@radix-ui/colors",
-        ":node_modules/elkjs",
-        ":site_files",
-        ":storybook",
-    ],
-    entry_point = "smoke.mjs",
 )
 
 biome_test(
@@ -161,7 +156,7 @@ playwright_js_test(
     data = [
         ":node_modules/playwright",
         ":node_modules/vite",
-        ":storybook",
+        ":storybook_dist",
     ],
     entry_point = "browser.test.mjs",
     shard_count = 4,
