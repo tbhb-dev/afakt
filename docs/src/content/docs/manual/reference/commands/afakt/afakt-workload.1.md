@@ -142,4 +142,4 @@ Save any files you need from your `running` local workloads, then delete all loc
 
 ## See also
 
-[afakt(1)](afakt.1.md)
+[afakt(1)](afakt.1.md), [When something fails](../../../guides/when-something-fails.md)
