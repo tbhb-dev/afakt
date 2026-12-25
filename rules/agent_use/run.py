@@ -182,12 +182,15 @@ def check_answers(
         print(f"{name} | {'full' if props else 'no props'} | {verdict} | {problems}")
         row = Run(name=name, props=props, passed=passed, checks=checks, reason=reason)
         runs.append(row)
-    for run in runs:
-        name = run["name"]
-        for check, status in run["checks"].items():
-            if status != "PASSED":
-                show_logs(name, check, summaries[labels[name][check]][1])
+    show_failures(labels, summaries)
     return runs
+
+
+def show_failures(labels: dict[str, dict[str, str]], summaries: Summaries) -> None:
+    for name, checks in labels.items():
+        for check, label in checks.items():
+            if summaries[label][0] != "PASSED":
+                show_logs(name, check, summaries[label][1])
 
 
 def finish(options: Options, answers: Path, runs: list[Run], **more: object) -> None:
@@ -196,9 +199,8 @@ def finish(options: Options, answers: Path, runs: list[Run], **more: object) -> 
 
 
 def exit_code(runs: list[Run], *, failed: bool) -> int:
-    if failed:
-        return 1
-    return INCONCLUSIVE_EXIT if any(run["passed"] is None for run in runs) else 0
+    unsure = INCONCLUSIVE_EXIT if any(run["passed"] is None for run in runs) else 0
+    return 1 if failed else unsure
 
 
 def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
@@ -225,6 +227,11 @@ def save_answer(folder: Path, reply: str) -> dict[str, str]:
     return {}
 
 
+def clean(workspace: Path, agent: str, live: set[str]) -> None:
+    if not tbhbdev(workspace, "clean", "--force", agent)[0]:
+        live.discard(agent)
+
+
 # Returns why each unsaved reply failed, and whether a run is left uncleaned.
 def launch_runs(
     component: str, workspace: Path, answers: Path, plan: dict[str, dict[str, str]]
@@ -241,10 +248,6 @@ def launch_runs(
             message = f"{folder}: {args[0]} exited {code}"
             raise ValueError(message)
         return output
-
-    def clean(agent: str) -> None:
-        if not tbhbdev(workspace, "clean", "--force", agent)[0]:
-            live.discard(agent)
 
     def exercise(folder: str, model: dict[str, str]) -> None:
         if stop.is_set():
@@ -264,7 +267,7 @@ def launch_runs(
             return
         call(folder, "wait", agent)
         failures.update(save_answer(answers / folder, call(folder, "log", agent)))
-        clean(agent)
+        clean(workspace, agent, live)
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
         futures = [pool.submit(exercise, *run) for run in plan.items()]
@@ -280,11 +283,10 @@ def launch_runs(
             pool.shutdown()
             for agent in live.copy():
                 tbhbdev(workspace, "kill", agent)
-                clean(agent)
+                clean(workspace, agent, live)
             raise
         finally:
-            for agent in sorted(live):
-                print(f"Agent use: couldn't clean {agent}", file=sys.stderr)
+            sys.stderr.writelines(f"Agent use: couldn't clean {a}\n" for a in [*live])
     return failures, bool(live)
 
 
