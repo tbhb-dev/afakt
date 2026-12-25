@@ -70,7 +70,8 @@ func checkShape(full string, runnable bool, report func(string, ...any)) {
 	// Roots handle help and flags. Both binaries expose build metadata
 	// through a standalone version command.
 	switch full {
-	case "af", "afakt", "afakt-server", "afaktup", "af version", "afakt version", "afaktup version":
+	case "af", "afakt", "afakt-server", "afakt-worker", "afaktup",
+		"af version", "afakt version", "afaktup version":
 		return
 	case "afaktup check":
 		// go-cli-007 exception: afaktup acts on one thing, the installation.

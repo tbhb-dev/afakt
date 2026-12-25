@@ -67,6 +67,8 @@ components:
   cmd_afakt: {in: cmd/afakt}
   cmd_afakt_server: {in: cmd/afakt-server}
   afaktserver: {in: internal/cmd/afakt-server/afakt-server}
+  cmd_afakt_worker: {in: cmd/afakt-worker}
+  afaktworker: {in: internal/cmd/afakt-worker/afakt-worker}
   cmd_afaktup: {in: cmd/afaktup}
   afaktup: {in: internal/cmd/afaktup/afaktup}
   afaktup_root: {in: internal/cmd/afaktup/root}
@@ -500,6 +502,8 @@ deps:
   cmd_afakt: {mayDependOn: [afakt]}
   cmd_afakt_server: {mayDependOn: [afaktserver, service]}
   afaktserver: {mayDependOn: [afaktserver, boot_server, cmdutil, s_program, s_testkit, service]}
+  cmd_afakt_worker: {mayDependOn: [afaktworker, service]}
+  afaktworker: {mayDependOn: [afaktworker, boot_worker, cmdutil, s_program, s_testkit, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, app, boot_afaktup, cmdutil, out_releasetest,

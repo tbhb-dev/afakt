@@ -17,6 +17,7 @@ go_test(
     data = [
         "//cmd/afakt",  # keep: scripts are embedded
         "//cmd/afakt-server:afakt-server_pure",  # keep
+        "//cmd/afakt-worker",  # keep
     ],
     embedsrcs = [
         "testdata/errors.txt",
@@ -26,11 +27,13 @@ go_test(
         "testdata/server.txt",
         "testdata/services.txt",
         "testdata/version.txt",
+        "testdata/worker.txt",
         "testdata/config.txt",
     ],
     env = {
         "AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)",
         "AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)",
+        "AFAKT_WORKER_TEST_BINARY": "$(rootpath //cmd/afakt-worker)",
     },
     rundir = ".",
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
