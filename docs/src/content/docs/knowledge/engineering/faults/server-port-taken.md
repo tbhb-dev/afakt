@@ -14,7 +14,9 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "test/e2e/afakt/port_test.go#TestPortTaken"
+    shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -26,7 +28,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Real service |
 
 The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too.
 

@@ -172,6 +172,7 @@ package docs
 generic: frontmatter: #Common
 pages: Index: generic
 records: {}
+relations: {}
 -- rules/docs/schemas/docs.cue --
 package docs
 -- rules/docs/schemas/frontmatter.schema.json --
