@@ -116,6 +116,7 @@ components:
   out_nats: {in: internal/adapter/outbound/nats/**}
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_kbcue: {in: internal/adapter/outbound/kbcue}
+  out_gitbundle: {in: internal/adapter/outbound/gitbundle}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_imagecache: {in: internal/adapter/outbound/imagecache}
   out_imagedisk: {in: internal/adapter/outbound/imagedisk/**}
@@ -349,6 +350,7 @@ deps:
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
   out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
+  out_gitbundle: {mayDependOn: [out_gitbundle], canUse: [rapid]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore:
