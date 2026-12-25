@@ -1218,10 +1218,10 @@ func TestServerPull(t *testing.T) {
 	}
 
 	signed := "sha256:" + strings.Repeat("a", 64)
-	server := httptest.NewUnstartedServer(http.HandlerFunc(
-		func(writer http.ResponseWriter, _ *http.Request) {
-			_, _ = fmt.Fprintf(writer, `{"digest":%q}`, signed)
-		}))
+	handler := func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(writer, `{"digest":%q}`, signed)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(handler))
 	server.Listener = listener
 	server.Start()
 
