@@ -65,7 +65,7 @@ func TestParseAgySignIn(t *testing.T) {
 
 		want := fmt.Sprint(access, refresh, ends, false, nil)
 		if spoil != "" {
-			want = fmt.Sprint("", "", time.Time{}, true, "invalid sign-in")
+			want = fmt.Sprint("", "", time.Time{}, true, secret.ErrInvalidSignIn)
 		}
 
 		have := fmt.Sprint(got.AccessToken, got.RefreshToken, got.Expiry.UTC(),
