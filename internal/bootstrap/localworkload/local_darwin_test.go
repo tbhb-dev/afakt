@@ -227,21 +227,135 @@ func TestCreateRefusesCommand(t *testing.T) {
 	}
 }
 
-// A profile needs a link.sock that can exist, and create checks that before it makes
+// A profile needs a usable link.sock, and create checks that before it makes
 // a folder or looks for the supervisor.
 func TestCreateRefusesLink(t *testing.T) {
 	t.Setenv("AFAKT_CONFIG", os.DevNull)
 
+	opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
+
 	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 90)} {
 		t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 
-		opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
-
 		_, err := (Workloads{}).Create(t.Context(), opts, nil)
-		if !errors.Is(err, os.ErrInvalid) {
-			t.Errorf("%s: %v", assets, err)
+		checkBadAssetsLink(t, assets, err)
+	}
+
+	for name, setup := range map[string]func(t *testing.T, run string) error{
+		"no run folder": func(*testing.T, string) error { return nil },
+		"no socket":     func(_ *testing.T, run string) error { return os.Mkdir(run, 0o700) },
+		"normal file": func(_ *testing.T, run string) error {
+			return errors.Join(os.Mkdir(run, 0o700),
+				os.WriteFile(filepath.Join(run, "link.sock"), nil, 0o600))
+		},
+		"open run folder": func(t *testing.T, run string) error {
+			t.Helper()
+
+			return errors.Join(os.Mkdir(run, 0o700), listenLink(t, run),
+				os.Chmod(run, 0o755)) //nolint:gosec // The folder has to be open to others.
+		},
+		"stale socket": staleLinkSocket,
+	} {
+		t.Run(name, func(t *testing.T) {
+			assets := shortFolder(t)
+			t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+			checkRefusedLink(t, assets, opts, setup)
+		})
+	}
+
+	run := filepath.Join(shortFolder(t), "run")
+
+	err := errors.Join(os.Mkdir(run, 0o700), listenLink(t, run))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = checkLink(t.Context(), filepath.Join(run, "link.sock"))
+	if err != nil {
+		t.Errorf("valid socket: %v", err)
+	}
+}
+
+func checkRefusedLink(
+	t *testing.T, assets string, opts workload.LocalOptions,
+	setup func(t *testing.T, run string) error,
+) {
+	t.Helper()
+
+	run := filepath.Join(assets, "run")
+
+	err := setup(t, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = (Workloads{}).Create(t.Context(), opts, nil)
+	if fault, ok := faults.Of(err); !ok || fault != faults.ModelSocketMissing {
+		t.Errorf("%s: %v", t.Name(), err)
+	}
+
+	for _, sub := range []string{"state", "local"} {
+		_, statErr := os.Stat(filepath.Join(assets, sub))
+		if !errors.Is(statErr, os.ErrNotExist) {
+			t.Errorf("%s: %s folder error %v", t.Name(), sub, statErr)
 		}
 	}
+}
+
+func checkBadAssetsLink(t *testing.T, assets string, err error) {
+	t.Helper()
+
+	if err == nil || !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("%s: %v", assets, err)
+
+		return
+	}
+
+	if !strings.HasPrefix(assets, "/") {
+		return
+	}
+
+	path := filepath.Join(assets, "run", "link.sock")
+	for _, want := range []string{
+		path, "105 bytes", "103-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %q missing %q", assets, err, want)
+		}
+	}
+}
+
+func staleLinkSocket(_ *testing.T, run string) error {
+	err := os.Mkdir(run, 0o700)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: filepath.Join(run, "link.sock"), Net: "unix",
+	})
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	listener.SetUnlinkOnClose(false)
+
+	return errors.Join(listener.Close())
+}
+
+func listenLink(t *testing.T, run string) error {
+	t.Helper()
+
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(t.Context(), "unix", filepath.Join(run, "link.sock"))
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return nil
 }
 
 func TestCreateRefusesBadImage(t *testing.T) {
@@ -592,7 +706,38 @@ func TestRunCleanupAfterKilled(t *testing.T) {
 	}
 }
 
-// The first signal reaches a main process, and the second stops the wait.
+// Safety: an interrupt that arrives as the guest answers the start is neither
+// lost nor passed on twice.
+func TestWaitAsGuestAnswers(t *testing.T) {
+	t.Parallel()
+
+	guest, _ := newExecGuest(t)
+	reader, writer := io.Pipe()
+	signals := make(chan os.Signal, 1)
+
+	var command workload.Command
+
+	command.Args = shellArgs(`trap "exit 3" INT; echo; while :; do sleep 0.05; done`)
+
+	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = proc.Signal(workload.Kill) }()
+
+	code, _, err := wait(proc, func() {
+		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
+
+		signals <- os.Interrupt
+	}, signals, termGrace)
+	if err != nil || code != 3 || <-guest.sent != workload.Interrupt || len(guest.sent) != 0 {
+		t.Fatal(code, err)
+	}
+}
+
+// The first signal reaches a main process, and the second stops the wait, also if
+// the guest never answers the start.
 func TestWait(t *testing.T) {
 	t.Parallel()
 
@@ -623,7 +768,7 @@ func TestWait(t *testing.T) {
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	_, _, err = wait(proc, signals, termGrace)
+	_, _, err = wait(proc, func() { <-t.Context().Done() }, signals, termGrace)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -641,7 +786,7 @@ func TestWait(t *testing.T) {
 
 	go func() { _, _ = bufio.NewReader(reader).ReadString('\n'); termSignals <- syscall.SIGTERM }()
 
-	code, killed, err := wait(proc, termSignals, 100*time.Millisecond)
+	code, killed, err := wait(proc, func() {}, termSignals, 100*time.Millisecond)
 	if err != nil || !killed || code != -1 || <-guest.sent != workload.Terminate ||
 		<-guest.sent != workload.Kill {
 		t.Fatalf("status %d, killed %t, error %v", code, killed, err)

@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -37,6 +38,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -53,7 +55,14 @@ const (
 	imageAccount = "tbhb-agent" // Whose token reads the private image.
 )
 
-var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+var (
+	errBooting     = errors.New("still booting: wait for it to start, then run the command again")
+	errModelSocket = errors.New(
+		"the server's socket for model requests is missing, or not private to you. " +
+			"Restart the server with the same AFAKT_STORAGE_ASSETS as this command. " +
+			"If that doesn't help, the server's log has the reason",
+	)
+)
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct {
@@ -107,13 +116,44 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 // checkLink refuses a link.sock that no server can have, before anything boots. The
 // supervisor could only log it.
-func checkLink(path string) error {
+//
+//nolint:forbidigo // A probe with a limit of 1 second, for a running server.
+func checkLink(ctx context.Context, path string) error {
 	if path == "" {
 		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
 			os.ErrInvalid)
 	}
 
-	return errors.Join(config.CheckSocket(path))
+	err := config.CheckSocket(path)
+	if err != nil {
+		return fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
+			"or use a shorter HOME", err)
+	}
+
+	err = host.New().CheckOwnedDir(filepath.Dir(path))
+	if err != nil {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	owner, err := files.SocketOwner(path, host.Owner)
+	if err != nil || owner != os.Geteuid() {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a probe.
+
+	conn, err := dialer.DialContext(ctx, "unix", path)
+	if err == nil {
+		_ = conn.Close()
+
+		return nil
+	}
+
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	return nil
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
@@ -188,9 +228,9 @@ func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command 
 		return 0, err
 	}
 
-	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
-
-	code, killed, err := wait(attached, signals, termGrace)
+	// Wait returns why a start failed, too.
+	start := func() { _ = attached.Follow(context.WithoutCancel(ctx), nil, stdout, stderr) }
+	code, killed, err := wait(attached, start, signals, termGrace)
 
 	return finishRun(code, err, remove, killed, func() error {
 		return deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
@@ -246,7 +286,7 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	}
 
 	if opts.LLMProfile != "" {
-		err = checkLink(local.Link)
+		err = checkLink(ctx, local.Link)
 		if err != nil {
 			return "", err
 		}
@@ -581,8 +621,11 @@ func deletion(workloadID string, err error) error {
 
 // wait sees a main process to its end. A first signal goes to it, and a second
 // one stops waiting. TERM asks afakt to end, so a kill follows it in grace.
-// The bool reports whether that kill fired, so Run doesn't blame memory.
-func wait(proc port.Process, signals <-chan os.Signal, grace time.Duration) (int, bool, error) {
+// The bool reports whether that kill fired, so Run doesn't blame memory. start
+// runs beside the signals, because a guest may never answer it.
+func wait(
+	proc port.Process, start func(), signals <-chan os.Signal, grace time.Duration,
+) (int, bool, error) {
 	var (
 		exit      workload.Exit
 		err       error
@@ -600,6 +643,8 @@ func wait(proc port.Process, signals <-chan os.Signal, grace time.Duration) (int
 
 	go func() {
 		defer close(done)
+
+		start()
 
 		exit, err = proc.Wait()
 	}()

@@ -8,6 +8,7 @@ package vmprovider //nolint:testpackage // Exercise the private wait for a guest
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -271,7 +273,8 @@ func (p playedTunnel) WriteFrame(frame shared.Frame) error {
 type playedGuest struct {
 	control.Backend
 
-	signals chan guestv1.SignalParams
+	signals  chan guestv1.SignalParams
+	attached chan guestv1.AttachParams
 }
 
 //nolint:ireturn // It implements control.Backend.
@@ -284,9 +287,13 @@ func (*playedGuest) Exec(
 }
 
 //nolint:ireturn // It implements control.Backend.
-func (*playedGuest) Attach(
-	context.Context, guestv1.AttachParams,
+func (p *playedGuest) Attach(
+	_ context.Context, params guestv1.AttachParams,
 ) (guestv1.AttachResult, control.Tunnel, error) {
+	if p.attached != nil {
+		p.attached <- params
+	}
+
 	return guestv1.AttachResult{NextOffset: 0, Exited: false}, started("print 3"), nil
 }
 
@@ -316,7 +323,10 @@ func routed(t *testing.T) (*guest, *playedGuest, func()) {
 func route(t *testing.T, handle *guest, listener net.Listener) *playedGuest {
 	t.Helper()
 
-	played := &playedGuest{Backend: nil, signals: make(chan guestv1.SignalParams, 1)}
+	played := &playedGuest{
+		Backend: nil, signals: make(chan guestv1.SignalParams, 1),
+		attached: make(chan guestv1.AttachParams, 2),
+	}
 	respond(t, handle, listener, played)
 
 	return played
@@ -396,10 +406,18 @@ func TestTaskAttach(t *testing.T) {
 
 	var out, stderr bytes.Buffer
 
-	proc := handle.attach(nil)
-	proc.Follow(t.Context(), &out, &stderr)
+	proc := handle.attach(nil, false)
+
+	err := proc.Follow(t.Context(), nil, &out, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	exits(t, proc, 3)
+
+	if got := <-played.attached; got.TtySize != nil {
+		t.Fatalf("unexpected tty_size: %+v", got.TtySize)
+	}
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -411,7 +429,7 @@ func TestTaskAttach(t *testing.T) {
 		t.Fatalf("%q, %q", &out, &stderr)
 	}
 
-	err := proc.Resize(workload.TerminalSize{Rows: 1, Columns: 1})
+	err = proc.Resize(workload.TerminalSize{Rows: 1, Columns: 1})
 	if !errors.Is(err, workload.ErrUnsupported) {
 		t.Errorf("resize without a terminal: %v", err)
 	}
@@ -419,6 +437,105 @@ func TestTaskAttach(t *testing.T) {
 	err = proc.Signal(workload.Kill)
 	if got := <-played.signals; err != nil || got.Signal != "KILL" || *got.Container != mainName {
 		t.Fatalf("signal %+v: %v", got, err)
+	}
+
+	checkAttachTerminal(t, handle, played)
+}
+
+func checkAttachTerminal(t *testing.T, handle *guest, played *playedGuest) {
+	t.Helper()
+
+	term := handle.attach(nil, true)
+	size := workload.TerminalSize{Rows: 37, Columns: 91}
+
+	err := term.Follow(t.Context(), &size, io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := <-played.attached
+	if got.TtySize == nil || got.TtySize.Height != 37 || got.TtySize.Width != 91 {
+		t.Fatalf("attach tty_size: %+v", got.TtySize)
+	}
+
+	err = term.Stdin().Close()
+	if err != nil {
+		t.Errorf("close terminal stdin: %v", err)
+	}
+
+	exits(t, term, 3)
+}
+
+func mustCreate(t *testing.T, image imagedisk.Image, streams workload.Streams) []byte {
+	t.Helper()
+
+	var spec workload.WorkloadSpec
+
+	spec.Command, spec.Streams = []string{"sh"}, streams
+
+	params, err := containerCreate(image, spec)
+	if err == nil {
+		err = imagedisk.CheckCreate(params)
+	}
+
+	if err != nil {
+		t.Fatalf("streams %+v: %v", streams, err)
+	}
+
+	data, err := json.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return data
+}
+
+func TestContainerRequest(t *testing.T) {
+	t.Parallel()
+
+	var image imagedisk.Image
+
+	image.Digest = "sha256:" + strings.Repeat("a", 64)
+	image.WorkingDir, image.Env = "/src", []string{"A=1"}
+
+	wantPlain, err := json.Marshal(image.Container([]string{"sh"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ttyStream := workload.Streams{Input: true, Terminal: "xterm-256color"}
+
+	for name, test := range map[string]struct {
+		streams workload.Streams
+		want    string
+		absent  string
+	}{
+		"plain": {workload.Streams{Input: false, Terminal: ""}, string(wantPlain), ""},
+		"input": {workload.Streams{Input: true, Terminal: ""}, `"stdin":true`, `"env"`},
+		"tty":   {ttyStream, `"env":["TERM=xterm-256color"]`, ""},
+	} {
+		got := string(mustCreate(t, image, test.streams))
+		if !strings.Contains(got, test.want) ||
+			(test.absent != "" && strings.Contains(got, test.absent)) {
+			t.Fatalf("%s: %s", name, got)
+		}
+	}
+
+	var spec workload.WorkloadSpec
+
+	spec.Command = []string{"sh"}
+	spec.Streams = workload.Streams{Input: false, Terminal: "xterm-256color"}
+
+	_, err = containerCreate(image, spec)
+	if !errors.Is(err, errTtyNeedsStdin) {
+		t.Fatalf("tty without stdin: %v", err)
+	}
+
+	spec.Streams = workload.Streams{Input: true, Terminal: "xterm\x00"}
+	withNul, err := containerCreate(image, spec)
+
+	if err != nil || imagedisk.CheckCreate(withNul) == nil {
+		t.Fatalf("NUL TERM accepted: %v", err)
 	}
 }
 
@@ -539,8 +656,8 @@ func TestTaskWithoutAnswer(t *testing.T) {
 			return err
 		},
 		"attach": func(handle *guest) error {
-			proc := handle.attach(nil)
-			proc.Follow(t.Context(), io.Discard, io.Discard)
+			proc := handle.attach(nil, false)
+			_ = proc.Follow(t.Context(), nil, io.Discard, io.Discard)
 			_, err := proc.Wait()
 
 			return err

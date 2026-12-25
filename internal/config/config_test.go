@@ -49,6 +49,7 @@ const (
 	relativeDir  = "relative"
 	enabled      = "true"
 	disabled     = "false"
+	loopbackIP   = "127.0.0.1"
 )
 
 // resolver stands in for a system's driver.
@@ -510,6 +511,33 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 	}
 }
 
+func TestServerLongSocket(t *testing.T) {
+	t.Parallel()
+
+	server := config.Server{
+		API: loopbackIP,
+		// Windows doesn't count a path that only starts with "/" as absolute.
+		Socket:               filepath.Join(t.TempDir(), strings.Repeat("s", 108)),
+		UnauthenticatedBinds: []string{"loopback", "unix"},
+	}
+
+	err := server.Validate()
+	if err == nil || !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("long socket: got %v, want os.ErrInvalid", err)
+
+		return
+	}
+
+	// The message quotes the path, which doubles each backslash on Windows.
+	named := fmt.Sprintf("%q has %d bytes", server.Socket, len(server.Socket))
+
+	for _, want := range []string{named, "-byte limit", "server.socket"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("long socket error %q missing %q", err, want)
+		}
+	}
+}
+
 func checkListeners(t *testing.T, defaults config.Server) {
 	t.Helper()
 
@@ -517,7 +545,7 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		host    string
 		allowed bool
 	}{
-		{"127.0.0.1", true},
+		{loopbackIP, true},
 		{"::1", true},
 		{"100.64.0.0", true},
 		{"100.127.255.255", true},

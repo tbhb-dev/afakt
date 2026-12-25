@@ -46,7 +46,15 @@ func TestSocketLimit(t *testing.T) {
 	longest := strings.Repeat("s", 101) + "é"
 	fits, over := driver.CheckSocket(longest), driver.CheckSocket(longest+"s")
 
-	if fits != nil || !errors.Is(over, os.ErrInvalid) {
+	if fits != nil || over == nil || !errors.Is(over, os.ErrInvalid) {
 		t.Errorf("103 bytes: %v, 104 bytes: %v", fits, over)
+
+		return
+	}
+
+	for _, want := range []string{longest + "s", "104 bytes", "103-byte limit"} {
+		if !strings.Contains(over.Error(), want) {
+			t.Errorf("104 bytes error %q missing %q", over, want)
+		}
 	}
 }

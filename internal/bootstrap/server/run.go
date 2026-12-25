@@ -53,11 +53,6 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
-	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
-	if err != nil {
-		return err
-	}
-
 	lock, err := lockServer(ctx, log, cfg)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
@@ -65,6 +60,20 @@ func run(
 
 	defer func() { _ = lock.Release() }()
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
+
+	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots)
+}
+
+// runLocked is the part of run that needs the lock. The caller releases it.
+func runLocked(
+	ctx context.Context, log *slog.Logger, cfg config.Config, lock port.ServerLock,
+	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
+	dial llmupstream.Dial, roots *x509.CertPool,
+) error {
+	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
+	if err != nil {
+		return err
+	}
 
 	store, err := connectStore(ctx, cfg)
 	if err != nil {
@@ -215,7 +224,7 @@ func runServer(
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
 	requests := new(httpapi.Requests)
-	stopModels := startModels(ctx, log, cfg, gateway, requests)
+	stopModels := startModels(ctx, log, cfg, gateway, requests, files, checks)
 	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
@@ -233,7 +242,8 @@ func runServer(
 	return nil
 }
 
-// serve adds no routes for LLM profiles if profiles is nil.
+// serve adds no routes for LLM profiles if profiles is nil. It ends when ctx does.
+// After SIGHUP, it ends at the first moment without a request.
 func serve(
 	ctx context.Context,
 	log *slog.Logger,
@@ -246,6 +256,19 @@ func serve(
 	requests *httpapi.Requests,
 	files *ownFiles,
 ) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Started with nohup, the server outlives its terminal.
+	if !signal.Ignored(syscall.SIGHUP) {
+		// Until stop, more such signals do nothing.
+		hangup, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
+		defer stop()
+
+		// Once ctx has ended by itself, this changes nothing.
+		context.AfterFunc(hangup, func() { requests.Drain(cancel) })
+	}
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
