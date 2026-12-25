@@ -375,7 +375,7 @@ The verbs come from Docker, and `-c` comes from `kubectl`. These commands do som
 
 ## In the first iteration
 
-Only `exec` and `shell` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
+Only `exec`, `shell`, and `run` (with `-i`, without `-t` yet) exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
 
 - **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
 - **The command `attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and nobody gets the rest of its output.

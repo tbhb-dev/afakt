@@ -44,10 +44,10 @@ func (local *localWorkloads) Create(
 }
 
 func (local *localWorkloads) Run(
-	_ context.Context, opts workload.LocalOptions, command []string, _ bool, _, _ io.Writer,
+	_ context.Context, opts workload.LocalRun, stdin io.Reader, _, _ io.Writer,
 ) (int, error) {
-	local.id, local.image, local.args = exampleID, opts.Image, command
-	local.profile = opts.LLMProfile
+	local.id, local.image, local.args = exampleID, opts.Options.Image, opts.Command
+	local.profile, local.input = opts.Options.LLMProfile, stdin != nil
 
 	return 0, local.err
 }
