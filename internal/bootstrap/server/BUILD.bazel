@@ -31,6 +31,7 @@ go_library(
         "//internal/adapter/outbound/llmupstream",
         "//internal/adapter/outbound/nats",
         "//internal/adapter/outbound/secretprovider/claudecode",
+        "//internal/adapter/outbound/secretprovider/githubpackages",
         "//internal/adapter/outbound/secretstore",
         "//internal/adapter/outbound/stackdump",
         "//internal/adapter/outbound/store/postgres",

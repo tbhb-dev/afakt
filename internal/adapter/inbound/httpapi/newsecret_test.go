@@ -331,3 +331,33 @@ func TestNewSecretCancelled(t *testing.T) {
 		}
 	}
 }
+
+func TestPackagesSkipCheck(t *testing.T) {
+	t.Parallel()
+
+	// A nil backend makes any attempt to reach the store fail.
+	creator := secrets.NewCreator(nil, nil, nil)
+	srv := serve(t, "unix", func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
+	})
+	token := "ghp_" + strings.Repeat("X", 36)
+	prefix := `{"name":"images","type":"github-packages-token","skip_check":true`
+
+	var output string
+	for query, data := range map[string]string{
+		"": prefix + `,"value":"` + encode(token) + `"}`, dryRun: prefix + "}",
+	} {
+		status, _, body := send(srv.dial(t), create+query, len(data), data)
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, "value-invalid") {
+			t.Errorf("skip check with query %q: status %d, want value-invalid", query, status)
+		}
+		output += body
+	}
+	requireOK(t, srv.stop())
+
+	output += srv.logs.String()
+
+	if strings.Contains(output, token) || strings.Contains(output, encode(token)) {
+		t.Fatal("the token left the server")
+	}
+}

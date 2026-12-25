@@ -93,12 +93,7 @@ afakt secret view codex-primary
 afakt secret rotate codex-primary
 ```
 
-Use a secret in the server's configuration, here to pull private images (proposed):
-
-```toml
-[registries."ghcr.io"]
-secret = "secret:images-app"
-```
+[Store a GitHub packages token](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) through the server's Unix socket.
 
 ## Failures
 

@@ -65,7 +65,7 @@ If a step fails, the database undoes that step. The steps before it stay.
 
 Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
-Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
+Both stores have tests for a failed migration, concurrent first starts, and the server's lock. A SQLite test confirms that the update to the list of secret types keeps a profile and the secret it refers to. SQLite still prevents deletion of that secret while the profile uses it.
 
 ## Detection
 

@@ -30,7 +30,7 @@ afakt-secret-create - create a secret by signing in to a service or giving afakt
 
 ```text
 afakt secret create TYPE NAME [--description TEXT] [--expires DATE]
-                    [--client-id ID] [--stdin] [--no-browser] [--no-check]
+                    [--stdin] [--no-browser] [--skip-check]
                     [--timeout DURATION] [--dry-run] [--json]
 ```
 
@@ -48,7 +48,7 @@ Your terminal shows links and questions, and never shows the value. The service 
 | `codex-login` | Codex with a ChatGPT subscription | Sign-in with a one-time code |
 | `agy-login` | Antigravity with a Google Account | Sign-in with a code that you paste, and a plan that you pick |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
-| `github-app-key` (proposed) | Private images on GitHub | You pass the file with the App's private key, with `--client-id` and `--stdin` |
+| `github-packages-token` | Private images on GitHub | You paste a classic token with only `read:packages` |
 
 The server's machine needs the service's own tool for a sign-in or a check: `claude`, `codex`, or `agy`. For `codex-login`, first allow device codes in the security settings of ChatGPT.
 
@@ -62,17 +62,14 @@ The server's machine needs the service's own tool for a sign-in or a check: `cla
 `--expires DATE`
 : The day when the value ends, such as `2027-06-30`. afakt warns 30 days, 7 days, and 1 day before. For `claude-code-oauth-token` the default is one year from now. If you made the token earlier, give the day when it ends.
 
-`--client-id ID`
-: The client ID of the GitHub App, from its settings page. It isn't secret.
-
 `--stdin`
-: Read the key or the Claude token from standard input without a prompt. One line break at the end doesn't count.
+: Read the key or token from standard input without a prompt. One line break at the end doesn't count.
 
 `--no-browser`
 : Print the link without opening it. For `claude-code-oauth-token`, ask for a token.
 
-`--no-check`
-: Store a key or a Claude token without a check. Until the first use, the state is `unchecked`.
+`--skip-check`
+: Store a key or a Claude token in the `unchecked` state. The server requires a check for `github-packages-token`, including on a dry run.
 
 `--timeout DURATION`
 : Give up after this time, such as `5m`. The default is `15m`.
@@ -131,11 +128,23 @@ Read the key from another program, so that it's never on the screen or in the sh
 op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --stdin
 ```
 
-Generate a private key on the settings page of a GitHub App, pass the file, and delete it afterward (proposed):
+### Store a GitHub packages token through the server
 
-```sh
-afakt secret create github-app-key images-app --client-id EXAMPLE-ID --stdin < images-app.pem
+Sign in as `tbhb-agent` at [GitHub's token settings](https://github.com/settings/tokens). Select a classic personal access token and give it only `read:packages`. Choose 90 days for its lifetime. The server accepts a lifetime of up to 366 days.
+
+On a Mac with `afakt server start` using its built-in database on disk, run this in Bash, paste the token, and press Return. Bash hides the token as you type. The command sends it through the server's Unix socket.
+
+```bash
+(
+  IFS= read -rs token
+  printf '{"name":"images","type":"github-packages-token","value":"%s"}' \
+    "$(printf '%s' "$token" | base64 | tr -d '\n')" |
+    curl -q --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
+      --json @- http://localhost/api/v1/secrets
+)
 ```
+
+The server contacts GitHub directly without a proxy. The check covers the account and scope at creation time. The owner can change the token's scopes later.
 
 ## Failures
 
@@ -149,10 +158,10 @@ afakt secret create github-app-key images-app --client-id EXAMPLE-ID --stdin < i
 : Run the command again. If the message has an address, look there for a sign-in that the service may still list, and remove it.
 
 `value-invalid`, `value-refused`
-: Check that you copied the whole key, and that it's for this service. The key of a GitHub App has to fit its client ID.
+: Check that you copied the whole key or token. For a GitHub packages token, check its account and scope, then confirm when it ends.
 
 `check-failed`
-: The service didn't answer. Try later, or use `--no-check`.
+: Try again when the service can answer. For a GitHub packages token, the server needs direct access to `api.github.com`.
 
 `secret-store-locked`
 : Open the keychain on the desktop of the server's machine.
@@ -170,7 +179,7 @@ afakt secret create github-app-key images-app --client-id EXAMPLE-ID --stdin < i
 : The command needs a terminal for its question. Use `--stdin` for a key or a Claude token.
 
 `usage`
-: An option is wrong. `github-app-key` needs both `--client-id` and `--stdin`.
+: An option is wrong.
 
 ## See also
 

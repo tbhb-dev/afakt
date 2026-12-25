@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,6 +70,10 @@ func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
 	for _, kind := range secret.Types() {
 		// #nosec G202 -- The list of types is the only input.
 		execute(t, database, "UPDATE secrets SET type='"+string(kind)+"' WHERE state<>'deleted'")
+	}
+	_, err = database.ExecContext(ctx, "UPDATE secrets SET type='github-app-key'")
+	if err == nil || !strings.Contains(err.Error(), "secrets_type_check") {
+		t.Fatal("the store must reject the old GitHub secret type")
 	}
 }
 
