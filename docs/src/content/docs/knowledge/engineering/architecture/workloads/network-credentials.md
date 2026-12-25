@@ -105,6 +105,8 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 **An LLM profile pairs an LLM provider with a secret,** and has a name such as `claude-code:primary` or `codex:primary`. A second sign-in for the same provider gets another profile, such as `claude-code:secondary`. Whoever starts a launch picks the profile. The server stores the choice with the launch, and it doesn't change until the launch ends (proposed).
 
+With `agy`, the gateway compares the raw request path before the first `?` and leaves encodings and dot segments untouched. Only `/oauth2/v2/userinfo` goes to `www.googleapis.com`. Every other path goes to `daily-cloudcode-pa.googleapis.com`. Guests don't choose either host, and idle connections serve one host alone.
+
 - **The agent profile can limit the choice.** It has a list of the allowed ones (proposed).
 - **afakt never switches to another LLM profile by itself.** Picking one automatically may come later.
 - **A new version of the secret,** or a profile that somebody points to another secret, applies from the next request. The launch doesn't restart.
@@ -199,6 +201,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
 | 403 `secret-missing` | The secret store doesn't have the secret's value |
 | 403 `secret-not-found` | Somebody deleted the secret |
+| 403 `sign-in-expired` | The access token of an `agy` sign-in has expired, and afakt can't renew it yet |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
 | 408 `request-timeout` | The gateway timed out reading the request or ran out of time before it could contact the provider |
