@@ -14,6 +14,14 @@ _EXTRA_COMMANDS = {
     # The govulncheck proofs name a vulnerable x/text and need the Go proxy.
     "rules/go/e2e/smoke": ["test //:govulncheck_proofs"],
 }
+_TIMEOUTS = {
+    # Cold runs without disk or remote cache take more than `long` (300s):
+    # 557s on origin/main (f1d15148e, load avg 79-127 on 24 CPUs) and 338s with
+    # this change (cf053cebb, load avg 62), both with identical 896 actions
+    # and 30 GolangciLint actions. CI took 225.8s cached on main, 300.0s flaky
+    # on #1567, and timed out twice at 300s on #1586.
+    "rules/go/e2e/smoke": "eternal",
+}
 
 def rules_smoke_tests(name, workspaces, bazel_binaries, bazel_integration_test):
     """Defines `rules_smoke_<workspace>` for each e2e workspace, and the `rules_smoke` suite.
@@ -41,7 +49,7 @@ def rules_smoke_tests(name, workspaces, bazel_binaries, bazel_integration_test):
             },
             # The workspace fetches its modules from the network.
             tags = ["rules-smoke", "requires-network", "cpu:2"],
-            timeout = "long",
+            timeout = _TIMEOUTS.get(workspace.path, "long"),
             size = "large",
         )
 
