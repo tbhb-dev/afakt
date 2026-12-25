@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package gitbundle finds the person's own Git, and runs it on a repository that
-// isn't trusted.
+// Package gitbundle reads which commit is checked out in a repository that isn't
+// trusted. It uses the person's own Git, and starts no program that the
+// repository names.
 package gitbundle
 
 import (
@@ -15,18 +16,26 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const (
 	// Git 2.45.0 is the first release that documents GIT_NO_LAZY_FETCH.
 	minMajor, minMinor = 2, 45
 
-	errorBytes = 256
-	pipeDelay  = time.Second // For output that a child of Git keeps open.
+	// The most that run keeps of Git's answer, and of its error text.
+	outputBytes = 64 << 10
+	errorBytes  = 256
+
+	pipeDelay = time.Second // For output that a child of Git keeps open.
 )
 
-var errVersion = errors.New(
-	"afakt needs Git 2.45.0 or newer: update Apple's Command Line Tools, or install a newer Git",
+var (
+	errVersion = errors.New(
+		"afakt needs Git 2.45.0 or newer: update Apple's Command Line Tools, or install a newer Git",
+	)
+	errAnswer = errors.New("can't use this answer from Git")
 )
 
 // git is the one Git that a call uses.
@@ -49,7 +58,7 @@ func find(ctx context.Context) (git, error) {
 
 	found := git{path: path, env: nil}
 
-	out, err := found.run(ctx, "/", "version")
+	out, _, err := found.run(ctx, "/", "version")
 	if err == nil {
 		err = checkVersion(out)
 	}
@@ -74,9 +83,9 @@ func checkVersion(out string) error {
 	return nil
 }
 
-// run runs a Git command in folder, and returns its standard output. An error
-// has the start of Git's error text.
-func (g git) run(ctx context.Context, folder, name string, args ...string) (string, error) {
+// run runs a Git command in folder. It returns Git's standard output, and the
+// start of its error text if Git fails. The error has that text too.
+func (g git) run(ctx context.Context, folder, name string, args ...string) (string, string, error) {
 	//nolint:gosec // The person's Git, with a fixed command and separate arguments.
 	command := exec.CommandContext(ctx, g.path, append([]string{name}, args...)...)
 	command.Dir = folder
@@ -96,18 +105,27 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 
 	var stdout, stderr bytes.Buffer
 
-	command.Stdout, command.Stderr = &stdout, &stderr
+	// The repository has a say in what Git prints. The one byte more shows that
+	// an answer is too long.
+	command.Stdout = files.Limit(&stdout, outputBytes+1)
+	command.Stderr = files.Limit(&stderr, errorBytes)
 	err := command.Run()
 
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("git %s: %w", name, ctx.Err())
+		return "", "", fmt.Errorf("git %s: %w", name, ctx.Err())
 	}
 
-	if err == nil {
-		return stdout.String(), nil
+	if err != nil {
+		text := stderr.String()
+
+		return "", text, fmt.Errorf("git %s: %+q: %w", name, text, err)
 	}
 
-	return "", fmt.Errorf("git %s: %+q: %w", name, stderr.Next(errorBytes), err)
+	if stdout.Len() > outputBytes {
+		return "", "", fmt.Errorf("git %s: over %d bytes: %w", name, outputBytes, errAnswer)
+	}
+
+	return stdout.String(), "", nil
 }
 
 // isGitVariable says whether an entry of an environment is for Git. Windows

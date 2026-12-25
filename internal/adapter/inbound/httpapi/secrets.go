@@ -136,8 +136,16 @@ var secretProblems = []struct {
 	{nil, unprocessable, "tool-failed", "the vendor's tool failed"},
 	{nil, http.StatusBadGateway, "check-failed", "the server couldn't check the value"},
 	{secrets.ErrAuditUnavailable, unavailable, "audit-unavailable", "the audit log failed"},
-	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the store is locked"},
-	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "the store refused access"},
+	// Only a create and its dry run reach the store, so these three can name it.
+	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the keychain is locked, " +
+		"so the server didn't create the secret. Log in at the Mac, or run security " +
+		"unlock-keychain, and try again"},
+	{port.ErrSecretStoreUnanswered, unavailable, "secret-store-unanswered", "the keychain " +
+		"didn't answer in time, so the server didn't create the secret. If the Mac shows a " +
+		"window about afakt, choose Always Allow there, and try again"},
+	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "macOS refused access to " +
+		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
+		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{port.ErrSecretStoreUnavailable, unavailable, "secret-store-unavailable", "the store " +

@@ -21,6 +21,14 @@ x-afakt-tests:
     shows: stand-in
   - test: "test/e2e/afakt/afakt_test.go#TestSignInHidesInput"
     shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRunKilledDisplay"
+    shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRestoreDisplay"
+    shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRestoreDisplayError"
+    shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRunDisplayExit"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
 x-afakt-code:
@@ -29,7 +37,7 @@ x-afakt-code:
   - file: internal/support/cliprompt/cliprompt.go
     names: [run, hide, ignore, Close]
   - file: internal/adapter/outbound/terminaltool/run.go
-    names: [Run]
+    names: [Run, restoreDisplay]
 ---
 
 # A killed program leaves the terminal changed
@@ -52,7 +60,7 @@ Reproduced at `00763aa28` in a terminal on Linux, with a small program that uses
 
 ## Prevention
 
-afakt restores the terminal's basic settings after the vendor's program. After its own prompts, it does that as its last step, also after Ctrl+C, a termination signal, or a crash of the command. It can't after `SIGKILL`, `SIGQUIT`, or a crash in a part of afakt that runs beside the command. While the terminal hides the input, Ctrl+Z and Ctrl+\ do nothing, because the shell would then get the next paste. It doesn't restore the extended keys or the cursor.
+The terminal runner saves the terminal settings before starting a program and restores them when it returns. After its own prompts, afakt also restores those settings as its last step, including after Ctrl+C, a termination signal, or a crash of the command. It can't after `SIGKILL`, `SIGQUIT`, or a crash in a part of afakt that runs beside the command. While the terminal hides the input, Ctrl+Z and Ctrl+\ do nothing, because the shell would then get the next paste.
 
 ## Detection
 
@@ -62,7 +70,11 @@ None from afakt. You notice it when the cursor is missing, or when another progr
 
 ### What afakt does
 
-It doesn't put the terminal back. Its prompts read Ctrl+C and Ctrl+D in both forms, and drop every other extended key.
+After a child dies from a signal, the runner writes controls to restore one level of Kitty's extended keys and reset xterm's modified keys. It also asks the terminal to show the cursor. The runner does this when it sends `SIGKILL` after the five-second cancellation grace period, too. It writes the controls when the child's output and input files identify the same terminal. It leaves redirected output and ordinary exits alone, including a program that exits with code 130 or 137.
+
+Tests with a child and a pseudo-terminal check the bytes and settings after a signal ends the child. They also check the error from a failed display write. A successful write only shows that the terminal accepted the bytes.
+
+Today you run the sign-in program yourself. When it leaves the terminal changed, afakt's prompts read Ctrl+C and Ctrl+D in both forms and drop every other extended key.
 
 After `claude`, only `Esc` and keys together with Ctrl or Alt arrive in the new form. The Enter key still ends the prompt for a token after a paste, and `n` still answers a yes-or-no question. Another program can make the terminal send all keys that way. Then Enter, Backspace, and letters do nothing at a prompt, but a paste, Ctrl+C, and Ctrl+D still work.
 
@@ -74,4 +86,4 @@ Press Ctrl+C to leave a prompt, after a switch to a Latin keyboard layout if you
 
 ### Not built yet
 
-Nobody has decided whether afakt turns the extended keys off and shows the cursor again.
+Direct sign-in through the terminal runner still needs a caller. The runner covers one keyboard mode and assumes a visible cursor at startup. If a program leaves the terminal in the alternate screen, the terminal goes away, or a signal ends afakt itself before cleanup, use the steps above.
