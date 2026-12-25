@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Command standin plays afaktup in its end-to-end test. It's afaktup with the
+// test's list of releases, registry and signatures.
+//
+// afaktup starts other copies of itself, so a mistake could start them without
+// end. The stand-in counts itself before anything else, and fails unless the test
+// started it, few of them ran before, and it knows its version. It also needs the
+// address of the test's list, so it never reads the published one.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
+	source "go.tbhb.dev/afakt/internal/bootstrap/afaktup"
+	"go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup"
+	"go.tbhb.dev/afakt/internal/support/program"
+)
+
+// maxStarts is far more than one test needs.
+const maxStarts = 100
+
+var (
+	errAlone = errors.New("only afaktup's end-to-end test starts this program")
+	errMany  = errors.New("too many programs started")
+)
+
+func main() {
+	folder, list := os.Getenv("STANDIN_FOLDER"), os.Getenv("STANDIN_LIST")
+
+	version, err := count(folder)
+	if err == nil && list == "" {
+		err = errAlone // Without a list, afaktup would read the published one.
+	}
+
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "standin:", err)
+
+		os.Exit(1)
+	}
+
+	os.Exit(play(folder, list, version))
+}
+
+// count records this start in folder, and returns the version that this copy plays.
+func count(folder string) (string, error) {
+	if folder == "" {
+		return "", errAlone
+	}
+
+	starts := filepath.Join(folder, "starts")
+
+	mark, err := os.CreateTemp(starts, "afaktup-"+strings.Join(os.Args[1:], "-")+".")
+	if err != nil {
+		return "", fmt.Errorf("count this start: %w", err)
+	}
+
+	earlier, err := os.ReadDir(starts)
+	if err != nil || mark.Close() != nil || len(earlier) > maxStarts {
+		return "", errors.Join(errMany, err)
+	}
+
+	beside, err := program.Find("version")
+	if err != nil {
+		return "", fmt.Errorf("find the version: %w", err)
+	}
+
+	version, err := os.ReadFile(beside) //nolint:gosec // The file beside this program.
+	if err != nil || len(version) == 0 {
+		return "", errors.Join(errAlone, err)
+	}
+
+	return string(version), nil
+}
+
+func play(folder, list, version string) int {
+	rootFile, authorityFile := filepath.Join(folder, "root.json"), filepath.Join(folder, "ca.pem")
+	root, rootErr := os.ReadFile(rootFile)         //nolint:gosec // The test's own.
+	authority, caErr := os.ReadFile(authorityFile) //nolint:gosec // The test's own.
+
+	err := errors.Join(rootErr, caErr)
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "standin:", err)
+
+		return 1
+	}
+
+	trusted := x509.NewCertPool()
+	trusted.AppendCertsFromPEM(authority)
+
+	var (
+		transport http.Transport //nolint:forbidigo // afaktup limits each request.
+		secure    tls.Config
+	)
+
+	secure.RootCAs, secure.MinVersion = trusted, tls.VersionTLS13
+	transport.TLSClientConfig = &secure
+
+	var options afaktup.Options
+
+	options.Version = version
+	options.Source = source.Source{
+		List: list, Root: root,
+		Verify: releasetest.Verify, Transport: &transport,
+	}
+
+	return afaktup.Main(context.Background(), options, os.Args[1:], os.Stdout, os.Stderr)
+}
