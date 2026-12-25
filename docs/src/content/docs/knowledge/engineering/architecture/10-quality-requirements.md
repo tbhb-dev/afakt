@@ -39,7 +39,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | Stimulus | Response | Measure |
 | --- | --- | --- |
 | A guest tries another way onto the network. | Its one path out is the hop. The hop refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
-| A provider echoes a credential back. | The gateway cuts the stream before the harness gets a byte of it, and raises the alarm. | Tested with every secret split across reads at every offset, plain and compressed, in bodies, streams, and headers. |
+| An answer comes back from a provider. | The harness gets the same bytes, compressed or not, and each piece before the provider sends the next one. An answer that breaks off never looks complete. | Tested with random bytes, headers, and splits into reads, and with `gzip`, `br`, and `zstd` from the harness to the provider. |
 | A scan after a run looks for credentials. | Raw and encoded keys are absent from logs, records, harness homes, process arguments, and environments. | A spike's scan of 149,051 files found none. |
 | A hostile guest floods the hop. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |
 | A tool call sends hostile input. | The gateway refuses batches, deep nesting, oversize bodies, and mismatched headers, and sends nothing to the upstream. | Gateway tests. |
