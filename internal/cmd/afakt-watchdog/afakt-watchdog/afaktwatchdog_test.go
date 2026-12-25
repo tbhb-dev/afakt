@@ -6,6 +6,7 @@ package afaktwatchdog_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,5 +88,21 @@ func TestTimeLimit(t *testing.T) {
 			stderr.last != "error: the check didn't end within 1m0s\n" {
 			t.Errorf("status %d after %v: %q", status, took, stderr.last)
 		}
+	})
+}
+
+func TestNobodyReadsTheError(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		reader, stderr := io.Pipe()
+
+		status := afaktwatchdog.Main(t.Context(), "dev", nil, io.Discard, stderr)
+		if took := time.Since(start); status != 1 || took != time.Second {
+			t.Errorf("status %d after %v", status, took)
+		}
+
+		_ = reader.Close()
 	})
 }
