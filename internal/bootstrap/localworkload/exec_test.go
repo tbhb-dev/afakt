@@ -82,6 +82,38 @@ func newExecGuest(t *testing.T) (*recordingGuest, connector) {
 
 func shellArgs(script string) []string { return []string{"/bin/sh", "-c", script} }
 
+// folderGuest records the folder of the last command.
+type folderGuest struct {
+	port.Guest
+
+	folder string
+}
+
+//nolint:ireturn // Guest.Start returns the process port.
+func (g *folderGuest) Start(
+	_ context.Context, cmd workload.Command, _, _ io.Writer,
+) (port.Process, error) {
+	g.folder = cmd.Dir
+
+	return nil, io.ErrClosedPipe
+}
+
+func TestStartsInWorkspace(t *testing.T) {
+	t.Parallel()
+
+	for folder, want := range map[string]string{"": "/workspace", "/tmp": "/tmp"} {
+		var command workload.Command
+
+		command.Dir = folder
+		guest := new(folderGuest)
+
+		_, err := workspaceGuest{Guest: guest}.Start(t.Context(), command, nil, nil)
+		if !errors.Is(err, io.ErrClosedPipe) || guest.folder != want {
+			t.Errorf("folder %q: started in %q, error %v", folder, guest.folder, err)
+		}
+	}
+}
+
 func TestExecInput(t *testing.T) {
 	t.Parallel()
 

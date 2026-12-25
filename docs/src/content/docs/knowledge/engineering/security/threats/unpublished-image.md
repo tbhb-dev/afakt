@@ -35,6 +35,8 @@ The VM image is harder to replace. An installed `afakt` ignores its tag, so thei
 
 `afakt` has the VM image's digest built in, and resolves the container image's `latest` tag to one. It checks each part of a download against these digests, and the cached copy again before each boot ([C10](../controls/image-digests.md)).
 
+Before a change to the VM image's pins merges, CI checks the signature of both pinned images with `cosign`. Each has to come from afakt's publishing workflow on `main`, at the commit that the pins name.
+
 ## Residual
 
 The container image's digest comes from the same registry. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. Their image controls the container. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights. That includes `oras-go` and the Go packages for JSON and `tar` files. It also includes the code that makes a disk from the container image.
