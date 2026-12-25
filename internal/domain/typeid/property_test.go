@@ -28,6 +28,7 @@ func prefixes() *rapid.Generator[string] {
 	return rapid.OneOf(
 		rapid.SampledFrom([]string{
 			"agent_launch",
+			"deployment",
 			"grant",
 			"llm_profile",
 			"outbox_message",
