@@ -71,10 +71,11 @@ Each container in a VM has the launcher as `/.afakt/bin/afakt-launch`, in a fold
 With `terminal`, the launcher does the following until the command ends:
 
 - If the command stops, such as by Ctrl+Z, its process group gets the terminal back and `SIGCONT`.
-- Its process group also gets each `SIGHUP`, `SIGINT`, `SIGTERM`, and `SIGWINCH` that the launcher receives.
+- Its process group also gets each `SIGHUP`, `SIGINT`, `SIGTERM`, and `SIGWINCH` that the launcher receives. One that arrives before the command runs waits for it.
+- If the launcher gets a `SIGKILL`, the kernel ends the command too. That doesn't hold for a command that changes its user, or for other processes.
 - Processes whose parent has ended become children of process 1. The launcher collects them there.
 
-It doesn't wait for other processes when the command ends. The limits from `landlock` apply to the command, and not to the launcher.
+Before it starts the command, the launcher closes each file that it inherited, apart from standard input, output, and error. It doesn't wait for other processes when the command ends. The limits from `landlock` apply to the command, and not to the launcher.
 
 ## Limits
 

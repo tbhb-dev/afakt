@@ -5,9 +5,9 @@ package launch_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -25,8 +25,6 @@ import (
 // time, with a deadline for each wait.
 const (
 	patience = 20 * time.Second
-	// aSecond is how long a stopped command may take to go on.
-	aSecond = time.Second
 
 	ctrlC, ctrlZ = "\x03", "\x1a"
 )
@@ -40,23 +38,20 @@ type session struct {
 	output   string
 }
 
-// terminalRequest asks for a command that is a child of the launcher.
-func terminalRequest(t *testing.T, command ...string) string {
+// onTerminal is a launcher that stays as the parent of its command.
+func onTerminal(t *testing.T, args ...string) *exec.Cmd {
 	t.Helper()
 
-	return encode(t, launch.Request{Dir: "/", Command: command, Landlock: nil, Terminal: true})
+	return command(t, "/usr/bin:/bin",
+		encode(t, launch.Request{Dir: "/", Command: args, Landlock: nil, Terminal: true}))
 }
 
 func start(test rapid.TB, cmd *exec.Cmd) *session {
 	test.Helper()
 
 	terminal, err := pty.Start(cmd)
-	if err != nil {
-		test.Fatal(err)
-	}
-
 	// Only then does a read keep to its deadline.
-	err = unix.SetNonblock(int(terminal.Fd()), true)
+	err = errors.Join(err, unix.SetNonblock(int(terminal.Fd()), true))
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -68,18 +63,15 @@ func start(test rapid.TB, cmd *exec.Cmd) *session {
 func shell(t *testing.T, test rapid.TB, script string) *session {
 	t.Helper()
 
-	return start(test, command(t, "/usr/bin:/bin", terminalRequest(t, "/bin/sh", "-c", script)))
+	return start(test, onTerminal(t, "/bin/sh", "-c", script))
 }
 
 // read adds to the output until it has text, or until the terminal closes.
 func (s *session) read(text string, limit time.Duration) bool {
 	s.Helper()
 
-	err := s.terminal.SetReadDeadline(time.Now().Add(limit))
-	if err != nil {
-		s.Fatal(err)
-	}
-
+	// This fails if the test closed the terminal, and so does the read.
+	_ = s.terminal.SetReadDeadline(time.Now().Add(limit))
 	buffer := make([]byte, 4096)
 
 	for text == "" || !strings.Contains(s.output, text) {
@@ -87,7 +79,6 @@ func (s *session) read(text string, limit time.Duration) bool {
 		s.output += strings.ReplaceAll(string(buffer[:count]), "\r", "")
 
 		if errors.Is(err, os.ErrDeadlineExceeded) {
-			_ = s.cmd.Process.Kill()
 			s.Fatalf("no %q within %s after %q", text, limit, s.output)
 		}
 
@@ -99,9 +90,12 @@ func (s *session) read(text string, limit time.Duration) bool {
 	return true
 }
 
-// expect waits for text, and forgets the output up to it.
-func (s *session) expect(text string, limit time.Duration) {
+// say sends keys and waits for text, whose output up to there it forgets. Keys
+// that don't arrive show by the text that doesn't come.
+func (s *session) say(keys, text string, limit time.Duration) {
 	s.Helper()
+
+	_, _ = s.terminal.WriteString(keys)
 
 	if !s.read(text, limit) {
 		s.Fatalf("the terminal closed after %q, before %q", s.output, text)
@@ -110,30 +104,15 @@ func (s *session) expect(text string, limit time.Duration) {
 	_, s.output, _ = strings.Cut(s.output, text)
 }
 
-func (s *session) send(keys string) {
-	s.Helper()
-
-	_, err := s.terminal.WriteString(keys)
-	if err != nil {
-		s.Fatal(err)
-	}
-}
-
-// end returns the launcher's exit code, or -1 if a signal ended it.
-func (s *session) end() int {
+// wantEnd waits for the launcher's exit code, which is -1 if a signal ended it.
+func (s *session) wantEnd(code int, output string) {
 	s.Helper()
 	s.read("", patience)
 
 	_ = s.cmd.Wait()
 	_ = s.terminal.Close()
 
-	return s.cmd.ProcessState.ExitCode()
-}
-
-func (s *session) wantEnd(code int, output string) {
-	s.Helper()
-
-	if got := s.end(); got != code || !strings.Contains(s.output, output) {
+	if got := s.cmd.ProcessState.ExitCode(); got != code || !strings.Contains(s.output, output) {
 		s.Errorf("exit code %d with %q, want %d with %q", got, s.output, code, output)
 	}
 }
@@ -147,11 +126,10 @@ func TestTerminalStop(t *testing.T) {
 			t.Parallel()
 
 			sleep := shell(t, t, "echo ready; exec sleep 100")
-			sleep.expect("ready", patience)
+			sleep.say("", "ready", patience)
 
 			for _, key := range keys {
-				sleep.send(string(key - '@'))
-				sleep.expect("^"+string(key), patience)
+				sleep.say(string(key-'@'), "^"+string(key), patience)
 			}
 
 			sleep.wantEnd(130, "")
@@ -163,8 +141,8 @@ func TestTerminalStop(t *testing.T) {
 
 		program := shell(t, t, `trap 'echo resumed; exit 7' CONT; echo ready; kill -STOP $$
 while :; do sleep 0.1; done`)
-		program.expect("ready", patience)
-		program.expect("resumed", aSecond)
+		program.say("", "ready", patience)
+		program.say("", "resumed", time.Second)
 		program.wantEnd(7, "")
 	})
 	t.Run("whole group", func(t *testing.T) {
@@ -172,34 +150,26 @@ while :; do sleep 0.1; done`)
 
 		// The shell waits for its child, which Ctrl+Z stops too.
 		program := shell(t, t, `sh -c 'echo ready; read -r line; echo "got $line"'; exit 7`)
-		program.expect("ready", patience)
-		program.send(ctrlZ)
-		program.expect("^Z", patience)
-		program.send("words\n")
-		program.expect("got words", aSecond)
+		program.say("", "ready", patience)
+		program.say(ctrlZ, "^Z", patience)
+		program.say("words\n", "got words", time.Second)
 		program.wantEnd(7, "")
 	})
 	t.Run("job in a shell", func(t *testing.T) {
 		t.Parallel()
 
-		cmd := command(t, "/usr/bin:/bin", terminalRequest(t, "/bin/sh", "-i"))
+		cmd := onTerminal(t, "/bin/sh", "-i")
 		cmd.Env = append(cmd.Env, "PS1=prompt>")
 		jobs := start(t, cmd)
 		// The quotes keep the echo of the keys from looking like the output.
-		jobs.send("sh -c 'echo rea\"\"dy; exec cat'\n")
-		jobs.expect("ready", patience)
-		jobs.send(ctrlZ)
-		jobs.expect("Stopped", patience)
-		jobs.expect("prompt>", patience)
-		jobs.send("fg\n")
-		jobs.expect("exec cat", patience) // The shell names the job.
-		jobs.expect("\n", patience)
-		jobs.send("words\n")
-		jobs.expect("words", patience) // The echo.
-		jobs.expect("words", patience) // From cat.
-		jobs.send(ctrlC)
-		jobs.expect("prompt>", patience)
-		jobs.send("exit 5\n")
+		jobs.say("sh -c 'echo rea\"\"dy; exec cat'\n", "ready", patience)
+		jobs.say(ctrlZ, "Stopped", patience)
+		jobs.say("", "prompt>", patience)
+		jobs.say("fg\n", "exec cat", patience) // The shell names the job.
+		jobs.say("words\n", "words", patience) // The echo.
+		jobs.say("", "words", patience)        // From cat.
+		jobs.say(ctrlC, "prompt>", patience)
+		jobs.say("exit 5\n", "exit 5", patience)
 		jobs.wantEnd(5, "")
 	})
 }
@@ -208,8 +178,7 @@ while :; do sleep 0.1; done`)
 func TestTerminalForeground(t *testing.T) {
 	t.Parallel()
 
-	cmd := command(t, "/usr/bin:/bin",
-		terminalRequest(t, self(t), "lend", "foreground", "stop", "foreground"))
+	cmd := onTerminal(t, self(), "lend", "foreground", "stop", "foreground")
 	cmd.Env = append(cmd.Env, probeEnv+"=1")
 	start(t, cmd).wantEnd(0,
 		"lend: allowed\nforeground: refused\nstop: allowed\nforeground: allowed\n")
@@ -225,16 +194,16 @@ func TestTerminalExit(t *testing.T) {
 			script := "exit " + strconv.Itoa(code)
 
 			if rapid.Bool().Draw(test, "by signal") {
-				number := rapid.SampledFrom([]syscall.Signal{
-					unix.SIGHUP, unix.SIGINT, unix.SIGQUIT, unix.SIGABRT, unix.SIGKILL,
-					unix.SIGUSR1, unix.SIGSEGV, unix.SIGPIPE, unix.SIGTERM,
-				}).Draw(test, "signal")
-				code, script = 128+int(number), "kill -"+strconv.Itoa(int(number))+" $$"
+				// Each of these ends a program that doesn't handle it.
+				number := rapid.IntRange(int(unix.SIGHUP), int(unix.SIGTERM)).Draw(test, "signal")
+				code, script = 128+number, "kill -"+strconv.Itoa(number)+" $$"
 			}
 
 			ended := shell(t, test, script)
-			if got := ended.end(); got != code || ended.output != "" {
-				test.Errorf("exit code %d with %q, want %d", got, ended.output, code)
+			ended.wantEnd(code, "")
+
+			if ended.output != "" {
+				test.Errorf("output %q, want none", ended.output)
 			}
 		})
 	})
@@ -242,14 +211,14 @@ func TestTerminalExit(t *testing.T) {
 	for program, code := range map[string]int{"/missing": 127, "/etc/passwd": 126} {
 		t.Run(program, func(t *testing.T) {
 			t.Parallel()
-			start(t, command(t, "", terminalRequest(t, program))).wantEnd(code, "afakt-launch: ")
+			start(t, onTerminal(t, program)).wantEnd(code, "afakt-launch: ")
 		})
 	}
 
 	t.Run("no terminal", func(t *testing.T) {
 		t.Parallel()
 
-		code, _, stderr := run(t, command(t, "/bin", terminalRequest(t, "sh", "-c", "exit 7")))
+		code, _, stderr := run(t, onTerminal(t, "sh", "-c", "exit 7"))
 		if code != 125 || !strings.Contains(stderr, "on the terminal") {
 			t.Errorf("exit code %d with %q, want 125", code, stderr)
 		}
@@ -258,38 +227,32 @@ func TestTerminalExit(t *testing.T) {
 
 // The probe has the launcher adopt orphans, as process 1 does. The script goes
 // on once the launcher has collected one, whose exit code must not count.
+// Without the files of its runtime, the launcher would fail during the sleep.
 func TestTerminalOrphan(t *testing.T) {
 	t.Parallel()
 
 	const script = `orphan=$(exit 99 >/dev/null & echo $!)
-while [ -e /proc/$orphan ]; do sleep 0.01; done; exit 7`
+while [ -e /proc/$orphan ]; do sleep 0.01; done; sleep 0.2; exit 7`
 
-	//nolint:gosec // The test's own program.
-	cmd := exec.CommandContext(t.Context(), self(t), "adopt "+launcher(),
-		terminalRequest(t, "/bin/sh", "-c", script))
-	cmd.Env = []string{"PATH=/usr/bin:/bin", probeEnv + "=1"}
+	cmd := onTerminal(t, "/bin/sh", "-c", script)
+	cmd.Path, cmd.Args = self(), append([]string{"", "adopt"}, cmd.Args...)
+	cmd.Env = append(cmd.Env, probeEnv+"=1")
 	start(t, cmd).wantEnd(7, "")
 }
 
 func TestTerminalSignals(t *testing.T) {
 	t.Parallel()
 
-	for name, number := range map[string]syscall.Signal{
-		"HUP": unix.SIGHUP, "INT": unix.SIGINT, "TERM": unix.SIGTERM, "WINCH": unix.SIGWINCH,
-	} {
+	for _, name := range []string{"HUP", "INT", "TERM", "WINCH"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			// Both the program and its child have to get the signal.
 			program := shell(t, t, `trap 'echo program; exit 7' `+name+`
 sh -c 'trap "echo child; exit" `+name+`; echo ready; while :; do sleep 0.1; done'; sleep 100`)
-			program.expect("ready", patience)
+			program.say("", "ready", patience)
 
-			err := program.cmd.Process.Signal(number)
-			if err != nil {
-				t.Fatal(err)
-			}
-
+			_ = program.cmd.Process.Signal(unix.SignalNum("SIG" + name))
 			program.wantEnd(7, "child\nprogram\n")
 		})
 	}
@@ -298,13 +261,9 @@ sh -c 'trap "echo child; exit" `+name+`; echo ready; while :; do sleep 0.1; done
 		t.Parallel()
 
 		program := shell(t, t, "trap 'exit 7' HUP; echo ready; while :; do sleep 0.1; done")
-		program.expect("ready", patience)
+		program.say("", "ready", patience)
 		_ = program.terminal.Close()
-		_ = program.cmd.Wait()
-
-		if code := program.cmd.ProcessState.ExitCode(); code != 7 {
-			t.Errorf("exit code %d, want 7", code)
-		}
+		program.wantEnd(7, "")
 	})
 	t.Run("none ignored", func(t *testing.T) {
 		t.Parallel()
@@ -312,43 +271,61 @@ sh -c 'trap "echo child; exit" `+name+`; echo ready; while :; do sleep 0.1; done
 		// A shell can't set a trap for a signal that it inherited as ignored.
 		shell(t, t, "trap 'exit 7' TTOU; kill -TTOU $$; exit 1").wantEnd(7, "")
 	})
-	t.Run("early", func(t *testing.T) {
-		t.Parallel()
-		rapid.Check(t, func(test *rapid.T) { testEarlySignal(t, test) })
+}
+
+// The child may not be the command yet when the signal comes. The launcher can't
+// pass on a KILL, and it isn't process 1 here, whose end the kernel lets nobody
+// survive. The terminal only closes once the child has ended too, so wantEnd
+// fails if that stays. A failure ends the test without shrinking, which would
+// wait again for each try.
+func TestTerminalAnyMoment(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(test *rapid.T) {
+		signals := []syscall.Signal{unix.SIGHUP, unix.SIGINT, unix.SIGTERM, unix.SIGKILL}
+		number := rapid.SampledFrom(signals).Draw(test, "signal")
+		pause := rapid.IntRange(0, int(5*time.Millisecond)).Draw(test, "pause")
+		script, code := "echo ready; exec sleep 100", 128+int(number)
+
+		if number == unix.SIGKILL {
+			// The kernel sends the command a HUP, which not every program ends by.
+			script, code = "trap '' HUP; "+script, -1
+		}
+
+		sleep := shell(t, t, script)
+
+		var pid []byte // The child's, in text.
+		for limit := time.Now().Add(patience); len(pid) == 0 && time.Now().Before(limit); {
+			pid, _ = os.ReadFile(fmt.Sprintf("/proc/%d/task/%[1]d/children", sleep.cmd.Process.Pid))
+		}
+
+		if rapid.Bool().Draw(test, "command runs") {
+			sleep.say("", "ready", patience)
+		}
+
+		<-time.After(time.Duration(pause))
+
+		err := sleep.cmd.Process.Signal(number)
+		if err != nil || len(pid) == 0 {
+			t.Fatalf("the first thread has the child %q: %v", pid, err)
+		}
+
+		sleep.wantEnd(code, "")
 	})
 }
 
-// testEarlySignal sends a signal once the launcher has a child, which often
-// isn't the command yet.
-func testEarlySignal(t *testing.T, test *rapid.T) {
-	t.Helper()
+// Without Landlock, the command can read what the launcher has open.
+func TestTerminalFiles(t *testing.T) {
+	t.Parallel()
 
-	number := rapid.SampledFrom([]syscall.Signal{unix.SIGHUP, unix.SIGINT, unix.SIGTERM}).
-		Draw(test, "signal")
-	pause := time.Duration(rapid.IntRange(0, 5000).Draw(test, "microseconds")) * time.Microsecond
+	file, _ := os.Open(self())
+	cmd := onTerminal(t, "sh", "-c", "ls -l /proc/$PPID/fd")
+	cmd.ExtraFiles = []*os.File{file, file}
+	files := start(t, cmd)
+	files.wantEnd(0, " 2 -> /dev/")
 
-	sleep := start(test, command(t, "/usr/bin:/bin", terminalRequest(t, "sleep", "100")))
-	tasks := filepath.Join("/proc", strconv.Itoa(sleep.cmd.Process.Pid), "task/*/children")
-
-	var children []byte
-
-	for limit := time.Now().Add(patience); len(children) == 0 && time.Now().Before(limit); {
-		files, _ := filepath.Glob(tasks)
-		for _, file := range files {
-			found, _ := os.ReadFile(file) //nolint:gosec // The kernel's file.
-			children = append(children, found...)
-		}
+	if strings.Contains(files.output, file.Name()) {
+		t.Errorf("an inherited file is open:\n%s", files.output)
 	}
-
-	<-time.After(pause)
-
-	err := sleep.cmd.Process.Signal(number)
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	// The code would be -1 if the signal had ended the launcher itself.
-	sleep.wantEnd(128+int(number), "")
 }
 
 func TestTerminalLandlock(t *testing.T) {

@@ -86,7 +86,9 @@ For an image whose program does neither, the command can start an init of its ow
 The launcher does this for the command:
 
 - **It continues the command when it stops,** because no shell is there to do so. The command's process group gets the terminal back first, and then `CONT`. Jobs in an interactive shell work as usual, because the shell is their parent.
-- **It passes on `HUP`, `INT`, `TERM`, and `WINCH`** to the command's process group. When a terminal closes, the kernel sends `HUP` only to the launcher.
+- **It passes on `HUP`, `INT`, `TERM`, and `WINCH`** to the command's process group. When a terminal closes, the kernel sends `HUP` only to the launcher. A signal that arrives before the program runs waits for it.
+- **It takes the command along when it gets a `KILL`,** which it can't pass on. The kernel then ends the command, also when the launcher isn't process 1. A program that changes its user would lose this. In a container, none can do that, because of `no_new_privs` and the empty set of capabilities.
+- **It closes the files that it inherited,** apart from input, output, and error output. Without Landlock, the command could read them through `/proc`.
 - **It collects orphans.**
 - **It ends when the command ends,** with the same exit code, or 128 plus the number of the signal. It doesn't wait for other processes.
 
@@ -94,9 +96,9 @@ The launcher has the user of the command, and no capabilities that the command d
 
 ## The launcher
 
-The launcher is small, and stays so. Every main process and every command starts through it, also those without Landlock (proposed).
+The launcher is small, and stays so.
 
-A missing program then has the same exit code everywhere, and there's one way into the working folder.
+Every main process and every command starts through it, also those without Landlock (proposed). A missing program then has the same exit code everywhere, and there's one way into the working folder.
 
 `runc` does the first part, before the launcher runs. It enters the container's namespaces and its cgroup. Then it sets the user and its groups, the capabilities, `no_new_privs`, and the system call filter. The supplementary groups come from `/etc/group` in the image, where the guest agent looks them up. After that, the launcher takes these steps:
 
@@ -106,7 +108,7 @@ A missing program then has the same exit code everywhere, and there's one way in
 4. **Change to the working folder.** This happens with the user and the limits of the command. For `runc`, the guest agent always names `/`, so a path from a request never gets there.
 5. **Become the program,** with `execve`. No process of afakt is left, so signals and the exit code belong to the command.
 
-For a command with a terminal, the launcher starts itself again after the first step. That child takes all the steps, with a process group of its own in the foreground of the terminal. The first launcher [stays as its parent](#with-a-terminal).
+For a command with a terminal, the launcher closes the files of the first step, and starts itself again. That child takes all the steps, with a process group of its own in the foreground of the terminal. The first launcher [stays as its parent](#with-a-terminal).
 
 The launcher gets its request as an argument (proposed), containing the Landlock rules plus the working folder and the command. The guest agent checks the version of Landlock itself, before it starts anything. Below version 6, the start fails with `landlock_unavailable`. afakt's own kernel has version 10 or later, which supports these limits. Only the kernel for GPUs on Windows is between the two, and [Container hardening](container-hardening.md#kernel-versions) lists what's missing there.
 
@@ -231,6 +233,8 @@ The shim keeps open the ends of a task's pipes, or its terminal. It copies the o
 - **`&` in a script stays in the group.** The shell makes the program ignore `INT`, so only the other signals end it.
 
 **The guest agent sends signals itself,** and not through containerd. When a task starts, it opens a [handle of the kernel](https://man7.org/linux/man-pages/man2/pidfd_open.2.html) for the first process, so a later process with the same number never gets the signal. **Once the first process has ended, the guest agent doesn't send signals anymore,** and the programs left behind go on. If the process ends in the moment of the signal, its children can still get it. A real terminal behaves the same way.
+
+**With a terminal, the group of the task has only the launcher in it.** The command has a group of its own, and gets the signals [from the launcher](#with-a-terminal). A `KILL` ends both. The programs that the command started in the foreground get a `HUP` from the kernel then. If one ignores it, it goes on.
 
 No other process stands between afakt and a program without a terminal. A harness gets the `TERM` itself and can save its work. That's one reason why afakt limits tasks with [Landlock](container-hardening.md#landlock) and not with a wrapper such as Bubblewrap. In a test with that wrapper, the harness got `KILL` and couldn't react.
 

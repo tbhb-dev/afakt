@@ -54,15 +54,15 @@ func Run(args []string) (int, error) {
 		return exitFailed, err
 	}
 
+	//coverage:ignore The TestTerminal tests run the launcher in a child process.
+	if request.Terminal {
+		return parent(request)
+	}
+
 	// Input, output, and error output are the only files that the command gets.
 	err = unix.CloseRange(uint(unix.Stderr)+1, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC)
 	if err != nil {
 		return exitFailed, fmt.Errorf("mark open files: %w", err)
-	}
-
-	//coverage:ignore The TestTerminal tests run the launcher in a child process.
-	if request.Terminal {
-		return parent(request)
 	}
 
 	if request.Landlock != nil {

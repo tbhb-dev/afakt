@@ -29,13 +29,13 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	// The launcher takes the place of the probe, and adopts orphans.
-	if program, adopt := strings.CutPrefix(os.Args[1], "adopt "); adopt {
-		err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+	// The launcher takes the place of the probe, and adopts orphans. On a terminal
+	// that doesn't block, Go's runtime opens files of its own at the start.
+	if os.Args[1] == "adopt" {
+		err := errors.Join(unix.SetNonblock(unix.Stdin, true),
+			unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0))
 
-		args := append([]string{program}, os.Args[2:]...)
-
-		fmt.Println(err, unix.Exec(program, args, os.Environ()))
+		fmt.Println(err, unix.Exec(os.Args[2], os.Args[2:], os.Environ()))
 		os.Exit(1)
 	}
 
@@ -109,18 +109,9 @@ func TestLandlock(t *testing.T) {
 	}
 }
 
-// self is the path of the test binary.
-func self(t *testing.T) string {
-	t.Helper()
-
-	path, err := os.Executable()
-	if err == nil {
-		path, err = filepath.EvalSymlinks(path)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
+// self is the path of the test binary, which the kernel gives without links.
+func self() string {
+	path, _ := os.Readlink("/proc/self/exe")
 
 	return path
 }
@@ -129,8 +120,6 @@ func self(t *testing.T) string {
 // becomes or, with onTerminal, for one that is its child.
 func testRules(t *testing.T, rules string, onTerminal bool) {
 	t.Helper()
-
-	probe := self(t)
 
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	linked := home + "-link"
@@ -158,7 +147,7 @@ func testRules(t *testing.T, rules string, onTerminal bool) {
 		"listen 9229: allowed",
 		"listen 6006: refused",
 	}
-	command := append(make([]string, 0, len(want)+1), probe)
+	command := append(make([]string, 0, len(want)+1), self())
 
 	for _, line := range want {
 		step, _, _ := strings.Cut(line, ":")
@@ -169,7 +158,7 @@ func testRules(t *testing.T, rules string, onTerminal bool) {
 
 	// A link only takes away the rule of a folder that is read.
 	limits.Rules, limits.Home = rules, home
-	limits.ReadPaths = []string{filepath.Dir(probe), linked, "/none"}
+	limits.ReadPaths = []string{filepath.Dir(self()), linked, "/none"}
 
 	data := encode(t,
 		launch.Request{Dir: "/", Command: command, Landlock: &limits, Terminal: onTerminal})
