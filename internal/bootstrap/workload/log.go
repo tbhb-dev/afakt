@@ -25,10 +25,10 @@ const (
 // that writes to it. The file is new and only this user can open it. Deleting the
 // workload has to leave it, so folder is never the workload's own.
 func newModelLog(folder, workloadID string) (*slog.Logger, io.Closer, error) {
-	path := filepath.Join(folder, workloadID+".model.log")
+	flags := os.O_CREATE | os.O_EXCL | os.O_WRONLY
 
 	//nolint:gosec // The host chose both names.
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, logMode)
+	file, err := os.OpenFile(filepath.Join(folder, workloadID+".model.log"), flags, logMode)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the log of the workload's connections: %w", err)
 	}
@@ -54,15 +54,12 @@ func (w *wholeLines) Write(line []byte) (int, error) {
 	// The handler leaves this one control character as it is.
 	kept := bytes.ReplaceAll(line, []byte("\x7f"), []byte(`\x7f`))
 
-	switch {
-	case w.left < len(lastLine): // The log is full.
-		return len(line), nil
-	case len(kept) > w.left-len(lastLine):
-		kept, w.left = []byte(lastLine), 0
-	default:
-		w.left -= len(kept)
+	if len(kept) > w.left-len(lastLine) {
+		kept = []byte(lastLine)[:min(len(lastLine), w.left)] // Nothing, once it's full.
+		w.left = len(kept)
 	}
 
+	w.left -= len(kept)
 	_, err := w.to.Write(kept)
 
 	return len(line), errors.Join(err)
