@@ -278,13 +278,6 @@ func checkCommand(command []string) error {
 	// A guest request is one frame of 64 KiB, and escaping can grow the text.
 	const limit = 32 << 10
 
-	// The guest's shell hands the first word to exec, which takes a leading -
-	// for an option.
-	if len(command) > 0 && strings.HasPrefix(command[0], "-") {
-		return fmt.Errorf("the command's first word can't start with -, "+
-			"which the guest's shell reads as an option: %w", os.ErrInvalid)
-	}
-
 	data, err := json.Marshal(command)
 	if err != nil {
 		return errors.Join(err)

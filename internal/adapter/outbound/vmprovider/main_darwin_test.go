@@ -6,97 +6,19 @@
 package vmprovider //nolint:testpackage // Exercise the private main process protocol.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
-
-func TestMainProcess(t *testing.T) {
-	t.Parallel()
-
-	if got := mainProcess(nil); !slices.Equal(got, []string{"sleep", "infinity"}) {
-		t.Fatal(got)
-	}
-
-	want := []string{"/bin/sh", "-c", gate, "sh", "echo", "-n", "a b"}
-	if got := mainProcess([]string{"echo", "-n", "a b"}); !slices.Equal(got, want) {
-		t.Fatal(got)
-	}
-}
-
-// The gate runs in this Mac's sh. The guest's busybox also reads a leading - as
-// an option and drops --, but gives 126 rather than 127 for an empty word.
-func TestGate(t *testing.T) {
-	t.Parallel()
-
-	plain := filepath.Join(t.TempDir(), "plain")
-
-	err := os.WriteFile(plain, nil, privateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, test := range []struct {
-		name    string
-		command []string
-		status  int
-		output  string
-	}{
-		// exec takes these two for options, so create refuses them.
-		{name: "leading dash", command: []string{"-x"}, status: 2, output: "invalid option"},
-		{name: "separator", command: []string{"--", "echo", "ran"}, status: 0, output: "ran\n"},
-		{name: "empty word", command: []string{""}, status: 127, output: "not found"},
-		{name: "missing", command: []string{"no-such-command"}, status: 127, output: "not found"},
-		{name: "can't execute", command: []string{plain}, status: 126, output: "denied"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			argv := mainProcess(test.command)
-			//nolint:gosec // The test chooses every argument.
-			shell := exec.CommandContext(t.Context(), argv[0], argv[1:]...)
-			shell.Stdin = strings.NewReader("\n")
-
-			out, _ := shell.CombinedOutput()
-			if shell.ProcessState.ExitCode() != test.status ||
-				!strings.Contains(string(out), test.output) {
-				t.Fatal(shell.ProcessState.ExitCode(), string(out))
-			}
-		})
-	}
-}
-
-func TestRelease(t *testing.T) {
-	t.Parallel()
-
-	host, peer := net.Pipe()
-
-	defer func() { _ = host.Close(); _ = peer.Close() }()
-
-	released := make(chan error, 1)
-	go func() { released <- release(host, attachment{}) }()
-
-	line, lineErr := rpc.Read(peer)
-	end, endErr := rpc.Read(peer)
-
-	err := <-released
-	if err != nil || lineErr != nil || endErr != nil ||
-		line.Kind != "stdin" || string(line.Data) != "\n" || end.Kind != "eof" {
-		t.Fatal(line, end, err, lineErr, endErr)
-	}
-}
 
 // The end of the command that waits gets the main process TERM, then KILL. The
 // guest gets each one every second until it takes it. A process that outlives
@@ -171,68 +93,6 @@ func TestDisconnect(t *testing.T) {
 				}
 			})
 		})
-	}
-}
-
-// A guest with 16 open calls refuses the signals of a supervisor, and also the
-// request to save, so its machine can still be turned off. It takes a signal once
-// a call has ended. The session's timers can't be in a synctest bubble.
-func TestDisconnectBusyGuest(t *testing.T) {
-	t.Parallel()
-
-	open, finish := make(chan struct{}), make(chan struct{})
-	signals := make(chan workload.Signal, 1)
-	host := guestSession(t, func(_ net.Conn, operation string, req rpc.Request) error {
-		switch operation {
-		case "Exec":
-			open <- struct{}{}
-
-			<-finish
-		case "Signal":
-			signals <- req.Signal
-		}
-
-		return nil
-	})
-
-	for range maxOpens {
-		var empty rpc.Request
-
-		_, err := host.Call("Exec", empty, time.Hour)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		<-open
-	}
-
-	send, deadline := sender(host), time.Now().Add(stopLimit)
-	if send(workload.Terminate, deadline) || send(workload.Kill, deadline) {
-		t.Fatal("a 17th call was taken")
-	}
-
-	vm := &endingVM{exited: make(chan workload.VMExit, 1)}
-	stopping, done := newHalt(), make(chan error, 1)
-
-	go func() { done <- supervise(vm, rpcSession{host}, stopping, pingEvery, io.Discard) }()
-
-	stopping.stop()
-
-	err := <-done
-	if err != nil || !vm.destroyed.Load() || stopping.saved {
-		t.Fatalf("machine left on: %v, saved: %v", err, stopping.saved)
-	}
-
-	close(finish)
-
-	for !send(workload.Terminate, deadline) {
-		if time.Now().After(deadline) {
-			t.Fatal("refused after the calls had ended")
-		}
-	}
-
-	if got := <-signals; got != workload.Terminate {
-		t.Fatal(got)
 	}
 }
 
@@ -316,75 +176,59 @@ func TestAbandonedRun(t *testing.T) {
 	}
 }
 
-// guestSession is the host's end of a session with a guest that handle answers.
-func guestSession(t *testing.T, handle rpc.Handler) rpc.Session {
-	t.Helper()
+// silentGuest notes a signal, and never answers.
+type silentGuest struct {
+	standIn
 
-	near, far := net.Pipe()
-
-	host, hostErr := rpc.New(near, false)
-	peer, peerErr := rpc.New(far, true)
-	if hostErr != nil || peerErr != nil {
-		t.Fatal(hostErr, peerErr)
-	}
-
-	t.Cleanup(func() { _ = host.Close(); _ = peer.Close() })
-
-	go func() { _ = peer.Serve(handle) }()
-
-	return host
+	sent chan guestv1.SignalParams
 }
 
-// A call that ends before the process does is made again from where it ended.
-func TestFollow(t *testing.T) {
+func (g silentGuest) Signal(
+	ctx context.Context, params guestv1.SignalParams,
+) (guestv1.SignalResult, error) {
+	g.sent <- params
+	<-ctx.Done()
+
+	return guestv1.SignalResult{}, errors.Join(ctx.Err())
+}
+
+// A signal goes to the main process's container, and has a time limit.
+func TestSender(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		guest := silentGuest{guestThat(saves), make(chan guestv1.SignalParams, 1)}
+		began := time.Now()
+		taken := sender(guest)(workload.Kill, began.Add(killLimit))
+		params := <-guest.sent
 
-	offsets := make(chan uint64, 2)
-	host := guestSession(t, func(conn net.Conn, _ string, req rpc.Request) error {
-		offsets <- req.Offset
-
-		if req.Offset == 0 {
-			return rpc.Send(conn, rpc.Frame{Kind: "stdout", Data: []byte("a"), Offset: 0})
+		if taken || time.Since(began) != killLimit || params.Signal != "KILL" ||
+			params.Container == nil || *params.Container != mainName {
+			t.Fatalf("taken %v after %v: %+v", taken, time.Since(began), params)
 		}
-
-		return rpc.Send(conn, rpc.Frame{Kind: "exit", Data: []byte("7"), Offset: req.Offset})
 	})
-
-	var req rpc.Request
-
-	job, err := host.Call("RunContainer", req, stopLimit)
-	if err != nil || job == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	status, ended := follow(host, req, job)
-	if status != 7 || !ended || <-offsets != 0 || <-offsets != 1 {
-		t.Fatal(status, ended)
-	}
 }
 
-func TestFollowFailsGuest(t *testing.T) {
+// An exit code that has come by the end of the session is kept, always.
+func TestMainExit(t *testing.T) {
 	t.Parallel()
 
-	host := guestSession(t, func(conn net.Conn, _ string, _ rpc.Request) error {
-		return rpc.Send(conn, rpc.Frame{Kind: "exit", Data: []byte("seven"), Offset: 0})
-	})
+	provider, _ := localFolder(t)
 
-	var req rpc.Request
+	for code := range 100 {
+		exit, over := newMainExit(), make(chan struct{})
+		exit.report(code)
+		close(over)
+		exit.keep(over, provider.Folder("one"))
 
-	job, err := host.Call("RunContainer", req, stopLimit)
-	if err != nil || job == nil {
-		t.Fatal(err)
-
-		return
+		got, ended, err := provider.Exited("one")
+		if got != code || !ended || err != nil {
+			t.Fatalf("exit code %d, %v: %v", got, ended, err)
+		}
 	}
 
-	_, known := follow(host, req, job)
-	if known || !host.IsClosed() {
-		t.Fatal("status taken or session open")
-	}
+	over := make(chan struct{})
+	close(over)
+	newMainExit().keep(over, "/nowhere") // It returns without a code.
 }
 
 // A status that can't be written is written once there's space again. If the
@@ -445,37 +289,5 @@ func TestKeepExit(t *testing.T) {
 				checkView(t, provider, want)
 			})
 		})
-	}
-}
-
-// The guest's reason is in the error, and can't fill or command a terminal.
-func TestPrepareGivesReason(t *testing.T) {
-	t.Chdir(t.TempDir()) // prepare writes to the workload's folder.
-
-	//nolint:err113 // A guest's text.
-	reason := errors.New("no /srv\x1b[2J\n" + strings.Repeat("x", 1000))
-
-	const want = `container did not start: "no /srv\x1b[2J\nxxx`
-
-	for _, refused := range []string{"EnsureImage", "RunContainer"} {
-		host := guestSession(t, func(_ net.Conn, operation string, _ rpc.Request) error {
-			switch operation {
-			case refused:
-				return reason
-			case "Exec":
-				return workload.ErrUnsupported // There's no container to enter.
-			case "WatchPorts":
-				<-t.Context().Done() // It never ends by itself.
-			}
-
-			return nil
-		})
-
-		var plan boot
-
-		err := plan.prepare(host, attachment{})
-		if err == nil || !strings.HasPrefix(err.Error(), want) || len(err.Error()) > 300 {
-			t.Errorf("%s: %.99v", refused, err)
-		}
 	}
 }

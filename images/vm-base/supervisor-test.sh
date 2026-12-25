@@ -216,7 +216,7 @@ run() {
 names=()
 df -k "$dir"
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
-  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial
+  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
   TestPinnedImage
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.

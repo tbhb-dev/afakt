@@ -57,8 +57,6 @@ internal/adapter/outbound/vmprovider/lost.go: needs vmimage, or the hypervisor f
 internal/adapter/outbound/vmprovider/lost_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/main_darwin.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/main_darwin_test.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/owner_test.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/prepare_darwin.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_darwin_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_local_test.go: needs vmimage, or the hypervisor for macOS

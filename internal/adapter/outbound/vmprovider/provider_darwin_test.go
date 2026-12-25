@@ -15,7 +15,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 func TestOwnerProtocol(t *testing.T) {
@@ -72,7 +71,7 @@ func TestOwnerProtocol(t *testing.T) {
 		}
 
 		control.Authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
-			handleRequest(conn, opcode, rpc.Session{}, stop, fence, nil)
+			handleRequest(conn, opcode, stop, fence)
 		})
 
 		err = <-result
