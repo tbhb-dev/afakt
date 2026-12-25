@@ -12,9 +12,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -260,8 +263,44 @@ func expectedBundleError(step string, err error) bool {
 	}
 }
 
-// Opening the FIFO tells the reader to cancel. The wrapper then blocks in a
-// shell builtin, so cancellation ends the only process at the barrier.
+type readyChild struct {
+	pid      int
+	identity string
+	err      error
+}
+
+// readReadyChild reads the child PID written to ready and captures its identity.
+func readReadyChild(ctx context.Context, ready string) readyChild {
+	//nolint:gosec // Test FIFO.
+	out, err := exec.CommandContext(ctx, "/bin/cat", ready).Output()
+	if err != nil {
+		return readyChild{pid: 0, identity: "", err: err}
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return readyChild{
+			pid:      0,
+			identity: "",
+			err:      fmt.Errorf("parse child PID %q: %w", out, err),
+		}
+	}
+
+	identity, err := process.Identity(pid)
+	if err != nil {
+		return readyChild{
+			pid:      pid,
+			identity: "",
+			err:      fmt.Errorf("child %d identity: %w", pid, err),
+		}
+	}
+
+	return readyChild{pid: pid, identity: identity, err: nil}
+}
+
+// Starting a child and writing its ID to the FIFO tells the reader to record
+// its identity and cancel. The test needs real processes, so it runs in real
+// time. If the test fails, the child ends by itself after 60 seconds.
 func cancelAtPack(t *testing.T) context.Context {
 	t.Helper()
 
@@ -273,26 +312,36 @@ func cancelAtPack(t *testing.T) context.Context {
 	}
 
 	t.Setenv("COPY_TEST_READY", ready)
-	wrapGit(t)(makePack, `: >"$COPY_TEST_READY"; read -r unused <"$COPY_TEST_READY"`, "")
+	wrapGit(t)(makePack, `/bin/sleep 60 & echo $! >"$COPY_TEST_READY"; wait`, "")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	reader := make(chan error, 1)
+	reader := make(chan readyChild, 1)
 
 	go func() {
-		err := exec.CommandContext(ctx, "/bin/cat", ready).Run() //nolint:gosec // Test FIFO.
-		if err == nil {
-			cancel()
-		}
+		defer cancel()
 
-		reader <- err
+		reader <- readReadyChild(ctx, ready)
 	}()
 
 	t.Cleanup(func() {
 		cancel()
 
-		err := <-reader
-		if err != nil {
-			t.Errorf("pack did not reach cancellation barrier: %v", err)
+		child := <-reader
+		if child.err != nil {
+			t.Errorf("pack did not reach cancellation barrier: %v", child.err)
+
+			return
+		}
+
+		after, err := process.Identity(child.pid)
+		if !errors.Is(err, process.ErrGone) && (err != nil || after == child.identity) {
+			t.Errorf(
+				"child %d still running (before %q, after %q): %v",
+				child.pid,
+				child.identity,
+				after,
+				err,
+			)
 		}
 	})
 
