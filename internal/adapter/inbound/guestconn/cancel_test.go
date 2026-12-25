@@ -166,7 +166,11 @@ func playCancels(t *testing.T, turns []cancelTurn) string {
 	}
 
 	if waiting, slots := trace.control.Notices(); waiting != 15 || slots != 16 {
-		return fmt.Sprintf("during a stalled write: %d notices queued, %d slots held", waiting, slots)
+		return fmt.Sprintf(
+			"during a stalled write: %d notices queued, %d slots held",
+			waiting,
+			slots,
+		)
 	}
 
 	// A canceled signal and a canceled exec both reach this guest. Only the exec
@@ -182,7 +186,11 @@ func playCancels(t *testing.T, turns []cancelTurn) string {
 
 	const most = 20 * 20 // generated steps
 
-	if wrong := trace.play(ctx, cancelTurn{giveUp, most}, cancelTurn{readControl, 2 * most}); wrong != "" {
+	if wrong := trace.play(
+		ctx,
+		cancelTurn{giveUp, most},
+		cancelTurn{readControl, 2 * most},
+	); wrong != "" {
 		return wrong
 	}
 
