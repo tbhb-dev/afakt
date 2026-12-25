@@ -7,7 +7,7 @@ sidebar:
 description: Open an interactive shell in a workload.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -40,6 +40,8 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 If you close the terminal, the shell and what runs in it stay in the workload and count toward its [limit](afakt-workload.1.md#known-limits). To end the shell, type `exit` instead.
 
+A `SIGTERM` to `afakt` kills the shell. Other programs that it started can stay.
+
 The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
@@ -58,7 +60,7 @@ The shell keeps the size that your terminal had when it opened, so resizing the 
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or doesn't answer for 60 seconds, its main process has ended, or standard input isn't a terminal. If an interrupt or `SIGTERM` arrives before the shell opens, it returns 2. If the main process ends while the shell is open, the status is 137.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or doesn't answer for 60 seconds, its main process has ended, or standard input isn't a terminal. If an interrupt arrives before the shell opens, or a `SIGTERM` at any time, it returns 2. If the main process ends while the shell is open, the status is 137.
 
 ## Examples
 

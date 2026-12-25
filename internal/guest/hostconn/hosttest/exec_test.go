@@ -288,6 +288,7 @@ func TestExecDamagedLog(t *testing.T) {
 
 			return nil
 		},
+		"bare end": func(log *tasklog.Log, _ string) error { log.Fail(io.EOF); return nil }, //nolint:nlreturn // Short.
 	} {
 		dir := t.TempDir()
 

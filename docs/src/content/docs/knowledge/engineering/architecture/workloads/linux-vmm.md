@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T04:12:16Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -107,7 +107,7 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
   /launcher confine-hypervisor <options>
 ```
 
-- **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. Ubuntu [refuses user namespaces to programs without an AppArmor profile](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces), and its profile covers that path alone.
+- **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. From 24.04 on, Ubuntu [gives a program without an AppArmor profile no capabilities in a user namespace](https://documentation.ubuntu.com/release-notes/24.04/). From 25.04 on, it has an active profile for that path alone.
 - **The environment is empty.** The supervisor passes in one open file, the pipe for the console.
 - **Both binaries are static,** because the sandbox has no libraries.
 - **`--die-with-parent`** ends everything in the sandbox when the supervisor ends.
@@ -256,11 +256,11 @@ Each is the worst of 20 tries. The kernel does the freeze alone, so it also work
 | Need | Reason | Set up by |
 | --- | --- | --- |
 | x86_64 and Linux 7.0 or later | Version 8 of Landlock | Owner of the host |
-| The distribution's `bubblewrap` package | The path `/usr/bin/bwrap` and its AppArmor profile | An administrator, once |
+| The distribution's `bubblewrap` package. On Ubuntu, 25.04 or later | The path `/usr/bin/bwrap` and its active AppArmor profile. In Ubuntu 24.04, that profile is [an extra that isn't active](https://packages.ubuntu.com/noble-updates/all/apparmor-profiles/filelist) | An administrator, once |
 | `/dev/kvm` open to the user's systemd manager | A service gets its groups from the manager and not from the shell | An administrator, once |
 | [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the worker's user | The manager then runs without a login. `--local` doesn't need it | An administrator, once |
 
-An administrator sets a worker up like this:
+An administrator sets up a worker with Ubuntu 25.04 or later like this:
 
 ```sh
 sudo apt-get install bubblewrap

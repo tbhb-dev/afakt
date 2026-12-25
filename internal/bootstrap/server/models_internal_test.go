@@ -105,13 +105,9 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 	return next, dial, roots
 }
 
-// serveTLS runs a server with a certificate for name. It returns what connects to it
-// in place of any address, and a pool that trusts the certificate.
-func serveTLS(
-	t *testing.T,
-	name string,
-	answer http.HandlerFunc,
-) (llmupstream.Dial, *x509.CertPool) {
+// certify returns the settings of a server with a certificate for name, and a pool
+// that trusts it.
+func certify(t *testing.T, name string) (*tls.Config, *x509.CertPool) {
 	t.Helper()
 
 	var template x509.Certificate
@@ -123,17 +119,34 @@ func serveTLS(
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
 	requireOK(t, errors.Join(keyErr, err))
 
-	server := httptest.NewUnstartedServer(answer)
-	server.TLS = new(tls.Config)
-	server.TLS.Certificates = make([]tls.Certificate, 1)
-	pair := &server.TLS.Certificates[0]
+	certificate, err := x509.ParseCertificate(der)
+	requireOK(t, err)
+
+	config, roots := new(tls.Config), x509.NewCertPool()
+	config.Certificates = make([]tls.Certificate, 1)
+	pair := &config.Certificates[0]
 	pair.Certificate, pair.PrivateKey = [][]byte{der}, key
+
+	roots.AddCert(certificate)
+
+	return config, roots
+}
+
+// serveTLS runs a server with a certificate for name. It returns what connects to it
+// in place of any address, and a pool that trusts the certificate.
+func serveTLS(
+	t *testing.T,
+	name string,
+	answer http.HandlerFunc,
+) (llmupstream.Dial, *x509.CertPool) {
+	t.Helper()
+
+	config, roots := certify(t, name)
+	server := httptest.NewUnstartedServer(answer)
+	server.TLS = config
 
 	server.StartTLS()
 	t.Cleanup(server.Close)
-
-	roots := x509.NewCertPool()
-	roots.AddCert(server.Certificate())
 
 	return func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, server.Listener.Addr().String())
@@ -326,9 +339,9 @@ func serveModels(
 	return cfg.Folders.Link
 }
 
-// harness returns what sends a request as a program in a workload does, with these
-// header lines added. The workload's model proxy uses the server's socket.
-func harness(t *testing.T, socket string) func(lines string) *http.Response {
+// harness returns what sends a message as a program in a workload does. The workload's
+// model proxy uses the server's socket.
+func harness(t *testing.T, socket string) func(message string) *http.Response {
 	t.Helper()
 
 	authority, err := llmproxy.NewCA()
@@ -357,21 +370,36 @@ func harness(t *testing.T, socket string) func(lines string) *http.Response {
 	config.ServerName, config.RootCAs = llmproxy.Name, x509.NewCertPool()
 	config.RootCAs.AppendCertsFromPEM(authority.CertificatePEM())
 
-	return func(lines string) *http.Response {
+	return func(message string) *http.Response {
 		t.Helper()
 
 		tunnel, err := proxy.Connect(t.Context(), llmproxy.Name, 443)
 		requireOK(t, err)
 
 		conn := tls.Client(tunnel, config)
-		_, err = io.WriteString(conn, strings.Replace(modelMessage, "Host:", lines+"Host:", 1))
+		_, err = io.WriteString(conn, message)
 		requireOK(t, err)
 
-		answer, err := http.ReadResponse(bufio.NewReader(conn), nil)
-		requireOK(t, err)
-
-		return answer
+		return readAnswer(t, conn, message)
 	}
+}
+
+// readAnswer returns the answer to message, which sets whether it has a body.
+func readAnswer(t *testing.T, conn io.Reader, message string) *http.Response {
+	t.Helper()
+
+	var asked http.Request
+
+	asked.Method, _, _ = strings.Cut(message, " ")
+
+	answer, err := http.ReadResponse(bufio.NewReader(conn), &asked)
+	if answer == nil {
+		t.Fatal(err)
+
+		return new(http.Response)
+	}
+
+	return answer
 }
 
 // encoded has "one " and "two" for each Accept-Encoding, as a compressor flushes them.
@@ -431,16 +459,17 @@ func TestCompressedAnswers(t *testing.T) {
 	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)))
 
 	for coding, parts := range encoded() {
-		lines := ""
+		message := modelMessage
 		if coding != "" {
-			lines = "Accept-Encoding: " + coding + "\r\n"
+			message = strings.Replace(message, "Host:", "Accept-Encoding: "+coding+"\r\nHost:", 1)
 		}
 
+		together := strings.Replace(message, "Host:", "X-Whole: 1\r\nHost:", 1)
 		//nolint:bodyclose // requireAnswer closes it.
-		requireAnswer(t, ask(lines+"X-Whole: 1\r\n"), coding, parts, func() {})
+		requireAnswer(t, ask(together), coding, parts, func() {})
 		// The provider sends the second part only once the first one has arrived.
 		//nolint:bodyclose // requireAnswer closes it.
-		requireAnswer(t, ask(lines), coding, parts, func() { next <- struct{}{} })
+		requireAnswer(t, ask(message), coding, parts, func() { next <- struct{}{} })
 	}
 }
 
@@ -619,16 +648,14 @@ func TestHostileProvider(t *testing.T) {
 			hostile + "\r\n\r\n"
 		certificate = "upstream-unreachable: afakt refused the model provider's certificate"
 		untrusted   = ` error="model provider's certificate isn't accepted"`
-		redirect    = "upstream-redirect: the model provider redirected the request"
-		redirected  = ` error="model provider redirected the request"`
+		silent      = "upstream-unreachable: the model provider gave no answer"
 	)
 
 	for _, test := range []struct{ certified, reply, told, logged string }{
 		{hostile, "", certificate, untrusted},
-		{providerName, "HTTP/1.1 307" + head, redirect, redirected},
-		{providerName, "HTTP/1.1 101" + head, redirect, redirected},
-		// Its error quotes the reply, so the log has none.
-		{providerName, hostile + head, "upstream-unreachable: the model provider gave no answer", ""},
+		// An error that quotes the reply isn't in the log.
+		{providerName, "HTTP/1.1 101" + head, silent, ""},
+		{providerName, hostile + head, silent, ""},
 	} {
 		answer := func(writer http.ResponseWriter, _ *http.Request) {
 			conn, _, err := http.NewResponseController(writer).Hijack()

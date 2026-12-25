@@ -3,11 +3,13 @@ type: Constraint
 sources:
   - resource: https://docs.kernel.org/virt/kvm/api.html
     title: The KVM API
+  - resource: https://man7.org/linux/man-pages/man2/open.2.html
+    title: open(2), EACCES
 x-afakt-id: 01mafxg400f6mt2jd5nn3wbbjf
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Linux
-  fact: requires access to `/dev/kvm` to run a virtual machine with hardware support
+  fact: requires access to `/dev/kvm` to run a virtual machine with KVM
 x-afakt-consequence: Without access, opening the device fails, and no virtual machine starts.
 x-afakt-platforms:
   - Linux

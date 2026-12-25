@@ -60,6 +60,19 @@ try {
   assert.ok(await page.getByRole("checkbox", { name: /^Need/ }).isChecked())
   assert.ok(await rows.count() < total)
 
+  // On a phone, the filters start closed, and their control says how many are in use.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  assert.ok((await rows.first().boundingBox()).y < 2 * 844, "The first requirement is on the first two screens")
+  assert.ok(await search.isVisible())
+  const filters = page.locator(".catalog summary")
+  assert.equal(await filters.textContent(), "Filters (1 in use)")
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 0)
+  await filters.press("Enter")
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 2)
+  await accessible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
   assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
@@ -98,7 +111,7 @@ try {
 
   // A constraint works the same way.
   await page.goto(`${list}supervisor/control-socket-path/`)
-  await page.getByRole("link", { name: /^macOS allows 103 bytes/ }).click()
+  await page.getByRole("link", { name: /^Go allows 103 bytes/ }).click()
   await page.waitForURL(/\/knowledge\/engineering\/constraints\/#macos-unix-socket-path$/)
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Constraints"])
   await accessible()
@@ -134,7 +147,7 @@ try {
   assert.match(copy(""), /\]\(\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/index\.md\)/)
   assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
-  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## macOS allows 103 bytes for the path of a Unix socket\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
+  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## Go allows 103 bytes for the path of a Unix socket on macOS\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
   assert.match(readFileSync("dist/knowledge/engineering/systems/index.md", "utf8"), /\n- \[Command-line tool\]\(\S+\): [\s\S]+\n  - \[Workload commands\]\(\S+\): [\s\S]+\n    - \[Delete command\]\(/)
   assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 

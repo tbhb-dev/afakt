@@ -22,8 +22,8 @@ x-afakt-code:
     names: [execute, feed, interrupt]
   - file: internal/guest/rpc/ports.go
     names: [Input]
-  - file: internal/guest/runtime/container_linux.go
-    names: [feed]
+  - file: internal/guest/runtime/process_linux.go
+    names: [takeInput]
   - file: internal/guest/rpc/session.go
     names: [New, hostLimit, operationTimeout]
 ---
