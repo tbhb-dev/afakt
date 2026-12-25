@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/creack/pty"
+
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -68,7 +70,11 @@ func TestFlags(t *testing.T) {
 			args: []string{"--", pwd}, code: 125,
 			diagnostic: "error: usage: --local is required; server workloads are not available yet\n",
 		},
-		{args: []string{local, "--tty", "--", pwd}, code: 125, diagnostic: "error: usage: unknown flag: --tty\n"},
+		{args: []string{local, "-t", "--", pwd}, code: 125, diagnostic: "error: usage: -t needs -i too: give -it\n"},
+		{
+			args: []string{local, "-it", "--", pwd}, code: 125,
+			diagnostic: "error: usage: -t needs a terminal on standard input: in a script, leave -t out\n",
+		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			t.Parallel()
@@ -188,5 +194,47 @@ func TestExitStatus(t *testing.T) {
 				t.Fatalf("status %d, stderr %q", code, errs.String())
 			}
 		})
+	}
+}
+
+func TestTerminalFlag(t *testing.T) {
+	t.Parallel()
+
+	_, terminal, err := pty.Open()
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip(err)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = terminal.Close() })
+
+	for _, test := range []struct{ flag, set, want string }{
+		{flag: "-it", set: "", want: "dumb"},
+		{flag: "--tty", set: "xterm-256color", want: "xterm-256color"},
+	} {
+		var (
+			got  workload.LocalRun
+			deps factory.Factory
+		)
+
+		deps.LookupEnv = func(string) (string, bool) { return test.set, test.set != "" }
+		cmd := run.NewCmdRun(deps, func(
+			_ context.Context, _ factory.LocalWorkloads,
+			opts workload.LocalRun, _ io.Reader, _, _ io.Writer,
+		) error {
+			got = opts
+
+			return nil
+		})
+		cmd.SetIn(terminal)
+		cmd.SetArgs([]string{local, "-i", test.flag, "--", pwd})
+
+		err = cmd.ExecuteContext(t.Context())
+		if err != nil || got.Streams.Terminal != test.want || !got.Streams.Input {
+			t.Errorf("%s: %+v, %v", test.flag, got.Streams, err)
+		}
 	}
 }

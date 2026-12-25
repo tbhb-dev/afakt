@@ -503,7 +503,9 @@ deps:
   afakt_workload_list:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
     canUse: [cobra]
-  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_run], canUse: [cobra]}
+  afakt_workload_run:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_run]
+    canUse: [cobra, pty, term]  # Only a test can use pty.
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -29,6 +32,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"golang.org/x/term"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
@@ -41,11 +46,20 @@ import (
 	"go.tbhb.dev/afakt/internal/support/files"
 )
 
-const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+const (
+	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+	askRun        = "AFAKT_TEST_ASK_RUN"
+)
 
 // With the variable set, a copy of this test only looks for its supervisor. It
 // never runs the tests again.
 func TestMain(m *testing.M) {
+	if _, ok := os.LookupEnv(askRun); ok {
+		runAtTerminal()
+
+		return
+	}
+
 	if _, ok := os.LookupEnv(askSupervisor); !ok {
 		os.Exit(m.Run())
 	}
@@ -1195,4 +1209,372 @@ func TestPullImageEnded(t *testing.T) {
 	if digest != "" || !errors.Is(err, context.Canceled) {
 		t.Errorf("ended: %q, %v", digest, err)
 	}
+}
+
+// runAtTerminal is a copy of this test that does what "run -it" does, with the
+// signals of the afakt command. It prints how that ended.
+func runAtTerminal() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var opts workload.LocalRun
+
+	opts.Command, opts.Remove = []string{"sh"}, true
+	opts.Streams = workload.Streams{Input: true, Terminal: xterm}
+
+	before, beforeErr := term.GetState(0)
+	_, err := Workloads{}.Run(ctx, opts, os.Stdin, os.Stdout, os.Stderr)
+	after, afterErr := term.GetState(0)
+
+	fmt.Println(errors.Join(beforeErr, err, afterErr), reflect.DeepEqual(before, after))
+}
+
+// Ctrl-C typed while the workload boots ends the run, because the terminal isn't
+// raw yet. A made-up supervisor never gets the workload up.
+func TestRunInterruptedBoot(t *testing.T) {
+	t.Parallel()
+
+	dir := shortFolder(t)
+	assets, command := filepath.Join(dir, "assets"), filepath.Join(dir, "afakt")
+	started := filepath.Join(dir, "afakt-workload.started")
+
+	self, selfErr := os.Executable()
+	program, readErr := os.ReadFile(filepath.Clean(self))
+	//nolint:gosec // Programs have to be executable.
+	blobs := filepath.Join(assets, "oci", "blobs", "sha256")
+	err := errors.Join(selfErr, readErr, os.MkdirAll(blobs, 0o700),
+		os.WriteFile(filepath.Join(assets, "kernel"), nil, 0o600),
+		os.WriteFile(filepath.Join(assets, "initrd"), nil, 0o600),
+		os.WriteFile(filepath.Join(assets, "base"), nil, 0o600),
+		os.WriteFile(command, program, 0o700),
+		os.WriteFile(filepath.Join(dir, "afakt-workload"),
+			[]byte("#!/bin/sh\n: >\"$0.started\"\nexec sleep 60\n"), 0o700))
+	// The smallest image layout that a launch reads.
+	blob := func(data string) string {
+		sum := fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
+		err = errors.Join(err, os.WriteFile(filepath.Join(blobs, sum), []byte(data), 0o600))
+
+		return fmt.Sprintf(`{"digest":"sha256:%s","size":%d,`+
+			`"mediaType":"application/vnd.oci.image.manifest.v1+json"}`, sum, len(data))
+	}
+	digestOf := func(descriptor string) string {
+		digest, _, _ := strings.Cut(strings.TrimPrefix(descriptor, `{"digest":"`), `"`)
+
+		return digest
+	}
+	layer := strings.Replace(blob(string(make([]byte, 1024))), // An archive without entries.
+		"manifest.v1+json", "layer.v1.tar", 1)
+	config := blob(`{"os":"linux","architecture":"` + runtime.GOARCH +
+		`","rootfs":{"type":"layers","diff_ids":["` + digestOf(layer) + `"]}}`)
+	manifest := blob(`{"config":` + config + `,"layers":[` + layer + `]}`)
+	err = errors.Join(err,
+		os.WriteFile(filepath.Join(assets, "oci", "index.json"),
+			[]byte(`{"manifests":[`+manifest+`]}`), 0o600),
+		os.WriteFile(filepath.Join(assets, "digest"), []byte(digestOf(manifest)), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	keys, terminal := openShellPTY(t)
+
+	before, err := term.GetState(int(terminal.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	child := exec.CommandContext(ctx, command) //nolint:gosec // The test's own copy.
+	child.Env = []string{askRun + "=1", "HOME=" + dir, "AFAKT_STORAGE_ASSETS=" + assets}
+	child.Stdin, child.Stdout, child.Stderr = terminal, terminal, terminal
+	//nolint:exhaustruct_v5 // Ctrl-C at the terminal is a signal only for its own session.
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+
+	var screen bytes.Buffer
+
+	shown := make(chan struct{})
+
+	go func() { defer close(shown); _, _ = io.Copy(&screen, keys) }()
+
+	err = child.Start()
+	for _, missing := os.Stat(started); err == nil && missing != nil; _, missing = os.Stat(started) {
+		time.Sleep(10 * time.Millisecond) // ast-grep-ignore: go-testing-024 -- Another process.
+		err = ctx.Err()
+	}
+
+	booting, stateErr := term.GetState(int(terminal.Fd()))
+	if errors.Join(err, stateErr) != nil || !reflect.DeepEqual(before, booting) {
+		t.Fatalf("terminal while booting: %v, %v", err, stateErr)
+	}
+
+	_, typed := keys.WriteString("\x03")
+	err = errors.Join(typed, child.Wait(), terminal.Close())
+	<-shown
+
+	ran := screen.String()
+	if err != nil || !strings.Contains(ran, notStarted) || !strings.HasSuffix(ran, " true\r\n") {
+		t.Fatalf("run ended with %v: %q", err, screen.String())
+	}
+}
+
+// standIn is a main process that a test plays.
+type standIn struct {
+	shellProcess
+
+	follow  func(*workload.TerminalSize, io.Writer) error
+	signals chan workload.Signal
+}
+
+func (p standIn) Follow(
+	_ context.Context, size *workload.TerminalSize, out, _ io.Writer,
+) error {
+	return p.follow(size, out)
+}
+
+func (p standIn) Signal(sig workload.Signal) error {
+	p.signals <- sig
+
+	return nil
+}
+
+// newStandIn is a main process that starts at once. raw gets a value once the
+// terminal is in raw mode, because only then does a size follow.
+func newStandIn() (standIn, chan struct{}, *io.PipeReader) {
+	reader, writer := io.Pipe()
+	raw := make(chan struct{}, 1)
+	proc := standIn{
+		shellProcess: shellProcess{
+			Process: nil, stdin: writer, wait: nil, killable: false,
+			resize: func(workload.TerminalSize) error {
+				select {
+				case raw <- struct{}{}:
+				default:
+				}
+
+				return nil
+			},
+		},
+		follow:  func(*workload.TerminalSize, io.Writer) error { return nil },
+		signals: make(chan workload.Signal, 8),
+	}
+
+	return proc, raw, reader
+}
+
+// Keys, the leave keys of shell among them, output, the first size and the exit
+// status pass between the terminal and the program.
+func TestRunTerminal(t *testing.T) {
+	t.Parallel()
+
+	master, slave := openShellPTY(t)
+	proc, raw, input := newStandIn()
+
+	before, err := term.GetState(int(slave.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var first *workload.TerminalSize
+
+	proc.follow = func(size *workload.TerminalSize, _ io.Writer) error {
+		first = size
+
+		return nil
+	}
+
+	var out strings.Builder
+
+	proc.wait = func() (workload.Exit, error) {
+		<-raw
+		checkRaw(t, int(slave.Fd()), before)
+		typeKeys(t, master, plainP+plainQ)
+
+		leave := make([]byte, len(plainP+plainQ))
+		_, err := io.ReadFull(input, leave)
+
+		if err != nil || string(leave) != plainP+plainQ {
+			t.Errorf("the program got %q: %v", leave, err)
+		}
+
+		return checkInput(t, master, input, &out)
+	}
+
+	code, _, err := attend(t.Context(), proc, true, slave, &out, io.Discard, nil)
+	if code != 3 || err != nil || out.String() != "hi\r\n" ||
+		first == nil || *first != (workload.TerminalSize{Rows: 32, Columns: 100}) {
+		t.Fatalf("status %d, error %v, output %q, size %v", code, err, out.String(), first)
+	}
+}
+
+// However run returns, the terminal has its old mode again.
+func TestRunRestoresTerminal(t *testing.T) {
+	t.Parallel()
+
+	for _, scenario := range []string{
+		"failed start", "lost workload", "slow start", "second signal", "panic", "terminal gone",
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+
+			checkRunRestores(t, scenario)
+		})
+	}
+}
+
+func checkRunRestores(t *testing.T, scenario string) {
+	t.Helper()
+
+	master, slave := openShellPTY(t)
+	terminalFD := int(slave.Fd())
+
+	before, err := term.GetState(terminalFD)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	proc, raw, _ := newStandIn()
+	signals := make(chan os.Signal, 2)
+	stuck := make(chan struct{})
+
+	defer close(stuck)
+
+	proc.wait = func() (workload.Exit, error) {
+		<-raw
+		checkRaw(t, terminalFD, before)
+
+		switch scenario {
+		case "lost workload":
+			return workload.Exit{}, io.ErrUnexpectedEOF
+		case "panic":
+			panic(scenario)
+		case "second signal":
+			signals <- syscall.SIGTERM
+			signals <- syscall.SIGTERM
+		case "terminal gone":
+			_ = master.Close()
+		}
+
+		<-stuck
+
+		return workload.Exit{}, nil
+	}
+
+	switch scenario {
+	case "second signal": // A size that waits for the program must not hold up run.
+		proc.resize = func(workload.TerminalSize) error {
+			raw <- struct{}{}
+
+			<-stuck
+
+			return nil
+		}
+	case "failed start":
+		proc.follow = func(*workload.TerminalSize, io.Writer) error { return io.ErrUnexpectedEOF }
+	case "slow start": // Ctrl-C twice while the guest starts the program.
+		proc.follow = func(*workload.TerminalSize, io.Writer) error {
+			during, stateErr := term.GetState(terminalFD)
+			if stateErr != nil || !reflect.DeepEqual(before, during) {
+				t.Errorf("terminal changed before the program ran: %v", stateErr)
+			}
+
+			signals <- os.Interrupt
+			signals <- os.Interrupt
+
+			<-stuck
+
+			return nil
+		}
+	}
+
+	var recovered any
+
+	func() {
+		defer func() { recovered = recover() }()
+
+		_, _, err = attend(t.Context(), proc, true, slave, io.Discard, io.Discard, signals)
+	}()
+
+	if (scenario == "panic") != (recovered == scenario) || scenario != "panic" && err == nil {
+		t.Fatalf("error %v, panic %v", err, recovered)
+	}
+
+	// The supervisor hangs up a program whose terminal is gone. run doesn't kill it.
+	if scenario == "terminal gone" {
+		if !strings.HasPrefix(err.Error(), stoppedWaiting) || len(proc.signals) != 0 {
+			t.Fatalf("error %v, %d signals", err, len(proc.signals))
+		}
+
+		return
+	}
+
+	after, err := term.GetState(terminalFD)
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatalf("terminal was not restored: %v", err)
+	}
+}
+
+// The program ends up with the window's last size, however many changes come
+// before and after it runs. The real terminal and signals rule out a synctest bubble.
+func TestRunSizes(t *testing.T) {
+	t.Parallel()
+
+	_, slave := openShellPTY(t)
+	window := new(resizing)
+	window.slave = slave
+
+	rapid.Check(t, func(run *rapid.T) {
+		side := rapid.Uint16Range(1, 500)
+		size := rapid.Custom(func(run *rapid.T) workload.TerminalSize {
+			return workload.TerminalSize{Rows: side.Draw(run, "rows"), Columns: side.Draw(run, "columns")}
+		})
+		changes := rapid.SliceOfN(size, 1, 5)
+		early, late := changes.Draw(run, "during the start"), changes.Draw(run, "while it runs")
+		sent := make(chan workload.TerminalSize, 64)
+		proc, _, _ := newStandIn()
+		change := func(sizes []workload.TerminalSize) {
+			for _, next := range sizes {
+				err := window.change(next)
+				if err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		proc.resize = func(got workload.TerminalSize) error {
+			sent <- got
+
+			return nil
+		}
+		proc.follow = func(*workload.TerminalSize, io.Writer) error {
+			change(early)
+
+			return nil
+		}
+		proc.wait = func() (workload.Exit, error) {
+			change(late)
+
+			var got workload.TerminalSize
+
+			for late := time.After(time.Second); got != window.newest(t); {
+				select {
+				case got = <-sent:
+				case <-late:
+					return workload.Exit{}, fmt.Errorf("%w: got %v", errSize, got)
+				}
+			}
+
+			return workload.Exit{}, nil
+		}
+
+		_, _, err := attend(t.Context(), proc, true, slave, io.Discard, io.Discard, nil)
+		for len(sent) > 0 {
+			if got := <-sent; got != window.newest(t) {
+				run.Fatalf("a size followed the last one: %v", got)
+			}
+		}
+
+		if err != nil {
+			run.Fatal(err)
+		}
+	})
 }

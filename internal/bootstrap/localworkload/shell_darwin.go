@@ -6,6 +6,7 @@ package localworkload
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -89,31 +90,17 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 		return 0, errors.Join(err)
 	}
 
-	state, err := term.MakeRaw(terminalFD)
+	var inputErr error
+
+	restore, err := console(ctx, terminalFD, proc, true, func(failed error) {
+		inputErr = failed
+		cancel(failed)
+	})
 	if err != nil {
 		// Without its terminal, the shell would stay in the workload.
 		return 0, errors.Join(err, proc.Signal(workload.Kill))
 	}
-	defer func() { err = errors.Join(err, term.Restore(terminalFD, state)) }()
-
-	input := make(chan error, 1)
-
-	go func() {
-		inputErr := copyInput(ctx, terminalFD, proc.Stdin())
-		if ctx.Err() != nil {
-			inputErr = nil
-		}
-
-		if inputErr != nil {
-			cancel(inputErr)
-		}
-
-		input <- inputErr
-	}()
-
-	var resizing sync.WaitGroup
-
-	resizing.Go(func() { followSize(ctx, terminalFD, proc) })
+	defer func() { err = errors.Join(err, restore()) }()
 
 	exit, err := proc.Wait()
 	if err != nil && ctx.Err() != nil {
@@ -121,11 +108,11 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 	}
 
 	cancel(nil)
-	resizing.Wait()
+
+	_ = restore() // It waits for the input. The deferred call reports its error.
 
 	// A write of local input can fail because the shell has just ended. Its
 	// status stands, so an input error only explains a failed wait.
-	inputErr := <-input
 	if err != nil && !errors.Is(inputErr, errLeft) {
 		err = errors.Join(err, inputErr)
 	}
@@ -133,11 +120,68 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 	return exit.Code, err
 }
 
+// console puts the terminal in raw mode, and passes its keys and window sizes to
+// proc until ctx ends. With leave, the leave keys end the input with errLeft. An
+// input that ends by itself goes to failed. The returned function ends both and
+// restores the terminal.
+func console(
+	ctx context.Context, terminalFD int, proc port.Process, leave bool, failed func(error),
+) (func() error, error) {
+	state, err := term.MakeRaw(terminalFD)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	reading, sizing := make(chan struct{}), make(chan struct{})
+
+	go func() {
+		defer close(reading)
+
+		err := copyInput(ctx, terminalFD, proc.Stdin(), leave)
+		if err != nil && ctx.Err() == nil {
+			failed(err)
+		}
+	}()
+
+	go func() {
+		defer close(sizing)
+
+		followSize(ctx, terminalFD, proc)
+	}()
+
+	return sync.OnceValue(func() error {
+		cancel()
+		<-reading // Or it could take the person's next keys.
+
+		err := term.Restore(terminalFD, state)
+		// A size can wait as long as a program that reads no input runs.
+		select {
+		case <-sizing:
+		case <-time.After(killWait):
+		}
+
+		return errors.Join(err)
+	}), nil
+}
+
 func windowSize(terminalFD int) (workload.TerminalSize, error) {
 	width, height, err := term.GetSize(terminalFD)
 
 	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
 	return workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)}, errors.Join(err)
+}
+
+// usableSize is the window's size, or nil if there's none to send. The guest would
+// end the program's input after a zero.
+func usableSize(terminalFD int) *workload.TerminalSize {
+	size, err := windowSize(terminalFD)
+	if err != nil || size.Rows == 0 || size.Columns == 0 {
+		return nil
+	}
+
+	return &size
 }
 
 // followSize sends the window's size to proc, now and after each change, until ctx
@@ -149,11 +193,9 @@ func followSize(ctx context.Context, terminalFD int, proc port.Process) {
 	signal.Notify(changed, unix.SIGWINCH)
 	defer signal.Stop(changed)
 
-	for {
-		// The guest would end the shell's input after a zero.
-		size, err := windowSize(terminalFD)
-		if err == nil && size.Rows > 0 && size.Columns > 0 {
-			_ = proc.Resize(size) // The shell also works with the old size.
+	for ctx.Err() == nil { // A change can wait beside the end of ctx.
+		if size := usableSize(terminalFD); size != nil {
+			_ = proc.Resize(*size) // The program also works with the old size.
 		}
 
 		select {
@@ -188,10 +230,13 @@ func killUnreachable(caller, shell context.Context, proc port.Process, err error
 	return err
 }
 
-// copyInput reads the terminal until ctx ends, a read or a write fails, or the
-// user presses the leave keys. It doesn't write to dest itself: a write waits for
-// a shell that takes no input, and the leave keys can come after that.
-func copyInput(ctx context.Context, terminalFD int, dest io.Writer) error {
+// errTerminalRead marks a terminal that can't be read anymore, unlike a failed write.
+var errTerminalRead = errors.New("read the terminal")
+
+// copyInput reads the terminal until ctx ends, a read or a write fails, or, with
+// leave, the user presses the leave keys. It doesn't write to dest itself: a write
+// waits for a shell that takes no input, and the leave keys can come after that.
+func copyInput(ctx context.Context, terminalFD int, dest io.Writer, leave bool) error {
 	// waitingReads is how many reads of the terminal can wait for the shell.
 	const waitingReads = 1024
 
@@ -213,14 +258,14 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer) error {
 
 		count, err := readInput(terminalFD, buffer[:])
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errTerminalRead, err)
 		}
 
 		if count == 0 {
 			continue
 		}
 
-		if keys.left(buffer[:count]) {
+		if leave && keys.left(buffer[:count]) {
 			return errLeft
 		}
 
