@@ -96,3 +96,8 @@ x-afakt-rules:
         shows: The tests of each `pytest_test` target pass in the order that `pytest-randomly` shuffles them into for that run.
       - method: inspection
         shows: A fixture puts back whatever a test changes outside itself, such as a module's variable, an environment variable, or a file.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - boundaries.yaml
+    - ../go/testing.yaml

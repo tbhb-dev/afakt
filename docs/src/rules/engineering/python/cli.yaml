@@ -76,3 +76,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A caller types a noun and then a verb after the name of the tool, as in `kb check`.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - ../language-choice.yaml
+    - ../go/cli.yaml

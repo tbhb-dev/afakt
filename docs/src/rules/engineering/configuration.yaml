@@ -260,7 +260,10 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/config:config_test
-        shows: The folders for data, state, logs, cache, and sockets follow the `XDG_*` variables, their defaults, and the variables of `systemd`, a missing runtime folder leads to one warning, and a socket path of more than 107 bytes is an error.
+        shows: The folders for data, state, logs, cache, and sockets follow the `XDG_*` variables, their defaults, and the variables of `systemd`, and the server refuses a socket path of more than 107 bytes.
+      - method: test
+        program: //internal/driver/linux/folders:folders_test
+        shows: A path of 107 bytes fits a socket and a longer one is an error, and an existing folder that others can open gets the mode `0700`.
       - method: inspection
         shows: Code that creates one of these folders gives it the mode `0700`, and contexts are in the folder of the user file.
   configuration-033:
@@ -308,7 +311,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/config:config_test
-        shows: State, the server's database, and its two sockets are in the folders from the rule, and only `AFAKT_STORAGE_ASSETS` moves the database and `link.sock`.
+        shows: State, the server's database, and its two sockets are in the folders from the rule, only `AFAKT_STORAGE_ASSETS` moves the database and `link.sock`, and neither `AFAKT_STORAGE_ASSETS` nor `storage.assets` in a file moves the folder of `server.sock`.
       - method: test
         program: //internal/bootstrap/localworkload:localworkload_test
         shows: A local workload has its data, state, logs, and cache in these folders whatever `XDG_STATE_HOME` says.
@@ -346,3 +349,5 @@ x-afakt-exceptions:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/configuration.md
+  see-also:
+    - standards.yaml
