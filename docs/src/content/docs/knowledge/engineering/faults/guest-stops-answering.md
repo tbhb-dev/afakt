@@ -29,6 +29,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/exec_test.go#TestExecNotOpened"
     shows: stand-in
+  - test: "internal/guest/hostconn/hosttest/cancel_linux_test.go#TestCancelExec"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md]
@@ -47,6 +49,8 @@ x-afakt-code:
     names: [guestMemory, memoryLimit]
   - file: internal/adapter/inbound/guestconn/exec.go
     names: [openTimeout, expire]
+  - file: internal/guest/runtime/tasks_linux.go
+    names: [Cancel]
 ---
 
 # A workload's guest stops answering
@@ -98,7 +102,7 @@ The container has a memory limit of 384 MiB less than the guest's total, about 5
 
 ## Detection
 
-A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the workload is running and doesn't answer. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers. The second line can come late, by about a quarter of the silence. None of this names memory as the reason.
+A new `exec` or `shell` prints nothing for 60 seconds. Then it says `it's running and doesn't answer, so no command was started: try again later`. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers. The second line can come late, by about a quarter of the silence. None of this names memory as the reason.
 
 A guest with the limit answers when memory runs out, and a program ends with status 137. [Another page](workload-memory-full.md) says how to recognize that.
 
@@ -110,7 +114,7 @@ A guest with the limit answers when memory runs out, and a program ends with sta
 
 The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when [the guest's connection breaks](guest-connection-breaks.md), or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. At most 64 commands can wait at once. One more fails right away and says so.
 
-If the guest pauses right after it has started a command, it has a minute to open the command's streams. After that, `exec` fails with `the connection to the guest was lost, and the command may still be running`, and nobody gets the output.
+If someone stops waiting before the guest has answered, the supervisor tells the guest to cancel the command. A guest that recovers then doesn't start it, or kills it. Once the command's first process has ended, the guest sends no more signals, and what still runs goes on. The supervisor keeps at most 16 cancels for a guest that doesn't read. It drops the oldest, and that command goes on as without a cancel. If the guest pauses right after it has started a command, it has a minute to open the command's streams. After that, `exec` fails with `the connection to the guest was lost, and the command may still be running`, and nobody gets the output.
 
 ### What to do
 
@@ -123,3 +127,5 @@ If memory was the reason, start fewer programs at once in the next workload, suc
 ### Not built yet
 
 A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. The plan is that they go on waiting, because [silence doesn't end a session](../architecture/workloads/supervision.md#unresponsive-guest). Nobody has decided whether they should say so.
+
+The guest in the VM image that afakt boots today ignores a cancel. The next image has the change.

@@ -168,4 +168,4 @@ Profile claude-code:second is ready.
 
 ## See also
 
-[afakt-llm-profile(1)](afakt-llm-profile.1.md), [afakt-server-start(1)](afakt-server-start.1.md), [afakt.toml(5)](afakt.toml.5.md)
+[afakt-llm-profile(1)](afakt-llm-profile.1.md), [afakt-server-start(1)](afakt-server-start.1.md), [afakt.toml(5)](afakt.toml.5.md), [When something fails](../../../guides/when-something-fails.md)

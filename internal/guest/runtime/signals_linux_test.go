@@ -5,6 +5,7 @@ package runtime //nolint:testpackage // Uses the made-up containerd's types.
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -342,5 +343,42 @@ func TestSignalMain(t *testing.T) {
 		}
 
 		clean(family)
+	}
+}
+
+// A cancel ends the running command of its own request, and its process group. One
+// for no request, or for another one, has no effect, not even on what has none.
+func TestCancelRequest(t *testing.T) {
+	t.Parallel()
+
+	home, starts := newHousehold(t), []string{background, apart, foreground}
+	defer home.daemon.exit(0)
+
+	canceled := home.begin(t, "a", starts, "", "true")
+	other := home.begin(t, "b", starts, "", "true")
+
+	defer clean(canceled, other)
+
+	home.tasks["a"].request = "c_1" //nolint:nilaway // The begin above put it there.
+
+	for range 10 { // It could find any of those without a request.
+		home.Cancel("")
+		home.Cancel("c_2")
+	}
+
+	got := wrong(canceled, other)
+
+	home.Cancel("c_1")
+	after(canceled, "KILL")
+
+	got += wrong(canceled, other)
+
+	// An exec that comes too late isn't even checked.
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, late := home.Exec(ended, guestv1.ExecParams{}) //nolint:exhaustruct_v5 // It's never valid.
+	if got != "" || !errors.Is(late, context.Canceled) {
+		t.Error("got", got, late)
 	}
 }
