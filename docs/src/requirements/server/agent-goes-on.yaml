@@ -17,11 +17,11 @@ x-afakt-verification:
   limit:
     method: test
     level: part
-    shows: The provider refuses an account until 10:50, after the third answer of a session. After 10:50 the session goes on by itself, with the same conversation and files.
+    shows: The provider refuses an account until 10:50, after the third answer of a session. The provider gets its next request for this account at 10:50 or later, and the session goes on by itself. Its conversation and files are the same.
   outage:
     method: test
     level: part
-    shows: The provider is away for 20 minutes, and then the session goes on by itself.
+    shows: The provider is away for 20 minutes, and then the session goes on by itself. Nothing is missing from it.
   ended-by-a-person:
     method: test
     level: part

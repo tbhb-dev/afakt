@@ -17,3 +17,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: Clients send requests by turns without a pause. After the request to stop, each gets the answer to its open request, and the server ends within 30 seconds.
+  new-request:
+    method: test
+    level: part
+    shows: After the request to stop, a new request gets status 503.
+  long-request:
+    method: test
+    level: part
+    shows: A request would take two minutes. The server ends 30 seconds after the request to stop.
