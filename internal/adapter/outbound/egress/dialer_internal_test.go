@@ -348,19 +348,17 @@ func TestDialAllowed(t *testing.T) {
 
 	target := netip.MustParseAddrPort(allowedIP + ":5432")
 	for _, test := range []struct {
-		name    string
-		dial    string
-		port    uint16
-		resolve string
-		want    []netip.AddrPort
-		err     error
+		name, dial, resolve string
+		port                uint16
+		want                []netip.AddrPort
+		err                 error
 	}{
-		{"literal", allowedIP, 5432, "", []netip.AddrPort{target}, nil},
-		{"name", "db.example", 5432, allowedIP, []netip.AddrPort{target}, nil},
-		{"public", remoteV4, 443, "", []netip.AddrPort{netip.MustParseAddrPort(remoteV4 + ":443")}, nil},
-		{"other port", allowedIP, 5433, "", nil, ErrDenied},
-		{"other addr", "10.0.0.6", 5432, "", nil, ErrDenied},
-		{"mixed", "db.example", 5432, allowedIP + " 10.0.0.6", nil, ErrDenied},
+		{"literal", allowedIP, "", 5432, []netip.AddrPort{target}, nil},
+		{"name", "db.example", allowedIP, 5432, []netip.AddrPort{target}, nil},
+		{"public", remoteV4, "", 443, []netip.AddrPort{netip.MustParseAddrPort(remoteV4 + ":443")}, nil},
+		{"other port", allowedIP, "", 5433, nil, ErrDenied},
+		{"other addr", "10.0.0.6", "", 5432, nil, ErrDenied},
+		{"mixed", "db.example", allowedIP + " 10.0.0.6", 5432, nil, ErrDenied},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

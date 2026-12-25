@@ -24,9 +24,7 @@ import (
 
 const (
 	exampleID       = "example"
-	workloadCommand = "workload"
 	createCommand   = "create"
-	runCommand      = "run"
 	localFlag       = "--local"
 	guestCompletion = "__complete"
 )
@@ -145,12 +143,12 @@ func TestWorkloadProfileOutput(t *testing.T) {
 			return out.String()
 		}
 
-		cmd, plainFlag, jsonFlag := workloadCommand, "--plain", "--json"
+		const command, plainFlag, jsonFlag = "workload", "--plain", "--json"
 
-		envelope := readProfileOutput(trial, run(cmd, "list", localFlag, jsonFlag))
-		checkProfileTable(trial, local.listed, run(cmd, "list", localFlag, plainFlag), escaped)
+		envelope := readProfileOutput(trial, run(command, "list", localFlag, jsonFlag))
+		checkProfileTable(trial, local.listed, run(command, "list", localFlag, plainFlag), escaped)
 
-		quiet := run(workloadCommand, "list", localFlag, "-q")
+		quiet := run(command, "list", localFlag, "-q")
 		if quiet != local.listed[0].ID+"\n"+local.listed[1].ID+"\n" ||
 			len(envelope.Workloads) != len(local.listed) {
 			trial.Fatalf("quiet %q, list JSON %v", quiet, envelope)
@@ -159,10 +157,10 @@ func TestWorkloadProfileOutput(t *testing.T) {
 		for index, item := range local.listed {
 			checkProfileJSON(trial, envelope.Workloads[index], item)
 
-			plain := run(workloadCommand, "view", localFlag, plainFlag, item.ID)
+			plain := run(command, "view", localFlag, plainFlag, item.ID)
 			detail := readProfileOutput(
 				trial,
-				run(workloadCommand, "view", localFlag, jsonFlag, item.ID),
+				run(command, "view", localFlag, jsonFlag, item.ID),
 			).Workload
 			checkProfileDetail(trial, item, plain, escaped, detail)
 		}
@@ -319,7 +317,7 @@ func TestLocalWorkloads(t *testing.T) {
 			diagnostic: "diagnostic\n",
 		},
 		{
-			args:       []string{runCommand, "--rm", localFlag, "--", "pwd"},
+			args:       []string{"run", "--rm", localFlag, "--", "pwd"},
 			command:    []string{"pwd"},
 			id:         exampleID,
 			output:     "",
@@ -381,7 +379,7 @@ func TestCreateCommand(t *testing.T) {
 			code:       1,
 		},
 		{
-			args:       []string{runCommand, localFlag},
+			args:       []string{"run", localFlag},
 			command:    nil,
 			id:         "",
 			output:     "",
@@ -435,7 +433,7 @@ func (test localWorkloadCase) check(t *testing.T) {
 
 	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
 
-	args := append([]string{workloadCommand}, test.args...)
+	args := append([]string{"workload"}, test.args...)
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	if code != test.code || local.id != test.id {
@@ -462,40 +460,20 @@ func (test localWorkloadCase) check(t *testing.T) {
 func TestAllowPrivateCommand(t *testing.T) {
 	t.Parallel()
 
-	first := netip.MustParseAddrPort("10.0.0.5:5432")
-	second := netip.MustParseAddrPort("192.168.1.10:6379")
-	flag := "--allow-private"
+	first, second := "10.0.0.5:5432", "192.168.1.10:6379"
+	both := []netip.AddrPort{netip.MustParseAddrPort(first), netip.MustParseAddrPort(second)}
+	prefix, allow := "workload create --local ", "--allow-private "
 
 	for _, test := range []struct {
-		args []string
+		args string
 		want []netip.AddrPort
 		code int
 	}{
-		{
-			args: []string{createCommand, localFlag, flag, first.String(), flag, second.String()},
-			want: []netip.AddrPort{first, second},
-			code: 0,
-		},
-		{
-			args: []string{createCommand, localFlag, "--repo", ".", flag, first.String()},
-			want: []netip.AddrPort{first},
-			code: 0,
-		},
-		{
-			args: []string{createCommand, localFlag, flag, "93.184.216.34:443"},
-			want: nil,
-			code: 1,
-		},
-		{
-			args: []string{runCommand, localFlag, flag, first.String(), flag, second.String(), "--", "id"},
-			want: []netip.AddrPort{first, second},
-			code: 0,
-		},
-		{
-			args: []string{runCommand, localFlag, flag, "10.0.0.5:0", "--", "id"},
-			want: nil,
-			code: 125,
-		},
+		{prefix + allow + first + " " + allow + second, both, 0},
+		{prefix + "--repo . " + allow + first, both[:1], 0},
+		{prefix + allow + "93.184.216.34:443", nil, 1},
+		{"workload run --local " + allow + first + " " + allow + second + " -- id", both, 0},
+		{"workload run --local " + allow + "10.0.0.5:0 -- id", nil, 125},
 	} {
 		var (
 			local          localWorkloads
@@ -504,12 +482,10 @@ func TestAllowPrivateCommand(t *testing.T) {
 		)
 
 		deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
-
-		args := append([]string{workloadCommand}, test.args...)
-		code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+		code := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(test.args))
 
 		if code != test.code || !slices.Equal(local.allowPrivate, test.want) {
-			t.Errorf("%v: status %d, got %v, want %v, stderr %q",
+			t.Errorf("%s: status %d, got %v, want %v, stderr %q",
 				test.args, code, local.allowPrivate, test.want, stderr.String())
 		}
 	}
@@ -524,7 +500,7 @@ func TestShellHelp(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
-	args := []string{workloadCommand, "shell", help}
+	args := []string{"workload", "shell", help}
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
