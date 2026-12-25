@@ -225,6 +225,11 @@ try {
     assert.equal(await search.inputValue(), pasted)
     assert.equal((await listed())[0], first)
   }
+  // The link to the page itself starts again with the whole list.
+  const [link] = await page.locator(`a[href="${new URL(list).pathname}"]:visible`).all()
+  await Promise.all([page.waitForEvent("load"), link.click()])
+  assert.equal(await search.inputValue(), "")
+  assert.deepEqual(await listed(), built.map(({ path }) => path))
   await page.goto(`${list}?${new URLSearchParams({ q: pasted, system: "server" })}`)
   await page.waitForURL(`${list}?system=server`)
   assert.equal(await search.inputValue(), pasted)

@@ -125,6 +125,10 @@ const options = ({ name, text }: Props["groups"][number]) =>
 
     const start = read(location.search, names)
     text.value = history.state?.q ?? start.q
+    // A link to this same address starts again, but the browser would keep the state.
+    document.addEventListener("click", ({ target }) => {
+      if (target instanceof Element && target.closest("a")?.href === location.href) history.replaceState(null, "")
+    })
     for (const box of boxes) box.checked = start.chosen[box.name]!.includes(box.value)
     // Wait for a pause in typing, so that a screen reader announces a search once.
     let timer: number | undefined
