@@ -56,7 +56,7 @@ type server struct {
 }
 
 // start serves the route to the user uid.
-func start(t *testing.T, network string, uid int, creator httpapi.SecretCreator) *server {
+func start(t *testing.T, network string, uid int, creator fakeCreator) *server {
 	t.Helper()
 
 	return serve(t, network, func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
@@ -336,7 +336,9 @@ func TestPackagesSkipCheck(t *testing.T) {
 	t.Parallel()
 
 	// A nil backend makes any attempt to reach the store fail.
-	srv := start(t, "unix", os.Geteuid(), secrets.NewCreator(nil, nil, nil))
+	srv := serve(t, "unix", func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
+		return httpapi.RegisterNewSecret(ctx, mux, log, secrets.NewCreator(nil, nil, nil), "project", os.Geteuid())
+	})
 	token := "ghp_" + strings.Repeat("X", 36)
 	prefix := `{"name":"images","type":"github-packages-token","skip_check":true`
 
