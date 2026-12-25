@@ -12,6 +12,8 @@ x-afakt-ears:
 x-afakt-reason: The person can then stop looking for a mistake of their own.
 x-afakt-relations:
   derived-from:
+    - "../../../constraints/landlock-versions.yaml"
+    - "../../../constraints/ubuntu-user-namespaces.yaml"
     - "../../../needs/easy-to-run.yaml"
 x-afakt-verification:
   names-the-part:
@@ -22,3 +24,15 @@ x-afakt-verification:
     method: test
     level: whole
     shows: On the same computer, `create`, `exec`, and `delete` work through a server on another one.
+  older-kernel:
+    method: test
+    level: part
+    platforms:
+      - Linux
+    shows: With Linux 6.18, `create` fails and says that it needs Linux 7.0. It doesn't start a workload with less protection.
+  blocked-sandbox:
+    method: test
+    level: part
+    platforms:
+      - Linux
+    shows: On Ubuntu 24.04 with Linux 7.0, `create` fails and says that Ubuntu blocks the sandbox.

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01map5ckk0etx96nm9wz0ff50g
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the worker stops, crashes, or starts again
+  system: worker
+  shall: keep its workloads running
+x-afakt-reason: An update of the worker would otherwise end hours of work.
+x-afakt-relations:
+  derived-from:
+    - "../../constraints/systemd-stop-ends-children.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  restart:
+    method: test
+    level: whole
+    shows: A build runs in a workload while the worker stops and starts again. The build finishes, and none of its output is missing.
+  crash:
+    method: test
+    level: whole
+    shows: Something ends the worker with `KILL` during a build. After the worker's next start, the build still runs, and `exec` works in the workload.

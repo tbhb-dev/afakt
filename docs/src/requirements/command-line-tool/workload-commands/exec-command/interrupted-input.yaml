@@ -8,7 +8,7 @@ x-afakt-ears:
   when: a person interrupts `exec` with Ctrl-C, or ends it with a `SIGTERM`, while its input is still open
   system: exec command
   shall: pass the signal to the command without an end of the input
-x-afakt-reason: A command that sees the end of its input first can finish its work with half a file before it gets the interrupt.
+x-afakt-reason: A command can catch the interrupt and read on. An end of the input, before the interrupt or after it, would tell the command that half a file is the whole one.
 x-afakt-relations:
   derived-from:
     - "../../../../needs/trust-finished-work.yaml"
@@ -21,8 +21,8 @@ x-afakt-verification:
   writer-ends:
     method: test
     level: whole
-    shows: The writer of the pipe sends more data right after Ctrl-C, and ends one second later. The command records its signals and its input, and goes on after the interrupt. Its record has the interrupt within half a second, nothing that the writer sent after Ctrl-C, and no end of the input. `exec` ends the command 3 seconds after Ctrl-C.
+    shows: The writer of the pipe sends more data right after Ctrl-C, and ends one second later. The command records its signals and its input, and goes on after the interrupt. Its record has the data from before Ctrl-C, the interrupt within half a second, nothing that the writer sent after Ctrl-C, and no end of the input. `exec` ends the command 3 seconds after Ctrl-C.
   terminate:
     method: test
     level: whole
-    shows: The check `writer-ends` passes with a `SIGTERM` to `exec` in place of Ctrl-C too. The record then has the `SIGTERM`.
+    shows: The check `writer-ends` passes with a `SIGTERM` to `exec` in place of Ctrl-C too. The record then has the `SIGTERM`, and no `SIGINT`.

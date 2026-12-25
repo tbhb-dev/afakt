@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01map5ckk4e5vr6h86maqdzkr2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the supervisor ends before its workload
+  system: supervisor
+  shall: end each process of the virtual machine within one second
+x-afakt-reason: Nobody can reach or stop such a virtual machine, and it keeps its memory.
+x-afakt-relations:
+  derived-from:
+    - "../../constraints/linux-parent-end-signal.yaml"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  killed:
+    method: test
+    level: whole
+    shows: Something ends the supervisor with `KILL`, once during the start of the workload and once while a command runs. One second later, no process of the virtual machine is left, with a worker and with `--local`.
+  only-a-crash:
+    method: test
+    level: whole
+    shows: The supervisor starts and ends 1,000 threads, and the virtual machine still runs.

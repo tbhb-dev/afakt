@@ -5,12 +5,13 @@ tags:
 x-afakt-id: 01mafx7s8mes1r9cnjxt6hkbsb
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: the computer runs macOS
+  where: the computer runs macOS or Linux
   system: supervisor
   shall: create the control socket at a path of 103 bytes or fewer
 x-afakt-reason: The commands talk to a workload through this socket, so without it nobody can use the workload.
 x-afakt-relations:
   derived-from:
+    - "../../constraints/linux-socket-path.yaml"
     - "../../constraints/macos-unix-socket-path.yaml"
 x-afakt-verification:
   long-account-name:
