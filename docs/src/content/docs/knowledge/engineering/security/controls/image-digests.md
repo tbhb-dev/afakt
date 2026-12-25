@@ -6,7 +6,7 @@ sidebar:
 description: "afakt checks each image against a digest before every boot."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsmepnb18m6ytn926ab
 x-afakt-label: C10
 x-afakt-tested: partial
@@ -64,7 +64,7 @@ It checks each cached part again on every use, and fetches a damaged one again. 
 
 - The digest of the container image comes from the same registry as the image. It doesn't show who published the image.
 - A file named `digest` in the folder where `afakt` keeps its disks turns these checks off. Tests that prepare their own images use it.
-- CI signs the images, and `afakt` doesn't check the signature.
+- CI signs the images. `create` and `run` don't check the signature. Only the server does, when it downloads the private image ([C15](private-image-signature.md)).
 - The guest mounts a disk that the Mac made from the container image and kept in the cache. A later workload with the same layers uses that file without another check of it or of the layers.
 - The tests use a registry inside the test. `TestImageWrongDigest` also sends a wrong manifest for a container image, and no test sends a wrong VM manifest.
 
