@@ -29,14 +29,16 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 // The limits keep a stuck run inside Bazel's five minutes, with the console.
 const (
 	fetchLimit = 90 * time.Second
-	vmLimit    = 45 * time.Second // One VM, from its start to its end.
+	vmLimit    = 30 * time.Second // One VM, from its start to its end.
 	endLimit   = 10 * time.Second
 
 	memory      = 1 << 30
@@ -64,8 +66,7 @@ var pinned embed.FS
 // guestImages is a folder with the kernel, initrd and base of the VM, and the
 // workload's image as a disk.
 type guestImages struct {
-	dir, image string
-	//exhaustruct:optional
+	dir  string
 	disk imagedisk.Image
 }
 
@@ -104,35 +105,42 @@ func fetch(t *testing.T) guestImages {
 		}
 	}
 
-	got := guestImages{dir: testDir(t), image: ""}
-	layout := filepath.Join(got.dir, "oci")
+	dir := testDir(t)
 
 	var fetcher vmimage.Fetcher
 
-	fetcher.Cache = filepath.Join(got.dir, "cache")
+	fetcher.Cache = filepath.Join(dir, "cache")
 
 	ctx, cancel := context.WithTimeout(t.Context(), fetchLimit)
 	defer cancel()
 
-	guestFiles(ctx, t, fetcher, got.dir)
+	guestFiles(ctx, t, fetcher, dir)
 
-	digest, err := fetcher.Image(ctx, alpine, "amd64", layout)
+	_, err = fetcher.Image(ctx, alpine, "amd64", filepath.Join(dir, "oci"))
 	if err != nil {
 		fetchFailed(t, alpine, alpinePin, err)
 	}
 
-	got.image = "alpine@" + digest
+	return fetched(t, dir)
+}
 
-	cache, err := imagedisk.Open(filepath.Join(got.dir, "images"))
+// fetched describes the images that fetch put into dir. It makes the disk of the
+// workload's image from its layout, unless dir has it.
+func fetched(t *testing.T, dir string) guestImages {
+	t.Helper()
+
+	var disk imagedisk.Image
+
+	cache, err := imagedisk.Open(filepath.Join(dir, "images"))
 	if err == nil {
-		got.disk, err = cache.Image(ctx, layout, "amd64", "")
+		disk, err = cache.Image(t.Context(), filepath.Join(dir, "oci"), "amd64", "")
 	}
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return got
+	return guestImages{dir: dir, disk: disk}
 }
 
 // guestFiles puts the VM's kernel, initrd and base into dir: those of the
@@ -221,11 +229,15 @@ func sparse(t *testing.T, path string, size int64) {
 	}
 }
 
-// machine names the guest's files and makes fresh disks in dir.
-func machine(t *testing.T, images guestImages, dir string) workload.Machine {
+// machine names the guest's files, and makes fresh disks in dir and an initrd
+// that has the certificates of this boot. The driver links to all of them, so dir
+// is on their file system.
+func machine(
+	t *testing.T, images guestImages, dir string,
+) (workload.Machine, supervisor.Config) {
 	t.Helper()
 
-	base := filepath.Join(images.dir, "base")
+	base, signed := filepath.Join(images.dir, "base"), filepath.Join(dir, "initrd.signed")
 	scratch, work := filepath.Join(dir, "scratch"), filepath.Join(dir, "workspace")
 	sparse(t, scratch, scratchSize)
 	sparse(t, work, workSize)
@@ -243,23 +255,38 @@ func machine(t *testing.T, images guestImages, dir string) workload.Machine {
 		panic(fmt.Sprint("measure the base disk: ", err))
 	}
 
-	disks := []workload.Disk{
-		{Name: "base", Path: base, ReadOnly: true},
-		{Name: "scratch", Path: scratch, ReadOnly: false},
-		{Name: "work", Path: work, ReadOnly: false},
+	host, credentials, err := guestconn.New()
+	if err == nil {
+		err = credentials.WriteInitrd(filepath.Join(images.dir, "initrd"), signed)
 	}
-	// The process that the last case kills boots without it: it runs no command.
-	if images.disk.Disk != "" {
-		disks = append(disks, workload.Disk{Name: "image", Path: images.disk.Disk, ReadOnly: true})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:exhaustruct_v5 // The container has no main process to wait for.
+	config := supervisor.Config{
+		Host: host, Create: images.disk.Container(nil), Exited: func(int) {},
+		SignedIn: func() {
+			err := guestconn.DiscardInitrd(signed)
+			if err != nil {
+				t.Error(err)
+			}
+		},
 	}
 
 	return workload.Machine{
-		Kernel: filepath.Join(images.dir, "kernel"), Initrd: filepath.Join(images.dir, "initrd"),
+		Kernel: filepath.Join(images.dir, "kernel"), Initrd: signed,
 		CommandLine: fmt.Sprintf("panic=1 afakt.base=%d afakt.scratch=%d afakt.work=%d",
 			info.Size(), scratchSize, workSize),
 		VCPUs: 2, MemoryBytes: memory, GuestPort: guestPort,
-		Disks: disks,
-	}
+		Disks: []workload.Disk{
+			{Name: "base", Path: base, ReadOnly: true},
+			{Name: "scratch", Path: scratch, ReadOnly: false},
+			{Name: "work", Path: work, ReadOnly: false},
+			{Name: "image", Path: images.disk.Disk, ReadOnly: true},
+		},
+	}, config
 }
 
 // testDir has a short path, because Unix socket paths are limited.
@@ -314,19 +341,18 @@ func destroy(running port.VM) error {
 	return nil
 }
 
-// boot starts a VM in dir and returns once its guest has answered. A test that
-// fails prints the guest's console. A VM that lasts too long is destroyed,
-// which fails whatever still waits for the guest.
+// boot starts a VM in dir. A test that fails prints the guest's console. A VM that
+// lasts too long is destroyed, which fails whatever still waits for the guest.
 //
 //nolint:ireturn // The driver returns the VM port.
-func boot(t *testing.T, images guestImages, dir string) (port.VM, guest) {
+func boot(t *testing.T, spec workload.Machine, dir string) port.VM {
 	t.Helper()
 
 	driver := cloudhypervisor.New(
 		input(t, "AFAKT_CLOUD_HYPERVISOR"), input(t, "AFAKT_LAUNCHER"), dir,
 	)
 
-	running, err := driver.Start(t.Context(), machine(t, images, dir))
+	running, err := driver.Start(t.Context(), spec)
 	if err != nil || running == nil {
 		logConsole(t, dir)
 		// A panic, because nilaway doesn't know that t.Fatal ends the test.
@@ -350,7 +376,24 @@ func boot(t *testing.T, images guestImages, dir string) (port.VM, guest) {
 		}
 	})
 
-	return running, connect(t, running.Guest(), images)
+	return running
+}
+
+// start boots a VM in dir, signs its guest in, and has it make the container.
+//
+//nolint:ireturn // The driver returns the VM port.
+func start(t *testing.T, images guestImages, dir string) (port.VM, guest) {
+	t.Helper()
+
+	spec, config := machine(t, images, dir)
+	running := boot(t, spec, dir)
+
+	connected, err := connect(t, running.Guest(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return running, connected
 }
 
 // processes lists the running descendants of pid.
@@ -437,36 +480,81 @@ func runAndShutdown(t *testing.T, images guestImages) {
 
 	dir := testDir(t)
 	began := time.Now()
-	running, connected := boot(t, images, dir)
+	running, connected := start(t, images, dir)
 
-	t.Logf("start to the guest's first answer: %v", time.Since(began))
-	began = time.Now()
+	t.Logf("start to the guest's container: %v", time.Since(began))
 
-	output := connected.run(t, "sh", "-c", "id -u && uname -r")
+	// The key is gone under both names: the test's own, and the driver's link.
+	_, err := os.Lstat(filepath.Join(dir, "initrd.signed"))
 
-	account, release, _ := strings.Cut(output, "\n")
-	if account != "1000" || !strings.HasSuffix(release, "-afakt-virtio-amd64") {
-		t.Fatalf("id -u && uname -r = %q", output)
+	link, linkErr := os.Stat(filepath.Join(dir, "ro", "initrd"))
+	if !errors.Is(err, fs.ErrNotExist) || linkErr != nil || link.Size() != 0 {
+		t.Errorf("the initrd after the sign-in: %v, its link: %+v, %v", err, link, linkErr)
 	}
 
-	t.Logf("image and command: %v, user %s, guest kernel %s", time.Since(began), account, release)
+	began = time.Now()
+	output, code := connected.run(t, "abc", "sh", "-c", "id -u; uname -r; cat; exit 7")
+
+	lines := strings.Split(output, "\n")
+	if code != 7 || len(lines) != 3 || lines[0] != "1000" ||
+		!strings.HasSuffix(lines[1], "-afakt-virtio-amd64") || lines[2] != "abc" {
+		t.Fatalf("the command ended with %d and printed %q", code, output)
+	}
+
+	t.Logf("command: %v, user %s, guest kernel %s", time.Since(began), lines[0], lines[1])
 	began = time.Now()
 
-	err := connected.shutdown()
+	err = connected.Save(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	exit(t, running, workload.VMStopped)
-	t.Logf("shutdown to the VM's end: %v", time.Since(began))
+	t.Logf("save to the VM's end: %v", time.Since(began))
 	noSockets(t, dir)
+}
+
+// The guest has the certificates of another boot.
+func wrongCertificate(t *testing.T, images guestImages) {
+	t.Helper()
+
+	dir := testDir(t)
+	spec, config := machine(t, images, dir)
+
+	host, _, err := guestconn.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config.Host = host
+	config.SignedIn = func() { t.Error("the guest signed in") }
+	began := time.Now()
+
+	_, err = connect(t, boot(t, spec, dir).Guest(), config)
+	if err == nil || !strings.Contains(err.Error(), "refused each other's certificates") {
+		t.Errorf("start with another boot's certificate: %v", err)
+	}
+
+	t.Logf("start to the refusal: %v", time.Since(began))
+}
+
+// The guest powers itself off once its session is over.
+func closeSession(t *testing.T, images guestImages) {
+	t.Helper()
+
+	running, connected := start(t, images, testDir(t))
+	began := time.Now()
+
+	connected.Close()
+	exit(t, running, workload.VMStopped)
+	t.Logf("close to the VM's end: %v", time.Since(began))
 }
 
 func destroyRunning(t *testing.T, images guestImages) {
 	t.Helper()
 
 	dir := testDir(t)
-	running, _ := boot(t, images, dir)
+	running, _ := start(t, images, dir)
 	held := hold(t, os.Getpid())
 	began := time.Now()
 
@@ -491,7 +579,7 @@ func TestStarter(t *testing.T) {
 		return
 	}
 
-	boot(t, guestImages{dir: os.Getenv(starterImages), image: ""}, dir)
+	start(t, fetched(t, os.Getenv(starterImages)), dir)
 
 	_, err := fmt.Println("ready") // The parent reads it.
 	if err != nil {
@@ -564,6 +652,8 @@ func TestBoot(t *testing.T) {
 		run  func(*testing.T, guestImages)
 	}{
 		{"run and shut down", runAndShutdown},
+		{"another boot's certificate", wrongCertificate},
+		{"close", closeSession},
 		{"destroy", destroyRunning},
 		{"starter killed", killStarter},
 	} {

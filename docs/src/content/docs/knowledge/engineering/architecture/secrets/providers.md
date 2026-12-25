@@ -107,6 +107,7 @@ type SecretPreparer interface {
 **A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--no-browser` or `--stdin` (proposed). No server opens a browser, and nothing in afakt reads the output of `claude setup-token`. The [check](#checks) of the pasted token still runs in the server.
 
 - **Tested with a real account:** on a server without a browser, the command failed twice with a pasted code. The reason may be the test's helper, which had changed the address that the browser returns to. On a computer with a browser it worked, and the person pasted the printed token at a hidden prompt.
+- **The prompt of `afakt llm profile create` removes spaces and line breaks, and the server doesn't.** A terminal wraps a long token, so a paste at the prompt often has them, and Claude then checks the result. The API can skip that check. Without the line break, a token with the word `Store` on the next line looks like a whole token, and the server would save it.
 
 ## Checks
 

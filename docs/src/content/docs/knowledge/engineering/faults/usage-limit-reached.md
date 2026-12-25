@@ -59,7 +59,7 @@ The LLM gateway passes the provider's answer on, with the fields that say when t
 
 ### What to do
 
-Wait until the limit starts over. Then start each agent again. `claude --continue` goes on with the last conversation in the same folder. Run fewer agents at once after that.
+Wait until the limit starts over. Then start each agent again. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish. Run fewer agents at once after that.
 
 If you can't explain the usage, or don't want to pay for more, [stop all model use](../../../manual/guides/workloads/stop-model-use.md).
 

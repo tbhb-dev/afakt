@@ -31,7 +31,9 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
     `macos_only` or `windows_only` holds the sources of such rules on every
     platform. A rule tagged `no-go-lint` stays out, whatever its restriction,
     and its sources are in the output group `unlinted`. No other restriction is
-    supported.
+    supported. The output group `go_srcs` holds the Go files that any of these
+    rules lists, the restricted and the tagged ones included, on every platform.
+    Generated files aren't in it.
 
     Directories that hold no source (VCS metadata, virtualenvs, caches) are
     best kept out of every package with `ignore_directories` in REPO.bazel;

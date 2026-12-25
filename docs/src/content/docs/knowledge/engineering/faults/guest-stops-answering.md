@@ -11,8 +11,8 @@ x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
-x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 12
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestPausedGuest"
@@ -53,9 +53,9 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Real guest, Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real guest, Stand in |
 
-A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md).
+A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md). A workload that runs out of memory can end up here too. If the kernel ends a program and the guest still answers, that's [a page of its own](workload-memory-full.md).
 
 ## Effect
 
@@ -67,7 +67,7 @@ Commands that already run wait, and new ones fail after 60 seconds. When a pause
 - **A bug in the guest's kernel** can hang it until the next boot.
 - **A Mac that's short of memory** could pause it for a while.
 
-Agents run large builds and tests, so probability is 3, a guess that one runs out of memory from time to time. It stays at 3 until afakt boots a VM image with the limit. Nobody has measured the other two causes.
+Agents run large builds and tests, so they run out of memory from time to time. The VM image that afakt boots has the limit. With it, the guest answered in each test, even if late. Probability is 2, a guess, because nobody has measured the other two causes.
 
 Tests at `34fcbfc18`, without the limit, reproduced the first cause with real workloads on a Mac. A second test at `857270600`, which has the limit of 60 seconds, repeated the last row:
 
@@ -114,12 +114,10 @@ If the guest pauses right after it has started a command, it has a minute to ope
 
 Try again later. Ctrl-C ends an `exec` or a `shell` that's still waiting. An open `shell` passes it on to the workload, so close that terminal window instead.
 
-A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path.
+A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path. The files are in the disk image `work`, which [macOS can't open by itself](main-process-ends-first.md#what-to-do). If the workload still runs while you copy it, the copy is like a disk after a power cut. Files that a program was writing can be incomplete, and the newest ones can be missing.
 
-If memory was the reason, start fewer programs at once in the next workload, such as with `make -j4`.
+If memory was the reason, start fewer programs at once in the next workload, such as with `make -j2`.
 
 ### Not built yet
 
-A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. Nobody has decided what it should do.
-
-The VM image that afakt boots today is from before the limit. The next one has it.
+A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. The plan is that they go on waiting, because [silence doesn't end a session](../architecture/workloads/supervision.md#unresponsive-guest). Nobody has decided whether they should say so.
