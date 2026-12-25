@@ -32,7 +32,7 @@ afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] -
 
 ## Description
 
-Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. The command starts once `run` is ready to pass on what it prints. Standard output stays apart from standard error.
+Creates a workload with `COMMAND` as its main process, as `create` does. If the image has an `ENTRYPOINT`, `COMMAND` goes behind it, as its arguments. Then it waits for the command to end. The command starts once `run` is ready to pass on what it prints. Standard output stays apart from standard error.
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
@@ -72,7 +72,7 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
+: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
 
 ## Options
 
@@ -144,6 +144,12 @@ Run a command in Debian:
 
 ```sh
 afakt workload run --local --rm --image debian:stable -- apt --version
+```
+
+Run an image with an entry point. Here, the entry point of `alpine/curl` runs `curl --version`:
+
+```sh
+afakt workload run --local --rm --image alpine/curl -- --version
 ```
 
 Keep the workload for ten minutes after the work is done, so that you can still read its files with `exec` from another terminal:

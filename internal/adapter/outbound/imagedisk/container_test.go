@@ -32,6 +32,11 @@ func TestContainer(t *testing.T) {
 	sum := "sha256:" + strings.Repeat("a", 64)
 	env := []string{"A=b"}
 
+	const bare = `{
+		"args": ["sh"], "digest": "SUM", "disk": "image", "hold": false, "name": "main",
+		"security": {"exec": {"landlock": "none"}, "main": {"landlock": "none"}},
+		"stdin": false, "tty": false, "user": "1000:1000", "working_dir": "%s"}`
+
 	for name, test := range map[string]struct {
 		env     []string
 		dir     string
@@ -43,10 +48,9 @@ func TestContainer(t *testing.T) {
 			"image_env": ["A=b"], "name": "main",
 			"security": {"exec": {"landlock": "none"}, "main": {"landlock": "none"}},
 			"stdin": false, "tty": false, "user": "1000:1000", "working_dir": "/src"}`},
-		"no folder, no variables": {nil, "", []string{"sh"}, `{
-			"args": ["sh"], "digest": "SUM", "disk": "image", "hold": false, "name": "main",
-			"security": {"exec": {"landlock": "none"}, "main": {"landlock": "none"}},
-			"stdin": false, "tty": false, "user": "1000:1000", "working_dir": "/"}`},
+		"no folder, no variables": {nil, "", []string{"sh"}, fmt.Sprintf(bare, "/workspace")},
+		"the root folder":         {nil, "/", []string{"sh"}, fmt.Sprintf(bare, "/workspace")},
+		"another root folder":     {nil, "//a/..", []string{"sh"}, fmt.Sprintf(bare, "/workspace")},
 		"no command": {env, "/src", nil, `{
 			"digest": "SUM", "disk": "image", "hold": true, "image_env": ["A=b"],
 			"name": "main", "security": {"exec": {"landlock": "none"}},
@@ -80,7 +84,7 @@ func TestContainer(t *testing.T) {
 
 // A command that the guest would refuse never gets to a boot, also if only the
 // image's settings make its request too large.
-func TestCheckCommand(t *testing.T) {
+func TestCheckCreate(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -93,21 +97,28 @@ func TestCheckCommand(t *testing.T) {
 	for name, test := range map[string]struct {
 		command []string
 		env     int // The bytes of the image's variables.
+		entry   int // The bytes of its entry point.
 		want    string
 	}{
-		"a dash":     {[]string{"-x"}, 0, good},
-		"4096 words": {slices.Repeat(word(1), 4096), 0, good},
-		"room":       {word(room), 0, good},
-		"no room":    {word(room), 100, "size limit"},
-		"zero":       {[]string{secret + "\x00"}, 0, "a NUL in"},
-		"not UTF-8":  {[]string{secret + "\xff"}, 0, "UTF-8"},
+		"a dash":              {[]string{"-x"}, 0, 0, good},
+		"4096 words":          {slices.Repeat(word(1), 4096), 0, 0, good},
+		"room":                {word(room), 0, 0, good},
+		"no room":             {word(room), 100, 0, "size limit"},
+		"no room after entry": {[]string{secret + word(room - len(secret))[0]}, 0, 500, "size limit"},
+		"zero":                {[]string{secret + "\x00"}, 0, 0, "a NUL in"},
+		"not UTF-8":           {[]string{secret + "\xff"}, 0, 0, "UTF-8"},
 	} {
 		var image imagedisk.Image
 
 		image.Digest = "sha256:" + strings.Repeat("a", 64)
 		image.Env = []string{"A=" + strings.Repeat("b", test.env)}
 
-		text := fmt.Sprint(image.CheckCommand(test.command))
+		if test.entry > 0 {
+			image.Entrypoint = word(test.entry)
+		}
+
+		create := image.Container(image.Command(test.command))
+		text := fmt.Sprint(imagedisk.CheckCreate(create))
 		if !strings.Contains(text, test.want) || strings.Contains(text, secret) {
 			t.Errorf("%s: %s", name, text)
 		}
@@ -183,5 +194,27 @@ func TestImageDigest(t *testing.T) {
 	got, err := open(t, t.TempDir()).Image(t.Context(), string(source), "amd64", outer.Digest)
 	if err != nil || got.Digest != want.Digest.String() {
 		t.Errorf("%q, want %q: %v", got.Digest, want.Digest, err)
+	}
+}
+
+// Docker resets an entry point with [""], so that counts as none.
+func TestImageWithoutEntrypoint(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct{ entry, want []string }{
+		"reset":          {[]string{""}, []string{"v"}},
+		"one":            {[]string{"/e"}, []string{"/e", "v"}},
+		"an empty word":  {[]string{"/e", ""}, []string{"/e", "", "v"}},
+		"two empty ones": {[]string{"/e", "", ""}, []string{"/e", "", "", "v"}},
+	} {
+		source := layout(t.TempDir())
+		source.index(t, source.image(t, "amd64", func(c *config, _ *manifest) {
+			c.Config.Entrypoint, c.Config.Cmd = test.entry, []string{"v"}
+		}, "a"))
+
+		image, err := open(t, t.TempDir()).Image(t.Context(), string(source), "amd64", "")
+		if err != nil || !slices.Equal(image.Command(nil), test.want) {
+			t.Errorf("%s: %q, %v", name, image.Command(nil), err)
+		}
 	}
 }

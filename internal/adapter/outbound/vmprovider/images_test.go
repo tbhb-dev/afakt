@@ -707,8 +707,17 @@ func TestCheckImageConfig(t *testing.T) {
 		{nil, []string{"bash"}, "", ""},
 		{nil, nil, "1000", ""},
 		{nil, nil, "1000:1000", ""},
-		{[]string{"/app"}, nil, "", "ENTRYPOINT"},
+		{[]string{"/app"}, nil, "", ""},
+		{[]string{"/app", "-v"}, []string{"x"}, "1000", ""},
+		{nil, nil, "root", ""},
+		{nil, nil, "0", ""},
+		{nil, nil, "root:root", ""},
+		{nil, nil, "0:0", ""},
 		{nil, nil, "65532", "USER"},
+		{nil, nil, "node", "USER"},
+		{[]string{"/app"}, nil, "1000:0", "USER"},
+		{nil, nil, "0:1000", "USER"},
+		{nil, nil, "root:0", "USER"},
 	} {
 		var img imagedisk.Image
 
