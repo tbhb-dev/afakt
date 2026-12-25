@@ -1,0 +1,3 @@
+go test fuzz v1
+string(`"llm_profile_01kc000000e008000000000001:9223372036854775807"`)
+string(`[{"op":"replace","path":"/secret_id","value":"01kc000000e008000000000001"}]`)

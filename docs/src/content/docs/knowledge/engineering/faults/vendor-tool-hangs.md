@@ -1,0 +1,80 @@
+---
+type: Fault
+title: A vendor's program hangs
+description: The vendor's program doesn't end, during the check of a new secret or in the person's terminal.
+x-afakt-id: 01mamwtq4sfejagyw3t637vmmw
+x-afakt-fault-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T00:39:00Z"
+x-afakt-fault-step: create-secret
+x-afakt-fault-leads-to: cannot-start
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/adapter/outbound/secretprovider/claudecode/check_test.go#TestCheckEnds"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vendortool/tool_test.go#TestOutputEndsChildren"
+    shows: stand-in
+  - test: "internal/app/secrets/secrets_test.go#TestCheckTimeLimit"
+    shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/run_test.go#TestRunCancellation"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/server.yaml]
+  can-cause: [terminal-left-changed.md]
+x-afakt-code:
+  - file: internal/app/secrets/secrets.go
+    names: [Check, Prepare, checkLimit, guarded]
+  - file: internal/adapter/outbound/vendortool/tool.go
+    names: [Output]
+  - file: internal/adapter/outbound/terminaltool/run.go
+    names: [Run, terminationGrace]
+---
+
+# A vendor's program hangs
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+
+afakt runs `claude` to check a new token. It can wait for a network that never answers, or stop reacting for a reason of its own. The planned sign-in in the person's terminal has the same problem.
+
+## Effect
+
+Nobody can add a secret while the program hangs. Secrets that are there still work. Severity is 2, because a person has to try again.
+
+## Cause
+
+A network that drops packets without a reply, or a mistake in the vendor's program. Probability is 2, a guess. Reproduced at `00763aa28` with `afakt server start` on Linux, and stand-ins for the keychain and for `claude`.
+
+A program in the terminal can also react to Ctrl+Z by stopping without afakt. Then nothing reads the keyboard anymore. A stand-in showed that, too. The code of `claude` 2.1.330 stops both together, and after such a stop, `fg` brought both back. afakt doesn't have a command yet that runs a vendor's program there.
+
+## Prevention
+
+`claude` gets a limit of 30 seconds for each try and may repeat a request twice.
+
+## Detection
+
+The error is `timeout`, with `this took too long`, after 2 minutes. Until then, nothing says what the server waits for. In the terminal, afakt doesn't notice.
+
+## Handling
+
+### What afakt does
+
+After 2 minutes, or when the client leaves, the server kills the program together with its process group, and deletes its folder. The name of the secret is still free. A process that the program started in a session of its own goes on running. The next check doesn't wait for one that hangs.
+
+In the terminal, there's no limit, because a sign-in takes as long as the person needs. If afakt gets a termination signal, it asks the program to end, and kills it after 5 seconds.
+
+### What to do
+
+Check the network of the computer with the server, and try again. A request with `"skip_check": true` stores the token without the program. Then the first model request shows whether the token works.
+
+If a sign-in in the terminal doesn't react, find afakt's process ID from another terminal, and run `kill` with it. The terminal can still [behave differently](terminal-left-changed.md) afterward.
+
+### Not built yet
+
+Nobody has decided how afakt notices a program that stopped in the terminal.

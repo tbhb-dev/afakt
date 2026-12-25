@@ -26,7 +26,9 @@ const macOS = "darwin_arm64"
 
 const host = runtime.GOOS + "_" + runtime.GOARCH
 
-func programs() []string { return []string{"afakt", "afakt-server", "afakt-workload", "afaktup"} }
+func programs() []string {
+	return []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload", "afaktup"}
+}
 
 func platforms() []string {
 	return []string{"linux_amd64", "linux_arm64", macOS, "windows_amd64"}
