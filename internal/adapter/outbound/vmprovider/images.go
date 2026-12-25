@@ -32,6 +32,8 @@ const (
 	imageFile   = "image"
 	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
+	// signedInitrd, in the boot folder, has the guest's key until its sign-in.
+	signedInitrd = "initrd.signed"
 	// imageSettings, in the workload directory, names the image's disk and what
 	// the image says to run.
 	imageSettings = "image.json"
