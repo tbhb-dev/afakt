@@ -105,6 +105,32 @@ genrule(
     ]
 ]
 
+sh_test(
+    name = "tmpfs_amd64_test",
+    srcs = ["tmpfs_test.sh"],
+    args = [
+        "$(rootpath build.sh)",
+        "$(rootpath @jq_toolchains//:resolved_toolchain)",
+        "$(rootpath rootfs.sh)",
+        "$(rootpath @alpine_linux_amd64)",
+        "$(rootpaths @alpine_apks//:x86_64)",
+        "$(rootpaths @alpine_apks//:tools)",
+    ],
+    data = [
+        "build.sh",
+        "rootfs.sh",
+        "@alpine_apks//:tools",
+        "@alpine_apks//:x86_64",
+        "@alpine_linux_amd64",
+        "@jq_toolchains//:resolved_toolchain",
+    ],
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 sh_binary(
     name = "update_lock",
     srcs = ["update-lock.sh"],
