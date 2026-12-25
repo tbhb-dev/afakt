@@ -19,7 +19,8 @@ import (
 const maxSymlinkHops = 16
 
 // LockServer takes the lock that keeps a second server off the database file at
-// path. It's the system's lock on a file beside the database.
+// path. It's the system's lock on a file beside the database, which doesn't have to
+// exist.
 func LockServer(path string) (*ServerLock, error) {
 	beside, err := lockPath(path)
 	if err != nil {
@@ -33,7 +34,8 @@ func LockServer(path string) (*ServerLock, error) {
 
 	lock, err := host.New().TryLock(beside, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
-		return nil, fmt.Errorf("%w (%s)", port.ErrServerRunning, beside)
+		return nil, fmt.Errorf("%w: another afakt server uses the folder %s",
+			port.ErrServerRunning, filepath.Dir(beside))
 	}
 
 	if err != nil {

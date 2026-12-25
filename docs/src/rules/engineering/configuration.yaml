@@ -313,7 +313,7 @@ x-afakt-rules:
         shows: Where the flag and the variable disagree, the user file has an effect only if the flag is false.
   configuration-037:
     level: must
-    rule: On macOS, default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Without `server.socket`, put the server's socket in `run/server.sock` in the default folder, which neither setting moves. Put the socket for supervisors, `link.sock`, beside the database, so that it moves with it. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*`.
+    rule: On macOS, default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep the server's built-in database in `run/server.db` there. Only `AFAKT_STORAGE_ASSETS` moves that database, to `run/server.db` under the folder it names, and `storage.assets` in a file doesn't. Without `server.socket`, put the server's socket in `run/server.sock` in the default folder, which neither setting moves. Put the socket for supervisors, `link.sock`, beside the database, so that it moves with it. Let only one server at a time use the folder of `server.db`, `link.sock`, and `sign-ins`, whichever database it has. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*`.
     reason: A person finds data, logs, and the cache where other macOS programs put theirs.
     verification:
       - method: test
@@ -324,6 +324,9 @@ x-afakt-rules:
         shows: A local workload has its data, state, logs, and cache in these folders whatever `XDG_STATE_HOME` says.
       - method: inspection
         shows: The database file in `run` is `server.db`.
+      - method: test
+        program: //internal/bootstrap/server:server_test
+        shows: The server refuses a folder that another server uses, whichever databases the two have, and changes none of the files there.
   configuration-038:
     level: must
     rule: On Windows, use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it.
