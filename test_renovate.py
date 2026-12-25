@@ -28,7 +28,7 @@ def parse_config(source: str) -> dict:
 
 CONFIG = parse_config(Path("renovate.json5").read_text())
 RULES = CONFIG["packageRules"]
-DAILY = ["* 5-7 * * *"]
+DAILY = ["* 0-11 * * *"]
 
 
 def matches(rule: dict, update: dict) -> bool:
