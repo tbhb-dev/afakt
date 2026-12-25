@@ -92,7 +92,7 @@ type (
 	LeaseExpired struct{ LeaseID string }
 )
 
-// TerminalSize gives the dimensions of a newly opened terminal.
+// TerminalSize gives the dimensions of a terminal.
 type TerminalSize struct{ Rows, Columns uint16 }
 
 // Command specifies argv, environment overrides and working directory.

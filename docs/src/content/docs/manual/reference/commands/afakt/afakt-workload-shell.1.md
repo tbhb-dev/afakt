@@ -44,7 +44,7 @@ A `SIGTERM` to `afakt` kills the shell. Other programs that it started can stay.
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 
-The shell keeps the size that your terminal had when it opened, so resizing the window has no effect inside it.
+When you resize the window, programs in the shell get the new size.
 
 ## Arguments
 

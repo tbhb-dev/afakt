@@ -124,7 +124,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 - **Until the guest has answered the request,** the same signals end `exec` and `shell` at once, and close the connection. `shell` keeps the terminal out of raw mode until then, so that Ctrl-C still sends a signal.
 - **After a `SIGTERM`,** an open `shell` kills the login shell, because nobody can get back to it.
 - **Only a message from `afakt` ends the input,** and never the end of the connection. For a command with a terminal, `afakt` doesn't send it.
-- **The terminal size** goes with the start of the command. It doesn't change after that.
+- **The terminal size** goes with the start of the command. `shell` sends the size of the window again right after the start and on each change, one at a time, and skips a size that's out of date when its turn comes (`followSize`). If that fails, the shell keeps its old size.
 
 ## Limits
 
