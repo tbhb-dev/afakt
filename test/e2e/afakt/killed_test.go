@@ -101,10 +101,13 @@ func startServer(t *testing.T, binary, folder string) serverRun {
 }
 
 // serverCommand returns the command that starts the server with its files in folder.
+// The end of ctx also ends the server that afakt runs beside itself on Windows.
 func serverCommand(ctx context.Context, binary, folder, port string, args ...string) *exec.Cmd {
 	args = append(args, "--port="+port, "--no-user-config")
 	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 G702 -- Test binary.
 	cmd.Env = []string{"AFAKT_STORAGE_ASSETS=" + folder, "HOME=" + folder}
+	//nolint:contextcheck // The context has ended by then.
+	cmd.Cancel = func() error { return killTree(cmd) }
 
 	return cmd
 }

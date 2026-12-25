@@ -38,7 +38,6 @@ func TestPortTaken(t *testing.T) {
 	defer cancel()
 
 	cmd := serverCommand(ctx, program, folder, port, "server", "start")
-	cmd.Cancel = func() error { return killTree(cmd) }
 
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
@@ -58,11 +57,15 @@ func TestPortTaken(t *testing.T) {
 
 	other.Close()
 
-	cmd = serverCommand(t.Context(), program, folder, port, "server", "start")
+	// The end of this time also ends a server that hangs, and with it the wait for it.
+	ctx, cancel = context.WithTimeout(t.Context(), time.Minute)
+
+	cmd = serverCommand(ctx, program, folder, port, "server", "start")
 	server := runServer(t, cmd, folder)
 
 	t.Cleanup(func() {
-		_ = killTree(cmd)
+		cancel()
+
 		_ = cmd.Wait() // It reports the kill.
 	})
 
@@ -71,7 +74,7 @@ func TestPortTaken(t *testing.T) {
 		t.Fatalf("the start on the free port: %v", err)
 	}
 
-	_, err = testkit.Get(t.Context(), address, "/healthz")
+	_, err = testkit.Get(ctx, address, "/healthz")
 	if err != nil {
 		t.Error(err)
 	}
