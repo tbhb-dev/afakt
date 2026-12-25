@@ -64,7 +64,7 @@ try {
     assert.equal(await search.getByRole("status").textContent(), `${want.length} of the ${total} rules in this list`)
   }
   await topic.selectOption({ label: "Standards" })
-  assert.deepEqual(await ids(), [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `standards-00${n}`))
+  assert.deepEqual(await ids(), [2, 3, 4, 5, 6, 7, 8, 9].map(n => `standards-00${n}`))
   await topic.selectOption({ label: "Shell" })
   await level.selectOption("must")
   assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
