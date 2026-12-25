@@ -126,19 +126,20 @@ The program that runs an agent is its harness. The image contains that program. 
 - **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
 - **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
 - **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
-- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The settings are `DISABLE_AUTOUPDATER=1` for Claude Code, `check_for_update_on_startup = false` for Codex, and `AGY_CLI_DISABLE_AUTO_UPDATE=1` for `agy`.
+- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The settings are `DISABLE_AUTOUPDATER=1` for Claude Code, `check_for_update_on_startup = false` for Codex, and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`.
 - **Claude Code starts without questions.** `/home/agent/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
+- **`agy` starts without questions and doesn't contain a real token.** Below `/home/agent/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores a placeholder sign-in with an expiry in 2099 so that `agy` doesn't ask Google for a token, `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
 - **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
 
-Each harness has to fit the image's C library. Ubuntu has `glibc`, and Alpine has `musl`. afakt doesn't use a compatibility layer.
+Each harness has to fit the image's C library. Ubuntu has `glibc`, and Alpine has `musl`. afakt doesn't use a layer that imitates `glibc`. For `agy`, which has only a `glibc` build, Alpine gets `glibc`'s own loader and six core libraries beside `musl`, copied from the pinned Ubuntu image.
 
 | Harness | Ubuntu | Alpine |
 | --- | --- | --- |
 | Claude Code | The build for `glibc` | The build for `musl` |
 | Codex | The build for `musl`, which is static. There's no other one for Linux | The same file |
-| `agy` | The build for `musl`, which is static | The same file |
+| `agy` | The build for `glibc` | The same file, with `glibc`'s loader and six core libraries from the pinned Ubuntu image |
 
-In tests, all three finished their turns on both distributions and both CPU types, and none needed Node.js. For `agy`, the build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
+Its build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
 
 ### Private packages
 
@@ -329,7 +330,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. No command signs in to a registry yet, so they all only get public images |
+| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code, Codex, and `agy`. Because `agy` has only a `glibc` build, the image adds `glibc`'s loader and six core libraries from the pinned Ubuntu image beside `musl`, with no layer that imitates `glibc`, and sets `agy`'s placeholder sign-in, onboarding, and trusted-workspace files under `/home/agent/.gemini/antigravity-cli/`. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). No command signs in to a registry yet, so they all only get public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |

@@ -34,3 +34,17 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
         ("arm64_v8", "aarch64", "4ed8e88d543f90fb5d695303f739f3ec50a515cf1d8cf04f6c24e3d5c9b7409c"),
     ]
 ]
+
+# Antigravity's hashes are the digests of its GitHub release's assets.
+[
+    http_archive(
+        name = "agy_glibc_" + arch,
+        build_file_content = """exports_files(["antigravity"])""",
+        sha256 = sha256,
+        url = "https://github.com/google-antigravity/antigravity-cli/releases/download/1.6.4/agy_cli_linux_%s.tar.gz" % cpu,
+    )
+    for arch, cpu, sha256 in [
+        ("amd64", "x64", "67034c90fbd89a50bf474a1031c2aef8a4af9233ee9bab085a103636cd417ff0"),
+        ("arm64_v8", "arm64", "eeade1b2b4f13bb950c1eceea202ba3ed3476ddc09a356ee442c711293361564"),
+    ]
+]
