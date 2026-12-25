@@ -70,6 +70,8 @@ A registry that sends a byte now and then reaches only the limit of six hours. T
 
 `afaktup` deletes the part that it downloaded, and leaves the installed version alone. It doesn't try again by itself. The next run starts the download from the beginning.
 
+The rules for unattended updates are in place, but no command starts them yet. A list that they can't read doesn't start a wait. A download that fails does, as any failed release does.
+
 ### What to do
 
 Check the connection and try again later. You can cancel a download that doesn't end with Ctrl-C, and afterward the installed version still works.

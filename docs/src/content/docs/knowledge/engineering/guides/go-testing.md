@@ -149,3 +149,14 @@ The check fails on some markers:
 - One under `internal/domain`
 
 It also lists each marker that the pull request adds or changes. A reviewer then judges the reason.
+
+## Build afakt inside a local workload
+
+`test/self-build/self-build.sh` clones the public repository inside a new local workload and installs `bazelisk` from `mise.lock` after checking its SHA-256 checksum. Then it builds `//cmd/afakt` and runs `version`. Each step prints its name first. The exit status is the build's. Because it passes `--rm`, the workload deletes itself even after Ctrl-C. It isn't in `bazel test //...` since it needs a Mac, a signed `afakt`, network access, and minutes to run.
+
+Pass up to two optional arguments: the `afakt` program (default: `afakt`) and the branch or commit (default: `main`).
+
+```sh
+test/self-build/self-build.sh
+test/self-build/self-build.sh /path/to/afakt main
+```

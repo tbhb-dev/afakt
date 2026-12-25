@@ -21,7 +21,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 
 | Component | Runs as | What it does |
 | --- | --- | --- |
-| `afakt` | The user's account | Fetches the images and checks them. Starts a supervisor for each workload and sends it commands. Writes the guest's output to the user's terminal |
+| `afakt` | The user's account | Fetches the images and checks them. Starts a supervisor for each workload and sends it commands. With `--repo`, runs the user's Git to copy a commit. Writes the guest's output to the user's terminal |
 | `afakt-workload`, the supervisor | The user's account, without a sandbox | Owns one virtual machine from its start to its stop. Serves the control socket and the guest's one connection. Connects the guest's programs to public addresses |
 | `afakt-server` | The user's account, without a sandbox | With an LLM profile, puts the credential into the workload's model requests and sends them to the model provider. Downloads afakt's private image when a program of the user asks for it |
 | Apple's virtual machine process | The user's account, in a macOS sandbox | Runs the guest and emulates its devices |
@@ -69,7 +69,8 @@ The virtual machine has four disks, a socket device, and a source of random numb
 3. **Guest requests.** Guest → supervisor, which looks up the name and checks each address → a public address. Answers take the same way back.
 4. **Model requests.** With an LLM profile: guest → supervisor → `afakt-server`, which adds the credential → model provider. Answers come back along the same path.
 5. **Private image.** Registry → `afakt-server`, which checks the signature → the image cache.
-6. **Stop.** `afakt` → supervisor → Apple's virtual machine process.
+6. **Repository.** With `--repo`: the user's Git → `afakt` → supervisor → guest. A script in the guest unpacks the files.
+7. **Stop.** `afakt` → supervisor → Apple's virtual machine process.
 
 ---
 

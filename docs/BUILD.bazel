@@ -416,6 +416,7 @@ CONTROL_CODE = [
     "//internal/adapter/inbound/llmproxy:repo_files",
     "//internal/adapter/inbound/supervisorlink:repo_files",
     "//internal/adapter/outbound/egress:repo_files",
+    "//internal/adapter/outbound/gitbundle:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/llmupstream:repo_files",
     "//internal/adapter/outbound/registryhttp:repo_files",

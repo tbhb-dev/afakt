@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/app/update"
 )
@@ -27,14 +28,21 @@ const (
 	useUpdater = "use updater"
 )
 
+// Words that more than one test uses.
+const download, fail, interrupt, broken = "download", "fail", "interrupt", "broken"
+
 var errFake = errors.New("fake")
 
 // host is a computer with a list of one release. Its call named failAt fails.
 type host struct {
+	listed           string
 	current, updater string
 	calls            []string
 	failAt           string
-	failLate         bool // The call named failAt fails after its work.
+	failLate         bool   // The call named failAt fails after its work.
+	stop             func() // What else happens at failAt: an interrupt or a kill.
+	saved            update.Record
+	now              time.Time
 
 	foreign                          []string
 	busy, verified, installed, ready bool
@@ -43,14 +51,25 @@ type host struct {
 
 //nolint:ireturn // As the port does.
 func (h *host) Newest(context.Context) (update.Release, error) { return h, h.call(list) }
-func (h *host) Version() string                                { return newest }
+func (h *host) Version() string                                { return h.listed }
 func (h *host) Foreign() []string                              { return h.foreign }
 func (h *host) Clean(string)                                   { _ = h.do(clean, true, func() {}) }
 func (h *host) Current() (string, error)                       { return h.current, h.call(current) }
 func (h *host) Updater() (string, error)                       { return h.updater, h.call(updater) }
 
 // Newer is false without a version, so only Check itself can find that one is missing.
-func (h *host) Newer(version string) bool { return version != "" && newest > version }
+func (h *host) Newer(version string) bool { return version != "" && h.listed > version }
+
+// Has knows the listed version's folder, and those that the links lead to.
+func (h *host) Has(version string) bool {
+	return h.installed || h.current == version || h.updater == version
+}
+
+func (h *host) Load() update.Record { return h.saved }
+
+func (h *host) Save(record update.Record) error {
+	return h.do("save", true, func() { h.saved = record })
+}
 
 func (h *host) Verify(context.Context) error {
 	return h.do(verify, true, func() { h.verified = true })
@@ -64,15 +83,15 @@ func (h *host) Lock(context.Context) (func(), error) {
 }
 
 func (h *host) Install(context.Context) error {
-	return h.do("download", h.verified, func() { h.installed = true })
+	return h.do(download, h.verified, func() { h.installed = true })
 }
 
 func (h *host) UseCurrent(_ context.Context, version string) error {
-	return h.do(useCurrent, h.installed, func() { h.current = version })
+	return h.do(useCurrent, h.Has(version), func() { h.current = version })
 }
 
 func (h *host) UseUpdater(_ context.Context, version string) error {
-	return h.do(useUpdater, h.installed, func() { h.updater = version })
+	return h.do(useUpdater, h.Has(version), func() { h.updater = version })
 }
 
 func (h *host) LinkCommands() error {
@@ -96,6 +115,8 @@ func (h *host) do(name string, allowed bool, change func()) error {
 func (h *host) call(name string) error {
 	h.calls = append(h.calls, name)
 	if h.failAt == name {
+		h.stop()
+
 		return errFake
 	}
 
@@ -104,11 +125,17 @@ func (h *host) call(name string) error {
 
 func newHost(current, updater string) *host {
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	return &host{current: current, updater: updater}
+	return &host{
+		listed: newest, current: current, updater: updater,
+		stop: func() {}, now: time.Unix(1_800_000_000, 0).UTC(),
+	}
 }
 
 func on(host *host) update.Updater {
-	return update.Updater{Releases: host, Programs: host, Folders: host}
+	return update.Updater{
+		Releases: host, Programs: host, Folders: host, State: host,
+		Now: func() time.Time { return host.now },
+	}
 }
 
 func TestCheck(t *testing.T) {
