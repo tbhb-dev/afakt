@@ -157,17 +157,24 @@ type serviceProcess struct {
 
 func (s *serviceProcess) kill() {
 	if s.cancel != nil {
-		if isWindows {
-			// There, afakt runs the server beside itself, and it outlives afakt.
-			pid := strconv.Itoa(s.cmd.Process.Pid)
-			//nolint:gosec // The ID is a number.
-			_ = exec.CommandContext(context.Background(), "taskkill", "/T", "/F", "/PID", pid).Run()
-		}
+		_ = killTree(s.cmd)
 
 		s.cancel()
 		_ = s.cmd.Wait()
 		s.cancel = nil
 	}
+}
+
+// killTree ends afakt and its server.
+func killTree(cmd *exec.Cmd) error {
+	if isWindows {
+		// There, afakt runs the server beside itself, and it outlives afakt.
+		pid := strconv.Itoa(cmd.Process.Pid)
+		//nolint:gosec // The ID is a number.
+		_ = exec.CommandContext(context.Background(), "taskkill", "/T", "/F", "/PID", pid).Run()
+	}
+
+	return cmd.Process.Kill() //nolint:wrapcheck // Only os/exec reads it.
 }
 
 func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
