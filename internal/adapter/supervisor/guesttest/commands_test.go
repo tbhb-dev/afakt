@@ -100,6 +100,7 @@ func onBox(t *testing.T, test func(*box)) {
 			testVM: newMachine(t), t: t,
 			streams: make(chan error, 1000), runs: map[string]chan guestv1.SignalName{},
 		}
+		machine.room = 0 // A paused guest blocks the connection.
 		//nolint:exhaustruct_v5 // no containerd
 		machine.calls.Health = answer[guestv1.HealthParams](guestv1.HealthResult{UptimeMs: 42})
 		machine.calls.Exec, machine.calls.Signal = machine.exec, machine.signal
