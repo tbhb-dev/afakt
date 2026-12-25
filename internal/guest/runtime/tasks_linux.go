@@ -71,6 +71,7 @@ func (w *Workload) launch(
 
 	w.tasks[task.id], task.cancel = task, cancel
 	task.settled, task.ended = make(chan struct{}), make(chan struct{})
+	task.deleting = make(chan struct{}, 1)
 
 	w.starts.Add(1)
 	w.mu.Unlock()
@@ -94,8 +95,20 @@ func (w *Workload) launch(
 // forget deletes what's left of a task that has ended, and then frees its ID,
 // once no signal is on its way to it. If containerd refuses, it still has the ID,
 // and so does the task. containerd's record of a process 1 that ran stays until
-// the shutdown.
+// the shutdown. A failed start and Stop can both do this to the same task, one
+// after the other: once its ID is free, its files can be another's.
 func (w *Workload) forget(ctx context.Context, task *running) {
+	task.deleting <- struct{}{}
+	defer func() { <-task.deleting }()
+
+	w.mu.Lock()
+	known := w.tasks[task.id] == task
+	w.mu.Unlock()
+
+	if !known {
+		return
+	}
+
 	var err error
 	if task.Process != nil && (task.failed != nil || !w.isMain(task)) {
 		_, err = task.Delete(ctx)

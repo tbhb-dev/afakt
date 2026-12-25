@@ -6,7 +6,7 @@ x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T22:25:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -23,13 +23,13 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload.yaml]
 x-afakt-code:
   - file: internal/guest/pid1/init_linux.go
-    names: [daemon, handle]
+    names: [daemon, serve]
   - file: internal/guest/runtime/container_linux.go
-    names: [runJob, Signal]
-  - file: internal/guest/runtime/exec_linux.go
-    names: [startCommand, awaitCommand]
+    names: [Connect, Ready]
   - file: internal/guest/runtime/process_linux.go
     names: [await]
+  - file: internal/guest/runtime/tasks_linux.go
+    names: [startExec, Signal]
   - file: internal/adapter/supervisor/guest.go
     names: [exited]
 ---
@@ -77,3 +77,5 @@ Copy the workload's folder if you need its files, then run `delete`.
 ### Not built yet
 
 Nobody has decided whether the guest should restart containerd, or whether the health check should cover it.
+
+Only the guest on `main` has the new connection, and it doesn't restart containerd either. In a test with a real virtual machine at `a637f8b83`, something killed containerd's helper process for the container, and not containerd itself. The running command got an error, the guest refused the next one with `container_not_running`, and the supervisor reported the main process as lost. It could still save the workspace. The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration).

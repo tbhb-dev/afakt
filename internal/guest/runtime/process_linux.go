@@ -18,6 +18,10 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/tasklog"
 )
 
+// outputWait is how long the rest of a command's output is read after its first
+// process has ended. What it left running can hold the output open.
+const outputWait = time.Second
+
 var (
 	errNoInput = errors.New("the process takes no input")
 	errLingers = errors.New("the process may still run")
@@ -34,6 +38,7 @@ type running struct {
 	cancel   context.CancelFunc // ends the start
 	settled  chan struct{}      // closes once the start has ended and failed is set
 	failed   error              // why the start failed
+	deleting chan struct{}      // full while a forget runs
 	signals  int                // on their way to the process. The workload's mu guards it
 	exited   <-chan client.ExitStatus
 
