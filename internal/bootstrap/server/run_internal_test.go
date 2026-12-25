@@ -130,9 +130,19 @@ func checkNoFile(t *testing.T, self *os.Process, folder string) {
 	caught := make(chan os.Signal, 1)
 
 	signal.Notify(caught, syscall.SIGQUIT)
+	defer signal.Stop(caught)
+
 	requireOK(t, self.Signal(syscall.SIGQUIT))
 	<-caught
 	end()
+
+	// Without a file, the dump fails for the same reason, and before it collects a stack.
+	_, reason, _ := strings.Cut(logs.String(), "error=")
+	reason, _, _ = strings.Cut(reason, "\n")
+
+	if strings.Count(logs.String(), reason) != 2 {
+		t.Errorf("the reasons differ: %s", &logs)
+	}
 
 	for text, want := range map[string]bool{
 		"the server can't write stack dumps": true, "event=stack-dump-failed": true, folder: false,

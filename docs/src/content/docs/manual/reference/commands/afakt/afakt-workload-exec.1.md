@@ -50,7 +50,13 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 ### Interrupts and disconnects
 
-An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. After 3 seconds, `exec` kills a command that hasn't ended. A second signal kills it at once.
+An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND` and the programs that it started. After 3 seconds, `exec` kills them if `COMMAND` hasn't ended. A second signal kills them at once.
+
+Some programs in the background keep running:
+
+- A program that a script starts with `&` ignores `Ctrl+C`. If `COMMAND` is still there after 3 seconds, this program ends with it.
+- A program that starts with `setsid` gets none of these signals.
+- Once `COMMAND` has ended, whether by itself or by a signal, `exec` sends no more signals. What still runs then goes on.
 
 If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload starts the command.
 

@@ -13,10 +13,13 @@ x-afakt-label: G2
 
 # No credentials (G2)
 
-afakt gives the guest no credential of the user or of a service. A guest gets one secret, [the key of its boot](../assets/boot-key.md). It works only for the guest's own connection to the supervisor. This is true whatever the guest does, unless it takes over a process on the Mac.
+afakt gives the guest no credential of the user or of a service. With an LLM profile, programs get a placeholder instead.
+
+A guest gets one secret, [the key of its boot](../assets/boot-key.md), which works only for the guest's own connection to the supervisor. This is true whatever the guest does, unless it takes over a process on the Mac.
 
 The key stays off the guest's disks. `TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) boots a real guest, has it save its workspace, and then searches both disks for that key.
 
 ## Upheld by
 
 - Minimal supervisor environment ([C8](../controls/minimal-supervisor-environment.md))
+- Credential stays in the server ([C12](../controls/credential-in-the-server.md))
