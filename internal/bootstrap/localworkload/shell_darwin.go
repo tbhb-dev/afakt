@@ -36,7 +36,7 @@ shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
 [ -x "$shell" ] || shell=/bin/sh
 exec "$shell" -l`
 
-func interact(ctx context.Context, guest port.Guest, terminalType string,
+func interact(caller context.Context, guest port.Guest, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (_ int, err error) {
 	terminalFD := int(stdin.Fd())
@@ -46,7 +46,7 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 		return 0, errors.Join(err)
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(caller)
 	defer cancel()
 
 	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
@@ -90,7 +90,9 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 	}()
 
 	exit, err := proc.Wait()
-	err = killUnreachable(ctx, proc, err)
+	if err != nil && ctx.Err() != nil {
+		err = killUnreachable(caller, proc, err)
+	}
 
 	cancel()
 
@@ -104,11 +106,15 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 	return exit.Code, err
 }
 
-// killUnreachable kills the shell if ctx ended the wait for it, such as after a
-// SIGTERM, because nobody can get back to it. It returns err, or why that failed.
-func killUnreachable(ctx context.Context, proc port.Process, err error) error {
-	if err != nil && ctx.Err() != nil && proc.Signal(workload.Kill) != nil {
+// killUnreachable kills a shell that nobody can get back to. If the caller ended the
+// wait for it, such as after a SIGTERM, that's an interruption. Otherwise, err stays.
+func killUnreachable(caller context.Context, proc port.Process, err error) error {
+	if proc.Signal(workload.Kill) != nil {
 		return interruption(stillRunning)
+	}
+
+	if caller.Err() != nil {
+		return interruption(commandKill)
 	}
 
 	return err
