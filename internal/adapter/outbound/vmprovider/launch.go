@@ -85,7 +85,9 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 }
 
 // fillCache fetches the images and makes the image's disk. No cleanup runs until
-// the workload's folder says what it uses.
+// the workload's folder says what it uses. A failure of one of the two is a
+// [workload.ErrImage], unless ctx has ended: then a worker stopped or somebody
+// canceled.
 func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 	if plan.Cache != "" {
 		held, err := imagecache.Use(ctx, plan.Cache)
@@ -96,13 +98,22 @@ func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 	}
 
 	err := prepareAssets(ctx, dir, plan, from)
-	if err != nil {
-		return err
+	if err == nil {
+		// Report an incomplete folder or an unfit image here, before a VM boots.
+		err = plan.makeImage(ctx, dir)
 	}
 
-	// Report an incomplete folder or an unfit image here, before a VM boots.
-	return plan.makeImage(ctx, dir)
+	if err != nil && ctx.Err() == nil {
+		return imageError{err}
+	}
+
+	return err
 }
+
+// imageError reads as its cause, and is a [workload.ErrImage] too.
+type imageError struct{ error }
+
+func (e imageError) Unwrap() []error { return []error{e.error, workload.ErrImage} }
 
 // makeImage makes the disk of the workload's image, unless the cache has it, and
 // records it in the workload directory dir. A reference with a digest takes that

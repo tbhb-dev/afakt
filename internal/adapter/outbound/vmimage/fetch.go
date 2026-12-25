@@ -29,10 +29,12 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
+// DownloadLimit is how long the download of one part of an image may take.
+const DownloadLimit = 6 * time.Hour // A slow download that still moves may go on.
+
 const (
 	silenceLimit  = 30 * time.Second
 	resolveLimit  = 2 * time.Minute // Enough for fetchTries silent tries, and the waits between them.
-	downloadLimit = 6 * time.Hour   // A slow download that still moves may go on.
 	fetchTries    = 3
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
@@ -223,7 +225,7 @@ func (p *pull) place(
 
 	cache := Cache{Dir: p.Cache}
 	download := func() error {
-		limits := p.limits("vmimage.download", downloadLimit, faults.ImageDownloadSlow)
+		limits := p.limits("vmimage.download", DownloadLimit, faults.ImageDownloadSlow)
 
 		return errors.Join(faults.Retry(ctx, limits, func(ctx context.Context) error {
 			err := cache.Place(ctx, blob, dest, source)
