@@ -148,7 +148,7 @@ Bash hides your input. afakt contacts GitHub without a proxy to check the token 
 
 ### Store an agy sign-in through the server
 
-A script can save a sign-in too. Run `agy login --no-browser` with a home folder that you use only for afakt, and with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, so that `agy` writes a file. Send that file to the server as base64, with `skip_check` set to `true`:
+A script can save a sign-in too. It gives `agy login --no-browser` a home folder of its own for afakt, and sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. `agy` then writes a file. Send it to the server as base64, with `skip_check` set to `true`:
 
 ```sh
 jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skip_check: true}' \
@@ -157,7 +157,7 @@ jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skip_check: tru
 afakt llm profile create agy primary --secret agy-primary
 ```
 
-Set `socket` to the server's Unix socket. Its default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server needs no `agy` for this. It keeps the file unchanged, apart from space at both ends.
+Set `socket` to the server's Unix socket. Its default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server doesn't need `agy` for this. It keeps the file unchanged, apart from space at both ends.
 
 The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skip_check`, the response has status 502 and `check-failed`. A file without both tokens and their end time gets status 422 and `value-invalid`.
 

@@ -55,21 +55,21 @@ The prompt needs a terminal for standard input and standard error. The command n
 
 ### Sign in to agy
 
-A new `agy` profile without `--secret` asks for a new sign-in, also if the server has another one. The sign-in is a separate one that only afakt uses:
+Without `--secret`, each new `agy` profile asks for a new sign-in, even if the server already has one. Only afakt uses it.
 
-1. Run this in another terminal, on a computer with a browser and `agy`. It signs in from a temporary home folder, so your own `agy` keeps its sign-in, and then prints the file that `agy` saved there:
+1. In another terminal, on a computer with a browser and `agy`, run the line below. It signs in from a temporary home folder, so your own `agy` keeps its sign-in. Then it prints the file that `agy` saved there:
 
    ```sh
    sh -c 'd=$(mktemp -d) && HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"; rm -rf "$d"'
    ```
 
-2. Paste the line that starts with `{"token":`, up to its last `}`, at the hidden prompt. The prompt takes up to 32 KiB and drops line breaks. Press Enter afterward, or Ctrl+D if Enter does nothing.
+2. Paste the line that starts with `{"token":`, up to its last `}`, at the hidden prompt. It takes up to 32 KiB and drops line breaks. Press Enter afterward, or Ctrl+D if Enter does nothing.
 
-3. The server saves the file unchanged in your keychain as `agy-NAME`, and the command creates the profile. **Nothing has checked the sign-in.** The secret has the state `unchecked`.
+3. Your keychain gets the file unchanged, as `agy-NAME`, and the command creates the profile. **afakt doesn't check the sign-in yet,** so the secret has the state `unchecked`.
 
-The prompt has the same conditions as the [one for Claude](#sign-in-to-claude). The sign-in stays in your clipboard and in the window where the command showed it, so copy something else, and close that window.
+As with [the prompt for Claude](#sign-in-to-claude), you need a terminal. When you're done, copy something else, and close the window that showed the sign-in. Until then, both still have it.
 
-The LLM gateway doesn't send requests of `agy` yet, so a workload can't use the profile.
+A workload can't use an `agy` profile yet.
 
 ## Arguments
 
@@ -93,7 +93,7 @@ The LLM gateway doesn't send requests of `agy` yet, so a workload can't use the 
 : The command failed. If the message says that the profile exists now, don't create it again.
 
 `2`
-: You pressed Ctrl+C, or Ctrl+D without a token or a sign-in. Ctrl+C ends a check of a token, but the server finishes a save that has started. The message says if the server has already saved something, or may have.
+: You pressed Ctrl+C, or you pressed Ctrl+D before you pasted anything. Ctrl+C ends a check of a token, but the server finishes a save that has started. The message says if the server has already saved something, or may have.
 
 ## Failures
 

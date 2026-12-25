@@ -52,7 +52,7 @@ To create a secret, the server checks the new value with the vendor's program, w
 
 ## Effect
 
-The person doesn't get an answer, and the secret may exist all the same. A second try with the same name then fails with `secret-exists`. afakt can't overwrite a secret, so this never costs an old one. Anthropic still accepts the new Claude token, even if afakt didn't keep it, and Google may still list an `agy` sign-in. An `agy` sign-in has no check, so only its save can be interrupted. Severity is 1, because one request shows what happened.
+The person doesn't get an answer, and the secret may exist all the same. A second try with the same name then fails with `secret-exists`. afakt can't overwrite a secret, so this never costs an old one. Anthropic still accepts the new Claude token, even if afakt didn't keep it, and Google may still list an `agy` sign-in. Stopping an `agy` sign-in can only cut off its save, because afakt runs no check for it. Severity is 1, because one request shows what happened.
 
 ## Cause
 
