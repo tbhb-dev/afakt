@@ -56,7 +56,7 @@ None.
 
 ### What afakt does
 
-afakt can't clean up before a supervisor starts. The next `run` removes the folder that a `run --rm` left, if that run had already written the workload's record. Nothing removes what a `create`, or a `run` without `--rm`, left.
+afakt can't clean up before a supervisor starts. The next `run` removes the folder that a `run --rm` left, if that run had already written the workload's record. The folder of a `create`, or of a `run` without `--rm`, stays.
 
 ### What to do
 
