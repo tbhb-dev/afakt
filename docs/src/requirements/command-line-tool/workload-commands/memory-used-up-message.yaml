@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A command takes memory until the system ends it. With `exec` and with `run`, the error says that the memory ran out, and how much the workload has.
+  another-kill:
+    method: test
+    level: whole
+    shows: When somebody ends a command with `KILL` in a workload with free memory, the error says nothing about the memory.

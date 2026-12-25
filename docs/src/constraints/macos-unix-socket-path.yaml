@@ -10,7 +10,7 @@ x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Go
   fact: allows 103 bytes for the path of a Unix socket on macOS
-x-afakt-consequence: A longer path fails as an invalid argument before Go asks macOS. The address in Apple's header has room for 104 characters, and one ends the string. macOS itself took up to 253 bytes from a program that called it directly. Tried on macOS 27.2.
+x-afakt-consequence: A longer path fails as an invalid argument before Go asks macOS. The address in Apple's header has room for 104 characters, and one ends the string. macOS itself took up to 253 bytes from a program that called it directly. Tried on macOS 27.2 in both ways.
 x-afakt-platforms:
   - macOS
 x-afakt-look-again: A new version of Go

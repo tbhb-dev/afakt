@@ -28,4 +28,4 @@ x-afakt-verification:
   common-layer:
     method: test
     level: part
-    shows: A download stops in the middle of a layer. A `create` from another image with that layer succeeds. The next try of the first `create` doesn't download the layer again.
+    shows: A download stops in the middle of a layer. A `create` from another image with that layer succeeds, and downloads only the missing part of the layer. The next try of the first `create` doesn't download the layer again.

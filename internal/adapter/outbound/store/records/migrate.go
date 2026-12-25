@@ -43,9 +43,10 @@ func Files(migrations fs.FS) []string {
 func Migrate(ctx context.Context, database *sql.DB, migrations fs.FS, dialect Dialect) error {
 	files := Files(migrations)
 
+	// No migration has failed yet, and the error can have the database's address.
 	transaction, err := database.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrMigration, err)
+		return fmt.Errorf("begin migrations: %w", err)
 	}
 	defer func() { _ = transaction.Rollback() }()
 
@@ -128,8 +129,7 @@ type Querier interface {
 func Compare(ctx context.Context, database Querier, latest int) (int, error) {
 	var version int
 
-	// An older afakt could record a failed file, which it had undone, as dirty.
-	const query = "SELECT version - CASE WHEN dirty THEN 1 ELSE 0 END FROM schema_migrations"
+	const query = "SELECT version FROM schema_migrations"
 
 	err := database.QueryRowContext(ctx, query).Scan(&version)
 

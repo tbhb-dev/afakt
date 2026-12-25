@@ -72,18 +72,6 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		must(t, open())
 		checkRecord(t, database)
 	})
-
-	t.Run("repeats what an older version marked as failed", func(t *testing.T) {
-		t.Parallel()
-
-		open, database := empty(t)
-		must(t, open())
-		execute(t, database, "DROP TABLE deployments")
-		execute(t, database, "UPDATE schema_migrations SET dirty = true")
-		must(t, open())
-		checkRecord(t, database)
-		execute(t, database, "SELECT id FROM deployments")
-	})
 }
 
 type connection interface {
@@ -142,16 +130,13 @@ func checkRefusal(t *testing.T, err error, want string) {
 func checkRecord(t *testing.T, database *sql.DB) {
 	t.Helper()
 
-	var (
-		version int
-		dirty   bool
-	)
+	var version int
 
-	const query = "SELECT version, dirty FROM schema_migrations"
-	must(t, database.QueryRowContext(t.Context(), query).Scan(&version, &dirty))
+	const query = "SELECT version FROM schema_migrations"
+	must(t, database.QueryRowContext(t.Context(), query).Scan(&version))
 
-	if version != latestMigration || dirty {
-		t.Fatalf("recorded %d, dirty %t: want %d", version, dirty, latestMigration)
+	if version != latestMigration {
+		t.Fatalf("recorded %d, want %d", version, latestMigration)
 	}
 }
 

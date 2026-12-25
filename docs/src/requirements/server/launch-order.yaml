@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: While launches of normal priority wait, an urgent one arrives. It starts first, and the oldest of the others comes next.
+  only-the-mac-is-free:
+    method: test
+    level: part
+    shows: Only the Mac has a free slot. An urgent launch that runs anywhere starts before a normal one that needs macOS.

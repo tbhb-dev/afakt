@@ -162,6 +162,15 @@ func TestMigrationLockTimeout(t *testing.T) {
 		t.Fatalf("got %v, want %s", err, reason)
 	}
 
+	var version int
+
+	const recorded = "SELECT version FROM schema_migrations"
+
+	err = database.QueryRowContext(t.Context(), recorded).Scan(&version)
+	if err != nil || version != 11 {
+		t.Fatalf("recorded %d after the failure, want 11: %v", version, err)
+	}
+
 	err = errors.Join(reader.Rollback(), open(t.Context(), impatient))
 	if err != nil {
 		t.Fatalf("the start after the lock ended: %v", err)

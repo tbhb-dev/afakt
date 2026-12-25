@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -313,6 +314,46 @@ func stopAgain(t *testing.T, subject *Workload, daemon *first, lost bool) {
 	}
 }
 
+// Stop ends the process of a failed start while that start still deletes it. Only
+// one of them deletes it: another command could have the ID and its files by then.
+func TestDeletedOnce(t *testing.T) {
+	t.Parallel()
+
+	logs := t.TempDir()
+
+	synctest.Test(t, func(t *testing.T) {
+		subject, daemon, _ := started(t, logs)
+		defer daemon.exit(0)
+
+		var (
+			stopped <-chan error
+			deletes atomic.Int32
+		)
+
+		daemon.fails.Store("kill", syscall.EIO)
+		daemon.killed = func() { daemon.fails.Delete("kill") } // The next one works.
+		daemon.deletes = func() {
+			deletes.Add(1)
+			time.Sleep(time.Minute) // Everything else gets as far as it can.
+		}
+		daemon.starting = func() error {
+			stopped = stopping(t, subject)
+
+			return nil
+		}
+
+		_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+		ended := <-stopped
+
+		time.Sleep(time.Hour)
+
+		count, remains := deletes.Load(), left(subject, daemon)
+		if ended != nil || count != 1 || remains != onlyMain {
+			t.Error("got", ended, count, remains)
+		}
+	})
+}
+
 // What a canceled command left running holds its output open. Stop doesn't wait
 // for that, and StopContainers ends it.
 func TestCanceledChild(t *testing.T) {
@@ -343,7 +384,8 @@ func TestCanceledChild(t *testing.T) {
 	stopped := <-<-stops
 	held := left(subject, daemon)
 
-	StopContainers(root, 0)
+	_ = StopContainers(root, 0) // The list still has the child.
+
 	<-done // The command's output has ended, and so has the child.
 
 	remains := left(subject, daemon)

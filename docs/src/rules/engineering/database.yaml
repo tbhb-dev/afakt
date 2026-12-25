@@ -205,7 +205,7 @@ x-afakt-rules:
   database-029:
     level: must
     rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
-    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. It doesn't check the numbers, so a gap or a repeated number would give later files the wrong version. It never runs a down file.
+    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. At run time, it doesn't check the numbers, so a gap or a repeated number would give later files the wrong version. It never runs a down file.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
@@ -229,7 +229,7 @@ x-afakt-rules:
   database-034:
     level: must
     rule: Keep the owner role's `lock_timeout` of 10 seconds or less in every migration.
-    reason: A migration waiting on a lock queues every later query on that table, so it must give up fast. The next start tries it again.
+    reason: A migration waiting on a lock queues every later query on that table, so it must give up fast. The server's next start tries it again.
     verification:
       - method: inspection
         shows: No migration contains `lock_timeout`, and provisioning gives the owner role a limit above zero and of at most 10 seconds.

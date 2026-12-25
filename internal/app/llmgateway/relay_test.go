@@ -107,7 +107,7 @@ func TestRelay(t *testing.T) {
 			together: rapid.Bool().Draw(run, "together"),
 			harness:  harnessSide,
 		}
-		status := rapid.SampledFrom([]int{200, 400, 429, 529}).Draw(run, "status")
+		status := rapid.SampledFrom([]int{200, 307, 401, 429, 529}).Draw(run, "status")
 		header, sent := drawHeader(run), bytes.Join(body.left, nil)
 
 		upstream := provider(func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
@@ -126,10 +126,7 @@ func TestRelay(t *testing.T) {
 			forwarder.Forward(t.Context(), harnessSide, message, token, binding())
 		}()
 
-		// Only the gateway says what the gateway did.
-		maps.DeleteFunc(header, func(name string, _ []string) bool {
-			return strings.HasPrefix(name, "Afakt-")
-		})
+		header["Date"] = nil // Go's server then doesn't add one.
 
 		if harnessSide.Code != status || !reflect.DeepEqual(harnessSide.Header(), header) {
 			run.Errorf("status %d, header %v", harnessSide.Code, harnessSide.Header())
