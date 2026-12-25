@@ -186,11 +186,21 @@ type endInput struct {
 	end func()
 }
 
-func (input endInput) Read(data []byte) (int, error) {
-	count, err := input.Reader.Read(data)
-	if errors.Is(err, io.EOF) {
+// WriteTo makes the whole copy for cio, and tells containerd only of an end that
+// the host sent. The empty write adds nothing to the input, but waits until the
+// shim has opened the pipe. If both of its writers close before that, the shim
+// waits forever.
+//
+//nolint:wrapcheck // cio drops it.
+func (input endInput) WriteTo(pipe io.Writer) (int64, error) {
+	count, err := io.Copy(pipe, input.Reader)
+	if err == nil {
+		_, err = pipe.Write(nil)
+	}
+
+	if err == nil {
 		input.end()
 	}
 
-	return count, err //nolint:wrapcheck // The copier looks for io.EOF.
+	return count, err
 }
