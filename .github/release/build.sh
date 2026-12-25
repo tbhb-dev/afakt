@@ -42,7 +42,7 @@ build_targets() {
 # The guest pins its own architecture and Darwin mixes pure Go and cgo.
 case "$(uname -s)" in
 Linux)
-  commands=(//cmd/afakt //cmd/afakt-server //cmd/afakt-workload //cmd/afaktup)
+  commands=(//cmd/afakt //cmd/afakt-server //cmd/afakt-worker //cmd/afakt-workload //cmd/afaktup)
   build_targets linux_amd64 "${commands[@]}"
   build_targets linux_amd64 //cmd/afakt-guest-init:guest_amd64
   build_targets linux_arm64 "${commands[@]}"
@@ -52,6 +52,7 @@ Linux)
 Darwin)
   build_targets darwin_arm64 //cmd/afakt
   build_targets darwin_arm64 //cmd/afakt-server
+  build_targets darwin_arm64 //cmd/afakt-worker
   build_targets darwin_arm64 //cmd/afakt-workload
   build_targets darwin_arm64 //cmd/afaktup
   ;;
