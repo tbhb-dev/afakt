@@ -56,6 +56,13 @@ func All() []kblint.Rule {
 			Fix:     "Update the relation to an existing document.",
 			Check:   kblint.CorpusCheck(checkRelations),
 		},
+		{
+			Name: "rule.invalid-citation", Level: kblint.Error, Missing: false,
+			Summary: "A citation names a retired or unknown rule.",
+			Why:     "Readers need to find the rules that apply.",
+			Fix:     "Cite a current rule or remove the reference.",
+			Check:   kblint.CorpusCheck(checkCitations),
+		},
 	}...)
 }
 
