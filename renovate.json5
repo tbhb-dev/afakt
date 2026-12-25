@@ -124,6 +124,18 @@
       matchStrings: ["(?<depName>ghcr.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
       datasourceTemplate: "docker",
     },
+    {
+      customType: "regex",
+      description: "The two VM images that afakt boots",
+      managerFilePatterns: ["/^internal/adapter/outbound/vmimage/images\\.txt$/"],
+      matchStrings: [
+        "# version: (?<currentValue>v[0-9]+\\.[0-9]+\\.0-dev\\.[0-9]+_[0-9a-f]{7,40})\\n(?<amd64Name>ghcr\\.io/tbhb-dev/afakt-vm-base-amd64)@(?<amd64Digest>sha256:[0-9a-f]{64})\\n(?<arm64Name>ghcr\\.io/tbhb-dev/afakt-vm-base-arm64)@(?<arm64Digest>sha256:[0-9a-f]{64})",
+      ],
+      depNameTemplate: "ghcr.io/tbhb-dev/afakt-vm-base-amd64",
+      datasourceTemplate: "docker",
+      versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>0)-dev\\.(?<build>\\d+)_[0-9a-f]{7,40}$",
+      autoReplaceStringTemplate: "# version: {{{newValue}}}\nghcr.io/tbhb-dev/afakt-vm-base-amd64@{{{env.VM_IMAGE_AMD64_DIGEST}}}\nghcr.io/tbhb-dev/afakt-vm-base-arm64@{{{env.VM_IMAGE_ARM64_DIGEST}}}",
+    },
   ],
   // Only vendor.sh should produce vendor artifacts. Renovate can retain raw
   // files when cleanup restores the base version or removes an untracked file.
@@ -345,6 +357,37 @@
       matchPackageNames: ["ruff"],
       groupName: "astral-sh/ruff",
       rebaseWhen: "conflicted",
+    },
+    {
+      description: "VM images: only the verified pair that renovate.yml selected, both at once",
+      matchFileNames: ["internal/adapter/outbound/vmimage/images.txt"],
+      // Without a complete verified selection, this allows no version.
+      allowedVersions: "/^{{#if (and env.VM_IMAGE_VERSION env.VM_IMAGE_AMD64_DIGEST env.VM_IMAGE_ARM64_DIGEST)}}{{{env.VM_IMAGE_VERSION}}}{{/if}}$/",
+      groupName: "VM images",
+      // Match the repo's daily window (three hourly runs) so a delayed or
+      // dropped GitHub Actions cron run still lands that day.
+      schedule: ["* 5-7 * * *"],
+      updateNotScheduled: false,
+      separateMajorMinor: false,
+      pinDigests: false,
+      rebaseWhen: "conflicted",
+      minimumReleaseAge: null,
+      automerge: false,
+      prConcurrentLimit: 0,
+      prHourlyLimit: 0,
+      semanticCommitType: "fix",
+      semanticCommitScope: "vm",
+      commitMessageTopic: "VM images",
+      commitMessageExtra: "to {{{newValue}}}",
+      prBodyNotes: [
+        "[Changes on main between the two builds](https://github.com/tbhb-dev/afakt/compare/{{{replace '^.*_' '' currentValue}}}...{{{replace '^.*_' '' newValue}}}). CI boots the amd64 image before the merge; the arm64 image boots on a Mac only after it in `vz boot test`, and if that fails, revert this pull request.",
+      ],
+    },
+    {
+      description: "VM images: a moved tag is no newer image",
+      matchFileNames: ["internal/adapter/outbound/vmimage/images.txt"],
+      matchUpdateTypes: ["digest"],
+      enabled: false,
     },
   ],
 }

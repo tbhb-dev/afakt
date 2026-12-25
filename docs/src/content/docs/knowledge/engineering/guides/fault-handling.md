@@ -29,7 +29,7 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | Rule | Automatic check | What only a reviewer sees |
 | --- | --- | --- |
 | 001 | Another name than those in the catalog doesn't compile. The build does this already. | If it's the right fault, and if one is missing |
-| 002 | A test fails if no code uses a fault that the catalog says afakt notices, and a lint rule refuses an error that's only logged. | An error that nobody treats as a fault |
+| 002 | A test fails if no code uses a fault that the catalog says afakt notices. `fault_handling_test` refuses common `if` branches that only log an error. It does this already. | An error that nobody treats as a fault. An error that a `switch` or a helper logs, or a failed cleanup. Whether each path handles the error, across branches, nested functions, and calls that receive it. |
 | 003, 004 | `Retry`, `Activity`, and the runner set the limits and the waiting time. `fault_handling_test` refuses common loops that wait and try again after an error. It does this already. A lint rule refuses other retry libraries. | A loop where nothing looks at an error, or that waits in another function |
 | 005 | `Retry` refuses to run inside another one, or in an activity. It does the first already. | A library that tries again by itself |
 | 006 | The shared test runs each activity, handler, and recovery action twice, and compares the results. | An effect outside afakt |
@@ -63,7 +63,8 @@ The checks also have to find code that should use the shared code and doesn't. C
 | An HTTP client or a dialer | `NewHTTPClient`, inside `Call` or `Retry` | `golangci_lint_test` (`forbidigo`), today |
 | Another network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
 | `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
-| An error that's only logged, or dropped | `Wrap`, and return it | `ast-grep` |
+| An error that's only logged | `Wrap`, and return it | `//:fault_handling_test` (`ast-grep`), today, for common `if` branches. It misses a `switch`, a plain `else`, failed cleanups, a variable whose name doesn't end in `err`, and a log entry without the error. It also misses logging through a helper, a field such as `s.Logger`, or `slog.Default()`. It recognizes syntax, so it can't show that each path handles the error. |
+| An error that's dropped | `Wrap`, and return it | `ast-grep` |
 | A call to a function that does one of these further down | The same | A Go analyzer that follows calls, as the `workflowcheck` tool from Temporal does. It comes only after simpler checks have missed a real case. |
 | An unused fault in the catalog | The fault, in the code that meets it | A test that compares both |
 

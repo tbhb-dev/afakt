@@ -93,7 +93,7 @@ Options of `attach` and `logs`:
 
 - **It runs as the run user,** ID 1000, in any container. That includes a sidecar whose main process has another user. `docker exec` takes the container's user instead, which is often root. In afakt, only `debug` gives a person root, apart from a container with the [Docker add-on](add-ons.md).
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
-- **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`, or in the container's own working folder if the container doesn't mount `/workspace` (proposed).
+- **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`. A container that doesn't mount `/workspace` has its own working folder as the start (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
 - **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
 
@@ -379,6 +379,7 @@ Only `exec` and `shell` exist, and only for local workloads. [The path of a comm
 
 - **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
 - **The command `attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and nobody gets the rest of its output.
+- **Ctrl-P and then Ctrl-Q end a `shell`** for now, and its login shell too if the workload answers. They can't leave a command running before [issue 628](https://github.com/tbhb-dev/afakt/issues/628) adds a way back to it. `exec` and `run` have no keys to leave them, and `--detach-keys` doesn't exist.
 - **Logs don't exist yet.** The guest holds up to 16 MiB of output for a slow reader, and then the command waits.
 - **Ctrl-C without a terminal** sends `INT`, then `KILL` after 3 seconds if the command still runs. Both also go to the programs that the command started.
 - **afakt's own failures** have the exit code 1, or 2 after an interrupt. With [`run`](../../../../manual/reference/commands/afakt/afakt-workload-run.1.md#exit-status), it's 125 instead of 1.

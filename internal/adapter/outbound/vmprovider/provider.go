@@ -53,7 +53,7 @@ var (
 	// without being asked to.
 	errEnded    = errors.New("the workload ended")
 	errVMEnded  = errors.New("the VM ended by itself")
-	errVMFailed = errors.New("the VM failed")
+	errVMFailed = errors.New("the VM failed: the guest's kernel may have crashed")
 )
 
 // Provider keeps one private control socket per workload generation.
@@ -648,8 +648,9 @@ func endReason(log *os.File) error {
 }
 
 // explain replaces the error of a broken connection to a local workload with the
-// reason, if the workload has ended or does so in a moment. If it goes on without
-// an answer, only its deletion helps. An answer from its guest stays as it is.
+// reason, if the workload has ended or does so in a moment. A lost running
+// command keeps its error when the log has no reason. An answer from its guest
+// stays as it is.
 func (handle *guest) explain(ctx context.Context, err error) error {
 	answer, answered := errors.AsType[*control.Error](err)
 	if handle.owner.Generation != 0 || ctx.Err() != nil ||
@@ -657,16 +658,16 @@ func (handle *guest) explain(ctx context.Context, err error) error {
 		return errors.Join(err)
 	}
 
-	ended := handle.exited(answerLimit)
+	if handle.exited(answerLimit) {
+		if handle.failure != nil {
+			return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+		}
 
-	switch {
-	case ended && handle.failure != nil:
-		return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
-	case !ended && errors.Is(err, control.ErrNoReply):
-		record, _ := readBoot(handle.dir)
+		if errors.Is(err, control.ErrLost) {
+			return errors.Join(err)
+		}
 
-		return fmt.Errorf("%w: run 'afakt workload delete --local %s' to delete it and its data",
-			err, record.Spec.Labels[idLabel])
+		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)
 	}
 
 	return errors.Join(err)

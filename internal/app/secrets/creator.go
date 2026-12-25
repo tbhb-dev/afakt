@@ -53,18 +53,22 @@ func NewCreator(svc *Service, provs map[secret.Type]port.SecretProvider, homes H
 }
 
 // Prepare says whether Create could store a secret like record, and stores nothing. It
-// returns the absolute path of the program for the person's sign-in, or "" if skipTool
+// returns the absolute path of the program for the person's sign-in, or "" if skipCheck
 // is set or the provider needs no program.
 func (c *Creator) Prepare(
-	ctx context.Context, record secret.Secret, skipTool bool,
+	ctx context.Context, record secret.Secret, skipCheck bool,
 ) (string, error) {
+	if skipCheck && record.Type.NeedsCheck() {
+		return "", errCheckRequired()
+	}
+
 	provider, err := c.target(ctx, record)
 	if err != nil {
 		return "", err
 	}
 
 	preparer, ok := provider.(port.SecretPreparer)
-	if skipTool || !ok {
+	if skipCheck || !ok {
 		return "", nil
 	}
 
@@ -80,6 +84,10 @@ func (c *Creator) Prepare(
 // Create checks request.Value, asks its provider to confirm it unless SkipCheck is set,
 // and stores the new secret record and value.
 func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret, error) {
+	if request.SkipCheck && request.Record.Type.NeedsCheck() {
+		return secret.Secret{}, errCheckRequired()
+	}
+
 	c.mu.Lock()
 	stopping := c.stopping
 	c.mu.Unlock()
@@ -158,7 +166,7 @@ func validateNew(
 	ctx context.Context, prov port.SecretProvider, home string, val port.SecretValue, skip bool,
 ) (port.SecretResult, secret.State, error) {
 	person := &givenPerson{sync.Mutex{}, val, false}
-	opts := port.SecretOptions{ClientID: "", Browser: false}
+	opts := port.SecretOptions{Browser: false}
 	res, err := Create(ctx, prov, 0, home, person, opts)
 
 	switch {
@@ -168,7 +176,7 @@ func validateNew(
 		return res, secret.Unchecked, nil
 	}
 
-	_, err = Check(ctx, prov, home, res.Value)
+	res.Account, err = Check(ctx, prov, home, res.Value)
 	if err != nil {
 		return port.SecretResult{}, "", err
 	}
@@ -196,7 +204,10 @@ func (c *Creator) save(
 	rec.ProjectID, rec.Name, rec.Type = req.Record.ProjectID, req.Record.Name, req.Record.Type
 	rec.State, rec.ExpiresAt, rec.Expiry = state, res.Expires, secret.ExpiryUnknown
 
-	if !res.Expires.IsZero() {
+	switch {
+	case !res.Account.Expires.IsZero():
+		rec.ExpiresAt, rec.Expiry = res.Account.Expires, secret.ExpiryExact
+	case !res.Expires.IsZero():
 		rec.Expiry = secret.ExpiryEstimated
 	}
 
@@ -204,6 +215,14 @@ func (c *Creator) save(
 	defer stop()
 
 	return c.service.Create(saveCtx, req.Actor, rec, res.Value.Reveal())
+}
+
+func errCheckRequired() error {
+	return &port.SecretError{
+		Code:    port.SecretValueInvalid,
+		Detail:  "this type can't be stored without the check of its account and scope",
+		Granted: false,
+	}
 }
 
 func errCancelled() error {

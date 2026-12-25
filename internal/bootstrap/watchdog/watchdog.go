@@ -186,6 +186,23 @@ func check(
 	// Before the restart, so that no failure can lead to a second one within the hour.
 	err = write(path, next)
 	if err != nil {
+		if next.State == watchdog.Restarted {
+			next = next.NotRestarted(last)
+		}
+
+		// The write error names files. Only log a reason that contains no path.
+		reason := "file replacement failed"
+		if errors.Is(err, io.ErrShortWrite) {
+			reason = io.ErrShortWrite.Error()
+		}
+
+		if errno, ok := errors.AsType[syscall.Errno](err); ok {
+			reason = errno.Error()
+		}
+
+		log.WarnContext(ctx, "couldn't save the record", "event", "record-not-saved",
+			"afakt.server.state", string(next.State), "process.pid", next.PID, "error", reason)
+
 		return err
 	}
 
@@ -283,6 +300,7 @@ func requestDump(
 		err = services.Signal(ctx, service, now.PID, syscall.SIGQUIT)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- The restart has to come, with or without a stack dump.
 	if err != nil {
 		log.WarnContext(ctx, "couldn't ask the server for a stack dump",
 			"event", "dump-request-failed", "process.pid", now.PID, "error", err)

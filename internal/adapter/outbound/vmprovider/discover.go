@@ -107,6 +107,7 @@ func readBoot(dir string) (boot, error) {
 func (s *Stranded) mark() {
 	if s.Dead {
 		err := os.WriteFile(filepath.Join(s.Dir, lostRecord), nil, privateFile)
+		// ast-grep-ignore: fault-handling-002 -- A known gap: only the log tells of it. tbhb-dev/afakt#918 closes it.
 		if err != nil {
 			slog.Error("lost file not written", "folder", s.Dir, "reason", err)
 		}

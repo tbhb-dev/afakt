@@ -242,7 +242,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the file checks
         id: choose
-        run: bash .github/choose-jobs.sh vendor gazelle gazelle_js
+        run: bash .github/choose-jobs.sh vendor gazelle gazelle_js vm_pins
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         run: >-
@@ -259,6 +259,13 @@ jobs:
           # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the program.
           bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
           .bazel-bin/cmd/af/af_/af pr size "$GITHUB_SHA^1" "$GITHUB_SHA"
+      - name: Set up cosign
+        if: steps.choose.outputs.vm_pins == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      # A person can edit the pins too, so every change to them is verified.
+      - name: Check the pinned VM images
+        if: steps.choose.outputs.vm_pins == 'true'
+        run: .github/release/vm-images.sh check
       - name: Check vendored Go sources and BUILD files
         if: steps.choose.outputs.vendor == 'true'
         run: |

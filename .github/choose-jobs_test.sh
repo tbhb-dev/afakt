@@ -19,6 +19,7 @@ case "$*" in
   echo //images/vm-base:vz.plist
   grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
   ;;
+*gitbundle_test*) printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go \
@@ -37,7 +38,8 @@ esac
 MOCK
 chmod +x "$scratch/bazel"
 
-checks=(binary mac kernel amd64_image arm_image hostile boot agents vendor gazelle gazelle_js)
+checks=(binary mac kernel amd64_image arm_image hostile boot agents vendor gazelle gazelle_js
+  vm_pins)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
 git config user.name Test
@@ -67,6 +69,8 @@ change() {
 # One Go package, in the binary and outside it.
 change internal/app/app.go binary gazelle
 change internal/leaf/leaf.go gazelle
+# The Mac runs Apple's Git, which the tests of this package meet there.
+change internal/adapter/outbound/gitbundle/git.go binary mac gazelle
 # One page.
 change docs/src/content/docs/page.md
 change go.mod binary mac vendor gazelle
@@ -85,7 +89,8 @@ change internal/adapter/outbound/cloudhypervisor/vm_test.go kernel gazelle
 change images/vm-base/containerd_osv_test.go gazelle
 change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
-change internal/adapter/outbound/vmimage/images.txt boot
+change internal/adapter/outbound/vmimage/images.txt boot vm_pins
+change .github/release/vm-images.sh binary vm_pins
 change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents gazelle gazelle_js
 change design/a.tsx gazelle_js
 change .github/release/prune.py binary
@@ -99,7 +104,7 @@ change cmd/af/main.go binary agents gazelle
 change .github/workflows/ci.yml "${checks[@]}"
 change README.md
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
-  chosen binary mac kernel hostile boot agents vendor gazelle gazelle_js
+  chosen binary mac kernel hostile boot agents vendor gazelle gazelle_js vm_pins
 # A push of another branch chooses by its diff and still picks mac.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen mac
 

@@ -162,6 +162,38 @@ func (test awaitCase) check(t *testing.T, limit time.Duration) {
 	if !errors.Is(err, test.want) || took > test.took || took < test.took-askAgain {
 		t.Fatalf("%v after %v, want %v after %v", err, took, test.want, test.took)
 	}
+
+	if errors.Is(test.want, control.ErrNoReply) {
+		checkVersionAdvice(t, err)
+	}
+}
+
+func checkVersionAdvice(t *testing.T, err error) {
+	t.Helper()
+
+	if err == nil || !strings.Contains(err.Error(), "another version of afakt") ||
+		!strings.Contains(err.Error(), "afakt workload delete --local") {
+		t.Fatalf("missing version or delete advice: %v", err)
+	}
+}
+
+func TestAwaitNoReplyThenExits(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handle := new(guest)
+		handle.done = make(chan struct{})
+
+		time.AfterFunc(askAgain+time.Millisecond, func() { close(handle.done) })
+
+		err := handle.answers(t.Context(), time.Minute, func(context.Context) error {
+			return control.ErrNoReply
+		})
+		if err == nil || !errors.Is(err, workload.ErrStopped) ||
+			strings.Contains(err.Error(), "version") || strings.Contains(err.Error(), "delete") {
+			t.Fatalf("want stopped without version/delete advice, got %v", err)
+		}
+	})
 }
 
 // Await gives up on a guest that takes the question and says nothing, leaves its
@@ -434,28 +466,36 @@ func TestTaskTerminal(t *testing.T) {
 func TestTaskFails(t *testing.T) {
 	t.Parallel()
 
+	const breakCmd = "break"
+
 	for name, test := range map[string]struct {
 		does string
 		act  func(handle *guest, proc *task, end, cancel func())
 		code int
 		want error
+		text string
 	}{
-		"guest lost": {"break", func(*guest, *task, func(), func()) {}, 0, control.ErrLost},
-		"workload ended": {"break", func(handle *guest, _ *task, end, _ func()) {
+		"guest lost": {breakCmd, func(*guest, *task, func(), func()) {}, 0, control.ErrLost, ""},
+		"workload ended": {breakCmd, func(handle *guest, _ *task, end, _ func()) {
 			_ = os.WriteFile(handle.logPath, []byte(endedLine), privateFile)
 
 			end()
-		}, 0, workload.ErrStopped},
+		}, 0, workload.ErrStopped, ""},
+		"workload ended without reason": {breakCmd, func(handle *guest, _ *task, end, _ func()) {
+			_ = os.WriteFile(handle.logPath, nil, privateFile)
+
+			end()
+		}, 0, control.ErrLost, "the connection to the guest was lost, and the command may still be running"},
 		"canceled while it writes": {stalls, func(_ *guest, proc *task, _, cancel func()) {
 			time.AfterFunc(askAgain, cancel)
 
 			// This is more than the sockets hold, so only the cancellation ends it.
 			_, _ = proc.Stdin().Write(make([]byte, 8<<20))
-		}, 0, context.Canceled},
+		}, 0, context.Canceled, ""},
 		"stopped here": {stalls, func(handle *guest, _ *task, _, cancel func()) {
 			handle.stops.Add(1)
 			cancel()
-		}, 137, nil},
+		}, 137, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -475,6 +515,7 @@ func TestTaskFails(t *testing.T) {
 
 			exit, err := proc.Wait()
 			if exit.Code != test.code || !errors.Is(err, test.want) ||
+				test.text != "" && !strings.Contains(fmt.Sprint(err), test.text) ||
 				time.Since(start) > stopLimit/2 {
 				t.Fatalf("status %d after %v: %v", exit.Code, time.Since(start), err)
 			}
@@ -483,21 +524,183 @@ func TestTaskFails(t *testing.T) {
 }
 
 // A supervisor that closes the connection without an answer isn't asked again,
-// because the command may have started. The error says how to delete the workload.
+// because the command may have started. The error says it may have run, and doesn't
+// blame another version or suggest deleting the workload.
 func TestTaskWithoutAnswer(t *testing.T) {
 	t.Parallel()
 
-	handle, listener, _ := followed(t)
-	closeAfter(listener, control.KeySize+1)
+	for name, run := range map[string]func(*guest) error{
+		"exec": func(handle *guest) error {
+			var command workload.Command
 
-	proc := handle.attach(nil)
-	proc.Follow(t.Context(), io.Discard, io.Discard)
+			command.Args = []string{"true"}
+			_, err := handle.Start(t.Context(), command, io.Discard, io.Discard)
 
-	_, err := proc.Wait()
-	if !errors.Is(err, control.ErrNoReply) ||
-		!strings.Contains(err.Error(), "run 'afakt workload delete --local one'") {
-		t.Fatal(err)
+			return err
+		},
+		"attach": func(handle *guest) error {
+			proc := handle.attach(nil)
+			proc.Follow(t.Context(), io.Discard, io.Discard)
+			_, err := proc.Wait()
+
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, listener, _ := followed(t)
+			closeAfter(listener, control.KeySize+1)
+
+			err := run(handle)
+			if err == nil || !errors.Is(err, control.ErrNoReply) ||
+				!errors.Is(err, errMayHaveRun) ||
+				strings.Contains(err.Error(), "version") ||
+				strings.Contains(err.Error(), "delete") {
+				t.Fatal(err)
+			}
+		})
 	}
+}
+
+type failingGuest struct {
+	control.Backend
+
+	err error
+}
+
+//nolint:ireturn // It implements control.Backend.
+func (f *failingGuest) Exec(
+	context.Context, guestv1.ExecParams,
+) (guestv1.ExecResult, control.Tunnel, error) {
+	return guestv1.ExecResult{}, nil, f.err
+}
+
+const codeMoment = "code"
+
+var errCodeMayRun = map[guestv1.ErrorCode]bool{ //nolint:gochecknoglobals // immutable test table
+	guestv1.ErrorCodeInvalidRequest:     false,
+	guestv1.ErrorCodeMethodNotFound:     false,
+	guestv1.ErrorCodeInvalidParams:      false,
+	guestv1.ErrorCodeNotFound:           false,
+	guestv1.ErrorCodeAlreadyExists:      false,
+	guestv1.ErrorCodeFailedPrecondition: false,
+	guestv1.ErrorCodeResourceExhausted:  false,
+	guestv1.ErrorCodeParseError:         true,
+	guestv1.ErrorCodeInternal:           true,
+	guestv1.ErrorCodeCancelled:          true,
+	guestv1.ErrorCodeDeadlineExceeded:   true,
+	guestv1.ErrorCodeUnavailable:        true,
+}
+
+// Only a refusal or a request that never left proves the command didn't run.
+func TestMayHaveRun(t *testing.T) {
+	t.Parallel()
+
+	//nolint:exhaustruct_v5 // test fixture
+	if mayHaveRun(errRefused) || !mayHaveRun(&control.Error{Code: -32099}) ||
+		mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "not_sent"},
+		}) ||
+		mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "shutting_down"},
+		}) ||
+		!mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "unavailable"},
+		}) {
+		t.Fatal("refused, unsent, shutting down, or unknown code misclassified")
+	}
+
+	codes := []guestv1.ErrorCode{
+		guestv1.ErrorCodeInvalidRequest, guestv1.ErrorCodeMethodNotFound,
+		guestv1.ErrorCodeInvalidParams, guestv1.ErrorCodeNotFound,
+		guestv1.ErrorCodeAlreadyExists, guestv1.ErrorCodeFailedPrecondition,
+		guestv1.ErrorCodeResourceExhausted, guestv1.ErrorCodeParseError,
+		guestv1.ErrorCodeInternal, guestv1.ErrorCodeCancelled,
+		guestv1.ErrorCodeDeadlineExceeded, guestv1.ErrorCodeUnavailable,
+	}
+	moments := []string{codeMoment, "canceled", "too_large", "no_reply", "stopped"}
+
+	for _, code := range codes {
+		checkMayHaveRun(t, codeMoment, code, t.Fatalf)
+	}
+
+	rapid.Check(t, func(draw *rapid.T) {
+		checkMayHaveRun(t, rapid.SampledFrom(moments).Draw(draw, "moment"),
+			rapid.SampledFrom(codes).Draw(draw, codeMoment), draw.Fatalf)
+	})
+}
+
+func checkMayHaveRun(
+	t *testing.T, moment string, code guestv1.ErrorCode, fail func(string, ...any),
+) {
+	t.Helper()
+
+	handle, listener, end := followed(t)
+	ctx, cancel := context.WithCancel(t.Context())
+
+	defer cancel()
+
+	var command workload.Command
+
+	command.Args = []string{"true"}
+	want := startCase(t, handle, listener, end, cancel, &command, moment, code)
+
+	_, err := handle.Start(ctx, command, io.Discard, io.Discard)
+	if badMayHaveRun(err, want, moment, code) {
+		fail("%s %d: got %v, want mayHaveRun=%t", moment, code, err, want)
+	}
+}
+
+func startCase(
+	t *testing.T, handle *guest, listener *net.UnixListener, end, cancel func(),
+	command *workload.Command, moment string, code guestv1.ErrorCode,
+) bool {
+	t.Helper()
+
+	switch moment {
+	case codeMoment:
+		respond(t, handle, listener, &failingGuest{
+			Backend: nil,
+			err: &control.Error{
+				Code: code, Message: "m", Data: guestv1.ErrorData{Reason: "r"},
+			},
+		})
+
+		return errCodeMayRun[code]
+	case "canceled":
+		cancel()
+
+		return false
+	case "too_large":
+		command.Args = []string{strings.Repeat("x", shared.MaxMessage)}
+
+		return false
+	case "no_reply":
+		closeAfter(listener, control.KeySize+1)
+
+		return true
+	case "stopped":
+		end()
+		<-handle.done
+
+		return false
+	default:
+		return false
+	}
+}
+
+func badMayHaveRun(err error, want bool, moment string, code guestv1.ErrorCode) bool {
+	if err == nil || errors.Is(err, errMayHaveRun) != want {
+		return true
+	}
+
+	if moment == codeMoment && code == guestv1.ErrorCodeInternal &&
+		!strings.Contains(err.Error(), "the workload's system disk may be full") {
+		return true
+	}
+
+	return strings.Contains(err.Error(), "version") || strings.Contains(err.Error(), "delete")
 }
 
 // The supervisor refuses a command that the guest can't take, before it gets one.

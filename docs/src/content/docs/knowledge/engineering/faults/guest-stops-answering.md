@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
+    shows: stand-in
   - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatch"
@@ -30,6 +32,8 @@ x-afakt-tests:
   - test: "internal/adapter/inbound/guestconn/exec_test.go#TestExecNotOpened"
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/cancel_linux_test.go#TestCancelExec"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/cancel_test.go#TestCancelNotices"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -43,6 +47,8 @@ x-afakt-code:
     names: [Await]
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [live, answerWait]
+  - file: internal/bootstrap/localworkload/shell_darwin.go
+    names: [copyInput, killUnreachable]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]
   - file: internal/guest/runtime/memory_linux.go
@@ -51,6 +57,8 @@ x-afakt-code:
     names: [openTimeout, expire]
   - file: internal/guest/runtime/tasks_linux.go
     names: [Cancel]
+  - file: internal/adapter/inbound/guestconn/control.go
+    names: [write]
 ---
 
 # A workload's guest stops answering
@@ -114,11 +122,13 @@ A guest with the limit answers when memory runs out, and a program ends with sta
 
 The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when [the guest's connection breaks](guest-connection-breaks.md), or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. At most 64 commands can wait at once. One more fails right away and says so.
 
-If someone stops waiting before the guest has answered, the supervisor tells the guest to cancel the command. A guest that recovers then doesn't start it, or kills it. Once the command's first process has ended, the guest sends no more signals, and what still runs goes on. The supervisor keeps at most 16 cancels for a guest that doesn't read. It drops the oldest, and that command goes on as without a cancel. If the guest pauses right after it has started a command, it has a minute to open the command's streams. After that, `exec` fails with `the connection to the guest was lost, and the command may still be running`, and nobody gets the output.
+Canceling a sent `exec` before its answer arrives queues a notice. That call still occupies one of the supervisor's 16 slots until the supervisor writes the notice. New calls that need a slot wait if all 16 are in use. When the guest reads the notice, it skips the start or kills the command's process group. Background programs keep running if the command's first process has already ended. A pause right after startup leaves the guest a minute to open the command's streams. After that, `exec` fails with `the connection to the guest was lost, and the command may still be running`, and nobody gets the output.
+
+In `TestCancelNotices`, the guest stopped reading until the stream window filled. All 16 notices arrived when the guest resumed reading.
 
 ### What to do
 
-Try again later. Ctrl-C ends an `exec` or a `shell` that's still waiting. An open `shell` passes it on to the workload, so close that terminal window instead.
+Try again later. Ctrl-C ends an `exec` or a `shell` that's still waiting. An open `shell` passes it on to the workload, so press Ctrl-P and then Ctrl-Q instead. That leaves the shell within a second, and its programs may still run in the workload. A test with a stand-in shows that, and nobody has tried it with a real guest that hangs.
 
 A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path. The files are in the disk image `work`, which [macOS can't open by itself](main-process-ends-first.md#what-to-do). If the workload still runs while you copy it, the copy is like a disk after a power cut. Files that a program was writing can be incomplete, and the newest ones can be missing.
 

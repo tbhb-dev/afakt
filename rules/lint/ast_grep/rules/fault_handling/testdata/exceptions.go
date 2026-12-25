@@ -69,6 +69,7 @@ func misspelledRule() {
 	}
 }
 
+// Tolerated: the message asks for the line above, but ast-grep takes this one too.
 func onTheSameLine() {
 	for connect() != nil { // ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending.
 		time.Sleep(time.Second)

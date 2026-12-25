@@ -28,6 +28,8 @@ const (
 	// containerLimit is how long the rest of Start may take: the clock, and then
 	// the container.
 	containerLimit = 20 * time.Second
+	// clockCallLimit is how long the guest gets for one syncClock call at boot.
+	clockCallLimit = 5 * time.Second
 	// clockDelay is how long the host waits before it sends syncClock again.
 	clockDelay = 100 * time.Millisecond
 )
@@ -63,6 +65,10 @@ type Config struct {
 	// yet, so Dial has to. The Kind of an egress.DeniedError belongs in the host's
 	// log alone.
 	Dial guestconn.Dial
+	// WallClock returns the host's wall time. Nil uses time.Now.
+	//
+	//exhaustruct:optional
+	WallClock func() time.Time
 }
 
 // Guest is a guest that has signed in.
@@ -78,6 +84,9 @@ type Guest struct {
 	control *guestconn.Control
 	failed  error
 	last    atomic.Pointer[error] // why the newest connection ended
+
+	// Start records the sample the guest used. Watch keeps its own baseline.
+	syncedWall, syncedMono time.Time
 
 	places chan struct{} // each open command holds one
 	main   mainProcess
@@ -161,19 +170,23 @@ func (g *Guest) start(ctx context.Context) error {
 	})
 	g.config.SignedIn()
 
-	ctx, cancel := context.WithTimeout(ctx, containerLimit)
+	boot, cancel := context.WithTimeout(ctx, containerLimit)
 	defer cancel()
 
-	err = g.syncClock(ctx)
+	err = g.syncClock(boot)
 	if err != nil {
+		if late(err) && ctx.Err() == nil && errors.Is(boot.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("the guest's clock isn't set: the computer may be busy: %w", err)
+		}
+
 		return fmt.Errorf("the guest's clock isn't set: %w", err)
 	}
 
-	err = g.call(ctx, "container.create", g.config.Create)
+	err = g.call(boot, "container.create", g.config.Create)
 	if err == nil && g.config.OnAttach == nil {
 		//nolint:exhaustruct_v5 // only the name, so its output goes nowhere
 		err = g.call(
-			ctx,
+			boot,
 			"container.start",
 			guestv1.ContainerStartParams{Name: g.config.Create.Name},
 		)
@@ -255,12 +268,24 @@ func (g *Guest) attempted(reason error) {
 
 // syncClock sets the guest's clock. A late guest gets the newer time.
 func (g *Guest) syncClock(ctx context.Context) error {
+	meta := &guestv1.Meta{ //nolint:exhaustruct_v5 // only timeout_ms
+		TimeoutMs: new(int(clockCallLimit / time.Millisecond)),
+	}
+
 	// ast-grep-ignore: fault-handling-003 -- Sends a late guest the newer time, up to containerLimit.
 	for {
-		//nolint:exhaustruct_v5 // no _meta
+		wall, mono := g.clock()
+
 		err := g.call(ctx, "syncClock", guestv1.SyncClockParams{
-			Now: time.Now().UTC().Format(time.RFC3339Nano),
+			UnderscoreMeta: meta,
+			Now:            wall.UTC().Format(time.RFC3339Nano),
 		})
+		if err == nil {
+			g.syncedWall, g.syncedMono = wall, mono
+
+			return nil
+		}
+
 		if !late(err) || ctx.Err() != nil {
 			return err
 		}
@@ -272,6 +297,25 @@ func (g *Guest) syncClock(ctx context.Context) error {
 		case <-time.After(clockDelay):
 		}
 	}
+}
+
+// clock samples the host's wall time and its clock that can stop during sleep.
+func (g *Guest) clock() (time.Time, time.Time) {
+	now := time.Now()
+	if g.config.WallClock != nil {
+		return g.config.WallClock().Round(0), now
+	}
+
+	return now.Round(0), now
+}
+
+// setClock corrects a running guest once, using the default call deadline.
+func (g *Guest) setClock(ctx context.Context, wall time.Time) error {
+	//nolint:exhaustruct_v5 // no _meta
+	params := guestv1.SyncClockParams{Now: wall.UTC().Format(time.RFC3339Nano)}
+
+	//nolint:wrapcheck // Watch checks the session error
+	return g.control.Call(ctx, "syncClock", params, nil)
 }
 
 // late reports whether a call ran out of time, on either end.

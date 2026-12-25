@@ -58,7 +58,7 @@ The process starts only when `run` is there to read the output, so its beginning
 
 ## Detection
 
-`run` returns 125, and the error says `the connection to the guest was lost, and the command may still be running`.
+`run` returns 125. If the guest gave up the output, the error says `the workload lost the command's exit status, and maybe some of its output: its system disk may be full, and the command may still be running`. If the stream ended for another reason, such as a lost guest connection, it says `the connection to the guest was lost, and the command may still be running`.
 
 ## Handling
 

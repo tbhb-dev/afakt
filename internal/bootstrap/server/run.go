@@ -143,6 +143,7 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 				err = stackdump.Write(file, time.Now())
 			}
 
+			// ast-grep-ignore: fault-handling-002 -- The server works without the dump, which only helps to find a cause.
 			if err != nil {
 				log.WarnContext(ctx, "no stack dump",
 					"event", "stack-dump-failed", "error", reason(err))

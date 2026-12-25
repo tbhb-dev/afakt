@@ -143,6 +143,27 @@ workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
 cleaned
 
+# exec names its folder itself, because a workload without a main process has none.
+starts_in_workspace() {
+  local id folder=
+  if ! id=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload create --local \
+    </dev/null 2>"$dir/err"); then
+    echo "afakt workload create: $(<"$dir/err")" >&2
+    status=1
+    return
+  fi
+  folder=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload exec --local "$id" -- pwd \
+    </dev/null 2>"$dir/err") || status=1
+  if [[ $folder != /workspace ]]; then
+    echo "afakt workload exec started in \"$folder\", errors \"$(<"$dir/err")\"" >&2
+    status=1
+  fi
+  AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload delete --local "$id" </dev/null || status=1
+  echo "afakt workload exec pwd: $folder"
+}
+starts_in_workspace
+cleaned
+
 # Put one more step in front of the init's last one, as boot.sh does.
 change_init() (
   cd "$1"
@@ -203,7 +224,7 @@ panicked() {
 panicked early 90 '' 'no sign-in from the guest within a minute:.*kernel may have crashed' \
   true 'exec /bin/false'
 panicked late 30 panicking \
-  'ended: (the VM failed|guest connection lost:.*kernel or its own program may have crashed)' \
+  'ended: (the VM failed:.*kernel.*may have crashed|guest connection lost:.*kernel or its own program may have crashed)' \
   'echo panicking; sleep 1; touch /workspace/panic; sleep 100' \
   "chroot /new /bin/busybox sh -c 'until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &"
 
