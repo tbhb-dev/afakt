@@ -36,7 +36,7 @@ Its port is in `internal/domain/port`, and each adapter is a package under `inte
 | `List(prefix)` | Returns keys, never values |
 | `Status()` | Says whether the store works right now, and what it can do |
 
-A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
+A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. It looks like `deployment_01kd2y8m3zf5s9q7v4x6n0t1ab`. Each new database makes its own, in the table `deployments`, and a copy of a database keeps it. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
 
 | Error | Meaning | Retry |
 | --- | --- | --- |

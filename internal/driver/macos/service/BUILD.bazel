@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "service",
+    srcs = ["launchd_darwin.go"],
+    importpath = "go.tbhb.dev/afakt/internal/driver/macos/service",
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/driver/service",
+            "//internal/support/files",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/driver/service",
+            "//internal/support/files",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "service_test",
+    srcs = ["launchd_darwin_test.go"],
+    # A failure then prints its seed, and no file that ends with the test's folder.
+    args = ["-rapid.nofailfile"],
+    # launchd takes no job from a sandbox.
+    tags = ["local"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            ":service",
+            "//internal/driver/service",
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:ios": [
+            ":service",
+            "//internal/driver/service",
+            "//vendor/pgregory.net/rapid",
+        ],
+        "//conditions:default": [],
+    }),
+)

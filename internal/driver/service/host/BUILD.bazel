@@ -20,10 +20,10 @@ go_library(
             "//internal/driver/service",
         ],
         "@rules_go//go/platform:darwin": [
-            "//internal/driver/service",
+            "//internal/driver/macos/service",
         ],
         "@rules_go//go/platform:ios": [
-            "//internal/driver/service",
+            "//internal/driver/macos/service",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/driver/service",

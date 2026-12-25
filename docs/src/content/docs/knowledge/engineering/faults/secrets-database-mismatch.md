@@ -54,7 +54,7 @@ None.
 
 ## Detection
 
-At each start, the server logs `kept a secret value without a record` for each value that it can't explain. It doesn't log a missing value. That shows only when an agent sends a model request:
+With a restored database, the server logs `kept a secret value without a record` at each start, for each value that it can't explain. With a new database, it logs nothing about the old values, because their names have the ID of the old one. It doesn't log a missing value either. That shows only when an agent sends a model request:
 
 - `secret-missing`, with `its secret has no stored value`
 - `profile-not-found`, because a new database has no LLM profiles either
@@ -63,11 +63,28 @@ At each start, the server logs `kept a secret value without a record` for each v
 
 ### What afakt does
 
-The server starts and keeps unknown values, because they may belong to a newer copy of the database. It deletes a value only if its own audit log shows that a create stopped halfway. A secret without a value keeps its old state in the database.
+The server starts, and looks only at values whose names have the ID of its own database. It keeps the unknown ones, because they may belong to a newer copy of the database. It deletes a value only if its own audit log shows that a create stopped halfway. A secret without a value keeps its old state in the database.
 
 ### What to do
 
-If you have the database that fits the keychain, stop the server and put it back. Otherwise create the secrets and the LLM profiles again. To delete the old values, search for `afakt` in the Keychain Access app. Their names start with `afakt/default/`.
+If you have the database that fits the keychain, stop the server and put it back. Otherwise create the secrets and the LLM profiles again.
+
+Before you delete old values, find out which server each one belongs to. afakt can't restore a value that you delete.
+
+1. Get the ID of each server's database. By default, that's:
+
+   ```sh
+   sqlite3 -readonly ~/Library/Application\ Support/dev.afakt/run/server.db \
+     'SELECT id FROM deployments'
+   ```
+
+   For a server with `AFAKT_STORAGE_ASSETS`, the file is `run/server.db` in that folder.
+
+2. Search for `afakt` in the Keychain Access app. The name of each value starts with `afakt/`, the ID of its database, and the ID of its secret, such as `afakt/deployment_01kd2y8m3zf5s9q7v4x6n0t1ab/secret_01kd2y9c5xe8t1r6w3z7m2q4hn/1`.
+
+3. Keep each value with the ID of a database that a server still uses. The exception is a value from the warning in that server's log. A copy of a database has the same ID as the original. With a copy, first check that the secret isn't in the list that the other server returns for `GET /api/v1/secrets`.
+
+4. Delete a value with any other ID only if you don't want its database back.
 
 ### Not built yet
 
