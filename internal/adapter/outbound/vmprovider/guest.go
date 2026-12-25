@@ -215,6 +215,15 @@ func (t *task) Signal(sig workload.Signal) error {
 	return t.signal(ctx, sig)
 }
 
+// Resize goes between the parts of a long write to the task's input.
+func (t *task) Resize(size workload.TerminalSize) error {
+	if !t.tty {
+		return workload.ErrUnsupported
+	}
+
+	return errors.Join(t.stream.Resize(ttySize(size)))
+}
+
 // abandon kills a command that may be starting, within a second. The guest's signal
 // waits for the start. It can also overtake the request, and then finds no task. The
 // supervisor gives up a request in less than askAgain after its client has gone, so
@@ -245,15 +254,6 @@ func (t *task) signal(ctx context.Context, sig workload.Signal) error {
 	}
 
 	return errors.Join(conn.Close())
-}
-
-// Resize goes between the parts of a long write to the task's input.
-func (t *task) Resize(size workload.TerminalSize) error {
-	if !t.tty {
-		return workload.ErrUnsupported
-	}
-
-	return errors.Join(t.stream.Resize(ttySize(size)))
 }
 
 func ttySize(size workload.TerminalSize) guestv1.TtySize {
