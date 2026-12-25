@@ -18,22 +18,27 @@ const examples = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)
 for (const { parts, sentence } of examples) assert.equal(text("Requirement", { "x-afakt-ears": parts }), sentence)
 
-const row = { text: "When a café closes, the delete command shall stop.", from: ["Need", "Threat"], status: "draft" }
-const all = { q: "", from: [], status: [] }
-for (const [filter, want] of [
-  [{}, true],
-  [{ q: "  DELETE cafe " }, true],
-  [{ q: "delete workload" }, false],
-  [{ from: ["Threat"] }, true],
-  [{ from: ["Constraint", "Need"] }, true],
-  [{ from: ["Constraint"] }, false],
-  [{ status: ["approved"] }, false],
-  [{ q: "stop", from: ["Need"], status: ["approved"] }, false],
-] as const) assert.equal(matches(row, { ...all, ...filter } as typeof all), want, JSON.stringify(filter))
+const row = { text: "When a café closes, the delete command shall re-create it.", values: { from: ["Need", "Threat"], status: ["draft"], empty: [] } }
+for (const [q, chosen, want] of [
+  ["", {}, true],
+  ["", { from: [], status: [] }, true],
+  ["  DELETE cafe ", {}, true],
+  ["re create", {}, true],
+  ["delete workload", {}, false],
+  ["", { from: ["Threat"] }, true],
+  ["", { from: ["Constraint", "Need"] }, true],
+  ["", { from: ["Constraint"] }, false],
+  ["", { status: ["approved"] }, false],
+  ["", { empty: ["critical"] }, false],
+  ["", { missing: ["critical"] }, false],
+  ["delete", { from: ["Need"], status: ["approved"] }, false],
+] as [string, Record<string, string[]>, boolean][]) assert.equal(matches(row, { q, chosen }), want, JSON.stringify([q, chosen]))
 
-const filter = { q: "a b", from: ["Need", "Threat"], status: ["draft"] }
-assert.deepEqual(read(write(filter)), filter)
-assert.equal(write({ ...all, q: "  " }), "")
+// The page names its groups, and the address keeps only those.
+const filter = { q: "a b", chosen: { "leads-to": ["cannot-start", "work-lost"], system: ["server"], tested: [] } }
+assert.equal(write(filter), "?q=a+b&leads-to=cannot-start&leads-to=work-lost&system=server")
+assert.deepEqual(read(`${write(filter)}&other=x`, ["leads-to", "system", "tested"]), filter)
+assert.equal(write({ q: "  ", chosen: { system: [] } }), "")
 
 for (const [counts, want] of [
   [[18, 2], "18 rules in 2 topics"],
