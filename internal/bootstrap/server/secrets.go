@@ -96,6 +96,7 @@ func startSecrets(
 	lock port.ServerLock, values port.SecretValueStore,
 ) (*secrets.Service, error) {
 	deployment, err := sql.DeploymentID(ctx)
+	// ast-grep-ignore: fault-handling-002 -- The server can show records but won't grant secret values.
 	if err != nil {
 		log.ErrorContext(ctx, "secrets unavailable: the database didn't give its ID", "error", err)
 
@@ -112,6 +113,7 @@ func startSecrets(
 		return nil, fmt.Errorf("recover secrets: %w", err)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- The server starts anyway, and the next start tries again.
 	if err != nil {
 		log.WarnContext(ctx, "secret recovery incomplete", "error", err)
 	}
@@ -153,6 +155,7 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 		err = config.PrepareDirectory(homes.Root)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- The server starts, and refuses to create secrets.
 	if err != nil {
 		log.WarnContext(ctx, "the server can't create secrets", "error", err)
 		warnLeft(ctx, log, cfg.Folders.Store)
