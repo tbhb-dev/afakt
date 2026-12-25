@@ -32,3 +32,4 @@ Nothing.
 
 - Mac exhausted by workloads ([R6](../threats/mac-exhaustion.md))
 - Model credential misused ([R9](../threats/model-credential-misuse.md))
+- Attacks on other computers by a guest ([R10](../threats/attacks-on-other-computers.md))

@@ -23,6 +23,7 @@ The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) 
 | [TB5](command-to-registry.md) | `afakt` to the registry | [Z3](../zones/user-account.md) | [Z4](../zones/image-registry.md) | [C10](../controls/image-digests.md) |
 | [TB6](supervisor-to-server.md) | Supervisor to the server | [Z3](../zones/user-account.md) | [Z3](../zones/user-account.md) | [C13](../controls/private-model-socket.md) |
 | [TB7](server-to-model-provider.md) | Server to the model provider | [Z3](../zones/user-account.md) | [Z5](../zones/model-provider.md) | [C12](../controls/credential-in-the-server.md) |
+| [TB8](supervisor-to-internet.md) | Supervisor to the internet | [Z3](../zones/user-account.md) | [Z6](../zones/internet.md) | [C14](../controls/public-addresses-only.md) |
 
 ---
 
