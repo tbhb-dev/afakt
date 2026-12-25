@@ -108,6 +108,7 @@ components:
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
+  out_agentstore: {in: internal/adapter/outbound/agentstore}
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
   out_records: {in: internal/adapter/outbound/store/records/**}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite/**}
@@ -335,6 +336,7 @@ deps:
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api], canUse: [rapid]}
 
+  out_agentstore: {mayDependOn: [domain, drv_files, drv_files_host, out_agentstore], canUse: [rapid]}
   out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, drv_files, drv_files_host]}
   out_imagedisk:
