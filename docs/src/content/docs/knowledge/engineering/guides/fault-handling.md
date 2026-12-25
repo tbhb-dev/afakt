@@ -58,12 +58,12 @@ The checks also have to find code that should use the shared code and doesn't. C
 
 | Refused | Use instead | Found by |
 | --- | --- | --- |
-| A loop that waits and tries again after an error | `Retry` | `//:fault_handling_test` (`ast-grep`), today. It misses a loop where nothing looks at an error, or that waits in another function. It allows a heartbeat, which waits the same time after a success. |
+| A loop that waits and tries again after an error | `Retry` | `//:fault_handling_test` (`ast-grep`), today. It misses a loop where nothing looks at an error, or that waits in another function. It allows a heartbeat, which waits the same time after a success. One that keeps an error, as in `err = beat()`, may need an exception with a reason. |
 | A loop that only waits | `WaitFor`, or a detector | `ast-grep`, together with `WaitFor` |
 | An HTTP client or a dialer | `NewHTTPClient`, inside `Call` or `Retry` | `golangci_lint_test` (`forbidigo`), today |
 | Another network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
 | `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
-| An error that's only logged | `Wrap`, and return it | `//:fault_handling_test` (`ast-grep`), today, for common `if` branches. It misses a `switch`, a plain `else`, failed cleanups, a variable whose name doesn't end in `err`, and a log entry without the error. It also misses logging through a helper, a field such as `s.Logger`, or `slog.Default()`. It recognizes syntax, so it can't show that each path handles the error. |
+| An error that's only logged | `Wrap`, and return it | `//:fault_handling_test` (`ast-grep`), today, for common `if` branches. It misses a `switch`, a plain `else`, failed cleanups, a variable whose name doesn't end in `err`, and a log entry without the error. It also misses logging through a helper. It recognizes syntax, so it can't show that each path handles the error. |
 | An error that's dropped | `Wrap`, and return it | `ast-grep` |
 | A call to a function that does one of these further down | The same | A Go analyzer that follows calls, as the `workflowcheck` tool from Temporal does. It comes only after simpler checks have missed a real case. |
 | An unused fault in the catalog | The fault, in the code that meets it | A test that compares both |
