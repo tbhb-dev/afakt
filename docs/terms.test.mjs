@@ -76,3 +76,4 @@ for (const [query, areas, want] of [
   ["gateway", [], -1], ["", ["sessions", "agents"], 0], ["acp", ["agents"], -1],
 ]) assert.equal(rank(row, query, areas), want)
 assert.equal(fold("  Café-Bar "), "cafe bar")
+assert.equal(fold("Didn’t ‘start’ “now”"), `didn't 'start' "now"`)

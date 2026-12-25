@@ -138,7 +138,14 @@ func Start(ctx context.Context, listener net.Listener, config Config) (*Guest, e
 func (g *Guest) Ended() <-chan struct{} { return g.ended }
 
 // Err is why, once Ended is closed.
-func (g *Guest) Err() error { return g.why }
+func (g *Guest) Err() error {
+	// A guest that crashes can't say so, and a closed connection may be all there is.
+	if errors.Is(g.why, guestconn.ErrLost) {
+		return fmt.Errorf("%w: the guest's kernel or its own program may have crashed", g.why)
+	}
+
+	return g.why
+}
 
 // Close ends the session, and returns once nothing of it runs anymore. The guest
 // then powers itself off.
@@ -215,7 +222,8 @@ func (g *Guest) signIn(ctx context.Context) error {
 	case <-g.settled:
 	case <-limit.C:
 		g.settle(nil, fmt.Errorf("no sign-in from the guest within a minute: the VM image may not "+
-			"belong to this afakt, or the computer is busy (last attempt: %w)", *g.last.Load()))
+			"belong to this afakt, the computer may be busy, or the guest's kernel may have crashed "+
+			"(last attempt: %w)", *g.last.Load()))
 	case <-ctx.Done():
 		g.settle(nil, fmt.Errorf("stopped waiting for the guest's sign-in: %w", ctx.Err()))
 	}
@@ -254,6 +262,7 @@ func (g *Guest) attempted(reason error) {
 
 // syncClock sets the guest's clock. A late guest gets the newer time.
 func (g *Guest) syncClock(ctx context.Context) error {
+	// ast-grep-ignore: fault-handling-003 -- Sends a late guest the newer time, up to containerLimit.
 	for {
 		wall, mono := g.clock()
 		//nolint:exhaustruct_v5 // no _meta

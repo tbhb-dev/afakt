@@ -50,7 +50,7 @@ Before you upgrade, save any files you need from your local workloads and delete
 
 ## Detection
 
-If the folder has changed, the command fails at once with an error that the workload doesn't exist or has stopped, although it's running. If only the requests have changed, `exec` and `shell` say that the workload `may be from another version of afakt`, and which command deletes it.
+If the folder has changed, the command fails at once with `no such local workload` or `workload stopped`, although the workload is running. If only the requests have changed, `exec` and `shell` say that the workload `may be from another version of afakt`, and which command deletes it.
 
 ## Handling
 

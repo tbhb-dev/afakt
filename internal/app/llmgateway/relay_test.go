@@ -115,7 +115,7 @@ func TestRelay(t *testing.T) {
 				Status: status, Header: maps.Clone(header), Body: io.NopCloser(body),
 			}, nil
 		})
-		forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler))
+		forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
 		cut := false
 
 		func() {

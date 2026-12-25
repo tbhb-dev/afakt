@@ -68,7 +68,7 @@ For the two connections of afakt's own, the long validity of the certificates.
 
 ## Detection
 
-After a health answer, the supervisor compares how much the host's wall and monotonic clocks have advanced since the last sync. A difference of at least one second in either direction prompts a correction. A program in the workload may report that a certificate isn't valid yet.
+After a health answer, the supervisor compares how much the host's wall and monotonic clocks have advanced since the last sync. A difference of at least one second in either direction prompts a correction. In the workload, a program may refuse a certificate that isn't valid yet. One that uses OpenSSL says `certificate is not yet valid`, and one in Go says `certificate has expired or is not yet valid`.
 
 ## Handling
 

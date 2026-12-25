@@ -21,7 +21,8 @@ const faults = globSync("src/content/docs/knowledge/engineering/faults/*.md").ma
   const source = readFileSync(file, "utf8")
   const data = parse(source.split(/^---$/m)[1])
   const get = name => data[`x-afakt-fault-${name}`]
-  return { path: `/knowledge/engineering/faults/${basename(file, ".md")}/`, fenced: source.includes("``"), description: data.description, leadsTo: get("leads-to"), response: get("response"),
+  const detection = source.split("\n## Detection\n")[1].split("\n## ")[0].trim()
+  return { path: `/knowledge/engineering/faults/${basename(file, ".md")}/`, detection, fenced: source.includes("``"), description: data.description, leadsTo: get("leads-to"), response: get("response"),
     critical: get("severity") === 4 || get("criticality") >= 6, tested: data["x-afakt-tests"].length > 0,
     retired: get("status") === "retired", system: basename(data["x-afakt-relations"]["handled-by"][0], ".yaml") }
 })
@@ -65,9 +66,9 @@ try {
     const want = paths(test)
     assert.ok(want.length > 0 && want.length < faults.length, group)
     assert.deepEqual(await shown(), want, group)
-    assert.equal(await box(group, name).locator("xpath=../span").textContent(), String(want.length), group)
-    // The result has the header's number, and counts the retired faults apart from it.
+    // The result has the header's number, and counts the retired faults apart from it. The number beside the box leaves them out.
     const old = faults.filter(fault => fault.retired && test(fault)).length
+    assert.equal(await box(group, name).locator("xpath=../span").textContent(), String(want.length - old), group)
     assert.equal(await result.textContent(), `${want.length - old} of ${active} faults${old ? ` and ${old} retired` : ""}`, group)
     await box(group, name).uncheck()
   }
@@ -110,9 +111,29 @@ try {
     await page.waitForURL(url => url.searchParams.get("q") === words)
     assert.ok((await shown()).includes(`/knowledge/engineering/faults/${name}/`), words)
   }
+  // So does the message that a page quotes under "Detection". The longest code there is a message, because commands and names are shorter.
+  // A page without a message says "None".
+  for (const { path, detection } of faults.filter(({ retired }) => !retired)) {
+    const [message] = [...detection.matchAll(/(`+) ?(.+?) ?\1(?!`)/g)].map(([, , code]) => code).filter(code => /[ :-]/.test(code)).sort((a, b) => b.length - a.length)
+    if (!message) {
+      assert.match(detection, /^None\b/, `${path} quotes no message, so its Detection starts with "None"`)
+      continue
+    }
+    await search.fill(message)
+    await page.waitForURL(url => url.searchParams.get("q") === message)
+    assert.ok((await shown()).includes(path), `${path}: ${message}`)
+  }
+  // A phone types a curly apostrophe.
+  await search.fill("doesn't")
+  await page.waitForURL(url => url.searchParams.get("q") === "doesn't")
+  const straight = await shown()
+  assert.ok(straight.length > 0 && straight.length < faults.length)
+  await search.fill("doesn’t")
+  await page.waitForURL(url => url.searchParams.get("q") === "doesn’t")
+  assert.deepEqual(await shown(), straight)
   // The search has the text that a reader sees, without the marks and addresses of the Markdown. Only a message in a double fence has a backtick itself.
   const texts = await page.locator(".catalog li").evaluateAll(rows => rows.map(row => [row.querySelector("a").pathname, row.dataset.search]))
-  assert.deepEqual(texts.filter(([, text]) => /\*\*|\]\(|\.md\b|\| -/.test(text)), [])
+  assert.deepEqual(texts.filter(([, text]) => /\*\*|\]\(|\.md\b|\| -|<!--/.test(text)), [])
   assert.deepEqual(texts.filter(([path, text]) => text.includes("`") && !faults.find(fault => fault.path === path).fenced), [])
 
   // The words of a description find its fault, which leads back to the catalog.

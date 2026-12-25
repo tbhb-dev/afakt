@@ -27,23 +27,32 @@ git commit -qm initial
 
 mkdir assets bin pages
 export PATH="$dir/bin:$PATH"
-# gh logs the number of each page that a script asks for, and answers with pages/N.
+# gh logs the number of each page that a script asks for, and answers with
+# pages/<image>/N when present, falling back to pages/N.
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
 request=$*
-page=${request#"api /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions?per_page=100&page="}
+prefix="api /orgs/tbhb-dev/packages/container/afakt-"
+rest=${request#"$prefix"}
+image=${rest%%/*}
+page=${rest#"$image/versions?per_page=100&page="}
+if [[ $rest == "$request" || $image == "$rest" || $page == "$rest" ]]; then
+  echo "unexpected gh request: $request" >&2
+  exit 1
+fi
 echo "$page" >>requests
-cat "pages/$page"
-! grep -q '"status"' "pages/$page"
+file="pages/$image/$page"
+if [[ ! -e $file ]]; then
+  file="pages/$page"
+fi
+cat "$file"
+! grep -q '"status"' "$file"
 STUB
 chmod +x bin/gh
-# list_versions PAGE...: list a page for each argument, then an empty one. A page has a
-# build without latest, and then one with the tags in the argument. A page that is an
-# HTTP status fails.
-list_versions() {
-  local tags page=0
-  rm -f pages/*
+write_pages() {
+  local dest=$1 tags page=0
+  shift
   for tags in "$@" ""; do
     page=$((page + 1))
     case $tags in
@@ -53,8 +62,22 @@ list_versions() {
       echo '[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}},'
       echo "{\"metadata\":{\"container\":{\"tags\":[\"${tags// /\",\"}\"]}}}]"
       ;;
-    esac >"pages/$page"
+    esac >"$dest/$page"
   done
+}
+# list_versions PAGE...: list a page for each argument, then an empty one. A page has a
+# build without latest, and then one with the tags in the argument. A page that is an
+# HTTP status fails.
+list_versions() {
+  rm -rf pages/*
+  write_pages pages "$@"
+}
+list_image_versions() {
+  local image=$1
+  shift
+  rm -rf "pages/$image"
+  mkdir -p "pages/$image"
+  write_pages "pages/$image" "$@"
 }
 # publish_commit REVISION: latest is on the image of that commit.
 publish_commit() {
@@ -153,6 +176,89 @@ check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
+
+# Paired vm-base-amd64 and vm-base-arm64 rebuild together whenever their latest tags differ.
+echo c >>images/vm-base/init
+git commit -qam c
+commit_c=$(git rev-parse --short HEAD)
+echo a >>images/vm-base/init
+git commit -qam a
+commit_a=$(git rev-parse --short HEAD)
+echo b >>images/vm-base/init
+git commit -qam b
+commit_b=$(git rev-parse --short HEAD)
+echo unrelated >>README
+git commit -qam unrelated
+rm -rf pages/*
+mkdir -p pages/{vm-base-amd64,vm-base-arm64,vm-base-hyperv-amd64}
+write_raw_page() {
+  local image=$1 body=$2
+  rm -rf "pages/$image"
+  mkdir -p "pages/$image"
+  printf '%s\n' "$body" >"pages/$image/1"
+  echo '[]' >"pages/$image/2"
+}
+expect_pair() {
+  local want_amd64=$1 want_arm64=$2 actual
+  for pair_image in vm-base-amd64 vm-base-arm64; do
+    local want=$want_amd64
+    [[ $pair_image == vm-base-arm64 ]] && want=$want_arm64
+    actual=$(select_image "$pair_image")
+    if [[ $want == publish ]]; then
+      [[ $actual == *image=v0.1.0-dev.* ]]
+    else
+      [[ -z $actual ]]
+    fi
+  done
+}
+case_name="paired vm-base images match current build"
+list_image_versions vm-base-amd64 "latest v0.1.0-dev.12_$commit_b"
+list_image_versions vm-base-arm64 "latest v0.1.0-dev.12_$commit_b"
+expect_pair skip skip
+
+case_name="paired vm-base images ignore newer unsigned tag on one side"
+write_raw_page vm-base-amd64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"v0.1.0-dev.13_abcdef0\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.12_$commit_b\"]}}}]"
+write_raw_page vm-base-arm64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.12_$commit_b\"]}}}]"
+expect_pair skip skip
+
+case_name="paired vm-base images split by overlapping runs"
+list_image_versions vm-base-amd64 "latest v0.1.0-dev.11_$commit_a"
+list_image_versions vm-base-arm64 "latest v0.1.0-dev.12_$commit_b"
+expect_pair publish publish
+
+case_name="vm-base-hyperv-amd64 stays independent when paired vm-base images differ"
+list_image_versions vm-base-hyperv-amd64 "latest v0.1.0-dev.12_$commit_b"
+hyperv=$(select_image vm-base-hyperv-amd64)
+[[ -z $hyperv ]]
+
+case_name="cancelled upload followed by single-side publish"
+write_raw_page vm-base-amd64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.11_$commit_a\"]}}}]"
+write_raw_page vm-base-arm64 \
+  "[{\"metadata\":{\"container\":{\"tags\":[\"latest\",\"v0.1.0-dev.12_$commit_b\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"v0.1.0-dev.11_$commit_a\"]}}},{\"metadata\":{\"container\":{\"tags\":[\"v0.1.0-dev.10_$commit_c\"]}}}]"
+expect_pair publish publish
+
+case_name="one vm-base architecture absent (404)"
+list_image_versions vm-base-amd64 404
+list_image_versions vm-base-arm64 "latest v0.1.0-dev.12_$commit_b"
+expect_pair publish publish
+list_image_versions vm-base-amd64 "latest v0.1.0-dev.12_$commit_b"
+list_image_versions vm-base-arm64 404
+expect_pair publish publish
+
+case_name="one vm-base architecture returns HTTP 500"
+list_image_versions vm-base-amd64 500
+list_image_versions vm-base-arm64 "latest v0.1.0-dev.12_$commit_b"
+for pair_image in vm-base-amd64 vm-base-arm64; do
+  if select_image "$pair_image" 2>notice; then exit 1; fi
+done
+list_image_versions vm-base-amd64 404
+list_image_versions vm-base-arm64 500
+for pair_image in vm-base-amd64 vm-base-arm64; do
+  if select_image "$pair_image" 2>notice; then exit 1; fi
+done
 
 # The build job stages the modules for signing; the publish job attaches the
 # signed ones and pushes only with publish=true.

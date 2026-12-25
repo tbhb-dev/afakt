@@ -51,7 +51,7 @@ None.
 
 ## Detection
 
-After each health answer, the supervisor checks whether the host's wall clock has gained or lost at least one second relative to its monotonic clock since the last sync.
+After each health answer, the supervisor checks whether the host's wall clock has gained or lost at least one second relative to its monotonic clock since the last sync. A person notices only that a command took longer, or that the time in the workload is behind until the correction. In the exception under Cause, `exec` fails with `the connection to the guest was lost, and the command may still be running`.
 
 ## Handling
 

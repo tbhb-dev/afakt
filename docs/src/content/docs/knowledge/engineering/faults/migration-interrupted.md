@@ -69,7 +69,7 @@ Both stores have tests for a failed migration, concurrent first starts, and the 
 
 ## Detection
 
-The start fails at once. The error has the name of the step's file and the database's own reason, such as `0014_create_deployments.up.sql: SQL logic error: table deployments already exists (1)`. Each later start says `Dirty database version` with the version number, and how to correct the mark.
+The start fails at once. The error has `migrate database`, the name of the step's file, and the database's own reason, such as `SQL logic error` with the name of a table that already exists. Each later start says `Dirty database version` with the version number, and how to correct the mark.
 
 ## Handling
 
