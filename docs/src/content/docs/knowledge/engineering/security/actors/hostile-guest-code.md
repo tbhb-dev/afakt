@@ -38,3 +38,4 @@ The user's files and credentials on the Mac, what's in the workload, or another 
 - Data sent out by a guest ([R8](../threats/data-sent-out-by-a-guest.md))
 - Model credential misused ([R9](../threats/model-credential-misuse.md))
 - Attacks on other computers by a guest ([R10](../threats/attacks-on-other-computers.md))
+- GitHub packages token misused ([R11](../threats/packages-token-misuse.md))

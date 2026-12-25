@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: link-commands
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -18,11 +17,15 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/installation/installation_test.go#TestLinkCommandsKeepsForeignEntries"
     shows: stand-in
+  - test: "internal/app/update/install_test.go#TestInstallKeepsForeignFiles"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/installation/links.go
     names: [Foreign, LinkCommands]
+  - file: internal/app/update/install.go
+    names: [Install]
   - file: deploy/worker/worker_update.py
 ---
 
@@ -36,7 +39,7 @@ x-afakt-code:
 
 ## Effect
 
-`afaktup` adds neither of its commands. Someone who types `afakt` gets the other file, which may be an old version that nothing updates anymore. Severity is 2, because nobody can use the new version by its name until a person acts.
+`afaktup install` stops and doesn't install a new version. Someone who types `afakt` gets the other file, which may be an old version that nothing updates anymore. Severity is 2, because nobody can use the new version by its name until a person acts.
 
 ## Cause
 
@@ -46,7 +49,7 @@ x-afakt-code:
 
 If the script for workers runs after `afaktup`, it replaces the link with its own file.
 
-Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the script and stand-ins for its tools. No command of `afaktup` does it yet. Probability is 3, because every move from the script to `afaktup` leads here.
+Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the script and stand-ins for its tools. Probability is 3, because every move from the script to `afaktup` leads here.
 
 ## Prevention
 
@@ -54,17 +57,17 @@ None.
 
 ## Detection
 
-The error is `afaktup didn't make this, so it stays`, followed by each path. For links from an older home folder, that's wrong.
+`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path.
 
 ## Handling
 
 ### What afakt does
 
-`afaktup` checks both names before it adds a link. Whatever it finds there stays. The installed version stays in its folder.
+`afaktup` checks both names before it downloads anything, and again before it adds a link. Whatever it finds there stays. A version that it installed earlier stays in its folder.
 
 ### What to do
 
-Look at the files from the error message, delete the ones that you don't need, and install again. On a computer with the script for workers, turn off `afakt-worker-update.timer` first, or the script puts its file back.
+Look at the files from the error message, move them away or delete them, and run `afaktup install` again. On a computer with the script for workers, turn off `afakt-worker-update.timer` first, or the script puts its file back.
 
 ### Not built yet
 

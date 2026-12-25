@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
@@ -47,16 +48,25 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 		options.Source = afaktup.Published(Root())
 	}
 
+	notice := func(text string) { _, _ = fmt.Fprintln(stderr, text) }
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Version: cmp.Or(options.Version, "dev"), Getenv: os.Getenv,
 		Check: func(ctx context.Context) (update.Status, error) {
 			// Only a command that needs the environment reads it.
-			updater, err := afaktup.New(options.Source, os.LookupEnv)
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
 			if err != nil {
 				return update.Status{}, errors.Join(err)
 			}
 
 			return updater.Check(ctx)
+		},
+		Install: func(ctx context.Context) (string, error) {
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
+			if err != nil {
+				return "", errors.Join(err)
+			}
+
+			return updater.Install(ctx)
 		},
 	})
 	cmd.SetArgs(append([]string{}, args...))
