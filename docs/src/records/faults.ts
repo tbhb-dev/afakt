@@ -4,6 +4,10 @@
 // The faults, each joined with the system that handles it.
 
 import { getCollection } from "astro:content"
+import { toString } from "mdast-util-to-string"
+import gfm from "remark-gfm"
+import markdown from "remark-parse"
+import { unified } from "unified"
 import { critical, criticality, tested, word } from "./fault-cells"
 import { link } from "./markdown"
 import { capital, systems } from "./model"
@@ -31,12 +35,29 @@ export const LEADS_TO = {
   "computer-affected": "The rest of the computer suffers",
 }
 
+const parser = unified().use(markdown).use(gfm)
+type Block = ReturnType<typeof parser.parse>["children"][number]
+
+// A space between the blocks and cells keeps their words apart.
+const words = (block: Block): string =>
+  "children" in block && !["paragraph", "heading", "tableCell"].includes(block.type) ? block.children.map(child => words(child as Block)).join(" ") : toString(block)
+
+/** What people see of a fault: the sections "Effect" and "Detection" of its page, as plain text. */
+function seen(body: string) {
+  let inside = false
+  return parser.parse(body).children.filter(block => {
+    if (block.type !== "heading" || block.depth > 2) return inside
+    inside = ["Effect", "Detection"].includes(toString(block))
+    return false
+  }).map(words).join(" ")
+}
+
 type System = Awaited<ReturnType<typeof systems>>[number]
 
 /** Every fault, the most critical first. */
 export async function faults() {
   const all = await systems()
-  return (await getCollection("docs")).flatMap(({ id, data, filePath }) => {
+  return (await getCollection("docs")).flatMap(({ id, data, filePath, body }) => {
     if (data.type !== "Fault") return []
     const [to] = data["x-afakt-relations"]["handled-by"]
     const found = target(filePath!, to)
@@ -45,6 +66,7 @@ export async function faults() {
     return [{
       title: data.title,
       description: data.description,
+      seen: seen(body!),
       href: `/${id}/`,
       system,
       dormant: data["x-afakt-fault-dormant"],
