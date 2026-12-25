@@ -146,7 +146,7 @@ Of the calls that [exist so far](#in-the-first-iteration), the guest only cancel
 | `shutdown` | The save goes on, because a cancel mustn't cut it short |
 | Any other | The call runs on, up to its time limit if it has one, and the host drops a late answer |
 
-If the guest stops reading, the call [occupies its slot](#sizes-and-rates) until the host writes the notice or the session ends. The guest in the VM image that afakt boots today ignores every cancel.
+If the guest stops reading, the call [occupies its slot](#sizes-and-rates) until the host writes the notice or the session ends.
 
 ### Errors
 
