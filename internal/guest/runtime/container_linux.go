@@ -85,23 +85,21 @@ func containerSpec(root string) []oci.SpecOpts {
 	}
 }
 
-// begin starts a process that containerd has made. The channel gets its exit
-// status, also after ctx has ended. After an error, the process has ended, or
-// the error is errLingers too.
+// begin starts a process that containerd has made, and opens its handle. The
+// exited channel gets its exit status, also after ctx has ended. After an error,
+// the process has ended, or the error is errLingers too.
 //
 // The start itself runs to its end, and ctx only counts before and after it.
 // Cut off, it could still launch the process after the kill.
 //
-//nolint:nonamedreturns,wrapcheck // The error decides on the kill. The callers say what failed.
-func begin(
-	ctx context.Context, process client.Process,
-) (exited <-chan client.ExitStatus, err error) {
+//nolint:wrapcheck // The callers say what failed.
+func begin(ctx context.Context, task *running) (err error) {
 	lasting := context.WithoutCancel(ctx)
 	waiting, stop := context.WithCancel(lasting)
 
 	defer func() {
 		if err != nil {
-			lingers := kill(waiting, process)
+			lingers := kill(waiting, task.Process)
 			if lingers != nil {
 				err = fmt.Errorf("%w; %w: %w", err, errLingers, lingers)
 			}
@@ -110,14 +108,17 @@ func begin(
 		}
 	}()
 
-	exited, err = process.Wait(waiting)
+	task.exited, err = task.Wait(waiting)
 
 	err = cmp.Or(err, ctx.Err())
 	if err == nil {
-		err = cmp.Or(process.Start(lasting), ctx.Err())
+		err = cmp.Or(task.Start(lasting), ctx.Err())
 	}
 
-	return exited, err
+	// Also after an error, so that a process which can't be ended gets signals.
+	opened := task.open()
+
+	return cmp.Or(err, opened)
 }
 
 // kill ends a process whose start failed, and waits for its end. It can be

@@ -197,10 +197,19 @@ The shim keeps open the ends of a task's pipes, or its terminal. It copies the o
 
 | Signal | Who gets it |
 | --- | --- |
-| `INT`, `TERM`, `HUP`, and others from the host | The first process of the task, through containerd |
+| `INT` | The process group of the task: its first process and what that started |
+| `TERM` and `HUP` for a main process | Its first process only. Ending its children is up to that program |
+| `TERM`, `HUP`, and `KILL` for a command from `exec` | The process group of the command |
+| `WINCH` | The first process of the task |
 | `KILL` for a main process | The whole container, commands from `exec` included, because the kernel [ends all processes](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html) with process 1 |
-| `KILL` for a command from `exec` | Its first process only |
 | `TERM`, when the container stops or the workload ends | The main process, and the first process of each command. `catatonit` gets it after the commands have ended. After the grace period, everything in the container gets `KILL`. [VM init](vm-init.md#shutdown) has the whole order for the end of a workload |
+
+`runc` makes each task the leader of a session and a process group of its own. The programs that it starts join that group, with two special cases:
+
+- **`setsid` leaves the group.** Signals for the task don't go to such a program. Nor do they go to a job of an interactive shell, which has a process group of its own.
+- **`&` in a script stays in the group.** The shell makes the program ignore `INT`, so only the other signals end it.
+
+**The guest agent sends signals itself,** and not through containerd. When a task starts, it opens a [handle of the kernel](https://man7.org/linux/man-pages/man2/pidfd_open.2.html) for the first process, so a later process with the same number never gets the signal. **Once the first process has ended, the guest agent doesn't send signals anymore,** and the programs left behind go on. If the process ends in the moment of the signal, its children can still get it. A real terminal behaves the same way.
 
 No other process stands between afakt and the program. A harness gets the `TERM` itself and can save its work. That's one reason why afakt limits tasks with [Landlock](container-hardening.md#landlock) and not with a wrapper such as Bubblewrap. In a test with that wrapper, the harness got `KILL` and couldn't react.
 
@@ -231,7 +240,8 @@ A program of afakt's own as process 1 could do more. These points are the price 
 | **A command returns 137 itself** | It looks as if `KILL` had ended it. Every code from 129 on looks like a signal too |
 | **The program of a command doesn't exist** | The start succeeds, and the exit code is 127. A program that returns 127 looks the same. Only the message on the error output tells them apart |
 | **An `exec` leaves processes behind** | They run until the container ends, and count against its memory. They keep the user and the Landlock rules of the command |
-| **`KILL` for a command from `exec`** | It reaches the first process, and not its children |
+| **A command starts a program with `setsid`** | It doesn't get the signals for the command, and not even `KILL`. It runs until the container ends |
+| **A command ends, and leaves programs in its group** | Signals for the command have no effect anymore. End such a program with an `exec` of `kill` |
 | **The main process ends while an `exec` runs** | The kernel ends the `exec` too, with the code 137 |
 | **The command has no handler for `TERM`** | Each stop takes the whole grace period |
 
@@ -285,7 +295,7 @@ A prototype on a Mac passed the tests with images, capabilities, and attacks, an
 
 ## In the first iteration
 
-A workload has one container. `afakt-guest-init`, process 1 of the guest, starts and signals it, and each command beside it, with the Go client for containerd. [The path of a command](command-path.md) describes it.
+A workload has one container. `afakt-guest-init`, process 1 of the guest, starts it and each command beside it, with the Go client for containerd. It sends the signals itself. [The path of a command](command-path.md) describes it.
 
 - **Process 1 in the container** is the container's own command already. In a workload without one, `catatonit` holds the container open.
 - **The virtual machine stays up** after the command has ended, but `exec` refuses to work then.

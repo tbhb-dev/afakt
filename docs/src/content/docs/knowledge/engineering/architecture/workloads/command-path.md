@@ -119,6 +119,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 
 - **A signal is a request of its own,** on a new connection to the supervisor. `afakt` gives it 1 second. It doesn't need a second try, because `exec` only answers once the process runs.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
+- **The guest signals the process group of the command,** so the programs that the command started get the signal too. [Container processes](container-init.md#signals) lists the exceptions.
 - **Until the guest has answered the request,** the same signals end `exec` and `shell` at once, and close the connection. `shell` keeps the terminal out of raw mode until then, so that Ctrl-C still sends a signal.
 - **After a `SIGTERM`,** an open `shell` kills the login shell, because nobody can get back to it.
 - **Only a message from `afakt` ends the input,** and never the end of the connection. For a command with a terminal, `afakt` doesn't send it.
