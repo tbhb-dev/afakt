@@ -17,16 +17,16 @@ const filters = [
   { name: "criticality", label: "Criticality", text: word },
   { name: "tested", label: "Tested", text: word },
 ]
-const rows = (faults: Fault[]) => faults.map(({ href, title, description, dormant, leadsTo, response, criticality, values }) => ({
+const rows = (faults: Fault[]) => faults.map(({ href, title, description, seen, dormant, leadsTo, response, criticality, values }) => ({
   href, title, values,
-  search: description,
+  search: `${description} ${seen}`,
   note: dormant ? " (not in use yet)" : undefined,
   facts: [`Leads to: ${leadsTo}`, `Response: ${response}`, `Criticality: ${criticality}`, `Tested: ${word(values.tested[0]!)}`],
 }))
 const sections = [
   // The systems inside afakt have headings of the same level, so afakt's own stays only for its own faults.
   ...groups.map(({ id, path, level, title, page, rows: faults }) => ({ path: path || `${id}/`, level, title, href: page, rows: rows(faults) })),
-  ...(retired.length ? [{ path: "retired/", level: 2, title: "Retired", text: "These can't happen anymore.", rows: rows(retired) }] : []),
+  ...(retired.length ? [{ path: "retired/", level: 2, title: "Retired", text: "These can't happen anymore.", apart: "retired", rows: rows(retired) }] : []),
 ]
 ---
 <StarlightPage frontmatter={{ type: "Fault List", title: "Faults", description: FAULTS_DESCRIPTION, header: { note: `${count} faults`, lead: FAULTS_DESCRIPTION }, tableOfContents: false }}>
