@@ -197,9 +197,10 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 		return "", err
 	}
 
-	err = checkProfile(ctx, opts.LLMProfile)
-	if err != nil {
-		return "", err
+	// The provider can't pass a profile on to the supervisor yet. Without this, the
+	// workload would start, and its agent would find no model.
+	if opts.LLMProfile != "" {
+		return "", fmt.Errorf("an LLM profile on a local workload: %w", workload.ErrUnsupported)
 	}
 
 	local, err := provider(ctx)
@@ -223,26 +224,6 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	}
 
 	return start(local, opts, command, launch)
-}
-
-// checkProfile refuses every LLM profile, because the provider can't pass one and the
-// server's socket on to the supervisor yet. Without this, the workload would start, and
-// its agent would find no model.
-func checkProfile(ctx context.Context, profile string) error {
-	if profile == "" {
-		return nil
-	}
-
-	folders, err := config.LocalFolders(ctx, os.LookupEnv)
-	if err == nil {
-		_, err = modelSocket(folders)
-	}
-
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return fmt.Errorf("an LLM profile on a local workload: %w", workload.ErrUnsupported)
 }
 
 // start gives the new workload an ID and launches it.

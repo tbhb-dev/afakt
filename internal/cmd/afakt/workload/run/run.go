@@ -64,7 +64,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 
 		opts.LLMProfile, err = factory.ReadyLLMProfile(command.Context(), deps.Server, *profile)
 		if err != nil {
-			return failure(err)
+			return tool(err)
 		}
 
 		return run(command.Context(), deps.LocalWorkloads, opts, args, *remove,
@@ -74,9 +74,10 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	return cmd
 }
 
+// tool marks err as afakt's own failure, unless it's an interruption.
 func tool(err error) error {
-	if err == nil {
-		return nil
+	if err == nil || errors.Is(err, context.Canceled) {
+		return errors.Join(err)
 	}
 
 	return &cmdutil.ToolError{Err: err}
@@ -93,18 +94,12 @@ func Run(
 ) error {
 	code, err := local.Run(ctx, opts, args, remove, stdout, stderr)
 
-	if err == nil && code != 0 {
+	switch {
+	case err != nil:
+		return tool(err)
+	case code != 0:
 		return &cmdutil.SilentError{Err: &cmdutil.ExitError{ExitCode: code}}
 	}
 
-	return failure(err)
-}
-
-// failure keeps an interruption apart from a failure of afakt.
-func failure(err error) error {
-	if errors.Is(err, context.Canceled) {
-		return errors.Join(err)
-	}
-
-	return tool(err)
+	return nil
 }

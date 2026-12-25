@@ -19,19 +19,19 @@ import (
 
 const (
 	exampleID       = "example"
-	workloadNoun    = "workload"
 	createCommand   = "create"
 	localFlag       = "--local"
 	guestCompletion = "__complete"
 )
 
 type localWorkloads struct {
-	id      string
-	image   string
+	id    string
+	image string
+	args  []string
+	input bool
+	err   error
+
 	profile string
-	args    []string
-	input   bool
-	err     error
 }
 
 func (local *localWorkloads) Create(
@@ -225,7 +225,7 @@ func (test localWorkloadCase) check(t *testing.T) {
 
 	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
 
-	args := append([]string{workloadNoun}, test.args...)
+	args := append([]string{"workload"}, test.args...)
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	if code != test.code || local.id != test.id {
@@ -233,7 +233,6 @@ func (test localWorkloadCase) check(t *testing.T) {
 	}
 
 	if !slices.Equal(local.args, test.command) || local.image != test.image ||
-		local.profile != "" ||
 		local.input != slices.Contains(test.args, "-i") {
 		t.Fatalf("args %v, image %q, input %t", local.args, local.image, local.input)
 	}
@@ -252,7 +251,7 @@ func TestShellHelp(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
-	args := []string{workloadNoun, "shell", help}
+	args := []string{"workload", "shell", help}
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {

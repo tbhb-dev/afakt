@@ -14,19 +14,17 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 )
 
-const llmProfileFlag = "llm-profile"
-
 var errLLMProfile = errors.New("--llm-profile needs the name of a Claude Code profile, " +
 	"such as primary, with only lowercase letters, digits, and hyphens")
 
 // AddLLMProfile registers the flag for a workload's LLM profile, and refuses a value
 // that can't be a profile's name. Call it after [RequireLocal], whose check comes first.
 func AddLLMProfile(cmd *cobra.Command) *string {
-	name := cmd.Flags().String(llmProfileFlag, "", "Claude Code profile for model requests")
+	name := cmd.Flags().String("llm-profile", "", "Claude Code profile for model requests")
 	before := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := before(command, args)
-		if err == nil && command.Flags().Changed(llmProfileFlag) &&
+		if err == nil && command.Flags().Changed("llm-profile") &&
 			llmprofile.CheckName(*name) != nil {
 			return cmdutil.FlagErrorFunc(command, errLLMProfile)
 		}

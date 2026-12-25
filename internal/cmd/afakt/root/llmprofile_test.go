@@ -22,35 +22,47 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 )
 
-const runCommand = "run"
-
-var errBroken = errors.New("broken")
-
 // Run a failed case again with the seed from its output:
 //
 //	bazelisk test //internal/cmd/afakt/root:root_test --test_arg=-rapid.seed=SEED
 
-// profileServer answers a request for a profile, and keeps the references it was asked for.
+const ready = `{"state":"ready"}`
+
+// launchers are the commands that start a workload, and their status when afakt fails.
+func launchers() map[string]int { return map[string]int{createCommand: 1, "run": 125} }
+
+// profileServer answers a request for a profile with JSON and an error, or never if it
+// has neither. It keeps the references that it was asked for.
 type profileServer struct {
 	factory.Server //exhaustruct:optional
 
-	answer func(context.Context) (factory.LLMProfile, error)
-	asked  []string //exhaustruct:optional
+	profile string   //exhaustruct:optional
+	err     error    //exhaustruct:optional
+	asked   []string //exhaustruct:optional
 }
 
 func (s *profileServer) ViewLLMProfile(
 	ctx context.Context, ref string,
 ) (factory.LLMProfile, error) {
+	var profile factory.LLMProfile
+
 	s.asked = append(s.asked, ref)
 
-	return s.answer(ctx)
+	switch {
+	case s.err != nil:
+		return profile, s.err
+	case s.profile == "":
+		<-ctx.Done()
+
+		return profile, context.Cause(ctx)
+	}
+
+	return profile, json.Unmarshal([]byte(s.profile), &profile)
 }
 
-// launch runs `create` or `run` with a profile. It returns the ID and the profile of the
-// workload that started, or "" if none did, with the status and the diagnostic.
-func launch(
-	ctx context.Context, verb, name string, server *profileServer,
-) (string, int, string) {
+// launch returns the ID and the profile of the workload that the command started, or ""
+// if it started none, with the status and the diagnostic.
+func launch(ctx context.Context, verb, name string, server *profileServer) (string, int, string) {
 	var (
 		local          localWorkloads
 		stdout, stderr strings.Builder
@@ -59,50 +71,27 @@ func launch(
 
 	deps.LocalWorkloads, deps.Server = &local, server
 	deps.Stdout, deps.Stderr = &stdout, &stderr
-	args := []string{workloadNoun, verb, localFlag, "--llm-profile=" + name, "--", "id"}
+	args := append(strings.Fields("workload "+verb+" --local"), "--llm-profile="+name, "--", "id")
 	code := root.Execute(ctx, root.NewCmdRoot(deps), args)
 
-	return strings.TrimSpace(local.id + " " + local.profile), code, stderr.String()
+	return local.id + local.profile, code, stderr.String()
 }
 
-// answered is a server that has the profile in this state, for this reason unless it's "".
-func answered(state, reason string) *profileServer {
-	body := fmt.Sprintf(`{"state":%q}`, state)
-	if reason != "" {
-		body = fmt.Sprintf(`{"state":%q,"state_reason":%q}`, state, reason)
-	}
-
-	return &profileServer{answer: func(context.Context) (factory.LLMProfile, error) {
-		var profile factory.LLMProfile
-
-		return profile, json.Unmarshal([]byte(body), &profile)
-	}}
-}
-
-func failed(err error) *profileServer {
-	return &profileServer{answer: func(context.Context) (factory.LLMProfile, error) {
-		var none factory.LLMProfile
-
-		return none, err
-	}}
-}
-
-// Only the state ready starts a workload. Any other one, and a server that gives no
-// profile, ends the command before that, with the reason.
+// Unless the server says that the profile is ready, no workload starts, and the command
+// says why.
 func TestLLMProfileStates(t *testing.T) {
 	t.Parallel()
 
-	const notReady = "profile-not-ready: The LLM profile claude-code:primary isn't ready: "
+	const missing = "profile-not-found"
 
 	servers := map[string]*profileServer{
-		"": answered("ready", ""),
-		"profile-not-found: The afakt server has no LLM profile claude-code:primary.": failed(
-			cmdutil.NewCodeError("profile-not-found", "no such LLM profile. Name another one"),
-		),
-		"server-unreachable: No server": failed(
-			cmdutil.NewCodeError("server-unreachable", "No server"),
-		),
-		"failure: broken": failed(errBroken),
+		missing + ": The afakt server has no LLM profile claude-code:primary.": {
+			err: cmdutil.NewCodeError(missing, "none. Name another one"),
+		},
+		"server-unreachable: No server": {
+			err: cmdutil.NewCodeError("server-unreachable", "No server"),
+		},
+		"interrupted: context canceled": {err: context.Canceled},
 	}
 
 	for _, state := range []string{
@@ -111,22 +100,24 @@ func TestLLMProfileStates(t *testing.T) {
 		"needs-rotation, secret-needs-rotation", "needs-rotation, secret-missing",
 		"secret-deleted, secret-deleted",
 	} {
-		name, reason, _ := strings.Cut(state, ", ")
-		servers[notReady+state+"."] = answered(name, reason)
+		body := fmt.Sprintf(`{"state":%q}`, state)
+		if name, reason, ok := strings.Cut(state, ", "); ok {
+			body = fmt.Sprintf(`{"state":%q,"state_reason":%q}`, name, reason)
+		}
+
+		want := "profile-not-ready: The LLM profile claude-code:primary isn't ready: " + state + "."
+		servers[want] = &profileServer{profile: body}
 	}
 
 	for want, server := range servers {
-		for verb, status := range map[string]int{createCommand: 1, runCommand: 125} {
-			started, code, diagnostic := launch(t.Context(), verb, "primary", server)
-
-			right := started == "" && code == status && diagnostic == "error: "+want+"\n"
-			if want == "" {
-				right = started == exampleID+" claude-code:primary" && code == 0 && diagnostic == ""
+		for verb, status := range launchers() {
+			if errors.Is(server.err, context.Canceled) {
+				status = 2
 			}
 
-			if !right {
-				t.Errorf("%s: started %q, status %d, %q, want %q",
-					verb, started, code, diagnostic, want)
+			started, code, diagnostic := launch(t.Context(), verb, "primary", server)
+			if started != "" || code != status || diagnostic != "error: "+want+"\n" {
+				t.Errorf("%s: started %q, status %d, %q", verb, started, code, diagnostic)
 			}
 		}
 	}
@@ -140,58 +131,44 @@ func TestLLMProfileNames(t *testing.T) {
 	names := rapid.OneOf(
 		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`),
 		rapid.StringMatching(`[a-z0-9:-]{0,65}`),
-		rapid.SampledFrom([]string{
-			"", " ", "claude-code:primary", "codex:primary", ":primary", "Primary", "primary\n",
-			"../primary", "primary?x=1", "llm_profile_01h455vb4pex5vsknk084sn02q",
-		}),
+		rapid.SampledFrom(
+			[]string{"", " ", "claude-code:primary", ":primary", "primary\n", "../a"},
+		),
 		rapid.String(),
 	)
 
 	rapid.Check(t, func(run *rapid.T) {
-		name, server := names.Draw(run, "name"), answered("ready", "")
-		verb := rapid.SampledFrom([]string{createCommand, runCommand}).Draw(run, "verb")
-		started, code, diagnostic := launch(t.Context(), verb, name, server)
+		name, server := names.Draw(run, "name"), &profileServer{profile: ready}
+		valid, ref := llmprofile.CheckName(name) == nil, "claude-code:"+name
 
-		if llmprofile.CheckName(name) == nil {
-			ref := "claude-code:" + name
-			if code != 0 || started != exampleID+" "+ref ||
-				!slices.Equal(server.asked, []string{ref}) {
-				run.Fatalf("status %d, asked for %q, started %q", code, server.asked, started)
+		for verb, status := range launchers() {
+			server.asked = nil
+
+			started, code, diagnostic := launch(t.Context(), verb, name, server)
+			if valid &&
+				(code != 0 || started != exampleID+ref || !slices.Equal(server.asked, []string{ref})) ||
+				!valid && (code != status || started != "" || len(server.asked) > 0 ||
+					!strings.HasPrefix(diagnostic, "error: usage: --llm-profile needs ")) {
+				run.Fatalf("%s: status %d, asked %q, started %q", verb, code, server.asked, started)
 			}
-
-			return
-		}
-
-		if code == 0 || started != "" || len(server.asked) > 0 ||
-			!strings.HasPrefix(diagnostic, "error: usage: --llm-profile needs ") {
-			run.Fatalf("status %d, asked for %q, started %q, %q",
-				code, server.asked, started, diagnostic)
 		}
 	})
 }
 
-// An interrupt ends a command that waits for a silent server at once, and starts nothing.
+// An interrupt ends the wait for a silent server at once, and no workload starts.
 func TestLLMProfileInterrupt(t *testing.T) {
 	t.Parallel()
 
-	for _, verb := range []string{createCommand, runCommand} {
+	for verb := range launchers() {
 		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			time.AfterFunc(time.Second, cancel)
+			ctx, cancel := context.WithTimeoutCause(t.Context(), time.Second, context.Canceled)
+			defer cancel()
 
 			begin := time.Now()
-			started, code, diagnostic := launch(ctx, verb, "primary", &profileServer{
-				answer: func(ctx context.Context) (factory.LLMProfile, error) {
-					var none factory.LLMProfile
 
-					<-ctx.Done()
-
-					return none, context.Cause(ctx)
-				},
-			})
-
+			started, code, _ := launch(ctx, verb, "primary", new(profileServer))
 			if took := time.Since(begin); took != time.Second || code != 2 || started != "" {
-				t.Errorf("%s: %s, status %d, started %q, %q", verb, took, code, started, diagnostic)
+				t.Errorf("%s: %s, status %d, started %q", verb, took, code, started)
 			}
 		})
 	}

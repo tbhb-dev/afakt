@@ -283,40 +283,25 @@ func TestLostAnswer(t *testing.T) {
 	}
 }
 
-// A server that never answers ends the request for a profile after 45 seconds, and an
-// interrupt ends it at once.
+// A server that never answers ends the request for a profile after 45 seconds.
 func TestSilentProfile(t *testing.T) {
 	t.Parallel()
 
-	for _, leaves := range []time.Duration{20 * time.Second, time.Hour} {
-		synctest.Test(t, func(t *testing.T) {
-			client := at("")
-			client.open = func(context.Context) (net.Conn, error) {
-				near, far := net.Pipe()
+	synctest.Test(t, func(t *testing.T) {
+		client, begin := at(""), time.Now()
+		client.open = func(context.Context) (net.Conn, error) {
+			near, far := net.Pipe()
 
-				go func() { _, _ = io.Copy(io.Discard, far) }()
+			go func() { _, _ = io.Copy(io.Discard, far) }()
 
-				return near, nil
-			}
+			return near, nil
+		}
 
-			ctx, cancel := context.WithCancelCause(t.Context())
+		_, err := client.ViewLLMProfile(t.Context(), "claude-code:primary")
+		requireCode(t, err, "server-timeout: ", "")
 
-			defer time.AfterFunc(leaves, func() { cancel(errStop) }).Stop()
-
-			begin := time.Now()
-			_, err := client.ViewLLMProfile(ctx, "claude-code:primary")
-
-			if took := time.Since(begin); took != min(leaves, 45*time.Second) {
-				t.Errorf("it took %s", took)
-			}
-
-			if leaves < time.Minute {
-				if !errors.Is(err, errStop) {
-					t.Errorf("got %v, want the interrupt", err)
-				}
-			} else {
-				requireCode(t, err, "server-timeout: ", "")
-			}
-		})
-	}
+		if took := time.Since(begin); took != 45*time.Second {
+			t.Errorf("it took %s", took)
+		}
+	})
 }

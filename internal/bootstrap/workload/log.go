@@ -5,6 +5,7 @@ package workload
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -63,9 +64,6 @@ func (w *wholeLines) Write(line []byte) (int, error) {
 	}
 
 	_, err := w.to.Write(kept)
-	if err != nil {
-		return 0, fmt.Errorf("write to the log of the workload's connections: %w", err)
-	}
 
-	return len(line), nil
+	return len(line), errors.Join(err)
 }
