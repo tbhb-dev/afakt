@@ -98,7 +98,7 @@ In the workload, a connection opens and then breaks, such as with `Recv failure:
 
 When an address rule or an internal name refuses a connection, the supervisor writes a warning line to its own log, with the rule name, target, protocol, and reason. Other failures, such as a name that doesn't resolve, also go to the supervisor's log. The guest still doesn't get a reason.
 
-With an LLM profile, [`ID.model.log`](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) has the other failures too, but no refusal by an address rule or an internal name. In any 10 minutes, each log gets a limited number of lines for these other failures. Neither has a connection that reset at one of the two limits in the guest.
+Each of these lines has `refused a connection of the guest`. Its reason has `egress destination denied` for a refusal by a rule or an internal name, and `no such host` for an unknown name. With an LLM profile, [`ID.model.log`](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) has the other failures too, but no refusal by an address rule or an internal name. In any 10 minutes, each log gets a limited number of lines for these other failures. Neither has a connection that reset at one of the two limits in the guest.
 
 ## Handling
 
