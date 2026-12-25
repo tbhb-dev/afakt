@@ -76,6 +76,6 @@ Copy the workload's folder if you need its files, then run `delete`.
 
 ### Not built yet
 
-Nobody has decided whether the guest should restart containerd, or whether the health check should cover it.
+In the plan, the guest [starts containerd again](../architecture/workloads/vm-init.md#restarts) after a crash, and the containers run on meanwhile. Whether containerd is ready is then part of the [health check](../architecture/workloads/vm-control-api.md#clock-and-health). A hang is different: containerd doesn't restart. Calls to it fail at their time limits.
 
 In a test with a real virtual machine at `a637f8b83`, something killed containerd's helper process for the container, and not containerd itself. The running command got an error, the guest refused the next one with `container_not_running`, and the supervisor reported the main process as lost. The guest could still save the workspace, but the supervisor doesn't ask for that after such an end.
