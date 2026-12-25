@@ -59,7 +59,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 
 `enter` refuses the command in four cases:
 
-1. **No such workload.** The folder doesn't exist, or its record has another ID. A workload that a worker manages gets an error of its own.
+1. **No such workload,** because the folder doesn't exist or its record has another ID. A workload that a worker manages gets an error of its own.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`. If the `exited` file exists all the same, the error is the one for an ended workload.
 3. **Still booting.** The `control` socket doesn't exist yet.
 4. **Ended.** The `exited` file exists.
@@ -72,7 +72,7 @@ Before the last check, `Await` sends the guest a `health` request, and gives it 
 
 ## Connect to the supervisor
 
-The client connects to `control` and sends 33 bytes: the 32-byte key, then one byte for the operation.
+First, the client connects to `control` and sends 33 bytes: the 32-byte key, then one byte for the operation.
 
 | Byte | Operation |
 | --- | --- |
@@ -86,16 +86,16 @@ The client connects to `control` and sends 33 bytes: the 32-byte key, then one b
 - **A client has 1 second** to send the 33 bytes. At most 64 connections can be in that state, and others wait in the socket's backlog.
 - **`R` waits until the guest is ready,** because the socket exists before the guest has booted. `S` and `K` work during the boot too.
 
-For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call, and refuses a command with more than 4,096 words. After an `exec`, the input and the output use the same connection.
+For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call. It refuses a command with more than 4,096 words. After an `exec`, input and output use the same connection.
 
-The supervisor looks every 50 milliseconds whether the client still has its connection open. If something kills the client, the supervisor gives up its request, wherever it waits.
+Every 50 milliseconds, the supervisor looks whether the client still has its connection open, and if something killed the client, its request ends too, wherever it waits.
 
 ## Cross into the guest
 
 Each virtual machine has one guest connection. At boot, the guest dials the host on port 29173 over vsock and signs in with the certificate of this boot. [One connection for each boot](../../security/controls/one-connection-per-boot.md) describes that. The [control API](vm-control-api.md#in-the-first-iteration) describes the connection itself, with Transport Layer Security (TLS) 1.3, HTTP/2, and JSON-RPC.
 
 - **The supervisor sends each call once.** A call to start a command has no time limit, and waits until its client leaves or the session ends.
-- **The guest answers after the start.** It then opens two streams to the host, for the output and for the input.
+- **The guest answers after the start.** It then opens a stream to the host for the output, and another for the input.
 - **The supervisor checks each frame** before `afakt` gets it. On both connections, a frame has a header of 3 bytes, with the channel and the length, and then up to 32 KiB of data.
 
 | Channel | Direction | Data |
@@ -105,7 +105,7 @@ Each virtual machine has one guest connection. At boot, the guest dials the host
 | Output and error output | From the guest | Bytes |
 | Status | From the guest, last | JSON with the exit code |
 
-Every 5 seconds, or less often during a silence, the supervisor checks whether the guest answers. It logs when that changes. Silence alone doesn't end the connection, so commands wait. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then. If the supervisor's process ends, macOS ends the virtual machine with it.
+Every 5 seconds, or less often during a silence, the supervisor checks whether the guest answers. It logs when that changes, but silence alone doesn't end the connection, so commands wait. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then. If the supervisor's process ends, macOS ends the virtual machine with it.
 
 ## Run it in the container
 
@@ -113,7 +113,7 @@ Every 5 seconds, or less often during a silence, the supervisor checks whether t
 2. The output comes through containerd's pipes into a log of up to 16 MiB in the guest's `/run`. When the log is full, the command waits for its reader.
 3. When the first process of the command ends, the guest reads the rest for up to 1 second, without the time in which the log waits for its reader. Then it sends the exit code. What the command left running goes on, and the guest discards what it prints.
 
-The process doesn't depend on its client. If `afakt` goes away, the process goes on, and nobody gets the rest of its output. There's no command to connect to it again (tbhb-dev/afakt#628). The log goes away with the command.
+The process doesn't depend on its client. If `afakt` goes away, the process goes on, and nobody gets the rest of its output. There's no command to connect to it again (tbhb-dev/afakt#628). Its log goes away with the command.
 
 ## Signals and input
 
