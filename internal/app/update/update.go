@@ -117,8 +117,6 @@ func (u Updater) unread(ctx context.Context, before Record, failed error) error 
 		return nil
 	}
 
-	before.RetryAt = time.Time{}
-
 	return u.save(before, failed)
 }
 

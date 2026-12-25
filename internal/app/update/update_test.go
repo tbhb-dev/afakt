@@ -102,10 +102,7 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 			waiting && (worked || !hit && !errors.Is(err, update.ErrWaiting)) {
 			run.Fatalf("waiting %t: %v, %q, saved %+v", waiting, err, host.calls, host.saved)
 		}
-	case hit && host.failAt == list:
-		if how == fail && due {
-			want.RetryAt = time.Time{}
-		}
+	case hit && host.failAt == list: // What has to wait stays as it was.
 	case worked != moves || !hit && (err != nil || host.saved != succeeded(host.now)):
 		run.Fatalf("%v: calls %q, saved %+v", err, host.calls, host.saved)
 	case !hit:
