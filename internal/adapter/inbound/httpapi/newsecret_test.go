@@ -199,7 +199,7 @@ func answerTests(good string) []answerTest {
 		{"", good, port.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
 		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
 		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
-		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "uses PostgreSQL"},
+		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
 		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
 		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
 		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
