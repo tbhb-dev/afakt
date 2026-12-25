@@ -17,31 +17,38 @@ func drive() string {
 	if runtime.GOOS == "windows" {
 		return "C:"
 	}
+
 	return ""
 }
 
 func report(t *testing.T, json string, exit int, log string) string {
 	t.Helper()
+
 	json = strings.ReplaceAll(json, "{D}", drive())
 	dir := t.TempDir()
+
 	in := filepath.Join(dir, "issues.json")
 	if json != "" {
 		if err := os.WriteFile(in, []byte(json), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	logFile := filepath.Join(dir, "log")
 	if err := os.WriteFile(logFile, []byte(log), 0o644); err != nil {
 		t.Fatal(err)
 	}
+
 	out := filepath.Join(dir, "report.txt")
 	if err := run(in, exit, logFile, drive()+"/ws", out); err != nil {
 		t.Fatal(err)
 	}
+
 	data, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return string(data)
 }
 
@@ -105,13 +112,16 @@ func TestReport(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := report(t, tc.json, tc.exit, tc.log)
+
 			tc.want = strings.ReplaceAll(tc.want, "{D}", drive())
 			if tc.name == "no output" {
 				if len(got) < len(tc.want) || got[:len(tc.want)] != tc.want {
 					t.Errorf("report = %q, want prefix %q", got, tc.want)
 				}
+
 				return
 			}
+
 			if got != tc.want {
 				t.Errorf("report = %q, want %q", got, tc.want)
 			}
