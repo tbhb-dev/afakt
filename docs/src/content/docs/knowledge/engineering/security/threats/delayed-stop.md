@@ -35,4 +35,4 @@ A stop doesn't depend on the guest, because the supervisor stops the virtual mac
 
 ## Residual
 
-`shell` and `run -it` send each key to the guest, including the interrupt key. If the guest stops answering, Ctrl-P and then Ctrl-Q end a `shell`. `run -it` doesn't have such keys, so the user has to close the terminal or delete the workload from another one.
+`shell` and `run -it` send each key to the guest, including the interrupt key. If the guest stops answering, Ctrl-P and then Ctrl-Q end a `shell`. The guest can still get the Ctrl-P. `run -it` doesn't have such keys, so the user has to close the terminal or delete the workload from another one.

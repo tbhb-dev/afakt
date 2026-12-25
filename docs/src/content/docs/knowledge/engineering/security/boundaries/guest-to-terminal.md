@@ -24,7 +24,7 @@ From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
 
 ## What crosses
 
-The output, the errors, and the exit status of each command. In the other direction, input and terminal sizes cross to the commands that `run`, `exec`, and `shell` start. With `run -it` and `shell`, that includes what the terminal itself replies to a program in the guest ([R3](../threats/misleading-terminal-output.md)).
+The output, the errors, and the exit status of each command. In the other direction, input crosses to the commands that `run`, `exec`, and `shell` start. With `run -it` and `shell`, the terminal's size crosses too, and so does what the terminal itself replies to a program in the guest ([R3](../threats/misleading-terminal-output.md)).
 
 ## What protects it
 

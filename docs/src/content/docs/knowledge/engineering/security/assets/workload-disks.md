@@ -31,7 +31,7 @@ The workload's folder under `~/Library/Application Support/dev.afakt/state/` by 
 
 ## When it's destroyed
 
-With the workload. After a crash, they stay until the user runs `delete`, or until a waiting `run --rm` deletes them.
+With the workload. After a crash, they stay until the user runs `delete`. If `run --rm` made the workload, that command deletes them while it still waits, and otherwise the next `run` does.
 
 ## Controls
 
