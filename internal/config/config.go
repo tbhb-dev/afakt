@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -159,10 +160,16 @@ func (l Loader) loadFolders(
 		return err
 	}
 
-	cfg.Folders, err = resolveFolders(lookup, cfg.Folders.Assets, false)
-	cfg.setSocket()
+	cfg.Folders, err = l.Folders.Resolve(lookup, cfg.Folders.Assets, false)
+	if err != nil {
+		return err //nolint:wrapcheck // The driver says which folder is missing.
+	}
 
-	return err
+	if cfg.Server.Socket == "" && slices.Contains(cfg.Server.UnauthenticatedBinds, "unix") {
+		cfg.Server.Socket = cfg.Folders.Socket
+	}
+
+	return nil
 }
 
 func skipUserConfig(changed map[string]string, lookup func(string) (string, bool)) (bool, error) {

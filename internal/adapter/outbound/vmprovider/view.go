@@ -32,6 +32,7 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 	}
 
 	view.ID, view.Folder, view.State = workloadID, dir, workload.LocalUnknown
+	view.Log = p.supervisorLog(dir)
 
 	lost, err := p.Lost(workloadID)
 

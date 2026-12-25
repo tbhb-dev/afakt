@@ -1,24 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package config
+package folders
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"syscall"
 
 	"golang.org/x/sys/windows"
-)
 
-// Linux and Windows have no secret store yet, so they have no default socket.
-const defaultSocket = false
+	"go.tbhb.dev/afakt/internal/driver/folders"
+)
 
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)
 
-func (f *Folders) platform(lookup func(string) (string, bool), includeLocal bool) error {
-	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override == "" {
+// Local resolves the folders for local workloads.
+func (r Resolver) Local(
+	_ context.Context, lookup folders.Lookup, assets string,
+) (folders.Folders, error) {
+	return folders.Local(r, lookup, assets) //nolint:wrapcheck // It says what failed.
+}
+
+// Resolve asks Windows for its folders if includeLocal is set. Windows has no
+// secret store yet, so the server has no default socket.
+func (Resolver) Resolve(
+	lookup folders.Lookup, assets string, includeLocal bool,
+) (folders.Folders, error) {
+	paths := found(folders.Own(lookup, assets))
+	err := paths.platform(lookup, includeLocal)
+
+	return folders.Folders(paths), err
+}
+
+// found has methods that fill in the folders of this system.
+type found folders.Folders
+
+func (f *found) platform(lookup folders.Lookup, includeLocal bool) error {
+	if override, _ := lookup(folders.AssetsEnv); override == "" {
 		f.Store = ""
 	}
 
@@ -30,7 +51,7 @@ func (f *Folders) platform(lookup func(string) (string, bool), includeLocal bool
 	return f.windowsFolders(windows.KnownFolderPath)
 }
 
-func (f *Folders) windowsFolders(
+func (f *found) windowsFolders(
 	known func(*windows.KNOWNFOLDERID, uint32) (string, error),
 ) error {
 	system, err := known(windows.FOLDERID_ProgramData, 0)

@@ -24,7 +24,7 @@ sed -E '/^(Packages|Vocab|[A-Za-z-]+\.[A-Za-z-]+) *=/d; /^  https:/d; s/^(BasedO
 cp .vale/config/views/tests/requirement*.yaml "$tree/docs/src/requirements"
 cp .vale/config/views/tests/constraint*.yaml "$tree/docs/src/constraints"
 cp .vale/config/views/tests/need*.yaml "$tree/docs/src/needs"
-cp .vale/config/views/tests/rules.yaml "$tree/docs/src/rules/engineering/go"
+cp .vale/config/views/tests/rules*.yaml "$tree/docs/src/rules/engineering/go"
 cd "$tree"
 grep -rin terminate docs/src | grep -v '# not prose' | cut -d: -f1,2 | sort >expected
 "$vale" --no-global --no-exit --output=line docs/src >report

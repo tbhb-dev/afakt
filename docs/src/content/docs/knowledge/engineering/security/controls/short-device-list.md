@@ -6,13 +6,13 @@ sidebar:
 description: "The virtual machine has four disks, a socket device and a source of random numbers. It has no other devices."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsjfmsavzp2ssb61qrj
 x-afakt-label: C2
 x-afakt-tested: none
 x-afakt-relations:
   satisfies:
-    - ../guarantees/no-network.md
+    - ../guarantees/no-private-networks.md
   mitigates:
     - ../threats/virtual-machine-process-takeover.md
 x-afakt-code:
@@ -30,11 +30,11 @@ x-afakt-requirements:
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| [G1](../guarantees/no-network.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
+| [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
 
 ## How it works
 
-The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
+The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display. That leaves [the supervisor](one-kind-of-guest-request.md) as the way to other computers.
 
 Each device is code on the Mac that reads what the guest sends. A short list leaves less to attack.
 

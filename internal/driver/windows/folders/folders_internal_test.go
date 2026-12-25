@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package config
+//go:build windows
+
+package folders
 
 import (
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +14,11 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-func TestWindowsFolders(t *testing.T) {
+func TestResolve(t *testing.T) {
 	known := func(id *windows.KNOWNFOLDERID) string {
 		t.Helper()
 
@@ -38,10 +41,10 @@ func TestWindowsFolders(t *testing.T) {
 	}
 
 	t.Setenv("APPDATA", "")
-	t.Setenv("AFAKT_STORAGE_ASSETS", "")
+	t.Setenv(folders.AssetsEnv, "")
 
-	got, err := ResolveFolders(os.LookupEnv, "")
-	want := Folders{
+	got, err := Resolver{}.Resolve(os.LookupEnv, "", true)
+	want := folders.Folders{
 		SystemConfig: filepath.Join(system, "config.toml"),
 		UserConfig:   filepath.Join(user, "config.toml"),
 		ServiceState: filepath.Join(system, "state"),
@@ -55,34 +58,41 @@ func TestWindowsFolders(t *testing.T) {
 	if err != nil || got != want {
 		t.Errorf("folders: got %+v, %v, want %+v", got, err, want)
 	}
+
+	// A service gets no folder of a user.
+	got, err = Resolver{}.Resolve(os.LookupEnv, "", false)
+	if err != nil || got != (folders.Folders{}) {
+		t.Errorf("service: got %+v, %v", got, err)
+	}
 }
 
-func TestWindowsAssetsOverride(t *testing.T) {
-	root := t.TempDir()
-	path := filepath.Join(root, "replacement.toml")
-	assets := filepath.Join(root, "disks")
-	body := "[storage]\nassets='" + assets + "'"
+func TestLocal(t *testing.T) {
+	t.Chdir(t.TempDir())
 
-	err := os.WriteFile(path, []byte(body), 0o600)
+	workdir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	lookup := func(name string) (string, bool) {
-		if name == configEnv {
-			return path, true
+	known, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root, own := filepath.Join(known, "afakt"), filepath.Join(workdir, "own")
+
+	for _, test := range []struct{ file, override, assets, state, logs string }{
+		{"", "", root, filepath.Join(root, "state"), filepath.Join(root, "logs")},
+		{own, "", own, filepath.Join(own, "local"), ""},
+		{"file", "own", own, filepath.Join(own, "local"), ""},
+	} {
+		lookup := func(name string) (string, bool) { return test.override, name == folders.AssetsEnv }
+
+		got, err := Resolver{}.Local(t.Context(), lookup, test.file)
+		if err != nil || got.Assets != test.assets || got.State != test.state ||
+			got.Logs != test.logs || got.Cache != filepath.Join(root, "cache") {
+			t.Errorf("%+v: got %+v, %v", test, got, err)
 		}
-
-		return "", false
-	}
-
-	cfg, err := LoadFlags(nil, lookup, 8080, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if cfg.Folders.Assets != assets {
-		t.Errorf("assets: got %q, want %q", cfg.Folders.Assets, assets)
 	}
 }
 
@@ -96,7 +106,7 @@ func TestKnownFolderFailure(t *testing.T) {
 		{windows.FOLDERID_LocalAppData, "LocalAppData"},
 	} {
 		t.Run(failure.name, func(t *testing.T) {
-			var paths Folders
+			var paths found
 			err := paths.windowsFolders(func(id *windows.KNOWNFOLDERID, _ uint32) (string, error) {
 				if id == failure.id {
 					return "", os.ErrPermission

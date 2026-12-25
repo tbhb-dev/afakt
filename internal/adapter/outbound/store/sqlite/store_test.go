@@ -231,7 +231,7 @@ func TestConcurrentOpen(t *testing.T) {
 func TestMigrations(t *testing.T) {
 	t.Parallel()
 
-	storetest.Migrations(t, func(t *testing.T) (func() error, *sql.DB) {
+	storetest.Migrations(t, sqlite.Migrations(), func(t *testing.T) (func() error, *sql.DB) {
 		t.Helper()
 
 		path := filepath.Join(t.TempDir(), "afakt.db")
@@ -266,9 +266,12 @@ func TestMigrationEndsTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	const want = "open sqlite: migrate database: 0002_insert_default_project.up.sql: " +
+		"constraint failed: no space (1811)"
+
 	_, err = sqlite.Open(t.Context(), path)
-	if err == nil || !strings.Contains(err.Error(), "no space") {
-		t.Fatalf("got %v, want the trigger's error", err)
+	if err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %s", err, want)
 	}
 
 	var record string

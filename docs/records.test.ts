@@ -89,7 +89,7 @@ function ruleProblems(records: Map<string, Doc>) {
     const [, topic] = /^docs\/src\/rules\/(?:engineering|design)\/(.+)\.yaml$/.exec(file) ?? []
     if (!topic) found.push(`${file}: expected an Engineering or Design topic`)
     const prefix = topic?.replaceAll("/", "-")
-    for (const id of [...Object.keys(record["x-afakt-rules"]), ...(record["x-afakt-retired-rules"] ?? [])]) {
+    for (const id of [...Object.keys(record["x-afakt-rules"] ?? {}), ...(record["x-afakt-retired-rules"] ?? [])]) {
       if (prefix && id.slice(0, -4) !== prefix) found.push(`${file}: ${id} needs prefix ${prefix}-`)
       if (ids.has(id)) found.push(`${file}: repeated rule ID ${id} (also in ${ids.get(id)})`)
       ids.set(id, file)
@@ -276,14 +276,20 @@ for (const [source, from, to, want] of [
     [rules, "Each file has a name.", text, /shows/] as const),
   [rules, "example-001:", "Example-1:", /Example-1/],
   [rules, "rule: Name", "text: Name", /text.*not allowed/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-retired-rules: [example-001]\n", undefined],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\n", /x-afakt-retired-rules/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-retired-rules: []\n", /x-afakt-retired-rules/],
+  [rules, "approved", "retired\nx-afakt-retired-rules: [example-002]", /a retired file has no rules in force/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-rules: {}\nx-afakt-retired-rules: [example-001]\n", /a retired file has no rules in force/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: draft\nx-afakt-scope: This covers changes.\n", /x-afakt-rules/],
+  [rules, /x-afakt-rules:[\s\S]*/, "x-afakt-rules: {}\n", /struct\.MinFields\(1\)/],
+  [rules, "x-afakt-scope: This covers changes.", "x-afakt-scope: This covers changes.\nx-afakt-retired-rules: [example-002]", undefined],
 ] as const) {
   const type = parse(source).type
   const changed = source.replace(from, to)
-  if (!want) vet(type, ["yaml:", "-"], source)
-  else {
-    assert.notEqual(changed, source)
-    assert.throws(() => vet(type, ["yaml:", "-"], changed), want, `${type}: ${from}`)
-  }
+  if (from) assert.notEqual(changed, source)
+  if (!want) vet(type, ["yaml:", "-"], changed)
+  else assert.throws(() => vet(type, ["yaml:", "-"], changed), want, `${type}: ${from}`)
 }
 
 const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in records {name}]"], { encoding: "utf8" })
@@ -350,9 +356,13 @@ for (const [topics, want] of [
 }
 const engineering = "docs/src/rules/engineering/example.yaml"
 const design = "docs/src/rules/design/example.yaml"
+const retiredTopic: Doc = { type: "Rules", "x-afakt-rules-status": "retired", "x-afakt-retired-rules": ["example-001"] }
 assert.deepEqual(ruleProblems(new Map([[engineering, sample]])), [])
+assert.deepEqual(ruleProblems(new Map([[engineering, retiredTopic]])), [])
 assert.match(ruleProblems(new Map([[engineering.replace("example", "other"), sample]]))[0]!, /needs prefix other-/)
+assert.match(ruleProblems(new Map([[engineering.replace("example", "other"), retiredTopic]]))[0]!, /needs prefix other-/)
 assert.match(ruleProblems(new Map([[engineering, sample], [design, sample]]))[0]!, /repeated rule ID/)
+assert.match(ruleProblems(new Map([[engineering, sample], [design, retiredTopic]]))[0]!, /repeated rule ID/)
 assert.match(ruleProblems(new Map([[engineering, { ...sample, "x-afakt-retired-rules": ["example-001"] }]]))[0]!, /repeated rule ID/)
 assert.throws(() => parse(rules.replace("  example-001:", "  example-001: {}\n  example-001:")), /keys must be unique/)
 for (const text of ["sample-001 -- legacy fixture", "<rule-id> -- <reason>"]) {

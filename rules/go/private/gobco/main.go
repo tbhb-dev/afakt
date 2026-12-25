@@ -14,12 +14,13 @@
 // `covered=N`, `total=M` (two outcomes for each condition) and one
 // `uncovered=<file>:<line>:<column>: condition "<code>" was ...` for each
 // condition with an outcome the tests never reached. It exits 1, and writes
-// no report, when the tests fail under gobco or gobco instruments nothing,
-// so Bazel never caches either.
+// no report, when the tests fail under gobco, gobco instruments nothing or
+// the run is stopped, so Bazel never caches any of those.
 package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -44,7 +45,9 @@ const (
 var errNothingToInstrument = errors.New("gobco found nothing to instrument")
 
 func main() {
-	os.Exit(runMain(os.Args[1:], os.Stderr))
+	os.Exit(scratch.UntilStopped(func(ctx context.Context) int {
+		return runMain(ctx, os.Args[1:], os.Stderr)
+	}))
 }
 
 type runConfig struct {
@@ -57,7 +60,7 @@ type runConfig struct {
 	report   string
 }
 
-func runMain(args []string, stderr *os.File) int {
+func runMain(ctx context.Context, args []string, stderr *os.File) int {
 	var c runConfig
 
 	fs := flag.NewFlagSet("gobco", flag.ContinueOnError)
@@ -90,9 +93,9 @@ func runMain(args []string, stderr *os.File) int {
 		return exitUsage
 	}
 
-	r, log, err := run(c)
+	r, log, err := run(ctx, c)
 	if err == nil {
-		err = os.WriteFile(c.report, []byte(r.format()), reportMode)
+		err = publish(ctx, c.report, r)
 	}
 
 	if err != nil {
@@ -102,6 +105,21 @@ func runMain(args []string, stderr *os.File) int {
 	}
 
 	return 0
+}
+
+// publish writes r to name, unless ctx has ended: a stopped run has no result.
+func publish(ctx context.Context, name string, r result) error {
+	report := []byte(r.format())
+
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stopped before the report: %w", err)
+	}
+
+	if err := os.WriteFile(name, report, reportMode); err != nil {
+		return fmt.Errorf("write the report: %w", err)
+	}
+
+	return nil
 }
 
 // condition is one entry of gobco's statistics file.
@@ -185,7 +203,7 @@ func times(n int) string {
 
 // run instruments the unit's package with gobco and runs its tests. It
 // returns gobco's output too, for the error.
-func run(c runConfig) (result, []byte, error) {
+func run(ctx context.Context, c runConfig) (result, []byte, error) {
 	entries, err := scratch.ReadManifest(c.manifest)
 	if err != nil {
 		return result{}, nil, fmt.Errorf("read the manifest: %w", err)
@@ -211,6 +229,7 @@ func run(c runConfig) (result, []byte, error) {
 	var out bytes.Buffer
 
 	cmd := scratch.Command(
+		ctx,
 		c.gobco,
 		[]string{"-stats", stats, filepath.FromSlash(c.pkg)},
 		w.Mod,

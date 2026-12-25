@@ -12,6 +12,7 @@ load("//design:project.bzl", "site_files")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
@@ -150,22 +151,13 @@ js_library(
     visibility = ["//design/agent-use:__pkg__"],
 )
 
-js_test(
+playwright_js_test(
     name = "browser_test",
-    size = "large",
-    chdir = "design",
     data = [
         ":node_modules/playwright",
         ":node_modules/vite",
         ":storybook_dist",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "browser.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
     shard_count = 4,
 )
