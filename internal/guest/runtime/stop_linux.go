@@ -52,7 +52,7 @@ func StopContainers(root string, grace time.Duration, held Held) error {
 func stop(all processes, grace time.Duration, held Held) error {
 	command := func(pid int) bool { return slices.Contains(held.Commands, pid) }
 	pids := all.list()
-	waiting := held.Holder > 1 && slices.ContainsFunc(pids, command)
+	waiting := slices.ContainsFunc(pids, command) // Only a held container has some.
 
 	for _, pid := range pids {
 		if !waiting || pid != held.Holder {
