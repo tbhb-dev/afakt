@@ -198,6 +198,10 @@ func answerTests(good string) []answerTest {
 		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
 		{"", good, port.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
 		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
+		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
+		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
+		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
+		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
 		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
@@ -346,5 +350,39 @@ func TestNewSecretCancelled(t *testing.T) {
 			strings.Contains(srv.logs.String(), "panic") {
 			t.Errorf("%+v: got %d %s, stored %t", test, status, body, stored)
 		}
+	}
+}
+
+func TestPackagesSkipCheck(t *testing.T) {
+	t.Parallel()
+
+	// A nil backend makes any attempt to reach the store fail.
+	creator := secrets.NewCreator(nil, nil, nil, nil)
+	srv := serve(t, "unix", func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
+	})
+	token := "ghp_" + strings.Repeat("X", 36)
+	prefix := `{"name":"images","type":"github-packages-token","skip_check":true`
+
+	var output strings.Builder
+
+	for query, data := range map[string]string{
+		"": prefix + `,"value":"` + encode(token) + `"}`, dryRun: prefix + "}",
+	} {
+		status, _, body := send(srv.dial(t), create+query, len(data), data)
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, "value-invalid") {
+			t.Errorf("skip check with query %q: status %d, want value-invalid", query, status)
+		}
+
+		output.WriteString(body)
+	}
+
+	requireOK(t, srv.stop())
+
+	output.WriteString(srv.logs.String())
+
+	if strings.Contains(output.String(), token) ||
+		strings.Contains(output.String(), encode(token)) {
+		t.Fatal("the token left the server")
 	}
 }

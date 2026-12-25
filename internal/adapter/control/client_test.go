@@ -162,13 +162,19 @@ func TestCallRefusals(t *testing.T) {
 	for method, params := range map[string]any{
 		execMethod: large, "shutdown": nil, health: "\xff",
 	} {
-		conn := answered(okAnswer + `"result":{}}`)
+		checkUnsent(t, method, params)
+	}
+}
 
-		err := control.Call(t.Context(), conn, method, params, nil)
-		if err == nil || conn.sent != 0 ||
-			method == execMethod && !strings.HasPrefix(err.Error(), "the command is too large") {
-			t.Errorf("%s: %v after %d bytes", method, err, conn.sent)
-		}
+func checkUnsent(t *testing.T, method string, params any) {
+	t.Helper()
+
+	conn := answered(okAnswer + `"result":{}}`)
+
+	err := control.Call(t.Context(), conn, method, params, nil)
+	if err == nil || conn.sent != 0 || !errors.Is(err, control.ErrNotSent) ||
+		method == execMethod && !strings.Contains(err.Error(), "the command is too large") {
+		t.Errorf("%s: %v after %d bytes", method, err, conn.sent)
 	}
 }
 
@@ -308,7 +314,8 @@ func TestCallLargest(t *testing.T) {
 	params.Command.Args[0] += "x"
 
 	err = control.Call(t.Context(), small, execMethod, params, nil)
-	if err == nil || !strings.HasPrefix(err.Error(), "the command is too large") {
+	if err == nil || !errors.Is(err, control.ErrNotSent) ||
+		!strings.Contains(err.Error(), "the command is too large") {
 		t.Error(err)
 	}
 }
@@ -424,7 +431,7 @@ func TestStreamRefusedInput(t *testing.T) {
 	}{
 		{execMethod, execParams(), exit7, 7, nil},
 		{"attach", attach, exit7, 7, nil},
-		{execMethod, execParams(), lost, 0, control.ErrLost},
+		{execMethod, execParams(), lost, 0, control.ErrStatusLost},
 		{execMethod, execParams(), "", 0, control.ErrLost}, // The stream ends early.
 	} {
 		tunnel := newTun()

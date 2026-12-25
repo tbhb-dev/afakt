@@ -23,6 +23,18 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
+// Reasons why a server can create no secrets. Each wraps port.ErrSecretStoreUnavailable.
+var (
+	// ErrPostgres means that the server uses PostgreSQL.
+	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", port.ErrSecretStoreUnavailable)
+	// ErrMemoryDatabase means that the server's database is only in memory.
+	ErrMemoryDatabase = fmt.Errorf("%w: the database is in memory", port.ErrSecretStoreUnavailable)
+	// ErrOpenFolder means that another user can change the data folder or one above it.
+	ErrOpenFolder = fmt.Errorf(
+		"%w: another user can change the folder", port.ErrSecretStoreUnavailable,
+	)
+)
+
 // Homes manages private temporary folders for vendor tools. vendortool.Homes satisfies it.
 type Homes interface {
 	Make() (string, error)
@@ -42,29 +54,37 @@ type Creator struct {
 	service   *Service
 	providers map[secret.Type]port.SecretProvider
 	homes     Homes
+	refusal   error
 	mu        sync.Mutex
 	stopping  bool
 	saving    sync.WaitGroup
 }
 
-// NewCreator returns a Creator backed by service, providers, and homes.
-func NewCreator(svc *Service, provs map[secret.Type]port.SecretProvider, homes Homes) *Creator {
-	return &Creator{svc, maps.Clone(provs), homes, sync.Mutex{}, false, sync.WaitGroup{}}
+// NewCreator returns a Creator backed by service, providers, and homes. A non-nil
+// refusal is the reason why this server can create no secrets.
+func NewCreator(
+	svc *Service, provs map[secret.Type]port.SecretProvider, homes Homes, refusal error,
+) *Creator {
+	return &Creator{svc, maps.Clone(provs), homes, refusal, sync.Mutex{}, false, sync.WaitGroup{}}
 }
 
 // Prepare says whether Create could store a secret like record, and stores nothing. It
-// returns the absolute path of the program for the person's sign-in, or "" if skipTool
+// returns the absolute path of the program for the person's sign-in, or "" if skipCheck
 // is set or the provider needs no program.
 func (c *Creator) Prepare(
-	ctx context.Context, record secret.Secret, skipTool bool,
+	ctx context.Context, record secret.Secret, skipCheck bool,
 ) (string, error) {
+	if skipCheck && record.Type.NeedsCheck() {
+		return "", errCheckRequired()
+	}
+
 	provider, err := c.target(ctx, record)
 	if err != nil {
 		return "", err
 	}
 
 	preparer, ok := provider.(port.SecretPreparer)
-	if skipTool || !ok {
+	if skipCheck || !ok {
 		return "", nil
 	}
 
@@ -80,6 +100,10 @@ func (c *Creator) Prepare(
 // Create checks request.Value, asks its provider to confirm it unless SkipCheck is set,
 // and stores the new secret record and value.
 func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret, error) {
+	if request.SkipCheck && request.Record.Type.NeedsCheck() {
+		return secret.Secret{}, errCheckRequired()
+	}
+
 	c.mu.Lock()
 	stopping := c.stopping
 	c.mu.Unlock()
@@ -139,6 +163,10 @@ func (c *Creator) removeHome(ctx context.Context, home string) {
 //nolint:ireturn // Returns the configured provider interface for Create and Prepare.
 func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretProvider, error) {
 	err := c.service.CheckNew(ctx, rec)
+	if c.refusal != nil && !passesRefusal(err) {
+		return nil, c.refusal
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -154,11 +182,19 @@ func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretPro
 	}
 }
 
+func passesRefusal(err error) bool {
+	return errors.Is(err, port.ErrNoSecretStore) ||
+		errors.Is(err, ErrUnknownType) ||
+		errors.Is(err, secret.ErrInvalidName) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
+}
+
 func validateNew(
 	ctx context.Context, prov port.SecretProvider, home string, val port.SecretValue, skip bool,
 ) (port.SecretResult, secret.State, error) {
 	person := &givenPerson{sync.Mutex{}, val, false}
-	opts := port.SecretOptions{ClientID: "", Browser: false}
+	opts := port.SecretOptions{Browser: false}
 	res, err := Create(ctx, prov, 0, home, person, opts)
 
 	switch {
@@ -168,7 +204,7 @@ func validateNew(
 		return res, secret.Unchecked, nil
 	}
 
-	_, err = Check(ctx, prov, home, res.Value)
+	res.Account, err = Check(ctx, prov, home, res.Value)
 	if err != nil {
 		return port.SecretResult{}, "", err
 	}
@@ -196,7 +232,10 @@ func (c *Creator) save(
 	rec.ProjectID, rec.Name, rec.Type = req.Record.ProjectID, req.Record.Name, req.Record.Type
 	rec.State, rec.ExpiresAt, rec.Expiry = state, res.Expires, secret.ExpiryUnknown
 
-	if !res.Expires.IsZero() {
+	switch {
+	case !res.Account.Expires.IsZero():
+		rec.ExpiresAt, rec.Expiry = res.Account.Expires, secret.ExpiryExact
+	case !res.Expires.IsZero():
 		rec.Expiry = secret.ExpiryEstimated
 	}
 
@@ -204,6 +243,14 @@ func (c *Creator) save(
 	defer stop()
 
 	return c.service.Create(saveCtx, req.Actor, rec, res.Value.Reveal())
+}
+
+func errCheckRequired() error {
+	return &port.SecretError{
+		Code:    port.SecretValueInvalid,
+		Detail:  "this type can't be stored without the check of its account and scope",
+		Granted: false,
+	}
 }
 
 func errCancelled() error {

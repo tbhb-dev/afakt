@@ -17,6 +17,8 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchSyncsClockAfterSleep"
     shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchLogsClockRefusal"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
@@ -74,7 +76,7 @@ After a health answer, the supervisor compares how much the host's wall and mono
 
 ### What afakt does
 
-An answered health check lets the supervisor send one `syncClock` request. It then waits five seconds before the next check. If the guest stops answering, the checks get farther apart. A failed or stale clock result leaves the correction due after the next answered check.
+An answered health check lets the supervisor send one `syncClock` request. It then waits five seconds before the next check. If the guest stops answering, the checks get farther apart. A failed or stale clock result leaves the correction due after the next answered check. If the guest refuses the time for a reason other than a timeout or `too_many_calls`, the supervisor logs one line for that episode rather than one line for each try.
 
 The stand-in test simulates host clock changes and compares the time the guest applied with host time one virtual minute later.
 

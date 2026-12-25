@@ -31,6 +31,7 @@ var errUnsaved = errors.New("the guest answered without a saved workspace")
 type clockCorrection struct {
 	wall, mono time.Time
 	pending    bool
+	refused    bool
 }
 
 // Save has the guest end everything and save its disks, and then closes the
@@ -67,7 +68,9 @@ func (g *Guest) Save(ctx context.Context) error {
 // wait a quarter longer, and even a year of silence takes fewer than 100 checks.
 func (g *Guest) Watch(ctx context.Context, every time.Duration, log io.Writer) {
 	wait := every
-	clock := clockCorrection{wall: g.syncedWall, mono: g.syncedMono, pending: false}
+	clock := clockCorrection{
+		wall: g.syncedWall, mono: g.syncedMono, pending: false, refused: false,
+	}
 
 	for silent := false; ; {
 		select {
@@ -102,7 +105,7 @@ func (g *Guest) Watch(ctx context.Context, every time.Duration, log io.Writer) {
 
 		wait = every
 
-		if g.correctClock(ctx, &clock) {
+		if g.correctClock(ctx, log, &clock) {
 			return
 		}
 	}
@@ -110,7 +113,7 @@ func (g *Guest) Watch(ctx context.Context, every time.Duration, log io.Writer) {
 
 // correctClock considers one correction after a health answer and reports if
 // the watch ended during the call.
-func (g *Guest) correctClock(ctx context.Context, clock *clockCorrection) bool {
+func (g *Guest) correctClock(ctx context.Context, log io.Writer, clock *clockCorrection) bool {
 	wall, mono := g.clock()
 	if !clock.pending && (wall.Sub(clock.wall)-mono.Sub(clock.mono)).Abs() < clockSkew {
 		return false
@@ -123,10 +126,24 @@ func (g *Guest) correctClock(ctx context.Context, clock *clockCorrection) bool {
 
 	clock.pending = err != nil || !g.freshClock(wall, mono)
 	if !clock.pending {
-		clock.wall, clock.mono = wall, mono
+		clock.wall, clock.mono, clock.refused = wall, mono, false
+
+		return false
+	}
+
+	answer, refused := errors.AsType[*guestconn.GuestError](err)
+	if refused && !clock.refused && clockRefused(err, answer) {
+		clock.refused = true
+		_, _ = fmt.Fprintf(log, "the guest refused its clock: %s\n", answer.Data.Reason)
 	}
 
 	return false
+}
+
+// clockRefused reports whether a guest error refuses the time rather than
+// reporting a timeout or full call slots.
+func clockRefused(err error, answer *guestconn.GuestError) bool {
+	return !late(err) && answer.Code != guestv1.ErrorCodeResourceExhausted
 }
 
 // freshClock measures from before the call acquired a slot. The guest applies

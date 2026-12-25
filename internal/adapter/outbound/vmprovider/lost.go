@@ -84,6 +84,7 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 // again.
 func removeBoot(dir string) {
 	err := discardBoot(dir)
+	// ast-grep-ignore: fault-handling-002 -- The workload stays usable, and the next call tries again.
 	if err != nil {
 		slog.Warn("boot files not deleted", "folder", dir, "reason", err)
 	}
