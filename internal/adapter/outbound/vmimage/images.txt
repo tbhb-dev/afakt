@@ -10,5 +10,9 @@
 # To get the digests, run this for amd64 and for arm64:
 #   oras resolve ghcr.io/tbhb-dev/afakt-vm-base-ARCH:latest
 # Pin both from the same commit: their tags v0.N.0-dev.COUNT_COMMIT are equal.
+#
+# No new digests until "feat(workload)!: switch to the signed-in connection" is on
+# main, which brings its own. The guest in newer images speaks only the signed-in
+# connection, and this afakt can't talk to it yet.
 ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:5e6102cbecad8de77acbdbacd8c29f42915d83e0e69d1d3fe60d3b8ed79f9ba5
 ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:93b77263613895573b526382ac9d577c30b9f0e7546fb87cee3d170461885499

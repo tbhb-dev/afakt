@@ -45,6 +45,7 @@ trap 'exit 143' TERM
 tar -C "$dir" -xf "$inputs/arm64.tar"
 (cd "$dir" && shasum -a 256 -c SHA256SUMS)
 cp "$inputs/workspace.ext4" "$dir/workspace.ext4"
+cp -R "$inputs/oci" "$dir/oci"
 cp "$test_binary" "$dir/driver_test"
 chmod u+w "$dir/driver_test"
 /usr/bin/codesign -f -s - --entitlements "$plist" "$dir/driver_test"

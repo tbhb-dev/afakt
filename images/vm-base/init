@@ -69,5 +69,12 @@ cp /guest /new/sbin/afakt-guest-init
 mkdir -p /new/usr/lib/afakt/container/bin
 cp /launch /new/usr/lib/afakt/container/bin/afakt-launch
 cp /usr/bin/catatonit /new/usr/lib/afakt/container/bin/catatonit
+# The host adds the certificates of this boot. The key stays in memory: the rest of
+# /run is on the scratch disk.
+if [ -e /guestconn ]; then
+	mkdir -p /new/run/afakt
+	mount -t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec tmpfs /new/run/afakt
+	cp -a /guestconn /new/run/afakt/
+fi
 for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
 exec switch_root /new /sbin/afakt-guest-init

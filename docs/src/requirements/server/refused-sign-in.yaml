@@ -17,4 +17,4 @@ x-afakt-verification:
   many-agents:
     method: test
     level: part
-    shows: The provider refuses an account that five agents use. The operator gets one alarm. After a new sign-in, the waiting launches start.
+    shows: The provider refuses an account that five agents use. The operator gets one alarm that has the account. The waiting launches stay in the queue, and start after a new sign-in.

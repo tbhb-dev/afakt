@@ -24,11 +24,11 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [machine, defaultMemory]
   - file: internal/guest/runtime/container_linux.go
-    names: [containerSpec, runJob]
+    names: [containerSpec]
   - file: internal/guest/runtime/memory_linux.go
     names: [guestMemory, memoryLimit]
-  - file: internal/guest/runtime/exec_linux.go
-    names: [awaitCommand]
+  - file: internal/guest/runtime/process_linux.go
+    names: [await]
 ---
 
 # A workload runs out of memory
