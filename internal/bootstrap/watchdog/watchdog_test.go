@@ -14,14 +14,34 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
-const service = "--service=afakt"
+const service = "--service=server"
+
+// manager is a service manager with one process for the server.
+type manager struct {
+	pid             int
+	broken, refuses error // What Process and Restart fail with.
+	restarts        int
+}
+
+func (m *manager) Process(context.Context, string) (int, error) { return m.pid, m.broken }
+
+func (m *manager) Restart(_ context.Context, name string) error {
+	if name == "server" {
+		m.restarts++
+	}
+
+	return m.refuses
+}
 
 func health(pid int) string { return fmt.Sprintf(`{"status":"ok","pid":%d}`, pid) }
 
@@ -46,31 +66,38 @@ func serve(t *testing.T, status int, body string) *httptest.Server {
 }
 
 // check runs the watchdog once, and returns its log.
-func check(ctx context.Context, server *httptest.Server, folder string) (string, error) {
+func check(
+	ctx context.Context, server *httptest.Server, folder string, services *manager,
+) (string, error) {
 	var log strings.Builder
 
 	err := watchdog.Run(ctx, []string{
 		service, "--folder", folder, "--address", server.Listener.Addr().String(),
-	}, &log)
+	}, &log, services)
 
 	return log.String(), err
 }
 
-// expect runs a check for each of the states. The state before them is last.
-func expect(t *testing.T, server *httptest.Server, folder, last string, states ...string) {
+// expect runs a check for each of the states. The state before them is last. Only a
+// check that finds "restarted" may restart the server, and has to.
+func (m *manager) expect(
+	t *testing.T, server *httptest.Server, folder, last string, states ...string,
+) {
 	t.Helper()
 
 	for number, want := range states {
 		var record map[string]any
 
-		log, err := check(t.Context(), server, folder)
+		before := m.restarts
+		log, err := check(t.Context(), server, folder, m)
 		//nolint:gosec // The test's own folder.
 		data, readErr := os.ReadFile(filepath.Join(folder, "watchdog.json"))
 		err = errors.Join(err, readErr, json.Unmarshal(data, &record))
 
 		// Only a change gets into the log.
 		logged := strings.Contains(log, `"event":"server-`+want+`"`)
-		if err != nil || record["state"] != want || logged != (last != want) {
+		if err != nil || record["state"] != want || logged != (last != want) ||
+			(m.restarts > before) != (want == "restarted") {
 			t.Fatalf("check %d of %v: %v, %v\n%s", number, states, record, err, log)
 		}
 
@@ -81,13 +108,14 @@ func expect(t *testing.T, server *httptest.Server, folder, last string, states .
 func TestHang(t *testing.T) {
 	t.Parallel()
 
-	folder, good := t.TempDir(), health(os.Getpid())
+	folder, good, services := t.TempDir(), health(os.Getpid()), new(manager)
+	services.pid = os.Getpid()
 	server := serve(t, http.StatusOK, good)
-	expect(t, server, folder, "", "answers", "answers")
+	services.expect(t, server, folder, "", "answers", "answers")
 
 	// So does the answer of a newer server, with a field that this one doesn't know.
 	newer := serve(t, http.StatusOK, strings.Replace(good, "{", `{"mode":"safe",`, 1))
-	expect(t, newer, folder, "answers", "answers")
+	services.expect(t, newer, folder, "answers", "answers")
 
 	// Only a 200 that names a process counts as an answer.
 	for _, wrong := range []*httptest.Server{
@@ -97,26 +125,29 @@ func TestHang(t *testing.T) {
 		serve(t, http.StatusOK, `{"up":true}`),
 		serve(t, http.StatusOK, strings.Repeat(" ", 4<<10)+good),
 	} {
-		expect(t, wrong, folder, "answers", "silent")
-		expect(t, server, folder, "silent", "answers")
+		services.expect(t, wrong, folder, "answers", "silent")
+		services.expect(t, server, folder, "silent", "answers")
 	}
 
-	server.Close()
-	expect(t, server, folder, "answers", "silent", "silent")
+	silent := serve(t, http.StatusInternalServerError, "")
+	services.expect(t, silent, folder, "answers", "silent", "silent")
 
 	// A check that a signal cuts short isn't a miss.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := check(ctx, server, folder)
+	_, err := check(ctx, server, folder, services)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("a check that was cut short: %v", err)
 	}
 
-	expect(t, server, folder, "silent", "hangs", "hangs")
+	// The second time, it hangs within the hour.
+	services.expect(t, silent, folder,
+		"silent", "restarted", "silent", "silent", "hangs", "hangs")
 }
 
-// A process that's stopped or gone never counts as a server that hangs.
+// A process that's stopped or gone never counts as a server that hangs. Nor does a new
+// one that hasn't answered yet, because it can be busy with its database.
 func TestDown(t *testing.T) {
 	t.Parallel()
 
@@ -129,10 +160,12 @@ func TestDown(t *testing.T) {
 
 	t.Cleanup(func() { _ = errors.Join(process.Process.Kill(), process.Wait()) })
 
-	folder, pid := t.TempDir(), process.Process.Pid
+	folder, pid, services := t.TempDir(), process.Process.Pid, new(manager)
+	services.pid = pid
 	server := serve(t, http.StatusOK, health(pid))
-	expect(t, server, folder, "", "answers")
-	server.Close()
+	services.expect(t, server, folder, "", "answers")
+
+	server = serve(t, http.StatusInternalServerError, "")
 
 	//nolint:gosec // This test's own child.
 	err = exec.CommandContext(t.Context(), "kill", "-STOP", strconv.Itoa(pid)).Run()
@@ -142,20 +175,130 @@ func TestDown(t *testing.T) {
 
 	// The system may stop the process a moment after the signal.
 	for range 100 {
-		log, _ := check(t.Context(), server, folder)
+		log, _ := check(t.Context(), server, folder, services)
 		if strings.Contains(log, `"event":"server-paused"`) {
 			break
 		}
 	}
 
-	expect(t, server, folder, "paused", "paused", "paused", "paused")
+	services.expect(t, server, folder, "paused", "paused", "paused", "paused")
 
 	_ = errors.Join(process.Process.Kill(), process.Wait())
+	services.pid = os.Getpid() // The new one.
 
-	expect(t, server, folder, "paused", "down", "down", "down", "down")
+	services.expect(t, server, folder, "paused", "down", "down", "down", "down")
 
 	// It answered, and was gone right after.
-	expect(t, serve(t, http.StatusOK, health(pid)), folder, "down", "down")
+	services.expect(t, serve(t, http.StatusOK, health(pid)), folder, "down", "down")
+}
+
+// hang returns a server that has missed two checks, the folder with its record, and its
+// service manager.
+func hang(t *testing.T) (*httptest.Server, string, *manager) {
+	t.Helper()
+
+	folder, services := t.TempDir(), new(manager)
+	services.pid = os.Getpid()
+	services.expect(t, serve(t, http.StatusOK, health(services.pid)), folder, "", "answers")
+
+	server := serve(t, http.StatusInternalServerError, "")
+	services.expect(t, server, folder, "answers", "silent", "silent")
+
+	return server, folder, services
+}
+
+// Without a restart, the hour isn't used up. With one that failed, it is, because
+// nobody knows how far it got.
+func TestRestartFails(t *testing.T) {
+	t.Parallel()
+
+	server, folder, services := hang(t)
+
+	for _, wrong := range []manager{
+		{1, nil, nil, 0}, // It has started another process.
+		{0, nil, nil, 0},
+		{services.pid, errors.ErrUnsupported, nil, 0},
+		{services.pid, nil, errors.ErrUnsupported, 0},
+	} {
+		log, err := check(t.Context(), server, folder, &wrong)
+		if err == nil || (wrong.restarts > 0) != (wrong.refuses != nil) ||
+			strings.Contains(log, "server-restarted") {
+			t.Errorf("%+v: %v\n%s", wrong, err, log)
+		}
+	}
+
+	services.expect(t, server, folder, "restarted", "silent", "silent", "hangs")
+}
+
+// After a damaged record, nobody knows when the last restart was.
+func TestDamagedRecord(t *testing.T) {
+	t.Parallel()
+
+	server, folder, services := hang(t)
+
+	err := os.WriteFile(filepath.Join(folder, "watchdog.json"), []byte("{"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	services.expect(t, serve(t, http.StatusOK, health(services.pid)), folder, "", "answers")
+	services.expect(t, server, folder, "answers", "silent", "silent", "hangs")
+}
+
+// A check that can't save the restart doesn't do it, or each later one would.
+func TestUnwritableFolder(t *testing.T) {
+	t.Parallel()
+
+	server, folder, services := hang(t)
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) }) //nolint:gosec // A folder.
+
+	err := os.Chmod(folder, 0o500) //nolint:gosec // As above.
+	if err != nil || files.Create(filepath.Join(folder, "probe")) == nil {
+		t.Skipf("this user or system can still write to the folder: %v", err)
+	}
+
+	_, err = check(t.Context(), server, folder, services)
+	if !errors.Is(err, os.ErrPermission) || services.restarts > 0 {
+		t.Errorf("%v, and %d restarts", err, services.restarts)
+	}
+}
+
+// While another check runs, a check does nothing, and leaves the new record of the
+// other one. A later check removes that if the other one ended halfway.
+func TestOtherCheck(t *testing.T) {
+	t.Parallel()
+
+	server, folder, services := hang(t)
+	old, young := filepath.Join(folder, ".new-1"), filepath.Join(folder, ".new-2")
+	past := time.Now().Add(-2 * time.Hour)
+
+	err := errors.Join(files.Create(old), files.Create(young), os.Chtimes(old, past, past))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Any lock of another check is enough, also one that others can share.
+	lock, err := files.TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	log, checkErr := check(t.Context(), server, folder, services)
+	_, statErr := os.Stat(old)
+
+	err = errors.Join(checkErr, statErr, lock.Unlock())
+	if err != nil || log != "" || services.restarts > 0 {
+		t.Errorf("%v, %d restarts\n%s", err, services.restarts, log)
+	}
+
+	services.expect(t, server, folder, "silent", "restarted")
+
+	left, _ := filepath.Glob(filepath.Join(folder, ".new-*"))
+	if !slices.Equal(left, []string{young}) {
+		t.Errorf("left %q, want the young one", left)
+	}
 }
 
 func TestFailures(t *testing.T) {
@@ -169,7 +312,7 @@ func TestFailures(t *testing.T) {
 		{service, "--address=localhost", "--folder=" + folder},
 		{service, "--address=127.0.0.1:1", "--folder=" + folder + "/missing"},
 	} {
-		if watchdog.Run(t.Context(), args, io.Discard) == nil {
+		if watchdog.Run(t.Context(), args, io.Discard, new(manager)) == nil {
 			t.Errorf("Run accepted %q", args)
 		}
 	}

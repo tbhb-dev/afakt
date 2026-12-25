@@ -20,7 +20,7 @@ sidebar: {label: Watchdog, order: 7}
 
 The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer.
 
-**Today, the program can only notice a hang.** `afakt-watchdog` [looks at the server once](#one-check), writes down what it saw, and ends. A person has to start it, because it isn't in a release or a service yet. It doesn't restart the server. The server's `/healthz` names its process. Everything else on this page is a plan.
+**Not built yet: nothing installs or starts it.** It isn't in a release, and the server isn't a service that launchd could restart. A person has to start each check. The program [looks at the server once](#one-check), writes down what it saw, and ends. On a Mac, it has launchd [restart a server that hangs](#restart-steps). Everything else on this page is a plan, such as the stack dump, the alarm, and the agent.
 
 Decisions exist for these points, and the rest of this page is a proposal:
 
@@ -56,8 +56,10 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 ## One check
 
 ```sh
-afakt-watchdog --service=NAME --address=127.0.0.1:8080 --folder=FOLDER
+afakt-watchdog --service=server --address=127.0.0.1:8080 --folder=FOLDER
 ```
+
+On a Mac, the service `server` is the job `dev.afakt.server` of the user who runs the check.
 
 According to the plan, the service manager starts this command 15 seconds after its last run ended. A check asks `/healthz` and waits up to 5 seconds for the answer. Then it looks at the process that answered last:
 
@@ -65,17 +67,22 @@ According to the plan, the service manager starts this command 15 seconds after 
 | --- | --- |
 | `answers` | `/healthz` answered with status 200 and a process ID |
 | `silent` | No answer, but the process runs. This is the first or second miss in a row. |
-| `hangs` | The third miss in a row, or a later one |
+| `restarted` | The third miss in a row. The service manager restarts the server. |
+| `hangs` | The third miss in a row, or a later one, but less than an hour after a restart, or without a service to restart |
 | `paused` | No answer, because a signal or a debugger has stopped the process |
-| `down` | The process is gone, or no server has ever answered. A new one may be starting. |
+| `down` | The process is gone or has closed its port, or no server has ever answered. A new one may be starting. |
 
 **Only a process that runs can miss a check.** A server that crashed, or never started, is `down` and never `hangs`. Any other result than a miss starts the count again. After a gap of more than 45 seconds, the computer probably slept, and earlier misses don't count either. Nor do they if somebody set the clock back.
 
-**A server that shuts down in an orderly way can look like one that hangs.** It closes `/healthz` first, and its process can go on for a while. If the watchdog misses it three times in that phase, the state is `hangs`. That's harmless while the watchdog doesn't restart the server. The [restart](#restart-steps) has to tell the two apart.
+**A slow start isn't a hang.** After an update, the server may change its database for a long time before it answers. Its new process can't miss a check until it has answered once.
 
-**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record counts as an empty one. The log then has the warning `record-damaged`, and the same check writes a good record. Until the server answers again, its state is `down`, because the watchdog no longer knows its process.
+**An orderly end isn't a hang either.** The server closes its port first, and can then save secrets for up to a minute. The system refuses a connection to a closed port at once, so the state is `down`. A server that hangs still has its port open. The system then takes the connection, or resets it when its queue is full, and nobody answers.
 
-**A check ends after a minute at the latest,** with an error, even if a disk doesn't answer. The service manager doesn't start another check while one runs.
+**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record counts as an empty one. The log then has the warning `record-damaged`, and the same check writes a good record. Until the server answers again, its state is `down`, because the watchdog no longer knows its process. It also no longer knows the last restart, so the next one has to wait for an hour.
+
+**Only one check runs at a time.** Each one holds a lock on `watchdog.json.lock`, and a second one ends at once. If something ends a check halfway, it can leave a file whose name starts with `.new-`. After an hour, the next check deletes it.
+
+**A check ends after about a minute at the latest,** with an error, even if a disk doesn't answer or nobody reads its log. The service manager doesn't start another check while one runs.
 
 ## What it checks
 
@@ -95,18 +102,22 @@ According to the plan, the service manager starts this command 15 seconds after 
 
 ## Restart steps
 
-The service manager does each restart, at the watchdog's request. It also sends every signal.
+The service manager does each restart, at the watchdog's request. The watchdog itself never sends a signal or starts a server. This works on a Mac. On other systems, the check fails with an error and the state stays `hangs`.
 
-1. **It saves the evidence.** On Linux and macOS it has the service manager send the signal `SIGQUIT`, and a Go program then [writes what each part is doing, and ends](https://pkg.go.dev/os/signal). Windows needs another way.
-2. **After 10 seconds, if the server is still there,** the service manager ends it by force.
-3. **The service manager starts it again.** The watchdog never starts the server itself, so there's only one that does.
-4. **Once the server is ready, it hears why** from the watchdog. The fault then shows in the history, as `server-hangs`.
+1. **The watchdog writes the restart into its record first.** If that fails, it restarts nothing. A crash in the middle then can't lead to a second restart.
+2. **It asks the service manager for the service's process.** If that isn't the one that stopped answering, it restarts nothing, and the restart doesn't count. The server may have ended since, or somebody runs it in a terminal.
+3. **The service manager restarts the service.** It asks the server to end, and ends it by force if it doesn't. For launchd, the job's definition says how long that takes, 5 seconds if it doesn't say so.
+
+The plan adds this:
+
+- **Before the restart, it saves the evidence.** The server writes what each part is doing into a file, without any values, because they can be secrets. A person can ask a running server for that too.
+- **Once the server is ready, it hears why** from the watchdog. The fault then shows in the history, as `server-hangs`.
 
 **This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. If only the fault manager hangs, they're the price of getting it back. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
 
-**The watchdog restarts the server at most once in an hour.** If the server hangs again before that, the watchdog raises an alarm and starts the agent. The limit counts for that agent too. After it, a restart needs a person's yes. The count is in a file.
+**The watchdog restarts the server at most once in an hour.** After that hour, it restarts a server that still hangs again, without a person's yes. At night, nobody could give one. A restart that the service manager refuses counts too, because nobody knows how far it got. If somebody sets the clock back, the hour starts again.
 
-**It can start in observe mode,** as [each new action](recovery.md#trying-out-a-new-action) does.
+**After a second hang within the hour, the watchdog raises an alarm and starts the agent (planned).** The limit counts for that agent too.
 
 ## The agent that it starts
 
