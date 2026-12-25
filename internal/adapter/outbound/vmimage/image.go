@@ -98,16 +98,22 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 
 // find returns what the reference names, after the check of who signed it.
 func (p *pull) find(ctx context.Context) (ocispec.Descriptor, error) {
-	desc, err := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
-	if err != nil && !p.CacheOnly {
-		desc, err = p.resolve(ctx)
-	}
-
+	desc, err := p.describe(ctx)
 	if err != nil {
 		return desc, err
 	}
 
 	return desc, p.checkSigner(ctx, desc)
+}
+
+// describe returns what the reference names, from the cache or else from the registry.
+func (p *pull) describe(ctx context.Context) (ocispec.Descriptor, error) {
+	desc, err := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
+	if err != nil && !p.CacheOnly {
+		return p.resolve(ctx)
+	}
+
+	return desc, err
 }
 
 // checkSigner hands the signatures of image to Verify. It asks the registry for

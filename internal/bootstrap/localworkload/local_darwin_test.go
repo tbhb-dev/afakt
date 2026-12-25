@@ -1203,13 +1203,14 @@ func TestPullImageEnded(t *testing.T) {
 func TestServerPull(t *testing.T) {
 	// The path of a socket is too long in the test's own folder.
 	home, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // As above.
-	t.Cleanup(func() { _ = os.RemoveAll(home) })
 	t.Setenv("HOME", home)
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
 
 	folder := filepath.Join(home, "Library", "Application Support", "dev.afakt", "run")
+	err = errors.Join(err, os.MkdirAll(folder, 0o700))
 	local, providerErr := provider(t.Context())
 
-	err = errors.Join(err, providerErr, os.MkdirAll(folder, 0o700))
+	err = errors.Join(err, providerErr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1222,10 +1223,13 @@ func TestServerPull(t *testing.T) {
 	}
 
 	signed := "sha256:" + strings.Repeat("a", 64)
-	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(
-		func(writer http.ResponseWriter, _ *http.Request) {
+	//nolint:exhaustruct_v5 // Defaults fit a stand-in.
+	server := &http.Server{
+		ReadHeaderTimeout: time.Second,
+		Handler: http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 			_, _ = fmt.Fprintf(writer, `{"digest":%q}`, signed)
-		})}
+		}),
+	}
 
 	go func() { _ = server.Serve(listener) }()
 

@@ -90,7 +90,6 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 			t.Errorf("the download got %q and %q", folder, reference)
 		}
 
-
 		query := secret.AuditQuery{SecretID: created.ID, From: time.Time{}, Until: time.Time{}}
 		entries, readErr := store.ReadSecretAudit(ctx, query)
 		requireOK(t, readErr)

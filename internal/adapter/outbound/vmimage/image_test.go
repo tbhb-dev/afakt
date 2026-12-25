@@ -1062,45 +1062,46 @@ func TestImageCacheOnly(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
+		const byTag = ":latest"
+
 		byIndex := "@" + index.String()
-		asked := rapid.SampledFrom([]string{byIndex, "@" + fix.manifest.Digest.String(), ":latest"}).
+		asked := rapid.SampledFrom([]string{byIndex, "@" + fix.manifest.Digest.String(), byTag}).
 			Draw(draw, "asked")
 		fix.reference = fix.registry.Host() + "/" + imageRepo + asked
 		fix.fetcher.CacheOnly = true
 		fix.registry.Close() // A request would fail, with another error than these.
 
 		part := rapid.SampledFrom(fix.parts(t)).Draw(draw, "part")
-		harm := rapid.SampledFrom([]string{"none", "gone", "damaged", "looped", "signed"}).
+		harm := rapid.SampledFrom([]string{"none", "gone", "emptied", "looped", "verified"}).
 			Draw(draw, "harm")
 
 		switch harm {
 		case "gone":
 			err = errors.Join(err, os.Remove(part))
-		case "damaged":
+		case "emptied":
 			err = errors.Join(err, os.Chmod(part, 0o600), os.WriteFile(part, nil, 0o600))
 		case "looped": // Also root can't read a link to itself.
 			err = errors.Join(err, os.Remove(part), os.Symlink(part, part))
-		case "signed":
+		case "verified":
 			fix.checked(nil)
 		}
 
 		want := map[string]error{
-			"gone": vmimage.ErrNotCached, "damaged": vmimage.ErrNotCached, "looped": syscall.ELOOP,
+			"gone": vmimage.ErrNotCached, "emptied": vmimage.ErrNotCached, "looped": syscall.ELOOP,
 		}[harm]
 		if asked != byIndex && filepath.Base(part) == index.Encoded() {
 			want = nil // The manifest doesn't lead to the index.
 		}
 
-		if asked == ":latest" || harm == "signed" {
+		if asked == byTag || harm == "verified" {
 			want = vmimage.ErrNotCached
 		}
 
-		if rapid.Bool().Draw(draw, "canceled") {
+		// A tag never comes from the cache, so only a digest notices the end.
+		if rapid.Bool().Draw(draw, "canceled") && asked != byTag {
 			cancel()
 
-			if asked != ":latest" { // A tag never comes from the cache.
-				want = context.Canceled
-			}
+			want = context.Canceled
 		}
 
 		got := fix.image(ctx, t)

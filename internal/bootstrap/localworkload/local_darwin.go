@@ -135,7 +135,7 @@ func serverPull(progress io.Writer) func(context.Context, string) (string, error
 			return cfg.Server.Socket, err //nolint:wrapcheck // The client says what it's for.
 		})
 
-		return client.PullImage(ctx, reference) //nolint:wrapcheck // Has the code and what to do.
+		return client.PullImage(ctx, reference)
 	}
 }
 
