@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "gitbundle",
+    srcs = [
+        "git.go",
+        "head.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "gitbundle_test",
+    srcs = [
+        "git_internal_test.go",
+        "head_internal_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    embed = [":gitbundle"],
+    visibility = ["//:__pkg__"],
+    deps = ["//vendor/pgregory.net/rapid"],
+)
