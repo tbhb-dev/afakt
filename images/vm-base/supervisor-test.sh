@@ -141,6 +141,25 @@ cleaned() {
 df -k "$dir"
 workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
+workload 'exit 137' 137 '' \
+  'error: child-exit: child exited with status 137: if nobody killed the command, the workload may have run out of memory'
+cleaned
+
+# Keep the main process alive until the exec command has started.
+main_ends_first() (
+  export AFAKT_STORAGE_ASSETS=$assets
+  local id got=0 err
+  id=$("$dir/afakt" workload create --local -- sh -c \
+    'while [ ! -f /workspace/go ]; do sleep 0.1; done') || return
+  "$dir/afakt" workload exec --local "$id" -- sh -c 'touch /workspace/go && exec sleep 60' \
+    </dev/null >"$dir/out" 2>"$dir/err" || got=$?
+  err=$(<"$dir/err")
+  "$dir/afakt" workload delete --local "$id" || return
+
+  printf 'afakt workload exec after the main process ends: status %s, errors "%s"\n' "$got" "$err"
+  [[ $got == 137 && $err == "error: main-process-ends-first: the workload's main process ended with status 0, and that ends every command in the workload" ]]
+)
+main_ends_first || status=1
 cleaned
 
 # exec names its folder itself, because a workload without a main process has none.
