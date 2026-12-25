@@ -5,12 +5,14 @@ sources:
     title: 'Codex, manager.rs: refresh_token_reused'
   - resource: https://learn.chatgpt.com/docs/auth/ci-cd-auth
     title: Maintain Codex account auth in CI/CD
+  - resource: https://www.rfc-editor.org/rfc/rfc9700.html
+    title: RFC 9700, section 4.14.2
 x-afakt-id: 01majv3fb3eg0a54q06em8etyp
 x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Codex
   fact: requires a new sign-in after somebody uses an old refresh token again
-x-afakt-consequence: When two copies of one sign-in renew it, the copy with the old token stops working until a new sign-in. Each sign-in needs one place that renews it.
+x-afakt-consequence: The copy with the old token needs a new sign-in. OpenAI doesn't say whether the other copy goes on working, and the standard for OAuth recommends that the server end that one too. Each sign-in needs one place that renews it.
 x-afakt-platforms:
   - macOS
   - Linux
