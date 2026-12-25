@@ -7,7 +7,7 @@ sidebar:
 description: "The controls on local workloads, each linked to the threats it mitigates and the guarantees it satisfies."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 ---
 
 # afakt security controls
@@ -30,8 +30,8 @@ updated: "2026-12-24"
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C4](one-kind-of-guest-request.md) | No requests from the guest | [G1](../guarantees/no-network.md) | [R1](../threats/host-process-takeover.md) | No |
-| [C5](one-connection-per-boot.md) | One connection for each boot | None | [R1](../threats/host-process-takeover.md) | In part |
+| [C4](one-kind-of-guest-request.md) | No requests from the guest | [G1](../guarantees/no-network.md) | [R1](../threats/host-process-takeover.md) | Yes |
+| [C5](one-connection-per-boot.md) | One connection for each boot | None | [R1](../threats/host-process-takeover.md) | Yes |
 | [C6](guest-message-limits.md) | Limits on guest messages | None | [R1](../threats/host-process-takeover.md) | In part |
 
 ## Host processes

@@ -6,7 +6,7 @@ x-afakt-id: 01majd78yaezbay4hgw8v2fds3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T19:13:32Z"
+  at: "2026-12-25T04:36:00Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Watchdog, order: 7}
 ---

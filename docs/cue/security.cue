@@ -17,7 +17,7 @@ import (
 	description!:  #OneLine
 	status!:       "draft" | "stable" | "deprecated"
 	tags!:         [#Slug, ...#Slug] & list.UniqueItems()
-	updated!:      #Date
+	updated?:      #Date
 	sidebar!:      #PageSidebar & {order!: int}
 	"x-afakt-id"!: #Id
 	// The label changes when an earlier item is removed, so only these pages should use it.

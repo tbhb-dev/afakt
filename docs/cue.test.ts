@@ -163,7 +163,6 @@ title: "Example (C1)"
 description: A sample control.
 tags: [security]
 status: draft
-updated: "2026-12-22"
 sidebar:
   order: 1
 x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwkb
@@ -254,7 +253,6 @@ type: Term Alias
 title: O
 x-afakt-id: 01kd3wqvh8e7j9m2n4p6r8t0vb
 description: O is short for one.
-updated: "2026-12-22"
 x-afakt-alias-kind: ${kind}
 x-afakt-relations: {alias-of: [one.md]}
 ${more}---
