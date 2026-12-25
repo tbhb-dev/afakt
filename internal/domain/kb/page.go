@@ -124,6 +124,36 @@ func stringsIn(values []any) []string {
 	return texts
 }
 
+// Target resolves a relation's link to a repository path. A web address stays
+// as it is, and a link of only dots means the index.md of that folder.
+func (p *Page) Target(link string) string {
+	if strings.HasPrefix(link, "https://") {
+		return link
+	}
+
+	target := path.Join(path.Dir(p.Path), link)
+	if strings.HasSuffix(link, ".") {
+		target = path.Join(target, "index.md")
+	}
+
+	return target
+}
+
+// Relations returns the resolved targets under x-afakt-relations by relation name.
+func (p *Page) Relations() map[string][]string {
+	targets := make(map[string][]string)
+
+	relations, _ := p.Data["x-afakt-relations"].(map[string]any)
+	for name, value := range relations {
+		links, _ := value.([]any)
+		for _, link := range stringsIn(links) {
+			targets[name] = append(targets[name], p.Target(link))
+		}
+	}
+
+	return targets
+}
+
 // Status reads the declared review status.
 func (p *Page) Status() string {
 	if p.Kind.StatusKey == "" {

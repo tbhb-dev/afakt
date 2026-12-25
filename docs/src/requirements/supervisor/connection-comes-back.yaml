@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01man9fhsff7fawsp4tq0f5pj6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the connection to a workload breaks and the virtual machine still runs
+  system: supervisor
+  shall: keep the workload running for 30 seconds, and use the next connection that the workload makes
+x-afakt-reason: One broken connection would otherwise end hours of work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  break:
+    method: test
+    level: whole
+    shows: The connection breaks during a build. Within 30 seconds there's a new one, the build still runs, and `exec` works again.

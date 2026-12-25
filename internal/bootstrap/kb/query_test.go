@@ -38,14 +38,35 @@ func TestQuery(t *testing.T) {
 		t.Fatalf("got %+v, %v; want %+v", got, err, want)
 	}
 
-	_, err = kb.Query(t.Context(), dir, "absent", []string{"typ:Fruit"})
-	if _, ok := errors.AsType[*kbquery.UsageError](err); !ok {
-		t.Errorf("unknown filter before an absent root: got %v", err)
+	// A tree without pages fails to load, so a usage error comes before that.
+	const absent = "absent"
+
+	empty := t.TempDir()
+
+	for _, row := range []struct {
+		tree, filter string
+		usage        bool
+	}{
+		{absent, "Fruit", true},
+		{absent, "folder:" + empty, false},
+		{absent, "", false},
+		{empty, "folder:" + root, true},
+		{empty, "typ:Fruit", false},
+		{"..", "typ:Fruit", true},
+		{"..", "folder:" + empty, true},
+	} {
+		_, err = kb.Query(t.Context(), dir, row.tree, strings.Fields(row.filter))
+		if _, usage := errors.AsType[*kbquery.UsageError](err); err == nil || usage != row.usage {
+			t.Errorf("%s in %s: got %v", row.filter, row.tree, err)
+		}
 	}
 
-	_, err = kb.Query(t.Context(), dir, "absent", nil)
-	if err == nil {
-		t.Error("accepted an absent root")
+	// Paths start at the current folder.
+	for _, folder := range []string{"src", filepath.Join(root, "docs"), ".."} {
+		got, err = kb.Query(t.Context(), dir, "..", []string{"folder:" + folder})
+		if err != nil || len(got.Results) != 2 {
+			t.Errorf("folder %s: got %+v, %v", folder, got, err)
+		}
 	}
 
 	cancelled, cancel := context.WithCancel(t.Context())
