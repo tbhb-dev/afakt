@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package gitbundle reads which commit is checked out in a repository that isn't
-// trusted. It uses the person's own Git, and starts no program that the
-// repository names.
+// Package gitbundle finds the person's own Git, and runs it on a repository that
+// isn't trusted.
 package gitbundle
 
 import (
@@ -50,7 +49,7 @@ func find(ctx context.Context) (git, error) {
 
 	found := git{path: path, env: nil}
 
-	out, _, err := found.run(ctx, "/", "version")
+	out, err := found.run(ctx, "/", "version")
 	if err == nil {
 		err = checkVersion(out)
 	}
@@ -75,9 +74,9 @@ func checkVersion(out string) error {
 	return nil
 }
 
-// run runs a Git command in folder. It returns Git's standard output, and the
-// start of its error text, which the error has too.
-func (g git) run(ctx context.Context, folder, name string, args ...string) (string, string, error) {
+// run runs a Git command in folder, and returns its standard output. An error
+// has the start of Git's error text.
+func (g git) run(ctx context.Context, folder, name string, args ...string) (string, error) {
 	//nolint:gosec // The person's Git, with a fixed command and separate arguments.
 	command := exec.CommandContext(ctx, g.path, append([]string{name}, args...)...)
 	command.Dir = folder
@@ -101,16 +100,14 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 	err := command.Run()
 
 	if ctx.Err() != nil {
-		return "", "", fmt.Errorf("git %s: %w", name, ctx.Err())
+		return "", fmt.Errorf("git %s: %w", name, ctx.Err())
 	}
 
 	if err == nil {
-		return stdout.String(), "", nil
+		return stdout.String(), nil
 	}
 
-	text := string(stderr.Next(errorBytes))
-
-	return "", text, fmt.Errorf("git %s: %+q: %w", name, text, err)
+	return "", fmt.Errorf("git %s: %+q: %w", name, stderr.Next(errorBytes), err)
 }
 
 // isGitVariable says whether an entry of an environment is for Git. Windows

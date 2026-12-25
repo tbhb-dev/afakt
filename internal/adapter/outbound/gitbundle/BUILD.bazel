@@ -8,20 +8,14 @@ repo_files()
 
 go_library(
     name = "gitbundle",
-    srcs = [
-        "git.go",
-        "head.go",
-    ],
+    srcs = ["git.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "gitbundle_test",
-    srcs = [
-        "git_internal_test.go",
-        "head_internal_test.go",
-    ],
+    srcs = ["git_internal_test.go"],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     embed = [":gitbundle"],

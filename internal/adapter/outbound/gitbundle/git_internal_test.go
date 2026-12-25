@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +58,7 @@ func TestFindRefusesRelativeEntries(t *testing.T) {
 			t.Setenv("GODEBUG", godebug)
 			t.Setenv("PATH", entry+":"+good)
 
-			_, err := ReadHead(t.Context(), root)
+			_, err := find(t.Context())
 			if !errors.Is(err, exec.ErrDot) || read(calls) != "" {
 				t.Errorf("%q %q: ran %q, error %v", entry, godebug, read(calls), err)
 			}
@@ -101,11 +102,10 @@ func TestFindRefusesOldVersions(t *testing.T) {
 		write(run, answer, text)
 		write(run, calls, "")
 
-		// An accepted Git fails too, because it answers rev-parse with its version.
-		_, err := ReadHead(t.Context(), folder)
+		_, err := find(t.Context())
 
 		refused := errors.Is(err, errVersion)
-		if refused == accepted || refused != (read(calls) == "version\n") {
+		if refused == accepted || read(calls) != "version\n" {
 			run.Fatalf("%q: called %q, error %v", text, read(calls), err)
 		}
 
@@ -115,6 +115,122 @@ func TestFindRefusesOldVersions(t *testing.T) {
 			run.Fatalf("%q: error %v", text, err)
 		}
 	})
+}
+
+// plain runs Git as a person would, but with no settings and no GIT_ variable of
+// the computer that the test runs on.
+func plain(t *testing.T, folder string, args ...string) (string, error) {
+	t.Helper()
+
+	command := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // The test's own.
+	command.Dir = folder
+	command.Env = append(slices.DeleteFunc(command.Environ(), isGitVariable),
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_AUTHOR_NAME=a",
+		"GIT_AUTHOR_EMAIL=a@b.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@b.invalid")
+	out, err := command.CombinedOutput()
+
+	return string(out), err
+}
+
+// do is plain for a command that has to work.
+func do(t *testing.T, folder string, args ...string) {
+	t.Helper()
+
+	out, err := plain(t, folder, args...)
+	if err != nil {
+		t.Fatalf("git %v: %s: %v", args, out, err)
+	}
+}
+
+// repository makes a repository with one commit, and gives the test a home of its
+// own, so that no setting of the person who runs it counts.
+func repository(t *testing.T) string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	root := t.TempDir()
+	do(t, root, "init", "-q")
+	do(t, root, "commit", "-q", "--allow-empty", "-m", "first")
+
+	return root
+}
+
+// A repository's settings, its replacement objects and the caller's GIT_
+// variables don't change what Git does.
+func TestRunProtects(t *testing.T) {
+	root := repository(t)
+	mark := filepath.Join(t.TempDir(), "mark")
+	ran := mark + "-ran"
+	write(t, mark, "#!/bin/sh\necho ran >>'"+ran+"'")
+	do(t, root, "config", "protocol.ext.allow", "always")
+	do(t, root, "config", "remote.origin.url", "ext::"+mark)
+	do(t, root, "commit", "-q", "--allow-empty", "-m", "second")
+	do(t, root, "replace", "HEAD", "HEAD~1")
+
+	found, err := find(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GIT_DIR", t.TempDir()) // As in a Git hook of another repository.
+
+	// The remote's address starts a program, unless no protocol is allowed.
+	_, remote := found.run(t.Context(), root, "ls-remote", "origin")
+	text, err := found.run(t.Context(), root, "cat-file", "commit", "HEAD")
+
+	if remote == nil || read(ran) != "" || err != nil || !strings.HasSuffix(text, "\nsecond\n") {
+		t.Errorf("remote: %v; ran: %q; HEAD: %q, %v", remote, read(ran), text, err)
+	}
+
+	// The same settings do start the program for a plain Git, so the check above
+	// can fail. The command fails, because the program says nothing.
+	_, _ = plain(t, root, "ls-remote", "origin")
+
+	if read(ran) == "" {
+		t.Error("a plain git ls-remote didn't start the remote's program")
+	}
+}
+
+func TestOwner(t *testing.T) { //nolint:paralleltest // repository sets HOME.
+	root := repository(t)
+
+	found, err := find(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	read := func() error {
+		_, err := found.run(t.Context(), root, "rev-parse", "--verify", "HEAD")
+
+		return err
+	}
+
+	// Without the system's settings, which can trust every folder. The second
+	// variable is Git's own test switch, which makes it see another owner.
+	found.env = []string{"GIT_CONFIG_NOSYSTEM=1"}
+	own := read()
+
+	found.env = append(found.env, "GIT_TEST_ASSUME_DIFFERENT_OWNER=1")
+	other := read()
+
+	// The person's own global settings count.
+	do(
+		t,
+		root,
+		"config",
+		"--file",
+		filepath.Join(os.Getenv("HOME"), ".gitconfig"),
+		"safe.directory",
+		"*",
+	)
+
+	trusted := read()
+
+	if own != nil || trusted != nil || other == nil ||
+		!strings.Contains(other.Error(), "dubious ownership") {
+		t.Errorf("own: %v; another owner: %v; trusted: %v", own, other, trusted)
+	}
 }
 
 // A canceled call returns although a child of Git still holds its output. It
@@ -129,7 +245,7 @@ func TestRunEndsWithChildHoldingOutput(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	_, _, err := git{path: fake, env: nil}.run(ctx, "/", "rev-parse")
+	_, err := git{path: fake, env: nil}.run(ctx, "/", "rev-parse")
 	took := time.Since(start)
 
 	// It took longer than the deadline, so the child did hold the output.
