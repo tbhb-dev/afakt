@@ -275,7 +275,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 | TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
 | Data in flight for each stream | 64 KiB |
-| Connections to the LLM gateway | 16 of the 64 streams |
+| Connections to the LLM gateway | 16 of the 64 streams. The host also allows at most 64 new ones in any second. Refused connections to other names count toward neither |
 | Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
 | Looking up a name and connecting to it | 10 seconds for both together. With more than one address, each attempt gets a share of the time that's left |
 | A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
@@ -336,13 +336,34 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 - **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
-The first step (planned):
+This describes the commands of today, because the programs in the published VM image don't use the new code yet. On the main branch, the guest agent's code and the supervisor's code already have the first step. The virtual machines get it together with the [new protocol](vm-control-api.md#in-the-first-iteration).
 
-- **The networking code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. It's going to create the interface, the routes, and the rules itself, before the first container starts. s6 and `afakt-guest-agent` come after that.
-- **Until then, a crash in this code ends the virtual machine,** because `afakt-guest-init` is the first process of the guest.
-- **It gets TCP, UDP, and name lookups.** IP streams come later.
+**The new code works like this:**
+
+- **The guest sets its network up once,** when the host's first `container.create` arrives and before the container exists. The name server starts first, then `/etc/resolv.conf` gets its address, `127.0.0.53`. The capture of connections comes last. In a test on Linux, the sign-in and these steps took less than 0.1 seconds together.
+- **It needs the loopback device.** `afakt-guest-init` brings that up before anything else in the network starts.
+- **If one part fails, the container doesn't start.** The error identifies the part, such as `container did not start: set up the network: the guest's name server did not start`. The guest's own text stays out of that message.
+- **The host refuses every tunnel for now,** and doesn't send a list of names. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
+- **The network ends with the session.** A save doesn't wait for open connections.
+
+A program in the container sees this, each within milliseconds:
+
+| Attempt | Result |
+| --- | --- |
+| A name that isn't on the host's list | The name doesn't exist |
+| An IP address, or a port that the host refuses | A connection that resets |
+| UDP | `operation not permitted` |
+
+**Programs of one workload can see each other's open connections** and their addresses. They share the network, so `/proc/net/tcp` shows the connections of all.
+
+Still planned for the first step:
+
+- **The code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. s6 and `afakt-guest-agent` come after that. Until then, a crash in this code ends the virtual machine, because `afakt-guest-init` is the first process of the guest.
+- **The host sends the names, and connects the tunnels that it allows.** IP streams and UDP come later.
 - **The built-in deny list is the only rule at first.** With `--local`, that stays so, because there's no server that sends others.
 - **`llm.afakt.internal` is going to be the only internal name on the host that works,** and the only connection that needs a server.
+- **The host has its side already, though no supervisor calls it yet.** `modelDialer` in `internal/bootstrap/workload` accepts only `llm.afakt.internal` on port 443, in this one spelling. It refuses everything else without a lookup, and the guest gets the same refusal each time. The reason is only in the log on the host.
+- **Its log has a line for each connection and each refusal,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
 
 ## Open questions
 

@@ -27,6 +27,7 @@ go_test(
         "//api/guest/v1",
         "//internal/adapter/control",
         "//internal/adapter/inbound/guestconn",
+        "//internal/adapter/outbound/egress",
         "//internal/adapter/supervisor",
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",
