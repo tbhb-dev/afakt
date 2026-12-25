@@ -39,12 +39,12 @@ const (
 	agentBeta     = "beta"
 	cancelRun     = "cancel-run"
 	agentDeadline = "deadline"
-	agentPrompt   = "Reply with READY"
+	agentLost     = "lost"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
 
-var errAgentProbe = errors.New(agentPrompt)
+var errAgentProbe = errors.New("reply with ready")
 
 func launchFor(target string) workload.AgentLaunch {
 	return workload.AgentLaunch{
@@ -53,7 +53,7 @@ func launchFor(target string) workload.AgentLaunch {
 		Harness:     "claude",
 		LLMProfile:  "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt:      agentPrompt,
+		Prompt:      "reply with ready",
 	}
 }
 
@@ -198,7 +198,7 @@ func TestAgentSingleAttempt(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		mode := rapid.SampledFrom([]string{"invalid", "wrong", bootFailure, "lost", agentDeadline, cancelRun}).
+		mode := rapid.SampledFrom([]string{"invalid", "wrong", bootFailure, agentLost, agentDeadline, cancelRun}).
 			Draw(trial, "failure")
 		presence := rapid.IntRange(0, 2).Draw(trial, "workload presence")
 
@@ -215,7 +215,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	request := launchFor(agentAlpha)
 	lookedUp, calls := "", 0
-	probe := mode == "lost" || mode == agentDeadline || mode == cancelRun
+	probe := mode == agentLost || mode == agentDeadline || mode == cancelRun
 
 	var want workload.AgentResult
 
@@ -260,7 +260,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 		request.Prompt, want.Reason = "-bad", "invalid-launch"
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
-	case "lost", cancelRun:
+	case agentLost, cancelRun:
 		want.Outcome, want.Reason = agentrun.Lost, "exit-unknown"
 	case agentDeadline:
 		want.Outcome, want.Reason = agentrun.TimedOut, "time-limit"
