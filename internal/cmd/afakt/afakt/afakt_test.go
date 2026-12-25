@@ -6,6 +6,12 @@ package afakt_test
 import (
 	"context"
 	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -96,5 +102,58 @@ func TestMissingServer(t *testing.T) {
 	if code != 1 || stdout.Len() != 0 ||
 		!strings.HasPrefix(stderr.String(), "error: failure: afakt-server is missing from ") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, &stdout, &stderr)
+	}
+}
+
+// Main gives its version to the client, which compares it with the server's after an
+// answer that it can't read.
+func TestOlderServer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the server has no Unix socket on Windows")
+	}
+
+	dir, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	socket, file := filepath.Join(dir, "s"), filepath.Join(dir, "afakt.toml")
+	t.Setenv("AFAKT_CONFIG", file)
+
+	err = os.WriteFile(file, []byte("[server]\nsocket = '"+socket+"'\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// It has no other route.
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/server", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"version":"v0.1.0-dev.9+abc","pid":4711,"requests":0}`)
+	})
+
+	server := httptest.NewUnstartedServer(mux)
+	_ = server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
+
+	var stdout, stderr strings.Builder
+
+	build := afakt.BuildInfo{Version: "v0.1.0-dev.10+def"}
+	args := []string{"llm", "profile", "create", "claude-code", "primary"}
+	code := afakt.Main(t.Context(), build, args, &stdout, &stderr)
+
+	const want = "error: version-mismatch: The running afakt server (v0.1.0-dev.9+abc) is older " +
+		"than this afakt (v0.1.0-dev.10+def). Stop the server, which is process 4711, and start " +
+		"it again: afakt server start\n"
+	if code != 1 || stdout.Len() != 0 || stderr.String() != want {
+		t.Errorf("exit %d, stdout %q, stderr %q, want %q", code, &stdout, &stderr, want)
 	}
 }

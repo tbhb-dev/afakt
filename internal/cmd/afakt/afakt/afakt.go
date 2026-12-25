@@ -34,20 +34,21 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 		return cmdutil.Exit(err, stderr, mode)
 	}
 
+	version := cmp.Or(build.Version, "dev")
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
-		Version:     cmp.Or(build.Version, "dev"),
+		Version:     version,
 		StartServer: launch(service.Server), WorkerRun: worker.Run,
-		LocalWorkloads: localworkload.Workloads{}, Server: newServer(),
+		LocalWorkloads: localworkload.Workloads{}, Server: newServer(version),
 	})
 
 	return root.Execute(ctx, cmd, args)
 }
 
-// newServer returns a client for the server's socket in the configuration. It reads the
-// configuration once, and only when a command calls the server.
-func newServer() *serverapi.Client {
-	return serverapi.New(sync.OnceValues(func() (string, error) {
+// newServer returns this version's client for the server's socket in the configuration. It
+// reads the configuration once, and only when a command calls the server.
+func newServer(version string) *serverapi.Client {
+	return serverapi.New(version, sync.OnceValues(func() (string, error) {
 		// The port only matters to a server.
 		cfg, err := config.LoadFlags(nil, os.LookupEnv, 0, io.Discard)
 

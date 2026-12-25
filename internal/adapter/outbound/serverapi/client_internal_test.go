@@ -52,7 +52,7 @@ func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
 	return at(dir + "/s"), dir + "/s"
 }
 
-func at(path string) *Client { return New(func() (string, error) { return path, nil }) }
+func at(path string) *Client { return New("dev", func() (string, error) { return path, nil }) }
 
 // reply answers one request, and returns its first line and its body.
 func reply(conn net.Conn, status int, body string) string {
@@ -199,7 +199,7 @@ func TestSocketPath(t *testing.T) {
 	client.uid++
 	requireCode(t, create(t, client), distrusted, "another user")
 
-	err = create(t, New(func() (string, error) { return "", errStop }))
+	err = create(t, New("dev", func() (string, error) { return "", errStop }))
 	if !errors.Is(err, errStop) || len(connected) > 0 {
 		t.Errorf("got %v and %d connections, want the configuration's error", err, len(connected))
 	}
