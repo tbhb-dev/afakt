@@ -210,9 +210,9 @@ type person struct {
 	fake
 
 	paste, listed, question string //exhaustruct:optional // listed has the server's secrets.
-	typed         []byte // The memory of the hidden prompt.
-	sent          string // The new secret.
-	skips         string //exhaustruct:optional // Whether each request skips the check.
+	typed                   []byte // The memory of the hidden prompt.
+	sent                    string // The new secret.
+	skips                   string //exhaustruct:optional // Whether each request skips the check.
 }
 
 func (p *person) Secrets(context.Context) ([]factory.Secret, error) {
@@ -353,7 +353,8 @@ func TestAgySignIn(t *testing.T) {
 			run.Errorf("got %q, want %q, after %v and %q", got, want, failure, output)
 		}
 
-		if !named && step != "prepare" && !strings.Contains(person.question, `[ -f "$f-unified" ]`) {
+		if !named && step != "prepare" &&
+			!strings.Contains(person.question, `[ -f "$f-unified" ]`) {
 			run.Errorf("question missing unified fallback: %q", person.question)
 		}
 	})

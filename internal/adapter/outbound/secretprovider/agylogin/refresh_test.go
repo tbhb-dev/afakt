@@ -70,7 +70,7 @@ func draw(gen *rapid.T) after {
 		kind: rapid.SampledFrom([]string{
 			kindNew, kindKeep, kindRemove, kindCut, kindBytes,
 		}).Draw(gen, "kind"),
-		content: signIn(access, expiry, size),
+		content:  signIn(access, expiry, size),
 		status:   rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "status"),
 		writeOld: rapid.Bool().Draw(gen, "writeOld"),
 		renewed:  time.Time{},
@@ -263,24 +263,30 @@ func TestRefreshPicksNewer(t *testing.T) {
 	provider, old := fakeProvider(t), signIn(oldToken, oldExpiry(), 0)
 	earlier, later := oldExpiry().Add(time.Minute), oldExpiry().Add(time.Hour)
 
-	for _, tc := range []struct {
+	for _, pair := range []struct {
 		name, unified, legacy string
 		want                  string
 		wantExpiry            time.Time
 	}{
-		{"old newer", signIn(newToken+"-u", earlier, 0), signIn(newToken+"-o", later, 0),
-			signIn(newToken+"-o", later, 0), later},
-		{"unified newer", signIn(newToken+"-u", later, 0), signIn(newToken+"-o", earlier, 0),
-			signIn(newToken+"-u", later, 0), later},
-		{"tie prefers unified", signIn(newToken+"-u", later, 0), signIn(newToken+"-o", later, 0),
-			signIn(newToken+"-u", later, 0), later},
+		{
+			"old newer", signIn(newToken+"-u", earlier, 0), signIn(newToken+"-o", later, 0),
+			signIn(newToken+"-o", later, 0), later,
+		},
+		{
+			"unified newer", signIn(newToken+"-u", later, 0), signIn(newToken+"-o", earlier, 0),
+			signIn(newToken+"-u", later, 0), later,
+		},
+		{
+			"tie prefers unified", signIn(newToken+"-u", later, 0), signIn(newToken+"-o", later, 0),
+			signIn(newToken+"-u", later, 0), later,
+		},
 	} {
 		home := t.TempDir()
-		write(t, home, "after", tc.unified)
-		write(t, home, "after-old", tc.legacy)
+		write(t, home, "after", pair.unified)
+		write(t, home, "after-old", pair.legacy)
 
 		result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
-		verify(t, after{kindNew, tc.want, 0, false, tc.wantExpiry}, result, err)
+		verify(t, after{kindNew, pair.want, 0, false, pair.wantExpiry}, result, err)
 	}
 }
 

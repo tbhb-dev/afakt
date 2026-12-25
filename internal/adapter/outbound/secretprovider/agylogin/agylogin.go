@@ -158,7 +158,7 @@ func renewed(old secret.AgySignIn, paths ...string) (port.SecretResult, error) {
 	}
 
 	return port.SecretResult{
-		Value: port.NewSecretValue(best), Account: port.SecretAccount{},
+		Value: port.NewSecretValue(best), Account: port.SecretAccount{Name: "", Expires: time.Time{}},
 		Expires: time.Time{}, AccessExpires: expiry,
 	}, nil
 }
