@@ -19,7 +19,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-const account = "acct-made-up-for-this-test"
+const (
+	account  = "acct-made-up-for-this-test"
+	access   = "e30.eyJleHAiOjI1MzQwMjMwMDc5OX0.made-up"
+	authFile = `{"auth_mode":"chatgpt","tokens":{"access_token":"` + access +
+		`","account_id":"` + account + `","refresh_token":"made-up-refresh"}}`
+)
 
 // Whatever account lines a guest sends, none goes on beside the token. A request without
 // the placeholder stays as it was and never reads the credential, and one for a provider
@@ -105,9 +110,6 @@ func codexBacking(t *testing.T, authFile string) *backing {
 func TestGatewayCodex(t *testing.T) {
 	t.Parallel()
 
-	const authFile = `{"auth_mode":"chatgpt","tokens":{"access_token":"` + token +
-		`","account_id":"` + account + `"}}`
-
 	back, sent := codexBacking(t, authFile), ""
 	upstream := scoped(func(
 		ctx context.Context, scope port.ModelScope, request port.ModelRequest,
@@ -120,7 +122,7 @@ func TestGatewayCodex(t *testing.T) {
 	})
 	_, _, line := back.ask(t, upstream, codexName, post(credential, ""), "401|||")
 
-	if sent != "chatgpt.com Bearer "+token+" "+account ||
+	if sent != "chatgpt.com Bearer "+access+" "+account ||
 		!strings.Contains(line, " reason=secret-refused ") || strings.Contains(line, account) {
 		t.Errorf("sent %q, log %q", sent, line)
 	}
@@ -138,7 +140,8 @@ func TestGatewayCodexRefusesTheFile(t *testing.T) {
 	t.Parallel()
 
 	for _, authFile := range []string{
-		"canary", `{"tokens":{"access_token":"canary"}}`, `{"tokens":{"account_id":"canary"}}`,
+		strings.Replace(authFile, "made-up-refresh", "", 1),
+		"canary", `{"tokens":{"account_id":"canary"}}`,
 		`{"tokens":{"access_token":1,"account_id":"canary"}}`,
 	} {
 		// Without a provider, sending would panic.

@@ -22,8 +22,9 @@ import (
 const (
 	chatGPT      = "chatgpt.com"
 	codexAccount = "acct-made-up-7f31"
+	codexAccess  = "e30.eyJleHAiOjI1MzQwMjMwMDc5OX0.made-up"
 	codexAuth    = `{"OPENAI_API_KEY":null,"auth_mode":"chatgpt","tokens":{` +
-		`"id_token":"e30.e30.made-up","access_token":"` + routeValue + `",` +
+		`"id_token":"e30.e30.made-up","access_token":"` + codexAccess + `",` +
 		`"refresh_token":"made-up","account_id":"` + codexAccount + `"},` +
 		`"last_refresh":"2026-12-25T00:00:00Z"}`
 	codexHead = " HTTP/1.1\r\nhost: " + llmproxy.Name + "\r\nauthorization: Bearer placeholder\r\n"
@@ -59,7 +60,7 @@ func TestCodexReachesChatGPT(t *testing.T) {
 	seen, replies := make(chan string, 1), make(chan string, 1)
 	dial, roots := recordProvider(t, chatGPT, seen, replies)
 	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "codex:try")
-	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+routeValue,
+	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+codexAccess,
 		"account-id: placeholder", "account-id: "+codexAccount,
 		"host: "+llmproxy.Name, "host: "+chatGPT)
 
