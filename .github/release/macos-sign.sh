@@ -15,7 +15,7 @@ set -euo pipefail
 
 mode=${1:?release, sign or check}
 dir=${2:?folder of the programs}
-programs=(afakt afakt-server afakt-workload afaktup)
+programs=(afakt afakt-server afakt-worker afakt-workload afaktup)
 # virtualizes NAME: whether the program starts virtual machines, and so has the
 # entitlement for them.
 virtualizes() { [[ $1 == afakt || $1 == afakt-workload ]]; }
