@@ -168,7 +168,8 @@ def _extract_comments(path: str, content: bytes) -> list[tuple[int, str]]:
         except tokenize.TokenError, IndentationError, UnicodeDecodeError:
             comments = []
     elif MD_EXT.search(path):
-        kept, fence = [], None
+        kept: list[str] = []
+        fence: str | None = None
         for ln in text.split("\n"):
             if lower.endswith((".md", ".mdx")) and (m := MD_FENCE.match(ln)):
                 fence = None if fence == m[1] else (fence or m[1])
@@ -288,7 +289,7 @@ def scan_suppressions(root: Path, revision: str) -> list[Suppression]:
 
 
 def _norm_reason(reason: str) -> str:
-    return " ".join(w.lower() for w in WORD.findall(reason))
+    return " ".join(m[0].lower() for m in WORD.finditer(reason))
 
 
 def _check_new(
