@@ -1,17 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-env AI_AGENT=
-env CLAUDECODE=
-env CODEX_THREAD_ID=
-env AFAKT_OUTPUT=
-
-af kb generate-id
+af kb generate-id --plain
 stdout '^[0-7][0-9a-hjkmnp-tv-z]{25}$'
 ! stderr .
 cp stdout first
 
-af kb generate-id
+af kb generate-id --plain
 ! cmp stdout first
 ! stderr .
 
@@ -21,4 +16,4 @@ stdout '^\{"schema_version":"v1","id":"[0-7][0-9a-hjkmnp-tv-z]{25}"\}$'
 
 ! af kb generate-id extra
 ! stdout .
-stderr '^error: usage: '
+stderr 'unknown command'

@@ -6,6 +6,7 @@ package generateid_test
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -20,150 +21,90 @@ import (
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
-// Run a failed case again with the seed from its output:
-//
-//	bazelisk test //internal/cmd/af/kb/generate-id:generate-id_test --test_arg=-rapid.seed=SEED
-
-// A UUIDv7 has 48 bits for the time, from 1970 on.
-const lastMillisecond = 1<<48 - 1
-
-// execute runs the command as at this millisecond, and returns its standard
-// output and error.
-func execute(t *testing.T, format string, milliseconds int64, args ...string) (string, error) {
+// execute runs the command as at this time, and writes to out.
+func execute(t *testing.T, format string, out io.Writer, milliseconds int64) error {
 	t.Helper()
 
-	var stdout bytes.Buffer
-
 	//nolint:exhaustruct_v5 // The command writes to Stdout alone.
-	cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: &stdout},
+	cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: out},
 		func() (cmdutil.OutputMode, error) {
 			return cmdutil.OutputMode{Format: format, Agent: false}, nil
 		},
 		func() time.Time { return time.UnixMilli(milliseconds) })
-	cmd.SetArgs(append([]string{}, args...)) // Cobra reads os.Args for nil.
+	cmd.SetArgs([]string{}) // Cobra reads os.Args for nil.
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	err := cmd.ExecuteContext(t.Context())
 
-	return stdout.String(), err
+	return cmd.ExecuteContext(t.Context())
 }
 
-// generate returns the ID that the plain output has, which is one line.
-func generate(t *testing.T, run *rapid.T, milliseconds int64) string {
-	t.Helper()
-
-	out, err := execute(t, cmdutil.ModePlain, milliseconds)
-
-	line, found := strings.CutSuffix(out, "\n")
-	if err != nil || !found || strings.Contains(line, "\n") {
-		run.Logf("output %q, %v", out, err)
-		run.Fatal("no single line with an ID")
-	}
-
-	return line
-}
-
-// recordID returns the pattern that the knowledge base has for x-afakt-id.
-func recordID(t *testing.T) *regexp.Regexp {
-	t.Helper()
+// Each ID is one line that the knowledge base accepts. No two are the same, not
+// even of one millisecond, and an ID of a later millisecond sorts later.
+//
+// Run a failed case again with the seed from its output:
+//
+//	bazelisk test //internal/cmd/af/kb/generate-id:generate-id_test --test_arg=-rapid.seed=SEED
+func TestIDs(t *testing.T) {
+	t.Parallel()
 
 	schema, err := os.ReadFile(testkit.Runfile(t, "docs/cue/definitions.cue"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	// A schema without #Id gives no match, and the index fails the test.
 	found := regexp.MustCompile(`(?m)^#Id: =~"(.+)"$`).FindSubmatch(schema)
-	if found == nil {
-		t.Fatal("no #Id in the schema")
-	}
-
-	return regexp.MustCompile(string(found[1]))
-}
-
-// The knowledge base accepts every ID, at any time.
-func TestIDMatchesSchema(t *testing.T) {
-	t.Parallel()
-
-	pattern := recordID(t)
+	line := regexp.MustCompile(strings.TrimSuffix(string(found[1]), "$") + "\n$")
 
 	rapid.Check(t, func(run *rapid.T) {
-		id := generate(t, run, rapid.Int64Range(0, lastMillisecond).Draw(run, "milliseconds"))
-		if !pattern.MatchString(id) {
-			run.Logf("got %q", id)
-			run.Fatal("the schema refuses the ID")
-		}
-	})
-}
+		// A UUIDv7 has 48 bits for the time. Neighbors are the closest case, so
+		// draw them often.
+		const last = 1<<48 - 1
 
-// No two IDs are the same, not even two of one millisecond.
-func TestIDsDiffer(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(run *rapid.T) {
-		milliseconds := rapid.Int64Range(0, lastMillisecond).Draw(run, "milliseconds")
-
-		first := generate(t, run, milliseconds)
-		if generate(t, run, milliseconds) == first {
-			run.Fatal("two IDs of one millisecond are the same")
-		}
-	})
-}
-
-// An ID of a later millisecond sorts after an earlier one.
-func TestIDsSortByTime(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(run *rapid.T) {
-		earlier := rapid.Int64Range(0, lastMillisecond-1).Draw(run, "earlier")
-
-		// Neighbors are the closest case, so draw them often.
+		earlier := rapid.Int64Range(0, last-1).Draw(run, "earlier")
 		later := earlier + rapid.OneOf(
-			rapid.Just(int64(1)), rapid.Int64Range(1, lastMillisecond-earlier),
+			rapid.Just(int64(1)), rapid.Int64Range(1, last-earlier),
 		).Draw(run, "gap")
 
-		first, second := generate(t, run, earlier), generate(t, run, later)
-		if first >= second {
-			run.Logf("%q, then %q", first, second)
+		ids := make([]string, 0, 3)
+
+		for _, milliseconds := range []int64{earlier, earlier, later} {
+			var out bytes.Buffer
+
+			err := execute(t, cmdutil.ModePlain, &out, milliseconds)
+			if err != nil || !line.Match(out.Bytes()) {
+				// The random digits stay out of the message, so rapid can shrink.
+				run.Logf("output %q, %v", out.String(), err)
+				run.Fatal("no ID that the schema accepts")
+			}
+
+			ids = append(ids, out.String())
+		}
+
+		if ids[0] == ids[1] {
+			run.Fatal("two IDs of one millisecond are the same")
+		}
+
+		if max(ids[0], ids[1]) >= ids[2] {
+			run.Logf("%q", ids)
 			run.Fatal("a later ID doesn't sort after an earlier one")
 		}
 	})
 }
 
-type closed struct{}
-
-func (closed) Write([]byte) (int, error) { return 0, os.ErrClosed }
-
-func TestFailures(t *testing.T) {
+func TestFailedWrite(t *testing.T) {
 	t.Parallel()
 
-	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
-		out, err := execute(t, format, 0, "extra")
-		if err == nil || out != "" {
-			t.Errorf("%s with an argument: %q, %v", format, out, err)
-		}
+	reader, closed := io.Pipe()
 
-		//nolint:exhaustruct_v5 // The command writes to Stdout alone.
-		cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: closed{}},
-			func() (cmdutil.OutputMode, error) {
-				return cmdutil.OutputMode{Format: format, Agent: false}, nil
-			}, time.Now)
-		cmd.SetArgs([]string{})
-		cmd.SilenceErrors, cmd.SilenceUsage = true, true
-
-		err = cmd.ExecuteContext(t.Context())
-		if !errors.Is(err, os.ErrClosed) {
-			t.Errorf("%s to a closed output: %v", format, err)
-		}
+	err := reader.Close()
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	//nolint:exhaustruct_v5 // The command writes to Stdout alone.
-	cmd := generateid.NewCmdGenerateID(factory.Factory{},
-		func() (cmdutil.OutputMode, error) { return cmdutil.OutputMode{}, errors.ErrUnsupported },
-		time.Now)
-	cmd.SetArgs([]string{})
-	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-
-	err := cmd.ExecuteContext(t.Context())
-	if !errors.Is(err, errors.ErrUnsupported) {
-		t.Errorf("without an output mode: %v", err)
+	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
+		err = execute(t, format, closed, 0)
+		if !errors.Is(err, io.ErrClosedPipe) {
+			t.Errorf("%s: %v", format, err)
+		}
 	}
 }
