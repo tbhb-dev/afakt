@@ -126,11 +126,11 @@ func startSecrets(
 
 // secretProviders returns the providers of the types that this server can create.
 func secretProviders() map[secret.Type]port.SecretProvider {
-	home, _ := os.UserHomeDir() // Without one, Claude can only be in the system's folders.
+	home, _ := os.UserHomeDir() // Without one, a vendor's tool can only be in the system's folders.
 
 	//nolint:exhaustive // The other types have no provider here yet.
 	return map[secret.Type]port.SecretProvider{
-		secret.AgyLogin:             agylogin.New(),
+		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.Provider{},
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
