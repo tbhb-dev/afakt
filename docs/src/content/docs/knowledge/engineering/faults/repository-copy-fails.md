@@ -36,7 +36,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/git.go
-    names: [find, checkVersion, run, runTo]
+    names: [find, checkVersion, run, runTo, bare]
   - file: internal/adapter/outbound/gitbundle/head.go
     names: [ReadHead, head]
   - file: internal/adapter/outbound/gitbundle/bundle.go
@@ -100,6 +100,8 @@ For an unpacking error, afakt reports the exit status and can show the end of Gi
 ### What afakt does
 
 afakt reports the error and keeps Git's ownership check. Canceling a call stops Git and removes the temporary folder. In the source repository, afakt runs only `git rev-parse`, which starts none of the programs named by the repository's settings. Bundle creation takes place in a bare repository with no remotes, refs, or settings from the source repository. Missing objects cause a failure without a fetch.
+
+Patch verification uses the same setup. It turns on `core.protectHFS` and `core.protectNTFS` and sets `GIT_ALLOC_LIMIT=256m`. If Git can't read the commit or set up the temporary repository, the verifier returns the error before applying the patch. Git applies the patch to a temporary index. If Git hits the allocation limit, the verifier reports `patch too large`. If Git otherwise rejects the patch or produces a different tree, the verifier reports a mismatch.
 
 When reading the bundle fails, afakt tries to stop the command before closing its input. If the command won't stop, afakt drops the connection without sending the end of input. Git writes the branch reference after checkout. A [guest that stops answering](guest-stops-answering.md) can hold up a copy for five minutes. After a failed copy, the caller must remove the workload.
 

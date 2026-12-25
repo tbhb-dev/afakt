@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package gitbundle reads which commit is checked out in a repository that isn't
-// trusted. It uses the person's own Git, and starts no program that the
-// repository names.
+// Package gitbundle copies repository trees and verifies patches in temporary
+// repositories. It uses the person's own Git and starts no program named by
+// the repository or patch.
 package gitbundle
 
 import (
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -43,7 +44,7 @@ var (
 type git struct {
 	path string   // Absolute.
 	dir  string   // When set, passed as --git-dir.
-	env  []string // Variables on top of the ones that run sets. Only tests use it.
+	env  []string // Variables on top of the ones that run sets.
 }
 
 // with returns a copy of g with extra variables appended to its environment.
@@ -51,6 +52,34 @@ func (g git) with(extra ...string) git {
 	g.env = append(slices.Clone(g.env), extra...)
 
 	return g
+}
+
+// bare sets up a bare repository inside temp with read access to head's
+// objects. It leaves configuration, hooks, and refs behind.
+func (g git) bare(ctx context.Context, temp string, head Head) (git, error) {
+	iso := g.with("GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	iso.dir = filepath.Join(temp, "copy.git")
+
+	_, _, err := iso.run(
+		ctx,
+		temp,
+		"init",
+		"-q",
+		"--bare",
+		"--template=",
+		"--object-format="+head.Format,
+	)
+	if err != nil {
+		return git{}, err
+	}
+
+	err = os.WriteFile(filepath.Join(iso.dir, "objects", "info", "alternates"),
+		[]byte(head.Objects+"\n"), 0o600) //nolint:mnd // Owner only.
+	if err != nil {
+		return git{}, fmt.Errorf("write alternates: %w", err)
+	}
+
+	return iso, nil
 }
 
 // find looks for Git on PATH and checks its version, away from any repository.
@@ -99,7 +128,7 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 
 	// The repository has a say in what Git prints. The one byte more shows that
 	// an answer is too long.
-	text, err := g.runTo(ctx, files.Limit(&stdout, outputBytes+1), folder, name, args...)
+	text, err := g.runTo(ctx, nil, files.Limit(&stdout, outputBytes+1), folder, name, args...)
 	if err != nil {
 		return "", text, err
 	}
@@ -111,10 +140,10 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 	return stdout.String(), "", nil
 }
 
-// runTo runs a Git command in folder and writes its standard output to stdout.
+// runTo runs a Git command in folder with input from stdin and output to stdout.
 // If Git fails, it returns the start of its error text, which is in err too.
 func (g git) runTo(
-	ctx context.Context, stdout io.Writer, folder, name string, args ...string,
+	ctx context.Context, stdin io.Reader, stdout io.Writer, folder, name string, args ...string,
 ) (string, error) {
 	all := append([]string{name}, args...)
 	if g.dir != "" {
@@ -140,6 +169,7 @@ func (g git) runTo(
 
 	var stderr bytes.Buffer
 
+	command.Stdin = stdin
 	command.Stdout = stdout
 	command.Stderr = files.Limit(&stderr, errorBytes)
 	err := command.Run()
