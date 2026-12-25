@@ -6,7 +6,7 @@ x-afakt-id: 01mafncytpfndv6rhs0ryf1s8a
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: fail
@@ -14,7 +14,15 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestCommandGetsReason"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestTaskFails"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestEndReason"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestSuperviseEnds"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -24,17 +32,19 @@ x-afakt-code:
     names: [Follow]
   - file: internal/cmdutil/exit.go
     names: [classify]
-  - file: internal/adapter/outbound/vmprovider/output.go
-    names: [readOutput]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [open, end]
   - file: internal/adapter/outbound/vmprovider/lost.go
-    names: [Adopt]
+    names: [Adopt, EndReason]
+  - file: internal/adapter/outbound/vmprovider/provider.go
+    names: [endReason, explain]
 ---
 
 # A workload ends while a command is using it
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Reproduced | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 Someone deletes a workload while a command runs in it, or its virtual machine ends for another reason. The command's result is then unknown.
 
@@ -44,7 +54,7 @@ A script can act on a wrong answer. `exec` returns 1, and so do ordinary command
 
 ## Cause
 
-A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
+A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest, and at `00763aa28` with real workloads, for `exec` with `delete` and with a killed supervisor. The probability is a guess. The run path comes from reading the code.
 
 ## Prevention
 
@@ -52,13 +62,17 @@ None.
 
 ## Detection
 
-`exec` prints an error at once on standard error. `the output stream ended early read length: EOF` doesn't say what ended, or whether the command finished.
+Look at standard error. If the workload ended by itself, `exec` and `run` print why within about a second, such as `the workload ended: the VM failed: the guest's kernel may have crashed`, and so does each later command for the same workload, unless `run --rm` has deleted it.
+
+After a `delete`, there's no reason to show. A killed supervisor can't write one either. While a command is starting, `exec` and `run` print `the command may have run in the workload, at least in part, so check what it did before you repeat it: the workload ended, and its log doesn't say why: workload stopped`. Once the command is already running, they print `the connection to the guest was lost, and the command may still be running`. After a `delete`, it isn't running anymore.
+
+No error says whether the command finished. If only the main process ends, the workload stays, and [the status is 137](main-process-ends-first.md).
 
 ## Handling
 
 ### What afakt does
 
-`exec` fails with status 1 and doesn't try again. `run` retries the stream from its next offset after an early end, then fails if it can't open the next call. It never starts a new workload in place of the old one.
+The supervisor writes the reason as the last line of its log. When a connection breaks, `exec` and `run` wait up to 1 second for the supervisor to end, and take the reason from the log. `exec` fails with status 1 and doesn't try again. `run` returns 125. Neither starts a new workload in place of the old one.
 
 ### What to do
 

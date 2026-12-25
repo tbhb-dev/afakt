@@ -7,7 +7,7 @@ sidebar:
 description: Show the value of a secret to a person.
 tags: [afakt, cli, secrets]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -40,7 +40,7 @@ Each time, you type the name of the secret, and then prove that you're there. On
 
 In a terminal, the value appears on a separate screen until you press a key, and the terminal's history doesn't keep it. A program that records the terminal still does. The server's audit log has an entry for each call, also for a refused one.
 
-The command refuses to run for an agent. It never shows a `github-app-key` (proposed), because GitHub can make another one.
+The command refuses to run for an agent. The server keeps `github-packages-token` values in its secret store. To get another token, [create one on GitHub](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
 
 **Be careful with `codex-login` and `agy-login`.** If you use the copy elsewhere, afakt's own sign-in can stop working.
 
@@ -89,7 +89,7 @@ afakt secret reveal anthropic-ci --output - | wl-copy
 : The command needs a terminal for its question, or the output isn't a terminal. For a pipe, add `--output -`.
 
 `secret-missing`
-: The store has no value for this secret. Run [`afakt secret rotate`](afakt-secret-rotate.1.md).
+: The store has no value for this secret. Set one with [`afakt secret rotate`](afakt-secret-rotate.1.md).
 
 ## See also
 

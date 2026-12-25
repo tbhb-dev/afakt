@@ -3,6 +3,7 @@
   position: relative;
   align-items: center;
   width: var(--afakt-layout-width-label);
+  max-width: 100%;
   height: var(--afakt-target-pointer);
   touch-action: none;
 }

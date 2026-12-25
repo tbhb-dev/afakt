@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -177,36 +176,21 @@ func summarize(report kblint.Report, now, base *kb.Corpus, rules *kblint.Set) su
 
 //nolint:wrapcheck // The command wraps write errors.
 func (s summary) write(out io.Writer, format string, all bool) error {
-	data, err := s.encode(format)
-	if err != nil {
-		return err
+	limit := reportLimit
+	if all {
+		limit = 0
 	}
 
-	if !all && len(data) > reportLimit {
-		s.Hint = "Use --all to show every finding."
-		findings := s.Findings
-		shown := sort.Search(len(findings), func(index int) bool {
-			s.Findings, s.Shown = findings[:index+1], index+1
-			data, err = s.encode(format)
+	return cmdutil.WriteBounded(out, s.Total, limit, func(shown int) ([]byte, error) {
+		part := s
+		part.Findings, part.Shown = s.Findings[:shown], shown
 
-			return err != nil || len(data) > reportLimit
-		})
-
-		if err != nil {
-			return err
+		if shown < s.Total {
+			part.Hint = "Use --all to show every finding."
 		}
 
-		s.Findings, s.Shown = findings[:shown], shown
-
-		data, err = s.encode(format)
-		if err != nil {
-			return err
-		}
-	}
-
-	_, err = out.Write(data)
-
-	return err
+		return part.encode(format)
+	})
 }
 
 func (s summary) encode(format string) ([]byte, error) {
@@ -221,17 +205,10 @@ func (s summary) encode(format string) ([]byte, error) {
 	return s.text(), nil
 }
 
-func plural(count int, word string) string {
-	if count == 1 {
-		return word
-	}
-
-	return word + "s"
-}
-
 func (s summary) text() []byte {
 	var out bytes.Buffer
 
+	plural := cmdutil.Plural
 	fmt.Fprintf(&out, "%d %s and %d advice on %d %s. Checked %d %s.",
 		s.Errors, plural(s.Errors, "error"), s.Advice, s.pages, plural(s.pages, "page"),
 		s.PagesChecked, plural(s.PagesChecked, "page"))

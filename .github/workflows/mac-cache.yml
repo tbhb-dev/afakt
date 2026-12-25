@@ -3,11 +3,10 @@
 
 ---
 # Builds the Go packages and tests on macOS after a merge, so that a Mac finds
-# them in the remote cache. An action's key holds the Xcode version and the
-# flags, so this job uses the Xcode that .bazelrc pins and the flags of a plain
-# `bazel build`. CI's other macOS builds differ in one or both. No pull request
-# waits for it. A build starts at most once an hour, and the next one covers the
-# merges in between.
+# them in the remote cache. An action's key holds the Xcode version, which
+# .bazelrc pins, and the flags, so this job uses those of a plain `bazel build`.
+# CI's macOS tests use others. No pull request waits for it. A build starts at
+# most once an hour, and the next one covers the merges in between.
 name: Mac cache
 on:
   push:
@@ -59,14 +58,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # The image's default is another Xcode than the pin.
-      - name: Select the Xcode that .bazelrc pins
-        run: |
-          version=$(sed -n 's/^build:macos --xcode_version=//p' .bazelrc)
-          source=/Applications/Xcode_$version.app
-          test -x "$source/Contents/Developer/usr/bin/xcodebuild"
-          sudo ln -sfn "$source" /Applications/Xcode.app
-          echo "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer" >> "$GITHUB_ENV"
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
         with:
           # Fetching alone reads this, so it changes no action's key.

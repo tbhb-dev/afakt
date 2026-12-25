@@ -7,7 +7,7 @@ sidebar:
 description: "Who attacks a local workload, what each starts with and what it wants."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 ---
 
 # Threat actors
@@ -23,7 +23,7 @@ This part follows MAESTRO's threat actor analysis (playbook 06, phase 3).
 
 An attacker on the internet has no direct way in, because a local workload doesn't listen on a network and the guest has no network interface. Such an attacker has to become [TA1](hostile-guest-code.md) or [TA2](image-publisher.md) first.
 
-Hostile code in a guest also has no network to send data over. Its way out is through the host processes that read what it sends.
+Hostile code in a guest gets out through the host processes that read what it sends. With an LLM profile, it can also [send data to the model provider](../threats/data-sent-to-the-model-provider.md).
 
 ---
 

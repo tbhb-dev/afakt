@@ -6,7 +6,7 @@ x-afakt-id: 01magajv36eahsbra2xet9ey32
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-24T17:25:40Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -33,7 +33,7 @@ afakt keeps the value in the [secret store](stores.md). The database has a recor
 | `id` | A permanent ID with the prefix `secret_` |
 | `version` | The number of the current value. It grows with each new value, sometimes by more than 1 |
 | `revision` | Grows with every change to the record, for `ETag` and `If-Match`. A use doesn't change it |
-| `account` | Who the secret belongs to, where the type can tell. A sign-in has an email address, a plan, and the last four characters of the account ID. A GitHub App has a client ID and a name |
+| `account` | Who the secret belongs to, where the type can tell. A sign-in has an email address, a plan, and the last four characters of the account ID |
 | `expires_at`, `expiry` | When a person has to act, and how sure afakt is: `exact`, `estimated`, `unknown`, or `none` |
 
 **The owner is the project.** The [audit entries](access.md#audit-entries) say which local account acted.
@@ -49,7 +49,7 @@ A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a lett
 | Place | How it refers to a secret |
 | --- | --- |
 | Command line | The name or the ID |
-| Configuration | `secret:images-app`, as [the configuration standard](../../rules/configuration.md) defines it |
+| Configuration | `secret:images-app`, as [the configuration standard](../../../../../../rules/engineering/configuration.yaml) defines it |
 | API, database, grants, and LLM profiles | The ID |
 
 A reference never says which store holds the value or which version it wants, so it stays the same after a rotation or in a new store.
@@ -72,7 +72,7 @@ Each type has a [provider](providers.md) of the same name:
 | `codex-login` | The file `auth.json` | `unknown` | Yes | Known | LLM provider `codex` |
 | `agy-login` | The token files of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
-| `github-app-key` (proposed) | The private key of a GitHub App, as in the file from GitHub, and the client ID | `none`: GitHub [doesn't end it](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps) | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
+| `github-packages-token` | A classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) (proposed) |
 
 In `codex-login` and `agy-login`, a short access token expires within hours or days, and afakt replaces it without a person. The table is about the whole sign-in.
 

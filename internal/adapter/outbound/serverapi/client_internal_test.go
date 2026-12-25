@@ -15,8 +15,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -24,6 +26,7 @@ const (
 	madeUp = "made-up-value-3d17"
 	record = `{"id":"secret_1","name":"claude","type":"token","state":"ready","version":1,` +
 		`"revision":1,"expiry":"none","created_at":"2026-12-24T00:00:00Z"}`
+	profile    = `{"ref":"claude-code:primary","state":"unavailable","revision":7}`
 	unreached  = "server-unreachable: No afakt server answers on this computer. "
 	distrusted = "server-not-trusted: "
 )
@@ -51,7 +54,7 @@ func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
 	return at(dir + "/s"), dir + "/s"
 }
 
-func at(path string) *Client { return New(func() (string, error) { return path, nil }) }
+func at(path string) *Client { return New("dev", func() (string, error) { return path, nil }) }
 
 // reply answers one request, and returns its first line and its body.
 func reply(conn net.Conn, status int, body string) string {
@@ -100,18 +103,48 @@ func requireCode(t *testing.T, err error, start, more string) {
 func TestCalls(t *testing.T) {
 	t.Parallel()
 
-	requests, answers := make(chan string, 2), []string{`{"secrets":[` + record + `]}`, record}
-	client, _ := serve(t, func(conn net.Conn) {
-		requests <- reply(conn, http.StatusOK, answers[len(requests)])
-	})
-	list, err := client.Secrets(t.Context())
-	requireOK(t, err)
-	requireOK(t, create(t, client))
+	const saved = `POST /api/v1/secrets {"name":"claude","skip_check":false,"type":"token","value":"`
 
-	want := `GET /api/v1/secrets POST /api/v1/secrets {"name":"claude","skip_check":false,` +
-		`"type":"token","value":"` + base64.StdEncoding.EncodeToString([]byte(madeUp)) + `"}`
-	if got := <-requests + <-requests; got != want || len(list) != 1 || list[0].Version != 1 {
-		t.Errorf("got %v for the requests %q, want %q", list, got, want)
+	calls := [][2]string{
+		{"GET /api/v1/secrets ", `{"secrets":[` + record + `]}`},
+		{
+			`POST /api/v1/secrets?dry_run=true {"name":"claude","skip_check":true,"type":"token"}`,
+			`{"tool":"/bin/claude"}`,
+		},
+		{saved + base64.StdEncoding.EncodeToString([]byte(madeUp)) + `"}`, record},
+		{"GET /api/v1/llm-profiles ", `{"profiles":[` + profile + `]}`},
+		{
+			`POST /api/v1/llm-profiles {"name":"primary","provider":"claude-code","secret_id":"secret_1"}`,
+			profile,
+		},
+		{"GET /api/v1/llm-profiles/claude-code:primary%2F%3F ", profile},
+	}
+	requests := make(chan string, len(calls))
+	client, _ := serve(t, func(conn net.Conn) {
+		requests <- reply(conn, http.StatusOK, calls[len(requests)][1])
+	})
+
+	ctx := t.Context()
+	secrets, failed := client.Secrets(ctx)
+	tool, err := client.PrepareSecret(ctx, "claude", "token", true)
+	failed = errors.Join(failed, err, create(t, client))
+	profiles, err := client.LLMProfiles(ctx)
+	failed = errors.Join(failed, err)
+	created, err := client.CreateLLMProfile(ctx, "claude-code", "primary", "secret_1")
+	failed = errors.Join(failed, err)
+	viewed, err := client.ViewLLMProfile(ctx, "claude-code:primary/?")
+	requireOK(t, errors.Join(failed, err))
+
+	got := fmt.Sprintf("%d secret, %s, %d profile, %s, %s, %d",
+		len(secrets), tool, len(profiles), created.Ref, viewed.State, viewed.Revision)
+	if got != "1 secret, /bin/claude, 1 profile, claude-code:primary, unavailable, 7" {
+		t.Errorf("got %q", got)
+	}
+
+	for _, call := range calls {
+		if got := <-requests; got != call[0] {
+			t.Errorf("got the request %q, want %q", got, call[0])
+		}
 	}
 }
 
@@ -120,12 +153,16 @@ func TestErrorAnswers(t *testing.T) {
 
 	const failed, unreadable = http.StatusBadGateway, "server-error: "
 
+	const field = `,"errors":[{"field":"secret_id"}]}`
+
 	for _, test := range []struct {
 		status            int
 		body, start, more string
 	}{
 		{failed, `{"code":"no-route","detail":"none","status":502}`, "no-route: none", ""},
 		{failed, `{"code":"timeout","detail":"a\u001b[2J\nb\u009bc"}`, "timeout: a [2J b c", ""},
+		{failed, `{"code":"profile-not-found"}`, "profile-not-found: . Name", ":primary"},
+		{failed, `{"code":"invalid-request"` + field, "invalid-request: . Give", "secret_"},
 		{failed, "<p>" + madeUp, unreadable, "status 502"},
 		{failed, `{"detail":"` + madeUp + `"}`, unreadable, "status 502"},
 		{http.StatusTemporaryRedirect, "", unreadable, "status 307"},
@@ -161,10 +198,16 @@ func TestSocketPath(t *testing.T) {
 		requireCode(t, create(t, at(path)), want[0], want[1])
 	}
 
+	// A system that can't tell the user has no trusted server.
+	_, err = files.SocketOwner(path, func(os.FileInfo) (int, bool) { return client.uid, false })
+	if !errors.Is(err, errors.ErrUnsupported) {
+		t.Errorf("got %v for an unknown owner, want %v", err, errors.ErrUnsupported)
+	}
+
 	client.uid++
 	requireCode(t, create(t, client), distrusted, "another user")
 
-	err = create(t, New(func() (string, error) { return "", errStop }))
+	err = create(t, New("dev", func() (string, error) { return "", errStop }))
 	if !errors.Is(err, errStop) || len(connected) > 0 {
 		t.Errorf("got %v and %d connections, want the configuration's error", err, len(connected))
 	}
@@ -215,6 +258,57 @@ func TestInterruptions(t *testing.T) {
 		t.Errorf("got %v, want the cause", err)
 	}
 
-	short := call{http.MethodGet, "/secrets", nil, 50 * time.Millisecond, maxAnswer}
+	short := call{http.MethodGet, "/", nil, 50 * time.Millisecond, maxAnswer, false}
 	requireCode(t, client.do(t.Context(), short, nil), "server-timeout: ", "")
+
+	short.saves = true
+	requireCode(t, client.do(t.Context(), short, nil), "server-timeout: ", "may have saved")
+}
+
+// Once the server has a request that saves something, only its answer says what
+// happened. The client says so, and never sends the request again.
+func TestLostAnswer(t *testing.T) {
+	t.Parallel()
+
+	received := make(chan string, 9)
+	client, _ := serve(t, func(conn net.Conn) {
+		request, err := http.ReadRequest(bufio.NewReader(conn))
+		if err == nil {
+			received <- request.Method
+		}
+	})
+
+	_, err := client.CreateLLMProfile(t.Context(), "claude-code", "primary", "secret_1")
+	for _, err := range []error{err, create(t, client)} {
+		requireCode(t, err, "server-stopped: ", "It may have saved your request. Start it in "+
+			"another terminal: afakt server start. Then run this command again.")
+	}
+
+	_, err = client.PrepareSecret(t.Context(), "claude", "token", false)
+	if err == nil || strings.Contains(err.Error(), "saved") || len(received) != 3 {
+		t.Errorf("got %v after %d requests, want 3 and no word of saving", err, len(received))
+	}
+}
+
+// A server that never answers ends the request for a profile after 45 seconds.
+func TestSilentProfile(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, begin := at(""), time.Now()
+		client.open = func(context.Context) (net.Conn, error) {
+			near, far := net.Pipe()
+
+			go func() { _, _ = io.Copy(io.Discard, far) }()
+
+			return near, nil
+		}
+
+		_, err := client.ViewLLMProfile(t.Context(), "claude-code:primary")
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 45*time.Second {
+			t.Errorf("it took %s", took)
+		}
+	})
 }

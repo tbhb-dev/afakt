@@ -19,7 +19,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/guest/v1",
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
         "//vendor/github.com/erofs/go-erofs",
@@ -32,7 +33,6 @@ go_library(
 go_test(
     name = "imagedisk_test",
     srcs = [
-        "boot_linux_test.go",
         "container_test.go",
         "disk_test.go",
         "image_test.go",
@@ -43,6 +43,7 @@ go_test(
     deps = [
         ":imagedisk",
         "//api/guest/v1",
+        "//internal/adapter/outbound/imagedisk/imagedisktest",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
         "//vendor/github.com/klauspost/compress/zstd",

@@ -62,8 +62,8 @@ for (const { path, uiTheme } of themes) {
   const palette = re => new Set(Object.entries(v).filter(([k]) => re.test(k)).map(([, color]) => color))
   const forbidden = palette(/^palette\.(violet|iris)\./)
   const alarms = palette(/^role\.alarm-/)
-  // The published palette must contain only the 13 pinned scales, including alpha steps.
-  assert.equal(Object.keys(v).filter(key => key.startsWith('palette.')).length, 13 * 24)
+  // The published palette must contain only the 12 pinned scales, including alpha steps.
+  assert.equal(Object.keys(v).filter(key => key.startsWith('palette.')).length, 12 * 24)
   // ANSI slots carry application output, so none can signal an editor alarm.
   // Keep all 16 values distinct even where the palette lacks a matching hue.
   const indigo = palette(/^palette\.indigo\./)
@@ -83,8 +83,8 @@ for (const { path, uiTheme } of themes) {
   for (const roles of [['tag', 'attribute', 'string'], ['inserted', 'deleted'], ['heading', 'link']]) {
     distinguish(mode, roles.map(name => [name, syntax[name]]))
   }
-  for (const id of errors) assert.equal(colors[id], v['color.alarm.high.fg'], id)
-  for (const id of warnings) assert.equal(colors[id], v['color.alarm.medium.fg'], id)
+  for (const id of errors) assert.equal(colors[id], v['color.alarm.now.fg'], id)
+  for (const id of warnings) assert.equal(colors[id], v['color.alarm.today.fg'], id)
   for (const id of ['editorInfo.foreground', 'editorHint.foreground']) assert.equal(colors[id], v['color.accent.fg'])
   // Check ordinary ink against all workbench surfaces, including diff spans.
   // Badges invert polarity and ANSI is drawn on the terminal canvas.

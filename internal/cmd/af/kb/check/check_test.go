@@ -73,6 +73,8 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func noEnv(string) string { return "" }
+
 type runner struct {
 	rules  *kblint.Set
 	format string
@@ -146,11 +148,12 @@ func (r runner) execute(
 	var out, stderr bytes.Buffer
 
 	mode := cmdutil.OutputMode{Format: r.format, Agent: false}
-	load := func(_ context.Context, dir, tree, commit string, staged bool, pages []string) (
-		kblint.Report, *kb.Corpus, *kb.Corpus, error,
-	) {
+	load := func(
+		_ context.Context, dir, tree, commit string, staged bool, pages []string,
+		changed func(string) bool,
+	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
 		if dir != "." || tree != "" || commit != "main" || !staged ||
-			!slices.Equal(pages, []string{oldPage}) {
+			!slices.Equal(pages, []string{oldPage}) || changed != nil {
 			t.Errorf("unexpected load inputs: %s %s %v %v", dir, commit, staged, pages)
 		}
 
@@ -161,9 +164,9 @@ func (r runner) execute(
 
 		return report, &kb.Corpus{Pages: nil, SitePages: nil}, base, nil
 	}
-	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: nil, Version: "test"}
+	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv, Version: "test"}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
-	cmd := check.NewCmdCheck(deps, chooseMode, load, r.rules)
+	cmd := check.NewCmdCheck(deps, chooseMode, load, nil, r.rules)
 	args := []string{baseFlag, "main", "--staged", oldPage}
 
 	if r.all {
@@ -200,9 +203,10 @@ func TestDirectoryOptions(t *testing.T) {
 
 		called := false
 		mode := cmdutil.OutputMode{Format: cmdutil.ModePlain}
-		load := func(_ context.Context, dir, tree, base string, staged bool, pages []string) (
-			kblint.Report, *kb.Corpus, *kb.Corpus, error,
-		) {
+		load := func(
+			_ context.Context, dir, tree, base string, staged bool, pages []string,
+			_ func(string) bool,
+		) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
 			called = true
 
 			if ([3]string{dir, tree, base}) != [3]string{".", row.tree, row.base} || staged ||
@@ -212,8 +216,8 @@ func TestDirectoryOptions(t *testing.T) {
 
 			return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
 		}
-		cmd := check.NewCmdCheck(factory.Factory{Stdout: &out, Stderr: &stderr},
-			func() (cmdutil.OutputMode, error) { return mode, nil }, load, new(kblint.Set))
+		cmd := check.NewCmdCheck(factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv},
+			func() (cmdutil.OutputMode, error) { return mode, nil }, load, nil, new(kblint.Set))
 		cmd.SetArgs(row.args)
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		status := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
@@ -270,9 +274,9 @@ func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The fixtures populate only report fields.
-func TestReportLimit(t *testing.T) {
-	t.Parallel()
+//nolint:exhaustruct_v5 // The fixture has only the fields that a report uses.
+func ruleSet(t *testing.T) *kblint.Set {
+	t.Helper()
 
 	set, err := kblint.NewSet(kblint.Rule{
 		Name: ruleName, Level: kblint.Error, Check: kblint.SchemaCheck{},
@@ -282,6 +286,14 @@ func TestReportLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	return set
+}
+
+//nolint:exhaustruct_v5 // The fixtures populate only report fields.
+func TestReportLimit(t *testing.T) {
+	t.Parallel()
+
+	set := ruleSet(t)
 	item := kblint.Finding{
 		Rule: ruleName, Level: kblint.Error, Page: oldPage, Message: strings.Repeat("x", 180),
 	}

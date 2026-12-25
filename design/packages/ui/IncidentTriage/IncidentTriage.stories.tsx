@@ -1,21 +1,29 @@
 import React from 'react'
 import { useState } from 'react'
-import { Stamp, Work } from '@afakt/fixtures'
+import { Screen, Stamp, Work } from '@afakt/fixtures'
 import { SbC08PatternsIssue as issue } from '@afakt/fixtures'
+import { AlarmsReadAt as readAt, AlarmsTriage as triage } from '@afakt/fixtures'
+import { AlarmList, type Alarm } from '../AlarmList/AlarmList'
 import { Button } from '../Button/Button'
-import { Incidents } from '@afakt/fixtures'
 export default {
   tags: ['draft'],
   title: 'Patterns/Inbox and triage',
   parameters: { layout: 'fullscreen' },
 }
-function Queue({ initial = 'Ready' }) {
+function Queue({ initial = 'Ready', alarms = [] }: { initial?: string; alarms?: Alarm[] }) {
+  const count = (level: Alarm['level']) => alarms.filter(alarm => alarm.level === level && alarm.state !== 'closed').length
   const [status, set] = useState(initial),
     [version, rev] = useState(7)
   const [filter, search] = useState('')
   const unknown = status === 'Unknown'
   return (
-    <Incidents>
+    <Screen title="Incident triage" scope="Alarms" counts={{ now: count('now'), today: count('today') }}>
+      {alarms.length > 0 && (
+        <section>
+          <h2>Alarms</h2>
+          <AlarmList alarms={alarms} readAt={readAt} />
+        </section>
+      )}
       <section className="cell">
         <h2>Decision queue</h2>
         <label>
@@ -109,10 +117,10 @@ function Queue({ initial = 'Ready' }) {
       <p>
         Record · Trace export received <Stamp date />
       </p>
-    </Incidents>
+    </Screen>
   )
 }
-export const RankedScope = () => <Queue />
+export const RankedScope = () => <Queue alarms={triage} />
 export const Empty = () => <Queue initial="Empty" />
 export const Loading = () => <Queue initial="Loading" />
 export const Unknown = () => <Queue initial="Unknown" />

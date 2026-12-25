@@ -6,7 +6,7 @@ x-afakt-id: 01maj9n74kf5f9trazmtd03kgv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:53:37Z"
+  at: "2026-12-24T16:52:21Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Examples, order: 9}
 ---
@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 9}
 
 # Good and bad fault handling
 
-These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-faults-package), which nobody has built yet. Once it exists, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
+These examples go with the [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml). They use the [shared code](reports.md#the-faults-package), which exists only in part. Once it's complete, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Today, only `//:fault_handling_test` and `workflowcheck` exist among the lint rules and shared tests below. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
 
 ## In a subsystem of the server
 
@@ -29,13 +29,16 @@ for connect(ctx) != nil {
 }
 ```
 
-**Good:** the limits come from the catalog, and `Retry` reports each state.
+**Good:** the call has limits, and `Retry` reports each state. `connect` names the fault in its error, and `Fault` is for the limit.
 
 ```go
-return faults.Retry(ctx, faults.NATSDown, subject, connect)
+return faults.Retry(ctx, faults.Options{
+	Operation: "nats.connect", Subject: subject, Limit: time.Minute, Tries: 3,
+	Fault: faults.NATSDown, Reporter: reporter,
+}, connect)
 ```
 
-**Rules:** 002 to 004, 007, and 008. A lint rule refuses a loop that sleeps.
+**Rules:** 002 to 004, 007, and 008. `//:fault_handling_test` refuses common loops that wait and try again after an error.
 
 ## In a call to another service
 
@@ -48,10 +51,13 @@ if err != nil {
 }
 ```
 
-**Good:** `Call` adds the deadline, the breaker, and the limit for this dependency. Use it for one try, and `Retry` for more.
+**Good:** `Call` adds the deadline, and later the breaker and the limit for this dependency (proposed). Use it for one try, and `Retry` for more.
 
 ```go
-return faults.Call(ctx, faults.ImageRegistryUnreachable, registry, fetch)
+return faults.Call(ctx, faults.Options{
+	Operation: "vmimage.resolve", Subject: registry, Limit: time.Minute,
+	Fault: faults.ImageRegistryUnreachable, Reporter: reporter,
+}, fetch)
 ```
 
 **Rules:** 019, 021, and 022. A lint rule refuses calls without a context. Only a reviewer sees the fallback.
@@ -111,7 +117,7 @@ if err := prepare(ctx, folder); err != nil {
 }
 ```
 
-**Rules:** 001 and 011. A lint rule refuses `os.RemoveAll` outside the code that deletes workloads.
+**Rules:** 001 and 011. The shared test looks for a marker file after each response. Only a reviewer sees whose files a path holds.
 
 ## In a workload supervisor
 
@@ -126,7 +132,10 @@ if guest.Ping(ctx) != nil {
 **Good:** `exec` waits for a limited time, and then returns an error with the name of the fault. The workload goes on, because [silence alone doesn't end it](../../faults/guest-stops-answering.md).
 
 ```go
-err := faults.Retry(ctx, faults.GuestStopsAnswering, subject, guest.Ping)
+err := faults.Retry(ctx, faults.Options{
+	Operation: "guest.ping", Subject: subject, Limit: time.Minute, Tries: 3,
+	Fault: faults.GuestStopsAnswering, Reporter: reporter,
+}, guest.Ping)
 if err != nil {
 	return err // Names the fault.
 }

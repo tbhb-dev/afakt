@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maksqytbfjvr2px01zyxeepz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a person gives a new workload the name of one that still exists
+  system: create command
+  shall: refuse the name with an error that has the ID of the other workload
+x-afakt-reason: With two workloads of the same name, `delete` could take the wrong one.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  second-one:
+    method: test
+    level: part
+    shows: The second `create` with the name `build` fails and gives the ID of the first workload. After a `delete` of the first one, it succeeds.

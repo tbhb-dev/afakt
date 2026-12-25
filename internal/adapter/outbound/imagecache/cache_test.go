@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const size = 10
@@ -30,10 +31,11 @@ func write(t *testing.T, name string, hours int) {
 	}
 }
 
-func use(t *testing.T, dir string) *files.Lock {
+//nolint:ireturn // As the driver.
+func use(t *testing.T, dir string) files.Lock {
 	t.Helper()
 
-	held, err := imagecache.Use(dir)
+	held, err := imagecache.Use(t.Context(), dir)
 	if err != nil {
 		t.Error(err)
 		panic(err) // nilaway doesn't know that t.Fatal ends the test.
@@ -99,7 +101,7 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 
 	write(t, filepath.Join(state, "stopped", "managed"), 0)
 
-	supervisor, err := files.TryLock(filepath.Join(state, "running", "owner"), files.Exclusive)
+	supervisor, err := host.New().TryLock(filepath.Join(state, "running", "owner"), files.Exclusive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +141,7 @@ func TestUseAndWritersHoldOff(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	writer, err := files.TryLock(filepath.Join(dir, "partial/written"), files.Exclusive)
+	writer, err := host.New().TryLock(filepath.Join(dir, "partial/written"), files.Exclusive)
 	if err != nil {
 		t.Fatal(err)
 	}

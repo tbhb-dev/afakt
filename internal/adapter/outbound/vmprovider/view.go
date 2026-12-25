@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 var errEmpty = errors.New("it's empty")
@@ -40,11 +40,12 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 		return view, err
 	case err != nil:
 		damage(&view, ownerLock, err)
-	case lost:
-		p.viewExit(&view)
-		view.State = workload.LocalLost
 	default:
 		p.viewExit(&view)
+
+		if lost && view.ExitCode == nil {
+			view.State = workload.LocalLost
+		}
 	}
 
 	viewBoot(&view, dir)
@@ -89,6 +90,7 @@ func viewBoot(view *workload.LocalView, dir string) {
 		damage(view, "spec", err)
 	} else {
 		ref = record.Spec.ImageRef
+		view.LLMProfile = savedProfile(record)
 		given := len(record.Spec.Command) > 0
 		view.HasCommand, view.Command = &given, record.Spec.Command
 	}
@@ -141,7 +143,8 @@ func viewDisks(view *workload.LocalView, dir string) {
 			continue
 		}
 
+		used := host.New().Used(info)
 		view.Disks = append(view.Disks,
-			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: files.Used(info)})
+			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: used})
 	}
 }

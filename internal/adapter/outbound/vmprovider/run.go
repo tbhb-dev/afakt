@@ -12,18 +12,18 @@ import (
 	"os"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
-
-const followDelay = time.Second
 
 // Attached is a new workload whose main process this command waits for. It is
 // that process's [port.Process] once [Attached.Follow] has been called.
 type Attached struct {
-	*guestProcess
+	*task
 
-	life *os.File // The supervisor reads the other end, which ends when we exit.
+	started chan struct{} // Closes once the main process has started, or can't.
+	life    *os.File      // The supervisor reads the other end, which ends when we exit.
 }
 
 // Run launches a workload for a command that waits for its main process.
@@ -49,40 +49,48 @@ func (p Provider) Run(
 	// A lost workload keeps its disks, unless the caller wants none of them.
 	handle.keep.Store(!client.Remove)
 
-	proc := new(guestProcess)
-	proc.g, proc.done = handle, make(chan struct{})
-
-	return &Attached{guestProcess: proc, life: lifeEnd}, nil
+	return handle.attach(lifeEnd, spec.Streams.Terminal != ""), nil
 }
 
-// Follow copies everything the main process prints, from its start, out of the
-// guest's log of it. A call has a time limit, so the next one goes on from where
-// the last one ended. A call that fails is made again for as long as the
-// supervisor runs, because the workload runs as long.
-func (a *Attached) Follow(ctx context.Context, out, stderr io.Writer) {
-	go func() {
-		defer close(a.done)
+// attach returns the main process, which starts with [Attached.Follow].
+func (g *guest) attach(life *os.File, tty bool) *Attached {
+	proc := g.newTask()
+	proc.tty, proc.target.Container = tty, new(mainName)
 
-		var req rpc.Request
+	return &Attached{task: proc, started: make(chan struct{}), life: life}
+}
 
-		for {
-			conn, err := a.g.call(ctx, "RunContainer", req)
-			if err == nil {
-				a.exit, a.err = readOutput(conn.Conn, out, stderr, &req.Offset)
-				_ = conn.Close()
+// Follow starts the main process, once, and returns once it has started or with
+// the reason why not. Copying its output goes on until it ends.
+func (a *Attached) Follow(
+	ctx context.Context, size *workload.TerminalSize, out, stderr io.Writer,
+) error {
+	defer close(a.started)
 
-				if !errors.Is(a.err, errCut) {
-					return
-				}
-			} else if a.g.exited(0) || ctx.Err() != nil {
-				a.err = errors.Join(err)
+	var params guestv1.AttachParams
 
-				return
-			}
+	params.TaskId, params.Tunnel = mainName, *control.TunnelIDs()
+	if size != nil {
+		params.TtySize = new(ttySize(*size))
+	}
 
-			time.Sleep(followDelay)
-		}
-	}()
+	err := a.open(ctx, "attach", params, out, stderr)
+	if err != nil { // Otherwise, the copy of the output sets both.
+		a.err = err
+		close(a.done)
+	}
+
+	return err
+}
+
+// Signal gives a main process that still starts a moment for that.
+func (a *Attached) Signal(sig workload.Signal) error {
+	select {
+	case <-a.started:
+	case <-time.After(answerLimit):
+	}
+
+	return a.task.Signal(sig)
 }
 
 // Remove stops the workload and deletes its folder.

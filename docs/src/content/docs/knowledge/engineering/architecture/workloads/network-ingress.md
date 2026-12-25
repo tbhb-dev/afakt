@@ -32,7 +32,7 @@ An agent has started a web server in its workload, and a person wants to look at
 
 [Workload model](model.md) defines the terms. For traffic in the other direction, see [Network egress](network-egress.md).
 
-![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends openPort to afakt-workload-proxy. The proxy asks afakt-workload whether the published port and its generation are valid, and gets the permission. It sends openPort on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest connection, and the proxy opens one to the server on the supervisor connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
+![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends the request to open it to afakt-workload-proxy. The proxy asks afakt-workload whether the published port and its generation are valid, and gets the permission. It sends the request on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest connection, and the proxy opens one to the server on the supervisor connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
 
 ## Finding ports
 
@@ -48,7 +48,7 @@ The guest agent watches which ports programs listen on, so that `afakt workload 
 - **The BPF programs run while a program makes its call.** They capture the process ID, cgroup, socket cookie, and network namespace cookie alongside the address and port. The kernel uses each cookie number only once during a boot.
 - **An event only starts a comparison** (proposed). In a test, one development server caused more than one event for one socket. A program that takes a port doesn't have to listen on it either. After an event, the guest agent looks at the kernel's list and reports what's there.
 - **The list repairs what an event missed.**
-- **The BPF programs come with [Process identity](process-identity.md).** Until then, the guest agent only compares lists, every 100 milliseconds as in today's code.
+- **The BPF programs come with [Process identity](process-identity.md).** Until then, the guest agent only compares lists, every 100 milliseconds.
 - **The guest's kernel needs `CONFIG_INET_DIAG` for `sock_diag`.** Its [configuration](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/images/kernel/common.config) doesn't have the option yet. Without it, `/proc/net/tcp` is the only list.
 - **Each network namespace in the guest counts,** including those that Docker creates. The guest agent gets them from the list of running containers, or from `/proc/PID/ns/net` of a container's first process.
 - **afakt's own sockets don't appear.** The guest agent leaves out its own, such as those for DNS and for captured connections, and those of system services such as containerd and Docker. It goes by the socket's owner. A list made at boot would miss a service that starts later.
@@ -162,10 +162,10 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 **The worker isn't on this path.** It can restart while a person uses a preview.
 
 - **A tunnel has a format of its own,** `afakt.tunnel.bytes.v1`. Channel 0 goes to the program, and channel 1 comes from it. [VM control API](vm-control-api.md#tunnels) describes the format.
-- **A message on channel 255 ends one direction,** while the other can go on. A client that has sent everything can still wait for the answer. In an early test without this signal, the connection remained open after the client had finished, and took a slot from the next one.
+- **A message on channel 255 ends one direction,** while the other can go on. A client that has sent everything can still wait for the answer. In a test without this signal, the connection remained open after the client had finished, and took a slot from the next one.
 - **`openPort` counts as one of the 16 calls to the guest** until the answer, so for a second at most.
 - **The guest can only answer.** It can't start a connection to a person. A tunnel with an ID that the proxy never sent gets `404`, and counts as a violation of the protocol. The third violation in 10 minutes leads to [quarantine](containment.md). A tunnel that's only late gets `404` too, but it only appears in the log.
-- **A guest that answers slowly, or not at all,** uses up its own places for connections, and no one else's.
+- **A slow guest, or one that doesn't answer,** uses up its own places for connections, and no one else's.
 
 ### Check on the host
 
@@ -251,7 +251,7 @@ By itself, the address opens nothing. For each request, the server verifies the 
 - **The cookie only has a random ID.** The server keeps the session in its database, so it outlasts a server restart.
 - **It belongs to one person and one published port,** tied to one dashboard session.
 - **It lasts up to 12 hours.** It ends earlier if the person signs out of the dashboard or loses access, or if the published port or the share ends.
-- **The server closes open streams at once** in these cases. It doesn't wait until the 30 seconds are over. In tests, closing took a few milliseconds.
+- **The server closes open streams at once** in these cases. It doesn't wait until the 30 seconds are over. In tests, closing took milliseconds.
 - **A script can send an afakt token** in the `Authorization` header. The server removes it before the request goes to the workload.
 - **Previews need a server with authentication.** While that's turned off, the server doesn't open the port for previews (proposed).
 
@@ -355,14 +355,14 @@ The editor runs in a container of its own, named `editor`. afakt adds it on requ
 
 **`--auth none` is safe here.** No other process in the workload can open the socket. Every browser request has already passed afakt's checks, and putting a password in a guest file would expose it to every program in the workload.
 
-**License.** code-server uses the MIT license. Because Microsoft disallows its marketplace and some extensions with it, the editor uses [Open VSX](https://open-vsx.org/) instead. License notices appear in the image's software list.
+**License.** code-server uses the MIT license. Because Microsoft disallows its marketplace and some extensions with it, the editor uses the one at [open-vsx.org](https://open-vsx.org/) instead. License notices appear in the image's software list.
 
 ### Terminals
 
 In the editor, terminals should open in the workload's container, which has the tools. VS Code accepts any program as its terminal. It doesn't need an extension. Machine settings put `/.afakt/bin/afakt-term` in `terminal.integrated.profiles.linux` and select it with `defaultProfile.linux` and `automationProfile.linux` (for tasks and debugging). A test showed they override user and folder settings.
 
 1. `afakt-term` connects to `/.afakt/term.sock`, where the guest agent listens for this editor. It sends the size of the terminal and the working folder.
-2. The guest agent sends `openTerminal` to the host with `editor_id`, `dir`, and `tty_size`. The `editor_id` is the ID that the guest agent made for this start of the editor's container (proposed). The proxy passes that to the server.
+2. The guest agent sends `openTerminal` to the host with `editor_id`, `dir`, and `tty_size`. As the `editor_id`, it uses the ID that it made for this start of the editor's container (proposed). This request goes to the server through the proxy.
 3. The server treats it as an ordinary [`exec`](command-execution.md). The editor has to be running. Whoever started the editor still needs `workloads.editor.start`, and `workloads.exec-busy` during a launch. Audit records log `via: editor`.
 4. The server sends the `exec`, and the guest agent connects its terminal to `afakt-term`.
 5. Once the terminal closes, the guest agent sends `HUP`, and `KILL` after 5 seconds. `container.stop` on the editor's container does that for all its terminals (proposed). Closed tabs would otherwise use up the 16 tasks.
@@ -481,7 +481,7 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 | Record | Written | Without it |
 | --- | --- | --- |
 | Publishing or confirming a port | Before the change | It fails |
-| A published port follows a restart, becomes `disabled`, or gets deleted | Before the change | It happens anyway |
+| A published port follows a restart or becomes `disabled`, or the server deletes it | Before the change | It happens anyway |
 | A share starts | Before the change | It fails |
 | A share ends | At the time | It ends anyway |
 | A preview session starts | Before the server sets the cookie | It fails |
@@ -510,7 +510,7 @@ These numbers are a proposal:
 | Upload in one request | 1 GiB. A setting | `413` |
 | Bandwidth | A limit for each workload that nothing else shares. No number yet | It gets slower |
 
-**They have their own part of the guest connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, a few open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest connection: 144 streams, and a window of 9 MiB for the connection.
+**They have their own part of the guest connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest connection: 144 streams, and a window of 9 MiB for the connection.
 
 **On the supervisor connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a cap, and the bandwidth limit covers the total.
 
@@ -535,7 +535,7 @@ These numbers are a proposal:
 1. Record the quarantine in the workload's record.
 2. Set all published ports of the workload to `disabled`. From here on, no connection opens, even before the supervisor knows.
 3. Close all open streams. WebSockets receive close code 1001 or 1011, and port forwards end as if the program had closed them.
-4. End all preview sessions and disable all shares. The shares stay in the database, but nobody can use them.
+4. End all preview sessions and turn off all shares. The shares stay in the database, but nobody can use them.
 5. Write the audit records. Every step runs without waiting for one.
 
 Viewers get the page with `503`. A page with live reload that tries to connect again gets the same answer, and stops. [Containment](containment.md#quarantine) has the steps on the host.
@@ -563,7 +563,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 
 ## In the first iteration
 
-**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. Guest [calls for ports](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/guest/rpc/ports.go) compare `/proc/net/tcp` every 100 milliseconds and only connect over IPv4. No command opens a port with them yet. The server doesn't open a preview port yet.
+**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. For now, nothing in the guest looks for ports, the host has no call that connects to one, and neither a command nor the server opens any.
 
 The parts come in this order:
 

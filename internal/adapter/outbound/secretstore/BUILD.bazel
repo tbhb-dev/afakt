@@ -12,6 +12,7 @@ go_library(
         "doc.go",
         "keychain_darwin.go",
         "keychain_other.go",
+        "store.go",
     ],
     cgo = True,
     clinkopts = select({
@@ -25,8 +26,12 @@ go_library(
     }),
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretstore",
     visibility = ["//:__subpackages__"],
-    # Every build imports the port, and no rule needs one list for each system.
-    deps = ["//internal/domain/port"],  # keep
+    # Every build imports these, and no rule needs one list for each system.
+    deps = [
+        "//internal/domain/port",
+        "//internal/driver/secret",
+        "//internal/support/safego",
+    ],  # keep
 )
 
 go_test(
@@ -34,12 +39,28 @@ go_test(
     srcs = [
         "keychain_darwin_test.go",
         "keychain_other_test.go",
+        "store_test.go",
     ],
+    # A failure then prints its seed, and no file.
+    args = ["-rapid.nofailfile"],
     embed = [":secretstore"],
+    # keep
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "auto",
+    }),
+    # no-go-lint-macos: the linter can't type-check the calls of the Keychain.
+    # no-sandbox: the Mac's test starts a sandbox of its own, and sandboxes can't
+    # nest.
+    tags = [
+        "no-go-lint-macos",
+        "no-sandbox",
+    ],
     visibility = ["//:__pkg__"],
-    # Only the Mac's test uses the suite. One list for all systems does no harm.
     deps = [
         "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/domain/port",
+        "//internal/driver/secret",
+        "//vendor/pgregory.net/rapid",
     ],  # keep
 )

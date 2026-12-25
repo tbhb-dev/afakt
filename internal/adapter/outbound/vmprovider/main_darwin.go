@@ -6,44 +6,36 @@
 package vmprovider
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 const (
-	// gate holds a command until a line arrives, then becomes it. The shell
-	// gives 127 for a command that isn't found and 126 for one it can't run.
-	gate = `read -r _ && exec "$@"`
+	followDelay = time.Second // Between two tries of a signal or of a record.
 	// disconnectGrace is what a main process has to end after TERM once the
 	// command that waits for it is gone.
 	disconnectGrace = 10 * time.Second
+	// killLimit is how long it then has to end after KILL. A guest may pause for
+	// 30 seconds and go on, so the machine isn't turned off before that.
+	killLimit = 30 * time.Second
 )
 
-// mainProcess is the container's command: command behind the gate, or one that
-// never ends.
-func mainProcess(command []string) []string {
-	if len(command) == 0 {
-		return []string{"sleep", "infinity"}
-	}
-
-	return append([]string{"/bin/sh", "-c", gate, "sh"}, command...)
-}
-
-// attachment is the supervisor's end of the command that started it. The zero
-// value is that of a supervisor that no command waits for.
+// attachment is the supervisor's end of the command that started it.
 type attachment struct {
 	gone   <-chan struct{} // Closes when that command is gone, however it went.
 	remove func()          // Deletes the workload, if the command asked for that.
+	// turnOff ends the machine, after a save if the guest still takes one.
+	turnOff func()
 	// claimed goes to what happens first: the main process starts, or the
 	// command that waits for it is gone.
 	claimed *atomic.Bool
@@ -51,7 +43,7 @@ type attachment struct {
 
 // attach watches life, a pipe that ends when the command does. discard runs if
 // that happens before the main process has started.
-func attach(life io.Reader, discard, remove func()) attachment {
+func attach(life io.Reader, discard, remove, turnOff func()) attachment {
 	gone, claimed := make(chan struct{}), new(atomic.Bool)
 
 	go func() {
@@ -64,103 +56,130 @@ func attach(life io.Reader, discard, remove func()) attachment {
 		close(gone)
 	}()
 
-	return attachment{gone: gone, remove: remove, claimed: claimed}
+	return attachment{gone: gone, remove: remove, turnOff: turnOff, claimed: claimed}
 }
 
-// start reports whether the main process may start.
-func (a attachment) start() bool {
-	return a.claimed == nil || a.claimed.CompareAndSwap(false, true)
+// attachClient watches life for the command that waits for the main process. The
+// bool says at the end whether to delete the workload's folder: always for client's
+// Remove, and otherwise if the main process never started.
+func attachClient(life io.Reader, client Client, stopping *halt) (attachment, *atomic.Bool) {
+	discard := new(atomic.Bool)
+	discard.Store(client.Remove)
+
+	return attach(life, func() {
+		discard.Store(true)
+		stopping.request(true, nil)
+	}, func() {
+		if client.Remove {
+			stopping.request(true, nil)
+		}
+	}, stopping.stop), discard
 }
+
+// start reports whether the main process may start. It says so once.
+func (a attachment) start() bool { return a.claimed.CompareAndSwap(false, true) }
 
 // abandon waits for the command to go. A main process that still runs then gets
-// TERM, and KILL after grace. ended closes when the process has ended.
-func (a attachment) abandon(session rpc.Session, ended <-chan struct{}, grace time.Duration) {
+// first (HUP for a terminal, TERM otherwise), and KILL after disconnectGrace. If
+// it outlives that by killLimit, its machine goes too. ended closes when the
+// process has ended.
+func (a attachment) abandon(first workload.Signal, send sendFunc, ended <-chan struct{}) {
 	<-a.gone
 
 	defer a.remove()
 
-	var req rpc.Request
-
-	for _, req.Signal = range []workload.Signal{workload.Terminate, workload.Kill} {
-		conn, err := session.Call("Signal", req, time.Second)
-		if err == nil {
-			_, _ = rpc.Read(conn) // The wait below says whether it worked.
-			_ = conn.Close()
-		}
-
-		select {
-		case <-ended:
-			return
-		case <-time.After(grace):
-		}
-	}
-}
-
-// release ends the command's input, and opens the gate unless the command that
-// waits is gone. A gate that only sees the end never starts its command.
-func release(job net.Conn, attached attachment) error {
-	if attached.start() {
-		err := rpc.Send(job, rpc.Frame{Offset: 0, Kind: "stdin", Data: []byte("\n")})
-		if err != nil {
-			return errors.Join(err)
-		}
+	if insist(send, ended, first, disconnectGrace) ||
+		insist(send, ended, workload.Kill, killLimit) {
+		return
 	}
 
-	return errors.Join(rpc.Send(job, rpc.Frame{Offset: 0, Kind: "eof", Data: nil}))
+	slog.Error("main process outlived its run command: turning the virtual machine off")
+	a.turnOff()
 }
 
-// follow drains the main process's events until it ends, and returns its status.
-// A call has a time limit, so it replays from where the last one ended. A status
-// that isn't a number fails the guest: its session ends, which makes the
-// supervisor stop it.
-func follow(session rpc.Session, req rpc.Request, job net.Conn) (int, bool) {
-	for {
-		status, ended := awaitExit(job, &req.Offset)
-		_ = job.Close()
+// sendFunc sends the main process a signal, and reports whether the guest took it
+// before the deadline.
+type sendFunc func(signal workload.Signal, deadline time.Time) bool
 
-		if ended {
-			code, err := strconv.Atoi(status)
-			if err != nil {
-				slog.Error("guest failed: its exit status isn't a number")
-				_ = session.Close()
-			}
+// insist sends a signal until the guest takes it. It reports whether the process
+// ends within limit, and a guest that doesn't answer can't delay that.
+func insist(
+	send sendFunc, ended <-chan struct{}, signal workload.Signal, limit time.Duration,
+) bool {
+	deadline := time.Now().Add(limit)
 
-			return code, err == nil
-		}
-
-		for job = nil; job == nil; {
+	go func() {
+		for time.Now().Before(deadline) && !send(signal, deadline) {
 			select {
-			case <-session.CloseChan():
-				return 0, false
+			case <-ended:
+				return
 			case <-time.After(followDelay):
 			}
-
-			job, _ = session.Call("RunContainer", req, time.Hour)
 		}
+	}()
+
+	select {
+	case <-ended:
+		return true
+	case <-time.After(limit):
+		return false
 	}
 }
 
-func awaitExit(job net.Conn, next *uint64) (string, bool) {
-	for {
-		frame, err := rpc.Read(job)
-		if err != nil || frame.Kind == doneFrame || frame.Kind == "error" {
-			return "", false
-		}
+// sender sends signals to the main process in guest. One that still starts gets
+// its signal after that.
+func sender(guest session) sendFunc {
+	return func(signal workload.Signal, deadline time.Time) bool {
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
+		defer cancel()
 
-		if frame.Kind == "exit" {
-			return string(frame.Data), true
-		}
+		var params guestv1.SignalParams
 
-		*next = frame.Offset + 1
+		params.Container, params.Signal = new(mainName), guestv1.SignalName(signal)
+		_, err := guest.Signal(ctx, params)
+
+		return err == nil
+	}
+}
+
+// mainExit passes on how the main process ended.
+type mainExit struct {
+	ended chan struct{} // Closes when it has.
+	code  chan int
+}
+
+func newMainExit() mainExit {
+	return mainExit{ended: make(chan struct{}), code: make(chan int, 1)}
+}
+
+// report takes the exit code, once, and never waits.
+func (m mainExit) report(code int) {
+	m.code <- code
+	close(m.ended)
+}
+
+// keep records the exit code in dir. over closes when no report can come anymore,
+// and one that has come by then still counts.
+func (m mainExit) keep(over <-chan struct{}, dir string) {
+	select {
+	case <-m.ended:
+	case <-over:
+	}
+
+	select {
+	case code := <-m.code:
+		keepExit(over, dir, code)
+	default:
 	}
 }
 
 // keepExit records the main process's status in dir. If that fails, such as on a
-// full disk, it tries again until it works or the machine has ended.
-func keepExit(ended <-chan struct{}, dir string, status int) {
-	for logged := false; ; logged = true {
+// full disk, it tries again until it works, and a last time once over has closed.
+func keepExit(over <-chan struct{}, dir string, status int) {
+	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
+	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
-		if err == nil {
+		if err == nil || last {
 			return
 		}
 
@@ -169,8 +188,8 @@ func keepExit(ended <-chan struct{}, dir string, status int) {
 		}
 
 		select {
-		case <-ended:
-			return
+		case <-over:
+			last = true
 		case <-time.After(followDelay):
 		}
 	}

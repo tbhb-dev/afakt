@@ -34,24 +34,26 @@ disk() {
 	[ -b "$found" ] || return 1
 	echo "$found"
 }
+scratch_blank=
 set -f
 for option in $cmdline; do
 	case "$option" in
 	afakt.base=*) base_size=${option#*=} ;;
 	afakt.scratch=*) scratch_size=${option#*=} ;;
+	afakt.scratch.blank=*) scratch_blank=${option#*=} ;;
 	afakt.work=*) work_size=${option#*=} ;;
 	esac
 done
 set +f
-sleep 0.2
 base=$(disk base "$base_size" 1)
 scratch=$(disk scratch "$scratch_size" 0)
 work=$(disk work "$work_size" 0)
 mount -t erofs -o ro "$base" /base
 mount -t ext4 "$work" /new
 umount /new
-# Fail closed on reused scratch, including data beyond the superblock.
-/guest blank "$scratch"
+# Never format a disk with data, wherever on the disk that is. The host can see
+# at once that a file has none, and says so. Otherwise, read the whole disk.
+[ "$scratch_blank" = 1 ] || /guest blank "$scratch"
 LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q "$scratch"
 mount -t ext4 "$scratch" /scratch
 mkdir /scratch/up /scratch/work /scratch/state /scratch/tmp
@@ -67,5 +69,12 @@ cp /guest /new/sbin/afakt-guest-init
 mkdir -p /new/usr/lib/afakt/container/bin
 cp /launch /new/usr/lib/afakt/container/bin/afakt-launch
 cp /usr/bin/catatonit /new/usr/lib/afakt/container/bin/catatonit
+# The host adds the certificates of this boot. The key stays in memory: the rest of
+# /run is on the scratch disk.
+if [ -e /guestconn ]; then
+	mkdir -p /new/run/afakt
+	mount -t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec tmpfs /new/run/afakt
+	cp -a /guestconn /new/run/afakt/
+fi
 for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
 exec switch_root /new /sbin/afakt-guest-init

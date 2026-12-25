@@ -1,0 +1,79 @@
+---
+type: Rules
+title: TypeScript observability
+description: Bounded metrics, safe diagnostics, and version reporting for TypeScript Workers and browser code.
+x-afakt-id: 01mamfr74gegg9jq7b576ajp9j
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to any TypeScript or web project in this repository. It covers Workers and browser code. The language-neutral [observability standard](../observability.yaml) sets the signal policy, such as where logs go, how the OpenTelemetry Protocol (OTLP) exports them, and which label values a metric may take. This file adds the TypeScript practice. A TypeScript project that adds an OpenTelemetry SDK follows the observability standard for export and naming, and amends this file in the same pull request. Browser diagnostics follow `web-026` in the [web standard](../web.yaml).
+x-afakt-rules:
+  typescript-observability-001:
+    level: must
+    rule: Write each Worker metric as an Analytics Engine data point through an optional binding declared in `Env`, and skip the write when the binding is absent.
+    reason: A Worker without a metrics dataset still serves, and tests run without one. [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/)
+    verification:
+      - method: inspection
+        shows: The `Env` interface declares the Analytics Engine binding as optional, and the function that records a metric writes a data point only if the binding is there.
+  typescript-observability-002:
+    level: must
+    rule: Declare the allowed values of each metric dimension as a constant `as const` tuple or a string literal union, and write only those values.
+    reason: A request can't create a new series, and the compiler rejects a value outside the set. See `observability-008`.
+    verification:
+      - method: inspection
+        shows: Each metric dimension has a union of string literals as its type, or one that comes from an `as const` tuple, and no cast turns another string into it.
+  typescript-observability-003:
+    level: must
+    rule: Keep identifiers, such as a repository, a pull request, a token, or a digest, out of metric dimensions.
+    reason: Unbounded identifiers grow the series count without limit. See `observability-009`.
+    verification:
+      - method: inspection
+        shows: No metric dimension takes its value from a repository, a pull request, a token, a digest, or anything else that can have a new value for each request.
+  typescript-observability-004:
+    level: must
+    rule: Catch a failure to record a metric inside the recording function and let the request finish with its normal response.
+    reason: Telemetry can't fail or change the work it describes. See `observability-005`.
+    verification:
+      - method: inspection
+        shows: The function that records a metric catches its own failures, and a unit test whose fake binding throws gets the normal response.
+  typescript-observability-005:
+    level: must
+    rule: Leave test and deploy-probe traffic out of production metrics.
+    reason: Checks don't inflate the counts that operators read.
+    verification:
+      - method: inspection
+        shows: A test or deploy probe has a mark that the code reads before it records anything, and a unit test that sends this mark doesn't find a data point.
+  typescript-observability-006:
+    level: must
+    rule: "Serve a scrape endpoint only behind its own bearer token, answer 404 when its configuration is unset, and send it with `Cache-Control: no-store`."
+    reason: Only the scraper reads metrics. A Worker without metrics doesn't reveal the endpoint, and caches don't serve a stale sample.
+    verification:
+      - method: inspection
+        shows: "Unit tests of the scrape endpoint get 404 without its configuration, a refusal without its own bearer token, and `Cache-Control: no-store` on each response."
+  typescript-observability-007:
+    level: must
+    rule: Name each exposed counter `<prefix>_<quantity>_total` and each gauge `<prefix>_<quantity>` in lowercase `snake_case`, with a `# TYPE` line before its samples.
+    reason: Scrapers and queries read the same names and types for every Worker. [Prometheus naming](https://prometheus.io/docs/practices/naming/)
+    verification:
+      - method: inspection
+        shows: In the output of a scrape, each counter has the form `<prefix>_<quantity>_total`, each gauge has the form `<prefix>_<quantity>`, all in lowercase `snake_case`, and a `# TYPE` line comes before the samples of each.
+  typescript-observability-008:
+    level: must
+    rule: Write a Worker diagnostic with `console.warn` or `console.error` as a fixed message, without request data, headers, tokens, or exception text.
+    reason: Workers logs can't leak a secret, and a sender can't forge a log line. See `observability-010`.
+    verification:
+      - method: inspection
+        shows: Each diagnostic in Worker code is a `console.warn` or `console.error` with one constant string as its only argument.
+  typescript-observability-009:
+    level: should
+    rule: Document each metric's name, dimensions, and an example query in the project README.
+    reason: An operator can find and read a metric without opening the source.
+    verification:
+      - method: inspection
+        shows: The project's `README.md` has an entry for each metric with its name, its dimensions, and a query that returns data from the metrics backend.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - service.yaml
+    - ../web.yaml
+    - ../observability.yaml
+    - ../go/observability.yaml

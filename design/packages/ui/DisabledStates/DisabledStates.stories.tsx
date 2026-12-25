@@ -28,7 +28,7 @@ function Gate({
         : 'Merge available.')
   const record = { ...run, state: reason }
   return (
-    <Screen counts={{ 'Active alarms': 1 }} title="Merge flight controls">
+    <Screen counts={{ now: 0, today: 1 }} title="Merge flight controls">
       <div className="pairing">
         {['Session', 'Factory record'].map((label, i) => (
           <section className="cell" key={label}>

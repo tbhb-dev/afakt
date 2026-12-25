@@ -18,9 +18,6 @@
 }
 .linked-record[data-status=Unknown] { --lamp: var(--afakt-color-state-unknown-fg); }
 .linked-record[data-status=Routine] { --lamp: var(--afakt-color-state-routine-fg); }
-.linked-record[data-status="P1 High"] { --lamp: var(--afakt-color-alarm-high-fg); }
-.linked-record[data-status="P2 Medium"] { --lamp: var(--afakt-color-alarm-medium-fg); }
-.linked-record[data-status="P3 Low"] { --lamp: var(--afakt-color-alarm-low-fg); }
 .linked-record[data-status=Decision] { --lamp: var(--afakt-color-state-decision-fg); }
 .linked-record[data-status=Watch] { --lamp: var(--afakt-color-state-watch-fg); }
 .linked-record[data-status=No-go] { --lamp: var(--afakt-color-fg-default); }

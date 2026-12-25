@@ -1,71 +1,75 @@
 ---
 type: Fault
-title: A main process's output stream ends early
-description: A stream closes before the main process has sent its exit event.
+title: A main process's output stream breaks
+description: The one stream with the output of a main process closes before the exit code has arrived.
 x-afakt-id: 01mahxmpxbfrhvmbef3av5z7cg
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T06:45:00Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
-x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-response: retry
-x-afakt-fault-severity: 1
+x-afakt-fault-leads-to: work-lost
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 3
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 2
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestFollowRedials"
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestTaskFails"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/run_test.go#TestReplayOffset"
+  - test: "internal/adapter/supervisor/guesttest/attach_test.go#TestMainExit"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestFollow"
+  - test: "internal/adapter/supervisor/guesttest/attach_test.go#TestAttach"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
-  - file: internal/adapter/outbound/vmprovider/main_darwin.go
-    names: [follow, awaitExit]
-  - file: internal/adapter/outbound/vmprovider/output.go
-    names: [readOutput]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [open, end]
+  - file: internal/adapter/supervisor/attach.go
+    names: [Attach]
 ---
 
-# A main process's output stream ends early
+# A main process's output stream breaks
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | Retry | 1 | 2 | 2 | Reproduced | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Stand in |
 
-A stream of main process output can close while the workload still runs.
+`run` gets the output of its main process through one stream, from the start of the process to its exit code. That stream can close before its end, while the workload still runs.
 
 ## Effect
 
-Output is delayed until replay resumes. Severity is 1 while the next stream works. Loss of the workload itself has [a separate outcome](workload-ends-during-command.md).
+The rest of the output is gone, and `run` returns 125 without the exit code. The supervisor sees that `run` has ended, and [stops the main process](run-client-disconnects.md). Severity is 3 because someone has to run the command again.
 
 ## Cause
 
-A stream expires after one hour, or a connection ends during a frame. Probability is 2, a guess for an unexpected break. Stand-in tests end a stream after an output frame and check the next requested offset and the final status. The code sets a one-hour deadline.
+- **The guest can't store some of the output,** for example because [its disk is full](system-disk-full.md). It then ends the stream without an exit code.
+- **The guest pauses for more than a minute** right after it has started the process, and before it has opened the stream.
+- **The workload ends.** That's [a fault of its own](workload-ends-during-command.md).
+
+A stream has no time limit, and a slow reader doesn't break it. Probability is 2, a guess. Stand-in tests end a stream without an exit code.
 
 ## Prevention
 
-Each event has an offset. The guest keeps the event log and the client advances its offset after copying an event.
+The process starts only when `run` is there to read the output, so its beginning always arrives.
 
 ## Detection
 
-The client recognizes a read failure as an early end. A person normally sees only a delay.
+`run` returns 125. If the guest gave up the output, the error says `the workload lost the command's exit status, and maybe some of its output: its system disk may be full, and the command may still be running`. If the stream ended for another reason, such as a lost guest connection, it says `the connection to the guest was lost, and the command may still be running`.
 
 ## Handling
 
 ### What afakt does
 
-The client waits one second and calls the guest again from its next offset. The supervisor also resumes its own follower. If opening a new stream fails, the client tries again every second for as long as the supervisor runs. The supervisor keeps trying while the session is open.
+`run` waits up to 1 second for the reason, in case the workload has ended. It doesn't connect again, because the guest doesn't keep output that it has sent. The supervisor still records the exit code of the process if it learns it, and `list` shows that.
 
 ### What to do
 
-Wait for output to continue. While `run` waits, `list` shows whether the workload still runs. If `run` returns an error, check the state of the workload before repeating the command.
+Check the state of the workload with `list` before you repeat the command.
 
 ### Not built yet
 
-The plan has bounded logs and reports when the guest discards output before a client can read it.
+The plan has logs on the host. A client could then continue where its stream broke.

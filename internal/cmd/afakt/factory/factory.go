@@ -8,33 +8,23 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
-
-// Runner starts a configured service.
-type Runner func(context.Context, *slog.Logger, config.Config) error
 
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
 	// Create runs command as the main process. An empty one never ends.
-	Create(ctx context.Context, image string, command []string) (string, error)
-	// Run is Create, then waits for the main process. remove deletes the
-	// workload afterwards.
-	Run(
-		ctx context.Context,
-		image string,
-		command []string,
-		remove bool,
-		stdout, stderr io.Writer,
-	) (int, error)
+	Create(ctx context.Context, opts workload.LocalOptions, command []string) (string, error)
+	// Run is Create, then waits for the main process. A nil stdin gives it an empty input.
+	Run(ctx context.Context, opts workload.LocalRun, stdin io.Reader,
+		stdout, stderr io.Writer) (int, error)
 	Exec(
 		ctx context.Context,
 		workloadID string,
@@ -53,69 +43,62 @@ type LocalWorkloads interface {
 	View(ctx context.Context, workloadID string) (workload.LocalView, error)
 }
 
-// Factory holds dependencies for one invocation.
-type Factory struct {
-	Stdout, Stderr       io.Writer
-	LookupEnv            func(string) (string, bool)
-	Version              string
-	ServerRun, WorkerRun Runner
-	LocalWorkloads       LocalWorkloads
+// Secret is the server's record of a secret, without its value.
+type Secret = serverv1.Secret
+
+// LLMProfile is the server's record of an LLM profile.
+type LLMProfile = serverv1.LLMProfile
+
+// ServerSecrets manages the secrets of the running server.
+type ServerSecrets interface {
+	Secrets(ctx context.Context) ([]Secret, error)
+	// PrepareSecret stores nothing. It returns the path of the vendor's program for
+	// the sign-in, or "".
+	PrepareSecret(ctx context.Context, name, kind string, skipTool bool) (string, error)
+	CreateSecret(
+		ctx context.Context, name, kind string, value []byte, skipCheck bool,
+	) (Secret, error)
 }
 
-// ServerPort is the default for server startup.
-const ServerPort = 8080
+// ServerLLMProfiles manages the LLM profiles of the running server.
+type ServerLLMProfiles interface {
+	LLMProfiles(ctx context.Context) ([]LLMProfile, error)
+	CreateLLMProfile(ctx context.Context, provider, name, secretID string) (LLMProfile, error)
+	// ViewLLMProfile loads the profile's secret, so it can wait for a person.
+	ViewLLMProfile(ctx context.Context, ref string) (LLMProfile, error)
+}
 
-// WorkerPort is the default for worker startup.
-const WorkerPort = 8081
+// Server is the afakt server that runs on this computer. A command that got no answer
+// to a request must not repeat it, because the server may have saved it.
+type Server interface {
+	ServerSecrets
+	ServerLLMProfiles
+	// Watch returns a context that ends when the server stops. It's for the time in
+	// which a command waits for a person or a tool. Cancel it before the next request
+	// that saves something.
+	Watch(ctx context.Context) (context.Context, context.CancelFunc)
+}
 
-// Start builds a fresh set of service flags for a start command or its bare alias.
-func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Command {
-	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "start", "Start the afakt "+service
-	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	flags := cmd.Flags()
-	flags.String("port", "", "Service port (0 chooses a free port)")
-	flags.Bool("no-user-config", false, "Skip system and user config")
+// Prompter asks a person at the terminal. From the first question until the end of the
+// program, the terminal shows no input, and Ctrl+C after a question ends the command's
+// context.
+type Prompter interface {
+	// Secret returns hidden input. The caller has to clear it. After Ctrl+C or Ctrl+D, the
+	// error is a [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it
+	// has the code secret-too-large.
+	Secret(ctx context.Context, prompt string) ([]byte, error)
+}
 
-	changed := make(map[string]string)
+// Factory holds dependencies for one invocation.
+type Factory struct {
+	service.Streams
 
-	names := []string{"temporal-address", "temporal-namespace", "postgres-url", "nats-url"}
-	// Only the server takes a lock on the database.
-	if service == "server" {
-		names = append(names, "postgres-direct-url")
-	}
-
-	for _, name := range names {
-		env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
-		usage := "--" + name + " (" + env + ")"
-
-		if service == "worker" {
-			usage += ", ignored by the worker"
-		}
-
-		flags.Func(name, usage, func(value string) error {
-			changed[name] = value
-
-			return config.CheckAddressFlag(name, value)
-		})
-	}
-
-	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		for _, name := range []string{"port", "no-user-config"} {
-			if flags.Changed(name) {
-				changed[name] = flags.Lookup(name).Value.String()
-			}
-		}
-
-		cfg, err := config.LoadFlags(changed, deps.LookupEnv, port, deps.Stderr)
-		if err != nil {
-			return cmd.FlagErrorFunc()(cmd, err)
-		}
-
-		return run(cmd.Context(), slog.New(slog.NewJSONHandler(deps.Stderr, nil)), cfg)
-	}
-
-	return cmd
+	Version        string
+	StartServer    service.Handler
+	WorkerRun      service.Runner
+	LocalWorkloads LocalWorkloads
+	Server         Server
+	Prompter       Prompter // It's nil if the command may ask no questions.
 }
 
 var errLocal = errors.New("--local is required; server workloads are not available yet")

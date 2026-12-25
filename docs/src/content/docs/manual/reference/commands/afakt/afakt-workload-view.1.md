@@ -7,7 +7,7 @@ sidebar:
 description: Show one workload on this Mac in detail.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -32,7 +32,7 @@ afakt workload view --local [--show-command] [--json | --plain | --format FORMAT
 
 ## Description
 
-Shows what this Mac knows about one workload, without asking the virtual machine. It changes nothing, starts and stops nothing, and doesn't wait for a workload to boot.
+Shows what this Mac knows about one workload, without asking the virtual machine. It doesn't change, start, or stop the workload, and doesn't wait for a workload to boot.
 
 It shows these fields:
 
@@ -46,7 +46,7 @@ It shows these fields:
 : What the state means. A `lost` workload can't run commands, and only [`delete`](afakt-workload-delete.1.md) works on it. `view` and `list` still show it.
 
 `Exit status`
-: The exit status of the main process of an `exited` or `lost` workload, or `unknown` if `afakt` couldn't save or read it. For other workloads, `view` leaves this line out.
+: The exit status of the main process of an `exited` workload. It's `unknown` for a `lost` one, or if `view` can't read it. For other workloads, `view` leaves this line out.
 
 `Created`
 : The time of the workload's creation, in UTC, and how long ago that was.
@@ -55,21 +55,25 @@ It shows these fields:
 : The container image reference that `create` recorded, with its digest. For `--image`, this is the normalized reference such as `docker.io/library/debian:stable@sha256:...`.
 
 `VM image`
-: The image of the virtual machine, with its digest. It's `unknown` for a workload whose images you prepared yourself.
+: The image of the virtual machine, with its digest. It's `unknown` while the download isn't complete, and for a workload whose images you prepared yourself.
 
 `Command`
 : `none` when you gave `create` no command. Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
 
 `Disks`
-: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. Each shows the space that it really uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
+: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. A `lost` workload has no `base` anymore. Each shows the space that it uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
 
 `Folder`
 : The folder with the workload's files.
 
 `Damaged`
-: A record that `view` couldn't read, with the reason. There's one line for each. `view` still shows every other field, and a field that the record would give is `unknown`.
+: A record that `view` couldn't read, with the reason. There's one line for each. `view` still shows every other field. A field that the record would give is `unknown`. `Exit status` and the disks can be missing then, and `Image` can lack its digest.
 
 Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
+
+### LLM profile
+
+`LLM profile` shows the profile the workload selected at launch, such as `claude-code:primary`. The name remains visible if you stop the server or delete the profile. The field shows `none` when the workload selected no profile and `unknown` when `view` can't read the boot record.
 
 ## Arguments
 
@@ -95,7 +99,7 @@ Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workload`. It uses the same names as [`list`](afakt-workload-list.1.md) for `id`, `state`, `exit_code`, `image`, and `created_at`, and adds these:
+One object with `schema_version`, which is `v1`, and `workload`. It uses the same names as [`list`](afakt-workload-list.1.md) for `id`, `state`, `exit_code`, `image`, `created_at`, and `llm_profile`. The object omits `llm_profile` if the workload started without one or its boot record is unreadable. `view` also adds these fields:
 
 `image_digest`
 : The digest of the container image.
@@ -118,12 +122,12 @@ One object with `schema_version`, which is `v1`, and `workload`. It uses the sam
 `damaged`
 : A list of records that `view` couldn't read, each with `record` and `reason`.
 
-The JSON leaves out each field that `view` doesn't know. `view` also reports a failure to view the workload as JSON, on standard error.
+The JSON leaves out each field that `view` doesn't know. `view` also reports a failure to view the workload as JSON, on standard error. A usage error is plain text.
 
 ## Exit status
 
 `0`
-: `view` showed the workload, even when some of its records are damaged.
+: `view` showed the workload, even with damaged records.
 
 `1`
 : There's no workload with that ID, `view` couldn't show it, or an option was wrong.

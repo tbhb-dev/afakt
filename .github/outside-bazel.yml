@@ -31,6 +31,7 @@ ci.yml:
   Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
   Report coverage: Writes the job summary and checks nothing.
   Choose the file checks: Chooses what the next steps check.
+  Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
   Check the pull request's size: "part 2 of #894"
   Check vendored Go sources and BUILD files: "part 2 of #894"
   Check Go BUILD files: "part 2 of #894"
@@ -38,12 +39,12 @@ ci.yml:
   Vet the systems that this runner isn't: "part 2 of #894"
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
-  Select the pinned Xcode before Bazel starts: Prepares the machine.
   Check workload supervisor cache keys: Reads Bazel action keys and environment, then builds with a second server.
-  Test the provider and the keychain with cgo: Runs bazel test, then fails on a skipped or missing test.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.
   Boot the kernel: Runs bazel test through with-btf-tools.sh, which fetches the BTF tools.
+  Build the amd64 VM image: Runs bazel build through with-btf-tools.sh, which fetches the BTF tools.
+  Build the Arm VM image: Runs bazel build through with-btf-tools.sh, which fetches the BTF tools.
   Cancel the older runs whose group is gone: Frees runners and checks nothing.
 docs-latest.yml:
   Build the docs: Deploying; copies the site out of Bazel.
@@ -52,7 +53,6 @@ docs-latest.yml:
 mac-cache.yml:
   Check the age of the last build: Chooses whether to build.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
-  Select the Xcode that .bazelrc pins: Prepares the machine.
   Build the Go packages and tests: Fills the remote cache and checks nothing.
 previews-build.yml:
   Decide whether the change reaches ${{ matrix.site }}: Chooses what to deploy.
@@ -76,12 +76,14 @@ previews-deploy.yml:
   Record the deployment on the pull request: Deploying.
   Record a failed deployment: Deploying.
   Refresh the preview comment: Deploying; writes the comment on the pull request.
+prune-images.yml:
+  List the old images and their signatures: Publishing; lists what pruning would delete.
 prune.yml:
   Delete old development releases: Publishing; prunes what was published.
 release.yml:
+  Record when the run began: Records a time for the last job and checks nothing.
   Choose the release version: Publishing.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
-  Select the CI Xcode toolchain: Prepares the machine.
   Build release binaries: Publishing; copies the server image out for the job that pushes it.
   Sign, notarize and check: Publishing; uses release credentials to sign and obtain notarization from Apple.
   Sign and verify locally before publishing: Signing.
@@ -89,9 +91,11 @@ release.yml:
   Publish command bundles and server: Publishing.
   Publish and verify the signed platform bundles: Publishing and signing.
   Push the signed tag after all uploads: Publishing.
+  Wait until 20 minutes after the run began: Spaces the releases and checks nothing.
 renovate-approval.yml:
   Evaluate eligible PRs: Reads and writes GitHub with the App's token.
 renovate.yml:
+  Select the newest verified VM images: Chooses what Renovate may propose, from the registry's newest builds.
   Prepare cache directory: Prepares the machine.
   Check Renovate log: Fails the run when Renovate logged a failure; reads this run's log.
   Remove Renovate log: Cleans up the machine.
@@ -101,7 +105,6 @@ storybook-latest.yml:
   Deploy and check the address: Deploying.
 vz.yml:
   Build vm-base, the workspace disk and the workload image: Prepares the boot's inputs and signs them with a test key.
-  Boot vm-base and run the workload smoke test: Boots on the Mac's hypervisor, outside Bazel's sandbox.
+  Boot vm-base and run the limits test: Boots on the Mac's hypervisor, outside Bazel's sandbox.
   Run the workload supervisor tests: Boots on the Mac's hypervisor, outside Bazel's sandbox.
   Boot vm-base through the Mac VM driver alone: Boots on the Mac's hypervisor, outside Bazel's sandbox.
-  Record the boot time: Writes the job summary and checks nothing.

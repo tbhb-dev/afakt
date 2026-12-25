@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Guard the comparison base for each CI event and the boot test's signed image."""
+"""Guard the base for each CI event, the scan of new commits, and the signed image."""
 
 import re
 from pathlib import Path
@@ -31,7 +31,6 @@ SIGNING_LINES = {
     '.github/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"',
     "if [[ -z $DIGEST ]]; then exit 0; fi",
     '.github/release/sign-image.sh "$repo" "$DIGEST" "$version"',
-    'python3 .github/release/prune_bases.py "$IMAGE"',
     "if [[ -f $RUNNER_TEMP/vm-base/version ]]; then",
     'read -r version < "$RUNNER_TEMP/vm-base/version"',
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
@@ -52,9 +51,9 @@ SIGNING_LINES = {
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
-    "prune.py",  # prune_bases.py imports it.
-    "prune_bases.py",
+    "latest-build.sh",  # sign-image.sh runs it.
     "push-built.sh",
+    "push-tag.sh",
     "sign-image.sh",
     "version.sh",
 }
@@ -71,8 +70,6 @@ KNOWN_BUILDERS = {
         "bazel",
         "bazel-contrib/setup-bazel",
         "hang-watchdog.ps1",
-        "macos-cgo-test.sh",
-        "xcodebuild",
     },
     "release.yml:publish": {"go install"},
     # Compiles a pinned OpenSSL to check the module signatures.
@@ -182,6 +179,21 @@ def test_ci_base(job: str) -> None:
     assert not [step for step in steps if "BASE_SHA" in step.get("env", {})]
 
 
+def test_new_commits_are_scanned() -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    steps = [
+        step
+        for step in workflow["jobs"]["files"]["steps"]
+        if "//:gitleaks_history_test" in step.get("run", "")
+    ]
+    assert len(steps) == 1
+    assert "if" not in steps[0]
+    assert "continue-on-error" not in steps[0]
+    options = steps[0]["run"].split()
+    assert '--test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA"' in options
+    assert "--test_output=all" in options
+
+
 def test_affected_targets_base() -> None:
     action = yaml.safe_load(
         Path(".github/actions/affected-targets/action.yml").read_text()
@@ -223,7 +235,7 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "with-btf-tools.sh arm64 build //images/vm-base:arm64\n",
+            "with-btf-tools.sh arm64 build //images/vm-base:arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )
@@ -246,6 +258,20 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert ".github/release/sign-image.sh" in runs
         assert "latest" not in runs
+
+
+def test_pruning_images_only_lists_them() -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/prune-images.yml").read_text())
+    assert workflow[True] == {"schedule": [{"cron": "27 * * * *"}]}
+    assert workflow["permissions"] == {}
+    (job,) = workflow["jobs"].values()
+    assert job["if"] == "github.repository == 'tbhb-dev/afakt'"
+    assert job["concurrency"] == "prune-images"
+    # A deleted signature can't be made again, so deleting waits for the operator's yes.
+    assert job["permissions"] == {"contents": "read", "packages": "read"}
+    run = job["steps"][-1]["run"]
+    assert run.endswith("\npython3 .github/release/prune_bases.py --dry-run\n")
+    assert run.count("prune_bases.py") == 1
 
 
 def check_agent_image(name: str, text: str) -> None:

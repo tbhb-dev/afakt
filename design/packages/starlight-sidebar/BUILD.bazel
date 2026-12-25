@@ -31,6 +31,7 @@ js_test(
     data = [
         "index.mjs",
         ":node_modules/@afakt/starlight-links",
+        ":node_modules/@afakt/starlight-theme",
         ":node_modules/yaml",
     ],
     entry_point = "index.test.mjs",

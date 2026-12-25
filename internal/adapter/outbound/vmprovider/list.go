@@ -97,12 +97,22 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 
 	item.Image, _, _ = strings.Cut(record.Spec.ImageRef, "@")
 	item.CreatedAt = info.ModTime().UTC().Truncate(time.Second)
+	item.LLMProfile = savedProfile(record)
 
 	return item, nil
 }
 
-// state returns lost for a workload without its supervisor, even when its main
-// process had ended before. Without a status, nobody knows it then.
+func savedProfile(record boot) string {
+	if record.Model == nil {
+		return ""
+	}
+
+	return record.Model.Profile
+}
+
+// state puts a saved exit status before a missing supervisor, so a workload stays
+// exited after both have ended. It reads the status last, because the supervisor
+// can save it and end in between.
 func (p Provider) state(workloadID string) (workload.LocalState, *int, error) {
 	lost, err := p.Lost(workloadID)
 	if err != nil {
@@ -112,12 +122,10 @@ func (p Provider) state(workloadID string) (workload.LocalState, *int, error) {
 	status, ended, err := p.Exited(workloadID)
 
 	switch {
-	case lost && ended:
-		return workload.LocalLost, &status, nil
-	case lost:
-		return workload.LocalLost, nil, nil
 	case ended:
 		return workload.LocalExited, &status, nil
+	case lost:
+		return workload.LocalLost, nil, nil
 	}
 
 	return workload.LocalRunning, nil, err

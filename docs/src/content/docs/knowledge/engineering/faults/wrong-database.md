@@ -19,11 +19,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [Dirty, ErrTooNew]
+    names: [Migrate, Compare, Dirty, ErrTooNew]
   - file: internal/adapter/outbound/store/postgres/store.go
-    names: [compare, recordedVersion, migrateDatabase]
-  - file: internal/adapter/outbound/store/postgres/migrate.go
-    names: [migrate, apply]
+    names: [checkVersion, migrateDatabase]
 ---
 
 # The server gets another program's database
@@ -55,7 +53,7 @@ None. The server's manual page doesn't say that afakt needs a database of its ow
 
 ## Detection
 
-If the server stops, its error blames afakt's own database, such as `Dirty database version 4` or `the database is newer than this afakt`. With other columns, it says only `cannot open PostgreSQL database`, which comes from reading the code. If the server starts, it doesn't show an error.
+If the server stops, its error blames afakt's own database, such as `Dirty database version` with a number, or `the database is newer than this afakt`. With other columns, it says only `cannot open PostgreSQL database`, which comes from reading the code. If the server starts, it doesn't show an error.
 
 ## Handling
 

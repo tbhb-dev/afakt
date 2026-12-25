@@ -52,7 +52,8 @@ type Log struct {
 	changed        *sync.Cond
 	current, older segment
 	readers        map[*Reader]struct{} // nil once the log is removed
-	closed         bool
+	waiting        int                  // writes that wait for a reader
+	end            error                // what follows the output of a closed log
 }
 
 // Create makes the log of the command called name in dir, a folder that exists.
@@ -88,7 +89,8 @@ func Create(dir, name string) (*Log, error) {
 		current: segment{files[0], 0, 0, 0},
 		older:   segment{files[1], 0, 0, 0},
 		readers: map[*Reader]struct{}{},
-		closed:  false,
+		waiting: 0,
+		end:     nil,
 	}
 	log.changed = sync.NewCond(&log.mu)
 
@@ -102,12 +104,25 @@ func (l *Log) Writer(stream Stream) io.Writer {
 }
 
 // Close ends the output. Readers still get what's left, and then io.EOF.
-func (l *Log) Close() {
+func (l *Log) Close() { l.finish(io.EOF) }
+
+// Fail ends the output because some of it is lost. Readers still get what's
+// left, and then err, or io.ErrUnexpectedEOF for io.EOF, which only Close gives.
+// It has no effect on a log that has ended already.
+func (l *Log) Fail(err error) {
+	if err == io.EOF { //nolint:errorlint // A wrapped one stays as it is.
+		err = io.ErrUnexpectedEOF
+	}
+
+	l.finish(err)
+}
+
+// Blocked reports whether a write waits for a reader.
+func (l *Log) Blocked() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	l.closed = true
-	l.changed.Broadcast()
+	return l.waiting > 0
 }
 
 // Remove ends the log and deletes its files.
@@ -115,13 +130,24 @@ func (l *Log) Remove() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	l.closed, l.readers = true, nil
+	l.end, l.readers = ErrClosed, nil
 	l.changed.Broadcast()
 
 	return errors.Join(
 		l.current.file.Close(), os.Remove(l.current.file.Name()),
 		l.older.file.Close(), os.Remove(l.older.file.Name()),
 	)
+}
+
+func (l *Log) finish(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.end == nil {
+		l.end = err
+	}
+
+	l.changed.Broadcast()
 }
 
 // written is the position that the next byte of output gets.
@@ -169,7 +195,7 @@ func (l *Log) write(stream Stream, data []byte) (int, error) {
 		var err error
 
 		switch {
-		case l.closed:
+		case l.end != nil:
 			return done, ErrClosed
 		case l.current.size < segmentSize:
 			part := data[done:]
@@ -182,7 +208,9 @@ func (l *Log) write(stream Stream, data []byte) (int, error) {
 				l.changed.Broadcast()
 			}
 		case l.unread():
+			l.waiting++
 			l.changed.Wait()
+			l.waiting--
 		default: // empty the older file, and make it the current one
 			err = l.older.file.Truncate(0)
 			if err == nil {

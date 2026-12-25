@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "cliprompt",
+    srcs = [
+        "cliprompt.go",
+        "decoder.go",
+        "reader.go",
+        "secret.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/support/cliprompt",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/driver/terminal/host",
+        "//vendor/golang.org/x/term",
+    ],
+)
+
+go_test(
+    name = "cliprompt_test",
+    srcs = [
+        "cliprompt_internal_test.go",
+        "decoder_internal_test.go",
+        "extended_internal_test.go",
+        "reader_internal_test.go",
+        "secret_internal_test.go",
+        "terminal_internal_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":cliprompt"],
+    deps = [
+        "//internal/driver/terminal/host",
+        "//vendor/github.com/creack/pty",
+        "//vendor/golang.org/x/term",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

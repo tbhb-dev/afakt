@@ -117,7 +117,7 @@ func (c Cache) Image(
 	// Only a whole disk has the name, so one that's there is ready.
 	_, err = os.Stat(image.Disk)
 	if errors.Is(err, fs.ErrNotExist) {
-		err = Publish(image.Disk, layers...)
+		err = Publish(ctx, image.Disk, layers...)
 	}
 
 	if err != nil {
@@ -221,7 +221,7 @@ func runs(config ocispec.ImageConfig, sum digest.Digest) (Image, error) {
 		command = []string{"sh"}
 	}
 
-	err := checkContainer(image.Container(command))
+	err := checkSettings(image.Container(command))
 
 	switch {
 	case err != nil:

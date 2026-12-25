@@ -88,7 +88,7 @@ func Go(ctx context.Context, task func()) {
 
 			current.panicked.Store(true)
 			current.stop()
-			slog.ErrorContext(ctx, "recovered a panic", "place", place())
+			slog.ErrorContext(ctx, "recovered a panic", "place", Place())
 		}()
 
 		task()
@@ -98,8 +98,9 @@ func Go(ctx context.Context, task func()) {
 // maxDepth is enough frames to reach the panic from the deferred function.
 const maxDepth = 32
 
-// place names the first function outside the runtime below the panic.
-func place() string {
+// Place names the first function outside the runtime below the panic. Only a
+// deferred function that recovers the panic may call it.
+func Place() string {
 	callers := make([]uintptr, maxDepth)
 	frames := runtime.CallersFrames(callers[:runtime.Callers(1, callers)])
 	panicking := false

@@ -5,16 +5,14 @@ description: How traffic leaves a workload that has no network card. Covers capt
 x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T01:45:00Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
+      harness: claude-code:2.1.346
+      model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 ---
@@ -58,7 +56,7 @@ The guest has a loopback interface and a second one with the name `afakt0`, of t
 
 **Rules in `nftables` send all traffic for `afakt0` to the guest agent,** both for TCP and for the User Datagram Protocol (UDP). They use [TPROXY](https://docs.kernel.org/networking/tproxy.html), which delivers a packet to a local socket and doesn't change its destination. The guest agent has one TCP and one UDP socket for that, both on port 15001 and with the option `IP_TRANSPARENT`. From the socket, it reads the original destination.
 
-**TPROXY only works in the `prerouting` hook,** and packets that programs in the guest send don't pass that hook. So a rule in the `output` hook marks them first. A routing rule sends marked packets to a table whose only route is `local`, on `lo`. They then arrive on `lo` like packets from outside, and pass `prerouting`. The mark leaves out the guest agent's own connections. Packets from a Docker network pass `prerouting` anyway.
+**TPROXY only works in the `prerouting` hook,** and packets that programs in the guest send don't pass that hook. For that reason, a rule in the `output` hook marks them first. A routing rule sends marked packets to a table whose only route is `local`, on `lo`. They then arrive on `lo` like packets from outside, and pass `prerouting`. The mark leaves out the guest agent's own connections. Packets from a Docker network pass `prerouting` anyway.
 
 **They aren't a security boundary.** If root in the guest deletes them, that guest is without a network, because they're only the wiring to the one way out.
 
@@ -80,13 +78,13 @@ A port on the list isn't a permission to connect. The host still checks each con
 
 ### Number of connections
 
-The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. Each process also has a limit of its own: 1,024 open files, sockets included.
+The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. A workload reaches its [limit of 64 open connections](#limits) long before that. Each process also has a limit of its own: 1,024 open files, sockets included.
 
-A wider range would make each start of a task slower. With Linux's usual range of 28,000 ports, a start took about 55 milliseconds longer in a test.
+A wider range would make each start of a task slower: with Linux's usual range of 28,000 ports, a start took about 55 milliseconds longer in a test.
 
 ## Name lookups
 
-**The DNS stub** is part of the guest agent. It listens on port 53, with UDP as well as TCP. Its addresses are `127.0.0.53` and `afakt0`'s own. `resolv.conf` names the second one, because Docker [replaces a loopback address](https://docs.docker.com/engine/network/#dns-services) there with public resolvers. If a program asks another resolver, such as `8.8.8.8`, the capture rules send that query to the stub as well.
+**The DNS stub** is part of the guest agent. It listens on port 53, with UDP as well as TCP. Its addresses are `127.0.0.53` and `afakt0`'s own. `resolv.conf` names the second one, because Docker [removes a loopback address](https://github.com/moby/moby/blob/95b2ac732bf79019685a8bf3461d5d2095f2f281/daemon/libnetwork/internal/resolvconf/resolvconf.go) there on its default bridge network, and uses public resolvers if no other address is left. If a program asks another resolver, such as `8.8.8.8`, the capture rules send that query to the stub as well.
 
 **The query goes over the guest connection** as DNS over HTTPS ([RFC 8484](https://www.rfc-editor.org/rfc/rfc8484)). That's a `POST /dns-query` with the DNS message as its body, of the type `application/dns-message`.
 
@@ -153,7 +151,7 @@ All traffic shares the guest connection, from the guest agent to the proxy. It's
 | A name lookup | `POST /dns-query` |
 | IP packets, later | `POST /.well-known/masque/ip/TARGET/PROTOCOL/` (proposed) |
 
-Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
+Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. The code for this, which nothing uses yet, answers `502` for a refusal too. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
 
 ### UDP streams
 
@@ -208,7 +206,9 @@ The built-in deny list has the addresses that afakt refuses to every workload. B
 | Shared addresses of providers, which VPNs use as well | `100.64.0.0/10` | |
 | Link-local, with the metadata services of clouds | `169.254.0.0/16` | `fe80::/10` |
 
-**afakt also refuses every range in the registries of special addresses for [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml).** This covers public ranges that serve the operation of the network, such as `192.31.196.0/24` for AS112. The list also has multicast, `168.63.129.16`, where Azure has a metadata service, and every IPv6 address outside `2000::/3`, the block with the public addresses. No address with a zone ID gets through.
+**afakt also refuses every range in the registries of special addresses for [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml).** This covers public ranges that serve the operation of the network, such as `192.31.196.0/24` for AS112.
+
+The list also has multicast, `168.63.129.16`, where Azure has a metadata service, and every IPv6 address outside `2000::/3`, the block with the public addresses. No address with a zone ID gets through.
 
 Some IPv6 addresses contain an IPv4 address:
 
@@ -218,7 +218,9 @@ Some IPv6 addresses contain an IPv4 address:
 | [NAT64](https://www.rfc-editor.org/rfc/rfc6052), `64:ff9b::/96` | Allowed if, and only if, the IPv4 address is. Networks with only IPv6 use these addresses for public sites that only have IPv4 |
 | Local NAT64 `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, and IPv4-translated `::ffff:0:0:0/96` | Refused, whatever the IPv4 address is |
 
-The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses. A workload uses the afakt server only through internal names, so the server's addresses are there too. afakt reads these addresses again for each check, and if it can't list them, it refuses the connection.
+The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses.
+
+A workload uses the afakt server only through internal names, so the server's addresses are there too. For each check, afakt reads the addresses of the host, its networks, and the server again. If it can't list them, it refuses the connection.
 
 Some cases aren't covered:
 
@@ -230,7 +232,7 @@ Everything else is open by default.
 
 ### Internal names
 
-Names under `afakt.internal` belong to afakt. The guest gets a virtual IP address for them too. The supervisor compares the whole name, never resolves it, and passes the connection on without a network connection of its own.
+Names under `afakt.internal` belong to afakt. For these too, the guest gets a virtual IP address. The supervisor compares the whole name, never resolves it, and passes the connection on without a network connection of its own.
 
 | Name | Goes to |
 | --- | --- |
@@ -256,7 +258,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 **All containers of a workload share one network,** so everything on this page applies to each of them. A launch never gets a network of its own.
 
-**Containers that Docker starts inside a workload** can have networks of their own. Traffic between them stays on a bridge in the guest. A test with [`testcontainers`](https://testcontainers.com/) and PostgreSQL worked that way. For traffic to the outside, two details matter:
+**Containers that Docker starts inside a workload** can have networks of their own, and traffic between them stays on a bridge in the guest. A test with [`testcontainers`](https://testcontainers.com/) and PostgreSQL worked that way. For traffic to the outside, two details matter:
 
 - **The capture rules run before Docker's.** Docker rewrites the source of outgoing packets. The capture rules are in an earlier chain, and see the original packet.
 - **The kernel needs modules for bridges.** They're part of the [VM image](vm-images.md).
@@ -272,10 +274,12 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 | What | Limit |
 | --- | --- |
-| Open connections of a workload | 64 streams on the guest connection, of 144 in total (proposed) |
+| Open connections of a workload | 64 streams on the guest connection, of 144 in total. The guest resets any more at once |
+| New connections of a workload | 64 in any second, counted over the second before each one. Those that the host refuses or that fail count too. The guest resets any more at once |
+| TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
 | Data in flight for each stream | 64 KiB |
-| Connections to the LLM gateway | 16 of the 64 streams |
+| Connections to the LLM gateway | 16 of the 64 streams. The host also allows at most 64 new ones in any second. Refused connections to other names count toward neither |
 | Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
 | Looking up a name and connecting to it | 10 seconds for both together. With more than one address, each attempt gets a share of the time that's left |
 | A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
@@ -284,7 +288,9 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 **The limits for the whole guest connection apply here too.** [VM control API](vm-control-api.md#limits) has them, such as the number of frames per second. If a guest goes over one, the whole guest connection closes, and not only one stream.
 
-**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams are enough. When those are in use, new connections wait in the guest agent (proposed).
+**Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams, or 64 new connections a second, are enough. A connection over either limit doesn't wait, because a program that hangs is worse than one that fails.
+
+**The limit on new connections protects the guest connection.** For each one that the guest passes on, the host counts a frame, and it ends the guest connection at 512 of them in a second. IPv4 and IPv6 share the limit.
 
 **A large download** ran at 575 MiB/s with `CONNECT` in a test on macOS. Without afakt's requests, the speed was 642 MiB/s. That was before the split into proxy and supervisor. [Supervision](supervision.md) has the cost of the split.
 
@@ -332,19 +338,40 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-- **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
+- **Without an LLM profile, a workload has no network at all.** With one, it gets to `llm.afakt.internal`, and the host doesn't open any other connection for it. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
-The first step (planned):
+**The guest already has the first step:**
 
-- **The networking code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. It's going to create the interface, the routes, and the rules itself, before the first container starts. s6 and `afakt-guest-agent` come after that.
-- **Until then, a crash in this code ends the virtual machine,** because `afakt-guest-init` is the first process of the guest.
-- **It gets TCP, UDP, and name lookups.** IP streams come later.
+- **The guest sets its network up once,** when the host's first `container.create` arrives and before the container exists. The name server starts first, then `/etc/resolv.conf` gets its address, `127.0.0.53`. The capture of connections comes last. In a test on Linux, the sign-in and these steps took less than 0.1 seconds together.
+- **It needs the loopback device.** `afakt-guest-init` brings that up before anything else in the network starts.
+- **If one part fails, the container doesn't start.** The error identifies the part, such as `container did not start: set up the network: the guest's name server did not start`. The guest's own text stays out of that message.
+- **The host sends the one name, and only for a workload with an LLM profile.** It refuses every other tunnel. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
+- **The network ends with the session.** A save doesn't wait for open connections.
+
+A program in the container sees this, each within milliseconds:
+
+| Attempt | Result |
+| --- | --- |
+| A name that isn't on the host's list | The name doesn't exist |
+| An IP address, or a port that the host refuses | A connection that resets |
+| UDP | `operation not permitted` |
+
+**Programs of one workload can see each other's open connections** and their addresses. They share the network, so `/proc/net/tcp` shows the connections of all.
+
+Still planned for the first step:
+
+- **The code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. s6 and `afakt-guest-agent` come after that. Until then, a crash in this code ends the virtual machine, because `afakt-guest-init` is the first process of the guest.
+- **The host connects tunnels to other servers.** IP streams and UDP come later.
 - **The built-in deny list is the only rule at first.** With `--local`, that stays so, because there's no server that sends others.
-- **`llm.afakt.internal` is going to be the only internal name on the host that works,** and the only connection that needs a server.
+
+The connection to the model is there:
+
+- **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
+- **`modelDialer` decides.** This code in `internal/bootstrap/workload` accepts only this name on port 443, in this one spelling. It refuses everything else without a lookup, and the guest gets the same refusal each time. The reason is only in the log on the host.
+- **The log `ID.model.log` has a line for each connection and each refusal,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
 
 ## Open questions
 
 - **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
-- **What happens after 64 open connections?** Recommendation: new ones wait for up to 10 seconds and then fail. Test the number with a browser and with package managers.
 - **Which resolver does the server get later?** Recommendation: run [Unbound](https://nlnetlabs.nl/projects/unbound/about/) beside the server, because it checks DNSSEC signatures. A small resolver inside the server would be simpler, but it would have to trust the one that it asks.

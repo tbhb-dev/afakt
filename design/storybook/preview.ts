@@ -60,7 +60,6 @@ export default {
         const order = {
           '': ['Introduction', 'Foundation', 'Components', 'Patterns', 'Data visualization', 'Content', 'Design system'],
           'Foundation': ['Overview'],
-          'Patterns/Alarms': ['Return Before Recognition', 'Latched', 'Alarm Flood'],
           'Patterns/Dialogs': ['Rejection', 'Revised Evidence', 'Confirmation'],
           'Data visualization': ['Overview'],
           'Components/Line overview': ['Default', 'Busy', 'Stale', 'Selected', 'Terminal', 'Disabled', 'Current', 'Possible', 'Traversed', 'Unconfirmed', 'Moving', 'Phone', 'Hover', 'Focus', 'Issue Workflow', 'PR Workflow', 'Build Workflow', 'Plan', 'Incident', 'Change', 'Compact'],
@@ -69,9 +68,8 @@ export default {
           'Foundation/Color/1 Scales': ['Theme', 'Neutrals', 'Compare Neutrals', 'Accents', 'Status-ready hues'],
           'Foundation/Spacing': ['Density', 'Scale'],
           'Foundation/Typography/1 Specimen': ['Character Set', 'Type Scale', 'Matching Heights', 'Legibility', 'Figures'],
-          'Components/Alarm badge': ['Default', 'Shelved', 'Suppressed By Design', 'Out Of Service', 'Disabled', 'High', 'Medium', 'Low', 'Details', 'Long Text', 'Empty', 'Hover', 'Focus'],
           'Components/Side panel': ['Default', 'Unavailable', 'Unselected', 'Loading', 'Current', 'Long Text', 'Read Only', 'Hover', 'Focus'],
-          'Components/State chip': ['Default', 'Blocked', 'Alarm', 'Shelved', 'Disabled', 'Routine', 'Watch', 'Decision', 'Acknowledged', 'Unknown', 'Ended', 'Parent'],
+          'Components/State chip': ['Default', 'Blocked', 'Routine', 'Watch', 'Decision', 'Unknown', 'Ended', 'Parent'],
         }
         const left = a.title.split('/')
         const right = b.title.split('/')

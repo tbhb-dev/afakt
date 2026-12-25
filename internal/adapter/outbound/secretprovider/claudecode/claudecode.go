@@ -19,14 +19,26 @@ import (
 const (
 	// tokenPrefix is the documented start of Anthropic tokens and API keys.
 	tokenPrefix   = "sk-ant-"
+	oauthPrefix   = tokenPrefix + "oat"
+	apiKeyPrefix  = tokenPrefix + "api"
 	tokenLifetime = 365 * 24 * time.Hour
 	requirement   = `anchor apple generic and certificate leaf[subject.OU] = "Q6L2SF6YDW" ` +
 		`and identifier "com.anthropic.claude-code"`
 )
 
+// The advice after a wrong paste. Each text is a constant, so it never has a part of the value.
+const (
+	damagedToken = "This Claude Code token looks incomplete or mixed with other text, so copy the " +
+		"whole token without spaces, line breaks, or anything else."
+	apiKey = "This looks like an Anthropic API key, but afakt needs the Claude Code token you get " +
+		"by running claude setup-token"
+	noToken = "This isn't a whole Claude Code token, so copy the token starting with " +
+		oauthPrefix + " from claude setup-token without spaces or line breaks."
+)
+
 var (
 	versionRe = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+) \(Claude Code\)$`)
-	tokenRe   = regexp.MustCompile(`^` + tokenPrefix + `oat[0-9]{2}-[A-Za-z0-9_-]{40,240}$`)
+	tokenRe   = regexp.MustCompile(`^` + oauthPrefix + `[0-9]{2}-[A-Za-z0-9_-]{40,240}$`)
 )
 
 // Claude returns the vendortool specification for the claude CLI.
@@ -72,7 +84,8 @@ func (*Provider) Create(
 	}
 
 	question := port.SecretQuestion{
-		Prompt: "Paste the token (it stays hidden):", Hidden: true, File: false, Choices: nil,
+		Prompt: "Paste the token (it stays hidden), then press Ctrl+D:",
+		Hidden: true, File: false, Choices: nil,
 	}
 
 	answer, err := person.Ask(ctx, question)
@@ -96,16 +109,20 @@ func (*Provider) Create(
 	return result, nil
 }
 
+// validateToken refuses a value with spaces or line breaks inside, and doesn't remove them.
+// Without its line break, a token with the word Store on the next line looks like a whole
+// token, and the server would save that if the request skips the check.
 func validateToken(raw []byte) error {
-	if bytes.HasPrefix(raw, []byte(tokenPrefix+"api")) {
-		return errCode(port.SecretValueInvalid, "that is an API key; use anthropic-api-key")
+	switch {
+	case tokenRe.Match(raw):
+		return nil
+	case bytes.Contains(raw, []byte(oauthPrefix)):
+		return errCode(port.SecretValueInvalid, damagedToken)
+	case bytes.Contains(raw, []byte(apiKeyPrefix)):
+		return errCode(port.SecretValueInvalid, apiKey)
 	}
 
-	if !tokenRe.Match(raw) {
-		return errCode(port.SecretValueInvalid, "value is not a Claude OAuth token")
-	}
-
-	return nil
+	return errCode(port.SecretValueInvalid, noToken)
 }
 
 func callFailure(ctx context.Context, code port.SecretCode) error {

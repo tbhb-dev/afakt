@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "retrypolicy",
+    srcs = [
+        "doc.go",
+        "retry.go",
+        "retryexecutor.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/failsafe-go/failsafe-go/retrypolicy",
+    importpath = "github.com/failsafe-go/failsafe-go/retrypolicy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/failsafe-go/failsafe-go",
+        "//vendor/github.com/failsafe-go/failsafe-go/budget",
+        "//vendor/github.com/failsafe-go/failsafe-go/common",
+        "//vendor/github.com/failsafe-go/failsafe-go/internal",
+        "//vendor/github.com/failsafe-go/failsafe-go/internal/util",
+        "//vendor/github.com/failsafe-go/failsafe-go/policy",
+    ],
+)

@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+af kb query --root . --plain type:Policy
+cmp stdout policy.txt
+! stderr .
+af kb query --root . --json type:Policy
+cmp stdout policy.json
+! stderr .
+
+# A second filter narrows the result, and a record is a result too.
+af kb query --root . --plain tag:docs
+stdout '^2 results\. Read 4 files\.$'
+af kb query --root . --plain tag:docs id:need-1
+stdout '^1 result\. Read 4 files\.$'
+stdout '^  Need, no status, need-1$'
+stdout '^  docs/src/needs/need\.yaml$'
+stdout '^  The agent needs to get an answer\.$'
+
+# Each type has its own key for the status, and an index page has none.
+af kb query --root . --plain status:approved
+cmp stdout deep.txt
+af kb query --root . --plain status:approved type:Policy
+cmp stdout policy.txt
+af kb query --root . --plain status:done
+stdout '^0 results\. '
+stdout '^No file has status:done\.$'
+af kb query --root . --plain id:deep-1
+stdout '^  Index, no status, deep-1$'
+
+# No match isn't an error.
+af kb query --root . --plain type:Polcy tag:nothing tag:nothing
+cmp stdout none.txt
+! stderr .
+
+# A path, a folder and an ID name the same target, from any folder.
+af kb query --root . --plain made-for:docs/src/content/docs/deep/index.md
+cmp stdout deep.txt
+af kb query --root . --plain made-for:docs/src/content/docs/deep
+cmp stdout deep.txt
+af kb query --root . --plain made-for:deep-1
+cmp stdout deep.txt
+cd docs/src/needs
+af kb query --root ../../.. --plain made-for:../content/docs/deep
+cmp stdout ../../../deep.txt
+! stderr .
+af kb query --root ../../.. --plain folder:.
+stdout '^1 result\. '
+stdout '^  docs/src/needs/need\.yaml$'
+cd ../../..
+
+# The schemas declare a relation that no file uses.
+af kb query --root . --plain lasts-until:deep-1
+stdout '^No file has lasts-until:deep-1\.$'
+! stderr .
+! af kb query --root . --plain lasts-until:deep-2
+! stdout .
+stderr '^error: usage: lasts-until: no readable page or record has the ID "deep-2" or the path deep-2$'
+
+# A folder can be empty, but has to exist.
+mkdir docs/src/content/docs/empty
+af kb query --root . --plain folder:docs/src/content/docs/empty
+stdout '^0 results\. '
+! af kb query --root . --plain folder:docs/src/content/docs/emty
+! stdout .
+stderr '^error: usage: folder: no folder has the path docs/src/content/docs/emty$'
+
+# Only the need lacks the relation.
+af kb query --root . --plain tag:docs without:x-afakt-relations
+stdout '^1 result\. '
+stdout '^  docs/src/needs/need\.yaml$'
+
+# A wrong target or key isn't an empty answer.
+! af kb query --root . --plain made-for:docs/x
+! stdout .
+stderr '^error: usage: made-for: no readable page or record has the ID "docs/x" or the path docs/x$'
+! af kb query --root . --plain without:x-afakt-test
+! stdout .
+stderr '^error: usage: no file has the key "x-afakt-test"$'
+
+# A wrong filter fails before anything loads, unless only the files can tell.
+! af kb query --root missing --plain Policy
+! stdout .
+stderr '^error: usage: "Policy" isn''t a filter\. Write NAME:VALUE, such as tag:docs$'
+! af kb query --root . --plain folder:../x
+! stdout .
+stderr '^error: usage: folder: path outside the repository: "\.\./x"$'
+! af kb query --root . --plain typ:Policy
+! stdout .
+cmp stderr unknown.txt
+! af kb query --root . --json typ:Policy
+! stdout .
+stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unknown filter \\"typ\\"\. Filters: folder, id, lasts-until, made-for, status, tag, type, without"'
+
+! af kb query --root missing --plain
+! stdout .
+stderr '^error: failure: query pages: load repository: '
+
+# The file with the pieces of the sentences has to be valid.
+cp broken.json docs/src/records/texts.json
+! af kb query --root . --plain
+! stdout .
+stderr '^error: failure: query pages: parse docs/src/records/texts\.json: '
+
+# So do the schemas, and the message names the broken one.
+cp rules/docs/schemas/docs.cue docs.cue
+cp unresolved.txt rules/docs/schemas/docs.cue
+! af kb query --root . --plain
+! stdout .
+stderr '^error: failure: query pages: compile schemas: invalid schema: rules/docs/schemas/docs\.cue:3:16: '
+mv docs.cue rules/docs/schemas/docs.cue
+
+# A declared relation can't have the name of a filter.
+cp named.txt docs/cue/named.cue
+rm docs/src/records/texts.json
+! af kb query --root . --plain
+! stdout .
+stderr '^error: failure: query pages: the schemas declare a relation with the name of a filter: status$'
+rm docs/cue/named.cue
+
+# bazelisk run starts the program outside the checkout, and names the folder
+# where somebody typed the command.
+exec git init -q checkout
+mkdir checkout/docs/src/needs
+cp docs/src/needs/need.yaml checkout/docs/src/needs/need.yaml
+mkdir checkout/docs/cue checkout/rules/docs/schemas
+cp docs/cue/schema.cue checkout/docs/cue
+cp rules/docs/schemas/docs.cue rules/docs/schemas/frontmatter.schema.json checkout/rules/docs/schemas
+! af kb query --plain
+stderr 'not a git repository'
+env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs
+af kb query --plain
+stdout '^1 result\. Read 1 file\.$'
+
+-- policy.txt --
+1 result. Read 4 files.
+House rules
+  Policy, approved, no ID
+  docs/src/content/docs/deep/policy.md
+  What everybody has to do.
+-- policy.json --
+{"schema_version":"v1","files_read":4,"results_total":1,"results_shown":1,"unmatched_filters":[],"unreadable_total":0,"unreadable":[],"results":[{"id":"","path":"docs/src/content/docs/deep/policy.md","type":"Policy","status":"approved","title":"House rules","description":"What everybody has to do."}]}
+-- none.txt --
+0 results. Read 4 files.
+No file has type:Polcy.
+No file has tag:nothing.
+-- deep.txt --
+2 results. Read 4 files.
+House rules
+  Policy, approved, no ID
+  docs/src/content/docs/deep/policy.md
+  What everybody has to do.
+Guide
+  Guide, approved, no ID
+  docs/src/content/docs/guide.md
+-- unknown.txt --
+error: usage: unknown filter "typ". Filters: folder, id, lasts-until, made-for, status, tag, type, without
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {}
+#Record: {}
+generic: frontmatter: {status?: string, ...}
+pages: Index: {}
+pages: Policy: frontmatter: {"x-afakt-policy-status"?: string, ...}
+records: {}
+relations: {"made-for": {}, "lasts-until": {}}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
+-- unresolved.txt --
+package docs
+
+#Page: pages: [#Arc42Pag]
+-- named.txt --
+package docs
+
+relations: status: {}
+-- docs/src/content/docs/deep/policy.md --
+---
+type: Policy
+status: done
+x-afakt-policy-status: approved
+title: House rules
+description: What everybody has to do.
+tags: [docs]
+x-afakt-relations:
+  made-for: [.]
+---
+-- docs/src/content/docs/deep/index.md --
+---
+type: Index
+x-afakt-id: deep-1
+status: approved
+title: Deep
+---
+-- docs/src/content/docs/guide.md --
+---
+type: Guide
+title: Guide
+status: approved
+x-afakt-relations:
+  made-for: [deep/index.md]
+---
+-- docs/src/needs/need.yaml --
+type: Need
+x-afakt-id: need-1
+title: Fast answers
+tags: [docs]
+x-afakt-need:
+  who: agent
+  needs-to: get an answer
+-- docs/src/records/texts.json --
+{"Need": [{"key": "x-afakt-need.who", "before": "the "}, {"key": "x-afakt-need.needs-to", "before": " needs to ", "after": "."}]}
+-- broken.json --
+{"Need":

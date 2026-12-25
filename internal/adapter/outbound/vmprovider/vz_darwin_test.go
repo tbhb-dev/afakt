@@ -11,74 +11,85 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-func TestAcceptGuest(t *testing.T) {
-	t.Parallel()
+// The guest formats the scratch disk on the host's word, so the host has to look
+// at the very copy that it attaches.
+//
+//nolint:paralleltest // The supervisor makes the disks in its working folder.
+func TestMachineChecksScratch(t *testing.T) {
+	var plan boot
 
-	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil || listener == nil {
-		t.Fatalf("listen: %v", err)
+	plan.Assets = t.TempDir()
 
-		return
-	}
-	defer func() { _ = listener.Close() }()
-
-	client, err := new(net.Dialer).DialContext(t.Context(), "tcp4", listener.Addr().String())
-	if err != nil || client == nil {
-		t.Fatalf("dial: %v", err)
-
-		return
-	}
-	defer func() { _ = client.Close() }()
-
-	conn, err := acceptGuest(listener, time.Second)
-	if err != nil || conn == nil {
-		t.Fatalf("accept: %v", err)
-
-		return
-	}
-	defer func() { _ = conn.Close() }()
-
-	_ = listener.SetDeadline(time.Now().Add(time.Second))
-	_, err = listener.Accept()
-	if !errors.Is(err, net.ErrClosed) {
-		t.Fatalf("boot listener is still open: %v", err)
-	}
-
-	if err = conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = client.Write([]byte{1}); err != nil {
+	err := errors.Join(PrepareDisks(plan.Assets),
+		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	var received [1]byte
-	if _, err = conn.Read(received[:]); err != nil || received[0] != 1 {
-		t.Fatalf("accepted connection failed: %v, %v", received, err)
+	t.Chdir(t.TempDir())
+
+	spec, err := plan.machine()
+	if err != nil || !strings.Contains(spec.CommandLine, " afakt.scratch.blank=1 ") ||
+		!strings.Contains(spec.CommandLine, " afakt.packs=fuse ") {
+		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
+	}
+
+	checkSigned(t, plan, spec)
+
+	docker := plan
+	docker.Spec.Resources.Docker = true
+	_, err = docker.machine()
+
+	if !errors.Is(err, workload.ErrUnsupported) {
+		t.Fatalf("Docker: %v", err)
+	}
+
+	writeLate(t, filepath.Join(plan.Assets, scratchDisk))
+	t.Chdir(t.TempDir())
+
+	spec, err = plan.machine()
+	if !errors.Is(err, errScratch) || spec.Disks != nil {
+		t.Fatalf("a scratch disk with data: %+v, %v", spec, err)
 	}
 }
 
-func TestAcceptGuestTimeout(t *testing.T) {
-	t.Parallel()
+// checkSigned checks that only the user can read the file with the guest's key, that
+// it replaces one that a crash left, and that it goes.
+func checkSigned(t *testing.T, plan boot, spec workload.Machine) {
+	t.Helper()
 
-	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil || listener == nil {
-		t.Fatalf("listen: %v", err)
+	for range 2 {
+		err := os.WriteFile(filepath.Join(plan.Assets, "initrd"), nil, privateFile)
+		_, signErr := sign(&spec)
+		folder, folderErr := os.Stat(bootDir)
+		file, fileErr := os.Stat(spec.Initrd)
 
-		return
+		err = errors.Join(err, signErr, folderErr, fileErr)
+		private := folder != nil && folder.Mode().Perm() == privateDir &&
+			file != nil && file.Mode().Perm() == privateFile && file.Size() > 0
+
+		if err != nil || !private {
+			t.Fatal(folder, file, err)
+		}
+
+		spec.Initrd = filepath.Join(plan.Assets, "initrd")
 	}
-	defer func() { _ = listener.Close() }()
 
-	conn, err := acceptGuest(listener, time.Millisecond)
-	if conn != nil || !errors.Is(err, net.ErrClosed) {
-		t.Fatalf("boot timeout: %v, %v", conn, err)
+	discardSigned()
+
+	left, err := os.ReadDir(bootDir)
+	if err != nil || len(left) != 0 {
+		t.Fatalf("left in the folder: %v, %v", left, err)
 	}
 }
 
@@ -123,104 +134,35 @@ func TestHaltReportsTheSync(t *testing.T) {
 
 		go stopping.request(false, local)
 
+		var reply [2]byte
+
+		_, err := io.ReadFull(remote, reply[:1])
 		<-stopping.stopped.Done()
 
-		go stopping.settle(saved)
+		settled := make(chan struct{})
+		go func() { stopping.settle(saved); close(settled) }()
 
-		var reply [1]byte
+		if err == nil {
+			_, err = io.ReadFull(remote, reply[1:])
+		}
 
-		_, err := remote.Read(reply[:])
-		if err != nil || reply[0] != want || stopping.forced.Err() != nil {
+		if err != nil || reply != [2]byte{'S', want} || stopping.forced.Err() != nil {
 			t.Fatalf("saved %v: %q, %v", saved, reply, err)
 		}
 
-		_ = local.Close()
+		<-settled
+
+		_ = remote.SetReadDeadline(time.Now().Add(stopLimit))
+
+		// Nothing waits for a reply now, so a shutdown isn't accepted.
+		go func() { stopping.request(false, local); _ = local.Close() }()
+
+		count, err := remote.Read(reply[:])
+		if count != 0 || !errors.Is(err, io.EOF) {
+			t.Fatalf("after the end: %q, %v", reply[:count], err)
+		}
+
 		_ = remote.Close()
-	}
-}
-
-// savingGuest answers shutdown and health calls over a real session.
-func savingGuest(t *testing.T, handle func(operation string)) rpc.Session {
-	t.Helper()
-
-	local, remote := net.Pipe()
-	host, err := rpc.New(local, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	guest, err := rpc.New(remote, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = host.Close(); _ = guest.Close() })
-
-	go func() {
-		_ = guest.Serve(func(_ net.Conn, operation string, _ rpc.Request) error {
-			handle(operation)
-
-			return nil
-		})
-	}()
-
-	return host
-}
-
-// A guest that answers has [rpc.SaveLimit] to save. One that stops answering
-// doesn't.
-func TestSave(t *testing.T) {
-	t.Parallel()
-
-	for name, test := range map[string]struct {
-		saves, silent   time.Duration // Zero is never.
-		slow, kill      time.Duration // Each check's delay, and a kill's time.
-		saved           bool
-		atLeast, atMost time.Duration
-	}{
-		"every answer slow": {
-			saves: 5 * time.Second, slow: 1500 * time.Millisecond, saved: true,
-			atLeast: 5 * time.Second, atMost: 6 * time.Second,
-		},
-		"endless save": {atLeast: rpc.SaveLimit, atMost: rpc.SaveLimit + time.Second},
-		"silent midway": {
-			silent: 2 * time.Second, atLeast: 4 * time.Second, atMost: 6 * time.Second,
-		},
-		"killed midway": {kill: time.Second, atLeast: time.Second, atMost: 2 * time.Second},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			over := t.Context().Done()
-			start := time.Now()
-			session := savingGuest(t, func(operation string) {
-				if operation == "Health" {
-					time.Sleep(test.slow)
-				}
-
-				switch {
-				case operation == "Shutdown" && test.saves != 0:
-					time.Sleep(test.saves)
-				case operation == "Shutdown",
-					test.silent != 0 && time.Since(start) >= test.silent:
-					<-over
-				}
-			})
-
-			forced, force := context.WithCancel(t.Context())
-			defer force()
-
-			if test.kill != 0 {
-				time.AfterFunc(test.kill, force)
-			}
-
-			saved := save(session, forced)
-
-			took := time.Since(start)
-			if saved != test.saved || took < test.atLeast || took > test.atMost {
-				t.Fatalf("saved %v after %v", saved, took)
-			}
-		})
 	}
 }
 
@@ -265,7 +207,7 @@ type endingVM struct {
 	destroyed atomic.Bool
 }
 
-func (*endingVM) Guest() net.Listener              { return nil }
+func (*endingVM) Guest() net.Listener              { return new(net.TCPListener) }
 func (v *endingVM) Exited() <-chan workload.VMExit { return v.exited }
 
 func (v *endingVM) Destroy(context.Context) error {
@@ -296,7 +238,7 @@ func TestSuperviseEndsTheVM(t *testing.T) {
 			stopping := newHalt()
 			stopping.stop()
 
-			err := supervise(vm, savingGuest(t, func(string) {}), stopping, pingEvery, io.Discard)
+			err := supervise(vm, guestThat(saves), stopping, pingEvery, io.Discard)
 			// A VM that failed can win over the request, and then nothing saves.
 			saved := test.failed || stopping.saved
 			if !errors.Is(err, test.want) || !vm.destroyed.Load() || !saved {

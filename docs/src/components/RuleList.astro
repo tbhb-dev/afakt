@@ -4,14 +4,14 @@
 
 import Prose from "./Prose.astro"
 import "./filter.css"
-import { ruleCount } from "../records/count"
-import { verificationLabel, type topic, type unconverted } from "../records/rules"
+import { filterStatus } from "../records/count"
+import { verificationLabel, type topic } from "../records/rules"
 
 interface Props {
   topics: Awaited<ReturnType<typeof topic>>[]
-  remaining: Awaited<ReturnType<typeof unconverted>>
 }
-const { topics, remaining } = Astro.props
+const { topics } = Astro.props
+const total = topics.flatMap(({ rules }) => rules).length
 ---
 <div class="rule-catalog" data-rule-catalog>
   <search class="catalog-filter not-content" aria-label="Filter rules" hidden>
@@ -40,7 +40,7 @@ const { topics, remaining } = Astro.props
         </label>
       </div>
       <div class="filter-result">
-        <p role="status">{ruleCount(topics.reduce((count, topic) => count + topic.rules.length, 0))}</p>
+        <p role="status">{filterStatus(total, total)}</p>
         <button type="reset" hidden>Clear filters</button>
       </div>
     </form>
@@ -66,15 +66,9 @@ const { topics, remaining } = Astro.props
       </ul>
     </section>
   ))}
-  {remaining.length > 0 && (
-    <section>
-      <h2>Topics that are still pages</h2>
-      <ul>{remaining.map(({ title, href }) => <li><a {href}>{title}</a></li>)}</ul>
-    </section>
-  )}
 </div>
 <script>
-  import { ruleCount } from "../records/count"
+  import { filterStatus } from "../records/count"
 
   for (const catalog of document.querySelectorAll<HTMLElement>("[data-rule-catalog]")) {
     const search = catalog.querySelector<HTMLElement>("search")!
@@ -86,6 +80,7 @@ const { topics, remaining } = Astro.props
     const groups = [...catalog.querySelectorAll<HTMLElement>("[data-topic]")].map(section => ({
       section, rows: [...section.querySelectorAll<HTMLElement>("[data-rule]")],
     }))
+    const total = groups.flatMap(({ rows }) => rows).length
 
     function apply() {
       let count = 0
@@ -105,7 +100,7 @@ const { topics, remaining } = Astro.props
         section.hidden = visible === 0
         count += visible
       }
-      status.textContent = count ? ruleCount(count) : "No rules match"
+      status.textContent = filterStatus(count, total)
       reset.hidden = !selects.some(select => select.value)
     }
 
@@ -143,7 +138,7 @@ const { topics, remaining } = Astro.props
 <style>
   .rule-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--afakt-docs-content-title-gap); }
   .rule-catalog [hidden] { display: none; }
-  .rule-catalog section { margin-block-start: var(--afakt-docs-content-gap-y); }
+  .rule-catalog > * + * { margin-block-start: var(--afakt-docs-content-gap-y); }
   .rule-rows { list-style: none; padding: 0; }
   .rule-rows li { padding-block: var(--afakt-docs-content-title-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
   .rule-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-popover-gap); }

@@ -158,7 +158,7 @@ Deleting a workload with `--local` deletes its files, and that frees everything.
 - **The guest never formats a disk.** Each set of VM images includes its templates, so a host that can boot a machine has them too. The largest template is also the largest possible disk.
 - **The build uses a fixed list of ext4 features,** and the test of the guest's kernel mounts a sample. A kernel that can't read the disks doesn't come out.
 
-The alternative is what the first iteration does: give the guest a disk of zeros and let it format it. For safety, the guest then has to read the whole disk first and check that it's empty. With 2 GiB, that took about 12 seconds in one test, and the time grows with the size.
+The alternative is what the first iteration does: give the guest a disk of zeros and let it format it. For safety, somebody has to check first that the whole disk is empty. When the guest does that, it reads every byte. With 2 GiB, that took about 12 seconds in one test, and the time grows with the size. The host sees the holes in the file, so it needs less than a millisecond. For the scratch disk, it passes the result to the guest on the [kernel's command line](vm-images.md#initial-ram-disk).
 
 **Until somebody writes, the copy shares its blocks with the template.** It takes no time and no space, but the host's file system has to support it:
 
@@ -210,9 +210,9 @@ A **workspace image** has a ready-to-use clone of the repository along with the 
 2. A [builder](model.md), a workload without an agent, clones the repository through the [forge proxy](network-credentials.md#git). Then it runs the setup script, if there is one.
 3. It makes an ext4 file system from the result and compresses it. The worker publishes that as an OCI artifact with one file, `workspace.ext4.zst`.
 4. A workload for this repository gets the newest image. If there's none, the worker runs the same build first.
-5. The supervisor attaches the image to the virtual machine. The guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
+5. The supervisor attaches the image to the virtual machine. Then the guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
 
-The artifact records its sources, which are the commit, toolchain, and setup script hash. It also records the container image digest, CPU architecture, and disk size.
+The artifact records its sources, which are the commit, toolchain, and setup script hash, along with the container image digest, CPU architecture, and disk size.
 
 - **A new container image or a new toolchain needs a new workspace image** (proposed). A new VM image doesn't. All that it shares with the workspace image is ext4.
 - **It saves time if the worker already has it.** In tests, the first package of a project passed its tests after 12.7 instead of 24.7 seconds on macOS, and after 12.5 instead of 22.9 seconds on Windows. On Linux, a worker that first had to get an image of 8 GiB was 4.8 seconds slower than without an image. For that reason, workers fetch new images before a launch needs them. That happens in the background, and the record of a launch says whether the image was there (proposed).
@@ -310,7 +310,7 @@ A chunk from another disk or workspace, a missing chunk, a changed order, or a s
 | Attaching fails | The same |
 | An unmount fails when the workload ends | The save isn't confirmed. The workload is `exited`, and afakt doesn't suspend it by itself. The next `start` repairs the disk from its journal |
 | The worker stops while packing | The plain files are still there, and the next worker continues |
-| The host's disk breaks while the workspace is suspended, and no registry has a copy | The workspace is `lost` |
+| The host's disk breaks after a suspend and before any resume, and no registry has a copy | The workspace is `lost` |
 | The virtual machine loses its power | ext4 repairs itself from its journal at the next mount. Files without a completed sync can be missing |
 
 ## Tests
@@ -330,18 +330,17 @@ A local workload has four disks: base, scratch, work, and the image. [Storage in
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
 - **Both writable disks have 2 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
-- **The guest formats scratch at each boot,** after it has checked that the disk is empty. Templates come before larger sizes.
+- **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 
 ## Open questions
 
-The first five come from the proposal for [workload storage](../../../rfcs/0001-workload-storage/index.md), which also explains the alternatives. This page assumes a yes answer to each.
+The first four come from the proposal for [workload storage](../../../rfcs/0001-workload-storage/index.md), which also explains the alternatives. This page assumes a yes answer to each.
 
 - **Does the guest get a system disk of its own?** Recommendation: yes. It's the only option that covers each way in which a container can fill a disk. A disk for `/tmp` alone doesn't, and the guest's own files in memory would use up the memory of the workload.
 - **Do all sizes go into `resources.disks`, with `--disk NAME=SIZE`?** Recommendation: yes.
 - **Do sizes round up to powers of two?** Recommendation: yes. Otherwise, each odd size needs a template of its own.
 - **Are 32, 16, and 16 GiB good defaults for workspace, home, and scratch?** Recommendation: yes, until there are measurements. The number that counts is the largest home folder of a real project, doubled.
-- **Does `create` refuse below 10 GiB of free space on the host?** Recommendation: yes. The number is a guess too.
 - **Does the encrypted form of a chunk stay the same when its content does?** Recommendation: yes, as described. With random nonces, nobody could see which parts changed, but afakt would send the whole disk each time.
 - **Does a worker refuse to start with unencrypted swap?** Recommendation: yes, with a setting to accept it. A warning would come too late, because the key could already be on the disk.
 - **Do warm machines get their scratch disk at boot?** containerd and the services of add-ons start then, and need their folders on it. Recommendation: yes, in the default size, as described. The other way is to start them late, after the disk has arrived. A machine from the pool would then be less ready, and the guest agent would have to hold back services.

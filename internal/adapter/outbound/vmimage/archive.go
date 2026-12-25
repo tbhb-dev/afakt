@@ -40,13 +40,13 @@ func summed() []string { return []string{archFile, rootFSFile, kernelFile, initr
 // unpacks its files into dir, a private folder of the caller. It returns the
 // digests of the archive's manifest and of its layer, which the cache keeps.
 func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (string, string, error) {
+	f.Verify = nil // Archive never calls it, so open refuses a Credential.
+
 	puller, err := f.open(reference)
 	// Don't name a reference that didn't parse: it may hold a password.
 	if err != nil {
 		return "", "", err
 	}
-
-	defer puller.finish()
 
 	err = puller.archive(ctx, arch, dir)
 	if err != nil {
@@ -93,7 +93,8 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 		return err
 	}
 
-	p.total, p.done = layer.Size, 0
+	p.begin(layer.Size)
+
 	archive := filepath.Join(dir, arch+".tar")
 
 	err = p.place(ctx, layer, false, archive)

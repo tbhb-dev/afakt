@@ -15,12 +15,13 @@ import (
 
 	configcmd "go.tbhb.dev/afakt/internal/cmd/afakt/config"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/llm"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/version"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload"
 	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/cmdutil/service"
 )
 
 // NewCmdRoot builds the service command tree.
@@ -48,13 +49,12 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd.AddCommand(server.NewCmdServer(deps))
 	cmd.AddCommand(worker.NewCmdWorker(deps))
 	cmd.AddCommand(configcmd.NewCmdConfig(deps))
+	cmd.AddCommand(llm.NewCmdLLM(deps))
 	cmd.AddCommand(workload.NewCmdWorkload(deps))
 	cmd.AddCommand(version.NewCmdVersion(deps, version.Run))
 
 	return cmd
 }
-
-var errCompletion = errors.New("shell completion is unavailable")
 
 // Execute takes credentials out of an error before it reports it, and keeps its
 // exit status, format and hint.
@@ -63,55 +63,42 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 
 	request := completionArgs(args)
 
-	// Cobra can skip leading flags and write completion errors directly to os.Stderr.
-	if len(args) > 0 && args[0] != "server" && args[0] != "worker" &&
-		(slices.Contains(request, cobra.ShellCompRequestCmd) || slices.Contains(request, cobra.ShellCompNoDescRequestCmd)) {
-		return cmdutil.Exit(cmdutil.FlagErrorFunc(cmd, errCompletion), cmd.ErrOrStderr(), mode)
+	if len(args) > 0 && args[0] != service.Server && args[0] != service.Worker {
+		err := service.RefuseCompletion(cmd, request)
+		if err != nil {
+			return cmdutil.Exit(err, cmd.ErrOrStderr(), mode)
+		}
 	}
 
 	cmd.SetArgs(append([]string{}, args...))
 
 	ran, err := cmd.ExecuteContextC(ctx)
 
-	return cmdutil.Exit(printable(ran, err), cmd.ErrOrStderr(), mode)
-}
-
-// safeError replaces the text of an error. Exit still finds the status and the
-// format of the original.
-type safeError struct {
-	text string
-	err  error
-}
-
-func (e *safeError) Error() string { return e.text }
-func (e *safeError) Unwrap() error { return e.err }
-
-// printable takes credentials out of the text of err.
-func printable(ran *cobra.Command, err error) error {
-	flag, usage := errors.AsType[*cmdutil.FlagError](err)
-	if usage {
-		flag.Err = config.SafeFlagError(flag.Err)
+	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage || runsService(ran) {
+		err = service.Redact(err)
+	} else {
+		err = cutError(err)
 	}
 
-	// Exit writes only the message of a coded error, even from inside a safeError.
+	return cmdutil.Exit(err, cmd.ErrOrStderr(), mode)
+}
+
+// cutError applies cutURLs to the text of err.
+func cutError(err error) error {
+	// Exit writes only the message of a coded error, even from inside a SafeError.
 	if _, coded := cmdutil.ErrorCode(err); err == nil || coded {
 		return err
 	}
 
-	text := cutURLs(err.Error())
-	if usage || service(ran) {
-		text = config.SafeFlagError(err).Error()
-	}
-
-	return &safeError{text: text, err: err}
+	return &service.SafeError{Text: cutURLs(err.Error()), Err: err}
 }
 
-// service reports whether ran belongs to the server or the worker. The root
+// runsService reports whether ran belongs to the server or the worker. The root
 // command counts too, because it doesn't tell which command was meant.
-func service(ran *cobra.Command) bool {
+func runsService(ran *cobra.Command) bool {
 	path := strings.Fields(ran.CommandPath())
 
-	return len(path) < 2 || path[1] == "server" || path[1] == "worker"
+	return len(path) < 2 || path[1] == service.Server || path[1] == service.Worker
 }
 
 var (

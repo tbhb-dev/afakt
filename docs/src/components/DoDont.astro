@@ -41,6 +41,7 @@ interface Props {
   }
   .afakt-example {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
     align-content: start;
     gap: var(--afakt-space-12);
@@ -50,6 +51,9 @@ interface Props {
     border-radius: var(--afakt-shape-panel-corner);
     background: var(--afakt-color-surface-canvas);
     color: var(--afakt-color-fg-default);
+  }
+  .afakt-example > :global(*) {
+    max-inline-size: 100%;
   }
   .afakt-dodont-do {
     border-block-start-color: var(--afakt-color-border-focus);

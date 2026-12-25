@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-"""Reconcile an existing, healthy Compose deployment."""
+"""Reconcile an existing Compose deployment."""
 
 # ruff: noqa: INP001
 import logging
@@ -19,8 +19,10 @@ ENV = Path(".env")
 PIN = Path("pin")
 SIGNERS = Path("allowed_signers")
 FAILED = Path("failed-tag")
+PENDING = Path("pending-update")
 ROLLBACK = Path("rollback-image")
 REGISTRY_TAG = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}")
+VERSION_LINE = re.compile(r"^AFAKT_VERSION=(.*)$", re.MULTILINE)
 
 
 def run(*args: str, timeout: int = 45) -> str:
@@ -116,16 +118,24 @@ def rotate_images(previous: str, target: str, directory: Path) -> None:
         LOG.exception("Could not rotate local server images")
 
 
-def update() -> None:
-    tag, source = desired()
-    target = tag.replace("+", "_")
-    config = ENV.read_text()
-    line = re.compile(r"^AFAKT_VERSION=(.*)$", re.MULTILINE)
-    [previous] = line.findall(config)
-    if not REGISTRY_TAG.fullmatch(previous):
-        msg = "Expected one unquoted registry tag in .env"
-        raise ValueError(msg)
+def stage_env(directory: Path, config: str, target: str) -> Path:
+    staged = directory / ENV
+    staged.write_text(VERSION_LINE.sub(f"AFAKT_VERSION={target}", config))
+    staged.chmod(0o600)
+    return staged
+
+
+def read_pending() -> str:
+    if PENDING.is_symlink() or not PENDING.exists():
+        return ""
+    tag = PENDING.read_text().strip()
+    return tag if REGISTRY_TAG.fullmatch(tag) else ""
+
+
+def check_server(previous: str, pending: str, config: str) -> tuple[str, bool] | None:
     container = run("docker", "compose", "ps", "-q", "server")
+    if not container:
+        return "", False
     status = run(
         "docker",
         "inspect",
@@ -133,12 +143,25 @@ def update() -> None:
         "{{.Config.Image}} {{.State.Health.Status}}",
         container,
     )
-    if status != f"{IMAGE}{previous} healthy":
-        msg = "Expected healthy server matching .env"
-        raise RuntimeError(msg)
-    if blocked(tag, source) or target == previous:
-        return
+    image, health = status.split()
+    if health != "healthy":
+        return container, False
+    if image == IMAGE + previous:
+        PENDING.unlink(missing_ok=True)
+        return container, True
+    if pending and image == IMAGE + pending:
+        with TemporaryDirectory(dir=".") as directory:
+            root = Path(directory)
+            stage_env(root, config, pending).replace(ENV)
+            rotate_images(previous, pending, root)
+        PENDING.unlink(missing_ok=True)
+        LOG.info("Finished interrupted update to %s", pending)
+        return None
+    msg = "Healthy server's image differs from .env"
+    raise RuntimeError(msg)
 
+
+def check_rollback(container: str, previous: str) -> None:
     # Refuse to replace a container whose rollback image is missing or retagged.
     running = run("docker", "inspect", "-f", "{{.Image}}", container)
     cached = run("docker", "image", "inspect", "-f", "{{.Id}}", IMAGE + previous)
@@ -146,16 +169,44 @@ def update() -> None:
         msg = "Local rollback image differs from running server"
         raise RuntimeError(msg)
 
+
+def update() -> None:
+    config = ENV.read_text()
+    [previous] = VERSION_LINE.findall(config)
+    if not REGISTRY_TAG.fullmatch(previous):
+        msg = "Expected one unquoted registry tag in .env"
+        raise ValueError(msg)
+    pending = read_pending()
+    state = check_server(previous, pending, config)
+    if state is None:
+        return
+    container, healthy = state
+    tag, source = desired()
+    target = tag.replace("+", "_")
+    skip = blocked(tag, source) or target == previous
+    if not healthy and (
+        skip
+        or (version(tag) <= version(previous.replace("_", "+")) and pending != target)
+    ):
+        msg = "Server isn't healthy, and there's no newer release to try"
+        raise RuntimeError(msg)
+    if skip:
+        return
+    if healthy:
+        check_rollback(container, previous)
+
     verify(tag)
     LOG.info("Updating server to %s", tag)
     os.environ["AFAKT_VERSION"] = target
     run("docker", "compose", "pull", "server", timeout=150)
     with TemporaryDirectory(dir=".") as directory:
-        staged = Path(directory) / ".env"
-        staged.write_text(line.sub(f"AFAKT_VERSION={target}", config))
-        staged.chmod(0o600)
-        marker = Path(directory) / FAILED
+        root = Path(directory)
+        staged = stage_env(root, config, target)
+        marker = root / FAILED
         marker.write_text(f"{source} {tag}\n")
+        record = root / PENDING
+        record.write_text(target + "\n")
+        record.replace(PENDING)
         try:
             start(target)
             staged.replace(ENV)
@@ -163,10 +214,15 @@ def update() -> None:
             LOG.exception("Update failed, restoring %s", previous)
             try:
                 start(previous)
+            except UPDATE_ERRORS as error:
+                msg = f"Server is down: {tag} failed, and so did restoring {previous}"
+                raise RuntimeError(msg) from error
             finally:
                 marker.replace(FAILED)
+                PENDING.unlink(missing_ok=True)
             raise
-        rotate_images(previous, target, Path(directory))
+        rotate_images(previous, target, root)
+        PENDING.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

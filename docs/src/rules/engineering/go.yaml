@@ -1,0 +1,162 @@
+---
+type: Rules
+title: Go
+description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
+x-afakt-id: 01makvv54de0gbmmkgcskmbhep
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to all Go modules and Go source, test, and build files in this repository.
+x-afakt-rules:
+  go-001:
+    level: must
+    rule: Pass `context.Context` as the first parameter of I/O, process, and network operations and use typed request and result structs at package boundaries.
+    reason: Explicit cancellation and typed contracts keep domain logic testable and independent of command-line tool flags.
+    verification:
+      - method: inspection
+        shows: "`ctx context.Context` is the first parameter of each exported function that reads, writes, starts a process, or calls the network, and the requests and results in its signature are structs instead of maps or `any`."
+  go-002:
+    level: must
+    rule: Return wrapped errors with `%w` or structured error types carrying code, message, fix hint, and exit class.
+    reason: Preserving causes and exit classes lets callers act on failures.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: No function formats an error with `%v` or as text (`err113`, `errorlint`), makes a new one that isn't a package-level variable (`err113`), or returns another package's error as it came (`wrapcheck`).
+      - method: inspection
+        shows: Each changed function in `rules/go`, where none of these linters runs, wraps an error from another package with `%w`, and a new error is a package-level variable or a structured type.
+      - method: inspection
+        shows: Each new structured error type carries a code, message, fix hint, and exit class, and where a command returns one, the JSON error from `cmdutil.Exit` has a value for all four.
+  go-003:
+    level: must
+    rule: Don't use ambient process globals (`os.Args`, `os.Stdin`, `os.Stdout`, `os.Stderr`, `os.Getenv`, `os.LookupEnv`) or direct `fmt.Print*` calls in domain packages and command leaves. Use injected readers, writers, and `log/slog` instead.
+    reason: Injecting streams and configuration makes commands and domain logic deterministic and testable.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`depguard` doesn't find an import of `os` under `internal/domain`, which keeps its streams, arguments, and variables out of there."
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: No file under `internal/cmd/` uses `os.Stdout`, `os.Stderr`, `fmt.Print*`, or the default logger.
+      - method: inspection
+        shows: No command leaf uses `os.Args`, `os.Stdin`, `os.Getenv`, or `os.LookupEnv`, and no domain package calls `fmt.Print*`.
+  go-004:
+    level: must
+    rule: Format Go code with the `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, `golines` with max line length 120).
+    reason: Pinned formatters keep diffs free of style noise.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: The formatters `gci`, `gofumpt`, `goimports`, and `golines` have nothing to change in the Go files of the root module.
+      - method: test
+        program: "@afakt_rules_go//:format_test"
+        shows: "`gci` and `gofumpt`, the two formatters in the configuration of the rules module, have nothing to change in its Go files."
+      - method: inspection
+        shows: In `rules/go`, `goimports` has nothing to change, and a changed line has more than 120 columns only if `golines` can't split it, such as a comment.
+  go-005:
+    level: must
+    rule: Keep Bazel `BUILD.bazel` files synchronized with Go sources and module dependencies using Gazelle.
+    reason: Stale `BUILD.bazel` files break incremental builds and dependency visibility checks.
+    verification:
+      - method: test
+        program: //:gazelle_go
+        shows: With `-mode=diff`, Gazelle proposes no change to a `BUILD.bazel` file of the root module.
+      - method: inspection
+        shows: In `rules/go`, `bazel run //:gazelle -- -mode=diff` proposes no change, and in a `BUILD.bazel` that tells Gazelle to ignore it, each Go target lists the files and imports of its package.
+  go-006:
+    level: must
+    rule: Pass `golangci-lint` (default-all configuration), `govet` (`enable-all` with strict shadowing), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module.
+    reason: Static analysis and the removal of dead code catch defects before review.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: With every linter on that `.golangci.yml` doesn't turn off, the targets in the test's `srcs` have no finding, in the changed packages of a pull request and in every package on `main`.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: The targets that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists have no finding under the rules module's own, shorter list of linters.
+      - method: test
+        program: bazel build
+        shows: The root module compiles, and `//:nogo`, which runs in the build of each of its Go targets outside `vendor/`, finds nothing.
+      - method: test
+        program: "@afakt_rules_go//tests/self:deadcode_test"
+        shows: Each function in the targets that `GO_TARGETS` lists has a caller in a program or a test.
+      - method: inspection
+        shows: "Each Go module outside the fixtures has a lint test and a dead-code test whose `srcs` reach all its Go targets, and its `.golangci.yml` has `default: all` and turns on every `govet` analyzer with strict shadowing."
+      - method: inspection
+        shows: In each Go module outside the fixtures, `nogo` runs whenever Bazel builds a Go target outside `vendor/`, because `go_sdk.nogo` in `MODULE.bazel` includes that target.
+  go-007:
+    level: must
+    rule: Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers under `tools/lint` registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `rules/lint/ast_grep/rules/`.
+    reason: Type-aware rules catch aliases and symbol misuse at compile time, while syntactic rules remain declarative.
+    verification:
+      - method: inspection
+        shows: A new lint that asks for a type or a resolved symbol is an analyzer under `tools/lint` and in the `deps` of `//:nogo`, and one that only matches syntax is a rule file under `rules/lint/ast_grep/rules/`.
+  go-008:
+    level: must
+    rule: Cap each pull request at 400 added code lines and 1,500 added raw lines. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count.
+    reason: Small pull requests remain reviewable and isolate failures.
+    verification:
+      - method: test
+        program: af pr size
+        shows: The lines that the pull request adds stay within both limits, without counting generated files and the paths that `main` leaves out.
+  go-009:
+    level: must
+    rule: Cap non-test Go source files at 400 code lines and Go test files at 800 code lines, moving excess test cases to `testdata/`.
+    reason: Bounded files stay cohesive and quick to read and review.
+    verification:
+      - method: inspection
+        shows: Without blank lines and comments, a changed Go file has at most 400 lines, or 800 if its name ends in `_test.go`, and larger tables of cases are files in `testdata/`.
+  go-010:
+    level: must
+    rule: Ratchet each Go package to at most 2,000 code lines and 40 exported symbols.
+    reason: Bounded packages prevent monoliths and keep public APIs minimal.
+    verification:
+      - method: inspection
+        shows: Not counting its tests, blank lines, and comments, a changed package has at most 2,000 lines and 40 exported package-level names, or no more of them than on `main`.
+  go-011:
+    level: must
+    rule: Cap function cognitive complexity at 15, `cyclop` max complexity at 15 with package average at 10.0, and `funlen` at 60 lines and 40 statements.
+    reason: Small, shallow functions are easier to reason about, test, and maintain.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`gocognit`, `cyclop`, and `funlen` don't find a function or package over their limits, which are the same as here or lower."
+      - method: inspection
+        shows: Each changed function and package in `rules/go`, where none of the three runs, stays within these limits.
+  go-012:
+    level: must
+    rule: Include the Apache-2.0 SPDX license header and copyright notice at the top of every Go file.
+    reason: Consistent license headers meet repository compliance checks.
+    verification:
+      - method: test
+        program: //:reuse_test
+        shows: Each Go file has a copyright line and an SPDX identifier for a license in `LICENSES/`.
+      - method: inspection
+        shows: The SPDX identifier at the top of each changed Go file is `Apache-2.0`.
+  go-013:
+    level: must
+    rule: Call `os.Exit` from `main` alone.
+    reason: A failure elsewhere doesn't stop a test, or a caller that can handle it.
+    verification:
+      - method: inspection
+        shows: Each `os.Exit` in a changed Go file is in the body of `func main`.
+  go-014:
+    level: must
+    rule: Use the repository's pinned Go toolchain and `go.mod` / `go.sum` pins.
+    reason: Pinned toolchains and modules make builds reproducible.
+    verification:
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
+        shows: In the rules module, `go.mod` and `go.sum` have the pins that its code needs, and no others.
+      - method: inspection
+        shows: The Go SDK in `MODULE.bazel` comes from `go.mod`, the Go version in `mise.toml` is the one on the `toolchain` line there, and a module that a change adds has its version in `go.mod` and its checksums in `go.sum`.
+  go-015:
+    level: must
+    rule: Mark `go.sum` and generated files as `linguist-generated`. The size check trusts `linguist-generated` from the pull request itself. For that reason, a reviewer checks each new use.
+    reason: The size check skips marked files. A wrong mark hides lines that a person has to read.
+    verification:
+      - method: inspection
+        shows: Each file that a new `linguist-generated` line in `.gitattributes` matches is the output of a tool, and each file of that kind in the change has the mark.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/go.md
+  see-also:
+    - standards.yaml

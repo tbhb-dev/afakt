@@ -183,6 +183,36 @@ expect_failure_test(
     test = ":proof_inline",
 )
 
+# What a design system's own files hold: a typography token whose fontWeight
+# is an alias, a width in ch, and a group's $root token, which the contrast
+# pair and two aliases name.
+tokens_test(
+    name = "types_test",
+    srcs = ["types/a.tokens.json"],
+    contrast = [
+        {
+            "background": "color.surface",
+            "foreground": "color.line",
+        },
+    ],
+    resolver = "types/tokens.resolver.json",
+)
+
+# A fontWeight that is no alias is still checked.
+tokens_test(
+    name = "proof_weight",
+    srcs = ["weight/a.tokens.json"],
+    resolver = "weight/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_weight_fails",
+    pattern = r"proof/weight/a.tokens.json: lint:core/valid-font-weight: Must either be a valid number \(1 - 1000\)",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_weight",
+)
+
 # Pruning follows aliases out of kept scales: brand.10 aliases red, and the
 # shadow's color part names glow.9, which aliases blue. Every var() the CSS
 # writes must be declared, and only the unused scale is left out.

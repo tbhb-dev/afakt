@@ -25,7 +25,7 @@ Logs, traces, and metrics show what afakt did, and why. They're a part of the pr
 - **Losing telemetry never stops the work.** It's a fault, though, and afakt reports it.
 - **[Examples](examples.md) show a bad and a good way** for each kind of code.
 
-The rules are in the [observability standard](../../rules/observability.md), and in the ones for [Go](../../rules/go/observability.md), [Python](../../rules/python/observability.md), and [TypeScript](../../rules/typescript/observability.md).
+The rules are in the [observability standard](../../../../../../rules/engineering/observability.yaml), and in the ones for [Go](../../../../../../rules/engineering/go/observability.yaml), [Python](../../../../../../rules/engineering/python/observability.yaml), and [TypeScript](../../../../../../rules/engineering/typescript/observability.yaml).
 
 ## Kinds of records
 
@@ -105,4 +105,5 @@ Everything else on these pages is a proposal.
 
 - The server doesn't take in telemetry from other programs.
 - Logs go to standard error with Go's `slog`. Some calls use the global logger.
-- afakt's own code doesn't create spans or metrics.
+- `afakt workload create --local` and `run` send a span and a duration for each call to an image registry to a collector, if `OTEL_EXPORTER_OTLP_ENDPOINT` names one. [Sending to a collector](instrumentation.md#sending-to-a-collector) lists the contents.
+- afakt's own code doesn't send spans or metrics for anything else.

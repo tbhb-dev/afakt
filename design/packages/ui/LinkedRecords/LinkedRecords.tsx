@@ -6,12 +6,10 @@ import '../Instruments/LinkedRecords.css'
 
 const slots = ['Issue', 'Pull request', 'Run', 'Artifact', 'Release', 'Incident', 'Change', 'Plan']
 
-export function LinkedRecords({ items, alarm, stale, inspect }: {
+export function LinkedRecords({ items, stale, inspect }: {
   /** The linked records. Each of the eight standard kinds has a place, even without a link, and other kinds follow. */
   items: Evidence[]
-  /** Marks the linked incidents as a high-priority alarm. */
-  alarm: boolean
-  /** Shows the state marks as unknown, except on alarms. */
+  /** Shows the state marks as unknown. */
   stale: boolean
   /** Runs with a record's index in `items` when a reader selects the record. */
   inspect: (index: number) => void
@@ -28,8 +26,7 @@ export function LinkedRecords({ items, alarm, stale, inspect }: {
         {!rows.length && <span>No link</span>}
         {rows.map(item => {
           const index = items.indexOf(item)
-          const high = alarm && kind === 'Incident'
-          const status = high || item.mark === 'Alarm' ? 'P1 High' : stale ? 'Unknown' : item.mark
+          const status = stale ? 'Unknown' : item.mark
           return <Button key={item.id} id={'linked-' + index} onClick={() => inspect(index)}>
             <VisuallyHidden>{kind},</VisuallyHidden>{' '}
             <span className="linked-record" data-status={status}>

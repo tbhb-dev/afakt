@@ -144,7 +144,7 @@ function Overview() {
       title="Release review"
       finding={
         <>
-          Factory · Oldest wait 52 of 60 min · Active alarms <CountBadge value={2} />
+          Factory · Oldest wait 52 of 60 min · Alarms <CountBadge value={2} />
         </>
       }
     >
@@ -162,11 +162,9 @@ function Overview() {
           </button>
         ))}
       </div>
-      <AlarmBadge
-        priority={pool === 0 ? 1 : 2}
-        cause={item.title + ' · ' + (item.deadline - 60) + ' min left'}
-        count="1 release"
-      />
+      <div className="row">
+        <AlarmBadge level="now" state="open" /> 1 release · {item.title} · {item.deadline - 60} min left
+      </div>
       <div className="pair">
         <div>
           <button onClick={() => extend(!extended)}>
@@ -178,7 +176,7 @@ function Overview() {
             limit={60}
           />
           <a href={'#' + id}>
-            Other active alarms <CountBadge value={1} />
+            Other alarms <CountBadge value={1} />
           </a>
         </div>
         <div>

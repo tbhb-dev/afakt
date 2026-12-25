@@ -6,7 +6,6 @@ package llmgateway_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -28,11 +27,20 @@ const (
 	secretID  = "secret"
 	named     = "claude-code:test"
 	pauseText = "after one minute"
-	lost      = "503|secret-store-unavailable"
-	rotate    = "403|secret-needs-rotation"
+	final     = "||false" // The harness ends its turn.
+	again     = "|5|"     // It tries again after 5 seconds.
+	deleted   = "403|secret-not-found" + final
+	missing   = "403|secret-missing" + final
+	rotate    = "403|secret-needs-rotation" + final
+	locked    = "503|secret-store-locked" + again
+	denied    = "503|secret-store-denied" + again
+	unheard   = "503|secret-store-unanswered" + again
+	lost      = "503|secret-store-unavailable" + again
+	noData    = "503|database-unavailable" + again
+	noAudit   = "503|audit-unavailable" + again
 )
 
-var errDatabase = errors.New("database is down")
+var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
 
 // backing has one LLM profile and its secret. It stands in for the database, the
 // audit log, and the server's lock.
@@ -42,9 +50,10 @@ type backing struct {
 	port.SecretAuditLog
 	*secretstoretest.Fake
 
+	profiles                        *llmprofiles.Service
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
-	grants                          int
+	grants                          int // The audit entries.
 }
 
 func newBacking(t *testing.T) *backing {
@@ -54,6 +63,8 @@ func newBacking(t *testing.T) *backing {
 
 	back.Fake = secretstoretest.NewFake(0)
 	back.atProfile, back.atSecret = secret.Ready, secret.Ready
+	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
+	back.profiles = llmprofiles.New(&back, &back, service)
 
 	err := back.Put(t.Context(), port.SecretKey("d1", secretID, 1), []byte(token))
 	if err != nil {
@@ -88,7 +99,9 @@ func (b *backing) ReadSecret(context.Context, string) (secret.Secret, error) {
 }
 
 func (b *backing) AppendSecretAudit(context.Context, secret.AuditEntry) error {
-	b.grants++
+	if b.auditErr == nil {
+		b.grants++
+	}
 
 	return b.auditErr
 }
@@ -107,10 +120,8 @@ func (b *backing) ask(
 	var logged bytes.Buffer
 
 	log := slog.New(slog.NewTextHandler(&logged, nil))
-	gateway := llmgateway.NewGateway(
-		llmprofiles.New(b, b, secrets.New(b, b, b, b, log, "d1")),
-		llmgateway.NewForwarder(upstream, log), project,
-	)
+	forwarder := llmgateway.NewForwarder(upstream, log, ignoreTimeout)
+	gateway := llmgateway.NewGateway(b.profiles, forwarder, project)
 
 	got, header, body := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		gateway.Serve(r.Context(), w, r.Body, "workload", profile)
@@ -125,7 +136,7 @@ func (b *backing) ask(
 	}
 
 	for _, private := range []string{token, errDatabase.Error()} {
-		if strings.Contains(line+body, private) {
+		if strings.Contains(body, private) || strings.Contains(line, token) {
 			t.Errorf("%q is in the answer %q or the log %q", private, body, line)
 		}
 	}
@@ -135,12 +146,14 @@ func (b *backing) ask(
 
 // wantRefusal expects a message about the pause if the load failed, and otherwise
 // no grant.
-func (b *backing) wantRefusal(t *testing.T, profile, message, want string, paused bool) {
+func (b *backing) wantRefusal(
+	t *testing.T, profile, message, want string, paused bool,
+) string {
 	t.Helper()
 
 	// Without a provider, sending would panic.
-	_, body, line := b.ask(t, nil, profile, message, want+"||false")
-	_, code, _ := strings.Cut(want, "|")
+	_, body, line := b.ask(t, nil, profile, message, want)
+	code := strings.Split(want, "|")[1]
 
 	logged := profile
 	if code == "profile-invalid" {
@@ -151,7 +164,9 @@ func (b *backing) wantRefusal(t *testing.T, profile, message, want string, pause
 		}
 	}
 
-	if !strings.Contains(line, " profile="+logged+" ") ||
+	// Only a refusal that's afakt's own failure has its cause in the log.
+	if strings.Contains(line, " error=") != strings.HasPrefix(want, "503") ||
+		!strings.Contains(line, " profile="+logged+" ") ||
 		!strings.Contains(line, " reason="+code+" outcome=refused ") {
 		t.Errorf("log %q", line)
 	}
@@ -159,6 +174,8 @@ func (b *backing) wantRefusal(t *testing.T, profile, message, want string, pause
 	if strings.Contains(body, pauseText) != paused || (!paused && b.grants != 0) {
 		t.Errorf("paused is %t, but %d grants and %q", paused, b.grants, body)
 	}
+
+	return body
 }
 
 func TestGatewayRefuses(t *testing.T) {
@@ -178,27 +195,26 @@ func TestGatewayRefuses(t *testing.T) {
 	for name, test := range map[string]struct {
 		profile string
 		change  func(*backing)
-		want    string // The status and the code.
+		want    string // The status, the code, Retry-After, and X-Should-Retry.
 		paused  bool   // The load failed, and its error stays for the pause.
 	}{
-		"no name":           {"nonsense", nil, "403|profile-invalid", false},
-		"unknown provider":  {"other:test", nil, "403|profile-invalid", false},
-		"other provider":    {"openai-api:test", nil, "403|provider-unsupported", false},
-		"unknown profile":   {"claude-code:other", nil, "403|profile-not-found", false},
-		"deleted":           {named, first(secret.Deleted, nil), "403|secret-not-found", false},
-		"deleted in load":   {named, load("", secret.ErrNotFound), "403|secret-not-found", true},
+		"no name":           {"nonsense", nil, "403|profile-invalid" + final, false},
+		"unknown provider":  {"other:test", nil, "403|profile-invalid" + final, false},
+		"other provider":    {"openai-api:test", nil, "403|provider-unsupported" + final, false},
+		"unknown profile":   {"claude-code:other", nil, "403|profile-not-found" + final, false},
+		"deleted":           {named, first(secret.Deleted, nil), deleted, false},
+		"deleted in load":   {named, load("", secret.ErrNotFound), deleted, true},
 		"to rotate":         {named, first(secret.NeedsRotation, nil), rotate, false},
 		"to rotate in load": {named, load(secret.NeedsRotation, nil), rotate, true},
-		"missing":           {named, first(secret.Missing, nil), "403|secret-missing", false},
-		"missing in load":   {named, store(port.ErrSecretNotFound), "403|secret-missing", true},
-		"locked":            {named, store(port.ErrSecretStoreLocked), "503|secret-store-locked", true},
-		"denied":            {named, store(port.ErrSecretStoreDenied), "503|secret-store-denied", true},
+		"missing":           {named, first(secret.Missing, nil), missing, false},
+		"missing in load":   {named, store(port.ErrSecretNotFound), missing, true},
+		"locked":            {named, store(port.ErrSecretStoreLocked), locked, true},
+		"denied":            {named, store(port.ErrSecretStoreDenied), denied, true},
+		"unanswered":        {named, store(port.ErrSecretStoreUnanswered), unheard, true},
 		"unavailable":       {named, store(port.ErrSecretStoreUnavailable), lost, true},
-		"database":          {named, first(secret.Ready, errDatabase), lost, false},
-		"database in load":  {named, load(secret.Ready, errDatabase), lost, true},
-		"no audit": {
-			named, func(b *backing) { b.auditErr = errDatabase }, "503|audit-unavailable", true,
-		},
+		"database":          {named, first(secret.Ready, errDatabase), noData, false},
+		"database in load":  {named, load(secret.Ready, errDatabase), noData, false},
+		"no audit":          {named, func(b *backing) { b.auditErr = errDatabase }, noAudit, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -208,45 +224,92 @@ func TestGatewayRefuses(t *testing.T) {
 				test.change(back)
 			}
 
-			back.wantRefusal(t, test.profile, message, test.want, test.paused)
+			body := back.wantRefusal(t, test.profile, message, test.want, test.paused)
+
+			// An agent reads this, and mustn't take the window for its own to answer.
+			const window = "a person has to choose Always Allow there"
+			if test.want == unheard && !strings.Contains(body, window) {
+				t.Errorf("the refusal doesn't say what a person does: %q", body)
+			}
 		})
 	}
 }
 
-// Only a 401 from the provider is replaced, and the log keeps its status.
+// A locked store isn't asked again within the minute, and the agent still goes on.
+func TestGatewayRepeatsFailure(t *testing.T) {
+	t.Parallel()
+
+	back := newBacking(t)
+	back.Fail(port.ErrSecretStoreLocked)
+
+	for range 2 {
+		back.wantRefusal(t, named, harness(), locked, true)
+	}
+
+	if back.grants != 1 {
+		t.Errorf("the store was asked %d times, want once", back.grants)
+	}
+}
+
+// The provider's answer passes as it is, whatever it says. The log and the profile's
+// state tell a refused secret. A request without the placeholder needs no secret, so a
+// locked store doesn't stop it, and its 401 says nothing about the secret.
 func TestGatewayAnswers(t *testing.T) {
 	t.Parallel()
 
-	for status, want := range map[int]string{
-		http.StatusOK:              "200|||",
-		http.StatusTooManyRequests: "429|||",
-		http.StatusUnauthorized:    "403|secret-refused||false",
-	} {
-		upstream := provider(func(
-			ctx context.Context, sent port.ModelRequest,
-		) (port.ModelResponse, error) {
-			if sent.Header[0].Value != "Bearer "+token {
-				t.Errorf("sent %+v", sent.Header)
-			}
+	const (
+		used    = ` secret_id=secret secret_version=1 route=/v1/messages status=%d reason="" outcome=`
+		refused = " secret_id=secret secret_version=1 route=/v1/messages status=%d reason=secret-refused outcome="
+		unused  = ` secret_id="" secret_version=0 route=/v1/messages status=%d reason="" outcome=`
+		failed  = "upstream-error "
+	)
 
-			header := http.Header{"X-Limit": {"5h"}}
-			got, err := answers(header, strings.NewReader("theirs"))(ctx, sent)
-			got.Status = status
+	for _, test := range []struct {
+		status         int
+		fields, logged string
+		grants         int
+	}{
+		{http.StatusOK, credential, used + "ok ", 1},
+		{http.StatusTemporaryRedirect, credential, used + "ok ", 1},
+		{http.StatusTooManyRequests, credential, used + failed, 1},
+		{http.StatusUnauthorized, credential, refused + failed, 1},
+		{http.StatusUnauthorized, "", unused + failed, 0},
+		{http.StatusUnauthorized, "X-Api-Key: placeholder\r\n", unused + failed, 0},
+	} {
+		back, sent := newBacking(t), ""
+		if test.grants == 0 {
+			back.Fail(port.ErrSecretStoreLocked)
+		}
+
+		upstream := provider(func(
+			ctx context.Context, request port.ModelRequest,
+		) (port.ModelResponse, error) {
+			sent = fmt.Sprint(request.Header)
+			header := http.Header{"X-Limit": {"5h"}, "Location": {"https://elsewhere.example/"}}
+			got, err := answers(header, strings.NewReader("theirs"))(ctx, request)
+			got.Status = test.status
 
 			return got, err
 		})
-		header, body, line := newBacking(t).ask(t, upstream, named, harness(), want)
+		header, body, line := back.ask(
+			t, upstream, named, post(test.fields, ""), strconv.Itoa(test.status)+"|||",
+		)
 
-		reason, passed := `""`, header.Get("X-Limit") == "5h" && body == "theirs"
-		if status == http.StatusUnauthorized {
-			reason = "secret-refused"
-			passed = header.Get("X-Limit") == "" && strings.Contains(body, named)
+		if header.Get("X-Limit")+header.Get("Location") != "5hhttps://elsewhere.example/" ||
+			body != "theirs" || !strings.Contains(line, fmt.Sprintf(test.logged, test.status)) {
+			t.Errorf("%+v: got %v %q, log %q", test, header, body, line)
 		}
 
-		logged := fmt.Sprintf(" status=%d reason=%s ", status, reason)
-		if !passed || !strings.Contains(line, logged) ||
-			!strings.Contains(line, " profile="+named+" secret_id=secret secret_version=1 ") {
-			t.Errorf("status %d: header %v, body %q, log %q", status, header, body, line)
+		if strings.Count(sent, token) != test.grants || back.grants != test.grants {
+			t.Errorf("%+v: sent %s after %d grants", test, sent, back.grants)
+		}
+
+		key, _ := llmprofile.ParseLookup(named)
+
+		view, err := back.profiles.Get(t.Context(), project, key)
+		if err != nil || (view.Reason == llmprofile.ReasonSecretRefused) !=
+			strings.HasPrefix(test.logged, refused) {
+			t.Errorf("%+v: profile %+v, %v", test, view, err)
 		}
 	}
 }

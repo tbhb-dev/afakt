@@ -1,0 +1,60 @@
+---
+type: Rules
+title: Go performance
+description: Start-time and size budgets for the Go command-line tool, each tied to the job that enforces it.
+x-afakt-id: 01makvv55mf1890mx729peh4jk
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to the Go command-line binary and the packages linked into it on every supported platform. It doesn't cover request latency, which has its own measurement.
+x-afakt-rules:
+  go-performance-001:
+    level: must
+    rule: Take each budget's baseline from the first native release build. Measure each platform and each pinned toolchain separately.
+    reason: A baseline from another build or platform doesn't describe the binary it gates.
+    verification:
+      - method: inspection
+        shows: A budget has a baseline for each platform and pinned toolchain, and a note beside each baseline says which native release build it comes from, which is the first one.
+  go-performance-002:
+    level: must
+    rule: Define each budget's input and margin in the budget test or nightly job that enforces it.
+    reason: The enforcing check shows what each budget measures and how much it allows.
+    verification:
+      - method: inspection
+        shows: A reader finds what the budget measures and how far it may drift in the file of the check that fails on it.
+  go-performance-003:
+    level: must
+    rule: Change a budget's baseline or margin in a reviewed pull request that shows before and after evidence.
+    reason: A reviewer can see what a budget change allows.
+    verification:
+      - method: inspection
+        shows: The description of a pull request with a new baseline or margin gives a measurement from each side of the change.
+  go-performance-005:
+    level: must
+    rule: Gate a deterministic budget on pull requests with an affected, cached Bazel test.
+    reason: A pull request fails on the change that broke the budget, without rerunning unaffected work.
+    verification:
+      - method: inspection
+        shows: A budget that measures the same in each run, such as a file size, has a Bazel test without a tag that keeps it out of pull requests or out of the cache.
+  go-performance-006:
+    level: must
+    rule: Measure time budgets in the nightly job on quiet native runners.
+    reason: Shared pull request runners give noisy timings.
+    verification:
+      - method: inspection
+        shows: The workflow that measures a time budget has a nightly schedule and a native runner to itself.
+  go-performance-007:
+    level: must
+    rule: Never gate a pull request on a clock column or a wall-clock reading.
+    reason: A gate must give the same result on a rerun.
+    verification:
+      - method: inspection
+        shows: No check that a pull request has to pass compares a clock column or any other reading of a clock with a limit.
+  go-performance-008:
+    level: should
+    rule: Keep results in CI artifacts and explain a regression with `pprof` or a trace.
+    reason: A reviewer can see where the time or memory went.
+    verification:
+      - method: inspection
+        shows: The job uploads its results as a CI artifact, and the explanation of a regression points to a `pprof` profile or a trace.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml

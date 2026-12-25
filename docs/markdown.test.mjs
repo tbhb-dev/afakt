@@ -2,9 +2,16 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
-import { existsSync, readFileSync, readdirSync } from "node:fs"
-import { convert } from "@afakt/starlight-as-markdown"
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { address, convert, marked } from "@afakt/starlight-as-markdown"
 import { copyMarkdown, markdownURL } from "@afakt/starlight-as-markdown/client"
+import { copyLink } from "@afakt/starlight-links"
+import { toString } from "mdast-util-to-string"
+import { parse } from "parse5"
+import remarkGfm from "remark-gfm"
+import remarkParse from "remark-parse"
+import { unified } from "unified"
+import { parse as yaml } from "yaml"
 import { inline } from "./src/inline-diagrams.mjs"
 import registry from "./src/markdown-components.mjs"
 
@@ -20,13 +27,137 @@ for (const file of readdirSync(root, { recursive: true })) {
   if (!file.endsWith("/index.html")) continue
   const md = file.replace(/html$/, "md")
   assert.ok(read(file).includes('rel="alternate" type="text/markdown" href="/' + md + '"'), file)
-  assert.match(read(md), /^---\ntitle: [\s\S]+?\ndescription: [\s\S]+?\n---\n/, md)
   assert.doesNotMatch(read(md), /^import .*\.astro"|^import .*\?raw"/m, md)
 }
 
-assert.match(page("knowledge/engineering/architecture"), /https:\/\/[^/]+\/knowledge\/engineering\/architecture\/02-constraints\//)
-const asset = page("knowledge/engineering/architecture/03-context-and-scope").match(/!\[System context\]\((https:\/\/[^)]+)\)/)
-assert.ok(asset && existsSync(root + new URL(asset[1]).pathname))
+const markdown = unified().use(remarkParse).use(remarkGfm)
+const nodes = node => [node, ...(node.childNodes ?? node.children ?? []).flatMap(nodes)]
+const attribute = (node, name) => node.attrs?.find(attr => attr.name === name)?.value
+const hasClass = name => node => attribute(node, "class")?.split(" ").includes(name)
+const content = node => nodes(node).map(({ value = "" }) => value).join("")
+
+// The IDs that a link to a copy can use: its headings, as Starlight names them, and its explicit anchors.
+function anchorsIn(tree) {
+  const seen = new Map()
+  return new Set(nodes(tree).flatMap(node => {
+    if (node.type === "html") return [...node.value.matchAll(/<a id="([^"]+)">/g)].map(([, id]) => id)
+    if (node.type !== "heading") return []
+    const slug = toString(node).toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replaceAll(" ", "-")
+    const count = seen.get(slug) ?? 0
+    seen.set(slug, count + 1)
+    return [count ? `${slug}-${count}` : slug]
+  }))
+}
+
+const copies = new Map()
+for (const file of readdirSync(root, { recursive: true }).filter(file => /(^|\/)index\.md$/.test(file))) {
+  const [, header, body] = /^---\n([\s\S]+?\n)---\n([\s\S]*)$/.exec(read(file))
+  const tree = markdown.parse(body)
+  copies.set("/" + file, { data: yaml(header), tree, anchors: anchorsIn(tree), html: parse(read(file.replace(/md$/, "html"))) })
+}
+
+function checkLinks(from, tree) {
+  for (const { type, url } of nodes(tree)) {
+    if (!["link", "image", "definition"].includes(type)) continue
+    const about = `${from}: ${url}`
+    assert.ok(!url.startsWith("https://docs.afakt.dev"), about)
+    if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) continue
+    assert.match(url, /^[/#]/, about)
+    const { pathname, hash } = new URL(url, "https://docs.invalid" + from)
+    const [path, id] = [pathname, hash.slice(1)].map(decodeURIComponent)
+    assert.ok(statSync(root + path, { throwIfNoEntry: false })?.isFile(), about)
+    if (!id) continue
+    const ids = path.endsWith(".html") ? new Set(nodes(parse(read(path))).map(node => attribute(node, "id"))) : copies.get(path)?.anchors
+    assert.ok(ids?.has(id), about)
+  }
+}
+
+for (const [file, { data, tree, html }] of copies) {
+  assert.ok(data.title && data.description, file)
+  checkLinks(file, tree)
+  // The copy says what the row below the title of the page shows.
+  const row = nodes(html).find(hasClass("page-attributes"))
+  const shown = row ? nodes(row) : []
+  const details = shown.find(hasClass("page-status-details"))
+  const badge = shown.find(hasClass("page-status-badge"))
+  assert.deepEqual([data.status, data["status-meaning"], data.updated], [
+    badge && content(badge), details && content(details.childNodes.at(-1)),
+    attribute(shown.find(({ tagName }) => tagName === "time") ?? {}, "datetime"),
+  ], file)
+}
+checkLinks("/llms.txt", markdown.parse(read("llms.txt")))
+
+for (const [from, list, id] of [
+  ["supervisor/control-socket-path", "engineering/constraints", "macos-unix-socket-path"],
+  ["supervisor/shutdown-writes", "product/needs", "trust-finished-work"],
+]) {
+  const { anchors, html } = copies.get(`/knowledge/${list}/index.md`)
+  assert.ok(page("knowledge/engineering/requirements/" + from).includes(`](/knowledge/${list}/index.md#${id})`), id)
+  assert.match(page("knowledge/" + list), new RegExp(`^<a id="${id}"></a>\\n\\n## `, "m"))
+  const main = nodes(html).find(hasClass("sl-markdown-content"))
+  for (const { tagName, attrs } of nodes(main)) if (tagName === "h2") assert.ok(anchors.has(attribute({ attrs }, "id")), list)
+}
+
+// The copy of a term has the text and links that the page adds around the term's own text, in the same order.
+const letters = text => text.replace(/[^\p{L}\p{N}]/gu, "")
+for (const [file, { data, tree, html }] of copies) {
+  if (!/^\/knowledge\/terms\/.+\/index\.md$/.test(file)) continue
+  const blocks = nodes(html).find(node => node.childNodes?.some(hasClass("sl-markdown-content"))).childNodes
+    .filter(({ tagName }) => tagName && !["script", "footer"].includes(tagName))
+  const own = blocks.findIndex(hasClass("sl-markdown-content"))
+  const definition = blocks.flatMap(nodes).find(hasClass("term-definition"))
+  if (definition) {
+    assert.equal(content(definition), data.description, file)
+    definition.childNodes = []
+  }
+  const [before, after] = [blocks.slice(0, own), blocks.slice(own + 1)].map(part => ({
+    text: letters(part.map(content).join("")),
+    urls: part.flatMap(nodes).filter(({ tagName }) => tagName === "a").map(node => copyLink(attribute(node, "href"))),
+  }))
+  const text = letters(toString(tree))
+  const urls = nodes(tree).filter(({ type }) => type === "link").map(({ url }) => url)
+  assert.ok(text.startsWith(before.text) && text.endsWith(after.text), file)
+  assert.deepEqual(urls.slice(0, before.urls.length), before.urls, file)
+  assert.deepEqual(urls.slice(urls.length - after.urls.length), after.urls, file)
+}
+assert.match(page("knowledge/terms/workspace-suspension"), /\n---\n\n- Also called: suspend: As a verb\.\n- Don't use: park\n\nafakt plans /)
+
+const around = html => marked(parse(html))
+const plain = { title: "Fixture", description: "A term.", resolve: url => address(url, "/terms/a/") }
+assert.equal(convert("Own text.", { ...plain, ...around(`<p data-markdown>Use <a href="/terms/b/">b</a> instead.</p>
+<div class="x sl-markdown-content"><p data-markdown>Own text.</p></div>
+<section data-markdown><h2>Sources</h2> <ul><li><a href="https://example.org/">Example</a></li></ul></section>
+<section data-markdown><h2>Names</h2><dl> <div><dt>Short form</dt><dd><span>AB</span></dd><dd><span>A.B.</span><span>: Old.</span></dd></div> <div><dt><a href="/terms/c/">c</a></dt><dd>Third.</dd></div></dl></section>`) }),
+`---
+title: Fixture
+description: A term.
+---
+
+Use [b](/terms/b/index.md) instead.
+
+Own text.
+
+## Sources
+
+- [Example](https://example.org/)
+
+## Names
+
+- Short form:
+  - AB
+  - A.B.: Old.
+- [c](/terms/c/index.md): Third.
+`)
+assert.throws(() => around("<p data-markdown><em>A</em></p>"), /can't convert <em> in <p>/)
+assert.throws(() => around("<dl data-markdown><dt>A</dt></dl>"), /can't convert <dt> in <dl>/)
+for (const [url, want] of [
+  ["../b/?q=1#c", "/terms/b/index.md?q=1#c"], ["?q=1", "/terms/a/index.md?q=1"], ["/", "/index.md"], ["/_astro/a.svg", "/_astro/a.svg"],
+  ["#c", "#c"], ["//example.org/a/", "//example.org/a/"], ["https://example.org/a/", "https://example.org/a/"], ["mailto:a@example.org", "mailto:a@example.org"],
+]) assert.equal(address(url, "/terms/a/"), want)
+
+assert.match(page("knowledge/engineering/architecture"), /\]\(\/knowledge\/engineering\/architecture\/02-constraints\/index\.md\)/)
+const asset = page("knowledge/engineering/architecture/03-context-and-scope").match(/!\[System context\]\((\/[^)]+)\)/)
+assert.ok(asset && existsSync(root + asset[1]))
 assert.match(page("knowledge/engineering/architecture/07-deployment-view"), /```d2\n# SPDX-[\s\S]+direction: right[\s\S]+\n```/)
 // An inline diagram is markup on the page, with its description, and only the description here.
 for (const file of readdirSync(root, { recursive: true }).filter(file => file.endsWith("/index.html"))) {
@@ -90,7 +221,9 @@ Keep this.
 
 <TermHelp term="Run" definition="One attempt" />
 
-<AlarmBadge priority={1} count="1 alarm" cause="Full" />
+<AlarmBadge level="now" state="open" /> Disk full
+
+<AlarmBadge level="today" state="shelved" /> Key expires
 
 <IconButtonName label="Retry" />
 
@@ -117,7 +250,7 @@ for (const expected of [
   "> **Start here**", "> Read this.", "> Warning", "> Keep this.", "**First**", "1. Install", "2. Run",
   "**Guide**", "Read on.", "[Next](https://example.org/docs/next) — Learn more",
   "**Choose**", "**Do**", "**Save**", "**Don’t**", "guided={false}", "Run — One attempt",
-  "P1 · 1 alarm · Full", "Retry", "[Home](https://example.org/home)", "![Photo](https://example.org/assets/photo.png)",
+  "Now · Open Disk full", "Today · Shelved Key expires", "Retry", "[Home](https://example.org/home)", "![Photo](https://example.org/assets/photo.png)",
   "```d2\na -> b", "```d2\nc -> d", "function ButtonPrimary", "`primary`", "`space.",
 ]) assert.ok(result.includes(expected), expected + "\n" + result.slice(0, 900))
 assert.doesNotMatch(result, /\?raw|<Example|<Aside|<Card/)

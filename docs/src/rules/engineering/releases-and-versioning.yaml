@@ -1,0 +1,98 @@
+---
+type: Rules
+title: Releases and versioning
+description: Release from main, stamp builds from the commit, tag modules, record host holds, and compare hosts with version-check.
+x-afakt-id: 01mamewh7jeshssy0835h677z0
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every release of a build, module, or asset from this repository, in any language. Rule IDs use the prefix `releases-and-versioning`.
+x-afakt-rules:
+  releases-and-versioning-001:
+    level: must
+    rule: Release a commit that a reviewer accepted on main and that passed its checks.
+    reason: Each release traces to code that review accepted.
+    verification:
+      - method: inspection
+        shows: Each workflow that publishes a release starts from a push to `main` alone, and the ruleset of `main` requires an approval and the `conclusion` check.
+  releases-and-versioning-002:
+    level: must
+    rule: Take a build's version and commit from the commit alone, through stable workspace status keys, with no clock, host, or branch input.
+    reason: One commit always produces byte-identical builds.
+    verification:
+      - method: inspection
+        shows: The scripts behind `--workspace_status_command` and `--embed_label` read the commit and its history, and no tag, environment variable, clock, or host name, and a build takes both values from `stable-status.txt`.
+  releases-and-versioning-003:
+    level: must
+    rule: Report an unstamped build as `dev` and `unknown`.
+    reason: A local build can't claim a release identity.
+    verification:
+      - method: test
+        program: //test/e2e/afakt:afakt_test
+        shows: In a build without a release label, `afakt version` prints `dev`.
+      - method: inspection
+        shows: In each other program with a version, the variable for it starts as `dev`, and a variable for the commit starts as `unknown`.
+  releases-and-versioning-004:
+    level: must
+    rule: Tag each published module with an annotated tag in the form `<module-path>/vMAJOR.MINOR.PATCH` on a commit on main.
+    reason: A consumer resolves one module version to one commit.
+    verification:
+      - method: inspection
+        shows: For each new module tag, `git cat-file -t` prints `tag`, the name is the path of the module with three numbers, and `git branch --contains` lists `main`.
+  releases-and-versioning-005:
+    level: must
+    rule: Never move or delete a published tag.
+    reason: A published version is immutable.
+    verification:
+      - method: inspection
+        shows: No script or workflow deletes a version tag, or pushes one with `--force`.
+  releases-and-versioning-006:
+    level: must
+    rule: Record each host that stays on an older build as a hold with the reason, and the build it keeps.
+    reason: A stale host is a decision and not an accident.
+    verification:
+      - method: inspection
+        shows: Each host on another build than the newest release has an entry in the repository with that build and the reason.
+  releases-and-versioning-007:
+    level: must
+    rule: End a hold when the host reports the released build and not before.
+    reason: A hold lasts as long as its reason.
+    verification:
+      - method: inspection
+        shows: The change that removes a hold quotes what the host itself reports as its version, and that's the released build.
+  releases-and-versioning-008:
+    level: must
+    rule: Run `version-check --expect <commit>` against the hosts after each release, and treat any state other than `ok` as an open release task unless a hold covers the host.
+    reason: The release isn't done until every host runs it or has a recorded reason.
+    verification:
+      - method: inspection
+        shows: The notes on the release have the output of `version-check` for its commit, and each host with another state than `ok` has an open task or a hold.
+  releases-and-versioning-009:
+    level: must
+    rule: Never run Git at startup to find the version.
+    reason: Startup avoids a Git process.
+    verification:
+      - method: inspection
+        shows: No program starts another process before its command runs, and its version is a variable that the linker sets.
+  releases-and-versioning-010:
+    level: must
+    rule: Serialize tag writes for each module prefix.
+    reason: Releases that run together can't claim one version.
+    verification:
+      - method: inspection
+        shows: The workflow job that pushes module tags has a `concurrency` group for each prefix, and a new run waits for the old one.
+  releases-and-versioning-011:
+    level: must
+    rule: Reuse a tag only when it peels to the same commit.
+    reason: A published version never stands for two commits.
+    verification:
+      - method: test
+        program: //:release_push_tag_test
+        shows: "`push-tag.sh` succeeds if the tag is already there for the same commit, and fails if it names another one."
+      - method: inspection
+        shows: No other script or workflow pushes a version tag, or it compares the commits in the same way.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/releases-and-versioning.md
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - go/performance.yaml

@@ -55,10 +55,36 @@ try {
   assert.equal(page.url(), list)
   assert.ok(await search.evaluate(node => node === document.activeElement), "Clearing puts focus back in the field")
 
+  // Going back brings back the search, the results, and the filter.
+  await page.goto(`${list}?from=Need`)
+  await search.fill("delete")
+  await page.waitForURL(url => url.searchParams.get("q") === "delete")
+  const view = async () => [page.url(), await search.inputValue(), await result.textContent(), await rows.locator("a").evaluateAll(links => links.map(link => link.href)), await page.locator(".catalog input:checked").evaluateAll(boxes => boxes.map(box => box.value))]
+  const before = await view()
+  assert.ok(before[3].length > 0 && before[3].length < total)
+  await rows.locator("a").first().click()
+  await page.waitForURL(before[3][0])
+  await page.goBack()
+  await result.filter({ hasText: before[2] }).waitFor()
+  assert.deepEqual(await view(), before)
+
   // An address with a filter applies it.
   await page.goto(`${list}?from=Need`)
   assert.ok(await page.getByRole("checkbox", { name: /^Need/ }).isChecked())
   assert.ok(await rows.count() < total)
+
+  // On a phone, the filters start closed, and their control says how many are in use.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  assert.ok((await rows.first().boundingBox()).y < 2 * 844, "The first requirement is on the first two screens")
+  assert.ok(await search.isVisible())
+  const filters = page.locator(".catalog summary")
+  assert.equal(await filters.textContent(), "Filters (1 in use)")
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 0)
+  await filters.press("Enter")
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 2)
+  await accessible()
+  await page.setViewportSize({ width: 1280, height: 900 })
 
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
@@ -72,7 +98,7 @@ try {
   await accessible()
   // The index of a system has the requirements of the systems below it too, under smaller headings.
   const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumbs" })
-  await breadcrumbs.getByRole("link", { name: "command-line-tool" }).click()
+  await breadcrumbs.getByRole("link", { name: "Command line tool", exact: true }).click()
   await page.waitForURL(`${list}command-line-tool/`)
   assert.equal(await page.locator("h1").textContent(), "Requirements for the command-line tool")
   assert.equal(await page.locator(".catalog").getByRole("heading", { level: 2, name: "Workload commands" }).count(), 1)
@@ -98,7 +124,7 @@ try {
 
   // A constraint works the same way.
   await page.goto(`${list}supervisor/control-socket-path/`)
-  await page.getByRole("link", { name: /^macOS allows 103 bytes/ }).click()
+  await page.getByRole("link", { name: /^Go allows 103 bytes/ }).click()
   await page.waitForURL(/\/knowledge\/engineering\/constraints\/#macos-unix-socket-path$/)
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Constraints"])
   await accessible()
@@ -131,10 +157,10 @@ try {
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
   assert.match(copy("command-line-tool/"), /^## Workload commands\n\n[\s\S]*^### Delete command\n\n- \[/m)
-  assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/\)/)
+  assert.match(copy(""), /\]\(\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/index\.md\)/)
   assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
-  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## macOS allows 103 bytes for the path of a Unix socket\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
+  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## Go allows 103 bytes for the path of a Unix socket on macOS\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
   assert.match(readFileSync("dist/knowledge/engineering/systems/index.md", "utf8"), /\n- \[Command-line tool\]\(\S+\): [\s\S]+\n  - \[Workload commands\]\(\S+\): [\s\S]+\n    - \[Delete command\]\(/)
   assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 
@@ -157,11 +183,10 @@ try {
     assert.deepEqual(paths.sort(), want, id)
     assert.equal((await section.locator(".page-status-badge").textContent()).toLowerCase(), status, id)
     const copied = sections.find(text => text.toLowerCase().startsWith(`${title.toLowerCase()}\n`))
-    assert.deepEqual([...copied.matchAll(/\]\(https:\/\/docs\.afakt\.dev([^)]+)\)$/gm)].map(([, path]) => path).sort(), want, id)
+    assert.deepEqual([...copied.matchAll(/\]\(([^)]+)index\.md\)$/gm)].map(([, path]) => path).sort(), want, id)
   }
 
   // What each system should show, from the fault files and the systems themselves.
-  const origin = "https://docs.afakt.dev"
   const capital = text => text === "afakt" ? text : text[0].toUpperCase() + text.slice(1)
   const systems = new Map(globSync("src/systems/*.yaml").map(file => [file, record(file)]))
   const lineage = file => {
@@ -188,25 +213,25 @@ try {
   }))
   groups.push({ level: 2, title: "Retired", system: null, faults: listed(all.filter(fault => fault.retired)) })
   const copied = path => readFileSync(`dist${path}index.md`, "utf8")
-  const rowsOf = text => [...text.matchAll(/^\| \[[^\]]*\]\(https:\/\/docs\.afakt\.dev([^)]+)\)( \(not in use yet\))? \|/gm)].map(([, path, note = ""]) => path + note)
+  const rowsOf = text => [...text.matchAll(/^\| \[[^\]]*\]\(([^)]+)index\.md\)( \(not in use yet\))? \|/gm)].map(([, path, note = ""]) => path + note)
 
   const faultsCopy = copied("/knowledge/engineering/faults/")
   assert.deepEqual(faultsCopy.split(/^(?=##+ )/m).slice(1).map(text => {
     const [, level, title, url] = /^(#+) (?:\[([^\]]+)\]\(([^)]+)\)|Retired)/.exec(text)
-    return { level: level.length, title: title ?? "Retired", system: url ? url.replace(origin, "") : null, faults: rowsOf(text) }
+    return { level: level.length, title: title ?? "Retired", system: url ? url.replace(/index\.md$/, "") : null, faults: rowsOf(text) }
   }), groups)
   const faultsPage = new URL("/knowledge/engineering/faults/", list).href
   await page.goto(faultsPage)
-  // Each heading has the rows of the table that follows it, if there's one before the next heading.
+  // Each heading has the rows of the table or the list that follows it, if there's one before the next heading.
   const shown = () => page.locator(".sl-markdown-content").evaluate(content => {
     const found = []
-    for (const node of content.querySelectorAll("h2, h3, h4, h5, h6, table")) {
-      if (node.tagName !== "TABLE") {
+    for (const node of content.querySelectorAll("h2, h3, h4, h5, h6, table, .catalog ul")) {
+      if (/^H\d$/.test(node.tagName)) {
         const link = node.querySelector("a:not([href^='#'])")
         found.push({ level: Number(node.tagName[1]), title: node.textContent.trim(), system: link?.getAttribute("href") ?? null, faults: [] })
       } else {
-        found.at(-1).faults = [...node.querySelectorAll("tbody td:first-child")]
-          .map(cell => cell.querySelector("a").getAttribute("href") + cell.textContent.slice(cell.querySelector("a").textContent.length))
+        found.at(-1).faults = [...node.querySelectorAll("tbody td:first-child, li")].map(row => row.querySelector("a"))
+          .map(link => link.getAttribute("href") + (link.nextSibling?.nodeType === Node.TEXT_NODE ? link.nextSibling.data.trimEnd() : ""))
       }
     }
     return found

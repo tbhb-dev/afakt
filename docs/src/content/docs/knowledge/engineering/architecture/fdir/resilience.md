@@ -6,7 +6,7 @@ x-afakt-id: 01maja49axf5psa6nhyp26fm2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T20:40:19Z"
+  at: "2026-12-24T18:53:16Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Resilience patterns, order: 4}
 ---
@@ -32,7 +32,9 @@ These patterns keep a fault in one place from spreading to others. This page say
 
 **There's a deadline on every call.** It comes from the caller and shrinks on the way down, so nobody works on an answer that no one waits for anymore. In Go, that's the deadline of the `context`.
 
-**A call that may take long also gets a limit on silence.** A download or a model's answer can take an hour and still be fine. If nothing arrives for 30 seconds (proposed), the call ends. The deadline for the whole call is wide, such as six hours.
+**A call that may take long also gets a limit on silence.** For bundle downloads, the [shared HTTP client](reports.md#the-faults-package) ends a call if nothing arrives for 30 seconds. The deadline for the whole call is wide, such as six hours.
+
+The [model gateway](../workloads/network-credentials.md#limits) gives the provider 4 minutes and 45 seconds from the request's arrival to send a complete response head. This leaves time to send a refusal before Claude Code's default timeout. After the head, the gateway limits each pause in the answer and each blocked write to five minutes. An answer that keeps moving can use the rest of the launch, subject to the caller's own deadline.
 
 **To choose a number,** [take the slowest normal answer](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter), such as the slowest of a thousand, and add some room. Until there's data, it's a guess, and the code says so.
 
@@ -48,7 +50,7 @@ The limits, the waiting time, and its random part come from the [catalog](respon
 
 A circuit breaker stops calls to something that's down. Without one, each caller finds out for itself, and they all wait for the timeout.
 
-afakt doesn't need a separate one. The [fault handling standard](../../rules/fault-handling.md) already describes it, and the state of the fault is the state of the breaker:
+afakt doesn't need a separate one. The [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml) already describes it, and the state of the fault is the state of the breaker:
 
 | Breaker | Fault | What a call gets |
 | --- | --- | --- |
@@ -89,7 +91,9 @@ A bulkhead keeps one kind of work from using up what the others need. At sea, it
 
 ## The library
 
-The shared code [`faults`](reports.md#the-faults-package) uses [failsafe-go](https://failsafe-go.dev/) (proposed) for the patterns, and adds the catalog, the reports, and the [telemetry](../observability/instrumentation.md#the-wrappers). The library has all five, has listeners for every change of state, and an MIT license. Its version is still under 1.0, and because of that only `faults` may import it, which makes a replacement of the library cheap.
+The shared code [`faults`](reports.md#the-faults-package) uses [failsafe-go](https://failsafe-go.dev/) for the patterns, and adds the catalog, the reports, and the [telemetry](../observability/instrumentation.md#the-wrappers). The library has all five, has listeners for every change of state, and an MIT license. Its version is still under 1.0, and because of that only `faults` may import it, which makes a replacement of the library cheap.
+
+Today only the retries come from it, and the telemetry is afakt's own code. Each timeout is a deadline of the `context`, because the library's own timeout sets none for the calls further down. There's no breaker or bulkhead yet.
 
 One call goes through the patterns in this order, from the outside in: retry, breaker, bulkhead, timeout.
 

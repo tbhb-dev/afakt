@@ -41,21 +41,28 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	loaded.GrantID = secret.NewGrantID(time.Now())
 	loaded.Purpose, loaded.LaunchID = secret.ProfileLoad, ""
 
+	pulled := loaded // A pull of the private image, which has no launch either.
+	pulled.GrantID = secret.NewGrantID(time.Now())
+	pulled.Part, pulled.Purpose = secret.ImageRegistry, secret.ImagePull
+
 	other := created
 	other.SecretID, other.Actor = secret.NewID(time.Now()), "second"
 
 	var everything secret.AuditQuery
 
-	refuseValues(t, log, created, granted, loaded)
-	refuseLaunches(t, log, created, granted, loaded)
+	refuseValues(t, log, created, granted, loaded, pulled)
+	refuseLaunches(t, log, granted, created, loaded, pulled)
+	refuseMismatchedParts(t, log, loaded, pulled)
 	checkEntries(t, log, everything)
 	checkCreation(t, log, created.SecretID, false)
 
-	for _, entry := range []secret.AuditEntry{created, other, granted, loaded} {
+	for _, entry := range []secret.AuditEntry{created, other, granted, loaded, pulled} {
 		must(t, log.AppendSecretAudit(t.Context(), entry))
 	}
 
 	checkCreation(t, log, created.SecretID, true)
+	// The entries of other secrets don't explain this one.
+	checkCreation(t, log, secret.NewID(time.Now()), false)
 
 	// An entry with the same time as the first one, written last.
 	execute(t, database, `INSERT INTO secret_audit_events
@@ -66,11 +73,12 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	last := created
 	last.Actor = "last"
 
-	records := checkEntries(t, log, everything, created, other, granted, loaded, last)
-	checkQueries(t, log, created.SecretID, sharedTime(t, records), created, granted, loaded, last)
+	records := checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
+	checkQueries(t, log, created.SecretID, sharedTime(t, records),
+		created, granted, loaded, pulled, last)
 	checkNoColumnHolds(t, database, madeUp)
 	refuseChanges(t, database)
-	checkEntries(t, log, everything, created, other, granted, loaded, last)
+	checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
 }
 
 // sharedTime returns the time of the first and the last entry, which is one.
@@ -146,13 +154,31 @@ func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.Audit
 // refuseLaunches expects the database to take a launch only from, and always
 // from, a grant for model requests.
 func refuseLaunches(
-	t *testing.T, log port.SecretAuditLog, created, granted, loaded secret.AuditEntry,
+	t *testing.T, log port.SecretAuditLog, granted secret.AuditEntry, others ...secret.AuditEntry,
 ) {
 	t.Helper()
 
-	created.LaunchID, loaded.LaunchID, granted.LaunchID = granted.LaunchID, granted.LaunchID, ""
+	for index := range others {
+		others[index].LaunchID = granted.LaunchID
+	}
 
-	for _, entry := range []secret.AuditEntry{created, granted, loaded} {
+	granted.LaunchID = ""
+
+	for _, entry := range append(others, granted) {
+		err := log.AppendSecretAudit(t.Context(), entry)
+		checkRefusal(t, err, "secret_audit_events_event_grant_check")
+	}
+}
+
+// refuseMismatchedParts expects image-registry and image-pull to appear only together.
+func refuseMismatchedParts(
+	t *testing.T, log port.SecretAuditLog, loaded, pulled secret.AuditEntry,
+) {
+	t.Helper()
+
+	loaded.Purpose, pulled.Purpose = secret.ImagePull, secret.ProfileLoad
+
+	for _, entry := range []secret.AuditEntry{loaded, pulled} {
 		err := log.AppendSecretAudit(t.Context(), entry)
 		checkRefusal(t, err, "secret_audit_events_event_grant_check")
 	}

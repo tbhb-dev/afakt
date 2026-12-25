@@ -6,7 +6,7 @@ x-afakt-id: 01mag18vgdfqjtdhwmjh4gd49r
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-25T00:33:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: stop
@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
-  can-cause: [restart-during-create.md]
+  can-cause: [restart-during-create.md, server-away-during-request.md]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/lock.go
     names: [LockServer, Held]
@@ -39,7 +39,7 @@ The PostgreSQL server stops, restarts, or doesn't answer while afakt is running.
 
 ## Effect
 
-The server stops, and the API, the jobs, and the worker stop with it. The built-in Temporal loses its jobs. Severity is 2 because the server stays down until something starts it again.
+The server stops, and so does the API. The built-in Temporal stops with it and loses its jobs. Once agents run, their [model requests fail](server-away-during-request.md) too. Severity is 2 because the server stays down until something starts it again.
 
 ## Cause
 
@@ -58,6 +58,8 @@ The server logs `server lock lost`. It ends with status 1 and `server-lock-lost:
 ### What afakt does
 
 The server ends, and something has to start it again. Its lock on the database lasts as long as one connection. The server checks that connection every 15 seconds, and a check takes 5 seconds at most. If the connection is gone, the server stops on purpose, because another server could have the lock by now. Docker starts it again. On a Mac, nothing does.
+
+Until the server ends, a model request gets status 503 with `database-unavailable` and `Retry-After: 5`, and the agent's program tries again. A test with a locked SQLite database showed that. For PostgreSQL, it comes from reading the code. Once the server has ended, the agent gets [another error](server-away-during-request.md).
 
 There's one exception. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. It then keeps running and connects again. A stand-in showed that at `202186ead`.
 

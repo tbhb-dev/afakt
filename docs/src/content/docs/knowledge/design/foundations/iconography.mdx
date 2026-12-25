@@ -1,30 +1,30 @@
 ---
 type: Reference
 title: Iconography
-description: Check status and priority in grayscale.
+description: Check states and levels in grayscale.
 tags: [design-system, design-language]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../components/Example.astro"
-import AlarmBadgePriorities from "@afakt/ui/AlarmBadge/AlarmBadgePriorities.example.tsx"
-import source from "@afakt/ui/AlarmBadge/AlarmBadgePriorities.example.tsx?raw"
+import AlarmLevels from "@afakt/ui/AlarmBadge/AlarmLevels.example.tsx"
+import source from "@afakt/ui/AlarmBadge/AlarmLevels.example.tsx?raw"
 
-Check status and priority in grayscale. Place a badge beside the item symbol so both remain legible.
+Check states and levels in grayscale. Place a badge beside the item symbol so both remain legible.
 
 <Example source={source}>
-  <AlarmBadgePriorities client:visible />
+  <AlarmLevels client:visible />
 </Example>
 
-Follow the [state chip](/knowledge/design/components/status/state-chip/). Pair each symbol with its label. Use → Routine, ! Watch, ⇄ Decision, numbered Alarm, ? Unknown and ✓ Ended. Show the cause beside the state.
+Follow the [state chip](/knowledge/design/components/status/state-chip/). Pair each symbol with its label. Use → Routine, ! Watch, ⇄ Decision, ? Unknown and ✓ Ended. Show the cause beside the state.
 
 ## Alarm badge
 
-The [alarm badge](/knowledge/design/components/status/alarm-badge/) pairs each priority symbol with a number and word. Follow the badge rules for counts, speech, grayscale, and suppression.
+The [alarm badge](/knowledge/design/components/status/alarm-badge/) draws a triangle for now and a diamond for today, and puts the word beside it. The bundled fonts have neither symbol, so don't type them as characters.
 
 ## Application
 
-- **Tokens** Use `color.fg.default` for causes, `color.fg.muted` for suppression and the [attention inks](/knowledge/design/foundations/color/) for active marks.
+- **Tokens** Use `color.fg.default` for causes, `color.fg.muted` for closed alarms and the [attention inks](/knowledge/design/foundations/color/) for active marks.
 - **Accessibility · both modes · [accessibility contract](/knowledge/design/components/#common-contract)** Verify grayscale recognition. Keep the state in speech once.
-- Follow [Priority without color](/knowledge/design/foundations/principles/#priority-without-color). Keep the priority and any pause in announcements visible.
+- Follow [Levels without color](/knowledge/design/foundations/principles/#levels-without-color). Keep the level visible in every state.

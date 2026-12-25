@@ -17,7 +17,7 @@ import (
 	description!:  #OneLine
 	status!:       "draft" | "stable" | "deprecated"
 	tags!:         [#Slug, ...#Slug] & list.UniqueItems()
-	updated!:      #Date
+	updated?:      #Date
 	sidebar!:      #PageSidebar & {order!: int}
 	"x-afakt-id"!: #Id
 	// The label changes when an earlier item is removed, so only these pages should use it.
@@ -72,7 +72,7 @@ import (
 	type!:                        "Threat"
 	"x-afakt-threat-severity"!:   "low" | "medium" | "high" | "critical"
 	"x-afakt-threat-likelihood"!: "unlikely" | "possible" | "likely" | "very-likely"
-	"x-afakt-threat-risk"!:       "low" | "medium" | "high" | "critical"
+	"x-afakt-threat-risk"!:       "low" | "medium" | "high" | "critical" @rule("threat.wrong-risk")
 	"x-afakt-layers"!:            [_, ...] & list.UniqueItems() & [...=~"^L[1-7]$"]
 	"x-afakt-asi"!:               [_, ...] & list.UniqueItems() & [...=~"^T[1-9][0-9]*$"]
 	"x-afakt-relations"!:         #Relations & {#type: "Threat", #retired: S == "deprecated"} & {"carried-out-by"!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./actors/\(#PageFile)"]}

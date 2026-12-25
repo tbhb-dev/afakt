@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package afaktwatchdog_test exercises the linked afakt-watchdog binary.
+package afaktwatchdog_test
+
+import (
+	"cmp"
+	"crypto/rand"
+	"embed"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rogpeppe/go-internal/testscript"
+
+	"go.tbhb.dev/afakt/internal/support/testkit"
+)
+
+// Bazel stamps the test and the binary with the same build label.
+var version = "dev"
+
+//go:embed testdata/*.txt
+var scripts embed.FS
+
+// answer names this process as the server's.
+func answer(writer http.ResponseWriter, _ *http.Request) {
+	_, _ = fmt.Fprintf(writer, `{"status":"ok","pid":%d}`, os.Getpid())
+}
+
+func TestScripts(t *testing.T) {
+	t.Parallel()
+
+	params, _ := testkit.CommandScripts(
+		t, "afakt-watchdog", os.Getenv("AFAKT_WATCHDOG_TEST_BINARY"), scripts,
+	)
+	params.Condition = func(name string) (bool, error) {
+		return name == "unprivileged" && os.Getuid() > 0, nil
+	}
+
+	// Each script has a server.
+	params.Setup = func(env *testscript.Env) error {
+		server := httptest.NewServer(http.HandlerFunc(answer))
+		env.Defer(server.Close)
+
+		env.Values["server"] = server
+		env.Setenv("ADDRESS", server.Listener.Addr().String())
+
+		label := cmp.Or(version, "dev") + "\n"
+
+		return os.WriteFile(filepath.Join(env.WorkDir, "label"), []byte(label), 0o600)
+	}
+	params.Cmds["stopserver"] = func(script *testscript.TestScript, neg bool, args []string) {
+		server, ok := script.Value("server").(*httptest.Server)
+		if !ok || neg || len(args) != 0 {
+			script.Fatalf("usage: stopserver")
+
+			return // For the nil analyzer.
+		}
+
+		server.Config.Handler = http.NotFoundHandler()
+	}
+
+	testscript.Run(t, params)
+}
+
+// The check that finds a hang goes on to the restart even if the reader of its log has
+// gone. No service manager has this service, so the restart fails, and the record says so.
+func TestReaderHasGone(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(answer))
+	defer server.Close()
+
+	reader, log, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = log.Close() }()
+
+	_ = reader.Close()
+
+	folder := t.TempDir()
+	binary := testkit.Binary(t, os.Getenv("AFAKT_WATCHDOG_TEST_BINARY"))
+
+	for _, status := range []int{0, 0, 0, 1} { // It answers once, and then misses three.
+		//nolint:gosec // The program under test.
+		check := exec.CommandContext(t.Context(), binary, "--service="+rand.Text(),
+			"--address="+server.Listener.Addr().String(), "--folder="+folder)
+		check.Stderr = log
+
+		_ = check.Run() // The status says it all.
+		if got := check.ProcessState.ExitCode(); got != status {
+			t.Errorf("status %d, want %d", got, status)
+		}
+
+		server.Config.Handler = http.NotFoundHandler()
+	}
+
+	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json")) //nolint:gosec // Its own.
+	if err != nil || !strings.HasPrefix(string(record), `{"state":"hangs",`) {
+		t.Errorf("the record: %s, %v", record, err)
+	}
+}

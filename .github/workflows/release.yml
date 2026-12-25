@@ -18,10 +18,17 @@ concurrency:
 jobs:
   version:
     runs-on: ubuntu-26.04
+    timeout-minutes: 2
     outputs:
+      started: ${{ steps.start.outputs.started }}
       version: ${{ steps.version.outputs.version }}
       image: ${{ steps.version.outputs.image }}
     steps:
+      # GitHub's own time for the run counts from the push, and the run may have
+      # waited behind another release since then.
+      - name: Record when the run began
+        id: start
+        run: date +started=%s >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
@@ -51,9 +58,10 @@ jobs:
     needs: [version, queue]
     strategy:
       matrix:
-        os: [ubuntu-26.04, macos-latest]
+        os: [ubuntu-26.04, xcode-27]
     runs-on: ${{ matrix.os }}
     environment: cache
+    timeout-minutes: 30
     # The macOS leg leaves this output unset, which GitHub doesn't record.
     outputs:
       server-image: ${{ steps.build.outputs.server-image }}
@@ -61,18 +69,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Select the CI Xcode toolchain
-        if: runner.os == 'macOS'
-        run: |
-          source=/Applications/Xcode_26.6.app
-          dest=/Applications/Xcode.app
-          test -x "$source/Contents/Developer/usr/bin/xcodebuild"
-          if [[ ! "$source" -ef "$dest" ]]; then sudo ln -sfn "$source" "$dest"; fi
-          echo "DEVELOPER_DIR=$dest/Contents/Developer" >> "$GITHUB_ENV"
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
         with:
           bazelrc: |
-            build:macos --xcode_version=26.6
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
       - uses: ./.github/actions/remote-cache
         with:
@@ -108,7 +107,7 @@ jobs:
           overwrite: true  # A re-run of every job uploads the name again.
 
   # The build runs code from other projects, so the certificate stays out of its
-  # reach. This job takes the three Mac programs that it built, and runs none.
+  # reach. This job takes the Mac programs that it built, and runs none.
   sign:
     name: Sign and notarize the macOS programs
     needs: build
@@ -133,19 +132,23 @@ jobs:
           APPLE_NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
         run: .github/release/macos-sign.sh release out
-      # Name the three files, so nothing else from the build reaches publish.
+      # Name the files, so nothing else from the build reaches publish.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: signed-macOS
           path: |
             out/afakt/afakt-darwin_arm64
+            out/afakt-server/afakt-server-darwin_arm64
+            out/afakt-worker/afakt-worker-darwin_arm64
             out/afakt-workload/afakt-workload-darwin_arm64
             out/afaktup/afaktup-darwin_arm64
           if-no-files-found: error
+          overwrite: true  # A re-run of every job uploads the name again.
 
   publish:
     needs: [version, build, sign]
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: write
       packages: write
@@ -204,7 +207,9 @@ jobs:
           trap 'echo "Publish time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
           go install oras.land/oras/cmd/oras@v1.3.0
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          # afaktup ships in the bundles alone: prune.py knows no package for it.
+          # afaktup, afakt-server and afakt-worker ship in the bundles alone. prune.py
+          # knows no package for afaktup or afakt-worker, and afakt-server is the
+          # name of the server's image.
           for dir in out/afakt out/afakt-guest-init out/afakt-workload; do
             (cd "$dir" && "$(go env GOPATH)/bin/oras" push "ghcr.io/tbhb-dev/${dir##*/}:$IMAGE" ./*)
           done
@@ -244,7 +249,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
-          git push origin "refs/tags/$VERSION"
+          .github/release/push-tag.sh "$VERSION"
 
   # GITHUB_TOKEN pushes do not start another push workflow.
   prune:
@@ -253,3 +258,23 @@ jobs:
       contents: write
       packages: write
     uses: ./.github/workflows/prune.yml
+
+  # Apple advises at most 75 notarizations a day. The run keeps its concurrency
+  # group until 20 minutes after it began, and the newest push waits behind it.
+  hold:
+    name: Space the releases 20 minutes apart
+    needs: [version, prune]
+    # A failed release counts too. Cancelling the run frees the group at once.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait until 20 minutes after the run began
+        env:
+          STARTED: ${{ needs.version.outputs.started }}
+        run: .github/release/hold.sh "$STARTED"

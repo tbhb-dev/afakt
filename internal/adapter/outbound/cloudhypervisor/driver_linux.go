@@ -23,7 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 const (

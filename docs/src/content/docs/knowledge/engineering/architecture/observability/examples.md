@@ -6,7 +6,7 @@ x-afakt-id: 01majc95ctfx2rf05z85d2wesp
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T21:17:56Z"
+  at: "2026-12-24T17:31:59Z"
 tags: [afakt, observability, architecture]
 sidebar: {label: Examples, order: 2}
 ---
@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 2}
 
 # Good and bad telemetry
 
-These examples go with the [observability standard](../../rules/observability.md) and [How afakt records telemetry](instrumentation.md). Nobody has built the shared wrappers yet. Once they exist, each pair becomes a test case for its check.
+These examples go with the [observability standard](../../../../../../rules/engineering/observability.yaml) and [How afakt records telemetry](instrumentation.md). `faults.Call` and `faults.Retry` record a span and a duration if their options have a `Telemetry`. The image downloads of local workloads have one. If a person has chosen a collector, [it gets both](instrumentation.md#sending-to-a-collector). Nobody has built the other shared wrappers. Once they all work, each pair becomes a test case for its check.
 
 ## An error that goes up
 
@@ -73,7 +73,10 @@ if err != nil {
 **Good:** `Retry` records it all, in the right way.
 
 ```go
-return faults.Retry(ctx, faults.ImageRegistryUnreachable, registry, pull)
+return faults.Retry(ctx, faults.Options{
+	Operation: "image.pull", Subject: registry, Limit: time.Hour, Tries: 3,
+	Fault: faults.ImageRegistryUnreachable, Reporter: reporter, Telemetry: telemetry,
+}, pull)
 ```
 
 **Check:** `depguard` refuses the OpenTelemetry packages outside the wrappers.

@@ -49,7 +49,7 @@ A separate Temporal service keeps the job. With the built-in one, nothing does.
 
 ## Detection
 
-None.
+None. Someone notices only that the record still says `provisioning` or `terminating`, or that an `afakt-workload` process runs on.
 
 ## Handling
 

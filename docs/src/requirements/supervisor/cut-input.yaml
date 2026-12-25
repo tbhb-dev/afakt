@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01man9fhs5fq9t3ay81gfeqkqv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: '`exec` ends without an interrupt or a `SIGTERM`, or loses its connection, before it has sent the end of the input'
+  system: supervisor
+  shall: keep the input of the command open
+x-afakt-reason: A command that sees the end of its input takes half a file for the whole, and can replace a good file with it. When the program that writes the input fails by itself, `exec` sees an ordinary end and can't tell the difference.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  good-file:
+    method: test
+    level: whole
+    shows: '`exec -i` sends a file to `cat > new && mv new save`, and something ends `exec` halfway. The file `save` still has its old content.'

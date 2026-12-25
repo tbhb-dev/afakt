@@ -19,17 +19,20 @@ const (
 	AnthropicAPIKey      Type = "anthropic-api-key" //nolint:gosec // A type's name.
 	OpenAIAPIKey         Type = "openai-api-key"    //nolint:gosec // A type's name.
 	GeminiAPIKey         Type = "gemini-api-key"    //nolint:gosec // A type's name.
-	GitHubAppKey         Type = "github-app-key"
+	GitHubPackagesToken  Type = "github-packages-token"
 )
 
 // The lint test fails when a type is missing here.
 var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
 	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
-	GeminiAPIKey: true, GitHubAppKey: false, OpenAIAPIKey: true,
+	GeminiAPIKey: true, GitHubPackagesToken: false, OpenAIAPIKey: true,
 }
 
 // Types returns every secret type in lexical order.
 func Types() []Type { return slices.Sorted(maps.Keys(gatewayTypes)) }
+
+// NeedsCheck reports whether a new secret of this type requires a vendor check.
+func (t Type) NeedsCheck() bool { return t == GitHubPackagesToken }
 
 // ForGateway reports whether the LLM gateway may use a secret of the type.
 func (t Type) ForGateway() bool { return gatewayTypes[t] }

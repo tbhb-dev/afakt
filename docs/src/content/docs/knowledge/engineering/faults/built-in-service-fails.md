@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26w2fbvssdcrp4rmvd4d
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
@@ -40,7 +40,7 @@ The server says that it's ready while it can't do its job. That hides the proble
 
 ## Cause
 
-Temporal running out of memory, or the database file being on a full disk. Nobody has seen one fail in a running server, so probability is a guess. A test did stop all three.
+Temporal running out of memory, or the database file being on a full disk. Nobody has seen one fail in a running server, so probability is a guess. A test did stop all three. At `00763aa28`, a real server on a full disk still answered 200 to `/readyz`.
 
 ## Prevention
 
@@ -48,7 +48,7 @@ None.
 
 ## Detection
 
-None. In the test, `/readyz` still answered 200, and `/api/v1/health` still said `ok`. `/readyz` checks only services that run outside the server.
+None. In the test, `/readyz` still answered 200, and `/api/v1/health` still said `ok`. `/readyz` checks services that run outside the server, and whether [the server's own files](server-folder-deleted.md) are still there. It doesn't check whether the built-in services still work.
 
 ## Handling
 

@@ -1,0 +1,252 @@
+---
+type: Rules
+title: Web
+description: Accessible and fast browser apps and static sites, served with safe headers.
+x-afakt-id: 01mamj1dr1es2awdde4051bajf
+x-afakt-rules-status: approved
+x-afakt-scope: "This standard applies to any web project in this repository, including React apps, static sites that the shared static file server sends, Storybook, and documentation sites. Rules that name React, React Router, or Radix apply to browser apps. A static site without client-side routing follows the rest. An app whose browser code calls a same-origin backend for frontend also follows the [backend for frontend pattern](web-bff.yaml), which holds the session, token, and contract rules for that architecture. That pattern is one option, and an app without a backend follows this page alone. Localization doesn't apply yet: every page here is in English, and no project offers a second language. A project that adds one amends this page first."
+x-afakt-rules:
+  web-001:
+    level: must
+    rule: Build each React browser app with Vite and React Router Data Mode.
+    reason: The route tree and data conventions fit a static deployment. [React-Router](https://reactrouter.com/start/data/route-object)
+    verification:
+      - method: inspection
+        shows: Vite builds the app, and its entry file gives the router from `createBrowserRouter` to a `RouterProvider`.
+  web-002:
+    level: must
+    rule: Keep an app's route definitions in `src/routes/`.
+    reason: Readers find the whole navigation tree in one folder. [React-Router](https://reactrouter.com/start/data/route-object)
+    verification:
+      - method: inspection
+        shows: Each route object that the app gives to its router comes from a file below `src/routes/`.
+  web-003:
+    level: must
+    rule: Keep an app's feature behavior in `src/features/`, outside route files.
+    reason: Route files compose features instead of holding their logic. [React-Router](https://reactrouter.com/start/data/route-object)
+    verification:
+      - method: inspection
+        shows: A file below `src/routes/` imports the loaders, actions, and components that do the work from `src/features/`, and has no request, calculation, or state of its own.
+  web-004:
+    level: should
+    rule: Keep transient interaction state in the component that uses it.
+    reason: One owner per value prevents drift. [React](https://react.dev/learn/choosing-the-state-structure)
+    verification:
+      - method: inspection
+        shows: An open menu, a hovered row, or an unsent draft that only one component reads stays in that component, for example in `useState` or in a native `<dialog>`, and no parent, context, or store has a copy.
+  web-005:
+    level: should
+    rule: Derive display values during render instead of storing them in state.
+    reason: A derived value can't fall out of step with its source. [React](https://react.dev/learn/choosing-the-state-structure)
+    verification:
+      - method: inspection
+        shows: No `useState` or effect keeps a value that follows from the component's props and other state, or from the current time.
+  web-006:
+    level: should
+    rule: Put shareable view state, such as filters, sort order, and the selected page, in the URL.
+    reason: A reader can share, bookmark, or reload the same view. [React-Router](https://reactrouter.com/start/data/route-object)
+    verification:
+      - method: inspection
+        shows: After a change of filter, sort order, or page, the address has the choice in it, and a new tab with that address shows the same view.
+  web-007:
+    level: must
+    rule: Load route data through route loaders.
+    reason: Navigation, pending UI, and revalidation share one lifecycle. [React-Router](https://reactrouter.com/start/data/route-object)
+    verification:
+      - method: inspection
+        shows: The route's `loader` fetches the server data that its components show, and none of them requests that data itself, for example in an effect.
+  web-008:
+    level: must
+    rule: Send route mutations through actions or fetchers.
+    reason: Mutations trigger the same revalidation as navigation. [React-Router](https://reactrouter.com/how-to/fetchers)
+    verification:
+      - method: inspection
+        shows: A request that changes server data starts from a route's `action` or a fetcher, so no event handler or effect calls `fetch` for one.
+  web-012:
+    level: must
+    rule: Limit automatic retries to transient failures of idempotent reads.
+    reason: A retried write can apply twice when the first outcome is unknown. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2)
+    verification:
+      - method: inspection
+        shows: Each request that the code repeats by itself is a safe read, such as a `GET`, and follows a failure that can pass, such as a lost connection or status 503.
+  web-013:
+    level: must
+    rule: Use generated semantic CSS tokens for shared design values.
+    reason: Components use the same design values across themes. [Design Tokens](https://www.designtokens.org/tr/2025.10/format/)
+    verification:
+      - method: test
+        program: //design:raw_values_test
+        shows: In `design/`, no style sheet, style block, or `style` attribute has a literal color, size, or duration where a token belongs, except beside a comment with the reason.
+      - method: inspection
+        shows: In `docs/src`, and in an attribute such as `fill` anywhere, each color, size, and duration that the design shares, such as one that a token already has, comes from a token, and no such color in `design/` or `docs/src` comes straight from a palette, such as `--afakt-palette-red-9`, in place of a token for its role, such as `--afakt-color-fg-default`.
+  web-014:
+    level: should
+    rule: Use a shared component or a native control before building a new control.
+    reason: Shared and native controls come with tested behavior and styles. [Radix](https://www.radix-ui.com/primitives/docs/overview/accessibility)
+    verification:
+      - method: inspection
+        shows: A change builds a control only for something that neither a component in `design/packages/ui` nor a native HTML element does.
+  web-015:
+    level: should
+    rule: Build composite controls on Radix Primitives.
+    reason: Radix supplies focus and keyboard behavior for complex controls. [Radix](https://www.radix-ui.com/primitives/docs/overview/accessibility)
+    verification:
+      - method: inspection
+        shows: A control with more than one part, such as a menu, a dialog, or tabs, gets its focus and keyboard behavior from a `radix-ui` import, or a comment or a linked page says why Radix doesn't fit.
+  web-016:
+    level: should
+    rule: Style features with CSS Modules.
+    reason: Scoped class names stop a feature's styles from leaking. [Vite](https://vite.dev/guide/features)
+    verification:
+      - method: inspection
+        shows: A feature gets its styles from a `.module.css` file, without a plain `.css` file or a `:global` rule beside it.
+  web-017:
+    level: must
+    rule: Check changed pages and flows against `WCAG` 2.2 AA.
+    reason: Keyboard and assistive technology users need access to each action. [`WCAG`](https://www.w3.org/TR/WCAG22/)
+    verification:
+      - method: test
+        program: bazel test
+        shows: In the targets below `//design/packages` whose names end in `_stories`, such as `//design/packages/ui/Button:Button_tests_stories`, `axe` doesn't find a violation of the Web Content Accessibility Guidelines (WCAG), level A or AA, in what each story first renders.
+      - method: test
+        program: bazel test
+        shows: In `//docs:lightbox_test`, `//docs:requirements_page_test`, `//docs:rules_page_test`, `//docs:terms_page_test`, and `//docs:theme_test`, `axe` doesn't find such a violation on the docs pages that the tests open.
+      - method: inspection
+        shows: A browser test or a note in the pull request shows, for each changed page or flow and its loading, empty, and error states, that every action works from the keyboard with a visible focus, that each control has a name for a screen reader, and that text has enough contrast.
+  web-019:
+    level: must
+    rule: Set each session cookie as host-only, Secure, HttpOnly, and SameSite=Lax.
+    reason: These attributes hide the session cookie from scripts and other hosts. [Browser session guidance](https://www.ietf.org/ietf-ftp/rfc/rfc10017.html)
+    verification:
+      - method: inspection
+        shows: The response that signs a person in sets the session cookie with `Secure`, `HttpOnly`, and `SameSite=Lax`, and without a `Domain`.
+  web-022:
+    level: must
+    rule: Send an enforced content security policy with each production page.
+    reason: Script and resource restrictions reduce exposure to injected content. [`CSP`](https://web.dev/articles/strict-csp)
+    verification:
+      - method: inspection
+        shows: Each page of the deployed site arrives with a `Content-Security-Policy` header, and one that only reports, `Content-Security-Policy-Report-Only`, isn't enough.
+  web-023:
+    level: must
+    rule: Sanitize any rich untrusted markup before rendering it as HTML.
+    reason: Rendering raw markup can execute content in the page's origin. [Web security guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)
+    verification:
+      - method: inspection
+        shows: Where the code inserts a string as HTML, such as with `dangerouslySetInnerHTML`, `innerHTML`, or `set:html`, the string is this repository's own, or what comes from outside has gone through a sanitizer or an escape function.
+  web-024:
+    level: must
+    rule: Cap initial route assets at 200 KiB gzip JavaScript and 50 KiB gzip CSS.
+    reason: The check fails when the entry route grows past its limit, before a release. [Performance-budgets](https://web.dev/articles/performance-budgets-101)
+    verification:
+      - method: inspection
+        shows: After gzip, all scripts that the browser loads to open the entry route of the production build take at most 200 KiB together, and all style sheets at most 50 KiB.
+  web-025:
+    level: should
+    rule: Track p75 `LCP` at 2.5 seconds, `INP` at 200 ms, and `CLS` at 0.1 or better when sample counts support it.
+    reason: The metrics cover load, response, and layout stability. [Web-Vitals](https://web.dev/articles/defining-core-web-vitals-thresholds)
+    verification:
+      - method: inspection
+        shows: A report of field data, split by route and release, has the p75 value of each of the three metrics within its limit, or says that it has too few samples.
+  web-026:
+    level: must
+    rule: Send browser diagnostics through first-party intake with allowlisted fields.
+    reason: Release and request correlation help locate failures while limiting collected data. [OpenTelemetry](https://opentelemetry.io/docs/languages/js/getting-started/browser/)
+    verification:
+      - method: inspection
+        shows: Browser code sends errors and measurements only to an address on the app's own origin, and the code has a list of the fields that it sends, such as the release and the request ID.
+  web-028:
+    level: should
+    rule: Lazy-load the UI for routes outside the entry screen.
+    reason: Deferring route code reduces the initial download. [React Router](https://reactrouter.com/start/data/route-object)
+    verification:
+      - method: inspection
+        shows: Except for the entry screen, each route gets its component through `lazy` or `import()`.
+  web-029:
+    level: must
+    rule: Use one cache per server resource when adding shared caching.
+    reason: Invalidation has one place to update after a mutation. [Query defaults](https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults)
+    verification:
+      - method: inspection
+        shows: Each server resource is in one shared cache under one key, and the code that changes the resource refreshes or drops that entry.
+  web-031:
+    level: must
+    rule: Enable React Hooks lint rules for React source.
+    reason: Hook rules catch conditional calls and stale dependencies. [React Hooks lint](https://react.dev/reference/eslint-plugin-react-hooks)
+    verification:
+      - method: test
+        program: //design:biome_test
+        shows: The `useHookAtTopLevel` lint rule finds each hook call in `design/` at the top level of a component or another hook.
+      - method: inspection
+        shows: The lint configuration of each project with React source turns on a rule for hooks at the top level and one for stale dependencies, such as `useHookAtTopLevel` and `useExhaustiveDependencies`, and a test in CI uses that configuration.
+  web-032:
+    level: must
+    rule: Include `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, and `frame-ancestors 'none'` in each content security policy, and allow scripts by hash, never with `'unsafe-inline'`.
+    reason: Another site can't frame the page, and an injected tag can't load a plugin, rewrite relative URLs, or run inline script. [Strict `CSP`](https://web.dev/articles/strict-csp)
+    verification:
+      - method: inspection
+        shows: The `Content-Security-Policy` header of each deployed page has `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, and `frame-ancestors 'none'`, and its `script-src` lists hashes and doesn't have `'unsafe-inline'`.
+  web-033:
+    level: must
+    rule: "Send `X-Content-Type-Options: nosniff` and a `Referrer-Policy` of `strict-origin-when-cross-origin` or stricter with each response."
+    reason: Browsers then trust the declared type and don't send a full URL to other origins. [`MDN` headers](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options)
+    verification:
+      - method: inspection
+        shows: "Every response of the deployed site, also for a script, an image, or an error page, has `X-Content-Type-Options: nosniff` and a `Referrer-Policy` of `strict-origin-when-cross-origin`, `strict-origin`, `same-origin`, or `no-referrer`."
+  web-034:
+    level: must
+    rule: Publish a web project as its build output directory alone, with no server code in the project.
+    reason: The shared static file server can send any project the same way, and a service with its own standard handles each request that needs code.
+    verification:
+      - method: inspection
+        shows: The deployment uploads the folder that the build writes, with at most a version file added, and neither the project nor the deployment's configuration has code that answers requests, such as a `main` script in a Wrangler file.
+  web-035:
+    level: should
+    rule: Send content-hashed assets with a long `max-age` and `immutable`, and send HTML and version files with `no-cache`.
+    reason: Browsers keep assets until their name changes and pick up a new release on the next load. [HTTP caching](https://web.dev/articles/http-cache)
+    verification:
+      - method: inspection
+        shows: The deployed site sends a file with a hash in its name with `immutable` and a `max-age` of a year, and its HTML and version files with `no-cache`.
+  web-036:
+    level: must
+    rule: Submit each user action through a `<form>` element, a React Router `Form`, or a fetcher, with a label for each field.
+    reason: Native forms give keyboard submission and accessible names, and a static page's form still works before scripts load. [Forms](https://react.dev/reference/react-dom/components/form)
+    verification:
+      - method: inspection
+        shows: Whatever a person sends goes through the submission of a `<form>`, a React Router `Form`, or a fetcher, and each field in it has a label.
+  web-037:
+    level: must
+    rule: Give each route with a loader a pending state marked `role="status"` and an error element that states what failed and what to do next.
+    reason: Users can tell a load in progress from a failure, and screen readers announce both. [Error boundaries](https://reactrouter.com/how-to/error-boundary)
+    verification:
+      - method: inspection
+        shows: While a route's `loader` runs, an element with `role="status"` says so, and the route's error element names what failed and what to do next.
+  web-038:
+    level: must
+    rule: Show the request ID from a failed response in the error text when the server sends one, and never show a stack, a raw response body, or a credential.
+    reason: Support can find the trace, and the page doesn't reveal internal details.
+    verification:
+      - method: inspection
+        shows: When a request fails, the page shows its own words and the request ID that the server sent, if any, and no stack, raw response body, or credential.
+  web-039:
+    level: should
+    rule: Keep Vite's default `build.target` unless the project README lists the browsers that need another target.
+    reason: The default covers the widely available baseline, and a departure records who needs it. [Browser support](https://vite.dev/guide/build#browser-compatibility)
+    verification:
+      - method: inspection
+        shows: The Vite configuration leaves out `build.target`, or the README of the project lists the browsers that need the other target.
+  web-040:
+    level: must
+    rule: Set `lang` on the `html` element and a unique `title` on each page.
+    reason: Screen readers pick the right voice, and tabs and history show each page's name. [`WCAG` 3.1.1](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page)
+    verification:
+      - method: inspection
+        shows: In the built site, the `html` element of every page has a `lang`, and no two pages have the same `title`.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - typescript.yaml
+    - typescript/layout.yaml
+    - observability.yaml
+    - security.yaml
+    - time.yaml

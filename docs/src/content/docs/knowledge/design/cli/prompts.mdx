@@ -51,7 +51,7 @@ The sign-in code supplies `Confirm` and `Secret` in `internal/support/cliprompt`
 $ afakt llm profile create claude-code primary
 No Claude sign-in found. Sign in now? [Y/n] y
 Run claude setup-token in another terminal.
-Paste the token (input stays hidden).
+Paste the token (it stays hidden), then press Ctrl+D:
 Checking token...
 ✓ Token verified.
 ✓ Saved secret "primary".
@@ -65,7 +65,7 @@ With `--secret primary`, the profile uses the stored credential. To replace its 
 
 `Secret` reads raw terminal input with `golang.org/x/term`. It recognizes the boundaries of a bracketed paste and joins lines inside it. On terminals without those boundaries, show which key ends input. Treat newlines inside a token as wrapping.
 
-Limit input to 32 KiB. Excess input returns `ErrTooLong` without a partial token. Stop the read without waiting for another key on `Ctrl+C` (`ErrCanceled`) or context cancellation (`context.Cause(ctx)`). On every exit, flush pending input before restoring the terminal so the shell can't read leftover bytes.
+Limit input to 32 KiB. Excess input returns `ErrTooLong` without a partial token. Stop the read without waiting for another key on `Ctrl+C` (`ErrCanceled`) or context cancellation (`context.Cause(ctx)`). Keep the input hidden after the prompt, until the command ends. Someone can paste a second time while the command checks the token. Drop that input, and let `Ctrl+C` end the command. Before restoring the terminal, discard pending input until 300 ms of quiet with no unfinished paste or escape sequence. Stop after one second even if input is still arriving, or sooner on a read error. Later input can reach the shell and appear on the screen. A line break can make the shell run it without another Enter. An unfinished paste or escape sequence produces a warning. Late unmarked input can arrive without one.
 
 The standard helpers miss parts of this contract. `term.Terminal` drops input beyond 4,096 characters, can't interrupt a pending read on cancellation and treats `Ctrl+C` like `Ctrl+D`. `term.ReadPassword` stops at the first newline and can leave part of a credential for the shell.
 

@@ -19,15 +19,9 @@ function Proposal({ failure = '' }) {
   return (
     <Screen
       title="Replay workspace"
-      counts={{ 'Active alarms · ◆ P2 Medium': 1 }}
+      counts={{ now: 0, today: 1 }}
     >
-      <div className="warn">
-        <AlarmBadge
-          priority={2}
-          cause="Signing lease expiring"
-          count="Release"
-        />
-      </div>
+      <div className="row"><AlarmBadge level="today" state="open" /> Release · Signing lease expiring</div>
       <Work panel />
       {done ? (
         <p role="status" ref={receipt} tabIndex={-1}>

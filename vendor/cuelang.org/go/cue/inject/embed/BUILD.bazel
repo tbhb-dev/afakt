@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "embed",
+    srcs = ["embed.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cuelang.org/go/cue/inject/embed",
+    importpath = "cuelang.org/go/cue/inject/embed",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/build",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/token",
+        "//vendor/cuelang.org/go/internal",
+        "//vendor/cuelang.org/go/internal/core/adt",
+        "//vendor/cuelang.org/go/internal/core/runtime",
+        "//vendor/cuelang.org/go/internal/encoding",
+        "//vendor/cuelang.org/go/internal/filetypes",
+        "//vendor/cuelang.org/go/internal/value",
+        "//vendor/cuelang.org/go/pkg/path",
+    ],
+)

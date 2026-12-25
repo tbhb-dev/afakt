@@ -15,11 +15,13 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
 const (
-	// maxCalls is the most calls that run at once.
+	// maxCalls is the most calls that run at once. Calls of health are counted
+	// on their own, with the same limit.
 	maxCalls = 16
 	// answerSlack is what the host waits past a method's own time limit, so that
 	// the guest can say that its time ran out.
@@ -35,40 +37,43 @@ var (
 	ErrNoAnswer = errors.New("no answer from the guest")
 	// ErrSessionEnded is a call that the end of its session cut off.
 	ErrSessionEnded = errors.New("guest session ended")
+
+	errParams = errors.New("not the params of container.create")
 )
 
-// GuestError is the guest's answer to a call that failed. Its Message is text
-// from the guest, which Error quotes.
+// GuestError is the guest's answer to a call that failed. Its Reason and Message
+// are text from the guest, which Error quotes.
 type GuestError guestv1.Error
 
 func (e *GuestError) Error() string {
-	return fmt.Sprintf("guest error %d %s: %q", e.Code, e.Data.Reason, e.Message)
+	return fmt.Sprintf("guest error %d %q: %q", e.Code, e.Data.Reason, e.Message)
 }
 
 // method is what the host knows about one method: its time limit, and how to
-// check its result.
+// check its result. A limit of 0 is none.
 type method struct {
 	limit time.Duration
 	check func(*wirecheck.Checker, []byte) error
 }
 
-// The time limits of the methods, which are the guest's defaults.
+// The time limits of the methods, which are the guest's defaults. The other
+// methods wait for a paused guest.
 const (
-	quick = time.Second
-	start = 10 * time.Second
-	long  = 10 * time.Minute
+	quick    = time.Second
+	quickest = 5 * time.Second
+	save     = 10 * time.Second
 )
 
 var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
 	"health":           {quick, result[guestv1.HealthResult]("HealthResult")},
 	"syncClock":        {quick, result[guestv1.SyncClockResult]("SyncClockResult")},
-	"container.create": {long, result[guestv1.ContainerCreateResult]("ContainerCreateResult")},
-	"container.start":  {start, result[guestv1.ContainerStartResult]("ContainerStartResult")},
-	"exec":             {start, result[guestv1.ExecResult]("ExecResult")},
-	"attach":           {quick, result[guestv1.AttachResult]("AttachResult")},
-	"signal":           {quick, result[guestv1.SignalResult]("SignalResult")},
+	"container.create": {0, result[guestv1.ContainerCreateResult]("ContainerCreateResult")},
+	"container.start":  {0, result[guestv1.ContainerStartResult]("ContainerStartResult")},
+	"exec":             {0, result[guestv1.ExecResult]("ExecResult")},
+	"attach":           {0, result[guestv1.AttachResult]("AttachResult")},
+	"signal":           {0, result[guestv1.SignalResult]("SignalResult")},
 	// Its grace period comes on top.
-	"shutdown": {start, result[guestv1.ShutdownResult]("ShutdownResult")},
+	"shutdown": {save, result[guestv1.ShutdownResult]("ShutdownResult")},
 }
 
 func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
@@ -87,9 +92,11 @@ func newID(prefix string) string {
 }
 
 // Call runs one method in the guest, and decodes the answer into result, which
-// may be nil. params is the method's generated type. The method's time limit,
-// or ctx, ends the wait, and the guest is then told to cancel the call. At most
-// 16 calls run at once, and the next one waits within its time limit.
+// may be nil. params is the method's generated type. ctx, the end of the
+// session, or the time limit of health, syncClock, or shutdown ends the wait.
+// If ctx ends while a sent exec still needs an answer, the host tells the guest
+// to cancel it. At most 16 calls run at once, beside 16 of health and any
+// shutdown. A canceled exec counts until its notice is written.
 //
 //nolint:cyclop // one branch for each way that a call can end
 func (c *Control) Call(ctx context.Context, name string, params, result any) error {
@@ -98,42 +105,51 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 		return fmt.Errorf("%w: unknown method %q", ErrNotSent, name)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, known.wait(params))
-	defer cancel()
+	if limit := known.wait(params); limit > 0 {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
 
 	callID := newID("c")
 
-	request, err := encode(callID, name, params)
+	request, err := c.encode(callID, name, params)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 
+	slots := c.slotsFor(name)
+	noticeQueued := false
+
 	select {
-	case c.slots <- struct{}{}:
-		defer func() { <-c.slots }()
+	case slots <- struct{}{}:
+		defer func() {
+			if !noticeQueued {
+				<-slots
+			}
+		}()
 	case <-ctx.Done():
 		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
 	case <-c.done:
 		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
 	}
 
-	waiting := c.expect(callID, name, known)
+	waiting := c.expect(callID, params, known)
 
 	select {
 	case c.outbox <- request:
 	case <-ctx.Done():
-		c.forget(callID)
-
-		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
+		return c.forget(callID, ctx.Err())
 	case <-c.done:
-		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
+		return c.forget(callID, ErrSessionEnded)
 	}
 
 	select {
 	case got := <-waiting.answer:
 		return c.finish(got, params, result)
 	case <-ctx.Done():
-		c.abandon(callID)
+		noticeQueued = c.abandon(callID, name)
 	case <-c.done:
 	}
 
@@ -146,68 +162,91 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	}
 }
 
-// wait is how long the host waits for the answer to a call with params.
+// slotsFor is where a call of name takes its slot, so that commands that wait
+// don't hold up health or shutdown.
+func (c *Control) slotsFor(name string) chan struct{} {
+	switch name {
+	case "health":
+		return c.checks
+	case "shutdown":
+		return make(chan struct{}, 1) // its own, so without a limit
+	default:
+		return c.slots
+	}
+}
+
+// wait is how long the host waits for the answer to a call with params, or 0
+// for as long as it takes.
 func (m method) wait(params any) time.Duration {
-	limit := m.limit + answerSlack
-	if shutdown, ok := params.(guestv1.ShutdownParams); ok && shutdown.GraceMs != nil {
-		limit += time.Duration(*shutdown.GraceMs) * time.Millisecond
+	if m.limit == 0 {
+		return 0
 	}
 
-	return limit
+	limit := m.limit
+
+	switch params := params.(type) {
+	case guestv1.ShutdownParams:
+		if params.GraceMs != nil {
+			limit += time.Duration(*params.GraceMs) * time.Millisecond
+		}
+	case guestv1.SyncClockParams:
+		if params.UnderscoreMeta != nil && params.UnderscoreMeta.TimeoutMs != nil {
+			if ms := *params.UnderscoreMeta.TimeoutMs; ms > 0 &&
+				ms <= int(quickest/time.Millisecond) {
+				limit = time.Duration(ms) * time.Millisecond
+			}
+		}
+	}
+
+	return limit + answerSlack
 }
 
 // expect makes the place for the answer, before the request leaves.
-func (c *Control) expect(callID, name string, known method) *call {
+func (c *Control) expect(callID string, params any, known method) *call {
 	waiting := &call{method: known, answer: make(chan answer, 1)}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.pending[callID] = waiting
-	if name == "container.start" {
-		c.starts[callID] = true
+	if start, ok := params.(guestv1.ContainerStartParams); ok {
+		c.starts[callID] = start.Name
 	}
 
 	return waiting
 }
 
-// forget drops a call that the guest never got.
-func (c *Control) forget(callID string) {
+// forget drops a call that the guest never got, and returns the call's error.
+func (c *Control) forget(callID string, why error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	delete(c.pending, callID)
 	delete(c.starts, callID)
+
+	return fmt.Errorf("%w: %w", ErrNotSent, why)
 }
 
-// abandon drops a call that nobody waits for anymore, and tells the guest to
-// cancel it, unless its answer is here already.
-func (c *Control) abandon(callID string) {
+// abandon drops a call that nobody waits for anymore. It reports whether the
+// writer takes over its slot to cancel an exec that still needs an answer.
+func (c *Control) abandon(callID, name string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if _, open := c.pending[callID]; !open {
-		return
-	}
-
+	_, open := c.pending[callID]
 	delete(c.pending, callID)
 
+	if !open || name != "exec" {
+		return false
+	}
+
+	// There is room because each notice holds the slot of its call.
 	// The id is the host's own, so it needs no escaping.
-	notice := []byte(
+	c.cancels <- []byte(
 		`{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"` + callID + `"}}`,
 	)
 
-	// The caller mustn't wait for a guest that doesn't read.
-	select {
-	case c.cancels <- notice:
-	default:
-		select {
-		case <-c.cancels: // the oldest
-		default:
-		}
-
-		c.cancels <- notice // there's room, because only the holder of mu sends
-	}
+	return true
 }
 
 // finish decodes an answer. A command's streams have to follow it.
@@ -231,11 +270,38 @@ func (a answer) into(result any) error {
 	return a.err
 }
 
-// encode makes the request, within the size of one message.
-func encode(callID, name string, params any) ([]byte, error) {
+// checkCreate refuses what the guest would, and what doesn't fit the schema,
+// which the guest doesn't check. The rules come first: an empty certificate is
+// missing from the JSON, and the validator quotes one that's too long. body is
+// params as JSON.
+func (c *Control) checkCreate(params any, body []byte) error {
+	create, ok := params.(guestv1.ContainerCreateParams)
+	if !ok {
+		return errParams
+	}
+
+	err := guestrules.ContainerCreate(create)
+	if err != nil {
+		return err //nolint:wrapcheck // Call adds context
+	}
+
+	_, err = wirecheck.Decode[guestv1.ContainerCreateParams](
+		c.checker, "ContainerCreateParams", body,
+	)
+
+	return err
+}
+
+// encode makes the request, within the size of one message. It checks the params
+// of container.create.
+func (c *Control) encode(callID, name string, params any) ([]byte, error) {
 	var message []byte
 
 	body, err := json.Marshal(params)
+	if err == nil && name == "container.create" {
+		err = c.checkCreate(params, body)
+	}
+
 	if err == nil {
 		message, err = json.Marshal(guestv1.Request{
 			Jsonrpc: guestv1.VersionN20, Id: callID, Method: name, Params: body,

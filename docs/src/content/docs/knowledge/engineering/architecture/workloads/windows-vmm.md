@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:38:22Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
 ---
@@ -132,7 +132,7 @@ A prototype on Windows created, paused, and destroyed virtual machines, and work
 
 ### Elevated shells
 
-`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` and `start` read it, because both can boot a virtual machine (proposed). `run`, `exec`, `shell`, `logs`, and `start -a` show text from the guest, so they always refuse. There's no flag for it, and a worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
+`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` and `start` read it, because both can boot a virtual machine (proposed). `run`, `exec`, `shell`, `logs`, and `start -a` show text from the guest, so they always refuse. There's no flag for it. A worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
 
 ## Boot
 
@@ -172,7 +172,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 | Field | Reason |
 | --- | --- |
-| `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. At first, only the supervisor may hold a handle. Later, only the service may. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
+| `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. At first, only the supervisor may hold a handle, and later only the service. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
 | `StopOnReset` | A reboot in the guest ends the virtual machine |
 | `ComPorts` | The console goes through a named pipe to a file with a size limit. Windows makes the pipe when it creates the virtual machine, with its own access list, and the supervisor connects to it before the start |
 | `HvSocketConfig` | Only this account can listen for the guest. The document allows it, so the usual [entry in the registry](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/user-guide/make-integration-service) isn't necessary |
@@ -210,7 +210,7 @@ The guest always connects to the host. It uses vsock, which Hyper-V turns into a
 | `%ProgramData%\afakt\` | Files of services |
 
 - **The paths come from [`SHGetKnownFolderPath`](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath),** and not from the variables, which a program can change. afakt ignores variables such as `XDG_DATA_HOME` on Windows.
-- **Only the account and SYSTEM can open the folder.** Its access list is `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;ACCOUNT_SID)`, and inheritance from the folder above is off. The supervisor checks that at each start.
+- **Only the account, SYSTEM, and administrators can open the folder.** Its access list is `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;ACCOUNT_SID)`, and inheritance from the folder above is off. The supervisor checks that at each start.
 - **The control socket is a named pipe** with an access list for the same account. Set the list explicitly, because nobody has tested the default.
 - **The lock file is open without sharing.** A second process can't open it until the first one exits.
 
@@ -272,14 +272,14 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 ## What it doesn't stop
 
 - **A member of the group,** in the first iteration. The access lists for sockets and files don't stop one, because a member can change the machine they belong to.
-- **Reading a few files.** The proxy can read some files of Windows, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
+- **Reading files of Windows.** The proxy can read some of them, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
 
 With the service, the isolation level is `full`, because the system confines each virtual machine by itself and no program of the user controls them.
 
 ### Not tested yet
 
-- the service's refusals on Windows, its tie to a supervisor, and its installation, update, and event log
+- the service on Windows, including what it refuses, its tie to a supervisor, and its installation, update, and event log
 - a service that's only in the group and doesn't run as LocalSystem
 - a crash of the supervisor under the service. In a prototype without the tie, the virtual machine ran on
 - a person who signs in at the desktop, and an administrator's shell that isn't elevated. The tests ran over SSH
@@ -289,12 +289,13 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk.
+The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
+- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
 
 ## Open questions
 

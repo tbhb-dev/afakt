@@ -55,10 +55,11 @@ func TestArchive(t *testing.T) {
 
 	var progress bytes.Buffer
 
-	fetcher.Progress = &progress
-
 	for attempt := range 2 {
 		progress.Reset()
+
+		fetcher.Progress = new(vmimage.Progress)
+		fetcher.Progress.Out = &progress
 
 		dir := t.TempDir()
 
@@ -80,7 +81,9 @@ func TestArchive(t *testing.T) {
 			t.Fatalf("unexpected entries: %v, %v", entries, err)
 		}
 
-		shown := strings.Contains(progress.String(), "Fetching "+vmReference(registry))
+		fetcher.Progress.Finish()
+
+		shown := strings.Contains(progress.String(), "Fetching images")
 		if shown != (attempt == 0) {
 			t.Fatalf("fetch %d: progress %q", attempt, progress.String())
 		}

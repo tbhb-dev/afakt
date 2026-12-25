@@ -17,25 +17,56 @@ import (
 
 // Schema evaluates the schema rules for one page.
 type Schema interface {
-	Check(page *kb.Page) []Failure
-}
-
-// Failure associates schema evidence with its declared rule.
-type Failure struct {
-	kblint.Problem
-
-	Rule kblint.Name
+	Check(page *kb.Page) []kblint.Failure
 }
 
 // Input supplies the full repository views and optional report selection.
 type Input struct {
 	Now, Base *kb.Corpus
 	Files     kb.Files
-	Schema    func() (Schema, error)
+	Schema    func() (Schema, error) // Makes one for each worker that needs it.
 	Pages     []string
+
+	// Changed selects the pages for the schema rules without limiting the report.
+	// If it's nil, Pages selects them.
+	Changed func(page string) bool
 }
 
-// Run checks the full corpus before filtering the report to selected pages.
+// wantsSchema reports whether to check a page against its schema. A schema
+// finding is always about its own page, so no other page needs one.
+func (i Input) wantsSchema(page string) bool {
+	if i.Changed != nil {
+		return i.Changed(page)
+	}
+
+	return len(i.Pages) == 0 || slices.Contains(i.Pages, page)
+}
+
+// lazySchema gets a schema for the first page that needs one.
+type lazySchema struct {
+	input  Input
+	schema Schema
+}
+
+func (l *lazySchema) check(page *kb.Page) ([]kblint.Failure, error) {
+	if !l.input.wantsSchema(page.Path) {
+		return nil, nil
+	}
+
+	if l.schema == nil {
+		schema, err := l.input.Schema()
+		if err != nil {
+			return nil, fmt.Errorf("initialize schema: %w", err)
+		}
+
+		l.schema = schema
+	}
+
+	return l.schema.Check(page), nil
+}
+
+// Run applies the schema rules to the selected pages and all others to the full
+// corpus, and then filters the report to the selected pages.
 func Run(set *kblint.Set, input Input) (kblint.Report, error) {
 	findings, err := checkPages(set, input)
 	if err != nil {
@@ -105,12 +136,7 @@ func checkPages(set *kblint.Set, input Input) ([]kblint.Finding, error) {
 	var group sync.WaitGroup
 	for worker := range workers {
 		group.Go(func() {
-			schema, err := input.Schema()
-			if err != nil {
-				errs[worker] = fmt.Errorf("initialize schema: %w", err)
-
-				return
-			}
+			schema := &lazySchema{input: input, schema: nil}
 
 			for i := worker; i < len(results); i += workers {
 				results[i], errs[worker] = checkPage(set, input, input.Now.Pages[i], schema)
@@ -134,7 +160,7 @@ func checkPage(
 	set *kblint.Set,
 	input Input,
 	page *kb.Page,
-	schema Schema,
+	schema *lazySchema,
 ) ([]kblint.Finding, error) {
 	var findings []kblint.Finding
 
@@ -157,7 +183,12 @@ func checkPage(
 		return findings, nil
 	}
 
-	for _, failure := range schema.Check(page) {
+	failures, err := schema.check(page)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, failure := range failures {
 		rule, ok := set.Get(failure.Rule)
 		if !ok || rule.Scope() != kblint.SchemaScope {
 			return nil, fmt.Errorf("%w: %q", ErrRule, failure.Rule)

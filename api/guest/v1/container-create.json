@@ -48,12 +48,30 @@
           "maxLength": 128,
           "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"
         },
-        "tty": {"description": "Give the main process a terminal.", "type": "boolean"},
+        "tty": {
+          "description": "Give the main process a terminal. Requires stdin to be true.",
+          "type": "boolean"
+        },
         "stdin": {
           "description": "Keep the main process's input open. False gives it /dev/null.",
           "type": "boolean"
         },
-        "security": {"$ref": "#/$defs/Security"}
+        "security": {"$ref": "#/$defs/Security"},
+        "names": {
+          "description": "The names that programs can look up. The guest makes up an address for each, and every other name doesn't exist. The host still decides about each connection.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$"
+          }
+        },
+        "ca_certificate": {
+          "description": "The certificate of the workload's own authority in PEM, without its key. The container has it as /.afakt/ca/afakt.pem.",
+          "type": "string",
+          "maxLength": 8192
+        }
       }
     },
     "ContainerCreateResult": {

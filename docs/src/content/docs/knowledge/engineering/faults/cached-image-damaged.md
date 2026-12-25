@@ -15,6 +15,8 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestSavedDamage"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmimage/cache_test.go#TestDamaged"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestHalfWrittenFolder"
@@ -26,6 +28,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
     names: [Place, download]
+  - file: internal/adapter/outbound/vmimage/fetch.go
+    names: [place, fetch]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [prepareAssets, finished]
 ---
@@ -36,11 +40,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Recover | 1 | 1 | 1 | Reproduced | Stand in |
 
-afakt keeps downloaded images between workloads. A failing disk or another program can damage a downloaded part, or cut it short. This page doesn't cover the disk that afakt makes from those parts and keeps in the cache's `images` folder. afakt doesn't check that one.
+afakt keeps downloaded images between workloads. A failing disk or another program can damage a downloaded part, or cut it short. The disk that afakt makes from those parts has [a page of its own](image-disk-damaged.md).
 
 ## Effect
 
-`create` or `run` downloads the damaged part again, so it takes longer. Severity is 1. A damaged disk in the `images` folder does more harm: new workloads don't start, or programs in them fail.
+`create` or `run` downloads the damaged part again, so it takes longer. Severity is 1.
 
 ## Cause
 
@@ -52,17 +56,17 @@ A failing disk, or another program that writes to the file. Probability is 1, a 
 
 ## Detection
 
-None. A terminal shows the progress of the new download.
+afakt compares each saved part with its digest before each use. The workload's log then has a line with `cached-image-damaged` and the digest, and another one after the new download. A terminal shows the progress of that download.
 
 ## Handling
 
 ### What afakt does
 
-`create` replaces the damaged part with a new download. Without a connection, it fails.
+`create` replaces the damaged part with a new download. Without a connection, it fails with the error of that download, such as `image-registry-unreachable`, and deletes the log.
 
 ### What to do
 
-You don't have to do anything about a damaged download. If new workloads don't start, or programs in them fail, delete the files in `~/Library/Caches/dev.afakt/images/` while no workload is running. The next `create` makes them again.
+You don't have to do anything.
 
 ### Not built yet
 

@@ -5,12 +5,14 @@ tags:
 x-afakt-id: 01mafxg3yveejs9cg4fcbr7bp8
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a person on Linux has no access to `/dev/kvm`
+  where: a person gives the `--local` flag
+  if: the person has no access to `/dev/kvm`
   system: create command
   shall: fail with an error that says how to get access
 x-afakt-reason: On some Linux systems, an ordinary account doesn't have this access, and the system's own error doesn't say what to do.
 x-afakt-relations:
   derived-from:
+    - "../../../../constraints/linux-new-group.yaml"
     - "../../../../constraints/linux-kvm-access.yaml"
     - "../../../../needs/easy-to-run.yaml"
 x-afakt-verification:
@@ -20,3 +22,9 @@ x-afakt-verification:
     platforms:
       - Linux
     shows: From an account without access, `create` fails and gives the steps.
+  after-joining:
+    method: test
+    level: whole
+    platforms:
+      - Linux
+    shows: Somebody adds the account to the group `kvm`, and doesn't restart the computer. `create` fails and says that a restart is missing. After the restart, it succeeds. An account outside the group gets the steps for joining it instead, and not the advice to restart alone.

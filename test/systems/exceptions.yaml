@@ -5,7 +5,6 @@
 # entry leaves this list with the change that moves its code (tbhb-dev/afakt#899).
 # Add none: put new code for one system into internal/driver.
 ---
-cmd/afakt/main_test.go: asks how the host ends a process
 internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/boottest/guest_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/driver_linux.go: the hypervisor for Linux hosts
@@ -14,10 +13,6 @@ internal/adapter/outbound/cloudhypervisor/export_test.go: the hypervisor for Lin
 internal/adapter/outbound/cloudhypervisor/folder_linux.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/folder_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/host_linux.go: the hypervisor for Linux hosts
-internal/adapter/outbound/cow/cow_darwin.go: clones files and keeps them sparse
-internal/adapter/outbound/cow/cow_linux.go: clones files and keeps them sparse
-internal/adapter/outbound/cow/cow_linux_test.go: clones files and keeps them sparse
-internal/adapter/outbound/cow/cow_windows.go: clones files and keeps them sparse
 internal/adapter/outbound/gitsnapshot/snapshot_internal_test.go: asks if a file name may hold a newline
 internal/adapter/outbound/hcs/boottest/boot_test.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/computecore.go: the hypervisor for Windows hosts
@@ -25,7 +20,6 @@ internal/adapter/outbound/hcs/console.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/document.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/driver.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/hcs_test.go: the hypervisor for Windows hosts
-internal/adapter/outbound/imagedisk/boot_linux_test.go: mounts a disk with our kernel, on Linux hosts
 internal/adapter/outbound/secretstore/keychain_darwin.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_darwin_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, or its stand-in
@@ -59,8 +53,6 @@ internal/adapter/outbound/vmprovider/lost.go: needs vmimage, or the hypervisor f
 internal/adapter/outbound/vmprovider/lost_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/main_darwin.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/main_darwin_test.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/owner_test.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/prepare_darwin.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_darwin_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_local_test.go: needs vmimage, or the hypervisor for macOS
@@ -105,32 +97,21 @@ internal/bootstrap/localworkload/shell_darwin_test.go: local workloads run on ma
 internal/bootstrap/server/socket_unix.go: opens the server's private socket
 internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
 internal/bootstrap/server/socket_windows.go: opens the server's private socket
-internal/bootstrap/server/store_internal_darwin_test.go: keeps the server's secret on macOS hosts
-internal/bootstrap/server/store_internal_test.go: checks a private folder on Linux hosts
-internal/bootstrap/worker/checkpoint_test.go: locks a workload's owner file as its supervisor does
-internal/bootstrap/worker/vz_darwin_test.go: boots a real guest on macOS hosts
+internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
+internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/bootstrap/workload/system_linux.go: picks the host's hypervisor
 internal/bootstrap/workload/system_linux_test.go: picks the host's hypervisor
 internal/bootstrap/workload/system_none.go: picks the host's hypervisor
 internal/cmd/af/af/af_test.go: asks if the host runs a shell script as Git
 internal/config/config_darwin_test.go: finds the host's folders
-internal/config/config_linux_test.go: finds the host's folders
-internal/config/config_windows_test.go: finds the host's folders
 internal/config/folders_darwin.go: finds the host's folders
 internal/config/folders_linux.go: finds the host's folders
 internal/config/folders_linux_test.go: finds the host's folders
-internal/config/folders_other.go: finds the host's folders
-internal/config/folders_unix.go: finds the host's folders
-internal/config/folders_unix_test.go: finds the host's folders
 internal/config/folders_windows.go: finds the host's folders
 internal/config/folders_windows_test.go: finds the host's folders
 internal/driver/macos/signature.go: calls a program of macOS, but builds everywhere
 internal/driver/secret/signature_darwin.go: picks a driver outside a host package
 internal/driver/secret/signature_other.go: picks a driver outside a host package
-internal/support/files/files_unix.go: locks, private folders and sparse files
-internal/support/files/files_windows.go: locks, private folders and sparse files
-internal/support/files/private_unix_test.go: locks, private folders and sparse files
-internal/support/files/private_windows_test.go: locks, private folders and sparse files
 internal/support/process/identity_darwin.go: identifies and ends processes
 internal/support/process/identity_linux.go: identifies and ends processes
 internal/support/process/identity_windows.go: identifies and ends processes

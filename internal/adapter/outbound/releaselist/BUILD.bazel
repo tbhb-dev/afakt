@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "releaselist",
     srcs = [
+        "clean.go",
         "releaselist.go",
         "root.go",
     ],
@@ -27,6 +28,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":releaselist",
+        "//internal/support/testkit",
         "//vendor/github.com/sigstore/sigstore/pkg/signature",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/config",

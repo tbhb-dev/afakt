@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mam9vhvwe7btdsqrvp76mvd9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a worker hasn't answered for a minute
+  system: server
+  shall: show the launches on that worker as unreachable, with the time of the last answer
+x-afakt-reason: Somebody who takes a broken connection for the end starts the same work twice.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  connection-comes-back:
+    method: test
+    level: whole
+    shows: The network to a worker breaks for three minutes during a launch. The launch shows as running for the first minute. Then it shows as unreachable, with the time of the worker's last heartbeat. It never shows as ended, and after the break it shows as running again.
+  waiting-client:
+    method: test
+    level: part
+    shows: A client that waits for the end of the launch goes on waiting during the break.

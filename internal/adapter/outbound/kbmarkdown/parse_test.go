@@ -5,6 +5,7 @@ package kbmarkdown_test
 
 import (
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -240,6 +241,17 @@ func TestUnreadable(t *testing.T) {
 	}
 }
 
+func TestRecordHasToBeMapping(t *testing.T) {
+	t.Parallel()
+
+	for _, src := range []string{"# Only a comment\n", "null\n", "- type: Need\n", "Need\n"} {
+		page := kbmarkdown.Parse("a.yaml", []byte(src))
+		if page.Unreadable != "Record must be a YAML mapping." {
+			t.Errorf("%q: %q", src, page.Unreadable)
+		}
+	}
+}
+
 func TestQuoted(t *testing.T) {
 	t.Parallel()
 
@@ -251,6 +263,23 @@ func TestQuoted(t *testing.T) {
 		}
 
 		checkSpan(t, page, page.Fields["key"], value)
+	}
+}
+
+func TestTimesKeepTheirText(t *testing.T) {
+	t.Parallel()
+
+	const text = "2026-12-22"
+
+	page := kbmarkdown.Parse("a.md", []byte("---\nupdated: &day 2026-12-22\nsame: *day\n"+
+		"at: [2026-12-22T10:00:00Z]\nquoted: \"2026-12-22\"\ncount: 2026\n---\n"))
+	want := map[string]any{
+		"updated": text, "same": text, "quoted": text, "count": 2026,
+		"at": []any{"2026-12-22T10:00:00Z"},
+	}
+
+	if !reflect.DeepEqual(page.Data, want) {
+		t.Errorf("data = %#v, want %#v", page.Data, want)
 	}
 }
 

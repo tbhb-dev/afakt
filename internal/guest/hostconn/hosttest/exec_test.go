@@ -11,10 +11,13 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
@@ -98,25 +101,26 @@ func createLog(t *testing.T, name string) *tasklog.Log {
 
 func openExec(
 	t *testing.T, session *hostconn.Session, control *guestconn.Control,
-	task string, log *tasklog.Log, offset, code *int,
+	task string, log *tasklog.Log, code *int,
 ) (*guestconn.Exec, <-chan error) {
 	t.Helper()
 
-	return openTask(t, session, control, task, offset, exited(log, code))
+	return openTask(t, session, control, task, newTask(log, process{nil, code}))
 }
 
-func exited(log *tasklog.Log, code *int) *hostconn.Task {
-	return &hostconn.Task{Process: process{nil, code}, Log: log}
+func newTask(log *tasklog.Log, process hostconn.Process) *hostconn.Task {
+	reader, _ := log.Attach(0)
+
+	return &hostconn.Task{Process: process, Output: reader}
 }
 
 func openTask(
 	t *testing.T, session *hostconn.Session, control *guestconn.Control,
-	name string, offset *int, task *hostconn.Task,
+	name string, task *hostconn.Task,
 ) (*guestconn.Exec, <-chan error) {
 	t.Helper()
 
 	exec := control.OpenExec(name)
-	exec.Tunnel.Offset = offset
 	done := make(chan error, 1)
 
 	go func() { done <- session.ServeExec(t.Context(), name, exec.Tunnel, task) }()
@@ -229,7 +233,7 @@ func TestExecOutput(t *testing.T) {
 	code := 17
 	log := createLog(t, "bulk")
 	bulk := bytes.Repeat([]byte("abcdefgh"), 10<<17)
-	exec, done := openExec(t, session, control, "bulk", log, nil, &code)
+	exec, done := openExec(t, session, control, "bulk", log, &code)
 
 	go func() {
 		writeLog(t, log, tasklog.Stdout, bulk)
@@ -243,50 +247,151 @@ func TestExecOutput(t *testing.T) {
 	empty.Close()
 
 	for _, status := range []*int{&code, nil} {
-		exec, done = openExec(t, session, control, "empty", empty, nil, status)
+		exec, done = openExec(t, session, control, "empty", empty, status)
 		checkExec(t, exec, done, nil, nil, 0, status)
 	}
 }
 
-func TestExecAttach(t *testing.T) {
+// If the log fails, the host gets what's left of the output, and no exit code.
+func TestExecLostOutput(t *testing.T) {
 	t.Parallel()
 
 	session, control := execSession(t)
-	log := createLog(t, "attach")
-	code := 0
-	bulk := bytes.Repeat([]byte("abcdefgh"), 1<<17)
+	log := createLog(t, "lost")
+	exec, done := openExec(t, session, control, "lost", log, new(int))
 
-	writeLog(t, log, tasklog.Stderr, []byte("before"))
-	writeLog(t, log, tasklog.Stdout, bulk)
+	writeLog(t, log, tasklog.Stdout, []byte("kept"))
+	log.Fail(io.ErrShortWrite)
 
-	first, done := openExec(t, session, control, "attach", log, nil, &code)
+	frame, _ := exec.ReadFrame()
+	status, err := exec.ReadFrame()
+	failed := <-done
 
-	frame, err := first.ReadFrame()
-	if err != nil || frame.Channel != shared.ErrorOutput || string(frame.Data) != "before" {
-		t.Fatalf("first stderr frame: %v", err)
+	if string(frame.Data) != "kept" || !errors.Is(err, guestconn.ErrOutputLost) ||
+		errors.Is(err, io.EOF) || !errors.Is(failed, io.ErrShortWrite) {
+		t.Errorf("got %q, and then %v, %v; the guest: %v", frame.Data, status, err, failed)
+	}
+}
+
+// Only the log's own end counts as one. The end of a file that's too short, or of
+// what the output came from, means that output is lost.
+func TestExecDamagedLog(t *testing.T) {
+	t.Parallel()
+
+	session, control := execSession(t)
+
+	for name, damage := range map[string]func(*tasklog.Log, string) error{
+		"cut header": func(_ *tasklog.Log, path string) error { return os.Truncate(path, 2) },
+		"cut output": func(_ *tasklog.Log, path string) error { return os.Truncate(path, 6) },
+		"wrapped end": func(log *tasklog.Log, _ string) error {
+			log.Fail(fmt.Errorf("copy the output: %w", io.EOF))
+
+			return nil
+		},
+		"bare end": func(log *tasklog.Log, _ string) error { log.Fail(io.EOF); return nil }, //nolint:nlreturn // Short.
+	} {
+		dir := t.TempDir()
+
+		log, err := tasklog.Create(dir, "damaged")
+		if err != nil || log == nil {
+			panic(err)
+		}
+
+		writeLog(t, log, tasklog.Stdout, []byte("output"))
+
+		damaged := damage(log, filepath.Join(dir, "damaged.0"))
+
+		log.Close()
+
+		exec, done := openExec(t, session, control, "damaged", log, new(int))
+
+		for err == nil {
+			_, err = exec.ReadFrame()
+		}
+
+		failed := <-done
+		if damaged != nil || failed == nil || !errors.Is(err, guestconn.ErrOutputLost) {
+			t.Error(name, "got", err, "the guest:", failed, damaged)
+		}
+
+		_ = log.Remove()
+	}
+}
+
+// After the log has failed, the guest waits for a host that hasn't read all of the
+// output, until the host detaches or the context ends.
+func TestExecLostOutputWaits(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]func(*guestconn.Exec, context.CancelFunc){
+		"read":     nil,
+		"detached": func(exec *guestconn.Exec, _ context.CancelFunc) { _ = exec.Close() },
+		"canceled": func(_ *guestconn.Exec, cancel context.CancelFunc) { cancel() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) { checkLostOutputWaits(t, end) })
+		})
+	}
+}
+
+func checkLostOutputWaits(t *testing.T, end func(*guestconn.Exec, context.CancelFunc)) {
+	t.Helper()
+
+	session, control, _ := pipeSession(t)
+	log := createLog(t, "lost")
+	// The host holds one frame of 8 KiB for its reader, and the stream's window takes
+	// all but the end of the others. HTTP/2 has that end, and can't send it yet.
+	part := bytes.Repeat([]byte("abcdefgh"), 1<<10)
+	for range 9 {
+		writeLog(t, log, tasklog.Stdout, part)
 	}
 
-	seen := len(frame.Data)
+	log.Fail(io.ErrShortWrite)
 
-	frame, err = first.ReadFrame()
-	if err != nil || frame.Channel != shared.Output ||
-		!bytes.Equal(frame.Data, bulk[:len(frame.Data)]) {
-		t.Fatalf("first frame: %v", err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	exec, done := control.OpenExec("lost"), make(chan error, 1)
+	defer func() { _ = exec.Close() }()
+
+	go func() {
+		done <- session.ServeExec(ctx, "lost", exec.Tunnel, newTask(log, process{nil, new(int)}))
+	}()
+
+	time.Sleep(time.Hour)
+	synctest.Wait()
+
+	if len(done) != 0 {
+		t.Error("the guest didn't wait for the host:", <-done)
 	}
 
-	offset := seen + len(frame.Data)
+	if end != nil {
+		end(exec, cancel)
+	} else {
+		var got []byte
 
-	_ = first.Close()
+		frame, err := exec.ReadFrame()
+		for ; err == nil; frame, err = exec.ReadFrame() {
+			got = append(got, frame.Data...)
+		}
 
-	err = <-done
-	if err == nil {
-		t.Fatal("cut tunnel succeeded")
+		if !bytes.Equal(got, bytes.Repeat(part, 9)) || !errors.Is(err, guestconn.ErrOutputLost) {
+			t.Errorf("got %d of %d bytes, and then %v", len(got), 9*len(part), err)
+		}
 	}
 
-	writeLog(t, log, tasklog.Stderr, []byte("still running"))
-	log.Close()
-	exec, done := openExec(t, session, control, "attach", log, &offset, &code)
-	checkExec(t, exec, done, bulk[offset-seen:], []byte("still running"), 0, &code)
+	synctest.Wait()
+
+	if len(done) == 0 {
+		t.Fatal("the guest still waits")
+	}
+
+	err := <-done
+	if !errors.Is(err, io.ErrShortWrite) {
+		t.Error("the guest:", err)
+	}
 }
 
 func TestExecSlowReader(t *testing.T) {
@@ -297,7 +402,7 @@ func TestExecSlowReader(t *testing.T) {
 	code := 0
 	bulk := bytes.Repeat([]byte("abcdefgh"), 1<<17)
 	writeLog(t, log, tasklog.Stdout, bulk)
-	unread, stuck := openExec(t, session, control, "stuck", log, nil, &code)
+	unread, stuck := openExec(t, session, control, "stuck", log, &code)
 
 	type running struct {
 		exec *guestconn.Exec
@@ -311,7 +416,7 @@ func TestExecSlowReader(t *testing.T) {
 		log := createLog(t, name)
 		writeLog(t, log, tasklog.Stdout, bulk)
 		log.Close()
-		exec, done := openExec(t, session, control, name, log, nil, &code)
+		exec, done := openExec(t, session, control, name, log, &code)
 		commands = append(commands, running{exec, done})
 	}
 
@@ -334,7 +439,8 @@ func TestExecSlowReader(t *testing.T) {
 	writeLog(t, log, tasklog.Stdout, more)
 	log.Close()
 
-	exec, done := openExec(t, session, control, "stuck", log, nil, &code)
+	// A reader that comes late learns how much it missed.
+	exec, done := openExec(t, session, control, "late", log, &code)
 	checkExec(t, exec, done, more[len(more)-(9<<20):], nil, 16<<20, &code)
 }
 
@@ -347,7 +453,7 @@ func TestExecDetachIdle(t *testing.T) {
 
 	writeLog(t, log, tasklog.Stdout, []byte("x"))
 
-	exec, done := openExec(t, session, control, "idle", log, nil, &code)
+	exec, done := openExec(t, session, control, "idle", log, &code)
 
 	_, err := exec.ReadFrame()
 	if err != nil {
@@ -361,21 +467,38 @@ func TestExecDetachIdle(t *testing.T) {
 		t.Fatal("idle tunnel succeeded")
 	}
 
-	beyond := 2
-	exec, done = openExec(t, session, control, "idle", log, &beyond, &code)
-
-	err = <-done
-	if !errors.Is(err, tasklog.ErrBeyondEnd) {
-		t.Fatalf("offset: %v", err)
-	}
-
-	_ = exec.Close()
-
 	refused := control.OpenExec("idle")
 	_ = refused.Close()
 
-	err = session.ServeExec(t.Context(), "idle", refused.Tunnel, exited(log, &code))
+	err = session.ServeExec(t.Context(), "idle", refused.Tunnel, newTask(log, process{nil, &code}))
 	if err == nil {
 		t.Fatal("expired tunnel accepted")
 	}
+}
+
+// The end of its context ends a tunnel whose reader pauses.
+func TestExecPausedReaderCanceled(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		for _, size := range []int{1 << 20, 98290} { // blocks output, and only its status
+			session, control, _ := pipeSession(t)
+			log := createLog(t, "less")
+			writeLog(t, log, tasklog.Stdout, make([]byte, size))
+			log.Close()
+
+			exec, task := control.OpenExec("less"), newTask(log, process{nil, new(int)})
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+
+			go func() { done <- session.ServeExec(ctx, "less", exec.Tunnel, task) }()
+
+			time.Sleep(time.Hour)
+			cancel()
+
+			if <-done == nil {
+				t.Error("a canceled tunnel succeeded")
+			}
+		}
+	})
 }

@@ -11,21 +11,41 @@ go_library(
     name = "serverapi",
     srcs = [
         "client.go",
+        "llmprofiles.go",
         "secrets.go",
+        "status.go",
+        "version.go",
+        "watch.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/serverapi",
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/server/v1",
+        "//internal/domain/port",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/support/errs",
-        "//internal/support/files",
         "//internal/support/process",
+        "//vendor/golang.org/x/mod/semver",
     ],
 )
 
 go_test(
     name = "serverapi_test",
-    srcs = ["client_internal_test.go"],
+    srcs = [
+        "client_internal_test.go",
+        "version_internal_test.go",
+        "watch_internal_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
     embed = [":serverapi"],
-    deps = ["//internal/support/errs"],
+    deps = [
+        "//internal/driver/files",
+        "//internal/support/errs",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

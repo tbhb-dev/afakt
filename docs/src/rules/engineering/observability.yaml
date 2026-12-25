@@ -1,0 +1,141 @@
+---
+type: Rules
+title: Observability
+description: Language-neutral rules for where logs, traces, and metrics go, how code records them, and shared attribute names with bounded metric labels.
+x-afakt-id: 01mamhr50yep6s240w937dg3ch
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every service, command, and agent run in this repository, in any language. The [Python](python/observability.yaml) and [TypeScript](typescript/observability.yaml) pages and rule `web-026` for browsers say how their code exports telemetry. For that, they win over rules 001 to 004, and over 014.
+x-afakt-rules:
+  observability-001:
+    level: must
+    rule: Send the logs of every service to its collector, and keep standard error as a second copy.
+    reason: One query finds any service's logs, in [embedded and hosted mode](../../content/docs/knowledge/engineering/architecture/observability/index.md#storage), and standard error keeps its copy during a collector outage.
+    verification:
+      - method: inspection
+        shows: The service's logger writes each record both to the exporter for the collector and to standard error.
+  observability-002:
+    level: must
+    rule: Export logs as OpenTelemetry Protocol (OTLP) log records, and put the run, request, or delivery identifier in structured metadata rather than in a label.
+    reason: Stores such as Loki index fewer streams, and a query still finds one run.
+    verification:
+      - method: inspection
+        shows: The exporter for logs speaks the OpenTelemetry Protocol (OTLP), and the ID of the run, request, or delivery is an attribute of the record itself and not of the resource, which can become a label.
+  observability-003:
+    level: must
+    rule: Send traces, metrics, and logs over the OpenTelemetry Protocol (OTLP) to a collector, on [the path for the source](../../content/docs/knowledge/engineering/architecture/observability/index.md#the-path-from-each-source). A program without such a path uses the loopback address (port 4318 for HTTP, port 4317 for gRPC). The collector routes each signal to its backend.
+    reason: A service doesn't hold a backend address, and the collector is the one place that sets routing and limits.
+    verification:
+      - method: inspection
+        shows: The pull request says which address each exporter sends to, which is the next stop on the documented path or one of the two loopback ports, and no code or setting has the address of a backend.
+  observability-004:
+    level: must
+    rule: If the environment defines `OTEL_EXPORTER_OTLP_ENDPOINT`, send everything there instead.
+    reason: A host or test run can redirect export without a code change.
+    verification:
+      - method: inspection
+        shows: With `OTEL_EXPORTER_OTLP_ENDPOINT` set, each exporter in the process sends to its address, and nothing goes to the usual one.
+  observability-005:
+    level: must
+    rule: Don't let an export failure fail, block, or slow the work it describes.
+    reason: The work succeeds when the collector is down.
+    verification:
+      - method: inspection
+        shows: The export runs in the background with a limit on its queue and its time, and its errors don't reach the code that it reports on.
+  observability-006:
+    level: must
+    rule: Set `service.name` on every resource and `deployment.environment.name` on every log resource.
+    reason: Stores such as Loki index the environment as a label, and `service.name` identifies the source of each signal.
+    verification:
+      - method: inspection
+        shows: The code that sets up telemetry gives `service.name` a value for all signals and `deployment.environment.name` a value for logs, before the first record.
+  observability-007:
+    level: must
+    rule: Take attribute names from the OpenTelemetry semantic conventions first, and otherwise use a lowercase dotted name under the `afakt.` prefix.
+    reason: Services that record the same fact use the same name.
+    verification:
+      - method: inspection
+        shows: The pull request lists each new attribute, which is in the semantic conventions, or starts with `afakt.` because they have no name for the fact.
+  observability-008:
+    level: must
+    rule: Draw each metric label value from a closed set that the code states, such as a state, an outcome, or a kind.
+    reason: The number of series has an upper bound, so the metrics store can't run out of room.
+    verification:
+      - method: inspection
+        shows: The pull request lists the values of each new label, and in the code they're constants or a type with a fixed list.
+  observability-009:
+    level: must
+    rule: Keep identifiers, such as a session, run, request, user, or branch, out of metric labels, and put them in logs or traces.
+    reason: An unbounded label creates a new series for each value.
+    verification:
+      - method: inspection
+        shows: No label in the code or in a collector's configuration gets an ID, a username, or the name of a branch, and the span or log line of the same event has it.
+  observability-010:
+    level: must
+    rule: Keep secrets, credentials, request bodies, and signature headers out of every log record, span attribute, and metric label.
+    reason: Telemetry leaves the process, so it can't include what the process must protect.
+    verification:
+      - method: inspection
+        shows: No log call, attribute, or label gets a secret, a credential, a request body, or a signature header, and the text of an error or a panic goes in only if it can't have one inside.
+  observability-011:
+    level: must
+    rule: Log an error once, where the code handles it, and not where the code only returns it.
+    reason: One failure shows up once, with its full context.
+    verification:
+      - method: inspection
+        shows: A function that returns an error doesn't log it, and the function where the error stops writes one line about it.
+  observability-012:
+    level: must
+    rule: Use the [levels](../../content/docs/knowledge/engineering/architecture/observability/instrumentation.md#logs) error, warn, info, and debug for what they mean in afakt.
+    reason: A search for errors finds only what afakt gave up on.
+    verification:
+      - method: inspection
+        shows: An error line says that afakt gave up, a warning that it goes on in spite of a problem, an info line that a change matters later, and any other line has the level debug.
+  observability-013:
+    level: must
+    rule: Mark a span as failed only if its work failed in the end, and set `error.type` to the fault's name or the error's code.
+    reason: A retry that worked doesn't look like a failure, and all three signals agree.
+    verification:
+      - method: inspection
+        shows: The code sets the span's status after the last try, and `error.type` is the same there, in the log line, and in the metric.
+  observability-014:
+    level: must
+    rule: Start spans and create metrics only through the [shared wrappers](../../content/docs/knowledge/engineering/architecture/observability/instrumentation.md#the-wrappers). They also have a function for a slow step.
+    reason: Each boundary records the same facts in the same way.
+    verification:
+      - method: inspection
+        shows: Only the package with the wrappers imports the OpenTelemetry packages that start spans or create metrics.
+  observability-015:
+    level: must
+    rule: Pass afakt's trace on over every connection inside afakt, and never to a service that afakt doesn't run.
+    reason: One trace shows the whole request, and vendors learn nothing about afakt.
+    verification:
+      - method: inspection
+        shows: Each call from one part of afakt to another has the `traceparent` that its connection defines, and a request to anyone else, such as a model vendor, has none from afakt.
+  observability-016:
+    level: must
+    rule: Never send a fault report, an audit entry, or anything else that afakt can't lose as telemetry only.
+    reason: A collector outage doesn't hide a fault.
+    verification:
+      - method: inspection
+        shows: The code first hands a fault report, an audit entry, or another record that afakt can't lose to the database or the fault manager, where it's complete without the collector.
+  observability-017:
+    level: must
+    rule: Treat telemetry from a workload as untrusted. Set its owner and accept only known fields. Limit its size, rate, and number of series, and never start a recovery from it.
+    reason: A hostile workload can't pass for another one, or make afakt act.
+    verification:
+      - method: inspection
+        shows: Each record gets its owner from the receiver, which drops fields that it doesn't know and has a number for the size, the rate, and the series that it accepts, and no recovery starts from this data.
+  observability-018:
+    level: must
+    rule: Record the value of a flag, an argument, a setting, or a request's field only after its check, and only as [its type](../../content/docs/knowledge/engineering/architecture/observability/instrumentation.md#values-of-flags-and-arguments) allows.
+    reason: Telemetry shows what someone asked for and leaves out secrets and private text.
+    verification:
+      - method: inspection
+        shows: The value of a flag, an argument, a setting, or a request's field goes into telemetry after the check that accepts it, in the form that its type allows, which is only its presence for a path or free text.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/observability.md
+  see-also:
+    - standards.yaml
+    - configuration.yaml
+    - go.yaml

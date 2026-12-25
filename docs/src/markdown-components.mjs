@@ -79,7 +79,7 @@ export default {
   Fragment: props => slot(props.slot, props.children),
   Button: props => slot(props.slot, [{ type: "strong", children: props.children }]),
   TermHelp: ({ term, definition }) => text(term + " — " + definition),
-  AlarmBadge: ({ priority, count, cause }) => text("P" + priority + " · " + count + " · " + cause),
+  AlarmBadge: ({ level, state }) => text([level, state].map(word => word[0].toUpperCase() + word.slice(1)).join(" · ")),
   IconButtonName: ({ label }) => text(label),
   RetryLimitField: props => slot(props.slot, [code("<RetryLimitField guided={" + props.guided + "} />")]),
   a: ({ href, children, image }) => ({

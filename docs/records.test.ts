@@ -19,7 +19,7 @@ const schemas = ["definitions", "common", "relations", "requirement", "rules"].m
 const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
 assert.equal(exported.status, 0, exported.stderr)
 const relations: Record<string, { says: string; back: string; pairs: Record<string, string[]>; one: string[] }> = JSON.parse(exported.stdout)
-const relationPage = readFileSync("docs/src/content/docs/knowledge/engineering/rules/relations.md", "utf8")
+const relationPage = readFileSync("docs/src/content/docs/knowledge/engineering/guides/relations.md", "utf8")
 const table = [...relationPage.matchAll(/^\| `([a-z-]+)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| (Yes|No) \|$/gm)]
   .map(row => row.slice(1))
 const expected = Object.entries(relations).flatMap(([name, relation]) =>
@@ -62,6 +62,9 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
         const type = records.get(target)?.type ?? page(target)
         if (!type) found.push(`${file}: ${relation} has no target at ${link}`)
         else if (!allowed.includes(type) && !(allowed.includes("=") && type === record.type)) found.push(`${file}: ${relation} can't point to a ${type}`)
+        // This relation says the same in both directions, so one side has it.
+        const back: string[] = relation === "see-also" ? records.get(target)?.["x-afakt-relations"]?.[relation] ?? [] : []
+        if (file <= target && back.some(link => targetPath(target, link) === file)) found.push(`${file}: remove see-also here or in ${target}`)
       }
     }
   }
@@ -288,6 +291,7 @@ for (const [more, want] of [
   [{ "requirements/tool/a.yaml": about("afakt", "../../content/threat.md") }, [/belongs in requirements$/]],
   [{ "requirements/tool/a.yaml": about("tool", "../../content/index.md") }, []],
   [{ "requirements/tool/a.yaml": about("tool", ".") }, []],
+  [{ "requirements/tool/a.yaml": about("tool", "..") }, [/derived-from has no target at \.\.$/]],
   [{ "requirements/tool/a.yaml": about("tool", "https://example.org/spec") }, []],
   [{ "requirements/a.yaml": { ...about("tool", "../content/threat.md"), "x-afakt-relations": { "part-of": ["b.yaml", "c.yaml"] } },
      "requirements/b.yaml": { type: "Requirement", "x-afakt-id": "4" },
@@ -309,6 +313,17 @@ for (const [more, want] of [
 }
 
 const sample = parse(rules)
+const topic = (name: string, ...links: string[]): [string, Doc] => [`docs/src/rules/engineering/${name}.yaml`, {
+  type: "Rules", "x-afakt-id": name, "x-afakt-rules": {}, "x-afakt-relations": { "see-also": links } }]
+for (const [topics, want] of [
+  [[topic("go", "https://example.org/spec"), topic("go/cli", "../go.yaml")], []],
+  [[topic("go", "go/cli.yaml"), topic("go/cli", "../go.yaml")], [/go\.yaml: remove see-also here or in .*go\/cli\.yaml$/]],
+  [[topic("go", "go.yaml")], [/go\.yaml: remove see-also/]],
+] as const) {
+  const found = problems(new Map<string, Doc>(topics), pages)
+  assert.equal(found.length, want.length, found.join("\n"))
+  want.forEach((pattern, i) => assert.match(found[i]!, pattern))
+}
 const engineering = "docs/src/rules/engineering/example.yaml"
 const design = "docs/src/rules/design/example.yaml"
 assert.deepEqual(ruleProblems(new Map([[engineering, sample]])), [])

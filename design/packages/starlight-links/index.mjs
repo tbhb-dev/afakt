@@ -5,6 +5,11 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+// A path between two files as an address needs it, with forward slashes on Windows too.
+export function relativePath(from, to, paths = path) {
+  return paths.relative(from, to).replaceAll(paths.sep, "/")
+}
+
 // Both the loader and visitor use the same ID even before the target loads.
 export function generateId({ entry, data }) {
   return data.slug ?? entry.replace(/\.mdx?$/, "").replace(/(^|\/)index$/, "")
@@ -20,7 +25,7 @@ export function resolveLink(value, fileURL, root, base, parse) {
   if (/^(?:[a-z]+:|\/|#)/i.test(value)) return
   const url = new URL(value, fileURL)
   const file = fileURLToPath(url)
-  const entry = path.relative(root, file)
+  const entry = relativePath(root, file)
   let href
   // These records are YAML files outside the docs folder. A requirement and a system have a page. A need and a constraint each have an anchor on a list.
   const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
@@ -37,7 +42,7 @@ export function resolveLink(value, fileURL, root, base, parse) {
     href = path.posix.join(base, "knowledge/engineering/constraints", "/") + "#" + name
   } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {
     href = "https://github.com/tbhb-dev/afakt/blob/main/" +
-      path.relative(path.resolve(".."), file)
+      relativePath(path.resolve(".."), file)
   } else if (/\.mdx?$/.test(entry)) {
     const source = readFileSync(file, "utf8")
     const data = parse(source.split(/^---\s*$/m)[1])
@@ -45,6 +50,11 @@ export function resolveLink(value, fileURL, root, base, parse) {
     href = path.posix.join(base, id, "/")
   } else return
   return href + url.search + url.hash
+}
+
+// The address of a page becomes that of its Markdown copy. Assets, other sites, and anchors stay as they are.
+export function copyLink(href) {
+  return href.replace(/^(\/(?!\/)(?:[^?#]*\/)?)(?=[?#]|$)/, "$1index.md")
 }
 
 export default function links(parse) {

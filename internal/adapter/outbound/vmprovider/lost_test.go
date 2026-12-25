@@ -8,20 +8,26 @@ package vmprovider //nolint:testpackage // Write the private folder records.
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // localFolder makes the folder of the workload "one". The returned function
-// drops the owner lock, as a supervisor's end does.
+// drops the owner lock, as a supervisor's end does. Only the test's own goroutine
+// calls it, and the cleanup does so if the test didn't.
 func localFolder(t *testing.T) (Provider, func()) {
 	t.Helper()
 
@@ -44,9 +50,16 @@ func localFolder(t *testing.T) (Provider, func()) {
 
 	path := filepath.Join(dir, ownerLock)
 	check(files.Create(path))
-	lock, err := files.TryLock(path, files.Exclusive)
+	lock, err := host.New().TryLock(path, files.Exclusive)
 	check(err)
-	t.Cleanup(func() { _ = lock.Close() })
+
+	end := sync.OnceFunc(func() {
+		err := lock.Unlock()
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(end)
 
 	var record boot
 
@@ -55,11 +68,32 @@ func localFolder(t *testing.T) (Provider, func()) {
 
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
+	check(os.MkdirAll(filepath.Join(dir, bootDir, "oci"), privateDir))
+	check(os.WriteFile(filepath.Join(dir, bootDir, signedInitrd), []byte("key"), privateFile))
+	check(os.Link(filepath.Join(dir, bootDir, signedInitrd), filepath.Join(state, "key")))
+	check(os.WriteFile(provider.supervisorLog(dir), nil, privateFile))
 
-	return provider, func() { check(lock.Unlock()) }
+	return provider, end
 }
 
-// Only a lost workload is discarded, and asking about one removes nothing.
+// checkBoot checks whether the workload "one" has boot files, and whether the guest's
+// key is in any file.
+func checkBoot(t *testing.T, provider Provider, want bool) {
+	t.Helper()
+
+	_, err := os.Stat(filepath.Join(provider.Folder("one"), bootDir, "oci"))
+	if (err == nil) != want {
+		t.Errorf("boot files: %v, want %v", err, want)
+	}
+
+	key, err := os.ReadFile(filepath.Join(provider.State, "key"))
+	if err != nil || (len(key) > 0) != want {
+		t.Errorf("the key's other name: %q, %v, want %v", key, err, want)
+	}
+}
+
+// Only a lost workload is discarded, and asking about one removes only its boot
+// files.
 func TestDiscard(t *testing.T) {
 	t.Parallel()
 
@@ -77,6 +111,8 @@ func TestDiscard(t *testing.T) {
 		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
 	}
 
+	checkBoot(t, provider, true)
+
 	end()
 
 	lost, err := provider.Lost("one")
@@ -84,12 +120,15 @@ func TestDiscard(t *testing.T) {
 
 	_, logErr := os.Stat(log)
 
+	checkBoot(t, provider, false)
+
 	if !lost || errors.Join(err, statErr, writeErr, logErr) != nil {
 		t.Fatalf("lost: %v, %v, %v", lost, err, statErr)
 	}
 
 	// A reader holds the lock only for an instant, so a discard waits for it.
-	reader, readErr := files.TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
+	reader, readErr := host.New().
+		TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
 
 	time.AfterFunc(2*retryDelay, func() { _ = reader.Unlock() })
 
@@ -140,6 +179,34 @@ func TestDiscardRefused(t *testing.T) {
 	}
 }
 
+// A folder that can't be marked keeps its first reason, and says that the mark is missing.
+func TestMarkFails(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	dir := provider.Folder("one")
+	// A folder stands where the mark belongs.
+	err := os.MkdirAll(filepath.Join(dir, lostRecord), privateDir)
+
+	// An old folder isn't waited for.
+	old := time.Now().Add(-time.Hour)
+	err = errors.Join(err, os.Chtimes(dir, old, old))
+	_, stranded, runErr := provider.Running()
+
+	if errors.Join(err, runErr) != nil || len(stranded) != 1 {
+		t.Fatalf("stranded: %v, %v, %v", stranded, err, runErr)
+	}
+
+	for _, left := range stranded {
+		if !errors.Is(left.Reason, errNoOwner) || !errors.Is(left.Reason, syscall.EISDIR) ||
+			!strings.Contains(left.Reason.Error(), "mark the folder as lost: ") {
+			t.Error(left.Reason)
+		}
+	}
+}
+
 // A new folder without a record may be a launch, so it's left alone for a while.
 func TestDiscardYoungFolder(t *testing.T) {
 	t.Parallel()
@@ -170,7 +237,9 @@ func TestDiscardYoungFolder(t *testing.T) {
 }
 
 // acceptStop answers one request as a supervisor does, then ends.
-func acceptStop(listener net.Listener, end func()) {
+func acceptStop(listener *net.UnixListener, end func()) {
+	_ = listener.SetDeadline(time.Now().Add(stopLimit))
+
 	conn, err := listener.Accept()
 	if err != nil {
 		return
@@ -184,7 +253,70 @@ func acceptStop(listener net.Listener, end func()) {
 	end()
 }
 
-// Only a kill removes the folder of an adopted guest.
+// A VM that ended by itself is the reason.
+func TestUnasked(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		why  error
+		exit workload.VMExitReason
+		want error
+	}{
+		"VM ended":     {io.EOF, workload.VMStopped, errVMEnded},
+		"VM failed":    {io.EOF, workload.VMFailed, errVMFailed},
+		"VM destroyed": {io.EOF, workload.VMDestroyed, io.EOF},
+		"VM runs":      {io.EOF, "", io.EOF},
+	} {
+		err := unasked(test.why, workload.VMExit{Status: 0, Reason: test.exit})
+		if err.Error() != "the workload ended: "+test.want.Error() {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		if test.exit == workload.VMFailed &&
+			!strings.Contains(err.Error(), "the guest's kernel may have crashed") {
+			t.Errorf("%s: missing kernel crash hint: %v", name, err)
+		}
+	}
+}
+
+// A lost workload's log says why it ended, unless someone asked for the end or
+// killed the supervisor.
+func TestEndReason(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ended = "the workload ended: "
+		line  = "2026/12/24 01:02:03 serve: " + ended
+	)
+
+	for name, test := range map[string]struct{ log, want string }{
+		"a reason":         {"save: failed\n" + line + "the VM failed\n", ended + "the VM failed"},
+		"the newest":       {line + "old\n" + line + "new\n", ended + "new"},
+		"a guest's text":   {line + `"the workload ended: x"` + "\n", ended + `"the workload ended: x"`},
+		"after a long log": {strings.Repeat("x\n", reasonLog) + line + "late\n", ended + "late"},
+		"an asked end":     {"save: failed\nforcing vz stop\n", "<nil>"},
+		"a kill":           {"", "<nil>"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var provider Provider
+
+			provider.Logs = t.TempDir()
+			missing := provider.EndReason("one")
+			err := os.WriteFile(
+				provider.supervisorLog(provider.Folder("one")), []byte(test.log), privateFile,
+			)
+
+			reason := provider.EndReason("one")
+			if missing != nil || err != nil || fmt.Sprint(reason) != test.want {
+				t.Fatalf("no log: %v, reason: %v, %v", missing, reason, err)
+			}
+		})
+	}
+}
+
+// Only a kill removes the folder of an adopted guest. The boot files always go.
 func TestAdopt(t *testing.T) {
 	t.Parallel()
 
@@ -201,21 +333,16 @@ func TestAdopt(t *testing.T) {
 			t.Parallel()
 
 			provider, handle, end := adoptedGuest(t)
-
-			var err error
-
-			if test.stop == nil {
-				end()
-			} else {
-				err = test.stop(handle, t.Context())
-			}
+			err := end(test.stop)
 
 			if !errors.Is(err, test.want) || !handle.exited(stopLimit) {
 				t.Fatalf("the guest didn't end: %v", err)
 			}
 
-			_, statErr := os.Stat(handle.dir)
+			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
 			_, again := provider.Adopt("one")
+
+			checkBoot(t, provider, false)
 
 			if (statErr == nil) != test.kept || !errors.Is(again, workload.ErrStopped) {
 				t.Fatalf("folder: %v, adopt again: %v", statErr, again)
@@ -224,8 +351,11 @@ func TestAdopt(t *testing.T) {
 	}
 }
 
-// adoptedGuest adopts the workload "one", whose supervisor ends after one stop.
-func adoptedGuest(t *testing.T) (Provider, *guest, func()) {
+// adoptedGuest adopts the workload "one". The returned function ends its
+// supervisor: after one call to stop, or as a crash does if stop is nil.
+func adoptedGuest(t *testing.T) (
+	Provider, *guest, func(stop func(*guest, context.Context) error) error,
+) {
 	t.Helper()
 
 	provider, end := localFolder(t)
@@ -234,7 +364,7 @@ func adoptedGuest(t *testing.T) (Provider, *guest, func()) {
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
-		return provider, new(guest), end
+		return provider, new(guest), nil
 	}
 
 	t.Cleanup(func() { _ = listener.Close() })
@@ -245,22 +375,33 @@ func adoptedGuest(t *testing.T) (Provider, *guest, func()) {
 	if err != nil || !ok {
 		t.Fatal(err)
 
-		return provider, new(guest), end
+		return provider, new(guest), nil
 	}
 
-	go acceptStop(listener, end)
+	return provider, handle, func(stop func(*guest, context.Context) error) error {
+		if stop == nil {
+			end()
 
-	return provider, handle, end
+			return nil
+		}
+
+		stopped := make(chan error, 1)
+		go func() { stopped <- stop(handle, t.Context()) }()
+
+		acceptStop(listener, end)
+
+		return <-stopped
+	}
 }
 
 // A deletion that fails says so, and the next one removes the rest.
 func TestDeleteReportsFilesLeft(t *testing.T) {
 	t.Parallel()
 
-	provider, handle, _ := adoptedGuest(t)
+	provider, handle, end := adoptedGuest(t)
 	unlock := undeletable(t, handle.dir)
 
-	checkFilesLeft(t, handle.Kill(t.Context()), handle.dir)
+	checkFilesLeft(t, end((*guest).Kill), handle.dir)
 	checkFilesLeft(t, handle.Kill(t.Context()), handle.dir)
 	unlock()
 

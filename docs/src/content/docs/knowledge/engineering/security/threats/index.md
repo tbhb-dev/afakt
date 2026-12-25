@@ -7,7 +7,7 @@ sidebar:
 description: "The threats to local workloads, with their ratings and the controls that mitigate them."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 ---
 
 # Threats
@@ -25,12 +25,14 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R5](control-from-another-account.md) | Workload controlled from another account | Medium | `Unlikely` | Low | [C7](../controls/control-key.md) |
 | [R6](mac-exhaustion.md) | Mac exhausted by workloads | Low | `Likely` | Medium | [C11](../controls/fixed-machine-size.md) |
 | [R7](delayed-stop.md) | Stop delayed by a guest | Low | `Possible` | Low | [C9](../controls/stop-without-the-guest.md) |
+| [R8](data-sent-to-the-model-provider.md) | Data sent to the model provider by a guest | High | `Possible` | High | [C4](../controls/one-kind-of-guest-request.md) |
+| [R9](model-credential-misuse.md) | Model credential misused | Medium | `Likely` | High | [C12](../controls/credential-in-the-server.md), [C13](../controls/private-model-socket.md) |
 
 ## Not registered
 
 - **Root inside the guest.** No guarantee rests on anything inside the guest. Root there matters as a step toward [R1](host-process-takeover.md) or [R2](virtual-machine-process-takeover.md).
-- **Other processes of the user's account.** They can read a workload's key and stop its supervisor. A workload doesn't add to what they can do, because they already have the user's rights.
-- **Data sent out of a guest.** The guest has no network. Data gets out through the output that the user sees, or through [R1](host-process-takeover.md) or [R2](virtual-machine-process-takeover.md).
+- **Other processes of the user's account.** They can read a workload's key and stop its supervisor. The server also takes their model requests. A workload doesn't add to what they can do, because they already have the user's rights.
+- **Data sent out of a guest without an LLM profile.** That guest can't open a connection. Data gets out through the output that the user sees, or through [R1](host-process-takeover.md) or [R2](virtual-machine-process-takeover.md).
 
 ---
 

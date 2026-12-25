@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. [Later](#later) lists what it leaves out.
 
-**Only part of it exists.** `afakt server` has the records, the audit log, and the store in the macOS keychain. Through its Unix socket, it lists secrets and shows their records. It can't create, rotate, or refresh a secret yet, and there's no `afakt secret` command. Before you build a part, look in `internal/app/secrets`, `internal/adapter/outbound/secretprovider`, and `internal/adapter/inbound/httpapi`, which have code that the server doesn't use yet.
+**Only part of it exists.** `afakt server` has the records, the audit log, and the store in the macOS keychain. Through its Unix socket, it lists secrets and shows their records. It also [creates secrets](access.md#creating-a-secret), but only from a Claude token. It can't rotate or refresh a secret yet, and there's no `afakt secret` command. Before you build a part, look in `internal/app/secrets`, `internal/adapter/outbound/secretprovider`, and `internal/adapter/inbound/httpapi`, which have code that the server doesn't use yet.
 
 ## The whole in five minutes
 
@@ -26,7 +26,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 - **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
 - **The server [refreshes](rotation.md) a Codex or `agy` sign-in,** and stores each new version before anyone uses it.
-- **Private images need a [token](access.md#tokens-for-private-images) (proposed).** The server makes one for each pull from the key of a GitHub App.
+- **Private images need a [token](access.md#tokens-for-private-images) (proposed).** The server can store a classic GitHub token for this.
 - **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.
 
 [Failures](failures.md) covers what goes wrong, and [Exposure](exposure.md) what a break-in gives an attacker. [afakt-secret(1)](../../../../manual/reference/commands/afakt/afakt-secret.1.md) describes the commands.

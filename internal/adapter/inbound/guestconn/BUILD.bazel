@@ -34,19 +34,28 @@ go_library(
 go_test(
     name = "guestconn_test",
     srcs = [
+        "cancel_test.go",
         "connect_test.go",
         "control_test.go",
         "exec_test.go",
+        "export_test.go",
         "guard_test.go",
         "input_test.go",
+        "property_test.go",
         "serve_test.go",
         "violation_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=20",
+        "-rapid.nofailfile",
+    ],
+    embed = [":guestconn"],
     visibility = ["//:__pkg__"],
     deps = [
-        ":guestconn",
         "//api/guest/v1",
         "//internal/domain/workload",
         "//internal/support/guestconn",
+        "//vendor/pgregory.net/rapid",
     ],
 )
