@@ -37,11 +37,11 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # Each target after the `-` is left out, and comes back once it's fixed:
-      # server_test: TestLLMProfileRoutes reads the server's log buffer while
-      #   the server still writes "listening" to it. It's the test's own race.
+      # guesttest_test: save in save_test.go reads the sum of the grace periods
+      #   while the stand-in for the guest adds to it. It's the test's own race.
       # workload_test: TestModelProxy often gets EOF for /cut at the detector's
       #   speed. That's the order of two events, and not a data race.
       - name: Run the Go tests with the race detector
         run: >-
           timeout -k 30s 80m bazel test --config=ci --config=race --test_summary=short --keep_going
-          -- //... -//internal/bootstrap/server:server_test -//internal/bootstrap/workload:workload_test
+          -- //... -//internal/adapter/supervisor/guesttest:guesttest_test -//internal/bootstrap/workload:workload_test
