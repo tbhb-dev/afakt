@@ -357,6 +357,7 @@ deps:
     canUse: [jwt]
   out_secretprovider_claudecode:
     mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
+    canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]
     canUse: [rapid]  # As in domain.
