@@ -279,7 +279,7 @@ func callEach(t *testing.T, control *guestconn.Control) {
 
 	held := guestv1.ContainerStartParams{Name: "a"} //nolint:exhaustruct_v5 // a held container
 	call("container.start", held)
-	call("attach", guestv1.AttachParams{UnderscoreMeta: nil, TaskId: "a", Tunnel: tunnel})
+	call("attach", guestv1.AttachParams{UnderscoreMeta: nil, TaskId: "a", Tunnel: tunnel, TtySize: nil})
 
 	id := "a"
 	term := guestv1.SignalParams{TaskId: &id, Signal: "TERM"} //nolint:exhaustruct_v5 // a task
