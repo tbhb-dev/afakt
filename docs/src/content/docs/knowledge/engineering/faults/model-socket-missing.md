@@ -6,7 +6,7 @@ x-afakt-id: 01mamyhpqmeyft348qzgd1yk34
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:20:00Z"
+  at: "2026-12-25T02:16:24Z"
 x-afakt-fault-step: listen
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -46,7 +46,7 @@ Every agent fails as if [the server were away](server-away-during-request.md), w
 ## Cause
 
 - **Something deletes the file,** such as a cleaning program. Reproduced at `00763aa28` with `afakt server start`.
-- **The path is too long.** A socket's path can have 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
+- **The path is too long.** Go refuses a socket's path of more than 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
 - **Other users can open the folder,** or it belongs to one of them. The supervisor then refuses to use the socket. Tests in the repository reproduce this.
 - **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. This comes from reading the code.
 - **The server has no lock on its database,** as with PgBouncer. It then takes no model requests. This comes from reading the code too.

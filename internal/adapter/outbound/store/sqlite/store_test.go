@@ -23,7 +23,7 @@ import (
 func TestStore(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)"
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
@@ -44,7 +44,7 @@ func TestProperties(t *testing.T) {
 	path := filepath.Join(
 		t.TempDir(),
 		"store.db",
-	) + "?_pragma=busy_timeout(5000)&_pragma=synchronous(0)"
+	) + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	database := storetest.OpenSQL(t, "sqlite", path)
 	storetest.Properties(t, openStore(t, path), openStore(t, path), database, false)
 }

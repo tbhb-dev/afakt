@@ -57,7 +57,7 @@ func TestScripts(t *testing.T) {
 			return // For the nil analyzer.
 		}
 
-		server.Close()
+		server.Config.Handler = http.NotFoundHandler()
 	}
 
 	testscript.Run(t, params)

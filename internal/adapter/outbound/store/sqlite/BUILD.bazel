@@ -44,6 +44,7 @@ go_test(
     name = "sqlite_test",
     srcs = [
         "export_test.go",
+        "store_internal_test.go",
         "store_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

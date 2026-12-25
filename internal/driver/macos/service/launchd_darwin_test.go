@@ -211,7 +211,8 @@ func (l *launchd) settled(file, command string) bool {
 }
 
 // With the real launchd, the last definition runs at once and again at its interval,
-// and Disable forgets it.
+// and Disable forgets it. Restart gives a job a new process, even if the old one ignores
+// the request to end.
 //
 //nolint:paralleltest // It sets HOME.
 func TestLaunchd(t *testing.T) {
@@ -233,17 +234,21 @@ func TestLaunchd(t *testing.T) {
 	})
 
 	for _, out := range []string{first, last} {
-		note, err := driver.Enable(t.Context(), seam.Job{
-			Name: name, Every: 10 * time.Second,
-			Command: []string{"/bin/sh", "-c", `echo ran >>"$0"`, out},
-		})
-		if err != nil || note != "" {
-			t.Fatal(note, err)
-		}
+		enable(t, driver, name, 10*time.Second, `echo ran >>"$0"`, out)
 	}
 
 	expect(t, driver, name, path, true)
 	expectRuns(t, first, last)
+
+	enable(t, driver, name, time.Hour, `trap "" TERM; while :; do sleep 1; done`)
+	old := process(t, driver, name, 0)
+
+	err = driver.Restart(t.Context(), name)
+	if err != nil {
+		t.Error(err)
+	}
+
+	process(t, driver, name, old)
 
 	err = driver.Disable(t.Context(), name)
 	if err != nil {
@@ -251,6 +256,44 @@ func TestLaunchd(t *testing.T) {
 	}
 
 	expect(t, driver, name, path, false)
+
+	_, err = driver.Process(t.Context(), name)
+	if err == nil || driver.Restart(t.Context(), name) == nil {
+		t.Errorf("a job that launchd doesn't know: %v", err)
+	}
+}
+
+// enable gives the job a shell script to run.
+func enable(
+	t *testing.T, driver service.Driver, name string, every time.Duration, script ...string,
+) {
+	t.Helper()
+
+	command := append([]string{"/bin/sh", "-c"}, script...)
+
+	note, err := driver.Enable(t.Context(), seam.Job{Name: name, Every: every, Command: command})
+	if err != nil || note != "" {
+		t.Fatal(note, err)
+	}
+}
+
+// process waits for a process of the job that isn't the old one, and returns its ID.
+func process(t *testing.T, driver service.Driver, name string, old int) int {
+	t.Helper()
+
+	for start := time.Now(); ; {
+		pid, err := driver.Process(t.Context(), name)
+		if err != nil || time.Since(start) > 20*time.Second {
+			t.Fatalf("process %d after %d: %v", pid, old, err)
+		}
+
+		if pid != 0 && pid != old {
+			return pid
+		}
+
+		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when a process starts.
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // expectRuns waits for two runs of the last definition, which take ten seconds. The
