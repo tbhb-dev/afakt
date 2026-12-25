@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package llmgateway owns how a model request reaches its provider and how the
+// answer comes back.
+package llmgateway
+
+import (
+	"io"
+	"maps"
+	"net/http"
+
+	"go.tbhb.dev/afakt/internal/domain/port"
+)
+
+const readSize = 32 << 10
+
+// relay sends the provider's status, headers and body to writer unchanged, each
+// piece of the body as it arrives. The caller first removes the headers that it
+// won't pass on, and closes the body.
+//
+// If the answer breaks off, relay cuts it by panicking with
+// [http.ErrAbortHandler], so that a part of it can't pass for the whole.
+func relay(writer http.ResponseWriter, response port.ModelResponse) {
+	out := http.NewResponseController(writer)
+
+	maps.Copy(writer.Header(), response.Header)
+	writer.WriteHeader(response.Status)
+	abortOn(out.Flush())
+
+	buf := make([]byte, readSize)
+
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			_, writeErr := writer.Write(buf[:n])
+			abortOn(writeErr)
+			abortOn(out.Flush())
+		}
+
+		if err == io.EOF {
+			return
+		}
+
+		abortOn(err)
+	}
+}
+
+// abortOn cuts an answer that can't be completed.
+func abortOn(err error) {
+	if err != nil {
+		panic(http.ErrAbortHandler)
+	}
+}
