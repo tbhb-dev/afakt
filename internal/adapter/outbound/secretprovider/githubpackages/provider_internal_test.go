@@ -20,6 +20,8 @@ import (
 
 const validUser = `{"login":"tbhb-agent"}`
 
+var errUnexpectedRequest = errors.New("unexpected request")
+
 type tokenPerson struct {
 	port.SecretPerson
 
@@ -117,7 +119,7 @@ func TestCheck(t *testing.T) {
 
 			if r.Method+" "+r.URL.String() != "GET https://api.github.com/user" ||
 				r.Header.Get("Authorization") != "Bearer "+token {
-				return nil, http.ErrNotSupported
+				return nil, errUnexpectedRequest
 			}
 
 			res := new(http.Response)
