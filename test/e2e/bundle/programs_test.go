@@ -29,9 +29,10 @@ const (
 	refusal = "afaktup is changing this version: run the command again"
 
 	// What afaktup does in the folder $0. The command is a link through "current",
-	// with no other program beside it.
+	// with its supervisor beside the program that it leads to.
 	install = `mkdir -p "$0/bin" "$0/versions/$1"; cp "$2" "$0/versions/$1/afakt"; cd "$0"
-		touch "versions/$1/in-use"; ln -s "versions/$1" current; ln -s ../current/afakt bin/afakt`
+		touch "versions/$1/in-use" "versions/$1/afakt-workload"
+		ln -s "versions/$1" current; ln -s ../current/afakt bin/afakt`
 	update  = `cd "$0"; cp -R versions/v1 versions/v2; ln -sfn versions/v2 current; `
 	cleanup = update + `mkdir staging; mv versions/v1 staging/` + program.Removed + `v1`
 )
@@ -164,17 +165,22 @@ func (c startCase) check(t *testing.T) {
 	}
 }
 
+// built returns the path of the program that this build made for this computer.
+func built(name string) string {
+	return os.Getenv("PROGRAM_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_")))
+}
+
 // afaktup asks each program of a release for its version. So each prints one line,
 // and refuses even that while cleanup has its version.
 func TestProgramsHoldTheirVersion(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range programs() {
-		built := os.Getenv("PROGRAM_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_")))
-		line := run(t, built, "--version")
+		path := built(name)
+		line := run(t, path, "--version")
 		version := strings.TrimSpace(line)
 
-		root := installed(t, version, built)
+		root := installed(t, version, path)
 		command := filepath.Join(root, "bin", "afakt")
 		inUse := filepath.Join(root, "versions", version, program.InUse)
 

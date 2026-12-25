@@ -10,13 +10,14 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -32,6 +33,8 @@ var version = "dev"
 //go:embed testdata/*.txt
 var scripts embed.FS
 
+const isWindows = runtime.GOOS == "windows"
+
 // serverProgram is a program of its own, which takes the options of "afakt server start".
 const serverProgram = "afakt-server"
 
@@ -43,7 +46,15 @@ func TestScripts(t *testing.T) {
 	serverBinary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
 	params.Cmds[serverProgram] = testkit.Command(serverProgram, serverBinary)
 
-	if runtime.GOOS != "windows" {
+	// A release has its programs in one folder. Bazel builds each in its own, and
+	// afakt looks beside itself, whatever link led to it. The scripts' own afakt
+	// has no other program beside it.
+	release := t.TempDir()
+	binary = install(t, release, binary, "afakt")
+	serverBinary = install(t, release, serverBinary, serverProgram)
+	params.Cmds["installed"] = testkit.Command("installed", binary)
+
+	if !isWindows {
 		// A socket's path has a limit, and Bazel's own folder is too long for it.
 		root, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
 		if err != nil {
@@ -92,6 +103,23 @@ func TestScripts(t *testing.T) {
 	testscript.Run(t, params)
 }
 
+// install copies the program at path into folder, and returns its new path.
+func install(t *testing.T, folder, path, name string) string {
+	t.Helper()
+
+	target := filepath.Join(folder, name+filepath.Ext(path)) // It's .exe on Windows.
+
+	//nolint:gosec // Bazel supplies this path, and a program has to be executable.
+	content, readErr := os.ReadFile(path)
+	//nolint:gosec // See above.
+	err := errors.Join(readErr, os.WriteFile(target, content, 0o700))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return target
+}
+
 func scriptService(script *testscript.TestScript) *serviceProcess {
 	service, ok := script.Value("service").(*serviceProcess)
 	if !ok {
@@ -110,6 +138,13 @@ type serviceProcess struct {
 
 func (s *serviceProcess) kill() {
 	if s.cancel != nil {
+		if isWindows {
+			// There, afakt runs the server beside itself, and it outlives afakt.
+			pid := strconv.Itoa(s.cmd.Process.Pid)
+			//nolint:gosec // The ID is a number.
+			_ = exec.CommandContext(context.Background(), "taskkill", "/T", "/F", "/PID", pid).Run()
+		}
+
 		s.cancel()
 		_ = s.cmd.Wait()
 		s.cancel = nil
@@ -123,7 +158,7 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 		script.Fatalf("no running service")
 	}
 
-	if runtime.GOOS == "windows" {
+	if isWindows {
 		t.Log("Skipped SIGTERM check because Windows cannot send SIGTERM to a child process.")
 		s.kill()
 
@@ -222,28 +257,9 @@ func checkHealth(
 
 	script.Setenv("AFAKT_SERVER_PORT", port)
 
-	req, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodGet,
-		"http://"+entry.Address+"/healthz",
-		nil,
-	)
+	health, err := testkit.Get(ctx, entry.Address, "/healthz")
 	if err != nil {
-		script.Fatalf("request: %v", err)
-	}
-
-	var client http.Client
-
-	resp, err := client.Do(req)
-	if err != nil {
-		script.Fatalf("health: %v", err)
-
-		return
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		script.Fatalf("%s health: %s", service, resp.Status)
+		script.Fatalf("%s health: %v", service, err)
 	}
 
 	// The watchdog looks at the process that the answer names.
@@ -251,8 +267,9 @@ func checkHealth(
 		PID int `json:"pid"`
 	}
 
-	err = json.NewDecoder(resp.Body).Decode(&answer)
-	if err != nil || answer.PID != pid {
+	err = json.Unmarshal([]byte(health), &answer)
+	// On Windows, afakt runs the server beside itself, as a process of its own.
+	if err != nil || (!isWindows && answer.PID != pid) {
 		script.Fatalf("%s health: process %d, want %d: %v", service, answer.PID, pid, err)
 	}
 }

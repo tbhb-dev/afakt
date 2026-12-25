@@ -113,3 +113,9 @@ x-afakt-rules:
         shows: Each outbound client sets `Timeout`, `CheckRedirect`, and the `Proxy` of its transport, and its host is a constant or a setting that the code checks.
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../go.yaml
+    - boundaries.yaml
+    - ../configuration.yaml

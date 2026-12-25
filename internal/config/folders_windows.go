@@ -11,8 +11,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const allowRelativeAssets = true
-
 // Linux and Windows have no secret store yet, so they have no default socket.
 const defaultSocket = false
 
@@ -29,12 +27,11 @@ func (f *Folders) platform(lookup func(string) (string, bool), includeLocal bool
 		return nil
 	}
 
-	return f.windowsFolders(windows.KnownFolderPath, true)
+	return f.windowsFolders(windows.KnownFolderPath)
 }
 
 func (f *Folders) windowsFolders(
 	known func(*windows.KNOWNFOLDERID, uint32) (string, error),
-	includeLocal bool,
 ) error {
 	system, err := known(windows.FOLDERID_ProgramData, 0)
 	if err != nil {
@@ -46,42 +43,23 @@ func (f *Folders) windowsFolders(
 		return fmt.Errorf("resolve RoamingAppData: %w", err)
 	}
 
-	if includeLocal {
-		local, err := known(windows.FOLDERID_LocalAppData, 0)
-		if err != nil {
-			return fmt.Errorf("resolve LocalAppData: %w", err)
-		}
-
-		root := filepath.Join(local, "afakt")
-		if f.Assets == "" {
-			f.Assets = root
-		}
-		f.State = filepath.Join(root, "state")
-		f.Cache = filepath.Join(root, "cache")
-		f.Logs = filepath.Join(root, "logs")
+	local, err := known(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return fmt.Errorf("resolve LocalAppData: %w", err)
 	}
+
+	root := filepath.Join(local, "afakt")
+	if f.Assets == "" {
+		f.Assets = root
+	}
+	f.State = filepath.Join(root, "state")
+	f.Cache = filepath.Join(root, "cache")
+	f.Logs = filepath.Join(root, "logs")
 
 	f.SystemConfig = filepath.Join(system, "afakt", "config.toml")
 	f.UserConfig = filepath.Join(user, "afakt", "config.toml")
 	f.ServiceState = filepath.Join(system, "afakt", "state")
 	f.ServiceLogs = filepath.Join(system, "afakt", "logs")
 
-	return nil
-}
-
-func (c *Config) host(_ func(string) (string, bool)) error {
-	var paths Folders
-	if err := paths.windowsFolders(windows.KnownFolderPath, false); err != nil {
-		return err
-	}
-	return c.readHost(paths)
-}
-
-func (c *Config) readHost(paths Folders) error {
-	for _, path := range []string{paths.SystemConfig, paths.UserConfig} {
-		if err := c.read(path, "host", false); err != nil {
-			return err
-		}
-	}
 	return nil
 }

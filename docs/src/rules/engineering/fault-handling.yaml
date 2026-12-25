@@ -180,3 +180,7 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/fault-handling.md
+  see-also:
+    - errors-and-exit-codes.yaml
+    - go/service.yaml
+    - observability.yaml

@@ -209,3 +209,5 @@ x-afakt-exceptions:
 x-afakt-relations:
   explained-by:
     - ../../../content/docs/knowledge/engineering/guides/go-testing.md
+  see-also:
+    - ../standards.yaml
