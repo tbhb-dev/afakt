@@ -25,7 +25,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/secrets/service_test.go#TestRecover"
     shows: stand-in
-  - test: "internal/cmd/afakt/llm/profile/create/signin_test.go#TestSignInEnds"
+  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestSignIn"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -38,7 +38,7 @@ x-afakt-code:
     names: [Sweep]
   - file: internal/adapter/outbound/serverapi/client.go
     names: [send]
-  - file: internal/cmd/afakt/llm/profile/create/signin.go
+  - file: internal/cmd/afakt/llm/profile/create/create.go
     names: [save, remind]
 ---
 
@@ -75,7 +75,7 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 The error depends on how far the client got:
 
 - **`server-unreachable`:** it never connected, so the secret doesn't exist.
-- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as claude-code-primary`, with the name of the new secret.
+- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as claude-code-primary`, with the name of the new secret and the command that uses it.
 - **After Ctrl+C:** the message has the same words, and the exit status is 2.
 
 The server logs nothing about a request whose client left.
@@ -90,9 +90,9 @@ The server ends a check when its client leaves, and deletes the token's folder. 
 
 1. After a crash, start the server again, so that it cleans up.
 
-2. Run the same `afakt llm profile create` again. If the token is there, the command stops and lists the name of its secret. Then add `--secret` with that name. Otherwise the command offers the sign-in again, and you can paste the same token.
+2. Run the command in the message, which has `--secret`. If the token is there, the profile is ready. If it isn't, the command fails with `secret-not-found`.
 
-3. If it offers the sign-in, wait a minute first, because a save can still be going on.
+3. After `secret-not-found`, wait a minute, because a save can still be going on, and try once more. Then leave out `--secret` to sign in again. You can paste the same token.
 
 4. To give up the token, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code). afakt can't do that.
 

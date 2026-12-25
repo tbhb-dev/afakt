@@ -4,7 +4,6 @@
 package create_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,12 +36,7 @@ const (
 		{"id":"secret_3","name":"new","type":"claude-code-oauth-token","state":"unchecked"},
 		{"id":"secret_4","name":"work","type":"claude-code-oauth-token","state":"ready"}]`
 
-	pasted = " sk-ant-oat01-made-\r\n up " // claude can show a token on two lines.
-	works  = "Got the token, so don't paste it again. Checking it with one very short request to " +
-		"Claude, which can take 2 minutes.\n" +
-		"✓ Claude accepts the token.\n✓ Saved in your keychain as \"claude-code-primary\".\n" + done +
-		"A copied token is still in your clipboard, and in the window where claude showed it. " +
-		"Copy something else, and close that window, when you're done.\n"
+	pasted   = " sk-ant-oat01-made-\r\n up " // claude can show a token on two lines.
 	recovery = "try: afakt llm profile create claude-code primary --secret claude-code-primary ("
 )
 
@@ -226,7 +220,7 @@ func (p *person) CreateSecret(
 
 func (p *person) Secret(context.Context, string) ([]byte, error) {
 	p.typed = []byte(pasted)
-	_, err := answer[string](&p.fake, "prompt", `""`)
+	_, err := answer[string](&p.fake, "ask", `""`)
 
 	return p.typed, err
 }
@@ -236,17 +230,16 @@ func TestSignIn(t *testing.T) {
 	t.Parallel()
 
 	failed := func(code string) error { return cmdutil.NewCodeError(code, "It failed.") }
+	causes := []error{nil, context.Canceled, failed("server-stopped"), failed("value-refused")}
 
 	rapid.Check(t, func(run *rapid.T) {
-		step := rapid.SampledFrom([]string{"prepare", "prompt", "check", "create"}).Draw(run, "step")
-		cause := rapid.SampledFrom([]error{
-			nil, context.Canceled, failed("server-stopped"), failed("value-refused"),
-		}).Draw(run, "cause")
+		step := rapid.SampledFrom(strings.Fields("prepare ask check create")).Draw(run, "step")
+		cause := rapid.SampledFrom(causes).Draw(run, "cause")
 
 		var out strings.Builder
 
 		//nolint:exhaustruct_v5 // The command fills the rest.
-		person := &person{fake: fake{view: ready, failing: step, err: cause}}
+		person := &person{view: ready, failing: step, err: cause}
 		err := create.Run(context.Background(), person, create.Options{
 			Ref:    llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "primary"},
 			Secret: "", Out: &out, ErrOut: &out, Prompter: person,
@@ -254,15 +247,15 @@ func TestSignIn(t *testing.T) {
 		//nolint:exhaustruct_v5 // Plain text is the default.
 		status, output := cmdutil.Exit(err, &out, cmdutil.OutputMode{}), out.String()
 		has := func(text string) bool { return strings.Contains(output, text) }
-		unsure := step == "check" && !has("value-refused") // The server may have the token.
-		saved := unsure || step == "create"
+		saved := has("✓ Saved") || step == "check" && !has("value-refused") // Or it may be.
 
 		for wrong, found := range map[string]bool{
 			"showed the token": has("oat01"),
-			"kept the token":   len(bytes.Trim(person.typed, "\x00")) > 0,
+			"kept the token":   strings.Trim(string(person.typed), "\x00") != "",
 			"sent something else": person.sent != "" &&
 				person.sent != "claude-code-primary claude-code-oauth-token sk-ant-oat01-made-up",
-			"wrong status":          (status == 0) != (output == works) || (status == 2) != has("error: interrupted: "),
+			"wrong status":          (status == 0) != has(done) || (status == 2) != has("error: interrupted: "),
+			"didn't say it's busy":  (person.sent != "") != has("so don't paste it again. Checking it"),
 			"wrong about clipboard": (person.typed != nil) != has("in your clipboard"),
 			"wrong about the list":  has("Claude may still list") != (status != 0 && person.typed != nil && !saved),
 			"wrong about recovery":  has(recovery) != (status != 0 && saved),

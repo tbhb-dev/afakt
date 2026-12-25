@@ -69,7 +69,7 @@ func (p prompter) Secret(ctx context.Context, prompt string) ([]byte, error) {
 	case errors.Is(err, cliprompt.ErrCanceled):
 		err = new(cmdutil.CancelError)
 	case errors.Is(err, cliprompt.ErrTooLong):
-		err = cmdutil.NewCodeError("secret-too-large", "The input is over 32 KiB. Copy only the token.")
+		err = cmdutil.NewCodeError("secret-too-large", "The input is over 32 KiB.")
 	}
 
 	return value, errors.Join(err)

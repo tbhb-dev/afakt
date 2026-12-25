@@ -373,12 +373,13 @@ func TestPanic(t *testing.T) {
 	var recovered any
 
 	_, err := trial(t, question, "", []string{"x"}, func(ctx context.Context, s *Session) error {
-		defer func() {
-			recovered = recover()
-			_, _ = io.WriteString(s.stderr, "\n") // As the message of a panic would.
-		}()
+		defer func() { recovered = recover() }()
 
-		return s.run(ctx, question, func(key) (bool, error) { panic("handler") })
+		return s.run(ctx, question, func(key) (bool, error) {
+			_, _ = io.WriteString(s.stderr, "\n") // As the message of the panic would.
+
+			panic("handler")
+		})
 	})
 	if recovered != "handler" || err != nil {
 		t.Errorf("recovered %v, %v", recovered, err)
@@ -401,16 +402,16 @@ func TestRefuses(t *testing.T) {
 	check(t, await(t, person, person.types("next\n", endContext)))
 
 	for name, test := range map[string]struct {
-		ctx         context.Context //nolint:containedctx // Each trial has its own.
-		in          io.Reader
-		stderr      io.Writer
-		want        error
+		ctx    context.Context //nolint:containedctx // Each trial has its own.
+		in     io.Reader
+		stderr io.Writer
+		want   error
 	}{
-		"input pipe":      {t.Context(), input, person.terminal, ErrInteractiveRequired},
-		"input no file":   {t.Context(), text, person.terminal, ErrInteractiveRequired},
-		"error pipe":      {t.Context(), person.terminal, typed, ErrInteractiveRequired},
-		"error no file":   {t.Context(), person.terminal, io.Discard, ErrInteractiveRequired},
-		"context ended":   {person.ctx, person.terminal, person.terminal, errGone},
+		"input pipe":    {t.Context(), input, person.terminal, ErrInteractiveRequired},
+		"input no file": {t.Context(), text, person.terminal, ErrInteractiveRequired},
+		"error pipe":    {t.Context(), person.terminal, typed, ErrInteractiveRequired},
+		"error no file": {t.Context(), person.terminal, io.Discard, ErrInteractiveRequired},
+		"context ended": {person.ctx, person.terminal, person.terminal, errGone},
 	} {
 		yes, err := New(test.in, test.stderr, nil).Confirm(test.ctx, question, true)
 		if yes || !errors.Is(err, test.want) {

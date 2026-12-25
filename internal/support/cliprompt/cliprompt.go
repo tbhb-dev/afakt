@@ -47,10 +47,7 @@ type Session struct {
 // return [ErrInteractiveRequired] unless both are terminals. Ctrl+C outside a
 // question calls interrupt, because the terminal sends no signal for it then.
 func New(in io.Reader, stderr io.Writer, interrupt func()) *Session {
-	return &Session{
-		in: in, stderr: stderr, interrupt: interrupt,
-		restore: nil, pause: func() bool { return false },
-	}
+	return &Session{in, stderr, interrupt, nil, func() bool { return false }}
 }
 
 // Close puts the terminal back as it was before the first question. Defer it where the
@@ -177,17 +174,17 @@ func (s *Session) run(ctx context.Context, prompt string, handle handler) error 
 
 // hide changes the terminal for the first question. For a later one, it ends what
 // ignore started.
-func (s *Session) hide(fd int) error {
+func (s *Session) hide(terminal int) error {
 	if s.restore != nil {
 		s.pause()
 
 		return nil
 	}
 
-	before, err := term.MakeRaw(fd)
+	before, err := term.MakeRaw(terminal)
 	if err == nil {
-		s.restore = func() error { return term.Restore(fd, before) }
-		err = host.KeepLines(fd)
+		s.restore = func() error { return term.Restore(terminal, before) }
+		err = host.KeepLines(terminal)
 	}
 
 	if err != nil {
@@ -203,7 +200,11 @@ func (s *Session) hide(fd int) error {
 func (s *Session) ignore(ctx context.Context, terminal *reader) {
 	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	unfinished := make(chan bool, 1)
-	s.pause = func() bool { stop(); return <-unfinished }
+	s.pause = func() bool {
+		stop()
+
+		return <-unfinished
+	}
 
 	go func() {
 		none := func(key) (bool, error) { return false, nil }

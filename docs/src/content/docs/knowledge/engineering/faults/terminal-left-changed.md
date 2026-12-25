@@ -17,7 +17,9 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/support/cliprompt/cliprompt_internal_test.go#TestConfirm"
     shows: stand-in
-  - test: "internal/support/cliprompt/secret_internal_test.go#TestSecret"
+  - test: "internal/support/cliprompt/secret_internal_test.go#TestInputWhileWorking"
+    shows: stand-in
+  - test: "test/e2e/afakt/afakt_test.go#TestSignInHidesInput"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
@@ -25,7 +27,7 @@ x-afakt-code:
   - file: internal/support/cliprompt/decoder.go
     names: [next, sequence, key]
   - file: internal/support/cliprompt/cliprompt.go
-    names: [run]
+    names: [run, hide, ignore, Close]
   - file: internal/adapter/outbound/terminaltool/run.go
     names: [Run]
 ---
@@ -44,13 +46,13 @@ The cursor is still hidden, and the terminal still sends its extended keys. Ctrl
 
 ## Cause
 
-A program that ran in the terminal before afakt can leave it like this, and so can a setting of the terminal. Once afakt runs the vendor's program for a sign-in, that can cause it too. The same can happen to afakt. After something kills it at a prompt, `dash` doesn't show what you type. `bash` repairs that by itself.
+A program that ran in the terminal before afakt can leave it like this, and so can a setting of the terminal. Once afakt runs the vendor's program for a sign-in, that can cause it too. The same can happen to afakt. From its first question until it ends, the terminal hides what you type. If something kills afakt in that time, `dash` still doesn't show it afterward. After `kill -KILL`, `bash` repairs that by itself, but after `kill -QUIT` it doesn't.
 
-Reproduced at `00763aa28` in a terminal on Linux, with a small program that uses afakt's prompt and a stand-in for the vendor's program. The terminal went on sending extended keys, in the form of the terminal `kitty` or in the one of `xterm`. At that commit, the prompts ignored Ctrl+C in both. The code of `claude` 2.1.330 turns the first form on. Probability is 2, a guess. [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude) shows both prompts since then. It doesn't run a vendor's program itself yet, so only a program from before can cause this today.
+Reproduced at `00763aa28` in a terminal on Linux, with a small program that uses afakt's prompt and a stand-in for the vendor's program. The terminal went on sending extended keys, in the form of the terminal `kitty` or in the one of `xterm`. At that commit, the prompts ignored Ctrl+C in both. The code of `claude` 2.1.330 turns the first form on. Probability is 2, a guess. [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude) shows the prompt for a token since then. It doesn't run a vendor's program itself yet, so only a program from before can cause this today.
 
 ## Prevention
 
-afakt restores the terminal's basic settings after the vendor's program and after its own prompts, also after Ctrl+C, a termination signal, or a panic. It doesn't restore the extended keys or the cursor.
+afakt restores the terminal's basic settings after the vendor's program. After its own prompts, it does that as its last step, also after Ctrl+C, a termination signal, or a crash of the command. It can't after `SIGKILL`, `SIGQUIT`, or a crash in a part of afakt that runs beside the command. While the terminal hides the input, Ctrl+Z and Ctrl+\ do nothing, because the shell would then get the next paste. It doesn't restore the extended keys or the cursor.
 
 ## Detection
 

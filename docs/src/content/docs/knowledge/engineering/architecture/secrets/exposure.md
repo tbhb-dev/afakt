@@ -52,7 +52,9 @@ With [`afakt llm profile create`](../../../../manual/reference/commands/afakt/af
 | A settings file with mode `0600` in the [temporary home](providers.md#vendors-tools) | For the seconds of the [check](providers.md#checks) |
 | The login keychain | Until someone deletes it |
 
-After a paste, the command reminds the person of the first two, also when something failed. It never shows the token, and no error or log has it. When it stops reading the token, it says so, because a later paste would go to another program.
+Once the command has asked for a token, it reminds the person of the first two, also when something failed. It never shows the token, and no error or log has it.
+
+The terminal hides everything that arrives from the prompt until the command ends. If someone pastes a second time during the check, the command drops that, so it doesn't get into the shell or its history. A paste that arrives after the end goes to the shell.
 
 ## Protections
 

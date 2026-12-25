@@ -36,8 +36,6 @@ x-afakt-code:
     names: [failurePause]
   - file: internal/cmd/afakt/llm/profile/create/create.go
     names: [notReady]
-  - file: internal/cmd/afakt/llm/profile/create/signin.go
-    names: [explain]
 ---
 
 # The Mac locks its keychain
@@ -62,7 +60,7 @@ None.
 
 ## Detection
 
-A request that creates a secret gets `secret-store-locked`. `afakt llm profile create` fails with the same code. During a sign-in, its message also mentions the question that macOS may show on the Mac's screen. With a saved secret, it says that the profile exists and how to go on. After afakt's signature changed, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
+A request that creates a secret gets `secret-store-locked`. `afakt llm profile create` fails with the same code, and says that the profile exists and how to go on. After afakt's signature changed, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
 
 ## Handling
 

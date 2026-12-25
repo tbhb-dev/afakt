@@ -117,7 +117,7 @@ func TestSignInHidesInput(t *testing.T) {
 
 	folder := shortFolder(t)
 	before, stateErr := term.GetState(int(terminal.Fd()))
-	listener, listenErr := net.Listen("unix", folder+"/s")
+	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "unix", folder+"/s")
 	config := []byte("[server]\nsocket = '" + folder + "/s'\n")
 
 	err = errors.Join(err, stateErr, listenErr, os.WriteFile(folder+"/toml", config, 0o600))
@@ -125,28 +125,33 @@ func TestSignInHidesInput(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	//nolint:gosec,exhaustruct_v5 // Only the command connects.
-	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method+r.RequestURI == "POST/api/v1/secrets" {
-			_, _ = io.Copy(io.Discard, r.Body)
+	handle := func(answer http.ResponseWriter, request *http.Request) {
+		if request.Method+request.RequestURI == "POST/api/v1/secrets" {
+			_, _ = io.Copy(io.Discard, request.Body)
 			_, _ = keyboard.WriteString("twice\r\x03twice\r")
-			<-r.Context().Done()
+
+			<-request.Context().Done()
 		}
 
-		_, _ = io.WriteString(w, "{}")
-	})}
-	defer func() { _ = server.Close() }()
+		_, _ = io.WriteString(answer, "{}")
+	}
+	//nolint:gosec,exhaustruct_v5 // Only the command connects.
+	server := &http.Server{Handler: http.HandlerFunc(handle)}
 
 	go func() { _ = server.Serve(listener) }()
 
+	defer func() { _ = server.Close() }()
+
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+
+	context.AfterFunc(ctx, func() { _ = terminal.Close() }) // Ends a read of the keyboard's side.
+
 	binary := testkit.Binary(t, os.Getenv("AFAKT_TEST_BINARY"))
-	cmd := exec.CommandContext(t.Context(), binary, "llm", "profile", "create", "claude-code", "primary")
+	args := []string{"llm", "profile", "create", "claude-code", "primary"}
+	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 G702 -- Test binary.
 	cmd.Env = []string{"AFAKT_CONFIG=" + folder + "/toml", "HOME=" + folder}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = terminal, terminal, terminal
-
-	// If something never comes, the terminal closes, and that ends each read below.
-	timer := time.AfterFunc(time.Minute, func() { _, _, _ = cmd.Process.Kill(), terminal.Close(), keyboard.Close() })
-	defer timer.Stop()
 
 	err = cmd.Start()
 	screen := readUntil(keyboard, "when done): ")
@@ -155,9 +160,10 @@ func TestSignInHidesInput(t *testing.T) {
 	after, stateErr := term.GetState(int(terminal.Fd()))
 	_, _ = keyboard.WriteString("next\n")
 	screen += readUntil(keyboard, "next\r\n")
+	left := readUntil(terminal, "next\n")
 
-	if left := readUntil(terminal, "next\n"); left != "next\n" || strings.Contains(screen, "twice") ||
-		cmd.ProcessState.ExitCode() != 2 || !reflect.DeepEqual(after, before) {
+	if left != "next\n" || strings.Contains(screen, "twice") || !reflect.DeepEqual(after, before) ||
+		cmd.ProcessState.ExitCode() != 2 {
 		t.Errorf("%s, screen %q, then the next program read %q: %v",
 			cmd.ProcessState, screen, left, errors.Join(err, stateErr))
 	}

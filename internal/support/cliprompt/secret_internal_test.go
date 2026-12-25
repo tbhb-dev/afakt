@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -90,15 +91,14 @@ func TestSecret(t *testing.T) {
 func TestInputWhileWorking(t *testing.T) {
 	t.Parallel()
 
-	pieces := rapid.SliceOfN(rapid.SampledFrom([]string{
-		start, end, start + "one\rtwo\r" + end, "three\rfour\r", "y", "\r", "\x04", "\x1a", "\x1c", "\x1b[",
-	}), 1, 4)
+	paste := rapid.StringMatching(`(\x1b\[20[01]~|[ay\r\n\x04\x1a\x1b\x1c]){1,9}`)
+	pastes := rapid.SliceOfN(paste, 1, 4)
 
 	for seed := range 20 {
-		parts := slices.Concat([]string{start + "token" + end + "\r"}, pieces.Example(seed),
+		parts := slices.Concat([]string{start + "token" + end + "\r"}, pastes.Example(seed),
 			[]string{"\x03y\r", "z", "z", "z", "n"}) // Dropping the rest can take a second.
 
-		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+		t.Run(strconv.Itoa(seed), func(t *testing.T) {
 			t.Parallel()
 
 			_, err := trial(t, hidden, "\r\n"+question+" [Y/n] n", parts,

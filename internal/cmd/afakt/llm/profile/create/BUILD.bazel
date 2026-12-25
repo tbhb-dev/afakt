@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "create",
-    srcs = [
-        "create.go",
-        "signin.go",
-    ],
+    srcs = ["create.go"],
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/llm/profile/create",
     visibility = ["//:__subpackages__"],
     deps = [

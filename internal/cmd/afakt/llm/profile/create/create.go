@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,10 @@ import (
 // slowView is how long the server may load a secret before the command says that macOS can
 // be waiting for an answer.
 const slowView = time.Second
+
+const question = "There's no Claude sign-in yet. To sign in, run this in another terminal, or on a " +
+	"computer with a browser: claude setup-token\n" +
+	"Paste the token (it stays hidden; press Enter after pasting, or Ctrl+D when done): "
 
 // Options is one request to create an LLM profile.
 type Options struct {
@@ -110,7 +115,7 @@ func Run(ctx context.Context, server factory.Server, opts Options) error {
 			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), line(next, found.Name))
 	}
 
-	if opts.Secret == "" && usable == 0 && opts.Ref.Provider == llmprofile.ClaudeCode {
+	if opts.canSignIn() && usable == 0 {
 		attempt := signIn{opts, server, false, false}
 		defer attempt.remind()
 
@@ -124,9 +129,9 @@ func Run(ctx context.Context, server factory.Server, opts Options) error {
 	created, err := server.CreateLLMProfile(ctx, string(opts.Ref.Provider), opts.Ref.Name, found.Id)
 	if err != nil {
 		// If the server saved it without an answer, the next run says that it exists.
-		return whole(fmt.Errorf("the server has the secret %s, and may have saved the LLM profile "+
-			"%s. Once the server runs, try%s (%w)", cmdutil.Escape(found.Name), opts.Ref,
-			line(opts.Ref, found.Name), err))
+		return whole("the server has the secret %s, and may have saved the LLM profile %s. Once "+
+			"the server runs, try%s (%w)", cmdutil.Escape(found.Name), opts.Ref,
+			line(opts.Ref, found.Name), err)
 	}
 
 	return load(ctx, server, created.Id, opts)
@@ -136,9 +141,10 @@ func failure(code, format string, args ...any) error {
 	return errors.Join(cmdutil.NewCodeError(code, fmt.Sprintf(format, args...)))
 }
 
-// whole keeps the text around a coded error, which Exit leaves out. So the text must never
-// have a value in it.
-func whole(err error) error {
+// whole wraps an error. Unlike the text of [fmt.Errorf], Exit also writes this one around a
+// coded error. So it must never have a value in it.
+func whole(format string, args ...any) error {
+	err := fmt.Errorf(format, args...) //nolint:err113 // Each format wraps an error.
 	if code, coded := cmdutil.ErrorCode(err); coded {
 		return failure(code, "%v", err)
 	}
@@ -157,7 +163,8 @@ func line(ref llmprofile.Ref, secretName string) string {
 }
 
 // pick returns the secret that the person named, the number of secrets that would fit, and
-// an error if the named one doesn't. They can have pasted a token as its name, so a message only has names from the server's answer.
+// an error if the named one doesn't. They can have pasted a token as its name, so a message
+// only has names from the server's answer.
 func pick(secrets []factory.Secret, opts Options) (factory.Secret, int, error) {
 	provider, want := string(opts.Ref.Provider), string(opts.Ref.Provider.SecretType())
 	hint := "The server has no usable secret for " + provider + " yet"
@@ -256,3 +263,96 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 
 	return failure(code, "The LLM profile %s exists now, but it isn't ready. %s", ref, advice)
 }
+
+func (opts Options) canSignIn() bool {
+	return opts.Secret == "" && opts.Ref.Provider == llmprofile.ClaudeCode
+}
+
+// signIn gets one token from a person, and has the server save it.
+type signIn struct {
+	Options
+
+	server factory.Server
+	// The person may have a token to paste, and the server has it, or may have it.
+	asked, saved bool
+}
+
+// run returns the saved secret. It first asks the server whether it could check and save a
+// token, so the person learns about most errors before they sign in.
+func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
+	var none factory.Secret
+
+	if s.Prompter == nil {
+		return none, failure("no-terminal", "There's no Claude sign-in yet. Only a person at a "+
+			"terminal can sign in, without CI or another output format in the environment. A saved "+
+			"secret needs no terminal%s", line(s.Ref, ""))
+	}
+
+	name := string(s.Ref.Provider) + "-" + s.Ref.Name
+
+	_, err := s.server.PrepareSecret(ctx, name, string(s.Ref.Provider.SecretType()), false)
+	if err != nil {
+		return none, errors.Join(err)
+	}
+
+	s.asked = true
+	typed, err := s.Prompter.Secret(ctx, question)
+
+	defer clear(typed)
+
+	if err != nil {
+		return none, errors.Join(err)
+	}
+
+	return s.save(ctx, name, typed)
+}
+
+// save has the server check and save the token. The token stays in the memory of the
+// prompt, because each copy would be one more to clear.
+func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.Secret, error) {
+	s.say("Got the token, so don't paste it again. Checking it with one very short request to " +
+		"Claude, which can take 2 minutes.")
+
+	// claude can show the token on two lines, so a paste can have spaces inside.
+	token := slices.DeleteFunc(typed, func(char byte) bool { return char <= ' ' })
+	saved, err := s.server.CreateSecret(
+		ctx,
+		name,
+		string(s.Ref.Provider.SecretType()),
+		token,
+		false,
+	)
+
+	code, coded := cmdutil.ErrorCode(err)
+	unsure := []string{"server-stopped", "server-timeout", "server-error"}
+	s.saved = !coded || slices.Contains(unsure, code)
+
+	switch {
+	case err != nil && s.saved:
+		return saved, whole("the server may have saved the token as %s. Once the server runs, "+
+			"try%s (%w)", name, line(s.Ref, name), err)
+	case err != nil:
+		return saved, errors.Join(err)
+	}
+
+	s.say("✓ Claude accepts the token.\n✓ Saved in your keychain as \"" + name + "\".")
+
+	return saved, nil
+}
+
+// remind says what the person still has to do about a token, also after an error.
+func (s *signIn) remind() {
+	if !s.asked {
+		return
+	}
+
+	if !s.saved {
+		s.say("If you made a token, Claude may still list it in your account's settings. Once " +
+			"this command has ended, don't paste it here.")
+	}
+
+	s.say("A copied token is still in your clipboard, and in the window where claude showed it. " +
+		"Copy something else, and close that window, when you're done.")
+}
+
+func (s *signIn) say(line string) { _, _ = fmt.Fprintln(s.ErrOut, line) }
