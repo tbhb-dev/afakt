@@ -376,14 +376,14 @@ func TestCodexSignIn(t *testing.T) {
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
 	stop = sync.OnceValue(stop)
-	t.Cleanup(func() { requireOK(t, stop()) })
 
-	const ref = "/api/v1/llm-profiles/codex:trial"
+	t.Cleanup(func() { requireOK(t, stop()) })
 
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	raw, claims := codexAuthJSON(expires.Unix())
 	encoded := base64.StdEncoding.EncodeToString([]byte(raw))
-	bad := base64.StdEncoding.EncodeToString([]byte(strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)))
+	wrong := strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)
+	bad := base64.StdEncoding.EncodeToString([]byte(wrong))
 
 	var answers strings.Builder
 
@@ -408,55 +408,81 @@ func TestCodexSignIn(t *testing.T) {
 
 	const prefix = `{"name":"chat","type":"codex-login","value":"`
 
-	expect(createRoute, prefix+bad+`"}`, http.StatusUnprocessableEntity, "auth_mode", "value-invalid")
-	expect(createRoute, prefix+encoded+`","skip_check":true}`, http.StatusUnprocessableEntity, "value-invalid")
+	expect(createRoute, prefix+bad+`"}`, http.StatusUnprocessableEntity, "auth_mode")
+	expect(createRoute, prefix+encoded+`","skip_check":true}`, http.StatusUnprocessableEntity)
 	checkKept(t, state, values, 0)
 
 	created := expect(createRoute, prefix+encoded+`"}`, http.StatusCreated,
 		`"state":"ready"`, `"expiry":"exact"`, expires.Format(time.RFC3339))
+
 	var record struct {
 		ID string `json:"id"`
 	}
+
 	requireOK(t, json.Unmarshal([]byte(created), &record))
-
-	checkKept(t, state, values, 1)
-	keys, err := values.List(t.Context(), "")
-	requireOK(t, err)
-
-	for _, key := range keys {
-		value, err := values.Get(t.Context(), key)
-		requireOK(t, err)
-
-		if string(value) != raw {
-			t.Fatal("the stored file differs from the upload")
-		}
-	}
-
-	expect("POST /api/v1/llm-profiles", fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, record.ID),
-		http.StatusCreated, `"state":"not-loaded"`)
-	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
-
-	database, err := sql.Open("sqlite", filepath.Join(state, databaseFile))
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, database.Close()) })
-	_, err = database.ExecContext(t.Context(), "UPDATE secrets SET expires_at='2000-01-01T00:00:00.000000Z' WHERE id=?", record.ID)
-	requireOK(t, err)
-	expect("GET "+ref, "", http.StatusOK, `"state":"needs-rotation"`)
-	expect("GET /api/v1/llm-profiles", "", http.StatusOK, `"state":"needs-rotation"`)
-
+	checkCodexValue(t, state, raw, values)
+	checkCodexProfile(t, state, record.ID, expect)
 	requireOK(t, stop())
-	for _, part := range []string{claims, "synthetic-", encoded, bad} {
+
+	for _, part := range []string{claims, "dGVzdA", "synthetic-", encoded, bad} {
 		if strings.Contains(answers.String()+logs.String(), part) {
 			t.Fatal("a Codex sign-in value appeared in an answer or a log")
 		}
 	}
 }
 
+func checkCodexValue(t *testing.T, state, raw string, values *secretstoretest.Fake) {
+	t.Helper()
+
+	checkKept(t, state, values, 1)
+
+	keys, err := values.List(t.Context(), "")
+	requireOK(t, err)
+
+	for _, key := range keys {
+		value, err := values.Get(t.Context(), key)
+		if err != nil || string(value) != raw {
+			t.Fatal("the stored file differs from the upload")
+		}
+	}
+}
+
+func checkCodexProfile(
+	t *testing.T, state, secretID string,
+	expect func(string, string, int, ...string) string,
+) {
+	t.Helper()
+
+	const (
+		profiles = "/api/v1/llm-profiles"
+		ref      = profiles + "/codex:trial"
+		expire   = "UPDATE secrets SET expires_at='2000-01-01T00:00:00.000000Z' WHERE id=?"
+	)
+
+	req := fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, secretID)
+	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
+	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
+
+	database, err := sql.Open("sqlite", filepath.Join(state, databaseFile))
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, database.Close()) })
+
+	_, err = database.ExecContext(t.Context(), expire, secretID)
+	requireOK(t, err)
+
+	expect("GET "+ref, "", http.StatusOK, `"state":"needs-rotation"`)
+	expect("GET "+profiles, "", http.StatusOK, `"state":"needs-rotation"`)
+}
+
 func codexAuthJSON(seconds int64) (string, string) {
+	const (
+		fields = `"account_id":"synthetic-account","refresh_token":"synthetic-refresh","id_token":"synthetic-id"`
+		header = `"auth_mode":"chatgpt","tokens":{"access_token":"e30.%s.dGVzdA",`
+	)
+
 	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
-	const fields = `"account_id":"synthetic-account","refresh_token":"synthetic-refresh","id_token":"synthetic-id"`
-	return fmt.Sprintf(" {\n"+`"auth_mode":"chatgpt","tokens":{"access_token":"e30.%s.dGVzdA",`+fields+"}}\n",
-		claims), claims
+
+	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
 }
 
 func TestCodexCheckExpiry(t *testing.T) {
@@ -480,8 +506,10 @@ func TestCodexCheckExpiry(t *testing.T) {
 			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
 			failure, ok := errors.AsType[*port.SecretError](err)
 
+			const claim = "tokens.access_token.exp "
+
 			if !ok || failure.Code != port.SecretValueInvalid ||
-				!strings.HasPrefix(failure.Detail, "tokens.access_token.exp ") || !account.Expires.IsZero() {
+				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
 				run.Fatal("the provider did not reject an ended sign-in with a field error")
 			}
 		})

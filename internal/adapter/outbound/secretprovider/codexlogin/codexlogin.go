@@ -35,25 +35,28 @@ func (Provider) Create(
 }
 
 // Check reads the access token's expiry locally. It sends nothing to ChatGPT.
-func (Provider) Check(_ context.Context, _ string, value port.SecretValue) (port.SecretAccount, error) {
-	var account port.SecretAccount
+func (Provider) Check(
+	_ context.Context, _ string, value port.SecretValue,
+) (port.SecretAccount, error) {
+	var (
+		account port.SecretAccount
+		detail  string
+	)
 
 	raw := value.Reveal()
 	defer clear(raw)
 
 	_, _, expiry, err := secret.ParseCodexLogin(raw)
-	if err != nil {
-		return account, &port.SecretError{Code: port.SecretValueInvalid, Detail: err.Error(), Granted: false}
+	switch {
+	case err != nil:
+		detail = err.Error()
+	case !time.Now().Before(expiry):
+		detail = "tokens.access_token.exp has passed. Sign in to Codex again."
+	default:
+		account.Expires = expiry
+
+		return account, nil
 	}
 
-	if !time.Now().Before(expiry) {
-		return account, &port.SecretError{
-			Code: port.SecretValueInvalid, Detail: "tokens.access_token.exp has passed. Sign in to Codex again.",
-			Granted: false,
-		}
-	}
-
-	account.Expires = expiry
-
-	return account, nil
+	return account, &port.SecretError{Code: port.SecretValueInvalid, Detail: detail, Granted: false}
 }

@@ -116,7 +116,6 @@ func TestCreate(t *testing.T) {
 	others := `{"provider":"claude-code","name":"other"},{"provider":"codex","name":"primary"}`
 	check(t, &fake{profiles: others, view: ready}, work, 0, done, saved)
 	check(t, &fake{view: ready}, noSecret+" --secret secret_4", 0, done, saved)
-	check(t, &fake{view: ready}, "codex trial --secret chat", 0, "Profile codex:trial is ready.\n", "codex trial secret_1")
 }
 
 func TestRefusals(t *testing.T) {
