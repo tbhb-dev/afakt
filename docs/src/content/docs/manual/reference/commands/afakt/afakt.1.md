@@ -7,7 +7,7 @@ sidebar:
 description: Run the afakt services and manage workloads.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -39,10 +39,16 @@ The server is a program of its own, `afakt-server`. It has to be in the same fol
 
 Without a command, `afakt` prints its help and exits with status 0.
 
+<!-- TestPages wants each entry to start with the command. -->
+<!-- vale ai-tells-experimental.SentenceStartRepetition = NO -->
+
 ## Commands
 
 [`afakt config`](afakt-config.1.md)
 : Inspect the configuration.
+
+[`afakt llm`](afakt-llm.1.md)
+: Manage access to LLM providers.
 
 [`afakt server`](afakt-server.1.md)
 : Start the afakt server.
@@ -55,6 +61,8 @@ Without a command, `afakt` prints its help and exits with status 0.
 
 [`afakt workload`](afakt-workload.1.md)
 : Create, use, list, view, and delete workloads.
+
+<!-- vale ai-tells-experimental.SentenceStartRepetition = YES -->
 
 ## Options
 

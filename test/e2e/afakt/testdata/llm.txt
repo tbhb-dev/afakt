@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+! afakt llm profile create claude-code
+! stdout .
+stderr '^error: usage: accepts 2 arg'
+
+! afakt llm profile create claude primary
+! stdout .
+stderr '^error: usage: unknown LLM provider "claude": use one of agy, .*claude-code'
+
+! afakt llm profile create claude-code Primary
+! stdout .
+stderr '^error: usage: invalid LLM profile name "Primary": use 1 to 63 lowercase letters'
+
+! afakt llm profile create claude-code primary --secret work
+! stdout .
+stderr '^error: server-unreachable: No afakt server answers .*: afakt server start'
+
+[windows] stop 'the server has no socket there'
+
+# A server without secrets. Only a Mac can keep one.
+exec printf '[server]\nsocket = "%s/s"\n' $WORK
+cp stdout config.toml
+env AFAKT_CONFIG=$WORK/config.toml
+healthy afakt-server
+
+! afakt llm profile create claude-code primary
+! stdout .
+stderr '\Aerror: secret-required: .+: afakt llm profile create claude-code primary --secret SECRET\. [^\n]+\n\z'
+
+! afakt llm profile create claude-code primary --secret work
+! stdout .
+stderr '\Aerror: secret-not-found: The server has no secret work\. [^\n]+\n\z'
+
+stopservice
+
+! afakt llm profile create claude-code primary --secret work
+! stdout .
+stderr '^error: server-unreachable: '

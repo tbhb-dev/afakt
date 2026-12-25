@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
     shows: stand-in
+  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestNotReady"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -30,6 +32,8 @@ x-afakt-code:
     names: [startSecrets]
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
+  - file: internal/cmd/afakt/llm/profile/create/create.go
+    names: [notReady]
 ---
 
 # The Mac locks its keychain
@@ -42,7 +46,7 @@ On a Mac, the server keeps the values of secrets in the login keychain of its us
 
 ## Effect
 
-Today, there's only a warning when the server starts, because no afakt command creates a secret yet. Once agents run, those whose secret isn't in the server's memory can't send model requests. Severity is 2 for that reason.
+Today, the server warns at its start, and [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) creates a profile that isn't ready. Once agents run, those whose secret isn't in the server's memory can't send model requests. Severity is 2 for that reason.
 
 ## Cause
 
@@ -54,7 +58,7 @@ None.
 
 ## Detection
 
-The server's log has `secret recovery incomplete`, with `secret store locked`. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
+The server's log has `secret recovery incomplete`, with `secret store locked`. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. `afakt llm profile create` fails with `secret-store-locked`, and says that the profile exists and how to go on. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
 
 ## Handling
 
