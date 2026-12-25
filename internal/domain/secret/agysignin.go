@@ -24,8 +24,7 @@ type AgySignIn struct {
 // can quote the value.
 var ErrInvalidSignIn = errors.New("invalid sign-in")
 
-// ParseAgySignIn reads agy's sign-in file (antigravity-oauth-token-unified or
-// antigravity-oauth-token). Both tokens have only visible
+// ParseAgySignIn reads agy's file antigravity-oauth-token. Both tokens have only visible
 // ASCII, so neither can split the line of a header.
 func ParseAgySignIn(value []byte) (AgySignIn, error) {
 	var file struct {

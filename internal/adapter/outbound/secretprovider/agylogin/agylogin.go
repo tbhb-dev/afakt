@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package agylogin saves agy's sign-in (antigravity-oauth-token-unified or
-// antigravity-oauth-token) and has agy renew it.
+// Package agylogin saves agy's sign-in, which is its file antigravity-oauth-token, and has
+// agy renew it.
 package agylogin
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -203,8 +204,8 @@ func (*Provider) Create(
 	var result port.SecretResult
 
 	typed, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "Supply the contents of agy's file antigravity-oauth-token-unified, " +
-			"or antigravity-oauth-token if only that file exists.",
+		Prompt: "Supply the contents of agy's file antigravity-oauth-token, " +
+			"from a sign-in with AGY_UNIFIED_LOGIN=0.",
 		Hidden: true, File: true, Choices: nil,
 	})
 	if err != nil {
@@ -218,11 +219,21 @@ func (*Provider) Create(
 
 	_, err = secret.ParseAgySignIn(value)
 	if err != nil {
-		return result, &port.SecretError{
-			Code: port.SecretValueInvalid, Granted: false,
-			Detail: "this isn't a whole agy sign-in: give all of the file " +
-				"antigravity-oauth-token-unified (or antigravity-oauth-token), unchanged",
-		}
+		return result, failure(port.SecretValueInvalid, "this isn't a whole agy sign-in: "+
+			"sign in with AGY_UNIFIED_LOGIN=0, and give all of the file "+
+			"antigravity-oauth-token, unchanged")
+	}
+
+	// With the newer kind, agy fetches another token from Google before each answer, and a
+	// workload only has a placeholder for that.
+	var kind struct {
+		Unified bool `json:"unified"`
+	}
+
+	if json.Unmarshal(value, &kind) == nil && kind.Unified {
+		return result, failure(port.SecretValueInvalid, "this newer kind of agy sign-in "+
+			"doesn't work in a workload: sign in again with AGY_UNIFIED_LOGIN=0, and give the "+
+			"file antigravity-oauth-token")
 	}
 
 	result.Value = port.NewSecretValue(value)

@@ -9,6 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -352,12 +356,47 @@ func TestAgySignIn(t *testing.T) {
 		if got != want {
 			run.Errorf("got %q, want %q, after %v and %q", got, want, failure, output)
 		}
-
-		if !named && step != "prepare" &&
-			!strings.Contains(person.question, `[ -f "$f-unified" ]`) {
-			run.Errorf("question missing unified fallback: %q", person.question)
-		}
 	})
+}
+
+// madeUpAgy is like agy 1.6.4 at a sign-in: only with AGY_UNIFIED_LOGIN=0 does it save the
+// older kind, which works in a workload.
+const madeUpAgy = `#!/bin/sh
+d="$HOME/.gemini/antigravity-cli" && mkdir -p "$d" || exit
+if [ "$AGY_UNIFIED_LOGIN" = 0 ]; then
+  echo '{"token":"old"}' >"$d/antigravity-oauth-token"
+else
+  echo '{"token":"new","unified":true}' >"$d/antigravity-oauth-token-unified"
+fi
+`
+
+// The line that the person gets signs in with agy, and prints the older kind of sign-in.
+func TestAgyCommand(t *testing.T) {
+	t.Parallel()
+
+	person := &person{view: ready, profiles: `{"provider":"agy","name":"primary"}`}
+	err := create.Run(t.Context(), person, create.Options{
+		Ref:    llmprofile.Ref{Provider: llmprofile.Agy, Name: "second"},
+		Secret: "", Out: io.Discard, ErrOut: io.Discard, Prompter: person,
+	})
+
+	_, line, found := strings.Cut(person.question, "\nsh -c ")
+	line, _, _ = strings.Cut(line, "\n")
+	bin := t.TempDir()
+	//nolint:gosec // The made-up tool has to be executable.
+	err = errors.Join(err, os.WriteFile(filepath.Join(bin, "agy"), []byte(madeUpAgy), 0o700))
+	if err != nil || !found {
+		t.Fatalf("no command in %q: %v", person.question, err)
+	}
+
+	//nolint:gosec // The line is the command's own.
+	shell := exec.CommandContext(t.Context(), "sh", "-c", "sh -c "+line)
+	shell.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "TMPDIR=" + t.TempDir()}
+	out, err := shell.Output()
+
+	if err != nil || string(out) != `{"token":"old"}`+"\n" {
+		t.Errorf("the command printed %q: %v", out, err)
+	}
 }
 
 func TestAgyRefusals(t *testing.T) {

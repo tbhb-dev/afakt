@@ -27,8 +27,7 @@ type Credential struct {
 }
 
 // credentialOf reads the credential from the secret value of the profile. For Codex,
-// the value is the file auth.json, for agy it's antigravity-oauth-token-unified (or
-// antigravity-oauth-token), and for every
+// the value is the file auth.json, for agy it's antigravity-oauth-token, and for every
 // other provider, it's the token.
 func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 	if profile.Provider == llmprofile.Agy {

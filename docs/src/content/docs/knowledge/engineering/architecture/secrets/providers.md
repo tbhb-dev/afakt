@@ -99,7 +99,7 @@ type SecretPreparer interface {
 | --- | --- | --- | --- |
 | `claude-code-oauth-token` | Nothing | [Runs `claude setup-token` and pastes the token](#claude) | The token |
 | `codex-login` | Nothing | Supplies a saved `auth.json` through the Unix socket | The original file |
-| `agy-login` | Nothing for a new sign-in, and [`agy models`](#renewing-agys-sign-in) for a refresh | [Runs `agy login` and pastes its file](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-agy), or a script sends the file through the Unix socket | The file `antigravity-oauth-token-unified` (or `antigravity-oauth-token`), unchanged |
+| `agy-login` | Nothing for a new sign-in, and [`agy models`](#renewing-agys-sign-in) for a refresh | [Runs `agy login` and pastes its file](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-agy), or a script sends the file through the Unix socket | The file `antigravity-oauth-token`, unchanged |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 | `github-packages-token` | Nothing | Supplies a classic personal access token through the Unix socket | The token |
 
@@ -130,7 +130,7 @@ type SecretPreparer interface {
 | --- | --- | --- |
 | `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | A little of the plan |
 | `codex-login` | Reads the file locally and records the access token's expiry | None |
-| `agy-login` | None yet. The server reads the tokens and their end time from the file, and saves it only with `skip_check` | None |
+| `agy-login` | None yet. The server reads the tokens and their end time from the file, and saves it only with `skip_check`. It refuses `"unified": true`, the newer kind of sign-in, which doesn't work in a workload | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |

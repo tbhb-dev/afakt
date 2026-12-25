@@ -10,7 +10,7 @@ file="$dir/antigravity-oauth-token"
 unified="$file-unified"
 printf '%s\n' "$@" >"$HOME/args" && env >"$HOME/env"
 ls -ld "$HOME/.gemini" "$dir" "$file" "$unified" >"$HOME/modes"
-cp "$file" "$HOME/seen"
+cp "$file" "$HOME/seen" || exit 1
 [ -f "$unified" ] && cp "$unified" "$HOME/seen-unified"
 # Like a tool that prints its sign-in, before and after.
 cat "$file" && cat "$file" >&2
