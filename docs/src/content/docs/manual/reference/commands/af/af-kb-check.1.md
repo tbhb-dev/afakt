@@ -107,6 +107,11 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 `relation.broken`
 : A relation in `x-afakt-relations` references a missing document. Update the relation to point to an existing document.
 
+`rule.invalid-citation`
+: A citation names a retired rule or an ID that no readable Rules record declares. Cite a current rule or remove the reference. A retirement finding also gives the location in the retirement list.
+
+  The check reads rule IDs in inline code and in fragments of local links to Rules YAML files or rule topic pages, including their Markdown copies. In Rules text it also reads links to rule IDs in the same topic. It checks Markdown and MDX bodies, titles and descriptions, and prose in Rules records. It skips ordinary text, path names in inline code, code blocks, raw HTML, hidden markup, declarations, retirement lists, and source comments.
+
 `page.unreadable`
 : `af` can't read the page, or the page has no frontmatter or invalid frontmatter, or the file is empty or exceeds 1 MiB, or a record isn't a YAML mapping. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
 
@@ -142,12 +147,12 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-The command reads every page on disk in that checkout, and checks the links, relations, and IDs of all pages. To answer fast, it compares only the changed pages with their schemas. It skips base checks. One JSON object goes to standard output, with a text for the agent:
+The command reads every page on disk in that checkout, and checks links, relations, IDs, and rule citations across the knowledge base. If an edit retires a cited rule, the answer can show the citation on an unchanged page. To answer fast, the command compares only the changed pages with their schemas. It skips base checks. One JSON object goes to standard output, with a text for the agent:
 
 - The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.
 - After them come the number of errors on other pages, up to 10 of those pages, and the command that shows them. The answer leaves out advice on other pages.
-- `no mistakes` means that the changed pages have no errors and no advice, and that the links, relations, and IDs of all other pages have no errors.
+- `no mistakes` means that the changed pages have no errors or advice and that the checks across the knowledge base found no errors.
 - If the check fails, the text says so and gives the reason. For example, an older `af` may be unable to compile the schemas of a newer checkout.
 
 The text has at most 4,000 bytes. It stops after a whole finding, counts the findings that it leaves out, and also leaves out long paths of pages or of the checkout if they don't fit. The counts include older mistakes, because the command doesn't know which change caused a finding.
@@ -164,7 +169,7 @@ The command can't see these changes, so no answer comes for them:
 - In Claude Code, a shell command fails. Its `PostToolUse` hook doesn't run then.
 - A command goes on in the background, or a file keeps an old modification time.
 
-The next answer in that checkout counts broken links, broken relations, and duplicate IDs from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
+The next answer in that checkout counts broken links, broken relations, duplicate IDs, and invalid rule citations from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
 
 ### Setup
 

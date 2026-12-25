@@ -25,7 +25,7 @@ const ruleIDPattern = `[a-z][a-z0-9]*(-[a-z0-9]+)*-[0-9]{3}`
 
 var (
 	ruleID     = regexp.MustCompile(`^` + ruleIDPattern + `$`)
-	identifier = regexp.MustCompile(`[A-Za-z0-9_-]+`)
+	identifier = regexp.MustCompile(`[A-Za-z0-9_/-]+(\.[A-Za-z0-9_/-]+)*`)
 	topicRoute = regexp.MustCompile(
 		`^/knowledge/(engineering|design)/rules/[-a-z0-9]+(/[-a-z0-9]+)*(/index\.md)?$`,
 	)
@@ -50,19 +50,19 @@ func codeCitations(node *ast.CodeSpan, body []byte) iter.Seq[kb.Citation] {
 	}
 }
 
-func nodeCitations(element ast.Node, body []byte, sameTopic bool) iter.Seq[kb.Citation] {
+func nodeCitations(element ast.Node, body []byte, source string, sameTopic bool) iter.Seq[kb.Citation] {
 	return func(yield func(kb.Citation) bool) {
 		switch node := element.(type) {
 		case *ast.CodeSpan:
 			codeCitations(node, body)(yield)
 		case *ast.Link:
-			linkCitations(node, body, sameTopic, yield)
+			linkCitations(node, body, source, sameTopic, yield)
 		}
 	}
 }
 
-func linkCitations(node *ast.Link, body []byte, sameTopic bool, yield func(kb.Citation) bool) {
-	rule := linkRuleID(node.Destination.Str(body), sameTopic)
+func linkCitations(node *ast.Link, body []byte, source string, sameTopic bool, yield func(kb.Citation) bool) {
+	rule := linkRuleID(node.Destination.Str(body), source, sameTopic)
 	if rule == "" || codeLabelHasID(node, body, rule) {
 		return
 	}
@@ -79,7 +79,7 @@ func linkCitations(node *ast.Link, body []byte, sameTopic bool, yield func(kb.Ci
 	yield(kb.Citation{ID: rule, At: kb.Span{Start: index.Start, End: index.Stop}, Key: ""})
 }
 
-func linkRuleID(destination string, sameTopic bool) string {
+func linkRuleID(destination, source string, sameTopic bool) string {
 	target, rule, _ := strings.Cut(destination, "#")
 	local, err := url.Parse(target)
 
@@ -87,12 +87,21 @@ func linkRuleID(destination string, sameTopic bool) string {
 		return ""
 	}
 
-	if target == "" && sameTopic || path.Ext(local.Path) == yamlExt ||
-		topicRoute.MatchString(path.Clean(local.Path)) {
+	if target == "" && sameTopic || topicRoute.MatchString(path.Clean(local.Path)) ||
+		ruleFileLink(source, local.Path) {
 		return rule
 	}
 
 	return ""
+}
+
+func ruleFileLink(source, target string) bool {
+	resolved := path.Clean(target)
+	if !path.IsAbs(target) {
+		resolved = path.Join(path.Dir(source), target)
+	}
+
+	return path.Ext(resolved) == yamlExt && strings.HasPrefix(strings.TrimPrefix(resolved, "/"), "docs/src/rules/")
 }
 
 func codeLabelHasID(node *ast.Link, body []byte, rule string) bool {
@@ -171,7 +180,7 @@ func (p *Parser) fieldCitations(
 
 	_ = ast.Walk(root, func(element ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {
-			page.Citations = slices.AppendSeq(page.Citations, nodeCitations(element, body, rules))
+			page.Citations = slices.AppendSeq(page.Citations, nodeCitations(element, body, page.Path, rules))
 		}
 
 		return ast.WalkContinue, nil

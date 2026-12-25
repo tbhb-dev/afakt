@@ -15,10 +15,60 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/app/kbcheck"
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
+	builtin "go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
+
+//nolint:exhaustruct_v5 // The fixtures supply only citation and snapshot metadata.
+func TestCitationViews(t *testing.T) {
+	t.Parallel()
+
+	const name = "rule.invalid-citation"
+	set, err := kblint.NewSet(builtin.All()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rapid.Check(t, func(check *rapid.T) {
+		id := rapid.StringMatching(`topic-[0-9]{3}`).Draw(check, "ID")
+		page := &kb.Page{Path: "guide.md", Citations: []kb.Citation{{ID: id}}}
+		active := &kb.Page{Path: "docs/src/rules/topic.yaml", Data: map[string]any{
+			"type": "Rules", "x-afakt-rules": map[string]any{id: map[string]any{}},
+		}}
+		retired := &kb.Page{Path: active.Path, Data: map[string]any{
+			"type": "Rules", "x-afakt-retired-rules": []any{id},
+		}}
+		base := &kb.Corpus{Pages: []*kb.Page{page, active}}
+		index, worktree := active, retired
+
+		events := rapid.SliceOfN(rapid.SampledFrom([]string{"stage", "restore", "retire"}), 0, 8).
+			Draw(check, "events")
+		for _, event := range append([]string{"read"}, events...) {
+			switch event {
+			case "stage":
+				index = worktree
+			case "restore":
+				worktree = active
+			case "retire":
+				worktree = retired
+			}
+
+			for _, view := range rapid.Permutation([]*kb.Page{active, index, worktree}).Draw(check, "views") {
+				request := input(page, view)
+				request.Base = base
+				findings := run(t, set, request).Findings
+				if (len(findings) == 0) != (view == active) ||
+					len(findings) > 0 && (len(findings) != 1 || findings[0].Rule != name) {
+					check.Fatalf("event %s, view %v: %+v", event, view.Data, findings)
+				}
+			}
+		}
+	})
+}
 
 const (
 	guide     = "Guide"
