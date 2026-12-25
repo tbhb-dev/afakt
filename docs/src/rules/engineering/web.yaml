@@ -110,7 +110,7 @@ x-afakt-rules:
         shows: In the targets below `//design/packages` whose names end in `_stories`, such as `//design/packages/ui/Button:Button_tests_stories`, `axe` doesn't find a violation of the Web Content Accessibility Guidelines (WCAG), level A or AA, in what each story first renders.
       - method: test
         program: bazel test
-        shows: In `//docs:faults_page_test`, `//docs:lightbox_test`, `//docs:requirements_page_test`, `//docs:rules_page_test`, `//docs:terms_page_test`, and `//docs:theme_test`, `axe` doesn't find such a violation on the docs pages that the tests open.
+        shows: In `//docs:lightbox_test`, `//docs:requirements_page_test`, `//docs:rules_page_test`, `//docs:terms_page_test`, and `//docs:theme_test`, `axe` doesn't find such a violation on the docs pages that the tests open.
       - method: inspection
         shows: A browser test or a note in the pull request shows, for each changed page or flow and its loading, empty, and error states, that every action works from the keyboard with a visible focus, that each control has a name for a screen reader, and that text has enough contrast.
   web-019:
