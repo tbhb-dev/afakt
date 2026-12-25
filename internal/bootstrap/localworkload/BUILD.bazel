@@ -61,6 +61,7 @@ go_test(
         "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/support/faults",
+        "//vendor/pgregory.net/rapid",
     ] + select({
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
