@@ -248,7 +248,7 @@ def trial(
     def run(
         case: object = None, required: int = 3, **more: str
     ) -> tuple[int, str, str, list[list[str]]]:
-        harnesses = {"claudia": "claude", "codey": "codex"} | more
+        harnesses = {"claudia": "claude", "coda": "codex"} | more
         models = [
             {"name": name, "harness": harness, "model": f"{name}-model"}
             | {"effort": "high", "stage": 2 if name == "big" else 1}
@@ -280,10 +280,10 @@ def test_launches_every_run(answers: Path, trial: Trial) -> None:
     launches = {call[1]: call[2:] for call in log if call[0] == "launch"}
     assert len(launches) == 8
     assert cleaned(log) == set(launches)
-    name = next(n for n in launches if "-codey-noprops-1-" in n)
+    name = next(n for n in launches if "-coda-noprops-1-" in n)
     assert launches[name] == [
         *("--profile", "scratch", "--no-tools", "--harness", "codex"),
-        *("--model", "codey-model", "--effort", "high", "--timeout", "600"),
+        *("--model", "coda-model", "--effort", "high", "--timeout", "600"),
         *("--reason", "agent use test widget", name),
         str(answers / "brief-noprops.md"),
     ]
@@ -293,9 +293,9 @@ def test_launches_every_run(answers: Path, trial: Trial) -> None:
         steps = [call for call in log if call[1] == agent and call[0] != "launched"]
         assert [call[0] for call in steps] == ["launch", "wait", "log", "clean"]
         assert steps[-1][2:] == ["--force", agent]
-    code, _, err, log = trial({"codey-2": {"clean": 1}})
+    code, _, err, log = trial({"coda-2": {"clean": 1}})
     assert len({call[1] for call in log if call[0] == "launch"}) == 16
-    stuck = [call[1] for call in log if "-codey-2-" in call[1]][-1]
+    stuck = [call[1] for call in log if "-coda-2-" in call[1]][-1]
     assert (code, err) == (2, f"Agent use: couldn't clean {stuck}\n")
 
 
@@ -342,20 +342,20 @@ def test_skipped_models(answers: Path, trial: Trial) -> None:
 @pytest.mark.parametrize(
     "scenario",
     [
-        ({"codey-1": {"refuse": 3, "kill": 1}}, "codey-1: launch exited 3"),
-        ({"codey-1": {"fail": 124}}, "codey-1: wait exited 124"),
-        ({"codey-1": {"interrupt": 1}}, "interrupted"),
+        ({"coda-1": {"refuse": 3, "kill": 1}}, "coda-1: launch exited 3"),
+        ({"coda-1": {"fail": 124}}, "coda-1: wait exited 124"),
+        ({"coda-1": {"interrupt": 1}}, "interrupted"),
     ],
 )
 def test_stops_every_run(
     answers: Path, trial: Trial, scenario: tuple[dict[str, dict[str, object]], str]
 ) -> None:
     case, reason = scenario
-    # codey-1 ends the test once codey-3 waits. Then claudia-3 is still in its
-    # launch, three runs are in their waits, and codey-noprops-1 is queued.
-    case["codey-1"]["launch_until"] = ["wait", "codey-3"]
+    # coda-1 ends the test once coda-3 waits. Then claudia-3 is still in its
+    # launch, three runs are in their waits, and coda-noprops-1 is queued.
+    case["coda-1"]["launch_until"] = ["wait", "coda-3"]
     case["claudia-3"] = {"launch_until": ["kill", "claudia-3"], "clean": 1}
-    for folder in ("claudia-2", "codey-2", "codey-3"):
+    for folder in ("claudia-2", "coda-2", "coda-3"):
         case[folder] = {"wait_until": ["kill", folder]}
     code, out, err, log = trial(case)
     assert code == 2
