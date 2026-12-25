@@ -24,5 +24,11 @@
 .term-summary p { margin: 0; }
 :is(.term-summary, .term-confusable, .term-targets) dl, dl.term-targets { display: grid; gap: var(--afakt-docs-content-title-gap); }
 :is(.term-confusable, .term-sources) h2 { margin-block: var(--afakt-docs-content-heading-gap) var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-h2); }
+:is(.term-confusable, .term-sources) h3 { margin-block: var(--afakt-docs-content-gap-y) var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-h3); }
+.term-drafts article { margin-block-start: var(--afakt-docs-content-heading-gap); padding-block-start: var(--afakt-docs-content-heading-gap); border-block-start: var(--afakt-docs-divider-width) solid var(--afakt-docs-hairline); }
+.term-drafts article:first-child { margin-block-start: 0; padding-block-start: 0; border-block-start: 0; }
+.term-drafts article > h2 { margin-block: 0 var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-h2); }
+.term-drafts article > h2 a { color: var(--afakt-docs-text-accent); }
+.term-drafts .term-body { margin-block-start: var(--afakt-docs-content-gap-y); }
 .term-list dt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-popover-gap); }
 .term-list [hidden] { display: none; }

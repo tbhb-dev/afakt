@@ -4,6 +4,7 @@
 package guestconn
 
 import (
+	"container/list"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
@@ -25,8 +25,8 @@ const (
 	// room for the 256 bytes of a wire.Quote and the words before it, so that a
 	// quoted text stays whole.
 	maxGuestText = 320
-	// The most answers that no call waits for: a rate, and a burst.
-	droppedPerSecond, droppedBurst = 100, 200
+	// maxAbandoned is the most sent-and-abandoned call IDs kept for one late answer.
+	maxAbandoned = 4096
 )
 
 var (
@@ -35,7 +35,7 @@ var (
 	ErrViolation = errors.New("guest broke the rules of the protocol")
 
 	errNotice  = errors.New("a notification that nothing waits for")
-	errDropped = fmt.Errorf("%w: too many answers that no call waits for", ErrLimit)
+	errUnasked = errors.New("an answer that no call waits for")
 )
 
 // short cuts text that has some of the guest's in it.
@@ -78,24 +78,53 @@ type Control struct {
 	pending map[string]*call
 	// starts has the container's name for the id of each container.start that
 	// can still be followed by an exit.
-	starts  map[string]string
-	dropped allowance
+	starts    map[string]string
+	abandoned abandonedSet
 }
 
-// allowance is a token bucket for droppedPerSecond and droppedBurst. The zero
-// value is a full one.
-type allowance struct{ full time.Time } // when it's full again
+// abandonedSet holds sent-and-abandoned call IDs in FIFO order, bounded by
+// limit. Callers hold Control.mu.
+type abandonedSet struct {
+	limit int
+	order *list.List
+	items map[string]*list.Element
+}
 
-// take uses up one, and reports whether there was one.
-func (a *allowance) take(now time.Time) bool {
-	if a.full.Before(now) {
-		a.full = now
+func newAbandonedSet() abandonedSet {
+	return abandonedSet{maxAbandoned, list.New(), map[string]*list.Element{}}
+}
+
+func (s *abandonedSet) add(callID string) {
+	if _, exists := s.items[callID]; exists {
+		return
 	}
 
-	a.full = a.full.Add(time.Second / droppedPerSecond)
+	s.items[callID] = s.order.PushBack(callID)
+	if s.order.Len() > s.limit {
+		oldest := s.order.Front()
+		s.order.Remove(oldest)
 
-	return a.full.Sub(now) <= droppedBurst*time.Second/droppedPerSecond
+		if key, ok := oldest.Value.(string); ok {
+			delete(s.items, key)
+		}
+	}
 }
+
+func (s *abandonedSet) take(callID string) bool {
+	elem, exists := s.items[callID]
+	if !exists {
+		return false
+	}
+
+	s.order.Remove(elem)
+	delete(s.items, callID)
+
+	return true
+}
+
+func (s *abandonedSet) clear() { s.order.Init(); clear(s.items) }
+
+func (s *abandonedSet) len() int { return len(s.items) }
 
 // Done returns a channel that closes when the session of this control stream has
 // ended. The end of another connection doesn't close it.
@@ -126,7 +155,7 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 
 	control := &Control{ //nolint:exhaustruct_v5 // the mutex starts at zero
 		checker: s.server.checker, end: s.end, exited: s.server.config.Exited, execs: s.execs,
-		pending: map[string]*call{}, starts: map[string]string{},
+		pending: map[string]*call{}, starts: map[string]string{}, abandoned: newAbandonedSet(),
 		outbox: make(chan []byte), cancels: make(chan []byte, maxCalls),
 		slots: make(chan struct{}, maxCalls), checks: make(chan struct{}, maxCalls),
 		done: make(chan struct{}),
@@ -157,6 +186,7 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 	control.mu.Lock()
 	clear(control.pending)
 	clear(control.starts)
+	control.abandoned.clear()
 	control.mu.Unlock()
 
 	control.why = s.reason()
@@ -215,9 +245,9 @@ func (c *Control) read(body io.Reader) {
 	}
 }
 
-// received checks one message. An answer goes to the call that waits for it. One
-// that nobody waits for is dropped, because an honest guest can be late, up to a
-// rate.
+// received checks one message. An answer goes to the call that waits for it.
+// One late answer for a sent-and-abandoned call is dropped without touching
+// starts; any other answer without a waiter ends the session.
 // container.exited is all else that the guest may send.
 func (c *Control) received(data []byte) error {
 	var (
@@ -258,11 +288,11 @@ func (c *Control) received(data []byte) error {
 
 	waiting, ok := c.pending[callID]
 	if !ok {
-		if !c.dropped.take(time.Now()) {
-			return errDropped
+		if c.abandoned.take(callID) {
+			return nil
 		}
 
-		return nil
+		return errUnasked
 	}
 
 	if got.err != nil {

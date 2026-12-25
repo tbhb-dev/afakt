@@ -183,6 +183,7 @@ for (const [text, on] of [[html, "html"], [markdown, "markdown"]]) {
 assert.match(html, /\(1\) Explained by <a href="\/guide\/">Guide<\/a>[\s\S]*\(2\) See also <a href="\/knowledge\/engineering\/rules\/other\/">Other topic<\/a>/)
 assert.match(markdown, /\(1\) Explained by \[Guide\]\(\/guide\/index\.md\)[\s\S]*\(2\) See also \[Other topic\]\(\/knowledge\/engineering\/rules\/other\/index\.md\)/)
 assert.match(html, /<a href="\/guide\/">the guide<\/a>/)
+assert.match(html, /<dt[^>]*>Verified by<\/dt>[\s\S]*?<strong[^>]*>Before<\/strong>[\s\S]*?<li[^>]*>\(1\) Review<br[^>]*>Shown\.<\/li>[\s\S]*?<strong[^>]*>Now<\/strong>[\s\S]*?<li[^>]*>\(2\) Review<br[^>]*>Edited\.<\/li>/)
 assert.match(markdown, /\[the guide\]\(\/guide\/index\.md\)/)
 assert.match(markdown, /### \[go-001\]\(\/knowledge\/engineering\/rules\/go\/index\.md#go-001\)\n\nChanged · [\d-]+ · \[#11\]\([^)]+\)\n\n\*\*Rule\*\*\n\n- Before:\n  - Do it\.\n- Now:\n  - Do it well\./)
 assert.match(markdown, /\*\*Verified by\*\*\n\n1 other is the same\. The numbers in parentheses give each item's place in its list\.\n\n- Before:\n  - \(1\) Review — Shown\.\n- Now:\n  - \(2\) Review — Edited\./)

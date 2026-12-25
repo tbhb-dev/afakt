@@ -17,6 +17,7 @@ import { withDiagrams } from "@afakt/starlight-d2/loader"
 const validate = formats(new Ajv2020({ strict: false })).compile(schema)
 const extend = fields.extend({
   "x-afakt-values": z.array(z.strictObject({ text: z.string(), file: z.string(), code: z.string() })).optional(),
+  header: z.object({ note: z.string().optional(), lead: z.string().optional() }).optional(),
 }).superRefine((data, ctx) => {
   const repo = Object.fromEntries(
     Object.entries(data).filter(([key]) => Object.hasOwn(schema.properties, key))
