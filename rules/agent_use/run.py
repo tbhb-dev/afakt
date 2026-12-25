@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# cspell:words noprops
 
 """Assemble documentation briefs and check saved answers."""
 
