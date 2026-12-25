@@ -59,7 +59,7 @@ Network
 Model
 : With `--llm-profile`, each command has three variables more. `ANTHROPIC_BASE_URL` is the address above, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. If the image has Claude Code, that works without other settings. The credential stays on the Mac.
 
-  A log on the Mac, [`ID.model.log`](#files), shows which connections the programs asked for, and the reason when afakt refused one. It has no requests or answers. In 10 minutes, connections to the model get at most 100 lines, and so do all others. `unlogged` counts the ones without a line. The file never grows past 10 MiB, and stays until you remove it.
+  A log on the Mac, [`ID.model.log`](#files), shows the connections to the model, and the reason when afakt refused one. It has no requests or answers, and you don't see a lookup of another name or a connection to another address there, because these already fail in the virtual machine. In 10 minutes, connections to the model get at most 100 lines, and so do all others. In the next line of the same kind, `unlogged` counts the ones without a line. If no such line follows, you can't tell that some are missing. The file never grows past 10 MiB, and stays until you remove it.
 
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
 

@@ -229,8 +229,18 @@ func (vm *machineVM) release() error {
 
 	failed := make([]error, 0, len(vm.files))
 	for _, file := range vm.files {
-		failed = append(failed, access(revokeAccess, vm.name, file))
+		failed = append(failed, unlessGone(access(revokeAccess, vm.name, file)))
 	}
 
 	return errors.Join(failed...)
+}
+
+// unlessGone drops the error of a file that isn't there. The initrd's owner may
+// have deleted it during the boot, because it has a key.
+func unlessGone(err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	return err
 }

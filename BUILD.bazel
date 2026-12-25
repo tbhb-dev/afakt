@@ -11,6 +11,7 @@ load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
+load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
 load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
@@ -85,7 +86,6 @@ repo_layout_test(
         "docs",
         "images",
         "internal",
-        "proto",
         "rules",
         "test",
         "third_party",
@@ -252,7 +252,7 @@ pytest_test(
     srcs = [
         ".golangci.yml",
         "test_crypto_imports.py",
-        ":repo_files",
+        ":all_files",
     ],
     args = ["test_crypto_imports.py"],
     coverage = ["test_crypto_imports"],
@@ -600,6 +600,12 @@ exports_files([
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
 
+# The security pages name the tests that it runs with a real guest.
+exports_files(
+    [".github/workflows/vz.yml"],
+    visibility = ["//docs:__pkg__"],
+)
+
 # The harnesses' settings, for a test that runs their hooks.
 exports_files(
     [
@@ -700,6 +706,35 @@ test_suite(
         "@afakt_rules_tokens//tests:package_tests",
         "@afakt_rules_typescript//:package_tests",
     ],
+)
+
+# CI runs the unit tests of rules/go only if //:rules_tests has them. This file
+# names each one that it lacks.
+genquery(
+    name = "unlisted_rules_go_tests",
+    testonly = True,
+    expression = """kind("go_test rule", deps(@afakt_rules_go//:go_targets))
+        except tests(//:rules_tests)""",
+    scope = [
+        ":rules_tests",
+        "@afakt_rules_go//:go_targets",
+    ],
+)
+
+sh_test(
+    name = "rules_go_tests_listed_test",
+    size = "small",
+    srcs = ["rules_go_tests_listed_test.sh"],
+    args = ["$(rootpath :unlisted_rules_go_tests)"],
+    data = [":unlisted_rules_go_tests"],
+)
+
+# After a change to .golangci.yml, run
+# `cp .golangci.yml rules/go/.golangci-root.yml`.
+diff_test(
+    name = "rules_go_golangci_config_test",
+    file1 = ".golangci.yml",
+    file2 = "@afakt_rules_go//:.golangci-root.yml",
 )
 
 rules_smoke_tests(

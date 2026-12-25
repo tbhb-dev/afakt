@@ -71,7 +71,7 @@ type list struct {
 func (l list) Newest(ctx context.Context) (update.Release, error) {
 	dir := filepath.Join(l.inst.State(), "releases")
 
-	//nolint:forbidigo // releasefeed limits each request. See tbhb-dev/afakt#918.
+	//nolint:forbidigo // releasefeed limits each request.
 	var client http.Client
 
 	client.Transport = l.source.Transport

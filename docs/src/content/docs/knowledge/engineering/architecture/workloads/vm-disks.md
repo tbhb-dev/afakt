@@ -310,7 +310,7 @@ A chunk from another disk or workspace, a missing chunk, a changed order, or a s
 | Attaching fails | The same |
 | An unmount fails when the workload ends | The save isn't confirmed. The workload is `exited`, and afakt doesn't suspend it by itself. The next `start` repairs the disk from its journal |
 | The worker stops while packing | The plain files are still there, and the next worker continues |
-| The host's disk breaks between a suspend and the resume, and no registry has a copy | The workspace is `lost` |
+| The host's disk breaks after a suspend and before any resume, and no registry has a copy | The workspace is `lost` |
 | The virtual machine loses its power | ext4 repairs itself from its journal at the next mount. Files without a completed sync can be missing |
 
 ## Tests

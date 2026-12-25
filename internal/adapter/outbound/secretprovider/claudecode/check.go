@@ -23,6 +23,14 @@ const configPerm, settingsPerm = 0o700, 0o600
 // The types of the lines that a check reads.
 const typeAssistant, typeResult = "assistant", "result"
 
+// The first line of a token on two lines can pass validateToken, so only Claude notices that
+// the rest is missing. A new token doesn't help if Claude refuses the organization or account.
+const (
+	refusedToken = "Claude refused this token, so check that you copied all of it and nothing " +
+		"else and, if you did, run claude setup-token to make a new one."
+	refusedAccount = "Claude refused the token"
+)
+
 // checkLine is what a check reads from one line of Claude's stream-json output.
 //
 //nolint:tagliatelle // Claude's own names.
@@ -175,16 +183,20 @@ func evalResult(result checkLine, category string, status int) error {
 }
 
 func evalError(category string, status *int) error {
-	refusals := []string{"authentication_failed", "oauth_org_not_allowed", "account_on_hold"}
+	refusals := map[string]string{
+		"authentication_failed": refusedToken,
+		"oauth_org_not_allowed": refusedAccount,
+		"account_on_hold":       refusedAccount,
+	}
+	advice, refused := refusals[category]
 
 	switch {
 	case status == nil:
 		return undecided("Claude reported no status")
 	case category == "rate_limit" && *status == http.StatusTooManyRequests:
 		return nil
-	case slices.Contains(refusals, category) &&
-		(*status == http.StatusUnauthorized || *status == http.StatusForbidden):
-		return errCode(port.SecretValueRefused, "Claude refused the token")
+	case refused && (*status == http.StatusUnauthorized || *status == http.StatusForbidden):
+		return errCode(port.SecretValueRefused, advice)
 	}
 
 	return undecided("Claude could not check the token")

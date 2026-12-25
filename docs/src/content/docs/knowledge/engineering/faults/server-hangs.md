@@ -85,7 +85,7 @@ The program `afakt-watchdog` notices this, but it isn't in a release or a servic
 - **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
 - **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
 
-Agents don't notice for a long time. A test paused the server's own code for 10 minutes, with Claude Code 2.1.330 on the other side:
+Agents don't notice for a long time. At `00763aa28`, a test paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the code of the supervisor's proxy. Stand-ins took the place of the provider, the keychain, and the guest connection:
 
 - **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
 - **An answer that had begun** ended after 5 minutes without a new piece.
@@ -102,11 +102,14 @@ If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [rest
 
 ### What to do
 
-1. Find the server's process number with `lsof -t -sTCP:LISTEN -i TCP:8080`.
-2. Ask it for a stack dump with `kill -QUIT PID`. A server that has a folder for its database writes the dump there and goes on running. On a Mac, that's `~/Library/Application Support/dev.afakt/run/`. Without such a folder, which is the default on Linux, the signal ends the server. Go then writes a dump to the log. Don't share that one, because it can have values from the server's memory. Go on with step 5.
-3. Look in the folder for a `server-dump-*.txt` from the last minute, and keep it for a bug report. It says what each part of the server is doing, without values from its memory. If there's none after 10 seconds, the server can't write one.
-4. End the server with `kill PID`, along with its jobs. It may still be saving a secret, so give it a minute before you use `kill -9 PID`.
-5. Start the server again.
+These steps are for a Mac or Linux:
+
+1. Find the server's process number. On a Mac, `lsof -t -sTCP:LISTEN -i TCP:8080` prints it. On Linux, `ss -ltnp 'sport = :8080'` shows it as `pid`. If your server has another port, use that one.
+2. Run `ps -o stat= -p PID`. If the answer starts with `T`, something stopped the process, and `kill -CONT PID` lets it go on. If the server answers again, you're done. A stopped process doesn't write a dump either, so don't skip this step.
+3. Ask it for a stack dump with `kill -QUIT PID`. A server that has a folder for its database writes the dump there and goes on running. On a Mac, that's `~/Library/Application Support/dev.afakt/run/`. Without such a folder, which is the default on Linux, the signal ends the server. Go then writes a dump to the log. Don't share that one, because it can have values from the server's memory. Go on with step 6.
+4. Look in the folder for a `server-dump-*.txt` from the last minute, and keep it for a bug report. It says what each part of the server is doing, without values from its memory. If there's none after 10 seconds, the server can't write one.
+5. End the server with `kill PID`, along with its jobs. It may still be saving a secret, so give it a minute before you use `kill -9 PID`.
+6. Start the server again.
 
 ### Not built yet
 

@@ -54,7 +54,11 @@ func TestScripts(t *testing.T) {
 
 	services := installServices(t, release, params.Cmds)
 
+	older := "" // The configuration of an older server. Windows has no socket for one.
+
 	if !isWindows {
+		older = testkit.OldServer(t, "v0.0.1")
+
 		// A socket's path has a limit, and Bazel's own folder is too long for it.
 		root, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
 		if err != nil {
@@ -68,6 +72,7 @@ func TestScripts(t *testing.T) {
 
 	params.Setup = func(env *testscript.Env) error {
 		env.Setenv("AFAKT_NO_USER_CONFIG", "true")
+		env.Setenv("OLDER_SERVER", older)
 		env.Setenv("PROGRAM", binary) // For a shell, which can redirect a stream to the terminal.
 
 		service := new(serviceProcess)
