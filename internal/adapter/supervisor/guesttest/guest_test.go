@@ -77,7 +77,7 @@ func newMachine(t *testing.T) *testVM {
 	}
 
 	machine := &testVM{ //nolint:exhaustruct_v5 // the rest starts at zero
-		room: 200_000,
+		room:  200_000,
 		conns: make(chan net.Conn), gone: make(chan struct{}), credentials: credentials,
 		sequence: filepath.Join(t.TempDir(), "sequence"),
 		session:  make(chan *hostconn.Session, 1), started: make(chan guestv1.RequestId, 1),

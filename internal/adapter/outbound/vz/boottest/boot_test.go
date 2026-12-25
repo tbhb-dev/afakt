@@ -365,7 +365,8 @@ func hypervisor(t *testing.T, disk string) int {
 	for _, field := range strings.Fields(string(holders)) {
 		//nolint:gosec // A PID from lsof.
 		name, err := exec.CommandContext(ctx, "/bin/ps", "-o", "comm=", "-p", field).Output()
-		if err != nil || !strings.Contains(string(name), "com.apple.Virtualization.VirtualMachine") {
+		if err != nil ||
+			!strings.Contains(string(name), "com.apple.Virtualization.VirtualMachine") {
 			continue
 		}
 
