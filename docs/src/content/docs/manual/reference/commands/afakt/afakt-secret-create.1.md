@@ -157,7 +157,7 @@ jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skip_check: tru
 afakt llm profile create agy primary --secret agy-primary
 ```
 
-Set `socket` to the server's Unix socket. Its default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server doesn't need `agy` for this. It keeps the file unchanged, apart from space at both ends.
+Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server keeps the file unchanged, apart from space at both ends, and it doesn't need `agy` for this.
 
 The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skip_check`, the response has status 502 and `check-failed`. A file without both tokens and their end time gets status 422 and `value-invalid`.
 
