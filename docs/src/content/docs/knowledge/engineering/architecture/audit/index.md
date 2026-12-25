@@ -83,12 +83,15 @@ Everything else is a proposal.
 
 ## Open decisions
 
-| Decision | Recommendation |
-| --- | --- |
-| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for connections of workloads, a year for everything else |
-| [Is the latest hash kept outside afakt?](integrity.md#place-of-the-checkpoints) | On the observer, a second computer of the same operator. In no public log |
-| [Which actions fail without a record?](writing.md#three-orders) | Whatever gives access or shows private content. Never a stop or a refusal, and not the operator's own look at the log |
-| [May an agent read the log?](reading.md#who-may-read) | Not by default |
+| Decision | Recommendation | What it changes |
+| --- | --- | --- |
+| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for connections of workloads, a year for everything else | 4.8 GB with 100 launches a day. A year for all is 12 GB |
+| [Does the latest hash leave afakt?](integrity.md#place-of-the-checkpoints) | Only to the observer, on a second computer of the same operator | Without it, a program with the server's user can rewrite the log unnoticed |
+| [Which actions fail without a record?](writing.md#three-orders) | Whatever gives access or shows private content. Never a stop or a refusal, and not the operator's own look at the log | A full disk stops new work, but never a stop |
+| [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | About 6 ms for each connection on a Linux server |
+| [Does each permitted connection have a record?](events.md#open-questions) | Yes | Four of five records are about the network |
+| [Are a command's arguments in the log?](record.md#open-questions) | Yes, up to 2 KiB | Somebody can type a password there |
+| [May an agent read the log?](reading.md#who-may-read) | Not by default | An agent that answers alarms needs a right in its profile |
 
 ## Today
 
