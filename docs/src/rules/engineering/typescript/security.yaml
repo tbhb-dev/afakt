@@ -41,7 +41,9 @@ x-afakt-rules:
     reason: A request can't redirect a call to a host the code didn't choose.
     verification:
       - method: inspection
-        shows: The origin of each URL that the code calls is a constant in the source or, in browser code, the origin of the page, and request input gets into the URL only through `encodeURIComponent` or `URLSearchParams`.
+        shows: The origin of each URL that the code calls is a constant in the source or, in browser code, the origin of the page, as with a fixed relative route such as `/api/v1/`.
+      - method: inspection
+        shows: Request input gets into the URL only through `encodeURIComponent` or `URLSearchParams`, or as a parameter that the `openapi-fetch` client from `web-bff-002` encodes.
 x-afakt-retired-rules:
   - typescript-security-002
   - typescript-security-003

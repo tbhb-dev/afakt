@@ -33,7 +33,9 @@ x-afakt-rules:
     reason: Vite transforms files independently and leaves type checking to the compiler, and Bazel passes declarations from one package to the next. [Vite](https://vite.dev/guide/features)
     verification:
       - method: inspection
-        shows: The compiler settings for code that Vite bundles have `moduleResolution` set to `bundler`, an ECMAScript version such as `ESNext` for `module`, and `true` for `isolatedModules` and for either `noEmit` or `emitDeclarationOnly`.
+        shows: The compiler settings for code that Vite bundles have `moduleResolution` set to `bundler`, an ECMAScript version such as `ESNext` for `module`, and `true` for `isolatedModules`.
+      - method: inspection
+        shows: Those settings also have `true` for `noEmit`, or for `emitDeclarationOnly` together with `declaration` or `composite`.
   typescript-005:
     level: must
     rule: Match module resolution to the actual runtime for unbundled tools, using `NodeNext` for Node ECMAScript modules.

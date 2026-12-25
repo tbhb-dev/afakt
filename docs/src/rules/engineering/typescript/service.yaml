@@ -8,11 +8,15 @@ x-afakt-scope: This standard applies to each Wrangler configuration in this repo
 x-afakt-rules:
   typescript-service-003:
     level: must
-    rule: Give each Worker a Wrangler configuration of its own with a pinned `compatibility_date`, and set `workers_dev` to `true` only if people open the site at its `workers.dev` address.
+    rule: Give each Worker a Wrangler configuration of its own with a pinned `compatibility_date`, and set `workers_dev` to `true` only if people open the site at the Worker's fixed `workers.dev` address. The addresses of previews come from `preview_urls` instead.
     reason: A Worker behaves the same until someone changes the date, and no Worker answers on an unplanned public hostname. [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
     verification:
       - method: inspection
-        shows: Each Worker has one Wrangler file with its `name` and a `compatibility_date`, and `workers_dev` is `false` in it unless the workflow that deploys the Worker opens its `workers.dev` address.
+        shows: Each Worker has one Wrangler file with its `name` and a `compatibility_date`.
+      - method: inspection
+        shows: In that file, `workers_dev` is `true` only if the workflow that deploys the Worker checks its fixed address, as `docs-latest.yml` does with `afakt-latest-docs.tbhb.workers.dev`.
+      - method: inspection
+        shows: For a Worker that only serves previews, `workers_dev` is `false`, even though each preview has a `workers.dev` address that starts with its name, such as `pr-1-`.
 x-afakt-retired-rules:
   - typescript-service-001
   - typescript-service-002

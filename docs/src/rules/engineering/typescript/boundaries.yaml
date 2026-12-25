@@ -62,11 +62,13 @@ x-afakt-rules:
         shows: Browser and Worker code calls a remote API through a client that a generator wrote from the API's contract, and no handwritten type describes a request to it.
   typescript-boundaries-008:
     level: must
-    rule: Keep runtime-specific APIs, such as Worker bindings or DOM globals, in the entry module or a user interface component, and pass plain values to the modules that contain the logic.
+    rule: Use runtime-specific APIs, such as Worker bindings or DOM globals, only in an entry module, a user interface component, or a helper function whose job is to read or change the page for components. Pass plain values to all other functions.
     reason: The logic then runs under Vitest in Node without a Worker or browser.
     verification:
       - method: inspection
-        shows: Outside the entry module and the components, a module with logic doesn't use a Worker binding or a DOM global such as `document`, and gets plain values as parameters.
+        shows: Outside tests, each use of a DOM global such as `document` is in an entry module, in a component such as `DiffViewer`, or in a helper for components, such as `highlight` in `DiffSyntax`, which colors lines on the page, or `floatingGap` in the shared tokens, which reads the page's font size.
+      - method: inspection
+        shows: A function that calculates, filters, or checks data, such as `matches` in `docs/src/records/filter.ts`, reads only plain values that it gets as parameters.
   typescript-boundaries-009:
     level: should
     rule: Export from each module the smallest set of names its callers use.
