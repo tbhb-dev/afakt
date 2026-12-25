@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afakt_test
+
+import (
+	"context"
+	"io"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/support/testkit"
+)
+
+func TestPortTaken(t *testing.T) {
+	t.Parallel()
+
+	release := t.TempDir()
+	program := install(t, release, testkit.Binary(t, os.Getenv("AFAKT_TEST_BINARY")), "afakt")
+	install(t, release, testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY")), serverProgram)
+
+	const answer = "the other program"
+
+	other := httptest.NewUnstartedServer(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, answer)
+		}),
+	)
+	_ = other.Listener.Close()
+
+	var port string
+
+	other.Listener, port = takePort(t)
+	other.Start()
+	t.Cleanup(other.Close)
+
+	address := other.Listener.Addr().String()
+	folder := shortFolder(t)
+
+	const limit = 10 * time.Second
+
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	defer cancel()
+
+	cmd := serverCommand(ctx, program, folder, port, "server", "start")
+	cmd.Cancel = func() error { return killTree(cmd) }
+
+	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
+		t.Fatalf("want exit 1 within %s, got %v: %s", limit, err, output)
+	}
+
+	text := string(output)
+	if !strings.Contains(text, "listen on "+address+": ") ||
+		strings.Contains(text, "server-already-running") {
+		t.Errorf("want only an error with %s: %s", address, text)
+	}
+
+	got, err := testkit.Get(t.Context(), address, "/")
+	if err != nil || got != answer {
+		t.Errorf("the other program answers %q, %v", got, err)
+	}
+
+	other.Close()
+
+	cmd = serverCommand(t.Context(), program, folder, port, "server", "start")
+	server := runServer(t, cmd, folder)
+
+	t.Cleanup(func() {
+		_ = killTree(cmd)
+		_ = cmd.Wait() // It reports the kill.
+	})
+
+	err = <-server.ready
+	if err != nil {
+		t.Fatalf("the start on the free port: %v", err)
+	}
+
+	_, err = testkit.Get(t.Context(), address, "/healthz")
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+// takePort listens on a free port of 127.0.0.1 below those that systems give to
+// programs that ask for any port. So nothing else gets it by chance once it's free
+// again.
+func takePort(t *testing.T) (net.Listener, string) {
+	t.Helper()
+
+	const first, count = 20000, 10000
+
+	var config net.ListenConfig
+
+	for tries := 100; ; tries-- {
+		port := strconv.Itoa(first + rand.N(count)) //nolint:gosec // It isn't a secret.
+
+		listener, err := config.Listen(t.Context(), "tcp", net.JoinHostPort("127.0.0.1", port))
+		if err == nil {
+			return listener, port
+		}
+
+		if tries == 0 {
+			t.Fatal(err)
+		}
+	}
+}
