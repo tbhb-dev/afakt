@@ -24,4 +24,8 @@ x-afakt-verification:
   somebody-else-in-between:
     method: test
     level: part
-    shows: A download stops in the middle, and then a `create` from another image succeeds. The next try of the first `create` continues from the same place.
+    shows: A download stops in the middle, and then a `create` from an image without a common layer succeeds. The next try of the first `create` continues from the same place.
+  common-layer:
+    method: test
+    level: part
+    shows: A download stops in the middle of a layer. A `create` from another image with that layer succeeds. The next try of the first `create` doesn't download the layer again.

@@ -62,3 +62,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The pull request lists the tests of the changed code that passed before the push, and the CI run on `main` covers every other test.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - ../efficiency.yaml
+    - ../go/performance.yaml

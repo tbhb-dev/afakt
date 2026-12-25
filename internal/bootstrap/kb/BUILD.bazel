@@ -35,18 +35,21 @@ go_test(
         "changed_test.go",
         "load_test.go",
         "query_test.go",
+        "schema_internal_test.go",
         "schema_test.go",
     ],
     data = glob(["testdata/**"]),
+    embed = [":kb"],
     embedsrcs = [
         "testdata/schemas/docs/cue/schema.cue",
         "testdata/schemas/rules/docs/schemas/docs.cue",
         "testdata/schemas/rules/docs/schemas/frontmatter.schema.json",
     ],
     deps = [
-        ":kb",
+        "//internal/adapter/outbound/kbcue",
         "//internal/domain/kb",
         "//internal/domain/kblint",
+        "//internal/domain/kblint/rules",
         "//internal/domain/kbquery",
     ],
 )

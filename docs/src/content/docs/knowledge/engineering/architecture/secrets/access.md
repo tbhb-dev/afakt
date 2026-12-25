@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:29:00Z"
+  at: "2026-12-25T01:45:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-25T00:29:00Z"
+      at: "2026-12-25T01:45:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
 ---
@@ -41,6 +41,8 @@ This page is for people and agents who build the API, the audit log, or a part o
 Today, anyone who can connect to the API can call it. Until callers have to sign in, **the server accepts requests for secrets only through its Unix socket (proposed)** and answers others with `not-allowed`. Only the person's user can open the socket, or a system group where the server runs as a user of its own. The server also checks which user connects, and records it.
 
 **The commands' side checks the server too.** Its code is ready, but no command uses it yet. The socket's file and the process behind it have to belong to the person's user. Otherwise, it keeps the request to itself and fails with `server-not-trusted`. It never repeats a request. After `server-stopped`, nobody knows whether the server finished the work. The person runs the command again.
+
+**A command notices a server that stops while the person is busy.** While it waits for an answer or for a vendor's program, it asks the server every second whether it still runs. After two misses in a row, it ends with `server-stopped`, at most 3 seconds after the stop. One miss isn't enough, because a computer that slept can cause one. The command stops asking before it sends a request that saves something.
 
 For a server on another machine, a person runs the command there over SSH, and opens the link in a browser at hand. For a [Claude token](providers.md#claude), the person pastes the token instead:
 

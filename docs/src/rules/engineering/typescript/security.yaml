@@ -84,3 +84,12 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: "Each response that depends on a successful credential check has `Cache-Control: no-store`, and a unit test reads that header."
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - service.yaml
+    - layout.yaml
+    - ../web.yaml
+    - ../security.yaml
+    - ../go/security.yaml

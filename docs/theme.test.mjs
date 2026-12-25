@@ -416,6 +416,7 @@ try {
   const commands = "/manual/reference/commands/afakt/"
   const destinations = [
     "/manual/explanation/workloads/", "/manual/explanation/workloads/storage/",
+    "/manual/guides/workloads/take-work-out/",
     ...["afakt-workload.1", "afakt-workload-run.1", "afakt-workload-exec.1"].map(name => `${commands}${name}/`),
     ...["afakt.1", "afakt-server.1", "afakt-worker.1", "afakt-secret.1", "afakt-config.1", "afakt.toml.5"].map(name => `${commands}${name}/`),
     "/manual/reference/commands/afaktup/afaktup.1/",

@@ -26,3 +26,14 @@ go_test(
     tags = ["manual"],
     visibility = ["//tests:__subpackages__"],
 )
+
+go_test(
+    name = "b_cgo_test",
+    srcs = ["b_test.go"],
+    embed = [":b"],
+    tags = [
+        "manual",
+        "no-go-lint-macos",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)

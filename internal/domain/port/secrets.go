@@ -15,7 +15,7 @@ type SecretStore interface {
 	// InsertSecret fails with secret.ErrNameTaken while another secret of the
 	// project that isn't deleted has the name.
 	InsertSecret(ctx context.Context, record secret.Secret) error
-	// ListSecrets returns the records that aren't deleted, sorted by name.
+	// ListSecrets returns the records that aren't deleted, sorted by the bytes of their names.
 	ListSecrets(ctx context.Context) ([]secret.Secret, error)
 	// ReadSecret also returns deleted records.
 	ReadSecret(ctx context.Context, id string) (secret.Secret, error)
