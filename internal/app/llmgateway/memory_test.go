@@ -162,7 +162,7 @@ func TestRebuildCountsChunks(t *testing.T) {
 	} {
 		room := test.room
 		got, err := llmgateway.Rebuild(
-			strings.NewReader(post(chunked, test.body)), token, func(size int64) error {
+			strings.NewReader(post(chunked, test.body)), given, func(size int64) error {
 				if size > room {
 					return errNoRoom
 				}
@@ -230,18 +230,13 @@ func TestRefusalWaitsForUpload(t *testing.T) {
 	other := binding()
 	other.Profile.Provider = llmprofile.OpenAIAPI
 
-	for want, bound := range map[string]llmgateway.Binding{
-		"404|route-not-allowed||":         binding(),
-		"403|provider-unsupported||false": other,
-	} {
-		// Without a provider, sending would panic.
-		forwarder := llmgateway.NewForwarder(nil, slog.New(slog.DiscardHandler))
+	// Without a provider, sending would panic.
+	forwarder := llmgateway.NewForwarder(nil, slog.New(slog.DiscardHandler))
 
-		got, _, _ := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
-			forwarder.Forward(r.Context(), w, r.Body, token, bound)
-		}, inner("POST", "/other", fields, body))
-		if got != want {
-			t.Errorf("got %s, want %s", got, want)
-		}
+	got, _, _ := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
+		forwarder.Forward(r.Context(), w, r.Body, token, other)
+	}, post(fields, body))
+	if got != "403|provider-unsupported||false" {
+		t.Errorf("got %s", got)
 	}
 }

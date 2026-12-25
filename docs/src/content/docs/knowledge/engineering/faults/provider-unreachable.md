@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3z2ev5v8jcb4kak4tbb
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T01:20:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -41,7 +41,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-The LLM gateway sends each model request to the provider. The provider can be down, or the server can lose its network. An answer can also begin and then stop. afakt itself refuses a provider whose address isn't public, whose certificate isn't accepted, or that redirects the request.
+The LLM gateway sends each model request to the provider. The provider can be down, or the server can lose its network. An answer can also begin and then stop. afakt itself refuses a provider whose address isn't public or whose certificate isn't accepted.
 
 ## Effect
 
@@ -74,7 +74,6 @@ If afakt refused the provider, the agent's program says so, and `error` in that 
 | --- | --- |
 | `upstream-unreachable: afakt refused the model provider's address` | `refused the address of api.anthropic.com: private address` |
 | `upstream-unreachable: afakt refused the model provider's certificate` | `model provider's certificate isn't accepted` |
-| `upstream-redirect: the model provider redirected the request` | `model provider redirected the request` |
 
 In place of `private address`, the first one can have:
 
@@ -94,7 +93,7 @@ The log never has the refused address, or anything that the provider sent.
 
 ### What afakt does
 
-The agent gets status 502 if the provider doesn't send an answer, or if afakt refuses the provider. An error from the provider, such as a 529, gets to the agent unchanged. A request never goes out twice, because the provider may have acted on the first one. Whether to try again is up to the agent's program.
+The agent gets status 502 if the provider doesn't send an answer, or if afakt refuses the provider. An error from the provider, such as a 529, gets to the agent unchanged, and so does a redirect. The gateway never follows one. A request never goes out twice, because the provider may have acted on the first one. Whether to try again is up to the agent's program.
 
 ### What to do
 
@@ -104,7 +103,6 @@ If afakt refused the provider, waiting doesn't help:
 
 - **For an address,** look up `api.anthropic.com` on that computer. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
 - **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt `api.anthropic.com` there.
-- **For a redirect,** look for a proxy or a sign-in page of the network that answers in place of the provider.
 
 ### Not built yet
 

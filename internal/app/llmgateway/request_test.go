@@ -33,6 +33,9 @@ func inner(method, target, fields, body string) string {
 	return method + " " + target + " HTTP/1.1\r\n" + host + fields + "\r\n" + body
 }
 
+// given is the token of a request that needs one.
+func given() (string, error) { return token, nil }
+
 // unlimited has room for every body.
 func unlimited(int64) error { return nil }
 
@@ -49,20 +52,25 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			"Connection: content-length\r\n"+
 			"Upgrade: websocket\r\n"+
 			"Afakt-Anything: x\r\n"+
-			"afakt-other: y\r\n"+
+			"X-Api-Key: their-own\r\n"+
+			"authorization: Bearer their-own\r\n"+
 			"anthropic-beta: first, oauth-2025-04-20\r\n"+
 			"content-LENGTH: 2\r\n"+
 			"anthropic-beta: last\r\n"+
 			"traceparent: 00-1-2-01\r\n", "{}",
-	)), token, unlimited)
+	)), given, unlimited)
 
 	want := port.ModelRequest{
 		Method: http.MethodPost, Target: messages, Body: []byte("{}"),
 		Header: []port.HeaderField{
+			{Name: "Host", Value: "llm.afakt.internal"},
 			{Name: "User-Agent", Value: "claude-cli"},
 			{Name: "x-Repeated", Value: "one"},
 			{Name: "AUTHORIZATION", Value: "Bearer " + token},
 			{Name: "X-REPEATED", Value: "two"},
+			{Name: "Afakt-Anything", Value: "x"},
+			{Name: "X-Api-Key", Value: "their-own"},
+			{Name: "authorization", Value: "Bearer their-own"},
 			{Name: "anthropic-beta", Value: "first, oauth-2025-04-20"},
 			{Name: "content-LENGTH", Value: "2"},
 			{Name: "anthropic-beta", Value: "last"},
@@ -79,7 +87,7 @@ func TestRebuildReadsChunks(t *testing.T) {
 
 	got, err := llmgateway.Rebuild(strings.NewReader(post(
 		credential+beta+"Transfer-Encoding: chunked\r\n", "1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
-	)), token, unlimited)
+	)), given, unlimited)
 
 	last := port.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
 	if err != nil || string(got.Body) != "{}" || got.Header[len(got.Header)-1] != last {
@@ -91,7 +99,7 @@ func TestRebuildReadsChunks(t *testing.T) {
 func refuse(t *testing.T, source io.Reader) (*llmgateway.RefusalError, *httptest.ResponseRecorder) {
 	t.Helper()
 
-	got, err := llmgateway.Rebuild(source, token, unlimited)
+	got, err := llmgateway.Rebuild(source, given, unlimited)
 
 	var refused *llmgateway.RefusalError
 	if !errors.As(err, &refused) || refused == nil || !reflect.ValueOf(got).IsZero() {
@@ -114,12 +122,9 @@ func TestRebuildRefuses(t *testing.T) {
 	t.Parallel()
 
 	const (
-		route     = "route-not-allowed"
-		ambiguous = "ambiguous-credential"
-		invalid   = "invalid-request"
-		capable   = "oauth-capability-missing"
-		tooLarge  = "request-too-large"
-		chunks    = "Transfer-Encoding: chunked\r\n"
+		invalid  = "invalid-request"
+		tooLarge = "request-too-large"
+		chunks   = "Transfer-Encoding: chunked\r\n"
 	)
 
 	good := credential + beta
@@ -129,31 +134,15 @@ func TestRebuildRefuses(t *testing.T) {
 		request, code string
 		status        int
 	}{
-		"method":          {inner("GET", messages, good, ""), route, 404},
-		"no query":        {inner("POST", "/v1/messages", good, ""), route, 404},
-		"more query":      {inner("POST", messages+"&x=1", good, ""), route, 404},
-		"two slashes":     {inner("POST", "//v1/messages?beta=true", good, ""), route, 404},
-		"inner slashes":   {inner("POST", "/v1//messages?beta=true", good, ""), route, 404},
-		"dot":             {inner("POST", "/v1/./messages?beta=true", good, ""), route, 404},
-		"encoded slash":   {inner("POST", "/v1%2Fmessages?beta=true", good, ""), route, 404},
-		"backslash":       {inner("POST", `/v1\messages?beta=true`, good, ""), route, 404},
-		"absolute":        {inner("POST", "https://api.anthropic.com"+messages, good, ""), invalid, 400},
-		"head":            {post("X: "+strings.Repeat("x", 64<<10)+"\r\n", ""), "head-too-large", 431},
-		"no credential":   {post(beta, ""), ambiguous, 400},
-		"two credentials": {post(good+"authorization: Bearer other\r\n", ""), ambiguous, 400},
-		"key too":         {post(good+"X-Api-Key: k\r\n", ""), ambiguous, 400},
-		"proxy too":       {post(good+"Proxy-Authorization: k\r\n", ""), ambiguous, 400},
-		"basic":           {post("Authorization: Basic eA==\r\n"+beta, ""), ambiguous, 400},
-		"empty bearer":    {post("Authorization: Bearer \r\n"+beta, ""), ambiguous, 400},
-		"no beta":         {post(credential, ""), capable, 400},
-		"other beta":      {post(credential+"anthropic-beta: oauth-2025-04-20x\r\n", ""), capable, 400},
-		"cut body":        {post(sized, "{"), invalid, 400},
-		"extra body":      {post(sized, "{}x"), invalid, 400},
-		"unframed body":   {post(good, "x"), invalid, 400},
-		"cut chunks":      {post(good+chunks, "2\r\n{}\r\n"), invalid, 400},
-		"trailer":         {post(good+chunks, "0\r\nX: y\r\n\r\n"), invalid, 400},
-		"long body":       {post(good+"Content-Length: 33554433\r\n", ""), tooLarge, 413},
-		"long chunks":     {post(good+chunks, "2000001\r\n"+strings.Repeat("x", 32<<20+1)), tooLarge, 413},
+		"absolute":      {inner("POST", "https://api.anthropic.com"+messages, good, ""), invalid, 400},
+		"head":          {post("X: "+strings.Repeat("x", 64<<10)+"\r\n", ""), "head-too-large", 431},
+		"cut body":      {post(sized, "{"), invalid, 400},
+		"extra body":    {post(sized, "{}x"), invalid, 400},
+		"unframed body": {post(good, "x"), invalid, 400},
+		"cut chunks":    {post(good+chunks, "2\r\n{}\r\n"), invalid, 400},
+		"trailer":       {post(good+chunks, "0\r\nX: y\r\n\r\n"), invalid, 400},
+		"long body":     {post(good+"Content-Length: 33554433\r\n", ""), tooLarge, 413},
+		"long chunks":   {post(good+chunks, "2000001\r\n"+strings.Repeat("x", 32<<20+1)), tooLarge, 413},
 	} {
 		refused, answer := refuse(t, strings.NewReader(test.request))
 
@@ -168,10 +157,10 @@ func TestRebuildRefuses(t *testing.T) {
 func TestRefusalHasAnthropicsShape(t *testing.T) {
 	t.Parallel()
 
-	_, answer := refuse(t, strings.NewReader(inner("GET", "/", "", "")))
+	_, answer := refuse(t, strings.NewReader("nonsense\r\n\r\n"))
 
-	const want = `{"type":"error","error":{"type":"not_found_error",` +
-		`"message":"afakt LLM gateway: route-not-allowed: this route isn't allowed"}}` + "\n"
+	const want = `{"type":"error","error":{"type":"invalid_request_error",` +
+		`"message":"afakt LLM gateway: invalid-request: the request can't be read"}}` + "\n"
 
 	if answer.Body.String() != want || answer.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("headers %v, body %s", answer.Header(), answer.Body)
@@ -192,7 +181,7 @@ func TestRefusalKeepsTheReadError(t *testing.T) {
 	}
 }
 
-func tokenOnlyInItsField(t *testing.T, got port.ModelRequest) {
+func tokenOnlyInItsField(t *testing.T, got port.ModelRequest, calls int) {
 	t.Helper()
 
 	var rest strings.Builder
@@ -211,12 +200,12 @@ func tokenOnlyInItsField(t *testing.T, got port.ModelRequest) {
 		rest.WriteString(field.Name + ":" + field.Value)
 	}
 
-	if swapped != 1 || strings.Contains(rest.String(), token) {
+	if swapped != calls || strings.Contains(rest.String(), token) {
 		t.Fatalf("token fields %d, the rest %q", swapped, rest.String())
 	}
 }
 
-// FuzzRebuild checks that no request puts the token anywhere but its one field.
+// FuzzRebuild checks that no request puts the token anywhere but a placeholder's place.
 func FuzzRebuild(f *testing.F) {
 	body := "Content-Length: " + strconv.Itoa(len("{}")) + "\r\n"
 	f.Add([]byte(post(credential+beta+body, "{}")))
@@ -228,9 +217,16 @@ func FuzzRebuild(f *testing.F) {
 			t.Skip("the request holds the token itself")
 		}
 
-		got, err := llmgateway.Rebuild(bytes.NewReader(data), token, unlimited)
+		calls := 0
+		counted := func() (string, error) {
+			calls++
+
+			return given()
+		}
+
+		got, err := llmgateway.Rebuild(bytes.NewReader(data), counted, unlimited)
 		if err == nil {
-			tokenOnlyInItsField(t, got)
+			tokenOnlyInItsField(t, got, calls)
 
 			return
 		}

@@ -128,19 +128,15 @@ func TestForwardAnswers(t *testing.T) {
 	upstream := provider(func(
 		ctx context.Context, sent port.ModelRequest,
 	) (port.ModelResponse, error) {
-		if sent.Header[0].Value != "Bearer "+token || string(sent.Body) != `{"model":"haiku"}` {
+		if sent.Header[1].Value != "Bearer "+token || string(sent.Body) != `{"model":"haiku"}` {
 			t.Errorf("sent %+v", sent)
 		}
 
-		header := http.Header{
-			"Retry-After": {"3"}, "Afakt-Llm-Gateway-Error": {"forged"},
-		}
-
-		return answers(header, strings.NewReader("answer"))(ctx, sent)
+		return answers(http.Header{"Retry-After": {"3"}}, strings.NewReader("answer"))(ctx, sent)
 	})
 
 	got := serve(t, upstream, true, harness())
-	if got.err != nil || got.body != "answer" || got.header.Get("Afakt-Llm-Gateway-Error") != "" {
+	if got.err != nil || got.body != "answer" {
 		t.Fatalf("body %q, header %v, error %v", got.body, got.header, got.err)
 	}
 
@@ -174,10 +170,6 @@ func TestForwardRefuses(t *testing.T) {
 		cause         string
 	}{
 		"no answer": {fails(quoting), harness(), unreachable, 502, "i/o timeout"},
-		"redirect": {
-			wrapping(port.ErrModelRedirect), harness(), "upstream-redirect", 502,
-			"model provider redirected the request",
-		},
 		"certificate": {
 			wrapping(port.ErrModelCertificate), harness(), unreachable, 502,
 			"model provider's certificate isn't accepted",

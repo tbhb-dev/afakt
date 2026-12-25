@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T01:20:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -59,7 +59,7 @@ Workloads have no copy, so any number of them can use one secret at once.
 
 ### Refused requests
 
-A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets a 403 with `secret-refused`, and the server runs a [check](providers.md#checks) of the stored value:
+A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets that 401 unchanged. The LLM profile shows the reason `secret-refused` beside its state until the vendor accepts the secret again. The server also runs a [check](providers.md#checks) of the stored value:
 
 - **For `codex-login` and `agy-login`, the check is a refresh,** under the lock. A changed value becomes a new version.
 - **At most one check for each secret runs at a time,** and none starts within 10 minutes of the last one.

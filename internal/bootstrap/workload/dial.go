@@ -14,6 +14,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/port"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -156,7 +157,7 @@ func allowModel(params *guestv1.ContainerCreateParams, certificate []byte) {
 	env := []string{
 		"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
 		// Claude Code needs one to start. The gateway puts the real one there.
-		"CLAUDE_CODE_OAUTH_TOKEN=placeholder",
+		"CLAUDE_CODE_OAUTH_TOKEN=" + port.ModelPlaceholder,
 		"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
 	}
 	if params.Env != nil {

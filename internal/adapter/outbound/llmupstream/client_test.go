@@ -94,8 +94,10 @@ func scope() port.ModelScope {
 }
 
 func model() port.ModelRequest {
-	//nolint:exhaustruct_v5 // No header and no body.
-	return port.ModelRequest{Method: "POST", Target: "/v1/messages?beta=true"}
+	return port.ModelRequest{
+		Method: "POST", Target: "/v1/messages?beta=true", Body: nil,
+		Header: []port.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}},
+	}
 }
 
 // fetch sends one request and reads the whole answer.
@@ -118,8 +120,8 @@ func fetch(
 func TestBytesOnTheWire(t *testing.T) {
 	t.Parallel()
 
-	const want = "POST /v1/messages?beta=true HTTP/1.1\r\nHost: api.anthropic.com\r\n" +
-		"x-ZULU: 1\r\nContent-Length: 4\r\nanthropic-beta: b\r\nanthropic-beta: a\r\n\r\nbody"
+	const want = "PUT //v1%2Fany?x=1 HTTP/1.1\r\nx-ZULU: 1\r\nhost: api.anthropic.com\r\n" +
+		"Content-Length: 4\r\nAfakt-Any: p\r\nanthropic-beta: b\r\nanthropic-beta: a\r\n\r\nbody"
 
 	client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
 		got := make([]byte, len(want))
@@ -132,10 +134,10 @@ func TestBytesOnTheWire(t *testing.T) {
 		_, _ = io.WriteString(conn, whole)
 	})
 
-	request := model()
-	request.Body = []byte("body")
+	//nolint:exhaustruct_v5 // The header comes next.
+	request := port.ModelRequest{Method: "PUT", Target: "//v1%2Fany?x=1", Body: []byte("body")}
 
-	lines := "Host: llm.afakt.internal,x-ZULU: 1,Transfer-Encoding: chunked,Afakt-Profile: p," +
+	lines := "x-ZULU: 1,host: llm.afakt.internal,Transfer-Encoding: chunked,Afakt-Any: p," +
 		"anthropic-beta: b,anthropic-beta: a"
 	for line := range strings.SplitSeq(lines, ",") {
 		name, value, _ := strings.Cut(line, ": ")
@@ -147,11 +149,22 @@ func TestBytesOnTheWire(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request.Header = []port.HeaderField{{Name: "x", Value: "1\r\nHost: elsewhere"}}
+	named := model().Header[0]
+	length := port.HeaderField{Name: "content-length", Value: "4"}
 
-	_, err = client.Send(t.Context(), scope(), request)
-	if err == nil {
-		t.Error("sent a header value that holds a line break")
+	for name, header := range map[string][]port.HeaderField{
+		"a line break": {named, length, {Name: "x", Value: "1\r\nHost: elsewhere"}},
+		"no host":      {length},
+		"two hosts":    {named, length, named},
+		"two lengths":  {named, length, length},
+		"no length":    {named},
+	} {
+		request.Header = header
+
+		_, err = client.Send(t.Context(), scope(), request)
+		if err == nil {
+			t.Errorf("sent a request with %s", name)
+		}
 	}
 }
 
@@ -160,6 +173,13 @@ func TestAnswers(t *testing.T) {
 
 	const limits = "Set-Cookie: a=b\r\nConnection: close\r\nAnthropic-Ratelimit-Remaining: 9\r\n"
 
+	away := strings.Replace(
+		whole,
+		"200 OK\r\n",
+		"307 Away\r\nLocation: https://e.test/\r\n"+limits,
+		1,
+	)
+
 	for name, test := range map[string]struct {
 		reply string
 		fails bool
@@ -167,7 +187,7 @@ func TestAnswers(t *testing.T) {
 		"informational first": {"HTTP/1.1 100 Continue\r\n\r\n" + whole, false},
 		"trailers":            {chunked + "0\r\nX-Trailer: t\r\n\r\n", false},
 		"headers":             {okLine + limits + "Content-Length: 2\r\n\r\nhi", false},
-		"redirect":            {"HTTP/1.1 307 Away\r\nLocation: https://e.test/\r\nContent-Length: 0\r\n\r\n", true},
+		"redirect":            {away, false},
 		"protocol switch":     {"HTTP/1.1 101 Switching Protocols\r\n\r\n", true},
 		"cut chunks":          {chunked, true},
 		"cut length":          {okLine + "Content-Length: 9\r\n\r\nhi", true},
@@ -182,7 +202,9 @@ func TestAnswers(t *testing.T) {
 		header := http.Header(response.Header)
 
 		limited := strings.Contains(test.reply, "Ratelimit")
-		if header.Get("Set-Cookie")+header.Get("Connection")+header.Get("X-Trailer") != "" ||
+		if header.Get("Connection")+header.Get("X-Trailer") != "" ||
+			limited != (header.Get("Set-Cookie") == "a=b") ||
+			strings.Contains(test.reply, "Location") != (header.Get("Location") != "") ||
 			limited != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
 			t.Errorf("%s: header %v", name, header)
 		}

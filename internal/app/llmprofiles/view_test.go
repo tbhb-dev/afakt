@@ -11,6 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -250,4 +252,35 @@ func TestDeleteDropsUnusedSecret(t *testing.T) {
 	fix.store.listErr = errDatabase
 	fix.wantGet(ctx, t, llmprofile.StateReady, "", 1)
 	remove(other, false)
+}
+
+// The profile says that the provider refused its secret exactly while the last answer
+// about the current version did. Late answers about older versions change nothing.
+func TestNotedAnswers(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		fix, current, last := newResolving(t), uint64(1), map[uint64]bool{}
+
+		for range rapid.IntRange(1, 12).Draw(run, "steps") {
+			switch rapid.SampledFrom([]string{"answer", "rotate", "evict"}).Draw(run, "step") {
+			case "rotate":
+				current++
+				fix.set(fix.first, current, secret.Ready)
+			case "evict":
+				fix.svc.EvictSecret(fix.first)
+				clear(last)
+			default:
+				version := rapid.Uint64Range(1, current).Draw(run, "version")
+				last[version] = rapid.Bool().Draw(run, "refused")
+				fix.svc.NoteAnswer(fix.first, version, last[version])
+			}
+
+			views, err := fix.svc.List(t.Context(), testProject, "")
+			if err != nil || views[0].State != llmprofile.StateNotLoaded ||
+				(views[0].Reason == llmprofile.ReasonSecretRefused) != last[current] {
+				run.Fatalf("version %d after the answers %v: %+v, %v", current, last, views, err)
+			}
+		}
+	})
 }

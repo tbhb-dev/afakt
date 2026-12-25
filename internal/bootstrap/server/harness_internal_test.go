@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package server
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+)
+
+// readRequest returns the next request on conn with all its bytes, or nothing at the end.
+func readRequest(conn io.Reader) string {
+	var raw bytes.Buffer
+
+	// A harness sends one request at a time, so the reader takes no byte of the next.
+	request, err := http.ReadRequest(bufio.NewReader(io.TeeReader(conn, &raw)))
+	if err != nil {
+		return ""
+	}
+
+	_, _ = io.Copy(io.Discard, request.Body)
+
+	return raw.String()
+}
+
+// recordProvider returns the connections and the roots of a provider that sends each
+// request to seen, byte for byte, and answers it with what comes from replies.
+func recordProvider(
+	t *testing.T, seen chan<- string, replies <-chan string,
+) (llmupstream.Dial, *x509.CertPool) {
+	t.Helper()
+
+	config, roots := certify(t, providerName)
+
+	return func(_ context.Context, _, address string) (net.Conn, error) {
+		if address != providerName+":443" {
+			t.Errorf("connected to %s", address)
+		}
+
+		near, far := net.Pipe()
+
+		go func() {
+			conn := tls.Server(far, config)
+			for raw := readRequest(conn); raw != ""; raw = readRequest(conn) {
+				seen <- raw
+
+				_, _ = io.WriteString(conn, <-replies)
+			}
+
+			_ = far.Close()
+		}()
+
+		return near, nil
+	}, roots
+}
+
+// The whole way, from a harness to the provider and back. Only the placeholder of a
+// request changes, and what's about the harness's own connection. Each answer comes back
+// as it is. The first request is from Claude Code 2.1.346, with a made-up session,
+// device, and folder.
+func TestHarnessUnaltered(t *testing.T) {
+	t.Parallel()
+
+	recorded, err := os.ReadFile("testdata/claude-code.http")
+	requireOK(t, err)
+
+	const host = " HTTP/1.1\r\nx-B: 2\r\nHost: " + llmproxy.Name + "\r\nX-a: 1\r\n"
+
+	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+routeValue,
+		"Host: "+llmproxy.Name, "Host: "+providerName, "Connection: keep-alive\r\n", "")
+	seen, replies := make(chan string, 1), make(chan string, 1)
+	dial, roots := recordProvider(t, seen, replies)
+	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)))
+
+	for request, reply := range map[string]string{
+		string(recorded):         "401 Unauthorized\r\nContent-Length: 6\r\nSet-Cookie: a=b\r\n\r\ntheirs",
+		"HEAD /" + host + "\r\n": "404 Not Found\r\nContent-Length: 9\r\nX-One: 1\r\n\r\n",
+		"GET //v1/any%2Froute?x=1" + host + "Authorization: Bearer placeholder\r\n\r\n": "307 " +
+			"Temporary Redirect\r\nContent-Length: 0\r\nLocation: https://" + hostile + "/\r\n\r\n",
+		"DELETE /v1/files/a" + host + "X-Api-Key: their-own\r\ncontent-length: 2\r\n\r\n{}": "204 " +
+			"No Content\r\nSet-Cookie: a=b\r\nSet-Cookie: c=d\r\nAfakt-Any: 1\r\n\r\n",
+	} {
+		reply = "HTTP/1.1 " + reply
+		replies <- reply
+
+		got := text(t, ask(request)) //nolint:bodyclose // text closes it.
+		if sent, want := <-seen, atProvider.Replace(request); sent != want {
+			t.Errorf("the provider got\n%q\nwant\n%q", sent, want)
+		}
+
+		//nolint:bodyclose // text closes it.
+		if want := text(t, readAnswer(t, strings.NewReader(reply), request)); got != want {
+			t.Errorf("the harness got\n%s\nwant\n%s", got, want)
+		}
+	}
+}
+
+// text returns the whole answer, with its header lines sorted.
+func text(t *testing.T, answer *http.Response) string {
+	t.Helper()
+
+	var whole strings.Builder
+
+	requireOK(t, errors.Join(answer.Write(&whole), answer.Body.Close()))
+
+	return whole.String()
+}
