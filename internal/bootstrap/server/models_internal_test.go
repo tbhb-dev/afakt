@@ -569,7 +569,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	go func() {
 		done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway,
-			newOwnFiles(nil))
+			newOwnFiles(nil), nil)
 	}()
 
 	// The server looks for a program behind its path once link.sock is open.

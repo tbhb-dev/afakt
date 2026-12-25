@@ -35,9 +35,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-// Run starts the server with its resolved configuration.
-func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil)
+// Run returns what starts the server with its resolved configuration. With a pull
+// function and a cache folder, the server also pulls afakt's private image.
+func Run(pull port.ImagePuller) func(context.Context, *slog.Logger, config.Config) error {
+	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+		return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil, pull)
+	}
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the
@@ -46,7 +49,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
-	dial llmupstream.Dial, roots *x509.CertPool,
+	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
@@ -61,14 +64,14 @@ func run(
 	defer func() { _ = lock.Release() }()
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
-	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots)
+	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots, pull)
 }
 
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, lock port.ServerLock,
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
-	dial llmupstream.Dial, roots *x509.CertPool,
+	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
 ) error {
 	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
 	if err != nil {
@@ -103,7 +106,7 @@ func runLocked(
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil, files)
+		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil, files, pull)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -113,7 +116,9 @@ func runLocked(
 	defer stopWatch()
 
 	gateway := newGateway(log, profiles, dial, roots)
-	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files)
+	err = runServer(
+		serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files, pull,
+	)
 
 	return errors.Join(err, lockErr())
 }
@@ -204,6 +209,7 @@ func runServer(
 	profiles *llmprofiles.Service,
 	gateway *llmgateway.Gateway,
 	files *ownFiles,
+	pull port.ImagePuller,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
@@ -225,7 +231,7 @@ func runServer(
 
 	requests := new(httpapi.Requests)
 	stopModels := startModels(ctx, log, cfg, gateway, requests, files, checks)
-	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files)
+	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files, pull)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
@@ -255,6 +261,7 @@ func serve(
 	profiles *llmprofiles.Service,
 	requests *httpapi.Requests,
 	files *ownFiles,
+	pull port.ImagePuller,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -291,6 +298,17 @@ func serve(
 		}
 	}
 
+	if pull != nil && cfg.Folders.Cache != "" {
+		err = httpapi.RegisterImagePulls(ctx, mux, log, func(
+			callCtx context.Context, reference string,
+		) (string, error) {
+			return pullPrivateImage(callCtx, service, pull, cfg.Folders.Cache, reference)
+		}, os.Geteuid())
+		if err != nil {
+			return err //nolint:wrapcheck // As above.
+		}
+	}
+
 	// The status route has its own mux, because its requests don't count.
 	status, routes := http.NewServeMux(), http.NewServeMux()
 	httpapi.RegisterStatus(status, log, cfg.Version, requests, os.Geteuid())
@@ -311,6 +329,19 @@ func serve(
 	}
 
 	return serveAll(ctx, log, endpoints, checks, files)
+}
+
+// pullPrivateImage gets one grant for afakt's private image and hands its token to pull.
+func pullPrivateImage(
+	ctx context.Context, service *secrets.Service, pull port.ImagePuller, cache, ref string,
+) (string, error) {
+	grant, err := service.GrantImagePull(ctx, defaultProject)
+	if err != nil {
+		return "", err //nolint:wrapcheck // httpapi maps the error and hides its text.
+	}
+
+	//nolint:wrapcheck // httpapi keeps ImageError's safe words and hides the rest.
+	return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)
 }
 
 // addFileChecks adds the checks of the server's own files. They use the context of the
