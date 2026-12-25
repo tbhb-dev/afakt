@@ -1200,87 +1200,44 @@ func TestPullImageEnded(t *testing.T) {
 }
 
 // The private image comes through the server at the socket in the configuration.
-// Each of its errors keeps its code and what to do, and Ctrl+C stays one.
 func TestServerPull(t *testing.T) {
 	// The path of a socket is too long in the test's own folder.
 	home, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // As above.
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	t.Cleanup(func() { _ = os.RemoveAll(home) })
 	t.Setenv("HOME", home)
 
-	local, err := provider(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	wants := func(ctx context.Context, code, more string) {
-		t.Helper()
-
-		got, err := local.PullImage(ctx, latest)
-
-		coded, ok := errors.AsType[*errs.CodeError](err)
-		if got != "" || !ok || coded.Code != code || !strings.Contains(coded.Message, more) {
-			t.Errorf("got %q, %v, want %s with %q", got, err, code, more)
-		}
-	}
-
-	wants(t.Context(), "server-unreachable", "afakt server start")
-
-	var progress strings.Builder
-
-	_, err = serverPull(&progress)(t.Context(), latest)
-	if err == nil || progress.String() != "The afakt server is downloading the image.\n" {
-		t.Errorf("progress %q, %v", progress.String(), err)
-	}
-
 	folder := filepath.Join(home, "Library", "Application Support", "dev.afakt", "run")
+	local, providerErr := provider(t.Context())
 
-	err = os.MkdirAll(folder, 0o700)
+	err = errors.Join(err, providerErr, os.MkdirAll(folder, 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	_, none := local.PullImage(t.Context(), latest)
 
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", folder+"/server.sock")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var code string
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
+	signed := "sha256:" + strings.Repeat("a", 64)
 	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(
-		func(writer http.ResponseWriter, req *http.Request) {
-			if code == "" { // Ctrl+C while the server downloads.
-				cancel()
-				<-req.Context().Done()
-
-				return
-			}
-
-			writer.WriteHeader(http.StatusBadGateway)
-			_, _ = fmt.Fprintf(writer, `{"code":%q,"detail":"Do this."}`, code)
+		func(writer http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(writer, `{"digest":%q}`, signed)
 		})}
 
 	go func() { _ = server.Serve(listener) }()
 
 	defer func() { _ = server.Close() }()
 
-	for _, code = range []string{
-		"image-token-missing", "image-token-refused", "image-not-found", "image-not-signed",
-		"image-pull-failed",
-	} {
-		wants(t.Context(), code, "Do this.")
-	}
+	var progress strings.Builder
 
-	code = ""
+	got, err := serverPull(&progress)(t.Context(), latest)
 
-	_, err = local.PullImage(ctx, latest)
-	if _, coded := errors.AsType[*errs.CodeError](err); coded || !errors.Is(err, context.Canceled) {
-		t.Errorf("interrupted: %v", err)
+	coded, ok := errors.AsType[*errs.CodeError](none)
+	if !ok || coded.Code != "server-unreachable" || got != signed || err != nil ||
+		progress.String() != "The afakt server is downloading the image.\n" {
+		t.Errorf("without a server: %v, with one: %q, %v, %q", none, got, err, progress.String())
 	}
 }

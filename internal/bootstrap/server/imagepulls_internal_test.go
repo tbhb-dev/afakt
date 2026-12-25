@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -72,7 +71,6 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 		pullErr    error
 		wantAudits int
 		gotToken   string
-		gotRest    []string
 		cache      = t.TempDir()
 		addresses  = make(chan string, 2)
 		log        = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
@@ -88,7 +86,10 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 	requireOK(t, err)
 
 	pull := func(ctx context.Context, val port.SecretValue, folder, reference string) (string, error) {
-		gotRest = []string{folder, reference}
+		if folder != cache || reference != "latest" {
+			t.Errorf("the download got %q and %q", folder, reference)
+		}
+
 
 		query := secret.AuditQuery{SecretID: created.ID, From: time.Time{}, Until: time.Time{}}
 		entries, readErr := store.ReadSecretAudit(ctx, query)
@@ -105,9 +106,8 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 	wantAudits = 1
 	status, okBody := send(route, reqBody)
 
-	if status != http.StatusOK || !strings.Contains(okBody, digest) || gotToken != token ||
-		!slices.Equal(gotRest, []string{cache, "latest"}) {
-		t.Fatalf("got %d %s, and the download got %q", status, okBody, gotRest)
+	if status != http.StatusOK || !strings.Contains(okBody, digest) || gotToken != token {
+		t.Fatalf("got %d %s", status, okBody)
 	}
 
 	pullErr, wantAudits = leaked, 2

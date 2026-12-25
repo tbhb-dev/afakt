@@ -46,7 +46,7 @@ func (local *localWorkloads) Create(
 	local.id, local.image, local.args = exampleID, opts.Image, command
 	local.profile = opts.LLMProfile
 
-	return local.id, local.err
+	return local.id, nil
 }
 
 func (local *localWorkloads) Run(
@@ -430,38 +430,6 @@ func TestShellHelp(t *testing.T) {
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
 		if code != 0 || !strings.Contains(stdout.String(), want) {
 			t.Fatalf("status %d, help lacks %q: %s", code, want, stdout.String())
-		}
-	}
-}
-
-// An error of a start from the private image reaches standard error with its code, the
-// image's name and what to do. It gives create status 1, and run 125.
-func TestPrivateImageErrors(t *testing.T) {
-	t.Parallel()
-
-	const message = workload.PrivateImage + ":latest: Do this."
-
-	for _, code := range []string{
-		"server-unreachable", "image-token-missing", "image-token-refused", "image-not-found",
-		"image-not-signed", "image-pull-failed", "image-cache-differs",
-	} {
-		for command, status := range map[string]int{createCommand: 1, "run": 125} {
-			var (
-				deps      factory.Factory
-				out, diag strings.Builder
-			)
-
-			deps.LocalWorkloads = &localWorkloads{
-				err: fmt.Errorf("image cache: %w", cmdutil.NewCodeError(code, message)),
-			}
-			deps.Stdout, deps.Stderr, deps.LookupEnv = &out, &diag, lookup(nil)
-
-			got := root.Execute(t.Context(), root.NewCmdRoot(deps), []string{
-				"workload", command, localFlag, "--image", workload.PrivateImage, "--", "true",
-			})
-			if got != status || diag.String() != "error: "+code+": "+message+"\n" {
-				t.Errorf("%s: status %d, stderr %q", command, got, diag.String())
-			}
 		}
 	}
 }

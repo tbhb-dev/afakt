@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
@@ -25,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/iotest"
 	"testing/synctest"
@@ -48,7 +48,11 @@ const (
 	imageWait = time.Second
 )
 
-var errRefused = errors.New("nobody signed it")
+var (
+	errRefused = errors.New("nobody signed it")
+	// The errortype analyzer needs this to know how the package uses the type.
+	_ error = syscall.Errno(0)
+)
 
 type intercept = func(http.ResponseWriter, *http.Request, []byte) bool
 
@@ -1044,73 +1048,54 @@ func TestDestinationInTheWay(t *testing.T) {
 	}
 }
 
-// A cache-only fetch sends no request. It succeeds only if the cache has, whole, each
-// part that the reference leads to, and it can't succeed by a tag or with a check of
-// signatures. A disk that fails and an ended context keep their own errors.
+// A cache-only fetch sends no request. It succeeds only by a digest, without a check
+// of signatures, and with each part that the digest leads to whole. A disk that fails
+// and an ended context keep their own errors.
 func TestImageCacheOnly(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
 		fix := newImageFixture(t)
-		index := fix.registry.Tagged(imageRepo, "latest")
-
+		index := fix.registry.Tagged(imageRepo, "latest").Digest
 		err := fix.image(t.Context(), t)
-		if err != nil {
-			draw.Fatal(err)
-		}
-
-		fix.fetcher.CacheOnly = true
-		fix.fetcher.Transport = direct(func(req *http.Request) *http.Response {
-			t.Errorf("sent %s %s", req.Method, req.URL)
-
-			return httptest.NewRecorder().Result()
-		})
-
-		asked := rapid.SampledFrom([]string{
-			"@" + index.Digest.String(), "@" + fix.manifest.Digest.String(), ":latest",
-		}).Draw(draw, "asked")
-		fix.reference = fix.registry.Host() + "/" + imageRepo + asked
 
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
-		var want error
-		if asked == ":latest" {
+		byIndex := "@" + index.String()
+		asked := rapid.SampledFrom([]string{byIndex, "@" + fix.manifest.Digest.String(), ":latest"}).
+			Draw(draw, "asked")
+		fix.reference = fix.registry.Host() + "/" + imageRepo + asked
+		fix.fetcher.CacheOnly = true
+		fix.registry.Close() // A request would fail, with another error than these.
+
+		part := rapid.SampledFrom(fix.parts(t)).Draw(draw, "part")
+		harm := rapid.SampledFrom([]string{"none", "gone", "damaged", "looped", "signed"}).
+			Draw(draw, "harm")
+
+		switch harm {
+		case "gone":
+			err = errors.Join(err, os.Remove(part))
+		case "damaged":
+			err = errors.Join(err, os.Chmod(part, 0o600), os.WriteFile(part, nil, 0o600))
+		case "looped": // Also root can't read a link to itself.
+			err = errors.Join(err, os.Remove(part), os.Symlink(part, part))
+		case "signed":
+			fix.checked(nil)
+		}
+
+		want := map[string]error{
+			"gone": vmimage.ErrNotCached, "damaged": vmimage.ErrNotCached, "looped": syscall.ELOOP,
+		}[harm]
+		if asked != byIndex && filepath.Base(part) == index.Encoded() {
+			want = nil // The manifest doesn't lead to the index.
+		}
+
+		if asked == ":latest" || harm == "signed" {
 			want = vmimage.ErrNotCached
 		}
 
-		harmed := rapid.SampledFrom(fix.parts(t)).Draw(draw, "part")
-		needed := filepath.Base(harmed) != index.Digest.Encoded() ||
-			asked == "@"+index.Digest.String()
-
-		harms := []string{"none", "gone", "damaged", "verify"}
-		if os.Geteuid() != 0 { // Root reads any file.
-			harms = append(harms, "locked")
-		}
-
-		harm := rapid.SampledFrom(harms).Draw(draw, "harm")
-		switch harm {
-		case "gone":
-			err = os.Remove(harmed)
-		case "damaged":
-			err = errors.Join(os.Chmod(harmed, 0o600), os.WriteFile(harmed, []byte("{}"), 0o600))
-		case "locked":
-			err = os.Chmod(harmed, 0)
-		case "verify":
-			fix.checked(nil)
-
-			want, needed = vmimage.ErrNotCached, false
-		}
-
-		if want == nil && needed {
-			want = map[string]error{
-				"gone": vmimage.ErrNotCached, "damaged": vmimage.ErrNotCached,
-				"locked": fs.ErrPermission,
-			}[harm]
-		}
-
-		canceled := rapid.Bool().Draw(draw, "canceled")
-		if canceled {
+		if rapid.Bool().Draw(draw, "canceled") {
 			cancel()
 
 			if asked != ":latest" { // A tag never comes from the cache.
@@ -1120,8 +1105,7 @@ func TestImageCacheOnly(t *testing.T) {
 
 		got := fix.image(ctx, t)
 		if err != nil || !errors.Is(got, want) {
-			draw.Fatalf("%s, %s %s, canceled %t: %v, want %v (%v)",
-				asked, harm, harmed, canceled, got, want, err)
+			draw.Fatalf("%s, %s %s: %v, want %v (%v)", asked, harm, part, got, want, err)
 		}
 	})
 }
