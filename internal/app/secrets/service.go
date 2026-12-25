@@ -309,6 +309,11 @@ func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 
 // wait blocks until it's the caller's turn, and returns what ends the turn.
 func (s *Service) wait(ctx context.Context) (func(), error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, err)
+	}
+
 	select {
 	case s.turn <- struct{}{}:
 		return func() { <-s.turn }, nil

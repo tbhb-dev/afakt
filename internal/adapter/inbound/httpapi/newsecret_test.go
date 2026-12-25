@@ -198,6 +198,10 @@ func answerTests(good string) []answerTest {
 		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
 		{"", good, port.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
 		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
+		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
+		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
+		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
+		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
 		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
@@ -353,7 +357,7 @@ func TestPackagesSkipCheck(t *testing.T) {
 	t.Parallel()
 
 	// A nil backend makes any attempt to reach the store fail.
-	creator := secrets.NewCreator(nil, nil, nil)
+	creator := secrets.NewCreator(nil, nil, nil, nil)
 	srv := serve(t, "unix", func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
 		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
 	})

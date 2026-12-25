@@ -80,9 +80,26 @@ func (a agent) receive(t *testing.T) string {
 	defer func() { _ = response.Body.Close() }()
 
 	body, err := io.ReadAll(response.Body)
+	code := response.Header.Get("Afakt-Llm-Gateway-Error")
 
-	return fmt.Sprintf("%d %s %t %s%v", response.StatusCode,
-		response.Header.Get("Afakt-Llm-Gateway-Error"), response.Close, body, err)
+	if code == "server-hung" {
+		checkHungResponse(t, a.answers, response.Header, string(body))
+	}
+
+	return fmt.Sprintf("%d %s %t %s%v", response.StatusCode, code, response.Close, body, err)
+}
+
+func checkHungResponse(t *testing.T, reader *bufio.Reader, headers http.Header, body string) {
+	t.Helper()
+
+	const want = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: server-hung: ` +
+		`the afakt server isn't answering model requests. Check whether it is paused or needs a restart"}}` + "\n"
+
+	_, err := reader.ReadByte()
+	if body != want || err != io.EOF || headers.Get("Content-Type") != "application/json" ||
+		headers.Get("X-Should-Retry") != "" || headers.Get("Retry-After") != "" {
+		t.Errorf("hung refusal: %q, %v, read after body: %v", body, headers, err)
+	}
 }
 
 func TestRequest(t *testing.T) {
@@ -217,12 +234,17 @@ func TestRefusals(t *testing.T) {
 			return port.ModelResponse{}, port.ErrModelServerUnreachable
 		}
 
+		hung := func(context.Context, io.Reader) (port.ModelResponse, error) {
+			return port.ModelResponse{}, port.ErrModelServerHung
+		}
+
 		for _, test := range []struct {
 			request, code string
 			status        int
 			server        link
 		}{
 			{plain, "server-unavailable", 503, down},
+			{plain, "server-hung", 504, hung},
 			{line + "Upgrade: websocket\r\n\r\n", "upgrade-refused", 426, echo},
 			{"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", "ambiguous-authority", 400, echo},
 			{"GET http://x/ HTTP/1.1\r\n\r\n", "invalid-request", 400, echo},

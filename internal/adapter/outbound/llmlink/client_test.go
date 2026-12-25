@@ -17,6 +17,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
@@ -28,7 +30,24 @@ type server struct {
 	conns  chan net.Conn
 	closed chan struct{}
 	down   atomic.Bool
+	frozen atomic.Bool
 	dialed sync.Map // The server's end of each connection.
+}
+
+// frameGate lets the server keep reading while all its replies disappear.
+type frameGate struct {
+	net.Conn
+
+	frozen *atomic.Bool
+}
+
+//nolint:wrapcheck // Preserve the connection's write errors.
+func (g frameGate) Write(p []byte) (int, error) {
+	if g.frozen.Load() {
+		return len(p), nil
+	}
+
+	return g.Conn.Write(p)
 }
 
 func (s *server) Accept() (net.Conn, error) {
@@ -68,15 +87,25 @@ func (s *server) dial(context.Context) (net.Conn, error) {
 	near, far := net.Pipe()
 	s.dialed.Store(far, nil)
 
-	s.conns <- far
+	s.conns <- frameGate{Conn: far, frozen: &s.frozen}
 
 	return near, nil
 }
 
 // run starts a fake server and returns a client of it.
-func run(t *testing.T, handler http.HandlerFunc) (*server, *llmlink.Client) {
+func run(t *testing.T, handler http.HandlerFunc) *llmlink.Client {
 	t.Helper()
 
+	fake := startServer(t.Cleanup, handler)
+
+	return fake.link(func(context.Context) {})
+}
+
+func (s *server) link(hung func(context.Context)) *llmlink.Client {
+	return llmlink.New(s.dial, "workload", "claude-code:one", hung)
+}
+
+func startServer(cleanup func(func()), handler http.HandlerFunc) *server {
 	//nolint:exhaustruct_v5 // The zero values are up and empty.
 	fake := &server{conns: make(chan net.Conn), closed: make(chan struct{})}
 
@@ -88,9 +117,9 @@ func run(t *testing.T, handler http.HandlerFunc) (*server, *llmlink.Client) {
 	web := &http.Server{Handler: handler, Protocols: &protocols}
 	go func() { _ = web.Serve(fake) }()
 
-	t.Cleanup(func() { _ = web.Close() })
+	cleanup(func() { _ = web.Close() })
 
-	return fake, llmlink.New(fake.dial, "workload", "claude-code:one")
+	return fake
 }
 
 // fetch sends message and reads the whole answer.
@@ -132,7 +161,7 @@ func TestSend(t *testing.T) {
 		const outer = "POST /v1/llm/requests message/http workload claude-code:one " +
 			"llm.afakt.internal\n"
 
-		_, client := run(t, echo(4*time.Minute))
+		client := run(t, echo(4*time.Minute))
 		start := time.Now()
 
 		got, err := fetch(t.Context(), client, "slow")
@@ -156,7 +185,7 @@ func TestSixteenAtOnce(t *testing.T) {
 
 		here.Add(16)
 
-		_, client := run(t, func(_ http.ResponseWriter, request *http.Request) {
+		client := run(t, func(_ http.ResponseWriter, request *http.Request) {
 			_, _ = io.Copy(io.Discard, request.Body)
 
 			here.Done()
@@ -181,7 +210,7 @@ func TestCuts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ended := make(chan struct{})
 
-		_, client := run(t, func(writer http.ResponseWriter, request *http.Request) {
+		client := run(t, func(writer http.ResponseWriter, request *http.Request) {
 			message, _ := io.ReadAll(request.Body)
 			_, _ = io.WriteString(writer, "part")
 			_ = http.NewResponseController(writer).Flush()
@@ -220,7 +249,7 @@ func TestCutLeavesOthersRunning(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		_, client := run(t, func(writer http.ResponseWriter, request *http.Request) {
+		client := run(t, func(writer http.ResponseWriter, request *http.Request) {
 			message, _ := io.ReadAll(request.Body)
 			if string(message) == "cut" {
 				panic(http.ErrAbortHandler)
@@ -254,22 +283,218 @@ func TestCutLeavesOthersRunning(t *testing.T) {
 func TestServerGoneAndBack(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		fake, client := run(t, echo(0))
+		fake := startServer(t.Cleanup, waitingPeer(false, new(atomic.Int32)))
+		client := fake.link(func(context.Context) { t.Error("reported a server that stopped") })
+		checkReady(client, t.Fatalf)
 
-		for _, running := range []bool{true, false, true} {
-			if running {
-				fake.down.Store(false)
-			} else {
-				fake.stop()
-				synctest.Wait() // The client has seen its connection close.
+		result := make(chan error, 1)
+
+		go func() {
+			_, err := fetch(t.Context(), client, "wait")
+			result <- err
+		}()
+
+		synctest.Wait()
+		fake.frozen.Store(true)
+		time.Sleep(20 * time.Second) // Close the socket during an unanswered ping.
+		fake.stop()
+
+		err := <-result
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("stopped server: %v", err)
+		}
+
+		_, err = fetch(t.Context(), client, "ready")
+		if !errors.Is(err, port.ErrModelServerUnreachable) {
+			t.Errorf("failed dial: %v", err)
+		}
+
+		fake.down.Store(false)
+		fake.frozen.Store(false)
+		checkReady(client, t.Fatalf)
+	})
+}
+
+type reportKey struct{}
+
+func TestSilentServer(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(run *rapid.T) {
+		streams := rapid.IntRange(1, 16).Draw(run, "streams")
+		cancelled := rapid.IntRange(0, streams).Draw(run, "early cancellations")
+		leave := time.Duration(rapid.IntRange(1, 14).Draw(run, "cancellation second")) * time.Second
+		partial := rapid.Bool().Draw(run, "partial answer")
+
+		rapid.SyncTest(run, func(run *rapid.T) {
+			checkSilence(run, streams, cancelled, leave, partial)
+		})
+	})
+}
+
+func waitingPeer(partial bool, arrivals *atomic.Int32) http.HandlerFunc {
+	return func(writer http.ResponseWriter, req *http.Request) {
+		message, _ := io.ReadAll(req.Body)
+		if string(message) != "wait" {
+			_, _ = io.WriteString(writer, "ready")
+
+			return
+		}
+
+		arrivals.Add(1)
+
+		if partial {
+			_, _ = io.WriteString(writer, "part")
+			_ = http.NewResponseController(writer).Flush()
+		}
+
+		<-req.Context().Done()
+	}
+}
+
+func checkSilence(run *rapid.T, streams, cancelled int, leave time.Duration, partial bool) {
+	var requests sync.WaitGroup
+
+	var arrivals atomic.Int32
+
+	fake := startServer(run.Cleanup, waitingPeer(partial, &arrivals))
+	reports := make([]int, streams)
+	client := fake.link(func(ctx context.Context) {
+		if id, ok := ctx.Value(reportKey{}).(int); ok {
+			reports[id]++
+		} else {
+			run.Error("reported silence on a control request")
+		}
+	})
+
+	fake.frozen.Store(!partial)
+
+	for i := range streams {
+		requests.Go(func() { checkStream(run, client, i, partial, i < cancelled, leave) })
+	}
+
+	synctest.Wait()
+
+	fake.frozen.Store(true)
+	requests.Wait()
+	// Even when every caller left early, let the connection's ping expire.
+	time.Sleep(31 * time.Second)
+	fake.frozen.Store(false)
+	checkReady(client, run.Fatalf)
+
+	for stream, got := range reports {
+		if (stream < cancelled) != (got == 0) || got > 1 {
+			run.Errorf("stream %d: %d reports, %d cancellations", stream, got, cancelled)
+		}
+	}
+
+	if int(arrivals.Load()) != streams {
+		run.Errorf("got %d arrivals for %d streams", arrivals.Load(), streams)
+	}
+}
+
+func checkStream(
+	run *rapid.T, client *llmlink.Client, stream int, partial, early bool, leave time.Duration,
+) {
+	limit, wantTime, want := 31*time.Second, 30*time.Second, port.ErrModelServerHung
+	if early {
+		limit, wantTime, want = leave, leave, context.DeadlineExceeded
+	}
+
+	request := context.WithValue(context.Background(), reportKey{}, stream)
+
+	ctx, cancel := context.WithTimeout(request, limit)
+	defer cancel()
+
+	start := time.Now()
+	body, err := fetch(ctx, client, "wait")
+
+	wantBody := ""
+	if partial {
+		wantBody = "part"
+	}
+
+	if body != wantBody || !errors.Is(err, want) || time.Since(start) != wantTime {
+		run.Errorf("stream %d after %s: %q, %v, want %q, %v at %s",
+			stream, time.Since(start), body, err, wantBody, want, wantTime)
+	}
+}
+
+func checkReady(client *llmlink.Client, fail func(string, ...any)) {
+	ctx, cancel := context.WithTimeout(context.Background(), 31*time.Second)
+	defer cancel()
+
+	answer, err := fetch(ctx, client, "ready")
+	if err != nil || answer != "ready" {
+		fail("live server: %q, %v", answer, err)
+	}
+}
+
+func TestSlowServer(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(run *rapid.T) {
+		pause := time.Duration(rapid.IntRange(0, 1200).Draw(run, "answer delay")) * time.Second
+
+		rapid.SyncTest(run, func(run *rapid.T) {
+			fake := startServer(run.Cleanup, echo(pause))
+			client := fake.link(func(context.Context) { run.Error("reported a responsive server") })
+			start := time.Now()
+			_, err := fetch(context.Background(), client, "slow")
+
+			if err != nil || time.Since(start) != 3*pause {
+				run.Errorf("slow answer after %s: %v", time.Since(start), err)
 			}
+		})
+	})
+}
 
-			_, err := fetch(t.Context(), client, "hi")
+func TestBlockedPreface(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		near, far := net.Pipe()
+		defer func() { _ = far.Close() }()
 
-			unreachable := errors.Is(err, port.ErrModelServerUnreachable)
-			if running != (err == nil) || running == unreachable {
-				t.Errorf("running %v: %v", running, err)
+		reports := 0
+		client := llmlink.New(func(context.Context) (net.Conn, error) { return near, nil },
+			"workload", "claude-code:one", func(context.Context) { reports++ })
+
+		ctx, cancel := context.WithTimeout(t.Context(), 31*time.Second)
+		defer cancel()
+
+		_, err := fetch(ctx, client, "blocked")
+		if !errors.Is(err, port.ErrModelServerHung) || reports != 1 {
+			t.Errorf("blocked preface: %v, %d reports", err, reports)
+		}
+	})
+}
+
+func TestLateReader(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		fake := startServer(t.Cleanup, waitingPeer(true, new(atomic.Int32)))
+		reports := 0
+		client := fake.link(func(context.Context) { reports++ })
+
+		answer, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("wait"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		defer func() { _ = answer.Body.Close() }()
+
+		fake.frozen.Store(true)
+		time.Sleep(31 * time.Second)
+		fake.frozen.Store(false)
+		checkReady(client, t.Fatalf)
+
+		for range 2 {
+			_, err := io.ReadAll(answer.Body)
+			if !errors.Is(err, port.ErrModelServerHung) {
+				t.Errorf("late body read: %v", err)
 			}
+		}
+
+		if reports != 1 {
+			t.Errorf("two reads produced %d reports, want 1", reports)
 		}
 	})
 }
