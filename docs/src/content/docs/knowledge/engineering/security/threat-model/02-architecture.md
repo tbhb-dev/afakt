@@ -25,6 +25,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | State folder | Files of the user's account | Contains a private folder for each workload. By default, macOS keeps the image cache and logs in separate folders |
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
 | Model provider | Anthropic | Answers model requests |
+| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry |
 
 The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
 
@@ -36,7 +37,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | L2 Data operations | The workspace disk and the scratch disk |
 | L3 Agent frameworks | None from afakt. The user can start an agent in the guest |
 | L4 Deployment infrastructure | `afakt`, the supervisor, `afakt-server`, Apple's virtual machine process, the guest, and the images |
-| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. With an LLM profile, also a log of the workload's connections, which stays, and a line in the server's log for each model request |
+| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. With an LLM profile, also a log of the workload's connections, which stays, and a line in the server's log for each model request. `afakt` can also send records of its calls to the registry to a collector |
 | L6 Security and compliance | The control key, the key of each boot, the image digests, and the model credential in the user's keychain |
 | L7 Agent ecosystem | The user |
 
@@ -50,6 +51,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | Supervisor to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user |
 | `afakt-server` to the model provider | HTTPS to `api.anthropic.com`, with the user's credential |
 | `afakt` to the registry | HTTPS, without a sign-in. `afakt` doesn't read registry credentials |
+| `afakt` to the telemetry collector | gRPC to the user's address, encrypted only with `https`. It doesn't exist without that address |
 
 ## Critical paths
 

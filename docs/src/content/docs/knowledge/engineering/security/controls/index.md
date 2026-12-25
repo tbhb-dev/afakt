@@ -63,6 +63,14 @@ These apply to workloads with an LLM profile.
 | [C12](credential-in-the-server.md) | Credential stays in the server | [G2](../guarantees/no-credentials.md) | [R9](../threats/model-credential-misuse.md) | Yes |
 | [C13](private-model-socket.md) | Private socket for model requests | None | [R9](../threats/model-credential-misuse.md) | Yes |
 
+## Telemetry
+
+This applies only if the user sets an address for a collector.
+
+| ID | Control | Satisfies | Mitigates | Tested |
+| --- | --- | --- | --- | --- |
+| [C14](telemetry-off-by-default.md) | Telemetry off by default | None | [R10](../threats/telemetry-read-by-others.md) | In part |
+
 ## Inside the guest
 
 These settings slow an attacker down. A guest's root can undo them, so no guarantee rests on them.
