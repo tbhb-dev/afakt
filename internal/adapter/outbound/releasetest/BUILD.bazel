@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "releasetest",
+    srcs = ["releasetest.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releasetest",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/releaselist",
+        "//internal/adapter/outbound/vmimage/vmimagetest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

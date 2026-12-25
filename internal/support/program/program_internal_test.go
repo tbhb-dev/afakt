@@ -6,9 +6,11 @@ package program
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +64,24 @@ func play(role string) {
 		if errors.Is(err, errOnTrial) {
 			_, _ = os.Stderr.WriteString("refused")
 		}
+	case "becomes":
+		path, err := Find("other")
+		if err == nil {
+			//nolint:gosec // Another copy of the test.
+			command := exec.CommandContext(context.Background(), path, "--port=0")
+			command.Env, command.Stdout = []string{played + "=other"}, os.Stdout
+			err = Become(command)
+		}
+
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			os.Exit(exit.ExitCode()) // Only on Windows.
+		}
+
+		_, _ = fmt.Print(err)
+	case "other":
+		_, _ = fmt.Print(os.Getpid(), " ", os.Args[1:])
+
+		os.Exit(7)
 	case "hangs":
 		time.Sleep(time.Hour) // An empty select would end at once.
 	}
@@ -108,6 +128,67 @@ func TestTryEndsProgram(t *testing.T) {
 	_, ran := errors.AsType[*exec.ExitError](err)
 	if selfErr != nil || !ran || !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a program that hangs: %v, %v", err, selfErr)
+	}
+}
+
+// A program that a link led to becomes the one beside it, and not beside the link.
+func TestBecome(t *testing.T) {
+	t.Parallel()
+
+	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
+	self, selfErr := Find(name) // This test is beside itself, too.
+	content, readErr := os.ReadFile(filepath.Clean(self))
+	folder, folderErr := filepath.EvalSymlinks(t.TempDir()) // As the program reports it.
+	first, other := filepath.Join(folder, "first"), filepath.Join(folder, "other")
+	link := filepath.Join(t.TempDir(), "link")
+
+	windows := strings.HasSuffix(self, ".exe")
+	if windows { // It lets only some people make links.
+		first, other, link = first+".exe", other+".EXE", first+".exe"
+	}
+
+	//nolint:gosec // A program has to be executable.
+	err := errors.Join(selfErr, readErr, folderErr, os.WriteFile(first, content, 0o700))
+	if !windows {
+		err = errors.Join(err, os.Symlink(first, link))
+	}
+
+	// check runs the first program, which prints its answer and ends with status.
+	check := func(status int, answer string) {
+		command := exec.CommandContext(t.Context(), link)
+		command.Env = []string{played + "=becomes"}
+		out, runErr := command.Output()
+
+		ended := command.ProcessState
+
+		pid := strconv.Itoa(ended.Pid())
+		if windows { // There, the other program has an ID of its own.
+			pid = ""
+		}
+
+		answer = strings.ReplaceAll(answer, "PID", pid)
+		if err != nil || ended.ExitCode() != status || !strings.Contains(string(out), answer) {
+			t.Errorf("%q, %v, %v, want %q", out, runErr, err, answer)
+		}
+	}
+
+	check(1, "other is missing from "+folder+": install the release again")
+
+	//nolint:gosec // A program has to be executable.
+	err = errors.Join(err, os.WriteFile(other, content, 0o700))
+
+	check(7, "PID [--port=0]")
+}
+
+func TestBecomeFails(t *testing.T) {
+	t.Parallel()
+
+	//nolint:gosec // Nothing is there. Windows has its own error, and callers treat both alike.
+	command := exec.CommandContext(t.Context(), filepath.Join(t.TempDir(), "none"))
+
+	err := Become(command)
+	if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("a missing program: %v", err)
 	}
 }
 

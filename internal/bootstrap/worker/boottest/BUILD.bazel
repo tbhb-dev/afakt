@@ -10,10 +10,16 @@ repo_files()
 go_test(
     name = "boottest_test",
     srcs = [
+        "create_property_test.go",
         "create_test.go",
         "retention_test.go",
         "vz_darwin_test.go",
         "workload_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=3000",
+        "-rapid.nofailfile",
     ],
     data = glob(["testdata/*.json"]),
     tags = ["no-remote-cache-upload"],
@@ -30,7 +36,9 @@ go_test(
         "//vendor/go.temporal.io/api/enums/v1:enums",
         "//vendor/go.temporal.io/api/serviceerror",
         "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/temporal",
         "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/pgregory.net/rapid",
     ] + select({
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/vmprovider",

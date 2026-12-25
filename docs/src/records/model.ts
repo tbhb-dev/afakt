@@ -3,8 +3,8 @@
 
 import { getCollection, getEntry, type CollectionEntry } from "astro:content"
 import { status } from "@afakt/starlight-theme/status.mjs"
-import { sentence } from "./sentence"
 import { target } from "./target"
+import { text } from "./text"
 
 /** The index of the requirements for afakt. The other systems and the requirements are below it, in the folders of their files. */
 const REQUIREMENTS = "/knowledge/engineering/requirements/"
@@ -45,10 +45,6 @@ export async function systems(): Promise<System[]> {
   return partsOf()
 }
 
-const needText = ({ data }: CollectionEntry<"needs">) => `The ${data["x-afakt-need"].who} needs to ${data["x-afakt-need"]["needs-to"]}.`
-
-const constraintText = ({ data }: CollectionEntry<"constraints">) => `${data["x-afakt-constraint"]["imposed-by"]} ${data["x-afakt-constraint"].fact}`
-
 /** What the index of a system shows: its requirements, then those of each system below it. Level 1 is the system itself. */
 export async function index({ href, part }: System) {
   const rows = await Promise.all((await getCollection("requirements")).map(requirement))
@@ -65,13 +61,13 @@ async function origin(from: Requirement, link: string): Promise<Origin> {
   const { collection, id } = to ?? {}
   if (collection === "needs") {
     const need = await getEntry("needs", id!)
-    if (need) return { kind: "Need", label: need.data.title, text: needText(need), href: `${NEEDS}#${id}` }
+    if (need) return { kind: "Need", label: need.data.title, text: text("Need", need.data), href: `${NEEDS}#${id}` }
   } else if (collection === "constraints") {
     const constraint = await getEntry("constraints", id!)
-    if (constraint) return { kind: "Constraint", label: constraintText(constraint), text: `${constraintText(constraint)}.`, href: `${CONSTRAINTS}#${id}` }
+    if (constraint) return { kind: "Constraint", label: text("Constraint", constraint.data), text: `${text("Constraint", constraint.data)}.`, href: `${CONSTRAINTS}#${id}` }
   } else if (collection === "requirements") {
     const other = await getEntry("requirements", id!)
-    if (other) return { kind: "Requirement", label: id!, text: sentence(other.data["x-afakt-ears"]), href: `${REQUIREMENTS}${id}/` }
+    if (other) return { kind: "Requirement", label: id!, text: text("Requirement", other.data), href: `${REQUIREMENTS}${id}/` }
   } else if (collection === "docs") {
     const page = await getEntry("docs", id!)
     if (page) return { kind: page.data.type, label: page.data.title, text: page.data.title, href: `/${page.id}/` }
@@ -86,7 +82,7 @@ export async function requirement(entry: Requirement) {
   return {
     id,
     href: `${REQUIREMENTS}${id}/`,
-    sentence: sentence(data["x-afakt-ears"]),
+    sentence: text("Requirement", data),
     reason: data["x-afakt-reason"],
     state,
     badge: status("Requirement", state),
@@ -111,7 +107,7 @@ export async function needs() {
   return (await getCollection("needs")).map(need => ({
     id: need.id,
     title: need.data.title,
-    text: needText(need),
+    text: text("Need", need.data),
     badge: status("Need", need.data["x-afakt-need-status"]),
     requirements: from(`${NEEDS}#${need.id}`),
   })).sort((a, b) => a.title.localeCompare(b.title))
@@ -122,7 +118,7 @@ export async function constraints() {
   const from = await causes()
   return (await getCollection("constraints")).map(constraint => ({
     id: constraint.id,
-    title: constraintText(constraint),
+    title: text("Constraint", constraint.data),
     consequence: constraint.data["x-afakt-consequence"],
     platforms: new Intl.ListFormat("en").format(constraint.data["x-afakt-platforms"]),
     again: constraint.data["x-afakt-look-again"],

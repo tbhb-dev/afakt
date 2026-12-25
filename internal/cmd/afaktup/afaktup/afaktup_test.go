@@ -28,7 +28,11 @@ func TestMain(t *testing.T) {
 	} {
 		var stdout, stderr strings.Builder
 
-		code := afaktup.Main(t.Context(), "v1.2.3", testCase.args, &stdout, &stderr)
+		var options afaktup.Options
+
+		options.Version = "v1.2.3"
+
+		code := afaktup.Main(t.Context(), options, testCase.args, &stdout, &stderr)
 		if code != testCase.exitCode || stderr.String() != testCase.stderr {
 			t.Errorf("Main(%q): exit %d, stderr %q", testCase.args, code, stderr.String())
 		}
