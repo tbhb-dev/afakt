@@ -10,7 +10,7 @@ x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Linux
   fact: doesn't provide a signal for the end of a whole parent process
-x-afakt-consequence: Linux can send a signal when the thread that started a program ends, which can happen while the rest of the parent runs on. From version 7.1 on, Linux can end a program when its parent closes a file descriptor for it, with `CLONE_PIDFD_AUTOKILL`.
+x-afakt-consequence: Linux can send a signal when the thread that started a program ends, which can happen while the rest of the parent runs on. From version 7.1 on, Linux can end a program when the last copy of the file descriptor from its start closes, with `CLONE_PIDFD_AUTOKILL`.
 x-afakt-platforms:
   - Linux
 x-afakt-look-again: A new way in Linux to tie a program to its parent

@@ -8,7 +8,7 @@ x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Linux
   fact: allows the first process of a PID namespace to ignore each signal that it has no handler for, except `KILL` and `STOP` from outside
-x-afakt-consequence: A container's main program without a handler for `TERM` ignores a request to stop. Of the signals from outside, only `KILL` ends it, and then every process in the container ends.
+x-afakt-consequence: A container's main program without a handler for `TERM` ignores a request to stop. Of the signals from outside that it has no handler for, only `KILL` ends it, and then every process in the container ends.
 x-afakt-platforms:
   - macOS
   - Linux
