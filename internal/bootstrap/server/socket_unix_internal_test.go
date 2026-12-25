@@ -256,7 +256,7 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	socket := filepath.Join(socketFolder(t), "server.sock")
 	addresses := make(chan string, 2)
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-	tcp := serveSecrets(t, log, addresses, socket, nil, nil) // Its cleanup checks how the server ends.
+	tcp := serveSecrets(t, log, addresses, socket, nil, nil) // Its cleanup checks the end.
 	finish := halfWebhook(t, tcp)
 
 	for range 2 {
