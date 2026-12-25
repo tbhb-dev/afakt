@@ -1,14 +1,14 @@
 ---
 type: Threat
-title: "Telemetry read by others (R10)"
+title: "Telemetry read by others (R13)"
 sidebar:
-  order: 10
+  order: 13
 description: "Somebody else gets the records that afakt sends to a collector, or the token for it."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01map30ha1fvdszb5e6p9kbstr
-x-afakt-label: R10
+x-afakt-label: R13
 x-afakt-threat-severity: low
 x-afakt-threat-likelihood: unlikely
 x-afakt-threat-risk: low
@@ -19,7 +19,7 @@ x-afakt-relations:
     - ../actors/another-mac-account.md
 ---
 
-# Telemetry read by others (R10)
+# Telemetry read by others (R13)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http`. 
 
 ## Controls
 
-Telemetry is off by default, and a record has a fixed set of fields ([C14](../controls/telemetry-off-by-default.md)).
+Telemetry is off by default, and a record has a fixed set of fields ([C19](../controls/telemetry-off-by-default.md)).
 
 ## Residual
 

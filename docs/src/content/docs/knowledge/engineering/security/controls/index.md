@@ -69,7 +69,7 @@ This applies only if the user sets an address for a collector.
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C14](telemetry-off-by-default.md) | Telemetry off by default | None | [R10](../threats/telemetry-read-by-others.md) | In part |
+| [C19](telemetry-off-by-default.md) | Telemetry off by default | None | [R13](../threats/telemetry-read-by-others.md) | In part |
 
 ## Inside the guest
 

@@ -32,4 +32,4 @@ The user's workloads.
 
 - Workload controlled from another account ([R5](../threats/control-from-another-account.md))
 - Model credential misused ([R9](../threats/model-credential-misuse.md))
-- Telemetry read by others ([R10](../threats/telemetry-read-by-others.md))
+- Telemetry read by others ([R13](../threats/telemetry-read-by-others.md))

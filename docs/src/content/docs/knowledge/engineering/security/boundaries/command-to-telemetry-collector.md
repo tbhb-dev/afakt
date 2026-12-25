@@ -1,14 +1,14 @@
 ---
 type: Trust Boundary
-title: "afakt to the telemetry collector (TB8)"
+title: "afakt to the telemetry collector (TB11)"
 sidebar:
-  order: 8
+  order: 11
 description: "Records of the calls to an image registry, if the user chose a collector."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01map2p80heaz8q4zfq2sp4wpf
-x-afakt-label: TB8
+x-afakt-label: TB11
 x-afakt-relations:
   goes-from:
     - ../zones/user-account.md
@@ -18,9 +18,9 @@ x-afakt-relations:
     - ../controls/telemetry-off-by-default.md
 ---
 
-# afakt to the telemetry collector (TB8)
+# afakt to the telemetry collector (TB11)
 
-From [Z3](../zones/user-account.md) to [Z6](../zones/telemetry-collector.md).
+From [Z3](../zones/user-account.md) to [Z8](../zones/telemetry-collector.md).
 
 ## What crosses
 
@@ -34,6 +34,6 @@ What the user puts into OpenTelemetry's own variables goes along, such as a toke
 
 ## What protects it
 
-Without an address, `afakt` doesn't send records. Each record has a fixed set of fields ([C14](../controls/telemetry-off-by-default.md)). HTTPS protects the way there only if the address starts with `https` ([R10](../threats/telemetry-read-by-others.md)).
+Without an address, `afakt` doesn't send records. Each record has a fixed set of fields ([C19](../controls/telemetry-off-by-default.md)). HTTPS protects the way there only if the address starts with `https` ([R13](../threats/telemetry-read-by-others.md)).
 
 The server has [a variable of its own](../../../../manual/reference/commands/afakt/afakt-server-start.1.md#environment) for the traces of Temporal, which this model doesn't cover.

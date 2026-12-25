@@ -27,7 +27,7 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R7](delayed-stop.md) | Stop delayed by a guest | Low | `Possible` | Low | [C9](../controls/stop-without-the-guest.md) |
 | [R8](data-sent-to-the-model-provider.md) | Data sent to the model provider by a guest | High | `Possible` | High | [C4](../controls/one-kind-of-guest-request.md) |
 | [R9](model-credential-misuse.md) | Model credential misused | Medium | `Likely` | High | [C12](../controls/credential-in-the-server.md), [C13](../controls/private-model-socket.md) |
-| [R10](telemetry-read-by-others.md) | Telemetry read by others | Low | `Unlikely` | Low | [C14](../controls/telemetry-off-by-default.md) |
+| [R13](telemetry-read-by-others.md) | Telemetry read by others | Low | `Unlikely` | Low | [C19](../controls/telemetry-off-by-default.md) |
 
 ## Not registered
 
