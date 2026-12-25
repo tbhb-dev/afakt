@@ -16,6 +16,7 @@ go_library(
 go_test(
     name = "guesttest_test",
     srcs = [
+        "attach_test.go",
         "commands_test.go",
         "guest_test.go",
         "save_test.go",

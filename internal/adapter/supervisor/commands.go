@@ -4,8 +4,10 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
+	"fmt"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
@@ -14,22 +16,37 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wire"
 )
 
+// maxCommands is the most commands that can be open at once. With the main
+// process and the control stream, they take 131 of the session's 144 streams.
+const maxCommands = 64
+
 // Exec starts a command and returns its streams, with IDs of their own. The guest
 // gets the call at most once. If ctx ends first, the command may still run, and
-// then nobody gets its output.
+// then nobody gets its output. A command is open until its streams are free again,
+// and one too many is refused at once.
 //
 //nolint:ireturn // the interface of control.Backend
 func (g *Guest) Exec(
 	ctx context.Context, params guestv1.ExecParams,
 ) (guestv1.ExecResult, control.Tunnel, error) {
 	if params.Tunnel == nil {
-		return guestv1.ExecResult{}, nil, &control.Error{
-			Code: guestv1.ErrorCodeInvalidParams, Message: "exec needs a tunnel",
-			Data: guestv1.ErrorData{Reason: "invalid_params"},
-		}
+		return guestv1.ExecResult{}, nil,
+			refusal(guestv1.ErrorCodeInvalidParams, "invalid_params", "exec needs a tunnel")
+	}
+
+	select {
+	case g.places <- struct{}{}:
+	default:
+		text := fmt.Sprintf("too many commands are open: at most %d can be at once", maxCommands)
+
+		return guestv1.ExecResult{}, nil,
+			refusal(guestv1.ErrorCodeResourceExhausted, "too_many_tasks", text)
 	}
 
 	exec := g.control.OpenExec(params.Id)
+
+	go func() { <-exec.Freed(); <-g.places }() // The caller closes exec at the latest.
+
 	params.Tunnel = &exec.Tunnel
 
 	result, err := pass[guestv1.ExecResult](ctx, g, "exec", params)
@@ -42,10 +59,22 @@ func (g *Guest) Exec(
 	return result, tunnel{exec}, nil
 }
 
-// Signal sends a signal to a command or to a container's main process.
+func refusal(code guestv1.ErrorCode, reason, message string) *control.Error {
+	return &control.Error{Code: code, Message: message, Data: guestv1.ErrorData{Reason: reason}}
+}
+
+// Signal sends a signal to a command or to a container's main process. If that
+// one still starts, the signal waits for it.
 func (g *Guest) Signal(
 	ctx context.Context, params guestv1.SignalParams,
 ) (guestv1.SignalResult, error) {
+	if *cmp.Or(params.Container, params.TaskId, new("")) == mainTask {
+		err := g.main.wait(ctx)
+		if err != nil {
+			return guestv1.SignalResult{}, err
+		}
+	}
+
 	return pass[guestv1.SignalResult](ctx, g, "signal", params)
 }
 
