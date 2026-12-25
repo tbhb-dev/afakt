@@ -6,7 +6,7 @@ sidebar:
 description: "Disks that a guest writes stay with that guest, because the host doesn't mount or share them."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsjex5scmvjdhhgqmnr
 x-afakt-label: C3
 x-afakt-tested: partial
@@ -73,7 +73,7 @@ x-afakt-requirements:
 ## Limits
 
 - afakt doesn't encrypt the disks.
-- After a crash, the disks stay until the user runs `delete`. A `run --rm` command that's still waiting deletes them itself. `exec` and `shell` refuse to use that workload.
+- After a crash, the disks stay until the user runs `delete`. If `run --rm` made the workload, that command deletes them while it still waits, and otherwise the next `run` does. `exec` and `shell` refuse to use that workload.
 
 ## Source files
 

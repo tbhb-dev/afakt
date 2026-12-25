@@ -698,6 +698,7 @@ test_suite(
         "@afakt_rules_go//tools:package_tests",
         "@afakt_rules_go//tools/sdkchecksums:package_tests",
         "@afakt_rules_playwright//:package_tests",
+        "@afakt_rules_playwright//private:package_tests",
         "@afakt_rules_python//:package_tests",
         "@afakt_rules_python//private:package_tests",
         "@afakt_rules_python//tests/analysis:package_tests",

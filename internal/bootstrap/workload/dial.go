@@ -48,11 +48,16 @@ func publicDial(dial func(context.Context, string, uint16) (egress.Conn, error))
 	var mutex sync.Mutex
 
 	lines := window{limit: maxLines, period: linePeriod, passed: nil, missed: 0}
+	denied := newRefusals(slog.Default())
 
 	return func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
 		conn, err := dial(ctx, name, port)
 		if err == nil {
 			return conn, nil
+		}
+
+		if denied.record(ctx, name, port, err) {
+			return nil, err
 		}
 
 		mutex.Lock()
@@ -111,7 +116,9 @@ func (d *modelDialer) Dial(
 		tunnel, err = d.connect(ctx, name, port)
 	}
 
-	d.record(ctx, model, slog.String("name", name), slog.Int("port", int(port)), err)
+	if !errors.Is(err, egress.ErrDenied) {
+		d.record(ctx, model, slog.String("name", name), slog.Int("port", int(port)), err)
+	}
 
 	if err != nil {
 		return nil, errRefused
