@@ -6,13 +6,25 @@ set -eu
 # Run from the initramfs root. Verify the whole set before inserting anything.
 test -s SHA256SUMS
 sha256sum -c SHA256SUMS
+# An omitted option selects all packs. Validate an explicit list before loading any.
+wanted=$(sed -n 's/^/ /; s/.* afakt\.packs=\([^ ]*\).*/,\1,/p' proc/cmdline)
+if [ -n "$wanted" ] && [ "$wanted" != ,none, ]; then
+  archives=$(sed 's/^[^ ]*  //' SHA256SUMS)
+  remaining=${wanted#,}
+  while [ -n "$remaining" ]; do
+    pack=${remaining%%,*}
+    if [ "$pack" = none ] || ! printf '%s\n' "$archives" | grep -Fqx "packs/$pack.cpio.gz"; then
+      echo "invalid module pack: $pack" >&2
+      exit 1
+    fi
+    remaining=${remaining#*,}
+  done
+fi
 release=$(uname -r)
-# The host can name the packs that its workload needs. Otherwise, load them all.
-wanted=$(sed -n 's/.* afakt\.packs=\([^ ]*\).*/\1/p' proc/cmdline)
-while read -r _ archive; do
+while [ "$wanted" != ,none, ] && read -r _ archive; do
   name=${archive##*/}
   pack=${name%.cpio.gz}
-  case ",${wanted:-$pack}," in
+  case "${wanted:-,$pack,}" in
   *",$pack,"*) ;;
   *) continue ;;
   esac
@@ -34,5 +46,4 @@ while read -r _ archive; do
     sbin/modprobe -d "$dir/root" "$module"
   done <"$tree/list"
 done <SHA256SUMS
-for pack in $(echo "$wanted" | tr , ' '); do test -d "run/$pack"; done
 echo 1 >proc/sys/kernel/modules_disabled
