@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
@@ -126,6 +127,7 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 	//nolint:exhaustive // The other types have no provider here yet.
 	return map[secret.Type]port.SecretProvider{
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
+		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
 	}
 }
 

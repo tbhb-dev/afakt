@@ -61,7 +61,7 @@ func (f fakeClaude) Check(
 ) (port.SecretAccount, error) {
 	f(home)
 
-	return port.SecretAccount{ClientID: "", Name: ""}, nil
+	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {

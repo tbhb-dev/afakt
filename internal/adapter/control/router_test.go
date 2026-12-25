@@ -210,6 +210,10 @@ func TestRouterErrors(t *testing.T) {
 			failed(guestv1.ErrorCodeInternal, "disk_full", "no space left"),
 			`control error -32603 disk_full: "no space left"`, "no space left",
 		},
+		{
+			fmt.Errorf("%w: %w", guestconn.ErrNotSent, guestconn.ErrSessionEnded),
+			`control error -32006 not_sent: "call not sent to the guest"`, "",
+		},
 		{fmt.Errorf("%w: %w", guestconn.ErrNoAnswer, guestconn.ErrSessionEnded), lost, ""},
 		{errors.Join(context.Canceled, guestconn.ErrLost), lost, ""},
 		{io.ErrUnexpectedEOF, `control error -32603 internal: "internal error"`, "unexpected EOF"},
