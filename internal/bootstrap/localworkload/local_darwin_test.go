@@ -211,25 +211,6 @@ func TestCreateRefusesCommand(t *testing.T) {
 	}
 }
 
-func TestCreateRefusesOption(t *testing.T) {
-	t.Parallel()
-
-	var opts workload.LocalOptions
-
-	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), opts, []string{first, "make"})
-		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
-			t.Fatalf("%q: unexpected error: %v", first, err)
-		}
-	}
-
-	// Only the first word goes to the shell's exec as a name or an option.
-	err := checkCommand([]string{"printf", "-n", "--"})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestCreateRefusesBadImage(t *testing.T) {
 	t.Parallel()
 

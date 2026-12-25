@@ -5,8 +5,8 @@ description: Workloads stop during sleep and go on afterward, with clocks that a
 x-afakt-id: 01maff46vcezka9gqaq6qknx35
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T06:45:00Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
@@ -21,8 +21,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [supervise]
-  - file: internal/guest/rpc/session.go
-    names: [New]
+  - file: internal/adapter/supervisor/save.go
+    names: [Watch]
 ---
 
 # The Mac sleeps while workloads are running
@@ -41,7 +41,7 @@ Commands take longer by the time of the sleep. After the Mac wakes, [the guest's
 
 Closing a laptop, or leaving the Mac idle. Laptops do this daily, so probability is 4.
 
-Nobody has tried a workload of afakt with a real sleep. From reading the code, no time limit on the connection to the guest ends it, because the connection has none for silence. The pause can also break the output stream of a waiting `run`, which then [continues in a new one](main-output-stream-breaks.md).
+Nobody has tried a workload of afakt with a real sleep. From reading the code, no time limit on the connection to the guest ends it, because the connection has none for silence. With simulated time, commands went on after a pause of 5 minutes before their start and during it. The exception is a guest that pauses for more than a minute right after it has started a command. `exec` loses the output then, and says so.
 
 ## Prevention
 

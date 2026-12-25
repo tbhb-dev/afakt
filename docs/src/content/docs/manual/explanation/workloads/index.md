@@ -28,7 +28,7 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 | `afakt` | Prepares the images and starts the supervisor. Later, it passes your commands on |
 | `afakt-workload`, the supervisor | Runs one virtual machine, and connects `afakt` to it |
 | Virtual machine | Runs its own Linux kernel. It has 4 virtual CPUs, and 6 GiB of memory |
-| `afakt-guest-init`, the guest init | Runs as the first process in the virtual machine, and carries out the supervisor's requests |
+| `afakt-guest-init`, the guest init | Runs as the first process in the virtual machine, and carries out the supervisor's requests. When it starts, it signs in to the supervisor with a certificate for this boot |
 | containerd | Starts the container and each command in it |
 | Container | Holds Alpine Linux, with bash and Git, and your commands |
 
@@ -43,11 +43,11 @@ Before the boot, `afakt` unpacks the container image on your Mac into a read-onl
 Suppose that you run `afakt workload exec --local ID -- ls`. The first three steps have the same numbers in the diagram:
 
 1. From the ID, `afakt` finds the workload's folder name. It uses that name to find the [control socket](../../reference/commands/afakt/afakt-workload.1.md#files) under the user's temporary directory and connect to the supervisor.
-2. Over the connection that the guest made when it started, the supervisor opens a stream to the guest init.
+2. The supervisor checks the request, and passes it on to the guest init over the connection that the guest made when it started.
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
-4. The output and the exit status come back the same way, and `afakt` prints the output and exits with that status.
+4. On the way back, the supervisor also checks the output and the exit status. `afakt` prints the output and exits with that status.
 
-Between commands, the container stays up. Unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md) a command, its main process only sleeps. A process that you leave in the background keeps running after `exec` returns.
+Between commands, the container stays up. Unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md) a command, its main process only waits. A process that you leave in the background keeps running after `exec` returns.
 
 ## Why there's a supervisor for each workload
 
