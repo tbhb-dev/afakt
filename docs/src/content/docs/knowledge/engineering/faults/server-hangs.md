@@ -88,7 +88,7 @@ In both cases, the program's output says only that it's trying again. Once the s
 
 Nothing by itself. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
 
-If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. afakt doesn't install that service yet. Without it, if you aren't signed in at the screen, or if the server runs in a terminal, the check ends with `restart the server` and the reason, and nothing gets restarted.
+If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. afakt doesn't install that service yet. Without it, before you sign in at the screen, or with a server in a terminal, the check ends with `restart the server` and the reason, and nothing gets restarted.
 
 ### What to do
 
