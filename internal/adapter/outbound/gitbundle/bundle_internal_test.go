@@ -203,6 +203,8 @@ func TestSecretsStay(t *testing.T) { //nolint:paralleltest // repository sets HO
 func checkSecretsBundle(t *testing.T, run *rapid.T, root string, secs []string) {
 	t.Helper()
 
+	before := repositoryFiles(t, root)
+
 	bundle, err := New(t.Context(), root)
 	if err != nil || bundle == nil {
 		run.Fatalf("New: %v", err)
@@ -212,6 +214,9 @@ func checkSecretsBundle(t *testing.T, run *rapid.T, root string, secs []string) 
 
 	dest, hdr := unpack(t, bundle, "sha1")
 	_ = bundle.Close()
+
+	checkRepositoryFiles(t, root, before)
+
 	all := hdr + "\n" + do(t, dest, "cat-file", "--batch-all-objects", "--batch")
 
 	if do(t, dest, "rev-list", "--count", bundle.Commit) != "1" ||
@@ -233,10 +238,14 @@ func TestMissingObject(t *testing.T) { //nolint:paralleltest // repository sets 
 	do(t, repo, "config", "protocol.ext.allow", "always")
 	do(t, repo, "config", "remote.origin.url", "ext::"+mark)
 
+	before := repositoryFiles(t, repo)
+
 	bundle, err := New(t.Context(), repo)
 	if bundle != nil {
 		_ = bundle.Close()
 	}
+
+	checkRepositoryFiles(t, repo, before)
 
 	if err == nil || read(ran) != "" {
 		t.Fatalf("New: err=%v ran=%q", err, read(ran))
