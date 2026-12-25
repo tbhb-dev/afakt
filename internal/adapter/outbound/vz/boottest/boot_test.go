@@ -478,7 +478,9 @@ func TestBootKey(t *testing.T) {
 
 	for _, disk := range spec.Disks[1:3] {
 		for key, want := range map[*pem.Block]bool{own: false, written: true} {
-			text, der := holds(t, disk.Path, pem.EncodeToMemory(key)), holds(t, disk.Path, key.Bytes)
+			text := holds(t, disk.Path, pem.EncodeToMemory(key))
+
+			der := holds(t, disk.Path, key.Bytes)
 			if text != want || der != want {
 				t.Errorf("%s has a key as PEM: %v, as DER: %v, want %v", disk.Name, text, der, want)
 			}
@@ -566,8 +568,8 @@ func TestSaveWhileWriting(t *testing.T) {
 	stop(t, running, connected)
 
 	running, connected, _ = start(t, spec.Disks[2].Path)
-	connected.expect(`"0\n" "" 0 <nil>`, "", "exec",
-		command("sh", "-c", `[ "$(wc -c <busy)" -gt "$(cat before)" ] && tr -d 'x\n' <busy | wc -c`))
+	connected.expect(`"0\n" "" 0 <nil>`, "", "exec", command("sh", "-c",
+		`[ "$(wc -c <busy)" -gt "$(cat before)" ] && tr -d 'x\n' <busy | wc -c`))
 	stop(t, running, connected)
 }
 
