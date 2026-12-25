@@ -215,7 +215,7 @@ func (g *guest) canceled(t *testing.T, id string) {
 }
 
 // checkCallTimeout runs one syncClock or health call and asserts that it either
-// answers just before want or times out at want and sends $/cancelRequest.
+// answers just before want or times out at want, without $/cancelRequest.
 func checkCallTimeout(
 	t *testing.T, run *rapid.T, method string, meta *guestv1.Meta,
 	caller, want time.Duration, answer bool,
@@ -258,7 +258,13 @@ func checkCallTimeout(
 			run.Fatalf("%s after %v (want %v): %v", method, time.Since(began), want, err)
 		}
 
-		machine.canceled(t, callID)
+		// Only exec sends a cancel notice, so the guest reads the next request.
+		machine.health(t, nil)
+
+		next, err := shared.ReadMessage(machine.from)
+		if err != nil || !strings.Contains(string(next), `"method":"health"`) {
+			run.Fatalf("after the timeout of %s: %s: %v", method, next, err)
+		}
 	})
 }
 
