@@ -81,6 +81,24 @@
         "name": {"description": "The name, unique for its provider and project.", "type": "string", "maxLength": 256},
         "secret_id": {"description": "The secret's ID.", "type": "string", "maxLength": 64}
       }
+    },
+    "UpdateLLMProfileRequest": {
+      "description": "A JSON Patch that points an LLM profile to another secret.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {"$ref": "#/$defs/LLMProfilePatch"}
+    },
+    "LLMProfilePatch": {
+      "description": "The only change that an LLM profile takes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path", "value"],
+      "properties": {
+        "op": {"description": "What to do with the field.", "type": "string", "enum": ["replace"]},
+        "path": {"description": "The field, always /secret_id.", "type": "string", "pattern": "^/secret_id$", "maxLength": 10},
+        "value": {"description": "The other secret's ID.", "type": "string", "maxLength": 64}
+      }
     }
   }
 }

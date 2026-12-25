@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:20:00Z"
+  at: "2026-12-25T02:50:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -219,7 +219,7 @@ When an error comes from the provider, the gateway passes it on unchanged. That 
 
 A guest can provoke a `401` from a provider with a strange request. One refused request isn't enough to call a secret broken.
 
-The harness gets the provider's `401`. The LLM profile keeps its state, with the reason `secret-refused` until the provider accepts a request with the secret again. The server then [checks the stored value](../secrets/rotation.md#refused-requests). If the vendor refuses the value, the secret gets the state `needs-rotation`. New launches with the LLM profile fail, and an alarm tells the operator, who has to [rotate the secret](../secrets/rotation.md#rotation-by-a-person). For an API key without credit, the operator adds credit instead.
+The harness gets the provider's `401`. The LLM profile keeps its state, with the reason `secret-refused` until the provider accepts a request with the secret again or the profile gets another one. The server then [checks the stored value](../secrets/rotation.md#refused-requests). If the vendor refuses the value, the secret gets the state `needs-rotation`. New launches with the LLM profile fail, and an alarm tells the operator, who has to [rotate the secret](../secrets/rotation.md#rotation-by-a-person). For an API key without credit, the operator adds credit instead.
 
 **During a renewal,** requests go on with the current version of the sign-in while it's valid. Otherwise, they wait for up to 60 seconds. [Rotation and versions](../secrets/rotation.md#sign-ins-that-change-in-use) describes how the server renews a sign-in, and what it does [after a crash](../secrets/rotation.md#after-a-crash).
 
