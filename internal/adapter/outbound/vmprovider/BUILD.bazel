@@ -92,8 +92,24 @@ go_test(
         "supervise_darwin_test.go",
         "vz_darwin_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox. The
+    # tests on Windows have no rapid, and without it, its flags would be an error.
+    args = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": [
+            "-rapid.checks=30",
+            "-rapid.nofailfile",
+        ],
+    }),
     data = glob(["testdata/fuzz/**"]),
     embed = [":vmprovider"],
+    # keep
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "auto",
+    }),
+    # The linter can't type-check the vz driver, so Linux lints this package.
+    tags = ["no-go-lint-macos"],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/guest/rpc",
@@ -108,6 +124,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/control",
@@ -119,6 +136,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/control",
@@ -130,6 +148,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/adapter/control",
@@ -141,6 +160,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],
     }),

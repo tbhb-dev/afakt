@@ -36,7 +36,6 @@ go_library(
         "//internal/adapter/outbound/store/records",
         "//internal/domain/port",
         "//internal/support/files",
-        "//vendor/github.com/golang-migrate/migrate/v4/database/sqlite",
         "//vendor/modernc.org/sqlite",
     ],
 )
