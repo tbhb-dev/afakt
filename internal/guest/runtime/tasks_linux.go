@@ -64,9 +64,9 @@ func (w *Workload) Exec(
 	return guestv1.ExecResult{ExecId: params.Id, Started: true}, nil
 }
 
-// Cancel ends the command of a canceled exec, and what that started, unless it
-// left the command's process group. The context of that exec has ended already, so
-// a command that isn't here yet never starts. Cancel returns at once.
+// Cancel kills the process group of a canceled exec's command. As with Signal, once
+// the command has ended, what it left running goes on. The context of that exec has
+// ended already, so a command that isn't here yet never starts. It returns at once.
 func (w *Workload) Cancel(request guestv1.RequestId) {
 	go func() {
 		w.mu.Lock()

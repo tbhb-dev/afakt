@@ -28,8 +28,8 @@ const (
 	started  = "when the start no longer looks for a cancel"
 )
 
-// Whenever the host cancels an exec, nothing of its command runs on, and a save
-// works meanwhile. If the host still gets the answer, there's no cancel.
+// Whenever the host cancels an exec whose command hasn't ended, nothing of that runs
+// on, and a save works meanwhile. If the host still gets the answer, there's no cancel.
 func TestCancelExec(t *testing.T) {
 	t.Parallel()
 

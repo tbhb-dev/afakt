@@ -262,11 +262,11 @@ func TestStopFails(t *testing.T) {
 
 			var stopped <-chan error
 
-			// The process still gets the guest's own KILL, but containerd doesn't notice.
-			daemon.fails.Store("wait", syscall.EIO)
 			daemon.fails.Store(test.broken, syscall.EIO)
 			daemon.starting = func() error {
 				stopped = stopping(t, subject)
+				// The guest's own KILL misses: no handle opens for such a number.
+				subject.tasks["a"].Process.(*first).pid *= -1 //nolint:forcetypeassert,nilaway // It's there.
 
 				return nil
 			}
@@ -279,7 +279,7 @@ func TestStopFails(t *testing.T) {
 				t.Error(test, "got", canceled, again, remains)
 			}
 
-			daemon.fails.Clear()
+			daemon.fails.Delete(test.broken)
 
 			if test.signal != "" {
 				signalCanceled(t, subject)
@@ -292,6 +292,11 @@ func TestStopFails(t *testing.T) {
 
 func signalCanceled(t *testing.T, subject *Workload) {
 	t.Helper()
+
+	if command := subject.tasks["a"]; command != nil { // The signal needs a handle.
+		command.Process.(*first).pid *= -1 //nolint:forcetypeassert // The stand-in's.
+		_ = command.open()
+	}
 
 	_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
 

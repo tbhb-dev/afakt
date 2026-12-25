@@ -129,7 +129,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 
 ### Cancel and time limits
 
-- **`$/cancelRequest {"id": "c_…"}`** cancels a call. The host sends it when the caller has left and no answer has arrived. The guest stops the work and returns `-32800` with the reason `canceled`, or returns the result if the work has finished.
+- **`$/cancelRequest {"id": "c_…"}`** cancels a call. The host sends it when the caller has left and no answer has arrived. For a call that it cancels, the guest stops the work and returns `-32800` with the reason `canceled`, or returns the result if the work has finished.
 - **It doesn't detach anyone.** Open tunnels go on.
 - **The guest never cancels anything,** because the host doesn't run calls for it. A `$/cancelRequest` from the guest counts as a dropped message.
 - **The guest ends a call after `timeout_ms` or the method's default,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
@@ -141,10 +141,12 @@ Of the calls that [exist so far](#in-the-first-iteration), the guest only cancel
 
 | Call | What a cancel does |
 | --- | --- |
-| `exec` | The command doesn't start, or the guest kills its process group. This also holds if the guest has sent its answer already, because that didn't reach the host in time |
+| `exec` | The command doesn't start, or the guest kills its process group. This also holds if the guest has sent its answer already, because that didn't reach the host in time. Once the command's first process has ended, the guest sends no more signals, and what still runs goes on |
 | `signal` | The signal still arrives |
-| `shutdown` | The save goes on, because nothing may cut it short |
-| Any other | The call runs to its end, and the host drops the late answer |
+| `shutdown` | The save goes on, because a cancel mustn't cut it short |
+| Any other | The call runs on, up to its time limit if it has one, and the host drops a late answer |
+
+The host can [drop a cancel](#sizes-and-rates) for a guest that doesn't read, and that call then goes on. The guest in the VM image that afakt boots today ignores every cancel.
 
 ### Errors
 
@@ -1147,7 +1149,7 @@ The boot test on Windows still uses an older protocol from `internal/guest/rpc`.
 - **At most 64 commands can be open at once.** Each command takes two of the session's 144 streams. The main process needs two as well, and the control stream takes one. The host refuses one command more with `too_many_tasks` (`-32004`) before it sends anything. A command counts until both of its streams are free again. That can take a second after its end, and longer if the guest has stopped reading.
 - **`attach` starts a main process that waits for a client.** The host sends `container.start` with a `tunnel` then, once. The answer is always `next_offset: 0` and `exited: false`, the state before the start, so the exit code is only in the stream. The start goes on if its client leaves, and then nobody gets the output. Any other `attach` fails with `not_attachable` (`-32003`). A `signal` to the main process waits for the start. If the guest refuses the start, the client gets the guest's error, and the workload can't go on.
 - **The end of the main process arrives twice, in any order.** Its client gets the exit code from the stream. For the supervisor, only `container.exited` counts.
-- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. The guest then [ends the command of an `exec`](#cancel-and-time-limits), and ignores the notice for any other call, which runs on. A canceled `exec` keeps its place until its start is over. If containerd hangs, that lasts until the session ends.
+- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. The guest then [ends an `exec` command that still runs](#cancel-and-time-limits), and ignores the notice for any other call, which runs on. A canceled `exec` keeps its place until its start is over. If containerd hangs, that lasts until the session ends.
 - **Commands:** the guest starts process 1 and commands beside it when the host calls. The supervisor serves `exec`, `attach`, `signal`, and `health` on the control socket, for one request in each connection. When the client goes away, the supervisor gives up the request. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, its streams are open, or something that it left running holds its output. After that, the ID is free again, unless containerd refuses to delete the process.
 - **The `HOME` of a command is the run user's,** also when the main process runs as another user. It comes from the image's `/etc/passwd`, and is `/` if the run user has no entry there. A `HOME` in the container's `env` replaces it, and one in the command's own `env` replaces both.
 - **Signals:** after `shutdown`, the guest refuses `signal` like any other call. If the process still starts, the signal waits for that. It succeeds without an effect if the process has ended and its ID is still in use.

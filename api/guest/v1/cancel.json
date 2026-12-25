@@ -4,7 +4,7 @@
   "title": "$/cancelRequest, a notification from the host",
   "$defs": {
     "CancelRequestParams": {
-      "description": "Cancels an exec whose answer the host doesn't have. Its command never starts, or ends. The guest ignores a cancel for any other call.",
+      "description": "Cancels an exec whose answer the host doesn't have. Its command never starts, or ends. What still runs after the command's first process has ended goes on. The guest ignores a cancel for any other call.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id"],

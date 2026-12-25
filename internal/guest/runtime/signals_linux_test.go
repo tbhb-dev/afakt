@@ -346,8 +346,8 @@ func TestSignalMain(t *testing.T) {
 	}
 }
 
-// A cancel ends the command of its own request, and what that started. One for no
-// request, or for another one, has no effect, not even on what has no request.
+// A cancel ends the running command of its own request, and its process group. One
+// for no request, or for another one, has no effect, not even on what has none.
 func TestCancelRequest(t *testing.T) {
 	t.Parallel()
 
@@ -359,9 +359,7 @@ func TestCancelRequest(t *testing.T) {
 
 	defer clean(canceled, other)
 
-	if task := home.tasks["a"]; task != nil {
-		task.request = "c_1"
-	}
+	home.tasks["a"].request = "c_1" //nolint:nilaway // The begin above put it there.
 
 	for range 10 { // It could find any of those without a request.
 		home.Cancel("")
