@@ -11,16 +11,21 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
+	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 // printStep answers one RunContainer call on listener as a supervisor and its
@@ -340,6 +345,272 @@ func TestAwaitAsks(t *testing.T) {
 
 	err = errors.Join(Await(t.Context(), handle, stopLimit), handle.Health(t.Context()))
 	if err != nil || !errors.Is(Await(t.Context(), nil, stopLimit), workload.ErrUnsupported) {
+		t.Fatal(err)
+	}
+}
+
+// stalls is a command that neither reads nor ends.
+const stalls = "stalls"
+
+// play is the guest's end of a command's streams. command is what it does, and its
+// exit code. Without a code, its guest is lost.
+func play(conn net.Conn, command string) {
+	defer func() { _ = conn.Close() }()
+
+	send := func(channel shared.Channel, data []byte) {
+		_ = shared.WriteFrame(conn, shared.Frame{Channel: channel, Payload: data})
+	}
+	does, code, _ := strings.Cut(command, " ")
+
+	switch does {
+	case "print":
+		send(shared.Output, []byte("out"))
+		send(shared.ErrorOutput, []byte("err"))
+	case "copy":
+		frame, err := shared.ReadInput(conn)
+		for ; err == nil && frame.Channel == shared.Input; frame, err = shared.ReadInput(conn) {
+			send(shared.Output, frame.Payload)
+		}
+	case stalls:
+		time.Sleep(stopLimit)
+	}
+
+	if code != "" {
+		send(shared.Status, []byte(`{"type":"exit","code":`+code+`}`))
+	}
+}
+
+type playedTunnel struct{ net.Conn }
+
+// started is the tunnel of a new command.
+func started(command string) playedTunnel {
+	local, remote := net.Pipe()
+	go play(remote, command)
+
+	return playedTunnel{local}
+}
+
+func (p playedTunnel) ReadFrame() (shared.Frame, error) {
+	return shared.ReadOutput(p.Conn) //nolint:wrapcheck // As it is.
+}
+
+func (p playedTunnel) WriteFrame(frame shared.Frame) error {
+	return shared.WriteFrame(p.Conn, frame) //nolint:wrapcheck // As it is.
+}
+
+// playedGuest stands in for a guest behind a supervisor's router.
+type playedGuest struct {
+	control.Backend
+
+	signals chan guestv1.SignalParams
+}
+
+//nolint:ireturn // It implements control.Backend.
+func (*playedGuest) Exec(
+	_ context.Context, params guestv1.ExecParams,
+) (guestv1.ExecResult, control.Tunnel, error) {
+	result := guestv1.ExecResult{ExecId: params.Id, Started: true}
+
+	return result, started(strings.Join(params.Command.Args, " ")), nil
+}
+
+//nolint:ireturn // It implements control.Backend.
+func (*playedGuest) Attach(
+	context.Context, guestv1.AttachParams,
+) (guestv1.AttachResult, control.Tunnel, error) {
+	return guestv1.AttachResult{NextOffset: 0, Exited: false}, started("print 3"), nil
+}
+
+func (p *playedGuest) Signal(
+	_ context.Context, params guestv1.SignalParams,
+) (guestv1.SignalResult, error) {
+	p.signals <- params
+
+	return guestv1.SignalResult{}, nil
+}
+
+// routed is a running workload whose supervisor has a router. The function ends it.
+func routed(t *testing.T) (*guest, *playedGuest, func()) {
+	t.Helper()
+
+	handle, listener, end := followed(t)
+	played := &playedGuest{Backend: nil, signals: make(chan guestv1.SignalParams, 1)}
+
+	router, err := control.NewRouter(played, slog.New(slog.DiscardHandler))
+	if err != nil || listener == nil {
+		t.Fatal(err)
+
+		return handle, played, end
+	}
+
+	go control.Accept(t.Context(), listener, handle.key, io.Discard,
+		func(conn net.Conn, _ byte) { router.Serve(t.Context(), conn) })
+
+	return handle, played, end
+}
+
+// Each of 20 commands at once gets its own input, output, and exit code.
+func TestTasksTogether(t *testing.T) {
+	t.Parallel()
+
+	handle, _, _ := routed(t)
+	codes := []int{0, 7, 127, 137}
+	tasks, outputs := make([]*task, 20), make([]bytes.Buffer, 20)
+
+	for number := range tasks {
+		var command workload.Command
+
+		command.Args = []string{"copy", strconv.Itoa(codes[number%len(codes)])}
+
+		proc, err := handle.exec(t.Context(), command, &outputs[number], io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		tasks[number] = proc
+	}
+
+	for number, proc := range tasks {
+		input := bytes.Repeat([]byte{byte(number)}, 2*shared.MaxPayload+1)
+		_, err := proc.Stdin().Write(input)
+		err = errors.Join(err, proc.Stdin().Close())
+		exit, waitErr := proc.Wait()
+
+		if errors.Join(err, waitErr) != nil || exit.Code != codes[number%len(codes)] ||
+			!bytes.Equal(outputs[number].Bytes(), input) {
+			t.Errorf("command %d: %d of %d bytes, status %d: %v, %v",
+				number, outputs[number].Len(), len(input), exit.Code, err, waitErr)
+		}
+	}
+}
+
+// The main process has both outputs and an exit code, and its signals go to the
+// container.
+func TestTaskAttach(t *testing.T) {
+	t.Parallel()
+
+	handle, played, _ := routed(t)
+
+	var out, stderr bytes.Buffer
+
+	proc, err := handle.attach(t.Context(), &out, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	exit, err := proc.Wait()
+	if err != nil || exit.Code != 3 || out.String() != "out" || stderr.String() != "err" {
+		t.Fatalf("%q, %q, status %d: %v", &out, &stderr, exit.Code, err)
+	}
+
+	err = proc.Signal(workload.Kill)
+	if got := <-played.signals; err != nil || got.Signal != "KILL" || *got.Container != mainName {
+		t.Fatalf("signal %+v: %v", got, err)
+	}
+}
+
+// The end of its input doesn't end a command with a terminal. Its signals go to it
+// alone.
+func TestTaskTerminal(t *testing.T) {
+	t.Parallel()
+
+	handle, played, _ := routed(t)
+	command := workload.Command{
+		TTY: true, Args: []string{"copy 0"}, Env: []string{"A=b"}, Dir: "/",
+		Size: &workload.TerminalSize{Rows: 24, Columns: 80},
+	}
+
+	proc, err := handle.exec(t.Context(), command, io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate))
+	got := <-played.signals
+
+	select {
+	case <-proc.done:
+		t.Fatal("the command ended with its input")
+	case <-time.After(askAgain):
+	}
+
+	if err != nil || got.Signal != "TERM" || *got.TaskId != *proc.target.TaskId {
+		t.Fatalf("signal %+v: %v", got, err)
+	}
+}
+
+// An exit code that has arrived stays. A command without one never looks like one
+// that ended well, and nothing waits for a silent guest.
+func TestTaskFails(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		does string
+		act  func(handle *guest, proc *task, end, cancel func())
+		code int
+		want error
+	}{
+		"guest lost": {"break", func(*guest, *task, func(), func()) {}, 0, control.ErrLost},
+		"workload ended": {"break", func(handle *guest, _ *task, end, _ func()) {
+			_ = os.WriteFile(handle.logPath, []byte(endedLine), privateFile)
+
+			end()
+		}, 0, workload.ErrStopped},
+		"canceled while it writes": {stalls, func(_ *guest, proc *task, _, cancel func()) {
+			time.AfterFunc(askAgain, cancel)
+
+			// This is more than the sockets hold, so only the cancellation ends it.
+			_, _ = proc.Stdin().Write(make([]byte, 8<<20))
+		}, 0, context.Canceled},
+		"canceled after its end": {"print 7", func(_ *guest, proc *task, _, cancel func()) {
+			<-proc.done
+			cancel()
+		}, 7, nil},
+		"stopped here": {stalls, func(handle *guest, _ *task, _, cancel func()) {
+			handle.stops.Add(1)
+			cancel()
+		}, 137, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, _, end := routed(t)
+			ctx, cancel := context.WithCancel(t.Context())
+
+			defer cancel()
+
+			var command workload.Command
+
+			command.Args = strings.Fields(test.does)
+
+			proc, err := handle.exec(ctx, command, io.Discard, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			start := time.Now()
+
+			test.act(handle, proc, end, cancel)
+
+			exit, err := proc.Wait()
+			if exit.Code != test.code || !errors.Is(err, test.want) ||
+				time.Since(start) > stopLimit/2 {
+				t.Fatalf("status %d after %v: %v", exit.Code, time.Since(start), err)
+			}
+		})
+	}
+}
+
+// A supervisor that closes the connection without an answer isn't asked again,
+// because the command may have started.
+func TestTaskWithoutAnswer(t *testing.T) {
+	t.Parallel()
+
+	handle, listener, _ := followed(t)
+	closeAfter(listener, control.KeySize+1)
+
+	_, err := handle.attach(t.Context(), io.Discard, io.Discard)
+	if !errors.Is(err, control.ErrNoReply) {
 		t.Fatal(err)
 	}
 }
