@@ -56,7 +56,7 @@ func (m *memory) Close() error {
 func (*memory) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
 // The guest dials until the host takes it, and then answers each of the host's
-// methods. It does nothing with a cancel, and the session goes on.
+// methods. The exec works although it was canceled, and the session goes on.
 //
 //nolint:funlen // one conversation, from the first dial to the shutdown
 func TestFirstDial(t *testing.T) {
@@ -236,6 +236,7 @@ func calls() hostconn.Calls {
 		Shutdown: answer[guestv1.ShutdownParams](
 			guestv1.ShutdownResult{Saved: []guestv1.SavedDisk{"workspace"}},
 		),
+		Canceled: nil,
 	}
 }
 
@@ -278,7 +279,9 @@ func callEach(t *testing.T, control *guestconn.Control) {
 
 	held := guestv1.ContainerStartParams{Name: "a"} //nolint:exhaustruct_v5 // a held container
 	call("container.start", held)
-	call("attach", guestv1.AttachParams{UnderscoreMeta: nil, TaskId: "a", Tunnel: tunnel})
+	call("attach", guestv1.AttachParams{
+		UnderscoreMeta: nil, TaskId: "a", Tunnel: tunnel, TtySize: nil,
+	})
 
 	id := "a"
 	term := guestv1.SignalParams{TaskId: &id, Signal: "TERM"} //nolint:exhaustruct_v5 // a task
@@ -297,6 +300,17 @@ type pausing struct {
 	queue  chan []byte
 	closed chan struct{}
 	stop   func()
+}
+
+func newPausing(conn net.Conn, until *atomic.Pointer[time.Time]) *pausing {
+	gone := make(chan struct{})
+	made := &pausing{
+		conn, until, make(chan []byte, 1<<10), gone, sync.OnceFunc(func() { close(gone) }),
+	}
+
+	go made.send()
+
+	return made
 }
 
 func (p *pausing) Read(data []byte) (int, error) {
@@ -351,14 +365,7 @@ func pipeSession(t *testing.T) (*hostconn.Session, *guestconn.Control, func(time
 		near, far := net.Pipe()
 		listener.conns <- far
 
-		gone := make(chan struct{})
-		conn := &pausing{
-			near, until, make(chan []byte, 1<<10), gone, sync.OnceFunc(func() { close(gone) }),
-		}
-
-		go conn.send()
-
-		return conn, nil
+		return newPausing(near, until), nil
 	})
 
 	return session, control, func(pause time.Duration) {

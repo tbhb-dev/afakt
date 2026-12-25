@@ -8,51 +8,24 @@ repo_files()
 
 go_library(
     name = "cow",
-    srcs = [
-        "cow.go",
-        "cow_darwin.go",
-        "cow_linux.go",
-        "cow_windows.go",
-    ],
+    srcs = ["cow.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/cow",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/support/files",
-    ] + select({
-        "@rules_go//go/platform:android": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "@rules_go//go/platform:darwin": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
-        "@rules_go//go/platform:windows": [
-            "//vendor/golang.org/x/sys/windows",
-        ],
-        "//conditions:default": [],
-    }),
+        "//internal/driver/files",
+        "//internal/driver/files/host",
+    ],
 )
 
 go_test(
     name = "cow_test",
-    srcs = [
-        "cow_linux_test.go",
-        "cow_test.go",
-    ],
+    srcs = ["cow_test.go"],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     embed = [":cow"],
     visibility = ["//:__pkg__"],
-    deps = select({
-        "@rules_go//go/platform:android": [
-            "//internal/support/files",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//internal/support/files",
-        ],
-        "//conditions:default": [],
-    }),
+    deps = [
+        "//internal/driver/files/host",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

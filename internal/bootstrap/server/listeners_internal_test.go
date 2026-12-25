@@ -94,8 +94,8 @@ func listenerConfig(host, socket string) config.Config {
 func wantStatus(t *testing.T, socket string, pid, requests int) {
 	t.Helper()
 
-	client := serverapi.New(func() (string, error) { return socket, nil })
 	version := listenerConfig("", socket).Version
+	client := serverapi.New(version, func() (string, error) { return socket, nil })
 	want := port.ServerStatus{Version: version, PID: pid, Requests: requests}
 
 	got, err := client.ServerStatus(t.Context())
@@ -151,7 +151,8 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- serve(ctx, log, cfg, nil, nil, nil, new(secrets.Creator), nil, new(httpapi.Requests))
+		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil)
 	}()
 
 	defer func() {
@@ -237,7 +238,7 @@ func TestRunRefusesWildcard(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err := Run(ctx, log, listenerConfig("0.0.0.0", ""))
+	err := Run(nil)(ctx, log, listenerConfig("0.0.0.0", ""))
 	if !errors.Is(err, config.ErrBind) {
 		t.Errorf("Run: %v, want ErrBind", err)
 	}

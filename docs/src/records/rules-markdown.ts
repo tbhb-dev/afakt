@@ -4,9 +4,11 @@
 // The Markdown copies of an area's rule list and of its topics.
 
 import type { CollectionEntry } from "astro:content"
+import { draftsSentence, verificationLabel } from "./count"
 import { inlineMarkdown as prose } from "./inline"
 import { link, page } from "./markdown"
-import { list, topic, topicPaths, verificationLabel, type Area } from "./rules"
+import { draftsPath, siteDrafts } from "./rule-drafts"
+import { list, topic, topicPaths, type Area } from "./rules"
 
 export async function copies(area: Area) {
   return [
@@ -25,6 +27,7 @@ export async function copy(area: Area, entry?: CollectionEntry<"rules">) {
     const { title, description, note, sections } = await list(area)
     return page(title, description, [
       note,
+      link("Rule drafts", draftsPath) + draftsSentence(siteDrafts().count),
       ...sections.flatMap(({ title, href, rules }) => [
         `## ${link(title, href)}`,
         rules.map(rule => [

@@ -17,40 +17,52 @@ interface Row {
   badge?: { variant: string; label: string }
   /** Text that the search finds, but the row leaves out. */
   search?: string
+  /** Messages that find the row when a pasted line has one. */
+  messages?: string[]
   /** The row's values in each group of the filter. */
   values: Record<string, string[]>
 }
 interface Props {
   /** What the rows are, such as “requirements”. */
   things: string
+  /** Keeps what someone searched for out of the address, because a pasted line can have private paths. */
+  privateSearch?: boolean
   /** `name` is the group's name in the address, and `text` is what the page shows for a value. */
   groups: { name: string; label: string; text: (value: string) => string }[]
-  /** A section shows as long as a row has a path that starts with the section's. One of level 1 has no heading. */
-  sections: { path: string; level: number; title: string; href?: string; text?: string; rows: Row[] }[]
+  /**
+   * A section shows as long as a row has a path that starts with the section's. One of level 1 has no heading.
+   * The result counts the rows of a section with `apart` by themselves, under that word, such as “retired”.
+   * The number beside a filter leaves them out.
+   */
+  sections: { path: string; level: number; title: string; href?: string; text?: string; apart?: string; rows: Row[] }[]
 }
-const { things, groups, sections } = Astro.props
+const { things, privateSearch, groups, sections } = Astro.props
 const all = sections.flatMap(({ rows }) => rows)
+const main = sections.flatMap(({ apart, rows }) => apart ? [] : rows)
 const options = ({ name, text }: Props["groups"][number]) =>
-  [...Map.groupBy(all.flatMap(({ values }) => values[name] ?? []), value => value)]
-    .map(([value, same]) => ({ value, label: text(value), count: same.length }))
+  [...new Set(all.flatMap(({ values }) => values[name] ?? []))]
+    .map(value => ({ value, label: text(value), count: main.filter(({ values }) => values[name]?.includes(value)).length }))
     .sort((a, b) => a.label.localeCompare(b.label))
 ---
-<div class="catalog not-content" data-things={things} data-pagefind-ignore>
+<div class="catalog not-content" data-things={things} data-private-search={privateSearch} data-pagefind-ignore>
   {all.length > 1 && (
     <search hidden>
       <label class="text">Search {things} <input type="search" name="q" autocomplete="off" /></label>
-      {groups.map(group => (
-        <fieldset name={group.name}>
-          <legend>{group.label}</legend>
-          {options(group).map(({ value, label, count }) => <label><input type="checkbox" name={group.name} {value} /> {label} <span>{count}</span></label>)}
-        </fieldset>
-      ))}
+      <details>
+        <summary>Filters</summary>
+        {groups.map(group => (
+          <fieldset name={group.name}>
+            <legend>{group.label}</legend>
+            {options(group).map(({ value, label, count }) => <label><input type="checkbox" name={group.name} {value} /> {label} <span>{count}</span></label>)}
+          </fieldset>
+        ))}
+      </details>
       <button type="button">Clear filters</button>
     </search>
   )}
   <div>
     <p role="status"></p>
-    {sections.map(({ level, title, href, path, text, rows }) => {
+    {sections.map(({ level, title, href, path, text, apart, rows }) => {
       const Heading = `h${Math.min(level, 6)}` as "h2"
       return (
         <section data-path={path}>
@@ -58,7 +70,7 @@ const options = ({ name, text }: Props["groups"][number]) =>
           {text && <p>{text}</p>}
           {rows.length > 0 && <ul>
             {rows.map(row => (
-              <li data-path={path} data-values={JSON.stringify(row.values)} data-search={row.search}>
+              <li data-path={path} data-apart={apart} data-values={JSON.stringify(row.values)} data-search={row.search} data-messages={row.messages && JSON.stringify(row.messages)}>
                 <a href={row.href}><Prose text={row.title} /></a>{row.note}
                 <p class="muted">
                   {row.facts.map(fact => <span>{fact}</span>)}
@@ -73,37 +85,50 @@ const options = ({ name, text }: Props["groups"][number]) =>
   </div>
 </div>
 <script>
-  import { matches, read, write } from "../records/filter"
+  import { matchingRows, read, write } from "../records/filter"
 
   // A catalog with only one row has no filter.
   const controls = document.querySelector<HTMLElement>(".catalog search")
   if (controls) {
-    const { things } = document.querySelector<HTMLElement>(".catalog")!.dataset
+    const { things, privateSearch } = document.querySelector<HTMLElement>(".catalog")!.dataset
     const text = controls.querySelector<HTMLInputElement>("[name=q]")!
     const names = [...controls.querySelectorAll("fieldset")].map(({ name }) => name)
     const boxes = [...controls.querySelectorAll<HTMLInputElement>("[type=checkbox]")]
+    const groups = controls.querySelector("details")!
+    const summary = groups.querySelector("summary")!
     const clear = controls.querySelector("button")!
     const result = document.querySelector<HTMLElement>(".catalog [role=status]")!
     const rows = [...document.querySelectorAll<HTMLElement>(".catalog li")].map(element => {
-      const { path, values, search = "" } = element.dataset
-      return { element, path: path!, text: `${element.textContent} ${search}`, values: JSON.parse(values!) as Record<string, string[]> }
+      const { path, apart, values, search = "", messages = "[]" } = element.dataset
+      return { element, path: path!, apart, text: `${element.textContent} ${search}`, values: JSON.parse(values!) as Record<string, string[]>, messages: JSON.parse(messages) as string[] }
     })
+    const total = rows.filter(({ apart }) => !apart).length
     const chosen = (name: string) => boxes.filter(box => box.name === name && box.checked).map(box => box.value)
 
     const apply = () => {
       const filter = { q: text.value, chosen: Object.fromEntries(names.map(name => [name, chosen(name)])) }
-      const shown = rows.filter(row => matches(row, filter))
+      const shown = matchingRows(rows, filter)
       for (const row of rows) row.element.hidden = !shown.includes(row)
       // A system keeps its heading as long as one below it has a match.
       for (const section of document.querySelectorAll<HTMLElement>(".catalog section")) section.hidden = !shown.some(({ path }) => path.startsWith(section.dataset.path!))
       const query = write(filter)
+      const inUse = boxes.filter(box => box.checked).length
+      summary.textContent = inUse ? `Filters (${inUse} in use)` : "Filters"
+      const main = shown.filter(({ apart }) => !apart).length
+      const others = [...Map.groupBy(shown.filter(({ apart }) => apart), ({ apart }) => apart)].map(([apart, same]) => ` and ${same.length} ${apart}`).join("")
       clear.hidden = !query
-      result.textContent = !query ? "" : shown.length ? `${shown.length} of ${rows.length} ${things}` : `No ${things} match`
-      history.replaceState(null, "", location.pathname + query + location.hash)
+      result.textContent = !query ? "" : shown.length ? `${main} of ${total} ${things}${others}` : `No ${things} match`
+      const address = privateSearch === undefined ? query : write({ ...filter, q: "" })
+      // Going back or loading the page again brings the search back, also one that isn't in the address.
+      history.replaceState({ q: text.value }, "", location.pathname + address + location.hash)
     }
 
     const start = read(location.search, names)
-    text.value = start.q
+    text.value = history.state?.q ?? start.q
+    // A link to this same address starts again, but the browser would keep the state.
+    document.addEventListener("click", ({ target }) => {
+      if (target instanceof Element && target.closest("a")?.href === location.href) history.replaceState(null, "")
+    })
     for (const box of boxes) box.checked = start.chosen[box.name]!.includes(box.value)
     // Wait for a pause in typing, so that a screen reader announces a search once.
     let timer: number | undefined
@@ -118,18 +143,27 @@ const options = ({ name, text }: Props["groups"][number]) =>
       apply()
       text.focus()
     })
+    // A wide screen has room for the groups, so they stay open there. The styles hide the summary at the same width.
+    const wide = matchMedia("(min-width: 72rem)")
+    const fold = () => { groups.open = wide.matches }
+    wide.addEventListener("change", fold)
+    fold()
     controls.hidden = false
     apply()
   }
 </script>
 <style>
   .catalog { display: grid; gap: var(--afakt-docs-content-gap-y); }
-  @media (min-width: 72rem) { .catalog:has(search) { grid-template-columns: 1fr 3fr; } }
+  @media (min-width: 72rem) {
+    .catalog:has(search:not([hidden])) { grid-template-columns: 1fr 3fr; }
+    summary { display: none; }
+  }
   [hidden] { display: none; }
   search label { display: flex; align-items: center; min-block-size: var(--afakt-target-pointer); gap: var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-body-small); }
   search label span { margin-inline-start: auto; }
   search .text { flex-direction: column; align-items: stretch; }
   search [type="search"] { inline-size: 100%; padding: var(--afakt-docs-nav-control-pad-y) var(--afakt-docs-nav-control-pad-y); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body); }
+  summary { margin-block: var(--afakt-docs-content-gap-y) var(--afakt-docs-content-title-gap); padding-block: var(--afakt-docs-nav-control-pad-y); font: var(--afakt-docs-text-h5); cursor: pointer; }
   fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
   legend { padding: 0; font: var(--afakt-docs-text-h5); }
   li a { color: var(--afakt-docs-text-accent); }

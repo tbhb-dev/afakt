@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+version: 3
+allow:
+  depOnAnyVendor: false
+  deepScan: false  # The Bazel test parses imports without invoking Go.
+# A component without an entry under `deps` may import nothing from this module.
+components:
+  driver: {in: private/driver}
+  gobco: {in: private/gobco}
+  gomutants: {in: private/gomutants}
+  govulncheck: {in: private/govulncheck}
+  report: {in: private/report}
+  scratch: {in: private/scratch}
+  tools: {in: tools}
+  sdkchecksums: {in: tools/sdkchecksums}
+vendors:
+  buildtools: {in: github.com/bazel-contrib/buildtools/v10/build}
+deps:
+  gobco: {mayDependOn: [scratch]}
+  gomutants: {mayDependOn: [scratch]}
+  govulncheck: {mayDependOn: [scratch]}
+  # A library's external test package imports the library.
+  scratch: {mayDependOn: [scratch]}
+  tools: {mayDependOn: [sdkchecksums]}
+  sdkchecksums: {mayDependOn: [sdkchecksums], canUse: [buildtools]}

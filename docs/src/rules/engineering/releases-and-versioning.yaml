@@ -1,7 +1,7 @@
 ---
 type: Rules
 title: Releases and versioning
-description: Release from main, stamp builds from the commit, tag modules, record host holds, and compare hosts with version-check.
+description: Release from main, stamp builds from the commit, and tag modules.
 x-afakt-id: 01mamewh7jeshssy0835h677z0
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every release of a build, module, or asset from this repository, in any language. Rule IDs use the prefix `releases-and-versioning`.
@@ -39,32 +39,14 @@ x-afakt-rules:
         shows: For each new module tag, `git cat-file -t` prints `tag`, the name is the path of the module with three numbers, and `git branch --contains` lists `main`.
   releases-and-versioning-005:
     level: must
-    rule: Never move or delete a published tag.
-    reason: A published version is immutable.
+    rule: Never move a published tag, and delete one only through the cleanup of old development releases, `.github/release/prune.py`.
+    reason: A published version never stands for another commit, and old development releases don't pile up.
     verification:
+      - method: test
+        program: //:release_prune_test
+        shows: "`prune.py` deletes the tags of old development releases, and leaves the newest ten and a tag such as `v0.1.0` alone."
       - method: inspection
-        shows: No script or workflow deletes a version tag, or pushes one with `--force`.
-  releases-and-versioning-006:
-    level: must
-    rule: Record each host that stays on an older build as a hold with the reason, and the build it keeps.
-    reason: A stale host is a decision and not an accident.
-    verification:
-      - method: inspection
-        shows: Each host on another build than the newest release has an entry in the repository with that build and the reason.
-  releases-and-versioning-007:
-    level: must
-    rule: End a hold when the host reports the released build and not before.
-    reason: A hold lasts as long as its reason.
-    verification:
-      - method: inspection
-        shows: The change that removes a hold quotes what the host itself reports as its version, and that's the released build.
-  releases-and-versioning-008:
-    level: must
-    rule: Run `version-check --expect <commit>` against the hosts after each release, and treat any state other than `ok` as an open release task unless a hold covers the host.
-    reason: The release isn't done until every host runs it or has a recorded reason.
-    verification:
-      - method: inspection
-        shows: The notes on the release have the output of `version-check` for its commit, and each host with another state than `ok` has an open task or a hold.
+        shows: No script or workflow pushes a version tag with `--force`, and none but `prune.py` deletes one.
   releases-and-versioning-009:
     level: must
     rule: Never run Git at startup to find the version.
@@ -89,6 +71,10 @@ x-afakt-rules:
         shows: "`push-tag.sh` succeeds if the tag is already there for the same commit, and fails if it names another one."
       - method: inspection
         shows: No other script or workflow pushes a version tag, or it compares the commits in the same way.
+x-afakt-retired-rules:
+  - releases-and-versioning-006
+  - releases-and-versioning-007
+  - releases-and-versioning-008
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/releases-and-versioning.md

@@ -14,12 +14,12 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
+            "//internal/driver/files",
             "//internal/driver/service",
-            "//internal/support/files",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/driver/files",
             "//internal/driver/service",
-            "//internal/support/files",
         ],
         "//conditions:default": [],
     }),
@@ -30,6 +30,7 @@ go_test(
     srcs = ["launchd_darwin_test.go"],
     # A failure then prints its seed, and no file that ends with the test's folder.
     args = ["-rapid.nofailfile"],
+    data = glob(["testdata/**"]),
     # launchd takes no job from a sandbox.
     tags = ["local"],
     target_compatible_with = ["@platforms//os:macos"],

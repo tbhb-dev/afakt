@@ -24,6 +24,13 @@ const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) 
 	`except attr(tags, '(^\[|, )manual(, |\]$)', //...)) ` +
 	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))"
 
+// profileOf names a test's profile, below Bazel's execution root. A test with a
+// setting of its own, such as cgo, has another folder than the rest. A test that
+// can't run on this system has no executable, and gives an empty line.
+const profileOf = "(lambda name, run: run.root.path.removesuffix('bin') + 'testlogs/' + " +
+	"name.package + '/' + name.name + '/test.outputs/go.cover' if run else '')" +
+	"(target.label, target.files_to_run and target.files_to_run.executable)"
+
 // needsPostgres finds the lines of a profile that no test here ran, in the two
 // packages whose tests CI runs again with Postgres.
 var needsPostgres = regexp.MustCompile(
@@ -214,10 +221,13 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	c.report.add("size", out.String(), err)
 }
 
-// checkLint runs the architecture and format tests, and the two Go linters
+// checkLint runs the fault handling, architecture and format tests, and the two Go linters
 // outside the hook.
 func (c *checker) checkLint(ctx context.Context, base string) error {
-	args := []string{"--keep_going", "//:go_arch_lint_test", "//:format_test"}
+	args := []string{
+		"--keep_going", "--skip_incompatible_explicit_targets",
+		"//:fault_handling_test", "//:go_arch_lint_test", "//:format_test",
+	}
 
 	if !c.hook {
 		packages, err := c.read(ctx, "bash", ".github/lint-packages.sh", base)
@@ -280,7 +290,13 @@ func (c *checker) checkTests(ctx context.Context, packages []string) []string {
 // measure joins the profiles of these tests for the coverage command. Earlier
 // runs leave profiles of other tests in the folder, so it reads no other.
 func (c *checker) measure(ctx context.Context, out io.Writer, base string, tests []string) error {
-	logs, err := c.read(ctx, "bazelisk", "info", "--config=cover", "bazel-testlogs")
+	root, err := c.read(ctx, "bazelisk", "info", "--config=cover", "execution_root")
+	if err != nil {
+		return err
+	}
+
+	names, err := c.read(ctx, "bazelisk", "cquery", "--config=cover", "--output=starlark",
+		"--starlark:expr="+profileOf, "set("+strings.Join(tests, " ")+")")
 	if err != nil {
 		return err
 	}
@@ -292,16 +308,14 @@ func (c *checker) measure(ctx context.Context, out io.Writer, base string, tests
 
 	defer func() { _ = errors.Join(profile.Close(), os.Remove(profile.Name())) }()
 
-	for _, test := range tests {
-		name := filepath.Join(logs, strings.Replace(test, ":", "/", 1), "test.outputs", "go.cover")
-
-		content, err := os.ReadFile(name) //nolint:gosec // Bazel named the folder and the test.
+	for name := range strings.FieldsSeq(names) {
+		content, err := os.ReadFile(filepath.Join(root, name)) //nolint:gosec // Bazel named both.
 		if err == nil {
 			_, err = profile.Write(needsPostgres.ReplaceAll(content, []byte("$1 1")))
 		}
 
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("join the profile of %s: %w", test, err)
+			return fmt.Errorf("join the profile %s: %w", name, err)
 		}
 	}
 

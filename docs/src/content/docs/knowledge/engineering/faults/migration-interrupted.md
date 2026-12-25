@@ -65,11 +65,11 @@ If a step fails, the database undoes that step. The steps before it stay.
 
 Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
-Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
+Both stores have tests for a failed migration, concurrent first starts, and the server's lock. A SQLite test confirms that the update to the list of secret types keeps a profile and the secret it refers to. SQLite still prevents deletion of that secret while the profile uses it.
 
 ## Detection
 
-The start fails at once. The error has the name of the step's file and the database's own reason, such as `0014_create_deployments.up.sql: SQL logic error: table deployments already exists (1)`. Each later start says `Dirty database version` with the version number, and how to correct the mark.
+The start fails at once. The error has `migrate database`, the name of the step's file, and the database's own reason, such as `SQL logic error` with the name of a table that already exists. Each later start says `Dirty database version` with the version number, and how to correct the mark.
 
 ## Handling
 
@@ -79,7 +79,7 @@ The server exits. afakt has no command that repairs the database.
 
 ### What to do
 
-If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand, as the error says.
+If nothing in the database matters, stop the servers that use it, move `server.db` or the PostgreSQL database away, and start again with an empty one. After a `--try` with the version that failed, `server.db.previous` beside the database is a copy from before the update, without what the server stored after the try. [Go back to it](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), but with a version that doesn't fail. Otherwise, fix the cause, and compare the tables with the migration files. Then correct the one row in the `schema_migrations` table by hand, as the error says.
 
 ### Not built yet
 

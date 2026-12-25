@@ -20,7 +20,7 @@ docs/src/content/docs/knowledge/engineering/architecture/workspace.json -text li
 internal/cmd/afaktup/afaktup/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
-internal/guest/rpc/testdata/*.bin binary
+internal/bootstrap/server/testdata/*.http -text
 vendor/** -text linguist-vendored
 
 # `af pr size` skips paths with -pr-size.
@@ -47,11 +47,10 @@ rules/** -pr-coverage
 third_party/** -pr-coverage
 # internal/domain has its own check, of every condition.
 internal/domain/** -pr-coverage
-# Run only in a VM: PID 1, containerd, network devices, and the workspace mount.
+# Run only in a VM: PID 1, containerd, and network devices.
 internal/guest/pid1/** -pr-coverage
 internal/guest/runtime/** -pr-coverage
 internal/guest/tun/** -pr-coverage
-internal/guest/workspace/** -pr-coverage
 
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union

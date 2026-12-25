@@ -22,18 +22,23 @@ const (
 )
 
 // Rebuild reads a harness's request, sent as message/http, and returns the one
-// for the provider, with token in place of the harness's credential. The header
-// lines keep their order and case. The client that sends the request writes Host
-// and the body's length.
+// for the provider. In each Authorization line with the harness's placeholder, the
+// token takes its place. With an account ID, each ChatGPT-Account-ID line of such a
+// request gets it, and a request without that line gets one. A request without the
+// placeholder goes on without either, and Rebuild then never calls credential. All
+// else stays as it is, but for the lines about the harness's own connection. The
+// client that sends the request writes the value of Host and the body's length.
 //
 // Before Rebuild allocates memory for the body, it asks reserve for that many bytes.
 // A negative number gives some back, and never fails. The caller gives back what's
 // left at the end, also after an error.
 //
-// Every error is a [*RefusalError], or the one that reserve returned. Rebuild sets no
+// Every error is a [*RefusalError], or one from credential or reserve. Rebuild sets no
 // time limit, so the caller puts a read deadline on source, and finds its error in the
 // refusal.
-func Rebuild(source io.Reader, token string, reserve func(int64) error) (port.ModelRequest, error) {
+func Rebuild(
+	source io.Reader, credential func() (Credential, error), reserve func(int64) error,
+) (port.ModelRequest, error) {
 	var none port.ModelRequest
 
 	reader := bufio.NewReader(source)
@@ -46,12 +51,9 @@ func Rebuild(source io.Reader, token string, reserve func(int64) error) (port.Mo
 			"the request's head is too large", err)
 	case err != nil:
 		return none, invalidRequest(err)
-	case !allowed(head.Method, head.Target):
-		return none, refusal(http.StatusNotFound, "route-not-allowed",
-			"this route isn't allowed", nil)
 	}
 
-	header, err := swapCredential(endToEnd(head.Fields), token)
+	header, err := swapPlaceholder(endToEnd(head.Fields), credential)
 	if err != nil {
 		return none, err
 	}
@@ -66,16 +68,14 @@ func Rebuild(source io.Reader, token string, reserve func(int64) error) (port.Mo
 	}, nil
 }
 
-// endToEnd leaves out Host, which the client writes, afakt's own fields, and the
-// fields that are about one connection. A server that obeyed Connection could
-// drop a line that it names, such as the body's length.
+// endToEnd leaves out the fields that are about one connection. A server that obeyed
+// Connection could drop a line that it names, such as the body's length.
 func endToEnd(fields []httphead.Field) []port.HeaderField {
 	header := make([]port.HeaderField, 0, len(fields))
 
 	for _, field := range fields {
-		switch name := strings.ToLower(field.Name); {
-		case name == "host" || name == "connection" || name == "upgrade":
-		case strings.HasPrefix(name, "afakt-"):
+		switch strings.ToLower(field.Name) {
+		case "connection", "upgrade":
 		default:
 			header = append(header, port.HeaderField{Name: field.Name, Value: field.Value})
 		}

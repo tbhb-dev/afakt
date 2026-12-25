@@ -242,12 +242,12 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the file checks
         id: choose
-        run: bash .github/choose-jobs.sh vendor gazelle gazelle_js
+        run: bash .github/choose-jobs.sh vendor gazelle gazelle_js vm_pins
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:updated_check
+          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:vale_alerts_check
       # In this job, it doesn't delay the long tests. The log is redacted.
       - name: Scan the new commits for secrets
         run: >-
@@ -259,6 +259,13 @@ jobs:
           # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the program.
           bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
           .bazel-bin/cmd/af/af_/af pr size "$GITHUB_SHA^1" "$GITHUB_SHA"
+      - name: Set up cosign
+        if: steps.choose.outputs.vm_pins == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      # A person can edit the pins too, so every change to them is verified.
+      - name: Check the pinned VM images
+        if: steps.choose.outputs.vm_pins == 'true'
+        run: .github/release/vm-images.sh check
       - name: Check vendored Go sources and BUILD files
         if: steps.choose.outputs.vendor == 'true'
         run: |
@@ -267,7 +274,10 @@ jobs:
           git diff --cached --exit-code --stat -- vendor
       - name: Check Go BUILD files
         if: steps.choose.outputs.gazelle == 'true'
-        run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
+        run: |
+          bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
+          bazel run --config=ci "$GO_ACTION_ENV" @afakt_rules_go//:gazelle -- \
+            -mode=diff -repo_root "$PWD/rules/go" "$PWD/rules/go"
       - name: Check JS BUILD files
         if: steps.choose.outputs.gazelle_js == 'true' && hashFiles('design/BUILD.bazel') != ''
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
@@ -424,8 +434,8 @@ jobs:
           bazel test --config=ci
           //cmd/afakt:deps_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test //internal/support/files:files_test
-          //internal/adapter/outbound/cow:cow_test
+          //internal/adapter/control:control_test
+          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/process:process_test //internal/support/program:program_test
           //test/e2e/bundle:bundle_test
@@ -439,10 +449,12 @@ jobs:
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
-          //internal/adapter/outbound/cow:cow_test
+          //internal/adapter/control:control_test //internal/config:config_test
+          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}

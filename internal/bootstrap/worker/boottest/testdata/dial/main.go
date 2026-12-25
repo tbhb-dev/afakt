@@ -2,11 +2,14 @@
 // Copyright Tony Burns
 
 // Command dial connects to the host control port repeatedly, closing each connection.
+// It prints how many it got, and why the last failed one did.
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"syscall"
 
 	"github.com/mdlayher/vsock"
 )
@@ -20,9 +23,13 @@ const (
 func main() {
 	connected := 0
 
+	var reason syscall.Errno
+
 	for range attempts {
 		conn, err := vsock.Dial(hostCID, controlPort, nil)
 		if err != nil {
+			_ = errors.As(err, &reason)
+
 			continue
 		}
 
@@ -31,5 +38,5 @@ func main() {
 		_ = conn.Close()
 	}
 
-	_, _ = fmt.Fprintln(os.Stdout, "connected", connected)
+	_, _ = fmt.Fprintf(os.Stdout, "connected %d, %v\n", connected, reason)
 }

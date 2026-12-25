@@ -1,12 +1,12 @@
 ---
 type: Architecture
 title: The path of a command
-description: How afakt workload exec reaches a process in a local workload, through the control socket, vsock, and containerd, with the limits and the ways it fails.
+description: How afakt workload exec reaches a process in a local workload, through the control socket, the signed-in guest connection, and containerd, with the limits and the ways it fails.
 x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:43:48Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -26,7 +26,7 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 `shell` takes the same path with a terminal. `delete` finds the workload in the same way, and then asks the supervisor to stop it.
 
-![afakt sends the workload's key and the operation R over the control socket to afakt-workload, which opens a stream to afakt-guest-init over vsock. From then on, afakt and afakt-guest-init talk through that stream. The guest init has containerd start the launcher, which becomes the command. It writes the output to a file in /run and sends it back as frames. The exit status comes last.](./command-path.d2)
+![afakt sends the workload's key, the operation R, and an exec request over the control socket to afakt-workload. That checks it and calls exec on afakt-guest-init over vsock. The guest init has containerd start the launcher, which becomes the command, and answers. Then it opens a stream for the output and one for the input. The supervisor checks each frame of the output and passes it on to afakt. The exit status comes last.](./command-path.d2)
 
 ## Packages
 
@@ -34,10 +34,13 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 | --- | --- |
 | `internal/bootstrap/localworkload` | Finds the workload and returns the exit status. Also passes on signals and input |
 | `internal/adapter/outbound/vmprovider` | Both ends of the control socket: the client in `afakt`, and `Serve` in the supervisor |
-| `internal/adapter/control` | Checks the key on each new connection |
-| `internal/guest/rpc` | Sessions, streams, and frames. The supervisor, `afakt`, and the guest all use it |
-| `internal/guest/pid1` | Receives requests in the guest |
-| `internal/guest/runtime` | Starts the container and each command with containerd's Go client, and stores and replays output |
+| `internal/adapter/control` | Both ends of a request on the control socket. The supervisor's end checks the key and the request |
+| `internal/adapter/supervisor` | What the supervisor does with its guest, from the sign-in to the save of the disks |
+| `internal/adapter/inbound/guestconn` | The host's end of the guest connection, with its limits |
+| `internal/guest/hostconn` | The guest's end of it |
+| `internal/guest/pid1` | Starts the guest, and signs it in |
+| `internal/guest/runtime` | Starts the container and each command with containerd's Go client |
+| `internal/guest/tasklog` | Holds the output of a command until the host has read it |
 | `internal/guest/launch` | The launcher, which becomes the command in the container |
 
 ## Find the workload
@@ -56,24 +59,24 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 
 `enter` refuses the command in four cases:
 
-1. **No such workload.** The folder doesn't exist, or its record has another ID. A workload that a worker manages gets an error of its own.
+1. **No such workload,** because the folder doesn't exist or its record has another ID. A workload that a worker manages gets an error of its own.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`. If the `exited` file exists all the same, the error is the one for an ended workload.
 3. **Still booting.** The `control` socket doesn't exist yet.
 4. **Ended.** The `exited` file exists.
 
 After the second check, `Adopt` checks the lock again. It reads the key from `spec` and makes the handle that the rest of the command uses.
 
-Before the last check, `Await` sends the guest a `Health` request, and gives it 60 seconds to answer. It asks again if the supervisor doesn't listen or drops the request, for as long as the supervisor lives. A guest that closes the request at once is busy, which counts as an answer.
+Before the last check, `Await` sends the guest a `health` request, and gives it 60 seconds to answer. It asks again if the supervisor doesn't listen, for as long as the supervisor lives. An error counts as an answer. If the supervisor closes the connection without one, it may be from another version of afakt, and the error says how to delete the workload.
 
 `exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` and `run` call `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of one without a supervisor with `DiscardLost`.
 
 ## Connect to the supervisor
 
-The client connects to `control` and sends 33 bytes: the 32-byte key, then one byte for the operation.
+First, the client connects to `control` and sends 33 bytes: the 32-byte key, then one byte for the operation.
 
 | Byte | Operation |
 | --- | --- |
-| `R` | Open a stream to the guest |
+| `R` | One request: `exec`, `attach`, `signal`, or `health` |
 | `S` | Shut down, and let the guest save its disks first |
 | `K` | Kill the virtual machine at once. `delete` uses this |
 | `F` | A command from a worker, for managed workloads only |
@@ -83,57 +86,65 @@ The client connects to `control` and sends 33 bytes: the 32-byte key, then one b
 - **A client has 1 second** to send the 33 bytes. At most 64 connections can be in that state, and others wait in the socket's backlog.
 - **`R` waits until the guest is ready,** because the socket exists before the guest has booted. `S` and `K` work during the boot too.
 
-For `R`, the supervisor opens a stream to the guest. Then it copies bytes in both directions, and doesn't read them. It keeps the key to itself: the guest gets only what comes after the 33 bytes.
+For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call. It refuses a command with more than 4,096 words. After an `exec` or `attach`, input and output use the same connection. For a main process that starts with `attach`, the provider sets `stdin`, `tty`, and `TERM` in `container.create` from `WorkloadSpec.Streams` (refusing `tty` without `stdin` before boot), and `attach` forwards an optional `tty_size` to `container.start` when the container has a terminal.
+
+Every 50 milliseconds, the supervisor looks whether the client still has its connection open, and gives up the client's request if something killed the client, wherever the request waits.
 
 ## Cross into the guest
 
-Each virtual machine has one vsock connection. At boot, the guest dials the host on port 29173. The supervisor accepts one connection within a minute and then closes the port. A second connection from the guest fails.
+Each virtual machine has one guest connection. At boot, the guest dials the host on port 29173 over vsock and signs in with the certificate of this boot. [One connection for each boot](../../security/controls/one-connection-per-boot.md) describes that. The [control API](vm-control-api.md#in-the-first-iteration) describes the connection itself, with Transport Layer Security (TLS) 1.3, HTTP/2, and JSON-RPC.
 
-`yamux` divides that connection into streams, one for each call. Every 5 seconds, the supervisor checks whether the guest answers, and logs when that changes. Neither end closes the connection because the other one is silent, so commands wait. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then. If the supervisor's process ends, macOS ends the virtual machine with it.
+- **The supervisor sends each call once.** A call to start a command has no time limit, and waits until its client leaves or the session ends. If the client leaves first, the supervisor sends the guest a [cancel](vm-control-api.md#cancel-and-time-limits).
+- **The guest answers after the start.** It then opens a stream to the host for the output, and another for the input.
+- **The supervisor checks each frame** before `afakt` gets it. On both connections, a frame has a header of 3 bytes, with the channel and the length, and then up to 32 KiB of data.
 
-**Frames.** Every message on a stream is a 4-byte length, in big-endian order, and then a protobuf message of at most 65,536 bytes. It has three fields: `kind`, `data`, and `offset`.
-
-| Kind | Direction | Data |
+| Channel | Direction | Data |
 | --- | --- | --- |
-| `v1/Exec` | To the guest, first | A `Request` as JSON, with the arguments and a random ID for the process |
-| `stdin`, `eof` | To the guest | Input, and its end |
-| `stdout`, `stderr` | From the guest | Output. `offset` is the number of the event, not a position in bytes |
-| `exit` | From the guest | The exit status, as a decimal number |
-| `done` | From the guest, last | Nothing. The call succeeded. `exec` has already stopped reading after `exit` |
-| `error` | From the guest | A message. The call failed |
+| Input, and its end | To the guest | Bytes, then a mark for the end |
+| Terminal size | To the guest | JSON with the width and height |
+| Output and error output | From the guest | Bytes |
+| Status | From the guest, last | JSON with the exit code |
 
-The guest runs 16 calls at a time. One of them is the container's main process, for as long as the workload lives. The guest closes a stream over that limit without a reason (tbhb-dev/afakt#632).
+Every 5 seconds, or less often during a silence, the supervisor checks whether the guest answers. It logs when that changes, but silence alone doesn't end the connection, so commands wait. [A workload's guest stops answering](../../faults/guest-stops-answering.md) says what to do then. If the supervisor's process ends, macOS ends the virtual machine with it.
 
 ## Run it in the container
 
-1. `runtime.Exec` creates `/run/exec-ID.events`. If the file exists, the process has already started. Then `Exec` skips the next two steps and only replays the file. That way, one ID can't start two processes.
-2. It takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder, which is the main process's unless the request specifies one, and then becomes the command.
-3. The output comes through containerd's pipes into the file as frames. When the first process of the command ends, the guest reads the rest for up to 1 second, and then adds the `exit` frame. What the command left running goes on, and the guest discards what it prints.
-4. `replay` reads the file and sends each frame, from the event number in the request's `Offset`. `exec` always asks for every frame. At the end of the file it looks again every 10 milliseconds, until it has sent `exit`.
+1. The guest takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder and then becomes the command. `afakt` names that folder in each request, and it's always `/workspace` (`workspaceGuest`). Without a name, it would be the main process's.
+2. The output comes through containerd's pipes into a log of up to 16 MiB in the guest's `/run`. When the log is full, the command waits for its reader.
+3. When the first process of the command ends, the guest reads the rest for up to 1 second, without the time in which the log waits for its reader. Then it sends the exit code. What the command left running goes on, and the guest discards what it prints.
 
-The process doesn't depend on the stream. If `afakt` goes away, the process goes on and its output still goes to the file. There's no command to connect to it again (tbhb-dev/afakt#628). The guest doesn't delete the files (tbhb-dev/afakt#629).
+The process doesn't depend on its client. If `afakt` goes away, the process goes on, and nobody gets the rest of its output. There's no command to connect to it again (tbhb-dev/afakt#628). Its log goes away with the command.
 
 ## Signals and input
 
-- **A signal is a call of its own.** `Signal` asks containerd to signal the process. `afakt` retries for up to a second, because containerd may not have the process yet.
+- **A signal is a request of its own,** on a new connection to the supervisor. `afakt` gives it 1 second. It doesn't need a second try, because `exec` only answers once the process runs.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
-- **While the request is still on its way,** the same signals end `exec` and `shell` at once, and close the connection. Until the request is through, `shell` keeps the terminal out of raw mode, so that Ctrl-C still sends a signal.
-- **The end of the input is a call to containerd too.** The guest makes it after it has written the input to the pipe. A command with a terminal doesn't get an end of input this way.
-- **The terminal size** goes with the start of the command. It doesn't change after that.
+- **The guest signals the process group of the command,** so the programs that the command started get the signal too. [Container processes](container-init.md#signals) lists the exceptions.
+- **The end of the input waits 0.1 seconds for a signal.** Ctrl-C on a pipeline also ends the program before `exec`, and that end can arrive first. After a signal, `exec` stops sending input, and leaves it open. Its error then says that the command got only a part.
+- **Until the guest has answered the request,** the same signals close the connection, and `exec` and `shell` then send `SIGKILL` for the ID of the command. In the guest, that signal waits until the command has started. It can overtake the request, so after `no_such_task`, `afakt` sends it once more 100 milliseconds later. `afakt` gives up after 1 second in total, or at a second Ctrl-C or `SIGTERM`, and the command can then still run. `shell` keeps the terminal out of raw mode until then, so that Ctrl-C still sends a signal.
+- **After a `SIGTERM`,** an open `shell` kills the login shell, because nobody can get back to it.
+- **Ctrl-P and then Ctrl-Q leave a `shell`,** which then ends the login shell too. `afakt` looks for them in what it reads from the terminal, in the plain form and in the extended forms of `kitty` and `xterm` (`keyWatch`). The input goes to the workload beside that, so a shell that takes none doesn't keep `afakt` from seeing the keys. Up to 1,024 reads of the terminal can wait for the shell. `shell` waits at most 0.5 seconds for the workload to take that signal, and returns 2.
+- **Only a message from `afakt` ends the input,** and never the end of the connection. For a command with a terminal, `afakt` doesn't send it.
+- **`run -it` shares the terminal code of `shell`** (`console`). It turns raw mode on once the main process has started, and has no leave keys. If the read of the terminal fails, `run` stops waiting, and the supervisor sends the process `HUP`. It ignores a failed write, because the status says how the process ended.
+- **The terminal size** goes with the start of the command. `shell` sends the size of the window again right after the start and on each change, one at a time, and skips a size that's out of date when its turn comes (`followSize`). If that fails, the shell keeps its old size.
 
 ## Limits
 
 | Limit | Value | Where |
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
-| Sending the first frame | 1 second | `serveStream` in `rpc` |
+| Sending the request | 5 seconds | `requestTimeout` in `control` |
+| Size of a request | 64 KiB | `MaxMessage` in `support/guestconn` |
 | Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `localworkload` |
-| Opening a stream to the guest, with the wait for a free place when 16 others are opening | 10 seconds | `openLimit` in `vmprovider` |
-| One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
-| Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
-| One frame | 65,536 bytes | `maxFrame` in `rpc` |
+| Opening the streams of a command that has started | 60 seconds | `openTimeout` in `inbound/guestconn` |
+| Killing a command after an interrupted start | 1 second | `abandon` in `vmprovider` |
+| Holding back the end of the input | 0.1 seconds | `endDelay` in `localworkload` |
+| Reads of the terminal that wait for a shell or for `run -it` | 1,024 | `copyInput` in `localworkload` |
+| Killing a shell that nobody can get back to | 0.5 seconds | `killWait` in `localworkload` |
+| Commands at a time | 64 | `maxCommands` in `supervisor` |
+| Output that nobody has read yet | 16 MiB for each command | `tasklog` |
 
-After an hour, the call can't read input anymore, and it ends as soon as output has to wait. The process goes on (tbhb-dev/afakt#630).
+A command has no time limit. In a test with simulated time, one that had been quiet for 70 minutes still took 4 MiB of input and returned it (`TestQuietCommand`).
 
 ## When it fails
 
@@ -146,25 +157,28 @@ After an hour, the call can't read input anymore, and it ends as soon as output 
 | The workload hasn't finished its boot | `still booting`, or no message: once the socket exists, `exec` waits up to 60 seconds |
 | The guest or its supervisor doesn't answer for 60 seconds | `it's running and doesn't answer, so no command was started` |
 | The main process has ended | `its main process has ended with status`, and the status |
-| The workload ends by itself while the command runs | `the workload ended`, with the reason. `exec` waits up to 1 second for it |
-| Someone deletes the workload, or kills its supervisor, while the command runs | `read length: EOF` |
-| The guest already runs 16 calls | `read length: EOF` |
+| A command or shell returns 137 and `afakt` finds the main process's exit record within one second | `main-process-ends-first`, with the main process's status. `exec` and `shell` return 137 |
+| `exec` returned 137 and the main process's exit record is missing or unreadable | The workload may have run out of memory. `exec` returns 137 and gives a command to check the guest's kernel log |
+| The workload ends by itself while the command runs | `the workload ended`, with the reason (or `and its log doesn't say why` if its log has none). `exec` waits up to 1 second for it. For a VM failure, it adds `the guest's kernel may have crashed` |
+| Someone deletes the workload, or kills its supervisor, while the command runs | `the connection to the guest was lost, and the command may still be running` |
+| The guest closes the output stream without an exit status | `the workload lost the command's exit status, and maybe some of its output: its system disk may be full, and the command may still be running` |
+| The guest returns an internal error, or closes the connection without an answer | `the command may have run in the workload, at least in part, so check what it did before you repeat it`, with the system disk hint for an internal error |
+| 64 commands are open already | `too many commands are open: at most 64 can be at once` |
+| The workload is from a version of afakt with another protocol | During the `health` check, `it may be from another version of afakt`, and the command that deletes the workload |
 | The program doesn't exist, or can't run | The launcher's message, and 127 or 126 |
-| The scratch disk is full | An error from the guest, or nothing: `exec` can hang (tbhb-dev/afakt#646) |
+| The scratch disk is full | An error, also when only some of the output is missing. [A workload's system disk fills up](../../faults/system-disk-full.md) has the details |
 
-Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's no error.
+Arguments travel as JSON, so `afakt` refuses bytes that aren't UTF-8, and the supervisor refuses a zero byte.
 
 ## Trust
 
 - **On the Mac,** the key and the socket each have a private folder. Another process of the same user can read the key and connect to the socket.
-- **From the guest,** `afakt` and the supervisor read frames that an attacker could have written. `rpc.Read` checks the length before it allocates memory, and refuses unknown fields.
-- **In the guest,** `exec` and `shell` always run their command as user 1000. The supervisor itself runs one command as root at each boot, with the field `root` in `Request`. That command sets the owner of `/workspace`.
+- **From the guest,** `afakt` and the supervisor read messages and frames that an attacker could have written. [Limits on guest messages](../../security/controls/guest-message-limits.md) describes what they check.
+- **In the guest,** `exec` and `shell` always run their command as user 1000. The host has no call for a command as root.
 
 ## Differences in the planned design
 
-- **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../03-context-and-scope.md).
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
 - **The launcher applies Landlock** in the container before it becomes the command. [Container processes](container-init.md) describes it.
 - **The virtual machine stops when the main process has ended.** Today, it runs on until a `delete`, although `exec` refuses to work. A `start` then boots the workload again.
-- **`catatonit` holds a container without a command open.** Today, that's `sleep infinity` from the image. A main process from the spec waits behind a small shell script at first, until the supervisor has connected to its output.

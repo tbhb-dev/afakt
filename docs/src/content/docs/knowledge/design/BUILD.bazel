@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
+load("//docs:sidebar.bzl", "sidebar_configs")
 
 repo_files()
 
@@ -15,11 +16,4 @@ copy_to_bin(
     ],
 )
 
-copy_to_bin(
-    name = "sidebar_configs",
-    srcs = glob(
-        ["**/_sidebar.yaml"],
-        allow_empty = True,
-    ),
-    visibility = ["//docs:__pkg__"],
-)
+sidebar_configs()

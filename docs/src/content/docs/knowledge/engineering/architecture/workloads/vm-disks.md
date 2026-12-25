@@ -210,9 +210,9 @@ A **workspace image** has a ready-to-use clone of the repository along with the 
 2. A [builder](model.md), a workload without an agent, clones the repository through the [forge proxy](network-credentials.md#git). Then it runs the setup script, if there is one.
 3. It makes an ext4 file system from the result and compresses it. The worker publishes that as an OCI artifact with one file, `workspace.ext4.zst`.
 4. A workload for this repository gets the newest image. If there's none, the worker runs the same build first.
-5. The supervisor attaches the image to the virtual machine. The guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
+5. The supervisor attaches the image to the virtual machine. Then the guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
 
-The artifact records its sources, which are the commit, toolchain, and setup script hash. It also records the container image digest, CPU architecture, and disk size.
+The artifact records its sources, which are the commit, toolchain, and setup script hash, along with the container image digest, CPU architecture, and disk size.
 
 - **A new container image or a new toolchain needs a new workspace image** (proposed). A new VM image doesn't. All that it shares with the workspace image is ext4.
 - **It saves time if the worker already has it.** In tests, the first package of a project passed its tests after 12.7 instead of 24.7 seconds on macOS, and after 12.5 instead of 22.9 seconds on Windows. On Linux, a worker that first had to get an image of 8 GiB was 4.8 seconds slower than without an image. For that reason, workers fetch new images before a launch needs them. That happens in the background, and the record of a launch says whether the image was there (proposed).
@@ -310,7 +310,7 @@ A chunk from another disk or workspace, a missing chunk, a changed order, or a s
 | Attaching fails | The same |
 | An unmount fails when the workload ends | The save isn't confirmed. The workload is `exited`, and afakt doesn't suspend it by itself. The next `start` repairs the disk from its journal |
 | The worker stops while packing | The plain files are still there, and the next worker continues |
-| The host's disk breaks while the workspace is suspended, and no registry has a copy | The workspace is `lost` |
+| The host's disk breaks after a suspend and before any resume, and no registry has a copy | The workspace is `lost` |
 | The virtual machine loses its power | ext4 repairs itself from its journal at the next mount. Files without a completed sync can be missing |
 
 ## Tests

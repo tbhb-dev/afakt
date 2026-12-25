@@ -6,7 +6,7 @@ x-afakt-id: 01mahxtjgxefxrdkh37p61dhmm
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -14,10 +14,12 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/supervisor/guesttest/attach_test.go#TestAttach"
+    shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/output.go
-    names: [readOutput]
+  - file: internal/adapter/control/client.go
+    names: [Copy]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
   - file: internal/bootstrap/localworkload/local_darwin.go
@@ -26,24 +28,23 @@ x-afakt-code:
     names: [execute, interrupt]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
-  can-cause: [system-disk-full.md]
 ---
 
 # The reader of a command's output stalls
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Reproduced | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
 
 A destination for standard output or standard error of `run` or `exec` stops accepting bytes, but keeps the connection open.
 
 ## Effect
 
-The caller waits for its output write and can't report the command's result. Severity is 2 because someone must unblock the destination. The guest continues writing its log, which can [fill the system disk](system-disk-full.md).
+The caller waits for its output write and can't report the command's result. Severity is 2 because someone must unblock the destination. Once 16 MiB of its output are unread, the command in the workload has to wait too.
 
 ## Cause
 
-A slow pipe reader or a stalled output file. Probability is 2, a guess. Reproduced for `exec` at `00763aa28` with a real workload and a pipe that nobody read. A reader that only paused for 12 seconds still got the whole output and the right status. For `run`, reading the code shows that the client writes each event before advancing its replay offset, and waits for the follower to finish.
+A slow pipe reader or a stalled output file. Probability is 2, a guess. Reproduced for `exec` at `00763aa28` with a real workload and a pipe that nobody read. A reader that only paused for 12 seconds still got the whole output and the right status. At `2d340b6f4`, a reader that paused for 5 seconds got all 30 MiB of an `exec`.
 
 ## Prevention
 
@@ -51,7 +52,7 @@ None.
 
 ## Detection
 
-The caller stops printing output and doesn't return, even if the command has ended.
+None. The caller stops printing output and doesn't return, even if the command has ended.
 
 ## Handling
 
@@ -65,4 +66,4 @@ Let the output destination accept bytes again. If it won't, press Ctrl-C to leav
 
 ### Not built yet
 
-Nobody has decided how to detect a stalled output destination. The code for the new connection to the guest makes a command wait once 16 MiB of its output are unread. No command uses it yet.
+Nobody has decided how to detect a stalled output destination.

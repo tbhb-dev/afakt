@@ -12,17 +12,23 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 // The reasons not to use the server's socket. They go to the log, so none has
 // the path.
 var (
-	errNoSocket = errors.New("there's no link.sock, so no server runs here")
+	errNoSocket = errors.New("link.sock or its folder is missing")
 	errFolder   = errors.New("the folder of link.sock isn't this user's own with mode 0700")
 	errSocket   = errors.New("link.sock isn't a socket of this user")
 	errNoAnswer = errors.New("nothing answers on link.sock")
@@ -36,6 +42,43 @@ func newModelProxy(
 	log *slog.Logger, workloadID, profile, path string,
 ) (*llmproxy.Proxy, []byte, error) {
 	return newServerSocket(log, path).proxy(workloadID, profile)
+}
+
+// ConnectModel is a [vmprovider.Connect]. It starts the workload's model proxy, and
+// gives the container the proxy's name, its certificate and the variables.
+func ConnectModel(
+	workloadID string, model vmprovider.Model, config *supervisor.Config,
+) (func(), error) {
+	ref, err := llmprofile.ParseRef(model.Profile)
+	if err != nil {
+		return nil, fmt.Errorf("parse model profile: %w", err)
+	}
+
+	log, file, err := newModelLog(model.Log)
+	if err != nil {
+		return nil, err
+	}
+
+	proxy, certificate, err := newModelProxy(log, workloadID, model.Profile, model.Socket)
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+
+	allowModel(&config.Create, ref.Provider, certificate)
+	config.Dial = newModelDialer(log, proxy).Dial
+
+	ctx, cancel := context.WithCancel(context.Background())
+
+	var running sync.WaitGroup
+
+	running.Go(func() { proxy.Run(ctx) })
+
+	return func() {
+		cancel()
+		running.Wait()
+
+		_ = file.Close()
+	}, nil
 }
 
 // serverSocket is the socket on which the server takes model requests.
@@ -60,12 +103,30 @@ func (s *serverSocket) proxy(workloadID, profile string) (*llmproxy.Proxy, []byt
 		return nil, nil, fmt.Errorf("make the workload's CA: %w", err)
 	}
 
-	proxy, err := llmproxy.New(authority, llmlink.New(s.dial, workloadID, profile))
+	link := modelLink(s.dial, workloadID, profile, faults.LogReporter{Log: s.log})
+
+	proxy, err := llmproxy.New(authority, link)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the model proxy: %w", err)
 	}
 
 	return proxy, authority.CertificatePEM(), nil
+}
+
+func modelLink(
+	dial llmlink.Dial, workloadID, profile string, reporter faults.Reporter,
+) *llmlink.Client {
+	return llmlink.New(dial, workloadID, profile, func(ctx context.Context) {
+		reporter.Report(ctx, faults.Report{
+			Fault:     faults.ServerHangs,
+			Subject:   "afakt server",
+			State:     faults.Unresolved,
+			Since:     time.Now(),
+			Tries:     1,
+			Source:    "llmlink.send",
+			LastError: "no answer to the model request",
+		})
+	})
 }
 
 // dial opens a connection to the server, and logs why it can't. The guest can
@@ -92,7 +153,7 @@ func (s *serverSocket) dial(ctx context.Context) (net.Conn, error) {
 // connect returns a connection only to a server that runs as the supervisor's own
 // user, and sends nothing. It makes and changes no file.
 func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
-	err := files.CheckOwnedDir(filepath.Dir(s.path))
+	err := host.New().CheckOwnedDir(filepath.Dir(s.path))
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -101,7 +162,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 		return nil, errFolder
 	}
 
-	owner, err := files.SocketOwner(s.path)
+	owner, err := files.SocketOwner(s.path, host.Owner)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -112,7 +173,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 
 	address := &net.UnixAddr{Name: s.path, Net: "unix"}
 
-	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+	//nolint:forbidigo // A socket on this computer. The dial has no limit, and goes on after its request ends.
 	conn, err := new(net.Dialer).DialUnix(ctx, address.Net, nil, address)
 	if err != nil {
 		return nil, errNoAnswer

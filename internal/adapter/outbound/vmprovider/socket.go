@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // unixNet is the network of a control socket.
@@ -29,7 +29,7 @@ func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 		dir := filepath.Dir(path)
 		// Check each parent before creating anything inside it.
 		for _, folder := range []string{filepath.Dir(dir), dir} {
-			err := files.OwnedDir(folder)
+			err := host.New().OwnedDir(folder)
 			if err != nil {
 				return nil, errors.Join(err)
 			}
@@ -60,6 +60,7 @@ func (plan boot) listen(handle func(net.Conn, byte)) (func(), error) {
 	go func() {
 		defer close(done)
 
+		// ast-grep-ignore: fault-handling-003 -- Restores a removed control socket while the supervisor runs.
 		for {
 			select {
 			case <-stop:
@@ -75,6 +76,7 @@ func (plan boot) listen(handle func(net.Conn, byte)) (func(), error) {
 				closeSocket()
 
 				replacement, bindErr := plan.bind(handle)
+				// ast-grep-ignore: fault-handling-002 -- The next check retries the repair of control-socket-removed.
 				if bindErr != nil {
 					slog.Error("restore control socket", "error", bindErr)
 

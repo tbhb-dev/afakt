@@ -30,18 +30,11 @@ x-afakt-rules:
         shows: No changed `BUILD.bazel` file declares a Go target beside a Python one.
   bazel-003:
     level: must
-    rule: Declare each test target for one package's tests, and don't add a catch-all test target or test suite that gathers unrelated tests.
+    rule: Declare each test target for one package's tests, and don't add a catch-all test target or test suite that gathers unrelated tests. The only exception is a suite that brings the tests of other Bazel modules into `//...`.
     reason: A narrow target keeps affected-test selection precise.
     verification:
       - method: inspection
-        shows: The test files of each new test target belong to the package of its `BUILD.bazel` file, and a changed `test_suite` has only tests from there.
-  bazel-004:
-    level: must
-    rule: Don't create a package named `core` or `shell`.
-    reason: These names describe no subject, so unrelated code collects in them.
-    verification:
-      - method: inspection
-        shows: The folder of each new `BUILD.bazel` file has neither of the two names.
+        shows: The test files of each new test target belong to the package of its `BUILD.bazel` file, and a changed `test_suite` has tests from that package alone or, like `//:rules_tests`, from other modules alone.
   bazel-005:
     level: must
     rule: Let each test finish inside the Bazel timeout class it declares, from short (60 seconds) up to eternal (900 seconds).
@@ -50,35 +43,23 @@ x-afakt-rules:
       - method: test
         program: bazel test
         shows: Bazel stops and fails a test that takes longer than `--test_timeout` in `.bazelrc` allows for its class.
-  bazel-006:
-    level: must
-    rule: Keep the number of test files that depend on each source module at or below the recorded test-reach budget, and lower the budget when a count falls.
-    reason: A module that fewer tests depend on triggers fewer reruns when it changes.
-    verification:
-      - method: inspection
-        shows: For each source module in the change, `bazel query` finds no more dependent test files than the budget on record, and a lower count has replaced the old budget.
   bazel-007:
     level: must
-    rule: Keep function complexity at or below 15 in every language, the ceiling that the Go standard and the Python checks set.
+    rule: Keep function complexity at or below 15 in every language, or at the lower limit that the standard of the language sets.
     reason: Shallow functions are quick to test and to review.
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`gocognit` and `cyclop`, with limits of 15 or lower, accept every Go function in the root module."
+        shows: "`gocognit`, with a limit of 15, and `cyclop`, with a limit of 10, accept every Go function in the root module."
       - method: test
         program: //:hooks_test
         shows: The `C901` check of Ruff, with its limit of 15, accepts every function in the changed Python files, `rules/` included.
       - method: inspection
-        shows: With a limit of 15, `noExcessiveCognitiveComplexity` of Biome accepts the changed TypeScript and JavaScript, and `gocognit` accepts the changed Go code in `rules/go`.
+        shows: Each project with TypeScript or JavaScript has an `eslint_test`, which always checks cognitive complexity with a limit of 15, or turns on `noExcessiveCognitiveComplexity` in its `biome.json` with that limit.
+      - method: inspection
+        shows: In `rules/go`, where `//:golangci_lint_test` doesn't look, `gocognit` with a limit of 15 accepts the changed code.
       - method: inspection
         shows: A changed function in shell or Starlark has at most 14 conditions and loops.
-  bazel-008:
-    level: must
-    rule: Don't raise a ceiling or budget in a `BUILD.bazel` file (test-reach, complexity, size) to make a check pass. Cut the dependent tests or the size instead, or record a design reason in the same pull request.
-    reason: A ceiling that moves down alone stops quality from eroding.
-    verification:
-      - method: inspection
-        shows: Each number for test reach, complexity, or size in a changed `BUILD.bazel` file is the old one or lower, or the pull request explains the design behind the higher one.
   bazel-009:
     level: must
     rule: Set a timeout of at most 90 minutes on each CI job.
@@ -103,6 +84,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each workflow step with `bazel test` stops the command by itself, with `timeout`, `hang-watchdog.ps1`, or its own `timeout-minutes`, in less time than the job has.
+x-afakt-retired-rules:
+  - bazel-004
+  - bazel-006
+  - bazel-008
 x-afakt-relations:
   see-also:
     - standards.yaml

@@ -42,6 +42,8 @@ const (
 	callLimit = 30 * time.Second
 	// notMember is what the service answers to an account without the right.
 	notMember = 0x8037011b
+	// fromWin32 is the upper half of an HRESULT that has a Win32 error in its lower half.
+	fromWin32 = 0x8007
 )
 
 // ErrUnavailable reports what a host lacks to run a VM.
@@ -84,7 +86,12 @@ func failure(result uintptr) error {
 		return fmt.Errorf("%w: add this account to Hyper-V Administrators", ErrUnavailable)
 	}
 
-	return fmt.Errorf("error 0x%08x: %w", code, windows.Errno(code))
+	cause := windows.Errno(code)
+	if code>>16 == fromWin32 {
+		cause &= math.MaxUint16
+	}
+
+	return fmt.Errorf("error 0x%08x: %w", code, cause)
 }
 
 // take copies a text that the service allocated, and frees it.

@@ -21,16 +21,13 @@ import (
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
 	// Create runs command as the main process. An empty one never ends.
-	Create(ctx context.Context, opts workload.LocalOptions, command []string) (string, error)
-	// Run is Create, then waits for the main process. remove deletes the
-	// workload afterwards.
-	Run(
-		ctx context.Context,
-		opts workload.LocalOptions,
-		command []string,
-		remove bool,
-		stdout, stderr io.Writer,
-	) (int, error)
+	// Repository copy messages go to stderr.
+	Create(
+		ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
+	) (string, error)
+	// Run is Create, then waits for the main process. A nil stdin gives it an empty input.
+	Run(ctx context.Context, opts workload.LocalRun, stdin io.Reader,
+		stdout, stderr io.Writer) (int, error)
 	Exec(
 		ctx context.Context,
 		workloadID string,
@@ -85,15 +82,26 @@ type Server interface {
 	Watch(ctx context.Context) (context.Context, context.CancelFunc)
 }
 
+// Prompter asks a person at the terminal. From the first question until the end of the
+// program, the terminal shows no input, and Ctrl+C after a question ends the command's
+// context.
+type Prompter interface {
+	// Secret returns hidden input. The caller has to clear it. After Ctrl+C or Ctrl+D, the
+	// error is a [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it
+	// has the code secret-too-large.
+	Secret(ctx context.Context, prompt string) ([]byte, error)
+}
+
 // Factory holds dependencies for one invocation.
 type Factory struct {
 	service.Streams
 
 	Version        string
 	StartServer    service.Handler
-	WorkerRun      service.Runner
+	StartWorker    service.Handler
 	LocalWorkloads LocalWorkloads
 	Server         Server
+	Prompter       Prompter // It's nil if the command may ask no questions.
 }
 
 var errLocal = errors.New("--local is required; server workloads are not available yet")

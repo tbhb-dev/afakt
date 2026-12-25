@@ -1,7 +1,7 @@
 ---
 type: Rules
 title: Security
-description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, and security debt.
+description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, security debt, and the traffic of agent harnesses.
 x-afakt-id: 01mamffka3e1fsscw6p5vb2gkc
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to all source, configuration, build, test, and documentation files in this repository, whatever the language. Language standards add rules for their own tools and don't replace these. Rule IDs use the prefix `security`.
@@ -35,7 +35,7 @@ x-afakt-rules:
         shows: A type for credentials prints a fixed mask, and no log line or error quotes text that might contain one, such as the body of a request or the value of a panic.
   security-004:
     level: must
-    rule: Scan every text file in each commit with gitleaks, using the repository's `.gitleaks.toml`, and fail the change on a finding.
+    rule: Scan every text file outside `vendor/` in each commit with gitleaks, using the repository's `.gitleaks.toml`, and fail the change on a finding.
     reason: One text path catches a secret before it enters history.
     verification:
       - method: test
@@ -43,7 +43,7 @@ x-afakt-rules:
         shows: With `.gitleaks.toml`, `gitleaks` has read the text that each new commit adds outside `vendor/`, and has no finding.
       - method: test
         program: //:gitleaks_test
-        shows: "`gitleaks` doesn't find anything in the text files at the head of the branch either."
+        shows: "`gitleaks` doesn't find anything in the text files outside `vendor/` at the head of the branch either."
   security-005:
     level: must
     rule: Add a gitleaks allowlist entry only with a description and the narrowest path, rule, and regular expression that cover the case.
@@ -60,11 +60,11 @@ x-afakt-rules:
         shows: Every flag, variable, file, request, or message goes through a parser that caps its length and enforces its type and limits, before any other code uses the value.
   security-007:
     level: must
-    rule: Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one.
+    rule: Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one. Only a health check may answer anyone.
     reason: A request from an unknown party must not change state.
     verification:
       - method: inspection
-        shows: The handler looks for a valid signature, key, certificate, or user ID first, and without one it returns an error and leaves the state alone.
+        shows: Before the handler acts on a request, it refuses one without a valid signature, key, certificate, or user ID, and a route without this check only reports health, as `GET /healthz` does with its status and process ID.
   security-008:
     level: must
     rule: Give every outbound network call an explicit timeout or deadline.
@@ -81,11 +81,15 @@ x-afakt-rules:
         shows: The code that tries again stops after a fixed number of tries or at a set time, and its pause grows from one try to the next.
   security-010:
     level: must
-    rule: Create a file that stores a credential, a key, or private state with a mode that denies group and other access (`0600`, or `0700` for a directory).
+    rule: Create a file that stores a credential, a key, or private state with a mode that denies group and other access (`0600`, or `0700` for a directory). On Windows, create it under an access list that allows only its owner, `SYSTEM`, and administrators.
     reason: Other users on the host can't read the file.
     verification:
       - method: inspection
-        shows: The call that makes the file or folder already gives it `0600` or `0700`, without a moment in which a looser mode applies.
+        shows: On macOS and Linux, the call that makes the file or folder already gives it `0600` or `0700`, without a moment in which a looser mode applies.
+      - method: inspection
+        shows: On Windows, the access list in effect on each new file lets in only its owner, `SYSTEM`, and administrators, whether the file inherits that list or gets its own.
+      - method: inspection
+        shows: On Windows, a new folder has that access list too, apart from the moment after its creation that the entry in `x-afakt-exceptions` describes.
   security-011:
     level: must
     rule: Scan dependencies and workflows for known vulnerabilities under the [known vulnerabilities standard](vulnerabilities.yaml).
@@ -100,6 +104,18 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Before the change merges, each departure from a rule here that it adds or keeps is an entry in `x-afakt-exceptions`, with the rule, how far it goes, and a reason or an issue.
+  security-013:
+    level: must
+    rule: Leave a harness and its traffic unaltered. Outside the workload, put the credential in place of the placeholder, and change nothing else in a request to a model provider or in its answer. Set nothing that changes how a harness talks to its provider, such as compression, retries, timeouts, or telemetry.
+    reason: People use harnesses with their own subscriptions, so a provider has to see the program that its maker built. If a check in afakt clashes with what a harness does, the check goes.
+    verification:
+      - method: test
+        program: //internal/bootstrap/server:server_test
+        shows: Between a recorded request of Claude Code and what the provider gets, only the token and the lines for HTTP's own connection differ, while an answer keeps every header, value, status, and byte of its body, and the gateway doesn't add any.
+      - method: inspection
+        shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
+x-afakt-exceptions:
+  - "`security-010`: `FS.MakePrivate` and `FS.OwnedDir` in the files driver for Windows make a new folder first and set its access list right after. For that moment, the list of the folder above it applies, so another account that it lets in could open the new folder. afakt hasn't put anything there yet. Go's `os` package can't set a list, so a fix has to call Windows directly."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/security.md

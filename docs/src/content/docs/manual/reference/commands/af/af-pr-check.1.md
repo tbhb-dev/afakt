@@ -76,7 +76,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.
 
 `linters and formatting`
-: `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
+: `//:fault_handling_test`, `//:go_arch_lint_test`, and `//:format_test`. On Windows, it leaves out `//:fault_handling_test`, which can't run there. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
 
 `knowledge base`
 : `//docs:kb_check_test` and `//docs:records_test`, if the branch changes a page or its rules in `docs/cue/`. The first runs [`af kb check`](af-kb-check.1.md) on every page and record. The second reads every `.mdx` page with the parser of the site, and names the file and line of invalid syntax, such as an expression without its closing brace. It also reports the inline exceptions in guides that lack their reason or rule ID, and checks the records and their links.

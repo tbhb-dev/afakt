@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mapypaghft9vth8ka8rv4z2f
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: agents have finished the software that a person asked for
+  system: server
+  shall: call it running only after an independent review approved the change, its release succeeded, and the released version passed a health check
+x-afakt-reason: A person who has to check that alone does the part of the work that the factory should do.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/say-it-and-get-it-built.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  each-part-missing:
+    method: test
+    level: part
+    shows: In four tries, the change has only a review by its author, the release fails, the health check fails, or nobody ran one. The server never calls the software running, and says what's missing.
+  another-version:
+    method: test
+    level: part
+    shows: The health check passes while an older version still runs, and the server doesn't call the new one running.
+  all-there:
+    method: test
+    level: part
+    shows: Somebody else approves the change, its release succeeds, and the health check of this version passes. The server calls the software running, and shows all three.
