@@ -17,7 +17,11 @@ var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := afaktup.Main(ctx, version, os.Args[1:], os.Stdout, os.Stderr)
+
+	var options afaktup.Options
+
+	options.Version = version
+	code := afaktup.Main(ctx, options, os.Args[1:], os.Stdout, os.Stderr)
 
 	stop()
 	os.Exit(code)

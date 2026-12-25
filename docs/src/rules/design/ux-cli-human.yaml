@@ -230,3 +230,6 @@ x-afakt-rules:
         shows: "`CheckTree` accepts the names in `afaktup` as well."
       - method: inspection
         shows: No flag, help text, manual page, or message says `gateway` for the LLM gateway without `LLM` or `llm` before it, and neither does the name of a command in a program without `CheckTree` or a word that a change adds to its lists.
+x-afakt-relations:
+  see-also:
+    - ../engineering/standards.yaml

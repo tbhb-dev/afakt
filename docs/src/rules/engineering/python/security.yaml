@@ -82,3 +82,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A workflow in `.github/workflows/` runs `pip-audit` for each `uv.lock` every day or more often, and downloads the advisories in that run.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - ../security.yaml
+    - ../go/security.yaml

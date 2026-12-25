@@ -124,3 +124,6 @@ x-afakt-rules:
         shows: The `hint` of each JSON error is a command to run next, and it's empty only when no command helps.
 x-afakt-exceptions:
   - "`ux-cli-agent-007` takes precedence for the parts of a ported command covered by an existing protocol fixture. A port keeps those bytes and status codes so current callers can continue to use the command."
+x-afakt-relations:
+  see-also:
+    - ../engineering/standards.yaml

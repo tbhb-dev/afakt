@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
 import { preview } from "vite"
@@ -17,8 +17,11 @@ const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, ho
 const browser = await chromium.launch()
 try {
   const topicsOf = area => readdirSync(`src/rules/${area}`, { recursive: true }).filter(file => file.endsWith(".yaml"))
-    .map(file => ({ file, rules: parse(readFileSync(join("src/rules", area, file), "utf8"))["x-afakt-rules"] }))
+    .map(file => ({ file, data: parse(readFileSync(join("src/rules", area, file), "utf8")) }))
+    .map(({ file, data }) => ({ file, title: data.title, rules: data["x-afakt-rules"] }))
   const idsOf = topics => topics.flatMap(({ rules }) => Object.keys(rules)).sort()
+  // Each section of a list is a topic, and nothing else has a section.
+  const titles = topics => topics.map(({ title }) => title).sort()
   const files = topicsOf("engineering")
   const total = idsOf(files).length
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
@@ -33,6 +36,7 @@ try {
   const rows = page.locator("[data-rule]:visible")
   const ids = () => rows.evaluateAll(nodes => nodes.map(node => node.dataset.rule))
   const shell = (...numbers) => numbers.map(n => `shell-${String(n).padStart(3, "0")}`)
+  const headings = async () => (await page.locator("[data-rule-catalog] h2").allTextContents()).sort()
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
   const accessible = async () => {
     await page.evaluate(axe.source)
@@ -41,12 +45,9 @@ try {
   }
 
   await page.goto(list)
-  const links = page.locator("section", { has: page.getByRole("heading", { name: "Topics with a page of their own" }) }).getByRole("link")
-  const remaining = await links.count()
   const note = (await page.locator(".page-attributes dd").last().textContent()).trim()
-  assert.ok(note.startsWith(`${total} rules in ${files.length} topics`), note)
-  assert.equal(Number(note.match(/, and (\d+) topics? with a page of (?:its|their) own$/)?.[1] ?? 0), remaining)
-  if (remaining) assert.ok((await links.last().boundingBox()).y < (await search.boundingBox()).y)
+  assert.equal(note, `${total} rules in ${files.length} topics`)
+  assert.deepEqual(await headings(), titles(files))
   assert.equal(await search.getByRole("status").textContent(), `${total} rules in this list`)
   assert.deepEqual((await ids()).sort(), idsOf(files))
   assert.ok(await fits())
@@ -113,13 +114,41 @@ try {
   await page.goto(`${list}go/#go-013`)
   assert.ok(await page.getByRole("heading", { name: "go-013", exact: true }).isVisible())
 
+  // If one topic names another in `see-also`, the page and the copy of each link the other once, by title.
+  const records = new Map(readdirSync("src/rules", { recursive: true }).filter(file => file.endsWith(".yaml"))
+    .map(file => [file, parse(readFileSync(join("src/rules", file), "utf8"))]))
+  const seeAlso = new Map([...records.keys()].map(file => [file, new Set()]))
+  const addressOf = file => `/knowledge/${file.replace("/", "/rules/").replace(/\.yaml$/, "/")}`
+  for (const [file, { "x-afakt-relations": relations }] of records) {
+    for (const link of relations?.["see-also"] ?? []) {
+      const other = join(dirname(file), link)
+      if (!records.has(other)) continue
+      seeAlso.get(file).add(other)
+      seeAlso.get(other).add(file)
+    }
+  }
+  assert.ok([...seeAlso.values()].some(others => others.size))
+  const plain = await browser.newPage({ javaScriptEnabled: false })
+  for (const [file, others] of seeAlso) {
+    const want = [...others].map(other => [records.get(other).title, addressOf(other)]).sort(([a], [b]) => a.localeCompare(b))
+    const isTopic = ([, href]) => /^\/knowledge\/\w+\/rules\//.test(href)
+    await plain.goto(new URL(addressOf(file), server.resolvedUrls.local[0]).href)
+    const items = await plain.locator("section", { has: plain.locator("h2#related") }).getByRole("listitem")
+      .evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.querySelector("a").getAttribute("href")]))
+    assert.deepEqual(items.filter(isTopic), want.map(([title, href]) => [`See also ${title}`, href]), `${file}: page`)
+    assert.equal(await plain.locator('starlight-toc a[href="#related"]').count(), items.length ? 1 : 0, `${file}: table of contents`)
+    const text = readFileSync(`dist${addressOf(file)}index.md`, "utf8").split("\n## Related\n")[1] ?? ""
+    const copied = [...text.matchAll(/^- (.+) \[(.+)\]\((.+)\)$/gm)].map(([, words, title, href]) => [`${words} ${title}`, href])
+    assert.deepEqual(copied.filter(isTopic), want.map(([title, href]) => [`See also ${title}`, `${href}index.md`]), `${file}: copy`)
+  }
+
   // Design has a list of its own, with only its rules.
   const design = new URL("knowledge/design/rules/", server.resolvedUrls.local[0]).href
   const designTopics = topicsOf("design")
   await page.goto(design)
   await search.waitFor()
   assert.deepEqual((await ids()).sort(), idsOf(designTopics))
-  assert.equal(await page.getByRole("heading", { name: "Topics with a page of their own" }).count(), 0)
+  assert.deepEqual(await headings(), titles(designTopics))
   assert.ok(await fits())
   await accessible()
   // The keyboard alone filters the list and opens a rule.
@@ -143,7 +172,8 @@ try {
   const source = `/${route}`
   const copy = (path, list = route) => readFileSync(`dist/${list}${path}index.md`, "utf8")
   assert.ok(copy("").includes(`---\n\n${note}\n\n`))
-  if (remaining) assert.ok(copy("").indexOf("\n## Topics with a page of their own\n") < copy("").indexOf("\n## [Shell]"))
+  const copied = text => [...text.matchAll(/^## (?:\[(.+)\]\(.+\)|(.+))$/gm)].map(match => match[1] ?? match[2]).sort()
+  assert.deepEqual(copied(copy("")), titles(files))
   assert.ok(copy("").includes(`- [shell-005](${source}shell/index.md#shell-005) (must) Remove scratch files on exit.`))
   assert.ok(copy("").includes(`- [shell-009](${source}shell/index.md#shell-009) (must) Explain each \`shellcheck disable\` comment.`))
   assert.match(copy("shell/"), /^## shell-005$/m)
@@ -157,6 +187,7 @@ try {
   // The other half of the old shell-005, which temporary-files-001 has now.
   assert.ok(!copy("shell/").includes("mktemp_test"))
   const designCopy = copy("", "knowledge/design/rules/")
+  assert.deepEqual(copied(designCopy), titles(designTopics))
   assert.deepEqual([...designCopy.matchAll(/^- \[([\w-]+)\]\(\/knowledge\/design\/rules\//gm)].map(match => match[1]).sort(), idsOf(designTopics))
   assert.doesNotMatch(copy(""), /^- \[ux-cli-/m)
   assert.match(copy("ux-cli-agent/", "knowledge/design/rules/"), /^## ux-cli-agent-015$/m)

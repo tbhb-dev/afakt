@@ -13,6 +13,7 @@ go_library(
         "commands.go",
         "guest.go",
         "port.go",
+        "save.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/supervisor",
     visibility = ["//:__subpackages__"],
