@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -49,11 +50,9 @@ const (
 var (
 	// errEnded comes before the reason in a supervisor's log, if the workload ended
 	// without being asked to.
-	errEnded     = errors.New("the workload ended")
-	errContainer = errors.New("container did not start")
-	errNoGuest   = errors.New("the guest didn't connect")
-	errVMEnded   = errors.New("the VM ended by itself")
-	errVMFailed  = errors.New("the VM failed")
+	errEnded    = errors.New("the workload ended")
+	errVMEnded  = errors.New("the VM ended by itself")
+	errVMFailed = errors.New("the VM failed")
 )
 
 // Provider keeps one private control socket per workload generation.
@@ -222,9 +221,9 @@ func liveSupervisor(dir string) (bool, error) {
 	defer func() { _ = lock.Unlock() }()
 
 	// The owner lock proves no running guest still uses this base.
-	err = os.RemoveAll(filepath.Join(dir, bootDir))
+	err = discardBoot(dir)
 	if err != nil {
-		return false, errors.Join(err)
+		return false, err
 	}
 
 	// A managed disk may be the only copy. So may one with an unreadable record.
@@ -602,14 +601,12 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 }
 
 // unasked is the error of an end that nobody asked for. A VM that ended by itself
-// takes its guest's connection along, so it explains any other reason but the
-// guest's own and its silence.
+// takes its guest's connection along, so it explains any other reason.
 func unasked(why error, exit workload.VMExit) error {
-	switch {
-	case errors.Is(why, errContainer) || errors.Is(why, errNoGuest):
-	case exit.Reason == workload.VMFailed:
+	switch exit.Reason { //nolint:exhaustive // Any other end was asked for.
+	case workload.VMFailed:
 		why = errVMFailed
-	case exit.Reason == workload.VMStopped:
+	case workload.VMStopped:
 		why = errVMEnded
 	}
 
@@ -640,14 +637,28 @@ func endReason(log *os.File) error {
 }
 
 // explain replaces the error of a broken connection to a local workload with the
-// reason, if the workload has ended or does so in a moment.
+// reason, if the workload has ended or does so in a moment. If it goes on without
+// an answer, only its deletion helps. An answer from its guest stays as it is.
 func (handle *guest) explain(ctx context.Context, err error) error {
+	answer, answered := errors.AsType[*control.Error](err)
 	if handle.owner.Generation != 0 || ctx.Err() != nil ||
-		!handle.exited(answerLimit) || handle.failure == nil {
+		answered && answer.Code != guestv1.ErrorCodeUnavailable {
 		return errors.Join(err)
 	}
 
-	return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+	ended := handle.exited(answerLimit)
+
+	switch {
+	case ended && handle.failure != nil:
+		return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+	case !ended && errors.Is(err, control.ErrNoReply):
+		record, _ := readBoot(handle.dir)
+
+		return fmt.Errorf("%w: run 'afakt workload delete --local %s' to delete it and its data",
+			err, record.Spec.Labels[idLabel])
+	}
+
+	return errors.Join(err)
 }
 
 func (handle *guest) adoptKey(dir string, plan boot) error {
@@ -677,9 +688,9 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := discardBoot(dir)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	err = handle.stageBoot(ctx, dir, plan, p.imageSource())

@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 2}
 
 # Good and bad telemetry
 
-These examples go with the [observability standard](../../../../../../rules/engineering/observability.yaml) and [How afakt records telemetry](instrumentation.md). `faults.Call` and `faults.Retry` record a span and a duration if their options have a `Telemetry`. The image downloads of local workloads have one. Nobody has built the other shared wrappers. Once they all work, each pair becomes a test case for its check.
+These examples go with the [observability standard](../../../../../../rules/engineering/observability.yaml) and [How afakt records telemetry](instrumentation.md). `faults.Call` and `faults.Retry` record a span and a duration if their options have a `Telemetry`. The image downloads of local workloads have one. No collector gets their durations yet, only the spans. Nobody has built the other shared wrappers. Once they all work, each pair becomes a test case for its check.
 
 ## An error that goes up
 

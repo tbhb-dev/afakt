@@ -61,7 +61,7 @@ The address of the collector comes from the person who runs the command. If `OTE
 
 - **For each call,** the operation, the subject, the number of tries, the outcome, and the name of the fault, as in the table of attributes. The start and the end are there too.
 - **For each group of spans,** the name `afakt`, its version, and the Go package that recorded them.
-- **What the person adds** with OpenTelemetry's own variables, such as `OTEL_RESOURCE_ATTRIBUTES`.
+- **What the person adds** with OpenTelemetry's own variables, such as `OTEL_RESOURCE_ATTRIBUTES`. The headers in `OTEL_EXPORTER_OTLP_HEADERS` often hold a token, and they go out unencrypted too if the address starts with `http`.
 
 The subject is the host name of the registry, also for a private one. The name of the image, the workload's ID, its command, and the text of an error stay on the computer.
 
