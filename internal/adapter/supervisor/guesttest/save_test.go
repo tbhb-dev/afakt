@@ -177,7 +177,7 @@ func watch(t *testing.T, healthy, closes bool, last time.Duration, pauses ...int
 // A check comes after 5 seconds, and waits for 2. So a pause of 8 seconds or more
 // gives one line, and a second one within 7 seconds and a quarter of the pause. A
 // pause of less than 2 seconds gives none. After a day, the guest answers all checks
-// at once. The host drops late answers, but more than 200 would end the session.
+// at once and keeps its session, with fewer checks queued by the backoff.
 func TestWatch(t *testing.T) {
 	t.Parallel()
 
