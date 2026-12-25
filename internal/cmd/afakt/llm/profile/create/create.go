@@ -250,8 +250,11 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 	//nolint:exhaustive // The others have no advice of their own.
 	switch llmprofile.Reason(code) {
 	case llmprofile.ReasonSecretStoreLocked:
-		// The server also says this when nobody answered macOS in time.
-		advice = "Unlock your keychain, or choose Always Allow when macOS asks again. The " +
+		advice = "Its secret is saved, but your keychain is locked. Log in at the Mac, or run " +
+			"security unlock-keychain. The profile then works by itself"
+	case llmprofile.ReasonSecretStoreUnanswered:
+		advice = "Its secret is saved, but the keychain didn't answer in time. If the Mac shows " +
+			"a window about afakt, choose Always Allow there, or when it asks again. The " +
 			"profile then works by itself"
 	case llmprofile.ReasonSecretStoreDenied:
 		advice = "macOS refused access to its secret. Restart the server, use the profile again, " +
