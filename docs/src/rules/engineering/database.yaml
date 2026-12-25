@@ -29,11 +29,11 @@ x-afakt-rules:
         shows: Each `CREATE TABLE` declares one column as `PRIMARY KEY`, and its name is `id`.
   database-004:
     level: must
-    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`.
+    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`, with a word for the row's role in front if the table alone leaves the row unclear, as in `cache_worker_id`.
     reason: A reader can tell the referenced table from the column name.
     verification:
       - method: inspection
-        shows: A column with a `REFERENCES` clause has the table from that clause in its name, in the singular, with `_id` after it.
+        shows: A column with a `REFERENCES` clause has the table from that clause in its name, in the singular, with `_id` after it and at most a word for the row's role in front.
   database-005:
     level: must
     rule: End the name of a `timestamptz` column with `_at` or, for an instant that ends a period, `_until` (as in `blocked_until`). Reserve both suffixes for `timestamptz`.
@@ -50,11 +50,11 @@ x-afakt-rules:
         shows: Every column of the type `boolean` begins with `is_` or `has_`.
   database-007:
     level: must
-    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with the suffix `key` for unique, `fkey`, `check`, `excl`, or `idx`.
-    reason: Postgres picks these names by default. A constraint error then states the table and columns it guards. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
+    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with the suffix `key` for unique, `fkey`, `check`, `excl`, or `idx`. For a second object on the same columns, or a check or partial index that depends on more than one column, a word for its purpose can follow or replace the columns, as in `outbox_messages_event_document_size_check`.
+    reason: A constraint error then states the table and what the constraint guards. For most of them, Postgres picks the same name by default. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
     verification:
       - method: inspection
-        shows: Each name after `CONSTRAINT` or `CREATE INDEX` is the table, then in full each column that the key, the check, or the index lists, then the suffix for its kind, and the name of a primary key has no column in it.
+        shows: Each name after `CONSTRAINT` or `CREATE INDEX` is the table, then in full each column that the key, the check, or the index lists, then the suffix for its kind, a word for the purpose follows or replaces the columns only in the two cases that the rule allows, and the name of a primary key has no column in it.
   database-008:
     level: should
     rule: Write each constraint and index name in the migration instead of leaving Postgres to choose it.
@@ -86,10 +86,10 @@ x-afakt-rules:
   database-012:
     level: must
     rule: Make each `id` primary key a `uuid` with the default `uuidv7()`, or a version 7 value from the app's UUID generator. Only a table whose `id` is the subject of a bearer token uses a random version 4 value from `gen_random_uuid()`, and its design says so.
-    reason: Postgres 19 generates version 7 natively. Version 7 values sort by creation time, so new rows go to the end of the key's index. A version 7 `id` shows its creation time to a client. A predictable `id` helps an attacker guess or forge a bearer credential. Associated data for sealed data and certificate subjects need only a unique `id`, which version 7 provides. [UUID functions](https://www.postgresql.org/docs/19/functions-uuid.html)
+    reason: Since version 18, Postgres generates version 7 natively. Version 7 values sort by creation time, so new rows go to the end of the key's index. A version 7 `id` shows its creation time to a client. A predictable `id` helps an attacker guess or forge a bearer credential. Associated data for sealed data and certificate subjects need only a unique `id`, which version 7 provides. [UUID functions](https://www.postgresql.org/docs/18/functions-uuid.html)
     verification:
       - method: inspection
-        shows: Each `id` is a `uuid` that has `DEFAULT uuidv7()` or gets its value from `typeid.New` in the Go code, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token, and for the fixed `smallint` in the one row of `schema_info`.
+        shows: Each `id` is a `uuid` that has `DEFAULT uuidv7()` or gets its value from `typeid.New` in the Go code, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token.
   database-013:
     level: must
     rule: Store each instant as `timestamptz`, without a precision modifier, and never as `timestamp`, `date`, or text.
@@ -195,13 +195,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The code deletes a row that nobody needs, no state or column marks one as deleted, and an end state that a row stays in has its own column, such as `revoked_at`.
-  database-028:
-    level: must
-    rule: Never edit, rename, or delete a migration file after it reaches the main branch. Fix it with a new migration.
-    reason: Each database records the versions it has applied. A changed file leaves databases with different schemas at the same version.
-    verification:
-      - method: inspection
-        shows: Compared with the main branch, the diff doesn't change, move, or delete a file that's already in a `migrations` folder.
   database-029:
     level: must
     rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
@@ -216,27 +209,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: One short sentence can say what the whole file does, such as that it creates a table with its constraints and indexes.
-  database-031:
-    level: must
-    rule: Put a `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` statement on an existing table alone in its own migration file.
-    reason: golang-migrate runs a file's statements in one transaction, and Postgres refuses a concurrent index build inside a transaction. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) · [golang-migrate](https://github.com/golang-migrate/migrate/blob/3d5d577b61933c0b7a28cad41058d42dc0c87abb/database/postgres/README.md)
-    verification:
-      - method: inspection
-        shows: If a file contains `CONCURRENTLY`, that statement is the only one in it.
-  database-032:
-    level: must
-    rule: Add an index to a table that already holds rows with `CREATE INDEX CONCURRENTLY`.
-    reason: A plain index build blocks writes to the table until it ends. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
-    verification:
-      - method: inspection
-        shows: Each `CREATE INDEX` on a table from an earlier migration has `CONCURRENTLY`, unless that table can't have rows yet in any database.
-  database-033:
-    level: must
-    rule: Add a foreign key or `check` constraint to an existing table as `NOT VALID`, then run `VALIDATE CONSTRAINT` in a later migration.
-    reason: "`VALIDATE CONSTRAINT` takes a lock that lets reads and writes go on. A plain add blocks writes during its scan. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)"
-    verification:
-      - method: inspection
-        shows: Where `ALTER TABLE` adds a `check` constraint or a foreign key, `NOT VALID` stands at its end, and a file with a higher number has the `VALIDATE CONSTRAINT` for it.
   database-034:
     level: must
     rule: Keep the owner role's `lock_timeout` of 10 seconds or less in every migration.
@@ -244,20 +216,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: No migration contains `lock_timeout`, and provisioning gives the owner role a limit above zero and of at most 10 seconds.
-  database-035:
-    level: must
-    rule: "Change a column or table that the running release reads in two releases: add the new form in the first, and remove the old form only after no running release uses it."
-    reason: The deploy agent can roll the service back without a schema change.
-    verification:
-      - method: inspection
-        shows: A change that adds the new form leaves the old column or table in place, and a change that removes the old one says which earlier release stopped reading it.
-  database-036:
-    level: must
-    rule: Change a column's type, or rename or drop a column or table that the running release reads, only through the two releases in `database-035`.
-    reason: Each of these breaks the release that reads the old form, and a type change rewrites the table under an exclusive lock. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)
-    verification:
-      - method: inspection
-        shows: For each `RENAME`, `DROP COLUMN`, `DROP TABLE`, or new `TYPE` in a migration, the code of the release that runs now doesn't read that column or table any more.
   database-037:
     level: must
     rule: Put an `UPDATE` or `DELETE` of existing rows in its own migration file, apart from schema changes.
@@ -282,11 +240,11 @@ x-afakt-rules:
         shows: The image in the CI step `Run store contracts on Postgres 18` has the major version from production, and `emptySchema` in the test creates its role without `SUPERUSER`.
   database-040:
     level: must
-    rule: Run migrations as the database's owner role over a direct Postgres connection that bypasses PgBouncer and any other connection pool.
-    reason: Migration tools such as golang-migrate hold a session advisory lock, which transaction pooling breaks.
+    rule: Run migrations as the database's owner role.
+    reason: The app role can't change the schema, and a new table gets its grants from the default privileges of the owner role.
     verification:
       - method: inspection
-        shows: The connection that applies the migrations logs in as the owner role, at an address where Postgres itself answers and not a pool.
+        shows: The connection that applies the migrations logs in as the owner role.
   database-041:
     level: must
     rule: Connect a service at run time as its app role, and never as the owner role or a superuser.
@@ -426,7 +384,7 @@ x-afakt-rules:
   database-060:
     level: must
     rule: Hold the server's lock on its database as a session advisory lock, over a direct connection that bypasses any connection pool.
-    reason: The lock has to start and end with one server's session. This is an exception for session state like the one for migrations in `database-040`, and `database-043` covers only pooled connections.
+    reason: The lock has to start and end with one server's session. `database-043` doesn't forbid it, because that rule covers only pooled connections.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
@@ -434,9 +392,15 @@ x-afakt-rules:
       - method: test
         program: //internal/bootstrap/server:server_test
         shows: With PgBouncer in its database address in the same CI step, a server takes the lock over the direct address and a second server doesn't start, but without `AFAKT_TEST_SERVER_POSTGRES` the test skips and still passes.
+x-afakt-retired-rules:
+  - database-028
+  - database-031
+  - database-032
+  - database-033
+  - database-035
+  - database-036
 x-afakt-exceptions:
   - "`database-020`: `secret_audit_events.secret_id` doesn't declare a foreign key, because an entry can precede its secret's record and remains after that record is gone."
-  - "`database-012`: a singleton `schema_info` table stores one row. It may use `id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)`, because the fixed key keeps it to one row."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/database.md
