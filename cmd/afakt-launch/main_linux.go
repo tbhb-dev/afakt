@@ -13,8 +13,6 @@ import (
 
 // The kernel ties the signal for the death of a parent to one thread of the
 // parent and to one of the child. Without this, main can move to another one.
-//
-//coverage:ignore The tests of the launch package run the program.
 func init() { //nolint:gochecknoinits // Only init runs on the first thread.
 	runtime.LockOSThread()
 }
