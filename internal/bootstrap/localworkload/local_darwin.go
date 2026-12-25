@@ -29,6 +29,7 @@ import (
 	"golang.org/x/term"
 	"oras.land/oras-go/v2/errdef"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
@@ -182,10 +183,14 @@ func checkLink(ctx context.Context, path string) error {
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
-// its main process.
+// its main process. Repository copy messages go to stderr.
 func (w Workloads) Create(
-	ctx context.Context, opts workload.LocalOptions, command []string,
+	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
+	if opts.Repository != "" {
+		return w.createWithRepository(ctx, opts, command, stderr)
+	}
+
 	return create(
 		ctx,
 		opts,
@@ -637,15 +642,32 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	return deletion(workloadID, err)
 }
 
-// deletion adds to the error of a deletion that left files how to finish it. A
-// `run --rm` hasn't shown the ID before.
-func deletion(workloadID string, err error) error {
-	if errors.Is(err, workload.ErrFilesLeft) {
-		return fmt.Errorf("delete workload %q: %w: fix that, and run "+
-			"'afakt workload delete --local %s'", workloadID, err, workloadID)
-	}
+func (w Workloads) createWithRepository(
+	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
+) (string, error) {
+	copying, stop := hangup(ctx)
+	defer stop()
 
-	return errors.Join(err)
+	var (
+		local vmprovider.Provider
+		spec  workload.WorkloadSpec
+	)
+
+	return createRepository(copying, opts.Repository, stderr, repositoryCreate{
+		makeBundle: gitbundle.New,
+		create: func(ctx context.Context, launch func() error) (string, error) {
+			return create(
+				ctx, opts, command,
+				func(p vmprovider.Provider, s workload.WorkloadSpec) error {
+					local, spec, local.Telemetry = p, s, w.Telemetry
+
+					return launch()
+				},
+			)
+		},
+		launch: func(ctx context.Context) (port.Guest, error) { return local.Launch(ctx, spec) },
+		send:   sendRepository,
+	})
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second
