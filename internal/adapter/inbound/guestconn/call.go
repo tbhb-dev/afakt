@@ -59,8 +59,9 @@ type method struct {
 // The time limits of the methods, which are the guest's defaults. The other
 // methods wait for a paused guest.
 const (
-	quick = time.Second
-	save  = 10 * time.Second
+	quick    = time.Second
+	quickest = 5 * time.Second
+	save     = 10 * time.Second
 )
 
 var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
@@ -181,12 +182,23 @@ func (m method) wait(params any) time.Duration {
 		return 0
 	}
 
-	limit := m.limit + answerSlack
-	if shutdown, ok := params.(guestv1.ShutdownParams); ok && shutdown.GraceMs != nil {
-		limit += time.Duration(*shutdown.GraceMs) * time.Millisecond
+	limit := m.limit
+
+	switch params := params.(type) {
+	case guestv1.ShutdownParams:
+		if params.GraceMs != nil {
+			limit += time.Duration(*params.GraceMs) * time.Millisecond
+		}
+	case guestv1.SyncClockParams:
+		if params.UnderscoreMeta != nil && params.UnderscoreMeta.TimeoutMs != nil {
+			if ms := *params.UnderscoreMeta.TimeoutMs; ms > 0 &&
+				ms <= int(quickest/time.Millisecond) {
+				limit = time.Duration(ms) * time.Millisecond
+			}
+		}
 	}
 
-	return limit
+	return limit + answerSlack
 }
 
 // expect makes the place for the answer, before the request leaves.

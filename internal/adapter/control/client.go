@@ -28,14 +28,16 @@ import (
 const requestID = "c_00000000000000000000000000"
 
 var (
-	// ErrNotSent is a call whose ctx had ended before it sent anything.
+	// ErrNotSent is a call whose request never left this side, so the guest did nothing.
 	ErrNotSent = errors.New("the request wasn't sent")
 	// ErrNoReply is a supervisor that closed the connection without an answer.
-	ErrNoReply = errors.New("the workload closed the connection without an answer: " +
-		"it may be from another version of afakt")
+	ErrNoReply = errors.New("the workload closed the connection without an answer")
 	// ErrLost is a stream that ended without an exit status.
 	ErrLost = errors.New("the connection to the guest was lost, " +
 		"and the command may still be running")
+	// ErrStatusLost is an exit status without a code, because the guest lost it.
+	ErrStatusLost = errors.New("the workload lost the command's exit status, " +
+		"and maybe some of its output: its system disk may be full, and the command may still be running")
 
 	errTooLarge = errors.New("the command is too large")
 	errMethod   = errors.New("unknown method")
@@ -72,12 +74,13 @@ func TunnelIDs() *guestv1.ExecTunnel {
 
 // Call sends one request on conn, which has sent the key and CommandOp, and
 // decodes the answer into result, which may be nil. An error in the answer is an
-// *Error. The end of ctx closes conn, and a ctx that has ended sends nothing. Once
-// Call has returned, ctx has no effect on conn anymore.
+// *Error. Every other error except ErrNotSent leaves open whether the guest did
+// what Call asked. The end of ctx closes conn, and a ctx that has ended sends
+// nothing. Once Call has returned, ctx has no effect on conn anymore.
 func Call(ctx context.Context, conn net.Conn, method string, params, result any) error {
 	request, err := encodeRequest(method, params)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 
 	err = ctx.Err()
@@ -340,7 +343,7 @@ func exitCode(payload []byte) (int, error) {
 	}
 
 	if status.Code == nil {
-		return 0, ErrLost
+		return 0, ErrStatusLost
 	}
 
 	return *status.Code, nil

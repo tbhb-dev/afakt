@@ -62,9 +62,9 @@ None.
 
 ## Detection
 
-Look at standard error. If the workload ended by itself, `exec` and `run` print why within about a second, such as `the workload ended: the VM failed`, and so does each later command for the same workload, unless `run --rm` has deleted it.
+Look at standard error. If the workload ended by itself, `exec` and `run` print why within about a second, such as `the workload ended: the VM failed: the guest's kernel may have crashed`, and so does each later command for the same workload, unless `run --rm` has deleted it.
 
-After a `delete`, there's no reason to show. A killed supervisor can't write one either. Then `exec` and `run` print `the connection to the guest was lost, and the command may still be running`. After a `delete`, it isn't running anymore.
+After a `delete`, there's no reason to show. A killed supervisor can't write one either. While a command is starting, `exec` and `run` print `the command may have run in the workload, at least in part, so check what it did before you repeat it: the workload ended, and its log doesn't say why: workload stopped`. Once the command is already running, they print `the connection to the guest was lost, and the command may still be running`. After a `delete`, it isn't running anymore.
 
 No error says whether the command finished. If only the main process ends, the workload stays, and [the status is 137](main-process-ends-first.md).
 

@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -28,6 +30,8 @@ x-afakt-code:
     names: [end, Discard]
   - file: internal/guest/hostconn/exec.go
     names: [openTimeout, serveOutput]
+  - file: internal/bootstrap/localworkload/shell_darwin.go
+    names: [copyInput, killUnreachable]
 ---
 
 # A workload's supervisor stops answering
@@ -62,7 +66,7 @@ The guest waits for its supervisor without a limit. But a command that starts ri
 
 ### What to do
 
-To leave the command, press Ctrl-C once, or twice for `run`. An open `shell` passes Ctrl-C to the workload, so close its terminal window instead. Then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
+To leave the command, press Ctrl-C once, or twice for `run`. An open `shell` passes Ctrl-C to the workload, so press Ctrl-P and then Ctrl-Q instead. `shell` then returns within a second and says that the command may still be running in the workload. A test with a stand-in shows that. Nobody has tried the keys with a paused supervisor of a real workload. Then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
 
 ### Not built yet
 

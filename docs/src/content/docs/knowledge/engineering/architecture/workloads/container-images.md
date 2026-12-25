@@ -177,19 +177,7 @@ If the registry or `sigstore` doesn't answer, the fetch fails with that reason, 
 
 ### Sign-in to a private registry
 
-The worker pulls every image. Neither the supervisor nor the guest ever sees a token for the registry.
-
-1. A GitHub App has the right to read packages, and no other right. Its key is a typed [secret](network-credentials.md#place-of-each-secret) on the server.
-2. When a worker needs an image from this registry, it asks the server.
-3. The server uses the key to get a token. It sends the token to the worker. The token expires after one hour.
-4. After pulling the image, the worker discards the token. It lives in memory only, never in a file, an argument, the environment, or a log.
-
-- **No worker has a lasting credential.** Somebody who takes over a worker can read these images for as long as the token works.
-- **With `--local`, `afakt` pulls the image with the same code.** The token comes from `afakt server` on the same computer (proposed), which a local agent needs for its model anyway.
-- **An image in the cache doesn't need a token.** Its digest is enough. afakt's own private image is the exception, because each pull reads its signature from the registry.
-- **Public images don't need a sign-in,** and the worker doesn't send a token for them.
-
-**Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
+GitHub's registry refused a GitHub App token in a trial. The server can store a [classic GitHub token](../secrets/access.md#tokens-for-private-images) for the private image.
 
 Today, one function in afakt, `PullImage`, downloads `ghcr.io/tbhb-dev/afakt-workload-agents` on a Mac. No command calls it yet. Its input is a token, the folder of the cache, and a tag or a digest:
 
@@ -352,8 +340,6 @@ The guest agent sets these variables for each task:
 
 ## Open questions
 
-- **Does GitHub's registry accept the token of a GitHub App outside GitHub Actions?** Recommendation: test that before anything else here. If GitHub rejects it, the server stores a classic personal access token with the scope `read:packages` as a secret and gives it to the worker for each pull. That token works until somebody revokes it.
-- **What type does the secret with the key of the GitHub App have?** The planned types don't fit. The recommendation is a type and a secret provider of its own, `github-app-key`.
 - **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
 - **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
 - **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others. A program on the host is the simplest, and today's package works that way: it's Go code that never writes a file of the image to the host's file system. A bug in it would still be a bug in a process with the worker's rights, so it needs a sandbox like the proxy's at least.

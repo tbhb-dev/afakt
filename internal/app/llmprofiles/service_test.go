@@ -165,7 +165,7 @@ func badSecrets(store *memoryStore) []struct {
 	want     error
 } {
 	tok := secret.ClaudeCodeOAuthToken
-	wrong := store.addSecret(testProject, "app", secret.GitHubAppKey, secret.Ready)
+	wrong := store.addSecret(testProject, "app", secret.GitHubPackagesToken, secret.Ready)
 	gone := store.addSecret(testProject, "old", tok, secret.Deleted)
 	other := store.addSecret(otherProject, "theirs", tok, secret.Ready)
 

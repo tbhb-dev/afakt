@@ -20,6 +20,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
@@ -473,14 +475,14 @@ func failed(
 	})
 }
 
-func TestFailedContainer(t *testing.T) {
-	t.Parallel()
+type failedCase struct {
+	change func(*testVM)
+	after  time.Duration
+	want   string
+}
 
-	for name, test := range map[string]struct {
-		change func(*testVM)
-		after  time.Duration
-		want   string
-	}{
+func testFailedCases() map[string]failedCase {
+	return map[string]failedCase{
 		"no clock": {
 			func(machine *testVM) { machine.calls.SyncClock = nil }, 0,
 			`the guest's clock isn't set: guest error -32601 "unknown_method": "unknown method"`,
@@ -488,14 +490,24 @@ func TestFailedContainer(t *testing.T) {
 		"canceled clock": {
 			func(machine *testVM) {
 				machine.calls.SyncClock = hang
-
 				time.AfterFunc(4500*time.Millisecond, machine.cancel)
 			}, 4 * time.Second,
 			"the guest's clock isn't set: no answer from the guest: context canceled",
 		},
 		"clock that is late at once": {
 			lateClock, time.Second,
-			`the guest's clock isn't set: context canceled, after guest error -32005 "late": "try 11"`,
+			`the guest's clock isn't set: context canceled, after ` +
+				`guest error -32005 "late": "try 11"`,
+		},
+		"silent clock": {
+			func(machine *testVM) { machine.calls.SyncClock = hang }, 20 * time.Second,
+			"the guest's clock isn't set: the computer may be busy: no answer from the guest: " +
+				"context deadline exceeded",
+		},
+		"always late clock": {
+			alwaysLateClock, 20 * time.Second,
+			`the guest's clock isn't set: the computer may be busy: context deadline exceeded, ` +
+				`after guest error -32005 "late": "try 191"`,
 		},
 		"refused": {
 			func(machine *testVM) {
@@ -506,12 +518,10 @@ func TestFailedContainer(t *testing.T) {
 		},
 		"canceled create": {func(machine *testVM) {
 			machine.calls.ContainerCreate = hang
-
 			time.AfterFunc(time.Second, machine.cancel)
 		}, time.Second, notStarted + "no answer from the guest: context canceled"},
 		"canceled start": {func(machine *testVM) {
 			machine.calls.ContainerStart = hang
-
 			time.AfterFunc(time.Second, machine.cancel)
 		}, time.Second, notStarted + "no answer from the guest: context canceled"},
 		"slow": {func(machine *testVM) {
@@ -525,7 +535,13 @@ func TestFailedContainer(t *testing.T) {
 		"lost session": {func(machine *testVM) {
 			machine.create(func() error { return (<-machine.session).Close() })
 		}, 0, notStarted + "guest connection lost"},
-	} {
+	}
+}
+
+func TestFailedContainer(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range testFailedCases() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			failed(t, func(ctx context.Context, machine *testVM) {
@@ -565,7 +581,7 @@ const (
 	notStarted = "container did not start: "
 )
 
-// lateClock makes the guest say at once that it's late, each time.
+// lateClock makes the guest say at once that it's late, each time, and cancels.
 func lateClock(machine *testVM) {
 	tries := 0
 	machine.calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
@@ -578,6 +594,22 @@ func lateClock(machine *testVM) {
 	}
 
 	time.AfterFunc(1050*time.Millisecond, machine.cancel)
+}
+
+// alwaysLateClock makes the guest report late after 5 ms, so the 20 s boot
+// deadline always lands inside clockDelay rather than on a boundary.
+func alwaysLateClock(machine *testVM) {
+	tries := 0
+	machine.calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
+		time.Sleep(5 * time.Millisecond)
+
+		tries++
+
+		return struct{}{}, &hostconn.CallError{
+			Code: guestv1.ErrorCodeDeadlineExceeded, Reason: "late",
+			Err: fmt.Errorf("try %d", tries), //nolint:err113 // any error
+		}
+	}
 }
 
 // create makes the guest do work when it creates the container.
@@ -667,12 +699,135 @@ func TestSlowGuest(t *testing.T) {
 		<-times
 
 		newest, err := time.Parse(time.RFC3339Nano, <-times)
-		// 0.1 s until the next connection, 2 s for the host, 1 s for the guest, and
+		// 0.1 s until the next connection, 6 s for the host, 5 s for the guest, and
 		// 0.1 s after each of these two.
 		took := newest.Sub(began).Truncate(100 * time.Millisecond)
-		if err != nil || took != 3300*time.Millisecond {
+		if err != nil || took != 11300*time.Millisecond {
 			t.Errorf("the guest's clock after %v: %v", took, err)
 		}
+	})
+}
+
+func startWithClock(
+	t *testing.T, handlerDelay, pauseDelay, createDelay time.Duration,
+) (time.Duration, error) {
+	t.Helper()
+
+	var (
+		took time.Duration
+		err  error
+	)
+
+	synctest.Test(t, func(t *testing.T) {
+		machine, began := newMachine(t), time.Now()
+		machine.calls.SyncClock = func(
+			ctx context.Context, _ guestv1.SyncClockParams,
+		) (guestv1.SyncClockResult, error) {
+			select {
+			case <-time.After(handlerDelay):
+				return guestv1.SyncClockResult{}, nil
+			case <-ctx.Done():
+				return guestv1.SyncClockResult{}, ctx.Err()
+			}
+		}
+
+		if createDelay > 0 {
+			machine.create(func() error {
+				time.Sleep(createDelay)
+
+				return nil
+			})
+			machine.calls.ContainerStart = hang
+		}
+
+		if pauseDelay > 0 {
+			signedIn := machine.config.SignedIn
+			machine.config.SignedIn = func() {
+				signedIn()
+				machine.pause(pauseDelay)
+			}
+		}
+
+		go machine.boot(t.Context())
+
+		guest, startErr := supervisor.Start(t.Context(), machine, machine.config)
+		took, err = time.Since(began), startErr
+
+		if guest != nil {
+			guest.Close()
+		}
+
+		<-machine.gone
+
+		if pauseDelay > 0 {
+			time.Sleep(time.Until(*machine.until.Load()))
+		}
+	})
+
+	return took, err //nolint:wrapcheck // returns Start's error verbatim
+}
+
+func checkSlowClockOutcome(
+	took time.Duration, err error, wantPrefix string,
+	wantAfter time.Duration, fail func(string, ...any),
+) {
+	if wantPrefix == "" {
+		if err != nil {
+			fail("after %v: %v", took, err)
+		}
+
+		return
+	}
+
+	if err == nil || !strings.HasPrefix(err.Error(), wantPrefix) ||
+		took.Truncate(time.Second) != wantAfter {
+		fail("after %v: %v", took, err)
+	}
+}
+
+// TestSlowClock checks that syncClock succeeds within the guest's 5 s limit,
+// shares the 20 s boot budget with container start, and blames a busy computer
+// when every attempt exceeds the guest or host limit.
+func TestSlowClock(t *testing.T) {
+	t.Parallel()
+
+	const busy = "the guest's clock isn't set: the computer may be busy:"
+
+	for _, test := range []struct {
+		name                             string
+		handlerDelay, pauseDelay, create time.Duration
+		wantPrefix                       string
+		wantAfter                        time.Duration
+	}{
+		{"2s handler starts", 2 * time.Second, 0, 0, "", 0},
+		{"5.1s pre-read pause starts", 0, 5100 * time.Millisecond, 0, "", 0},
+		{"shared container budget", 4 * time.Second, 0, 15 * time.Second, notStarted, 20 * time.Second},
+		{"pre-read pause over host wait fails", 0, 21 * time.Second, 0, busy, 20 * time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			took, err := startWithClock(t, test.handlerDelay, test.pauseDelay, test.create)
+			checkSlowClockOutcome(took, err, test.wantPrefix, test.wantAfter, t.Fatalf)
+		})
+	}
+
+	t.Run("generated handler delays", func(t *testing.T) {
+		t.Parallel()
+
+		rapid.Check(t, func(run *rapid.T) {
+			wantPrefix := ""
+			delay := time.Duration(rapid.IntRange(1100, 4900).Draw(run, "ok")) * time.Millisecond
+
+			if !rapid.Bool().Draw(run, "succeeds") {
+				wantPrefix = busy
+				ms := rapid.IntRange(5100, 6500).Draw(run, "slow")
+				delay = time.Duration(ms) * time.Millisecond
+			}
+
+			took, err := startWithClock(t, delay, 0, 0)
+			checkSlowClockOutcome(took, err, wantPrefix, 20*time.Second, run.Fatalf)
+		})
 	})
 }
 
