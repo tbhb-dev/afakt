@@ -42,6 +42,8 @@ Today, anyone who can connect to the API can call it. Until callers have to sign
 
 **The commands' side checks the server too.** Its code is ready, but no command uses it yet. The socket's file and the process behind it have to belong to the person's user. Otherwise, it keeps the request to itself and fails with `server-not-trusted`. It never repeats a request. After `server-stopped`, nobody knows whether the server finished the work. The person runs the command again.
 
+**A command notices a server that stops while the person is busy.** While it waits for an answer or for a vendor's program, it asks the server every second whether it still runs. After two misses in a row, it ends with `server-stopped`, at most 3 seconds after the stop. One miss isn't enough, because a computer that slept can cause one. The command stops asking before it sends a request that saves something.
+
 For a server on another machine, a person runs the command there over SSH, and opens the link in a browser at hand. For a [Claude token](providers.md#claude), the person pastes the token instead:
 
 ```sh
