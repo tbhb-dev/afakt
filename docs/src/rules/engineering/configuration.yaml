@@ -283,7 +283,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //test/e2e/afakt:afakt_test
-        shows: With a broken file in `AFAKT_CONFIG`, `afakt --version`, `afakt config --help`, and the same two options of `afakt-server` print their text and succeed.
+        shows: With a broken file in `AFAKT_CONFIG`, `afakt --version`, `afakt config --help`, and the same two options of `afakt-server` and `afakt-worker` print their text and succeed.
       - method: inspection
         shows: The `version` command and the help of every other command print their text without a call of the loader.
   configuration-035:
