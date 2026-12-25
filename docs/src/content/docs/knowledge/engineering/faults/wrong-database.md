@@ -19,11 +19,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [Dirty, ErrTooNew]
+    names: [Migrate, Compare, Dirty, ErrTooNew]
   - file: internal/adapter/outbound/store/postgres/store.go
-    names: [compare, recordedVersion, migrateDatabase]
-  - file: internal/adapter/outbound/store/postgres/migrate.go
-    names: [migrate, apply]
+    names: [checkVersion, migrateDatabase]
 ---
 
 # The server gets another program's database

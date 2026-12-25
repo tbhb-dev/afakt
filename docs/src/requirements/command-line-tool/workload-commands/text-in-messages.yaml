@@ -25,4 +25,4 @@ x-afakt-verification:
   invisible-character:
     method: test
     level: part
-    shows: A filename with a zero-width space appears in an error with that character as visible text.
+    shows: A filename with a zero-width space appears in an error with that character as visible text, also with `exec -t` and in `shell`.

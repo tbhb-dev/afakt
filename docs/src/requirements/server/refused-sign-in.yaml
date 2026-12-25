@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01man9fht4ewr8a15avtw6wm6e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a model provider doesn't accept the sign-in of an account anymore
+  system: server
+  shall: raise one alarm for the operator that says which account needs a new sign-in, and keep the launches that need the account in the queue
+x-afakt-reason: Only a person can sign in again, and one request is enough for all agents of an account.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/asked-only-when-needed.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  many-agents:
+    method: test
+    level: part
+    shows: The provider refuses an account that five agents use. The operator gets one alarm. After a new sign-in, the waiting launches start.

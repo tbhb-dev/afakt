@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:30:00Z"
+  at: "2026-12-24T22:50:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-24T21:30:00Z"
+      at: "2026-12-24T22:50:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 ---
@@ -1152,6 +1152,8 @@ At the host's end are sessions, network tunnels, calls on the control stream, an
 - **Signals:** after `shutdown`, the guest refuses `signal` like any other call. If the process still starts, the signal waits for that. It succeeds without an effect if the process has ended and its ID is still in use.
 - **A repeated `container.start`:** if the first request still runs, the same one waits for it. The answer is then `started: false` or the first one's error.
 - **Starts during a shutdown:** the guest first refuses new starts and cancels the ones in progress. It ends each process that starts after that. Only then does it end all processes and save the disk, and `saved` has only `workspace`. A start that hangs is an error, so that a save can fail in time. It's an error too if containerd couldn't end the process of a failed start, because that may still run. Each new try to stop also tries again to end it.
+- **At the end, the supervisor's code sends `shutdown` once,** with a grace period of 500 ms. It waits for at most 10 seconds in all. An answer with `workspace` in `saved` is the only one that counts as a save, and the host then ends the session. Any other result is an error that leaves the session open, and the workspace may or may not be on its disk.
+- **Regular health checks tell the log about silence.** The supervisor's code writes one line when the guest stops answering, and another one when it answers again. An error is an answer too. After each check without an answer, the next one waits a quarter longer. Without that, a guest that comes back could send more than 200 late answers at once, which would end the session. The price is that the second line can come late, by about a quarter of the silence. No program uses the save or these checks yet.
 - **Checks:** the host drops an answer without a waiting call, up to the rate for dropped messages. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
 - **The session that opens its control stream first is the only one.** When it ends, the supervisor first gets the exit reports that had arrived, and then learns of the end. Whoever reads a command's output still gets everything that had arrived, with the exit code.
 
