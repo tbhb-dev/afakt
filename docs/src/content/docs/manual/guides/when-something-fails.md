@@ -22,7 +22,8 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | What you see | Go to |
 | --- | --- |
 | `address already in use` | [Another program uses the server's port](../../knowledge/engineering/faults/server-port-taken.md) |
-| `server-already-running` | A server with the same database runs already. Use that one, or stop it first |
+| `server-already-running: another afakt server uses this database` | Use the server that runs already, or stop it first |
+| `server-already-running: a program answers on this socket` | Another server has the same socket. Use that one, stop it, or give the new server [its own socket](../reference/commands/afakt/afakt.toml.5.md#the-server-table) |
 | An error with the path of a socket file, which says that nothing answers there | [A killed server leaves its socket file behind](../../knowledge/engineering/faults/socket-left-behind.md) |
 | `file is not a database` | [Something damages the server's database file](../../knowledge/engineering/faults/database-file-damaged.md) |
 | The database is newer than this afakt | [The server is older than its database](../../knowledge/engineering/faults/server-older-than-database.md) |
@@ -31,8 +32,10 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 
 | What you see | Go to |
 | --- | --- |
-| `server-unreachable` or `server-stopped` | [The server process crashes](../../knowledge/engineering/faults/server-crash.md). If you haven't started one, run [`afakt server start`](../reference/commands/afakt/afakt-server-start.1.md) |
-| `version-mismatch` | [The running server is older than afakt](../../knowledge/engineering/faults/server-older-than-afakt.md) |
+| `server-unreachable` or `server-stopped` | If nobody started the server, or someone stopped it, run [`afakt server start`](../reference/commands/afakt/afakt-server-start.1.md). Otherwise, [it crashed](../../knowledge/engineering/faults/server-crash.md) |
+| `the server may have saved the token` | [Something ends the creation of a secret partway](../../knowledge/engineering/faults/secret-create-interrupted.md) |
+| `version-mismatch` | [The server and afakt have different versions](../../knowledge/engineering/faults/server-older-than-afakt.md) |
+| `tool-missing` or `tool-untested` | [A vendor's tool is missing, too old, or too new](../../knowledge/engineering/faults/vendor-tool-unusable.md) |
 | `secret-store-locked` | [The Mac locks its keychain](../../knowledge/engineering/faults/keychain-locked.md), or [asks again](../../knowledge/engineering/faults/keychain-asks-again.md) for permission |
 | A window of macOS that asks about `afakt` and an item in the keychain | [The keychain asks again](../../knowledge/engineering/faults/keychain-asks-again.md) |
 
@@ -51,8 +54,9 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | What you see | Go to |
 | --- | --- |
 | Status 137 | [A workload runs out of memory](../../knowledge/engineering/faults/workload-memory-full.md), or [its main process ended](../../knowledge/engineering/faults/main-process-ends-first.md) |
-| Nothing for 60 seconds, and then that the workload doesn't answer | [A workload's guest stops answering](../../knowledge/engineering/faults/guest-stops-answering.md) |
-| `the connection to the guest was lost` | [A workload ends while a command is using it](../../knowledge/engineering/faults/workload-ends-during-command.md) |
+| Nothing for 60 seconds, and then that the workload doesn't answer | [Its guest](../../knowledge/engineering/faults/guest-stops-answering.md) or [its supervisor](../../knowledge/engineering/faults/supervisor-hangs.md) stops answering |
+| `the connection to the guest was lost` | [The workload ended](../../knowledge/engineering/faults/workload-ends-during-command.md). If it still runs after a `run`, [the output stream broke](../../knowledge/engineering/faults/main-output-stream-breaks.md) |
+| A command still runs after its terminal closed | [A running command loses its connection](../../knowledge/engineering/faults/client-disconnects.md) |
 | `I/O error` or `no space left on device` | [The system disk](../../knowledge/engineering/faults/system-disk-full.md) or [the workspace](../../knowledge/engineering/faults/workspace-full.md) is full |
 | `connection reset by peer` from a program that uses the network | [A workload can't reach a server](../../knowledge/engineering/faults/destination-unreachable.md) |
 | The workload is `lost` | [Its supervisor crashed](../../knowledge/engineering/faults/supervisor-crash.md), or [the Mac restarted](../../knowledge/engineering/faults/mac-restarts.md) |
@@ -70,8 +74,8 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 
 | What you see | Go to |
 | --- | --- |
-| `delete` can't remove a folder | [afakt can't delete a workload's files](../../knowledge/engineering/faults/files-undeletable.md) |
-| `list` warns about a folder, or shows a workload that you didn't get an ID for | [Something ends a create partway](../../knowledge/engineering/faults/create-interrupted.md) |
+| `delete` can't remove a folder, or `list` warns about one after a `delete` | [afakt can't delete a workload's files](../../knowledge/engineering/faults/files-undeletable.md) |
+| After an interrupted `create` or `run`, `list` warns about a folder or shows a workload that you don't know | [Something ends a create partway](../../knowledge/engineering/faults/create-interrupted.md) |
 | No cursor, or keys that work differently | [A killed program leaves the terminal changed](../../knowledge/engineering/faults/terminal-left-changed.md) |
 
 If nothing here fits, search the [list of all faults](/knowledge/engineering/faults/).
