@@ -16,7 +16,7 @@ func TestText(t *testing.T) {
 	const when, what, end, juicy = "season", "fruit", "end", "juicy"
 
 	pieces := []kb.Piece{
-		{Key: when, Before: "in ", After: ", "},
+		{Key: when, Before: "in ", Between: " or ", After: ", "},
 		{Key: "fruit.name", Before: "élan ", After: " ", Bare: "kiwi"},
 		{Key: "fruit.taste.now", Before: "is "},
 		{Key: end},
@@ -36,7 +36,7 @@ func TestText(t *testing.T) {
 			what: map[string]any{"name": "pear", "taste": map[string]any{"now": juicy}},
 			end:  ".",
 		}, pieces, "In May, élan pear is juicy."},
-		{map[string]any{when: []any{"May", 3, "June"}}, pieces, "In May and June, "},
+		{map[string]any{when: []any{"May", 3, "June"}}, pieces, "In May or June, "},
 		{named("pear"), pieces, "Élan pear "},
 		{named("kiwi"), pieces, "kiwi "},
 		{map[string]any{end: juicy}, pieces, juicy},

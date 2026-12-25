@@ -191,6 +191,7 @@ func TestAnswer(t *testing.T) {
 	<-returned
 }
 
+// A command and a late clock may take longer than the second of other calls.
 func TestLongExec(t *testing.T) {
 	t.Parallel()
 
@@ -204,21 +205,27 @@ func TestLongExec(t *testing.T) {
 		})
 	}()
 
-	var empty rpc.Request
+	for _, operation := range []string{"Exec", "SyncClock"} {
+		t.Run(operation, func(t *testing.T) {
+			t.Parallel()
 
-	conn, err := host.Call("Exec", empty, 3*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
+			var empty rpc.Request
 
-	defer func() { _ = conn.Close() }()
+			conn, err := host.Call(operation, empty, 3*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	reply, err := rpc.Read(conn)
-	if err != nil {
-		t.Fatal(err)
-	}
+			defer func() { _ = conn.Close() }()
 
-	if reply.Kind != "done" {
-		t.Fatal(reply.Kind)
+			reply, err := rpc.Read(conn)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if reply.Kind != "done" {
+				t.Fatal(reply.Kind)
+			}
+		})
 	}
 }

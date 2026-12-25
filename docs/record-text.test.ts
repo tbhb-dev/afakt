@@ -24,6 +24,12 @@ for (const file of [...records, ...globSync("docs/cue/*.cue"), "docs/frontmatter
 
 const examples: { parts: object; sentence: string }[] = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)
+// Both programs read texts.json, so these find a mistake there or one that both make.
+const fixed = [
+  { type: "Constraint", data: { "x-afakt-constraint": { "imposed-by": "macOS", fact: "limits the path of a socket to 103 bytes" } }, want: ["macOS limits the path of a socket to 103 bytes", ""] },
+  { type: "Need", data: { title: "Fast answers", "x-afakt-need": { who: "agent", "needs-to": "get each answer within a second" } }, want: ["Fast answers", "The agent needs to get each answer within a second."] },
+]
+fixed.forEach(({ type, data }, index) => write(`docs/src/needs/fixed-${index}.yaml`, stringify({ type, ...data })))
 const example = (index: number) => `docs/src/requirements/example-${index}.yaml`
 examples.forEach(({ parts }, index) =>
   write(example(index), stringify({ type: "Requirement", "x-afakt-id": `example-${index}`, "x-afakt-ears": parts })))
@@ -48,5 +54,10 @@ for (const file of records) {
 }
 assert.deepEqual([...compared.keys()].sort(), [...Object.keys(texts), "System"].sort())
 
+fixed.forEach(({ type, data, want }, index) => {
+  const result = results.get(`docs/src/needs/fixed-${index}.yaml`)
+  assert.deepEqual([result?.title, result?.description], want)
+  assert.equal(text(type, data), want[1] || want[0])
+})
 examples.forEach(({ sentence }, index) => assert.equal(results.get(example(index))?.title, sentence))
 console.log(`Compared ${[...compared].map(([type, count]) => `${type}: ${count}`).join(", ")}, examples: ${examples.length}`)
