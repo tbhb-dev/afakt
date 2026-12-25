@@ -29,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -47,6 +48,8 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 type Workloads struct {
 	//exhaustruct:optional
 	answerWait time.Duration // Set only by tests.
+	// Telemetry records the calls of Create and Run. Nil records nothing.
+	Telemetry *faults.Telemetry //exhaustruct:optional
 }
 
 // prepare makes the folders and the disks that a new workload needs.
@@ -104,7 +107,7 @@ func checkLink(path string) error {
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
-func (Workloads) Create(
+func (w Workloads) Create(
 	ctx context.Context, opts workload.LocalOptions, command []string,
 ) (string, error) {
 	return create(
@@ -112,6 +115,7 @@ func (Workloads) Create(
 		opts,
 		command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			local.Telemetry = w.Telemetry
 			_, err := local.Launch(ctx, spec)
 
 			return errors.Join(err)
@@ -121,7 +125,7 @@ func (Workloads) Create(
 
 // Run boots a workload with command as its main process and waits for it.
 // remove deletes the workload afterwards. Without it, the new ID goes to stderr.
-func (Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
+func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
 	remove bool, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
@@ -150,6 +154,7 @@ func (Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []
 				}
 			}
 
+			local.Telemetry = w.Telemetry
 			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: remove})
 			attached = launched
 

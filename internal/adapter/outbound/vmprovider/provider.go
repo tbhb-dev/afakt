@@ -62,7 +62,9 @@ type Provider struct {
 
 	// Progress gets the progress of image fetches, for a person. Nil keeps quiet.
 	Progress io.Writer
-	images   source // Set only by tests.
+	// Telemetry records the calls of image fetches. Nil records nothing.
+	Telemetry *faults.Telemetry //exhaustruct:optional
+	images    source            // Set only by tests.
 
 	//exhaustruct:optional
 	Link string // The server's link.sock, for a workload with a profile.
@@ -759,11 +761,12 @@ func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
 	}
 }
 
-// imageSource is where a boot gets its images, with progress for the caller.
+// imageSource is where a boot gets its images, with progress and telemetry for the caller.
 func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
+	images.fetcher.Telemetry = p.Telemetry
 
 	return images
 }
