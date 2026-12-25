@@ -148,7 +148,7 @@ The driver configures the framework with these parts:
 | Boot loader | [`VZLinuxBootLoader`](https://developer.apple.com/documentation/virtualization/vzlinuxbootloader) | Kernel, `initrd`, and command line with `console=hvc0` |
 | Boot disks | [`VZVirtioBlockDeviceConfiguration`](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration) | One for each disk, with its identifier. The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) is `full` (proposed), so that a flush in the guest gets to the drive |
 | Connection | [`VZVirtioSocketDevice`](https://developer.apple.com/documentation/virtualization/vzvirtiosocketdevice) | One |
-| Console (proposed) | `VZVirtioConsoleDeviceSerialPortConfiguration` | Output to a file with a size limit |
+| Console | `VZVirtioConsoleDeviceSerialPortConfiguration` | Output only. The supervisor keeps the first 64 KiB in memory, and writes them to its log if the start fails |
 | Random numbers | `VZVirtioEntropyDeviceConfiguration` | One |
 
 - **The kernel** is afakt's own, from the target `vz-arm64`. [VM images](vm-images.md) covers how afakt builds it.

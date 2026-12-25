@@ -6,6 +6,7 @@
 package vmprovider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -301,7 +303,9 @@ func (plan *boot) run(
 		return err
 	}
 
-	var driver vz.Driver
+	var console bytes.Buffer
+
+	driver := vz.Driver{Console: files.Limit(&console, consoleLimit)}
 
 	vm, err := driver.Start(ctx, spec)
 	if err != nil {
@@ -343,6 +347,11 @@ func (plan *boot) run(
 		if ended.Reason != workload.VMFailed {
 			// A guest powers itself off after its session, so that's no reason.
 			ended.Reason = ""
+		}
+
+		// A stopped boot didn't fail. The console is whole once the VM is destroyed.
+		if ctx.Err() == nil && vm.Destroy(context.WithoutCancel(ctx)) == nil {
+			logConsole(os.Stderr, console.Bytes())
 		}
 
 		return unasked(err, ended)
