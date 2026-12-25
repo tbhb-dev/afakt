@@ -74,6 +74,8 @@ http_archive(name = "git",
     url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-macOS-arm64.tar.gz",
 )
 EOF
+mkdir -p "$repo/internal/adapter/outbound/vmimage"
+printf '# version: v0.1.0-dev.1_aaaaaaa\nghcr.io/tbhb-dev/afakt-vm-base-amd64@%s\n' "$d1" >"$repo/internal/adapter/outbound/vmimage/images.txt"
 git -C "$repo" add . && git -C "$repo" commit --quiet -m base
 before=$(git -C "$repo" rev-parse HEAD)
 git clone --quiet --bare "$repo" "$scratch/repo"
@@ -112,6 +114,8 @@ sed -i.bak "s|app:1.2.3@$d1|app:1.2.3|" "$repo/.github/workflows/ci.yml" && expe
 sed -i.bak -e "/name = \"git\"/,/)/{s|$h1|$h2|;s|238326e|43cd244|;}" "$repo/MODULE.bazel" && expect_rc 1
 sed -i.bak -e "/name = \"git\"/,/)/{s|$h1|$h2|;s|v2.56.1/dugite-native-v2.56.1-238326e|v2.56.1-1/dugite-native-v2.56.0-43cd244|;}" "$repo/MODULE.bazel" && expect_rc 1
 sed -i.bak "s|h1:aaa|h1:bbb|" "$repo/go.sum" && echo "  run: script" >>"$repo/.github/workflows/ci.yml" && expect_rc 1
+# A newer pair of VM images waits for a person.
+sed -i.bak -e "s|dev.1_aaaaaaa|dev.2_bbbbbbb|" -e "s|$d1|$d2|" "$repo/internal/adapter/outbound/vmimage/images.txt" && expect_rc 1
 # Digest-only (skip = 2): action SHA, MODULE.bazel sha256, container digests, orphan lockfiles, and groups.
 sed -i.bak "s|checkout@$head # v7.0.0|checkout@$base # v7.0.0|" "$repo/.github/workflows/ci.yml" && expect_rc 2
 sed -i.bak "s|cache@$head|cache@$base|" "$repo/.github/workflows/ci.yml" && expect_rc 2

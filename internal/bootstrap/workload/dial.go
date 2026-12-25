@@ -112,6 +112,7 @@ func (d *modelDialer) record(ctx context.Context, model bool, name, port slog.At
 
 	unlogged := slog.Int("unlogged", missed)
 
+	// ast-grep-ignore: fault-handling-002 -- Dial also returns a refusal to the guest.
 	if err != nil {
 		d.log.LogAttrs(ctx, slog.LevelWarn, "refused a connection of the guest",
 			name, port, slog.Any("reason", err), unlogged)

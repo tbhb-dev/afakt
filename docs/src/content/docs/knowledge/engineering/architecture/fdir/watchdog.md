@@ -80,6 +80,8 @@ According to the plan, the service manager starts this command 15 seconds after 
 
 **The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record, or one without a state, counts as an empty one. The log then has the warning `record-damaged`, and the same check writes a good record. Until the server answers again, its state is `down`, because the watchdog no longer knows its process. It also no longer knows the last restart, so the next one has to wait for an hour.
 
+If a check can't save what it saw, it logs `record-not-saved` with the state, the process ID, and the reason. It does this for each such check, even if it sees the same state again. A check that would restart the server reports `hangs`. With a failed write, the watchdog leaves the saved miss count in place and skips the stack dump and restart for that check.
+
 **Only one check runs at a time.** Each one holds a lock on `watchdog.json.lock`, and a second one ends at once. If something ends a check halfway, it can leave a file whose name starts with `.new-`. After an hour, the next check deletes it.
 
 **A check ends after about a minute at the latest,** with an error, even if a disk doesn't answer. The service manager doesn't start another check while one runs.

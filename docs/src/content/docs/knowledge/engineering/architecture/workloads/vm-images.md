@@ -550,6 +550,9 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | A set boots but has a fault | The server goes back to the digest before |
 | Somebody steals the module key | They still need root in a guest, and the lock is already on by then. Replace the key with a new set |
 | Somebody takes over the publishing workflow | They can publish a set with a valid signature. The review of changes to the workflow has to prevent that. Each signature is in a public log, so it can't happen unseen |
+| Renovate's job can't find or verify a pair of images | It proposes no VM image and never falls back to an older one. An open proposal stays. Until the job succeeds again, Renovate also leaves its other outdated pull requests and branches |
+| A pinned digest has no valid signature for its version | CI refuses the change to the pins |
+| A newly pinned arm64 image doesn't boot | `vz boot test` fails on `main`. Revert the change to the pins |
 
 ## In the first iteration
 
@@ -564,6 +567,8 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. In a container without a command, the guest starts `catatonit`.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **Each build of afakt boots only one image,** which `internal/adapter/outbound/vmimage/images.txt` names by digest. Its guest has to know the [protocol](vm-control-api.md#in-the-first-iteration) of that build. Otherwise, the start fails after a minute, with an error that says that the image may not belong to this afakt.
+- **The pins for arm64 and amd64 are one version,** which a comment in `images.txt` names. Before a change to the pins merges, CI checks that `base-images.yml` on `main` signed both digests at the commit of that version. `.github/release/vm-images.sh check` does the same by hand.
+- **Renovate proposes newer pins once a day,** in one of its runs after 05:00 UTC. A separate job, which can only read, picks the pair. That's the newest version in both repositories, up to their `latest` tags, with two valid signatures. The pull request waits for a person. CI boots the amd64 image before the merge. The arm64 archive boots on a Mac only afterwards, in `vz boot test`.
 - **The host adds the certificates of the boot to the initrd,** in a copy in the workload's folder. The build compresses the original. A guest without these files powers off.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.
 - **At this stage, the image lacks the Docker disk and disk templates.** It also lacks a tree of hashes. The guest formats its scratch disk at each boot.

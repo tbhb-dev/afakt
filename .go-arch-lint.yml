@@ -126,7 +126,7 @@ components:
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
-  out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_secretprovider_githubpackages: {in: internal/adapter/outbound/secretprovider/githubpackages}
   out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
   out_serverapi: {in: internal/adapter/outbound/serverapi}
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
@@ -253,7 +253,6 @@ vendors:
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
-  jwt: {in: github.com/golang-jwt/jwt/v5}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
@@ -350,22 +349,21 @@ deps:
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
   out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
-  out_gitbundle: {mayDependOn: [out_gitbundle], canUse: [rapid]}
+  out_gitbundle: {mayDependOn: [out_gitbundle, s_files], canUse: [rapid]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore:
     mayDependOn: [domain, driver_secret, out_secretstore, out_secretstoretest, s_safego]
-    canUse: [cgo]
-  out_secretprovider_githubapp:
-    mayDependOn: [domain, out_secretprovider_githubapp]
-    canUse: [jwt]
+    canUse: [cgo, rapid]  # Only a test can use rapid.
+  out_secretprovider_githubpackages:
+    mayDependOn: [domain, out_secretprovider_githubpackages]
   out_secretprovider_claudecode:
     mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
-  out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
+  out_terminaltool: {mayDependOn: [out_terminaltool, s_process, driver_terminal_host], canUse: [term, pty, rapid]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [drv_macos, driver_secret]}
   drv_files: {mayDependOn: [drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use the host and rapid.
@@ -539,7 +537,8 @@ deps:
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
                   boot_watchdog, driver_service,  # Only a test runs the watchdog.
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
-                  out_secretprovider_claudecode, drv_files_host, out_serverapi, in_supervisorlink,
+                  out_secretprovider_claudecode, out_secretprovider_githubpackages, drv_files_host,
+                  out_serverapi, in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:

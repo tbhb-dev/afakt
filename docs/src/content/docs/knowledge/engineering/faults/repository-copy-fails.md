@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: afakt can't copy a repository
-description: afakt can't run Git on a repository, because of the computer's Git or the repository's owner.
+description: afakt can't read a repository, because of the computer's Git or the repository itself.
 x-afakt-id: 01map6wnv2fkfawz8f2z6yvymk
 x-afakt-fault-status: draft
 generated:
@@ -22,20 +22,30 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/gitbundle/git_internal_test.go#TestOwner"
     shows: stand-in
+  - test: "internal/adapter/outbound/gitbundle/git_internal_test.go#TestRunLimitsOutput"
+    shows: stand-in
+  - test: "internal/adapter/outbound/gitbundle/head_internal_test.go#TestCommitRefusals"
+    shows: real-service
+  - test: "internal/adapter/outbound/gitbundle/bundle_internal_test.go#TestMissingObject"
+    shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/git.go
-    names: [find, checkVersion, run]
+    names: [find, checkVersion, run, runTo]
+  - file: internal/adapter/outbound/gitbundle/head.go
+    names: [ReadHead, head]
+  - file: internal/adapter/outbound/gitbundle/bundle.go
+    names: [New, Close, bundle, copyCommit, pack]
 ---
 
 # afakt can't copy a repository
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+| [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
 
-To copy a repository, afakt has to run Git on it. It uses the Git on the computer, and that Git or the repository's owner can stop it. No command in afakt does this yet.
+To copy a repository, afakt first reads its current commit. It runs the Git on the computer for that, and that Git or the repository itself can stop it. No command in afakt does this yet.
 
 ## Effect
 
@@ -46,9 +56,14 @@ The caller gets an error, so there's nothing to copy, and afakt changes nothing 
 - There's no `git` on `PATH`, or the first one is behind a relative entry such as `.`.
 - Git is older than 2.45.0, or afakt can't read its version.
 - The repository belongs to another user, and Git refuses to read it.
+- The folder isn't in a repository.
+- The checked-out branch has no commit yet.
+- afakt can't use Git's answer. It's longer than 64 KiB, or the path of the repository's object folder has a line break.
+- An object of the checked-out commit is missing, such as in a partial clone. afakt doesn't fetch it.
+- Making the bundle fails while creating the temporary folder, the bundle file, or the copy of the commit.
 - Git hangs, such as on a network folder that doesn't answer. This one comes from reading the code.
 
-At commit `30f967687`, the listed tests reproduced the other causes on Linux. Stand-ins played the old Git and the other owner. How often any of this happens is a guess.
+At commit `c884d8e1c`, the listed tests reproduced the other causes on Linux. Stand-ins played the old Git, the other owner, and the long answer. How often any of this happens is a guess.
 
 ## Prevention
 
@@ -63,6 +78,10 @@ Look for one of these texts in the error:
 | `find git` | No usable `git` on `PATH` |
 | `afakt needs Git 2.45.0 or newer` | An old Git, or one with no readable version |
 | `dubious ownership` | A repository of another user |
+| `not a git repository` | A folder outside a repository |
+| `there's no commit yet` | A branch with no commit |
+| `can't use this answer from Git` | A long answer, or a line break in a folder's name |
+| `bundle commit` | A missing object, or another failure while packing the commit |
 
 afakt keeps at most 256 bytes of Git's text. With a long path, that can cut off the command that Git suggests.
 
@@ -70,11 +89,14 @@ afakt keeps at most 256 bytes of Git's text. With a long path, that can cut off 
 
 ### What afakt does
 
-It reports the error. It leaves Git's check of the owner on, and never sets `safe.directory`. A canceled call ends the Git that's running.
+It reports the error. It leaves Git's check of the owner on, and never sets `safe.directory`. A canceled call ends the Git that's running and removes its temporary folder. It runs only `git rev-parse` in the repository, also after an error, and that starts none of the programs that the repository's settings name. All bundling runs in an isolated bare repository with no remotes, refs, or settings from the source repository. A missing object fails without a fetch.
 
 ### What to do
 
 - For a missing or old Git, install 2.45.0 or newer in a folder that `PATH` names by its full path.
+- For a folder outside a repository, choose a folder inside one.
+- For a branch with no commit, make a commit first.
+- For a line break, rename the folder.
 - For another owner, first make sure that you trust that user, because the repository's settings can then run programs as you. Then run `git config --global --add safe.directory FOLDER`.
 
 ### Not built yet

@@ -12,6 +12,7 @@ go_library(
         "doc.go",
         "exec.go",
         "killed.go",
+        "leave.go",
         "local_darwin.go",
         "local_other.go",
         "shell_darwin.go",
@@ -61,6 +62,7 @@ go_test(
     srcs = [
         "exec_test.go",
         "killed_test.go",
+        "leave_test.go",
         "local_darwin_test.go",
         "local_other_test.go",
         "shell_darwin_test.go",

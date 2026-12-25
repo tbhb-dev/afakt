@@ -209,6 +209,7 @@ pytest_test(
         "renovate_validator_test.sh",
         "test_renovate.py",
         ":rule_files",
+        "//internal/adapter/outbound/vmimage:images.txt",
     ],
     args = ["test_renovate.py"],
     coverage = ["test_renovate"],
@@ -403,6 +404,17 @@ sh_test(
     size = "small",
     srcs = [".github/release/push-tag_test.sh"],
     data = [".github/release/push-tag.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "vm_images_test",
+    size = "small",
+    srcs = [".github/release/vm-images_test.sh"],
+    data = [
+        ".github/release/sign-image.sh",
+        ".github/release/vm-images.sh",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 

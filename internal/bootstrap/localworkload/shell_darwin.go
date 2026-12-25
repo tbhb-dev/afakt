@@ -9,8 +9,10 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
@@ -44,6 +46,12 @@ func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 	return code, explainKilled(ctx, workloadID, code, nil)
 }
 
+// killWait is how long shell waits for the workload to take the kill of a shell
+// that nobody can get back to.
+const killWait = 500 * time.Millisecond
+
+var errLeft = errors.New("left the shell")
+
 const loginShell = `export TERM="${1:-dumb}"
 shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
 [ -x "$shell" ] || shell=/bin/sh
@@ -69,12 +77,12 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 		return 0, err
 	}
 
-	ctx, cancel := context.WithCancel(caller)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(caller)
+	defer cancel(nil)
 
 	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
 	// runs. Until then, it cancels ctx.
-	proc, err := begin(ctx, signals, cancel, func() (port.Process, error) {
+	proc, err := begin(ctx, signals, func() { cancel(nil) }, func() (port.Process, error) {
 		return guest.Start(ctx, shellCommand(terminalType, size), stdout, stderr)
 	})
 	if err != nil {
@@ -97,7 +105,7 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 		}
 
 		if inputErr != nil {
-			cancel()
+			cancel(inputErr)
 		}
 
 		input <- inputErr
@@ -109,16 +117,16 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 
 	exit, err := proc.Wait()
 	if err != nil && ctx.Err() != nil {
-		err = killUnreachable(caller, proc, err)
+		err = killUnreachable(caller, ctx, proc, err)
 	}
 
-	cancel()
+	cancel(nil)
 	resizing.Wait()
 
 	// A write of local input can fail because the shell has just ended. Its
 	// status stands, so an input error only explains a failed wait.
 	inputErr := <-input
-	if err != nil {
+	if err != nil && !errors.Is(inputErr, errLeft) {
 		err = errors.Join(err, inputErr)
 	}
 
@@ -156,59 +164,125 @@ func followSize(ctx context.Context, terminalFD int, proc port.Process) {
 	}
 }
 
-// killUnreachable kills a shell that nobody can get back to. If the caller ended the
-// wait for it, such as after a SIGTERM, that's an interruption. Otherwise, err stays.
-func killUnreachable(caller context.Context, proc port.Process, err error) error {
-	if proc.Signal(workload.Kill) != nil {
+// killUnreachable kills a shell that nobody can get back to. If the user left it,
+// or the caller ended the wait for it, such as after a SIGTERM, that's an
+// interruption. Otherwise, err stays.
+func killUnreachable(caller, shell context.Context, proc port.Process, err error) error {
+	// A workload that doesn't answer must not keep the user waiting.
+	select {
+	case sent := <-async(func() (struct{}, error) {
+		return struct{}{}, proc.Signal(workload.Kill)
+	}):
+		if sent.err != nil {
+			return interruption(stillRunning)
+		}
+	case <-time.After(killWait):
 		return interruption(stillRunning)
 	}
 
-	if caller.Err() != nil {
+	// The cause of a canceled caller can be another error than context.Canceled.
+	if caller.Err() != nil || errors.Is(context.Cause(shell), errLeft) {
 		return interruption(commandKill)
 	}
 
 	return err
 }
 
-// Poll keeps an idle terminal read interruptible when the guest exits.
+// copyInput reads the terminal until ctx ends, a read or a write fails, or the
+// user presses the leave keys. It doesn't write to dest itself: a write waits for
+// a shell that takes no input, and the leave keys can come after that.
 func copyInput(ctx context.Context, terminalFD int, dest io.Writer) error {
-	const pollMillis = 100
+	// waitingReads is how many reads of the terminal can wait for the shell.
+	const waitingReads = 1024
 
-	var buffer [4096]byte
+	reads, failed := make(chan []byte, waitingReads), make(chan error, 1)
 
-	//nolint:gosec // File descriptors are signed 32-bit integers on Darwin.
-	fds := []unix.PollFd{{Fd: int32(terminalFD), Events: unix.POLLIN, Revents: 0}}
+	go func() { failed <- writeInput(ctx, reads, dest) }()
+
+	var (
+		buffer [4096]byte
+		keys   keyWatch
+	)
 
 	for ctx.Err() == nil {
-		ready, err := unix.Poll(fds, pollMillis)
-		//nolint:errorlint,err113 // x/sys returns the bare errno.
-		if err == unix.EINTR || ready == 0 && err == nil {
-			continue
+		select {
+		case err := <-failed:
+			return err
+		default:
 		}
 
+		count, err := readInput(terminalFD, buffer[:])
 		if err != nil {
-			return errors.Join(err)
-		}
-
-		count, err := unix.Read(terminalFD, buffer[:])
-		//nolint:errorlint,err113 // x/sys returns the bare errno.
-		if err == unix.EINTR {
-			continue
-		}
-
-		if err != nil {
-			return errors.Join(err)
+			return err
 		}
 
 		if count == 0 {
-			return io.EOF
+			continue
 		}
 
-		_, err = dest.Write(buffer[:count])
-		if err != nil {
-			return errors.Join(err)
+		if keys.left(buffer[:count]) {
+			return errLeft
+		}
+
+		select {
+		case reads <- slices.Clone(buffer[:count]):
+		case err := <-failed:
+			return err
+		case <-ctx.Done():
 		}
 	}
 
 	return nil
+}
+
+// writeInput passes the reads on to the shell, until ctx ends or a write fails.
+// After ctx, it leaves the reads that still wait.
+func writeInput(ctx context.Context, reads <-chan []byte, dest io.Writer) error {
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case data := <-reads:
+			_, err := dest.Write(data)
+			if err != nil {
+				return errors.Join(err)
+			}
+		}
+	}
+
+	return nil
+}
+
+// Poll keeps an idle terminal read interruptible when the guest exits. Without
+// input, readInput returns 0 and no error.
+func readInput(terminalFD int, buffer []byte) (int, error) {
+	const pollMillis = 100
+
+	//nolint:gosec // File descriptors are signed 32-bit integers on Darwin.
+	fds := []unix.PollFd{{Fd: int32(terminalFD), Events: unix.POLLIN, Revents: 0}}
+
+	ready, err := unix.Poll(fds, pollMillis)
+	//nolint:err113 // x/sys returns the bare errno.
+	if err == unix.EINTR || ready == 0 && err == nil {
+		return 0, nil
+	}
+
+	if err != nil {
+		return 0, errors.Join(err)
+	}
+
+	count, err := unix.Read(terminalFD, buffer)
+	//nolint:err113 // x/sys returns the bare errno.
+	if err == unix.EINTR {
+		return 0, nil
+	}
+
+	if err != nil {
+		return 0, errors.Join(err)
+	}
+
+	if count == 0 {
+		return 0, io.EOF
+	}
+
+	return count, nil
 }

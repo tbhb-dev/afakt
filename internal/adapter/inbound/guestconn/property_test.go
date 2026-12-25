@@ -117,7 +117,7 @@ func steps() map[string]func(*player, *command) {
 			c.print(stFrame(`{"type":"exit","code":0}`), event{exitStatus, nil})
 			c.print(nil, event{noFrame, io.EOF})
 		},
-		"end, no status":     func(_ *player, c *command) { c.print(nil, event{noFrame, guestconn.ErrLost}) },
+		"end, no status":     func(_ *player, c *command) { c.print(nil, event{noFrame, guestconn.ErrOutputLost}) },
 		"open input":         openInput,
 		"answer":             reply(executed),
 		"refuse":             reply(refused),
@@ -292,12 +292,20 @@ func (p *player) expected(cmd *command, got event) bool {
 	}
 
 	// The end of the session can come before the rest.
-	lost := cmd.cut && got.Err != nil && !errors.Is(got.Err, io.EOF)
+	lost := cutAfterEnd(cmd, got.Err)
 	if lost {
 		cmd.end(got.Err)
 	}
 
 	return lost
+}
+
+func cutAfterEnd(cmd *command, err error) bool {
+	if !cmd.cut || err == nil || errors.Is(err, io.EOF) {
+		return false
+	}
+
+	return cmd.finished || !errors.Is(err, guestconn.ErrOutputLost)
 }
 
 func (p *player) compareInput(cmd *command, after string) {

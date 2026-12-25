@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"os"
@@ -99,9 +100,6 @@ func (w *Workload) ContainerCreate(
 		return result, nil
 	case w.container != nil:
 		return result, refused(guestv1.ErrorCodeAlreadyExists, "container_exists")
-	// Process 1 takes no input yet.
-	case params.Tty || params.Stdin:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "streams_unsupported")
 	}
 
 	if !w.prepared {
@@ -162,13 +160,16 @@ func mainProcess(params guestv1.ContainerCreateParams) oci.SpecOpts {
 		if !params.Hold {
 			argument, err := json.Marshal(launch.Request{
 				Dir: value(params.WorkingDir), Command: value(params.Args),
-				Landlock: landlock(params.Security.Main, home), Terminal: false,
+				Landlock: landlock(params.Security.Main, home), Terminal: params.Tty,
 			})
 			if err != nil {
 				return fmt.Errorf("describe the command: %w", err)
 			}
 
 			process.Args = []string{launcher, string(argument)}
+			if params.Tty {
+				process.Terminal = true
+			}
 		}
 
 		process.Cwd, process.NoNewPrivileges = "/", true
@@ -232,26 +233,23 @@ func (w *Workload) ContainerStart(
 		return result, main.settle(ctx)
 	case w.main != nil:
 		return result, refused(guestv1.ErrorCodeFailedPrecondition, "container_started")
-	case params.TtySize != nil:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "streams_unsupported")
+	case (w.create.Tty || w.create.Stdin) && params.Tunnel == nil:
+		return result, refused(guestv1.ErrorCodeInvalidParams, "tunnel_required")
+	case params.TtySize != nil && !w.create.Tty:
+		return result, refused(guestv1.ErrorCodeInvalidParams, "no_terminal")
 	}
 
 	//nolint:exhaustruct_v5 // The rest is set later.
-	main := &running{id: value(params.TaskId), tunnel: params.Tunnel}
-	creator := cio.Creator(cio.NullIO)
+	main := &running{id: value(params.TaskId), tunnel: params.Tunnel, terminal: w.create.Tty}
 
-	if params.Tunnel != nil {
-		var err error
-
-		creator, err = main.record(w.Logs, value(params.TaskId), nil)
-		if err != nil {
-			return result, err
-		}
+	creator, err := w.mainIO(ctx, main, params)
+	if err != nil {
+		return result, err
 	}
 
 	w.main, w.start = main, params
 
-	process, err := w.launchMain(ctx, main, creator)
+	process, err := w.launchMain(ctx, main, creator, params.TtySize)
 	if err != nil {
 		return result, err
 	}
@@ -297,11 +295,27 @@ func (w *Workload) Stop(ctx context.Context) error {
 	}
 }
 
+// mainIO prepares containerd's IO creator for process 1.
+func (w *Workload) mainIO(
+	ctx context.Context, main *running, params guestv1.ContainerStartParams,
+) (cio.Creator, error) {
+	if params.Tunnel == nil {
+		return cio.NullIO, nil
+	}
+
+	var input io.Reader
+	if w.create.Stdin {
+		input = main.takeInput(ctx)
+	}
+
+	return main.record(w.Logs, value(params.TaskId), input)
+}
+
 // launchMain launches process 1. A repeated call gets the error too.
 //
 //nolint:ireturn // The client's interface.
 func (w *Workload) launchMain(
-	ctx context.Context, main *running, creator cio.Creator,
+	ctx context.Context, main *running, creator cio.Creator, size *guestv1.TtySize,
 ) (client.Task, error) {
 	var process client.Task
 
@@ -312,7 +326,7 @@ func (w *Workload) launchMain(
 		process, err = w.container.NewTask(context.WithoutCancel(ctx), creator)
 		if err == nil {
 			main.Process = process
-			err = begin(ctx, main)
+			err = begin(ctx, main, size)
 		}
 
 		if err != nil {

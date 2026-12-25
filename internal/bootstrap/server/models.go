@@ -104,6 +104,7 @@ func startModels(
 	}
 
 	listener, err := listenModels(ctx, cfg)
+	// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 	if err != nil {
 		log.WarnContext(ctx, "no model requests from local workloads", "error", err)
 
@@ -118,6 +119,7 @@ func startModels(
 
 		err := supervisorlink.Serve(ctx, log, listener, sameUser,
 			countedGateway{gateway, requests})
+		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
 			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)
 		}

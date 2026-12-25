@@ -40,7 +40,7 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | Key for signing commits | Server | Server, in the steps after a run | Never |
 | For reports about usage and cost | Server | Server, for its own reports | Never |
 | For other services, later | Server | Server (proposed) | Never. A placeholder |
-| For pulling private images: the key of a GitHub App | Server | The server makes a short-lived token from it. The worker, or `afakt` with `--local`, uses the token for one pull. See [Container images](container-images.md#sign-in-to-a-private-registry) | Never |
+| For pulling private images: a GitHub packages token | Server | The server checks it with GitHub before storing it. afakt plans to use it for [image pulls](container-images.md#sign-in-to-a-private-registry) | Never |
 | For servers of the Model Context Protocol, later | Server | A gateway in the server | Never |
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
 | Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
@@ -208,7 +208,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | In this order: a person has to open the secret store, or didn't answer its prompt. The store refused access. afakt can't get the secret for another reason |
+| 503 `secret-store-locked`, `secret-store-unanswered`, `secret-store-denied`, `secret-store-unavailable` | In this order: a person has to open the secret store. The store didn't answer in time, such as while its prompt waits for a person. The store refused access. afakt can't get the secret for another reason |
 | 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |

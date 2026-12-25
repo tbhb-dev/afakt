@@ -258,6 +258,7 @@ gettime
 getuid
 ghclient
 ghrunner
+gitbundle
 gitdir
 gitdirs
 githubapp
